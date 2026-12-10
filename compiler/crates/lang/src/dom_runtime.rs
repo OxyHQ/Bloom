@@ -106,6 +106,13 @@ mod tests {
         let mut missing = Vec::new();
         for (file, text) in super::SOURCES {
             let dir = std::path::Path::new(file).parent().unwrap_or(std::path::Path::new(""));
+            // An import commented out is no import (lottie-web's `// import Howl from '../../3rd_party/howler'`).
+            let code: String = text
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let text = code.as_str();
             for marker in ["from '", "from \"", "import('", "import(\""] {
                 let quote = marker.chars().last().unwrap();
                 for piece in text.split(marker).skip(1) {

@@ -120,6 +120,8 @@ pub(crate) const NODES: &[&str] = &[
     "Card",
     "Image",
     "Video",
+    // A Lottie animation (`lottie.ts`): Oxy's stickers.
+    "Lottie",
     // BloomUI's `Deck` (`deck.ts`): its row, panel, divider and grip.
     "DeckRow",
     "DeckPanel",
@@ -597,6 +599,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "muted",
     "loops",
     "autoplay",
+    // A Lottie's own (`lottie.ts`): again and again, and how fast.
+    "loop",
+    "speed",
     "videoGravity",
     "controls",
     "nativeControls",

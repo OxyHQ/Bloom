@@ -86,6 +86,7 @@ export { SocialButton } from './social-button';
 export { FollowButton, type FollowButtonOptions } from './follow-button';
 export { SVGIcon } from './svg-icon';
 export { Video } from './video';
+export { Lottie } from './lottie';
 export {
   DeckAdd,
   DeckHandle,

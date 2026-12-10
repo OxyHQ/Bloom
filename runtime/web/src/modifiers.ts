@@ -2131,6 +2131,9 @@ export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
 export const m$muted = /* @__PURE__ */ ownModifier('muted');
 export const m$loops = /* @__PURE__ */ ownModifier('loops');
 export const m$autoplay = /* @__PURE__ */ ownModifier('autoplay');
+// A Lottie's own (`lottie.ts`): again and again from the start, and how fast (`.autoplay`, `.paused` and `.fallback` are shared).
+export const m$loop = /* @__PURE__ */ ownModifier('loop');
+export const m$speed = /* @__PURE__ */ ownModifier('speed');
 export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
 export const m$controls = /* @__PURE__ */ ownModifier('controls');
 export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');

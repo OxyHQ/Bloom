@@ -2416,6 +2416,7 @@
     "answers": ["value"],
     "memberQuery": ["value"],
     "rate": ["value"],
+    "speed": ["value"],
     "transcriptOpen": ["value"],
     "highlightedIndex": ["value"],
     "favorite": ["value"],
@@ -3206,7 +3207,7 @@
     },
     "lottie": {
       "constructors": ["Lottie"],
-      "modifiers": ["loop", "paused", "fallback", "decorative"]
+      "modifiers": ["loop", "speed", "autoplay", "paused", "fallback", "decorative"]
     },
     "card": {
       "constructors": ["Card"],

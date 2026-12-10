@@ -1255,22 +1255,18 @@ Takes the universal modifiers.
 
 ### `lottie`
 
-- `Lottie(source: string)`: A Lottie animation (a URL), drawn by Bloom's `Sticker`: the one Lottie path, paused while its screen is not in front. `.fallback(Image(still, label))` is the still it shows while loading, where it cannot play, and under reduced motion; `.frame({ width })` its square edge.
+- `Lottie(source: string)`: A Lottie animation (Oxy's stickers): `source` is its URL, or its JSON itself (text starting with `{`). It fills its box, square unless its frame says, the animation kept whole in it, and plays once from the start by itself. It plays only while it is on screen, its screen is in front and the page (the app) is in the foreground; anything else holds it, and a held one draws no frame. `.fallback(Image(still, label))` is drawn until the first frame is, where the animation cannot be loaded, and under reduced motion (then nothing is loaded; without a fallback it holds its first frame). A source is fetched and parsed once for every `Lottie` of it. The web draws it with lottie-web's light SVG player, vendored and fetched as a chunk of its own the first time one is on screen; one out of sight for two seconds lets its player go and shows its still again. Android draws it with lottie-compose. iOS draws its fallback, still.
 
 Imported from `@oxy.so/bloom-language`.
 
 Modifiers:
 
 - [`.loop()`](bloom-language-modifiers.mdx#loop) `()`: Plays again from the start each time it ends.
-- [`.paused()`](bloom-language-modifiers.mdx#paused) `(value: boolean)`
-- [`.fallback()`](bloom-language-modifiers.mdx#fallback) `(value: Child)`: What draws in its place where it cannot play (reduced motion, no player).
-- [`.captions()`](bloom-language-modifiers.mdx#captions) `(value: [VideoCaption])`: The caption tracks (`VideoCaption(url:lang:label:)`, WebVTT): the controls' captions button turns them on and off and the settings' Captions menu picks one; none shows until the reader turns one on. A `<track>` on the web (another origin's file read once as a blob), side-loaded subtitles drawn over the picture on Android; iOS keeps them (AVPlayer draws a playlist's own).
-- [`.startAt()`](bloom-language-modifiers.mdx#startat) `(value: number)`: Where it starts, in seconds (a link to 1:23, a timestamp in a description), applied before it loads; a new value moves it there, playing or not. A `VideoPlayer`'s `seek(to:)` is kept the same way when the player has no decoder or no length yet.
-- [`.nowPlaying()`](bloom-language-modifiers.mdx#nowplaying) `(value: VideoNowPlaying?)`: What the system's media controls say plays while this video does (`VideoNowPlaying(title:artist:artwork:)`): `navigator.mediaSession` on the web (play, pause, seek back and forward, seek to, next when `.upNext` offers one), a media3 `MediaSession` on Android (headset and Bluetooth buttons, the Assistant), the Now Playing center on iOS. One video holds them at a time, the last that started; nothing plays in the background.
-- [`.onCaption()`](bloom-language-modifiers.mdx#oncaption) `(value: (String) -> Void)`: The app draws the captions (Clips' words over the reel): the words of the cue showing, of the track in the reader's language (else the first), handed over as they change, `""` between cues; Bloom draws none. Web and Android.
-- [`.endScreen()`](bloom-language-modifiers.mdx#endscreen) `(value: [VideoUpNext])`: The videos the controls offer at the end when no next video counts down: two on a phone's player, four on a wider one, with the replay. Web and Android.
-- [`.onEndScreen()`](bloom-language-modifiers.mdx#onendscreen) `(value: (Int) -> Void)`: One of the end screen's videos pressed, by its place in the list.
-- [`.decorative()`](bloom-language-modifiers.mdx#decorative) `()`: Hidden from assistive technology: its container already names it (a sticker message's press).
+- [`.speed()`](bloom-language-modifiers.mdx#speed) `(value: number)`: How fast it plays (1 as it was made).
+- [`.autoplay()`](bloom-language-modifiers.mdx#autoplay) `(value?: boolean)`: `false` holds it where it is.
+- [`.paused()`](bloom-language-modifiers.mdx#paused) `(value: boolean)`: Holds it where it is while true.
+- [`.fallback()`](bloom-language-modifiers.mdx#fallback) `(value: Child)`: Its still: drawn until the animation is, where it cannot play, and under reduced motion.
+- [`.decorative()`](bloom-language-modifiers.mdx#decorative) `()`: Hidden from assistive technology: its container already names it (a sticker's press). `.label(…)` names it otherwise (an image).
 
 And every universal modifier.
 

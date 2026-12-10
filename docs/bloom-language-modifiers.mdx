@@ -2547,6 +2547,15 @@ Plays again from the start each time it ends.
 - Signature: `.loop()`
 - Taken by: [lottie](bloom-language-nodes.mdx#lottie), [carousel](bloom-language-nodes.mdx#carousel)
 
+### `speed`
+
+How fast a `Lottie` plays: 1 as it was made, 2 twice as fast (a value that is not a positive number is 1).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.speed(value: number)`
+- Taken by: [lottie](bloom-language-nodes.mdx#lottie)
+
 ### `paused`
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
@@ -5793,12 +5802,13 @@ Each option's own box.
 
 ### `autoplay`
 
-Plays while it is on screen and pauses off it, the one audible video at a time.
+Plays while it is on screen and pauses off it, the one audible video at a time. On a `Lottie` it plays by itself unless
+`.autoplay(false)`, which holds it where it is.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.autoplay(value?: boolean)`
-- Taken by: [video](bloom-language-nodes.mdx#video), [videoPlayback](bloom-language-nodes.mdx#videoplayback)
+- Taken by: [video](bloom-language-nodes.mdx#video), [videoPlayback](bloom-language-nodes.mdx#videoplayback), [lottie](bloom-language-nodes.mdx#lottie)
 - Narrower on: [video](bloom-language-nodes.mdx#video) (a value (optional))
 
 ### `closeDelay`

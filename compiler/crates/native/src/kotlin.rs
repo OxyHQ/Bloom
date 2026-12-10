@@ -869,6 +869,8 @@ const NODES: &[&str] = &[
     "Tabs",
     "TabItem",
     "Video",
+    // A Lottie animation (`Lottie.kt`): Oxy's stickers.
+    "Lottie",
     "LinearGradient",
     "EdgeScrim",
     "SVGIcon",
@@ -11579,6 +11581,9 @@ impl<'a> Emitter<'a> {
                     None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
                 // `.fallback { context in View }`: drawn in place of the content.
+                // `.fallback(Image(still))`: the view drawn until the animation is (`Lottie.kt`).
+                ("Lottie", "fallback", Some(a)) => self.view_arg(&a.value, indent),
+                ("Lottie", "speed", Some(a)) => format!("({}).toDouble()", self.expr(&a.value)),
                 ("ErrorBoundary", "fallback", _) => match m.trailing.as_deref() {
                     Some(c) => self.view_closure(c, indent),
                     None => arg.map(|a| self.view_arg(&a.value, indent)).unwrap_or_default(),

@@ -31,9 +31,13 @@
     "test": "jest",
     "typescript": "tsc --noEmit -p .",
     "generate:dom": "bun scripts/dom/generate.ts",
-    "generate:graphemes": "node scripts/generate-graphemes.mjs"
+    "generate:graphemes": "node scripts/generate-graphemes.mjs",
+    "vendor:lottie": "bun scripts/vendor/lottie.ts"
   },
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "lottie-web": "5.13.0"
   }
 }

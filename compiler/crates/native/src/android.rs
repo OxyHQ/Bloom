@@ -232,6 +232,7 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/RefreshPlacement.kt"),
     ),
     ("so/oxy/bloom/ui/Video.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Video.kt")),
+    ("so/oxy/bloom/ui/Lottie.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Lottie.kt")),
     (
         "so/oxy/bloom/ui/VideoControls.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/VideoControls.kt"),
@@ -832,6 +833,8 @@ const PROFILEINSTALLER: &str = "1.4.0";
 const COROUTINES: &str = "1.10.2";
 /// Media3, the version expo-video ships (one ExoPlayer in an app that has both).
 const MEDIA3: &str = "1.9.1";
+/// Airbnb's lottie-compose, which `Lottie` draws through (`Lottie.kt`): Oxy's stickers.
+const LOTTIE: &str = "6.7.1";
 /// OkHttp, which `WebSocket` is over (`WebSocketExterns.kt`): in an app that compiles the module only.
 const OKHTTP: &str = "4.12.0";
 /// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
@@ -1370,6 +1373,7 @@ dependencies {{
   implementation("androidx.media3:media3-exoplayer:{MEDIA3}")
   implementation("androidx.media3:media3-exoplayer-hls:{MEDIA3}")
   implementation("androidx.media3:media3-session:{MEDIA3}")
+  implementation("com.airbnb.android:lottie-compose:{LOTTIE}")
 {std_dependencies}}}
 "#
         ),

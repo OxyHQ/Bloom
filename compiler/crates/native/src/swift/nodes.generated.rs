@@ -244,7 +244,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("LocationPuck", &["style"]),
     ("Lockup", &["size", "shape", "divider", "lines"]),
     ("LockupSkeleton", &["size", "divider"]),
-    ("Lottie", &["loop", "paused", "fallback", "decorative"]),
+    ("Lottie", &["loop", "speed", "autoplay", "paused", "fallback", "decorative"]),
     ("MailComposeSurface", &["style", "loading", "minimized"]),
     ("MailMessage", &["expanded", "starred"]),
     ("MailQuoteToggle", &["expanded"]),
