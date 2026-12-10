@@ -93,7 +93,12 @@ fn the_native_projects_register_the_dependencies_catalogs_under_the_apps() {
     let _ = std::fs::remove_dir_all(&base);
     for es in [&android_es, &ios_es] {
         assert!(es.contains("Se unió") && es.contains("Siguiente"), "{es}");
-        assert!(es.contains("\"Entrar\"") && !es.contains("Iniciar sesión"), "the app's entry wins: {es}");
+        // The app's entry wins under the key; the package's replaced one is kept under its name, which the package's own lookups read first.
+        assert!(es.contains("\"account.title\": \"Entrar\""), "the app's entry wins: {es}");
+        assert!(
+            es.contains("\"AccountKit::account.title\": \"Iniciar sesión\""),
+            "the package keeps its own: {es}"
+        );
     }
     assert_eq!(android_es, ios_es);
     assert!(entry.contains("  init() { registerBundledCatalogs() }\n"), "{entry}");

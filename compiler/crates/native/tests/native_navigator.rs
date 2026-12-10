@@ -77,7 +77,8 @@ fn the_tab_bar_folds_on_scroll() {
     let n = runtime("Navigation.kt");
     assert!(n.contains("val fold = remember(density) { BarFold(density) }"));
     assert!(n.contains("LaunchedEffect(nav.selected) { fold.open() }"));
-    assert!(n.contains("Box(Modifier.fillMaxSize().nestedScroll(fold)) {"));
+    // The fold reads the tab pages' scroll first; a leading page's swipe that goes nowhere is stopped after it (`stopAtLead`, 65e5ce768).
+    assert!(n.contains("Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead)) {"));
     assert!(n.contains("folded = fold.folded,"));
     let c = runtime("Chrome.kt");
     assert!(c.contains("class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {"));

@@ -14,7 +14,9 @@ fn runtime(file: &str) -> String {
 #[test]
 fn a_virtual_list_is_lazy_only_where_it_has_a_height() {
     let views = runtime("Views.kt");
-    let list = views.split("fun <T : Identifiable> VirtualList(").nth(1).expect("VirtualList");
+    // `VirtualList` keys its rows (`KeyedRow`) and hands them to `IdentifiedVirtualList`, which chooses the list.
+    let list =
+        views.split("fun <T : Identifiable> IdentifiedVirtualList(").nth(1).expect("IdentifiedVirtualList");
     let dispatch = list.split("private fun <T : Identifiable> InlineVirtualList").next().unwrap();
     assert!(dispatch.contains("BoxWithConstraints(modifier)"), "{dispatch}");
     assert!(dispatch.contains("if (constraints.hasBoundedHeight)"), "{dispatch}");

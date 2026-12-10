@@ -31,6 +31,11 @@ const MATERIAL_ONLY: &[(&str, &str)] = &[
 /// The material itself.
 const MATERIAL: &str = "Material.kt";
 
+/// The standard library's `Haptics` (`stdlib/Bloom/Haptics.bloom`): the tap an app asks for itself
+/// (`Haptics.selection()`, `Haptics.impact(…)`), not a component's material, so it may vibrate, and
+/// nothing else of the list.
+const HAPTICS: &str = "so/oxy/bloom/std/HapticsExterns.kt";
+
 /// The runtime's Kotlin, but for the lens engine itself (`so/oxy/bloom/glassmenu`), which is what the
 /// material draws through.
 fn kotlin_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -59,9 +64,13 @@ fn only_the_material_blurs_stretches_or_vibrates() {
             continue;
         }
         let text = std::fs::read_to_string(file).unwrap();
+        let haptics = file.ends_with(HAPTICS);
         for (number, line) in text.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");
             for (pattern, what) in MATERIAL_ONLY {
+                if haptics && *what == "a vibration" {
+                    continue;
+                }
                 if code.contains(pattern) {
                     found.push(format!(
                         "{}:{}: `{pattern}` ({what}) belongs to the material: draw through bloomMaterial, bloomGlass or bloomBlur",

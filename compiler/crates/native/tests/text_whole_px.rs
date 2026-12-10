@@ -54,7 +54,13 @@ fn every_text_the_runtime_draws_goes_through_whole_px() {
     }
     let controls = runtime("Controls.kt");
     let editor = function(&controls, "fun TextEditor(");
-    assert!(editor.contains("textStyle = wholePx(style),"), "{editor}");
+    // A `.floatingLabel()` editor sets its line as the floating TextField does (`FLOAT_FIELD_LINE`, 6e46f2cce); any other through whole px.
+    assert!(
+        editor.contains(
+            "textStyle = if (floats) style.copy(fontSize = 14.sp, lineHeight = FLOAT_FIELD_LINE) else wholePx(style),"
+        ),
+        "{editor}"
+    );
 }
 
 #[test]
