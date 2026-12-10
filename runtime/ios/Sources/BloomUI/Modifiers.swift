@@ -259,6 +259,12 @@ extension View {
     blur(radius: CGFloat(max(0, radius)))
   }
 
+  /// `.blur()`: the view floats over the content as an island, on Bloom's glass in a capsule (Android's `bloomBlur()`,
+  /// the window's lens; the web's `BlurIsland`).
+  public func bloomBlur() -> some View {
+    bloomMaterial(.glass(), in: Capsule())
+  }
+
   /// `.corner(.lg)`: a radius, circular as React Native draws it (`.cornerCurve(.smooth)`
   /// is continuous).
   public func bloomCorner(_ corner: Tokens.Corner) -> some View {
