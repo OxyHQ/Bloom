@@ -128,7 +128,7 @@ test('a clear sheet paints no panel over the backdrop: the theme’s background 
   root.className = 'bl-dialog-root bl-sheet-root bl-bottom-sheet-root bl-sheet-full bl-sheet-clear';
   root.style.setProperty('--background', 'rgb(22, 5, 42)');
   const panel = root.appendChild(document.createElement('div'));
-  panel.className = 'bl-dialog bl-live';
+  panel.className = 'bl-dialog';
   const flat = document.body.appendChild(document.createElement('div'));
   flat.className = 'bl-dialog-root bl-sheet-root';
   flat.style.setProperty('--background', 'rgb(22, 5, 42)');
