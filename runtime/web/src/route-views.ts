@@ -4,7 +4,7 @@
 // its screen at once. A view drawn before its chunk is there (a push in the first idle moment) draws nothing until it arrives, in place.
 // `bloom dev web` loads every module by itself and never goes through here.
 //
-// The same loader is the language's `import lazy { X } from "./X"` (`$lazy`): a view whose module loads when it is first drawn or
+// The same loader is the language's `import lazy` of a view (`$lazy`): a view whose module loads when it is first drawn or
 // `preload(X)`ed, drawn inside `Deferred { X(…) } placeholder: { … }` (`$deferred`), which shows its placeholder until each lazy view it
 // draws has loaded: a sheet, a dialog, a settings page leave the page's entry and load when they are opened.
 
@@ -85,7 +85,7 @@ export function $lazyView<P>(
   return lazyComponent(name, lazy);
 }
 
-/** `import lazy { X } from "./X"`: the view `name` of the module `load` imports, loaded when it is first drawn or preloaded. */
+/** `import lazy` of a view: the view `name` of the module `load` imports, loaded when it is first drawn or preloaded. */
 export function $lazy<P>(
   name: string,
   load: () => Promise<Record<string, unknown>>,
