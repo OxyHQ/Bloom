@@ -158,7 +158,11 @@ private struct NavigationTopToolbar: ViewModifier {
   @ViewBuilder func body(content: Content) -> some View {
     let field = topToolbar.searchField
     let editing = field.map { !$0.canCollapse || searchOpen } ?? false
-    let titled = content.navigationTitle(editing ? "" : topToolbar.title).toolbar {
+    // A start-aligned inline title (Bloom's default, as Android's and the web's bars draw it) is the runtime's, beside the leading
+    // controls: the system's inline title is centred.
+    let leadingTitle = topToolbar.align == .start && topToolbar.titleDisplay == .inline
+      && (topToolbar.drawsIdentity || !topToolbar.title.isEmpty)
+    let titled = content.navigationTitle(editing || leadingTitle ? "" : topToolbar.title).toolbar {
       if editing, let field {
         ToolbarItem(placement: .principal) {
           BoundSearchField(field: field, focusOnOpen: field.canCollapse,
@@ -180,7 +184,13 @@ private struct NavigationTopToolbar: ViewModifier {
           ForEach(topToolbar.leading.indices, id: \.self) { topToolbar.leading[$0].environment(\.bloomInSystemToolbar, true) }
         }
       }
-      if !editing, topToolbar.drawsIdentity {
+      if !editing, leadingTitle {
+        if #available(iOS 26.0, macOS 26.0, *) {
+          ToolbarItem(placement: leading) { identity.fixedSize() }.sharedBackgroundVisibility(.hidden)
+        } else {
+          ToolbarItem(placement: leading) { identity.fixedSize() }
+        }
+      } else if !editing, topToolbar.drawsIdentity {
         ToolbarItem(placement: .principal) { identity }
       }
       if !editing, !topToolbar.trailing.isEmpty {

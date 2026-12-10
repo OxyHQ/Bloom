@@ -352,7 +352,11 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   let sheets: [R]
   let destination: (R) -> Destination
   @StateObject private var router = BloomRouter()
+  /// The tabs opened so far: a tab is built the first time it is in front, and kept after (as the web's and Android's tabs:
+  /// a tab never opened runs none of its screen's tasks, such as a signed-out screen's sign-in).
+  @State private var visited: Set<Int> = []
   @Environment(\.bloomTabBarStyle) private var tabBarStyle
+  @Environment(\.bloomPalette) private var palette
   /// The `NavigationPanel` the stack is drawn in (NavigationPanel.swift), none for the page's own stack.
   @Environment(\.bloomPanelHost) private var panelHost
 
@@ -371,6 +375,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         SwiftUI.ZStack {
           ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
             let front = router.selected == index
+            if front || visited.contains(index) {
             stack(index, tab.route)
               // The bar claims the bottom edge at its expanded height (the content scrolls
               // under it, and ends above it).
@@ -382,6 +387,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
               .accessibilityHidden(!front)
               // Only the tab in front drives the chrome.
               .transformPreference(BloomScrollOffsetKey.self) { if !front { $0 = 0 } }
+              .onAppear { visited.insert(index) }
+            }
           }
         }
         .overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .bottom) { y in
@@ -431,11 +438,15 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
       get: { router.paths[index] ?? [] },
       set: { router.paths[index] = $0 })
     // The back swipe (BackGesture.swift): each screen pushed follows it whether or not it shows the system's back button.
+    // Each screen on the theme's page colour, under the bars too (the system's is white): the web's page and Android's
+    // screens are the palette's background.
+    let page = palette.color(.background)
     return SwiftUI.NavigationStack(path: path) {
       destination(start)
         .bloomBackGesture()
+        .background(page.ignoresSafeArea())
         .navigationDestination(for: AnyHashable.self) { route in
-          if let r = route.base as? R { destination(r).bloomBackGesture() }
+          if let r = route.base as? R { destination(r).bloomBackGesture().background(page.ignoresSafeArea()) }
         }
     }
   }
@@ -456,6 +467,8 @@ struct TabBarHost: View {
   @State private var minimizer = BloomTabBarMinimizer()
   @State private var minimized = 0.0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
+  @Environment(\.bloomBottomBarStyle) private var barStyle
 
   var body: some View {
     GeometryReader { proxy in
@@ -465,7 +478,7 @@ struct TabBarHost: View {
         BloomProgressiveBlur(edge: .bottom, height: bottom + BloomTabBarMetrics.height + BloomTabBarMetrics.blurBleed)
         // `bottom` from the screen's edge; the band under it reaches the edge (padding the whole stack by the inset
         // after `ignoresSafeArea` lifted the band too, and left the home indicator's strip unpainted and sharp).
-        BloomTabBar(items, selection: $selection, minimized: minimized)
+        BloomTabBar(items, selection: $selection, minimized: minimized, appearance: barStyle)
           .padding(.bottom, CGFloat(bottom))
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

@@ -49,8 +49,19 @@ actor ImagePipeline {
     memory.totalCostLimit = 64 * 1024 * 1024
   }
 
+  /// An image the app packs (`App(resources:)`), named without its extension (`Image("gemies-welcome")`): its file URL in the
+  /// bundle, else none (a URL, a data URL, or a name the app does not pack).
+  static func packed(_ name: String) -> String? {
+    guard !name.isEmpty, !name.contains(":"), !name.contains("/") else { return nil }
+    for ext in ["png", "webp", "jpg", "jpeg", "gif", "heic"] {
+      if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url.absoluteString }
+    }
+    return nil
+  }
+
   /// The picture at `source`, decoded for `pixels` on its longest side (0: as stored).
   func image(_ source: String, pixels: Int) async -> UIImage? {
+    let source = Self.packed(source) ?? source
     let key = "\(pixels)@\(source)"
     if let hit = memory.object(forKey: key as NSString) { return hit }
     if let running = inflight[key] { return await running.value }
@@ -75,6 +86,8 @@ actor ImagePipeline {
       return header.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding.map { Data($0.utf8) }
     }
     guard let url = URL(string: source) else { return nil }
+    // A packed image: read from the bundle, never cached again.
+    if url.isFileURL { return try? Data(contentsOf: url) }
     let file = disk.appendingPathComponent(stableKey(source))
     if let cached = try? Data(contentsOf: file) { return cached }
     for delay in [0.0, 2.0, 8.0] {
