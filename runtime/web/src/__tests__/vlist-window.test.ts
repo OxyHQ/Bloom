@@ -1,0 +1,135 @@
+/** @jest-environment jsdom */
+// A VirtualList keeps what it draws only for the rows near the screen: a row the observer reports far gives its content back (its nodes and its
+// computations) and holds the height the observer reported; one that comes near draws again, a few a frame; a page of rows the app read draws as the
+// window reaches it, while a row or two (a chat's new message) draws before the frame. A pinned row and one holding the focus keep theirs. The browser's
+// observer is played by the test, as the Pixel's Chrome would report.
+
+import { $signal, mount, Text, VirtualList } from '../index';
+import { onCleanup } from '../reactive';
+
+type Report = { target: Element; isIntersecting: boolean; boundingClientRect: { height: number } };
+let observers: {
+  callback: (entries: Report[]) => void;
+  targets: Set<Element>;
+  options?: IntersectionObserverInit;
+}[] = [];
+class FakeIntersectionObserver {
+  private readonly entry;
+  constructor(callback: (entries: Report[]) => void, options?: IntersectionObserverInit) {
+    this.entry = { callback, targets: new Set<Element>(), options };
+    observers.push(this.entry);
+  }
+  observe(target: Element) {
+    this.entry.targets.add(target);
+  }
+  unobserve(target: Element) {
+    this.entry.targets.delete(target);
+  }
+  disconnect() {
+    this.entry.targets.clear();
+  }
+}
+
+/** The window's observer (the one with the window's margin), telling it where `rows` are. */
+const report = (rows: Element[], near: boolean, height = 120) => {
+  const window = observers.find((o) => o.options?.rootMargin === '200%');
+  if (!window) throw new Error('no window observer');
+  window.callback(
+    rows
+      .filter((row) => window.targets.has(row))
+      .map((target) => ({ target, isIntersecting: near, boundingClientRect: { height } })),
+  );
+};
+
+let frames: FrameRequestCallback[] = [];
+const frame = () => {
+  const run = frames;
+  frames = [];
+  for (const f of run) f(0);
+};
+
+beforeEach(() => {
+  observers = [];
+  frames = [];
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver =
+    FakeIntersectionObserver;
+  globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+  document.body.innerHTML = '<div id="root"></div>';
+});
+
+afterEach(() => {
+  delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("a VirtualList's window", () => {
+  it('gives a far row its content back at the height it had, and draws it again when it comes near', async () => {
+    const released: string[] = [];
+    const root = document.getElementById('root')!;
+    mount(
+      () =>
+        VirtualList(['a', 'b', 'c'], ({ item }) => {
+          onCleanup(() => released.push(item));
+          return Text(`row ${item}`);
+        }),
+      root,
+    );
+    await settle();
+    const rows = [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    // The first screen is drawn in its build, as it always was.
+    expect(rows.map((r) => r.textContent)).toEqual(['row a', 'row b', 'row c']);
+    report([rows[2]!], false, 140);
+    expect(rows[2]!.textContent).toBe('');
+    expect(rows[2]!.style.height).toBe('140px');
+    expect(released).toEqual(['c']);
+    report([rows[2]!], true);
+    expect(rows[2]!.textContent).toBe('');
+    frame();
+    expect(rows[2]!.textContent).toBe('row c');
+    expect(rows[2]!.style.height).toBe('');
+  });
+
+  it("holds a page of rows the app read at the rows' height and draws them as the window reaches them; one new row at once", async () => {
+    const [items, setItems] = $signal(['a', 'b']);
+    const root = document.getElementById('root')!;
+    mount(() => VirtualList(items, ({ item }) => Text(item)), root);
+    await settle();
+    const first = [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    report(first, false, 100);
+    report(first, true);
+    frame();
+    const page = Array.from({ length: 10 }, (_, i) => `p${i}`);
+    setItems(['a', 'b', ...page]);
+    await settle();
+    const rows = [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    expect(rows).toHaveLength(12);
+    const fresh = rows.slice(2);
+    expect(fresh.every((r) => r.textContent === '' && r.style.height === '100px')).toBe(true);
+    report(fresh.slice(0, 3), true);
+    frame();
+    expect(fresh.slice(0, 3).map((r) => r.textContent)).toEqual(['p0', 'p1', 'p2']);
+    expect(fresh[3]!.textContent).toBe('');
+    // A chat's new message: drawn before the frame.
+    setItems(['a', 'b', ...page, 'new']);
+    await settle();
+    expect(root.querySelector('.bl-vlist-body')!.lastElementChild!.textContent).toBe('new');
+  });
+
+  it('keeps the content of a row holding the focus', async () => {
+    const root = document.getElementById('root')!;
+    mount(
+      () =>
+        VirtualList(['a'], () => {
+          const input = document.createElement('input');
+          return input;
+        }),
+      root,
+    );
+    await settle();
+    const row = root.querySelector<HTMLElement>('.bl-vlist-row')!;
+    row.querySelector('input')!.focus();
+    report([row], false);
+    expect(row.querySelector('input')).not.toBeNull();
+  });
+});

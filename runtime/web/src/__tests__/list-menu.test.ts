@@ -157,11 +157,12 @@ describe('VirtualList', () => {
   });
 
   it('asks for more when an observer says the end is near, and reads no size or scroll position to know it', async () => {
+    // The end's observer (the list's window of rows has one of its own, with its own margin).
     const seen: IntersectionObserverCallback[] = [];
     const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
     (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
-      constructor(callback: IntersectionObserverCallback) {
-        seen.push(callback);
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        if (options?.rootMargin?.endsWith('px 0px')) seen.push(callback);
       }
       observe() {}
       disconnect() {}

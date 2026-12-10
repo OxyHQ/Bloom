@@ -1,7 +1,9 @@
 // `VirtualList(items) { row in … }` on the DOM (ADR 0004): the rows of a list, kept by their key as `for` keeps
-// them (`$each`), in a column that scrolls. The browser does the virtualising: every row is `content-visibility:
-// auto`, so one off screen is neither laid out nor painted, and `.estimatedItemSize` is the size it holds until
-// it is seen. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
+// them (`$each`), in a column that scrolls. Each row keeps its place (its block, in the flow of whatever scrolls the
+// screen: the document, a pane, a sheet's body), and only the rows near the screen keep what they draw: a row two
+// screens away gives its content back (its DOM, its listeners, its computations) and holds the height it had, and it
+// draws again when it comes near (`windowRows`). Off screen a row is `content-visibility: auto`, and
+// `.estimatedItemSize` is the size a row that was never drawn holds. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
 // runs once each time the scroll reaches the end of a list that has grown since.
 
 import { $each, bind, type Child, el, insert, type Node } from './core';
@@ -13,9 +15,11 @@ import {
   $derive,
   $signal,
   $v,
+  context,
   effect,
   type Getter,
   onCleanup,
+  root,
   untrack,
   type Value,
   callback,
@@ -29,6 +33,78 @@ export interface ListRow<T> {
 
 /** How near the end counts as reaching it, in px. */
 const END_REACH = 240;
+
+/** How far from the screen a row keeps what it draws: two screens above it and two below (the observer's margin). */
+const WINDOW_MARGIN = '200%';
+/** A batch of rows this long (a page the app read) draws a few at a time, over frames; a shorter one (a chat's new message) at once. */
+const BATCH_AT_ONCE = 4;
+/** How long rows may take to draw in one frame, in ms, before the rest wait for the next. */
+const FRAME_BUDGET_MS = 6;
+
+/** A row's content, drawn or given back: what `windowRows` keeps of each row. */
+interface RowContent {
+  /** Draws the row's content (once; again after it was given back). */
+  readonly draw: () => void;
+  /** Gives the content back, the row holding `height` px; a row that must stay (pinned, holding the focus) keeps it. */
+  readonly release: (height: number) => void;
+  readonly drawn: () => boolean;
+}
+
+/**
+ * The rows near the screen draw, the others give their content back (FlashList's window, done by the browser's observer: the script reads
+ * no scroll position and measures nothing; a row's height is what the observer reports). Rows the observer says are near and are not drawn
+ * draw in document order, as many as fit `FRAME_BUDGET_MS` a frame, so a page of rows the app read lands over a few frames, not in one long
+ * task. Rows built before it starts (the first screen) are drawn in their build, as they always were.
+ */
+function windowRows(rootOf: HTMLElement | null) {
+  const contents = new WeakMap<Element, RowContent>();
+  const waiting = new Set<Element>();
+  let scheduled = false;
+  const now = () => globalThis.performance?.now() ?? Date.now();
+  const pump = () => {
+    scheduled = false;
+    const start = now();
+    for (const slot of waiting) {
+      waiting.delete(slot);
+      if (slot.isConnected) contents.get(slot)?.draw();
+      if (now() - start > FRAME_BUDGET_MS) break;
+    }
+    if (waiting.size > 0) schedule();
+  };
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(pump);
+  };
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const content = contents.get(entry.target);
+        if (!content) continue;
+        if (entry.isIntersecting) {
+          if (!content.drawn()) {
+            waiting.add(entry.target);
+            schedule();
+          }
+        } else {
+          waiting.delete(entry.target);
+          if (content.drawn()) content.release(entry.boundingClientRect.height);
+        }
+      }
+    },
+    { root: rootOf, rootMargin: WINDOW_MARGIN },
+  );
+  return {
+    watch(slot: Element, content: RowContent) {
+      contents.set(slot, content);
+      observer.observe(slot);
+    },
+    stop() {
+      observer.disconnect();
+      waiting.clear();
+    },
+  };
+}
 
 /** The tag of the mark at a list's foot. */
 const END_TAG = 'bl-vlist-end';
@@ -133,6 +209,19 @@ export function VirtualList<T>(
   const fronts: ((row: HTMLElement) => void)[] = [];
   // `.stickyIndices`: the rows held at the chrome's foot as the page scrolls (`FlashList`'s `stickyHeaderIndices`).
   let pinned: Value<readonly number[] | undefined>;
+  // The window of rows that draw (`windowRows`), once the list is in the page; until then every row draws in its build. Each row's content, for it to
+  // watch; the rows built in one pass (a page the app read), drawn a few at a time when there are many; the height a row never drawn holds.
+  let windowed: ReturnType<typeof windowRows> | undefined;
+  const rows = new Map<Element, RowContent>();
+  let batch: { slot: HTMLElement; content: RowContent }[] = [];
+  // The list's first rows (the pass that first gives it any) draw in their build, the screen's first frame; later passes go through the window.
+  let shown = false;
+  let heights = 0;
+  let measured = 0;
+  const estimate = () =>
+    measured > 0
+      ? heights / measured
+      : parseFloat(e.style.getPropertyValue('--bl-vlist-item')) || 64;
   // The rows start once the node's own chain has been applied (its `.itemKey` is read when a row is first kept), a
   // microtask after it is built.
   const [started, start] = $signal(false);
@@ -164,10 +253,53 @@ export function VirtualList<T>(
     // `.stickyIndices` (its chain has run when the rows start) gives its rows nothing to watch.
     const held =
       pinned === undefined ? undefined : $derive(() => ($v(pinned) ?? []).includes(index()));
-    insert(
-      slot,
-      untrack(() => row({ item: value, index: untrack(() => index()) })),
-    );
+    // The row's content, in a root of its own: given back when the row is far from the screen, drawn again when it comes near, in the context it was
+    // built in. A pinned row, and one holding the focus, keeps it.
+    const given = context();
+    let release: (() => void) | undefined;
+    const content: RowContent = {
+      drawn: () => release !== undefined,
+      draw: () => {
+        if (release) return;
+        slot.style.removeProperty('height');
+        release = root(
+          (dispose) => {
+            insert(
+              slot,
+              untrack(() => row({ item: value, index: untrack(() => index()) })),
+            );
+            return dispose;
+          },
+          true,
+          given,
+        );
+      },
+      release: (height) => {
+        if (!release || (held && untrack(held)) || slot.contains(slot.ownerDocument.activeElement))
+          return;
+        if (height > 0) {
+          heights += height;
+          measured++;
+          slot.style.height = `${height}px`;
+        }
+        release();
+        release = undefined;
+        slot.replaceChildren();
+      },
+    };
+    rows.set(slot, content);
+    onCleanup(() => {
+      rows.delete(slot);
+      release?.();
+    });
+    if (windowed && shown && !(held && untrack(held))) {
+      batch.push({ slot, content });
+      if (batch.length === 1) queueMicrotask(settleBatch);
+    } else {
+      content.draw();
+      if (windowed) batch.push({ slot, content });
+      if (batch.length === 1) queueMicrotask(settleBatch);
+    }
     // A pinned row is `display: contents` (`data-pinned`): the row's own content is what sticks (`data-sticky`), and the mark that docks the toolbar is its sibling in the flow,
     // at the place the content has before it is held: a mark inside the sticky box would stick with it, and a view timeline never sees it leave.
     if (!held) return slot;
@@ -186,6 +318,18 @@ export function VirtualList<T>(
     });
     return slot;
   };
+  // The rows a pass built once the window watches: a few (a chat's new message) draw before the frame, as they always did; a page of them holds the
+  // estimated height and draws as the window reaches it, a few a frame.
+  function settleBatch() {
+    const built = batch;
+    batch = [];
+    shown = true;
+    for (const { slot, content } of built) {
+      if (built.length < BATCH_AT_ONCE) content.draw();
+      else if (!content.drawn()) slot.style.height = `${estimate()}px`;
+      windowed?.watch(slot, content);
+    }
+  }
   insert(body, $each(list, build, (item, index) => (key ? key(item(), index()) : item())) as Child);
   // The empty state shows while there are no rows.
   const toggleEmpty = () => {
@@ -257,6 +401,18 @@ export function VirtualList<T>(
       });
       end.observe(mark);
       return () => end.disconnect();
+    });
+  // The window starts once the list is in the page (its scroller known): the rows drawn so far are watched, and give their content back when far.
+  if (typeof IntersectionObserver !== 'undefined')
+    whenPlaced((rootOf) => {
+      const watching = windowRows(rootOf);
+      windowed = watching;
+      for (const [slot, content] of rows) watching.watch(slot, content);
+      // Out of the page the rows stay as they are; put back, a new window draws those near the screen.
+      return () => {
+        watching.stop();
+        if (windowed === watching) windowed = undefined;
+      };
     });
   const view = (target: HTMLElement) => (content: Child) => {
     insert(target, content);

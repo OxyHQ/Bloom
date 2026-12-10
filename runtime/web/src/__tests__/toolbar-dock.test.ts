@@ -66,7 +66,9 @@ class FakeObserver {
     ]);
   }
 }
-const live = () => FakeObserver.all.filter((o) => !o.disconnected);
+// The observers that watch the toolbar's dock (a list's window of rows, `rootMargin: 200%`, is the list's own).
+const live = () =>
+  FakeObserver.all.filter((o) => !o.disconnected && o.options?.rootMargin !== '200%');
 
 /** The browser has scroll timelines (or not): what `CSS.supports` answers the runtime. */
 function timelines(on: boolean) {
