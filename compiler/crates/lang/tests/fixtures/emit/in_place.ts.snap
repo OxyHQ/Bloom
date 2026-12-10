@@ -1,4 +1,4 @@
-import { $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $state, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 function $appendAll<T>(items: T[], more: readonly T[]): void {
   for (const item of more) items.push(item);
@@ -188,8 +188,8 @@ return [c, bags[1]!] as const;
 }
 
 function Basket(props: Record<string, never> = {}): Node {
-const [items, setItems] = $signal<readonly number[]>([]);
-const [counts, setCounts] = $signal<Readonly<Record<string, number>>>({});
+const [items, setItems] = $state<readonly number[]>("items:readonly number[]", []);
+const [counts, setCounts] = $state<Readonly<Record<string, number>>>("counts:Readonly<Record<string, number>>", {});
 const $view = m$onPress(Button(Text("Add")), () => {
 const $t7 = items().length;
 setItems($mutated(items(), ($copy) => $copy.push($t7)));

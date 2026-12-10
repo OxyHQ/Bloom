@@ -1,4 +1,4 @@
-import { $r, $signal, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $r, $state, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface IslandProps {
@@ -14,7 +14,7 @@ export interface CountedProps {
   readonly props: number;
 }
 export function Counted($props: CountedProps): Node {
-const [taps, setTaps] = $signal<number>(0);
+const [taps, setTaps] = $state<number>("taps:number", 0);
 const $view = m$onPress(Button(Text($r(() => `${$props.props + taps()}`))), () => {
 setTaps(taps() + (1));
 });

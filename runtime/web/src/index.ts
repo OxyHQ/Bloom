@@ -50,6 +50,7 @@ export { Search, SecureField, TextEditor, TextField, type TextBinding } from './
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { $deferred, $lazy, $preload, type LazyComponent } from './route-views';
+export { $state } from './row-state';
 export {
   $pathname,
   $redirect,

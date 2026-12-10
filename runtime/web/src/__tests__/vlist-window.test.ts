@@ -4,8 +4,8 @@
 // window reaches it, while a row or two (a chat's new message) draws before the frame. A pinned row and one holding the focus keep theirs. The browser's
 // observer is played by the test, as the Pixel's Chrome would report.
 
-import { $signal, mount, Text, VirtualList } from '../index';
-import { onCleanup } from '../reactive';
+import { $signal, $state, mount, Text, VirtualList } from '../index';
+import { $derive, onCleanup } from '../reactive';
 
 type Report = { target: Element; isIntersecting: boolean; boundingClientRect: { height: number } };
 let observers: {
@@ -114,6 +114,41 @@ describe("a VirtualList's window", () => {
     setItems(['a', 'b', ...page, 'new']);
     await settle();
     expect(root.querySelector('.bl-vlist-body')!.lastElementChild!.textContent).toBe('new');
+  });
+
+  it("keeps a row's @State for its key when it draws again, and none of a row that left", async () => {
+    const [items, setItems] = $signal(['a', 'b']);
+    const root = document.getElementById('root')!;
+    mount(
+      () =>
+        VirtualList(items, ({ item }) => {
+          // A post's "Show more", opened, and a second state of the same name in the same row.
+          const [open, setOpen] = $state('open:boolean', false);
+          const [other] = $state('open:boolean', 'second');
+          const label = Text($derive(() => `${item} ${open() ? 'open' : 'closed'} ${other()}`));
+          (label as HTMLElement).onclick = () => setOpen(true);
+          return label;
+        }),
+      root,
+    );
+    await settle();
+    const rows = () => [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    (rows()[1]!.firstElementChild as HTMLElement).click();
+    await settle();
+    expect(rows()[1]!.textContent).toBe('b open second');
+    report([rows()[1]!], false);
+    expect(rows()[1]!.textContent).toBe('');
+    report([rows()[1]!], true);
+    frame();
+    await settle();
+    expect(rows().map((r) => r.textContent)).toEqual(['a closed second', 'b open second']);
+    // A row whose key left the list and came back starts again.
+    setItems(['a']);
+    await settle();
+    setItems(['a', 'b']);
+    await settle();
+    frame();
+    expect(rows()[1]!.textContent).toBe('b closed second');
   });
 
   it('keeps the content of a row holding the focus', async () => {

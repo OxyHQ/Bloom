@@ -7,7 +7,7 @@
 //! is, what its members are, and where its body reads state:
 //!
 //! - **A view is a function called once.** `function Name($props) { … return node; }`: no render,
-//!   no virtual tree, no memo cache. Its `@State`s are signals (`const [x, setX] = $signal(v)`),
+//!   no virtual tree, no memo cache. Its `@State`s are signals (`const [x, setX] = $state("x:T", v)`),
 //!   read `x()`; its derived `let`s are computations (`$derive(() => …)`), read `x()`; its props
 //!   are read where they are used (`$props.title`), so a parent's getter stays live.
 //! - **Fine-grained reactivity from the checker.** A node's or a modifier's argument that reads
@@ -1341,16 +1341,17 @@ impl Emitter<'_> {
                         self.push_stmt(Frag::at(state.span, format!("const {name} = {id}();")));
                     }
                     StateAttr::State => {
-                        let signal = self.dom_import("$signal");
                         let setter = self.setter(local);
                         let value = self.expr(&state.value);
+                        // The cell is found again by its name and type: by the hot swap, in the view instance it belongs to; by a
+                        // `VirtualList`, in the row it is built in, when the row is drawn again (`row-state.ts`).
+                        let key = format!("{:?}", format!("{}:{ts}", self.ck.locals[local].name));
                         let mut line = if self.dev_site.is_some() {
-                            // A cell the hot swap keeps, by the view instance it belongs to, its name and its type.
                             let cell = self.dom_import("$devState");
-                            let key = format!("{:?}", format!("{}:{ts}", self.ck.locals[local].name));
                             Frag::at(state.span, format!("const [{name}, {setter}] = {cell}<{ts}>({key}, "))
                         } else {
-                            Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("))
+                            let cell = self.dom_import("$state");
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {cell}<{ts}>({key}, "))
                         };
                         line.f(value).s(");");
                         self.push_stmt(line);

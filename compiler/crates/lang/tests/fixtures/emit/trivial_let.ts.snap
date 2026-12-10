@@ -1,11 +1,11 @@
-import { $derive, $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $derive, $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface CounterProps {
   readonly step?: number;
 }
 export function Counter(props: CounterProps = {}): Node {
-const [count, setCount] = $signal<number>(0);
+const [count, setCount] = $state<number>("count:number", 0);
 const label = $derive(() => `Count ${count()}`);
 const long = $derive(() => `${count()} of ${(props.step ?? 1)} by ${count() + (props.step ?? 1)}`);
 const banner = () => Text($r(() => label()));

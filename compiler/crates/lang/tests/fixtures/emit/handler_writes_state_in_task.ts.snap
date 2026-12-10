@@ -1,9 +1,9 @@
-import { $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export function Saver(props: Record<string, never> = {}): Node {
-const [status, setStatus] = $signal<string>("ready");
-const [count, setCount] = $signal<number>(0);
+const [status, setStatus] = $state<string>("status:string", "ready");
+const [count, setCount] = $state<number>("count:number", 0);
 const save: () => void = (): void => {
 void (async () => {
 setStatus("saved");

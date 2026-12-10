@@ -1,4 +1,4 @@
-import { $effect, $r, $signal, $task, Text } from "@oxy.so/bloom-language/dom";
+import { $effect, $r, $state, $task, Text } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 import { logger } from "@oxy.so/core/logger";
 
@@ -7,9 +7,9 @@ export interface TickerProps {
   readonly step?: number;
 }
 export function Ticker(props: TickerProps): Node {
-const [count, setCount] = $signal<number>(0);
-const [paused, setPaused] = $signal<boolean>(false);
-const [seen, setSeen] = $signal<number>(0);
+const [count, setCount] = $state<number>("count:number", 0);
+const [paused, setPaused] = $state<boolean>("paused:boolean", false);
+const [seen, setSeen] = $state<number>("seen:number", 0);
 $effect(() => {
 if (paused()) {
 return;

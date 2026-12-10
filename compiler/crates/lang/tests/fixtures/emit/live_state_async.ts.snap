@@ -1,4 +1,4 @@
-import { $onChange, $r, $signal, $task, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $onChange, $r, $state, $task, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 interface Account {
@@ -14,10 +14,10 @@ return [id];
 }
 
 function ProfileScreen(props: Record<string, never> = {}): Node {
-const [user, setUser] = $signal<Account | undefined>(undefined);
-const [posts, setPosts] = $signal<readonly string[]>([]);
-const [chosen, setChosen] = $signal<string>("posts");
-const [count, setCount] = $signal<number>(0);
+const [user, setUser] = $state<Account | undefined>("user:Account | undefined", undefined);
+const [posts, setPosts] = $state<readonly string[]>("posts:readonly string[]", []);
+const [chosen, setChosen] = $state<string>("chosen:string", "posts");
+const [count, setCount] = $state<number>("count:number", 0);
 const readPosts: (fresh: boolean) => Promise<void> = async (fresh: boolean): Promise<void> => {
 const $t0 = user();
 if (!($t0 != null)) {

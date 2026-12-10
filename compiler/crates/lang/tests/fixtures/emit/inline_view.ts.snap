@@ -1,4 +1,4 @@
-import { $r, $signal, $switch, $task, Button, ErrorBoundary, Text, VStack, m$fallback, m$foreground, m$id, m$onError, m$onPress, m$resetKey } from "@oxy.so/bloom-language/dom";
+import { $r, $state, $switch, $task, Button, ErrorBoundary, Text, VStack, m$fallback, m$foreground, m$id, m$onError, m$onPress, m$resetKey } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 interface PostErrorFallbackProps {
@@ -22,7 +22,7 @@ return $view;
 }
 
 export function Counted(props: Record<string, never> = {}): Node {
-const [count, setCount] = $signal<number>(0);
+const [count, setCount] = $state<number>("count:number", 0);
 const $view = m$onPress(Button(Text($r(() => `${count()}`))), () => {
 setCount(count() + (1));
 });

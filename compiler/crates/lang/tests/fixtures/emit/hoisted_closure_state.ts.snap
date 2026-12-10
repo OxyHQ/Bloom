@@ -1,8 +1,8 @@
-import { $each, $effect, $r, $signal, Text, VStack } from "@oxy.so/bloom-language/dom";
+import { $each, $effect, $r, $state, Text, VStack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export function Recent(props: Record<string, never> = {}): Node {
-const [items, setItems] = $signal<readonly string[]>([]);
+const [items, setItems] = $state<readonly string[]>("items:readonly string[]", []);
 $effect(() => {
 const load = async () => {
 try {

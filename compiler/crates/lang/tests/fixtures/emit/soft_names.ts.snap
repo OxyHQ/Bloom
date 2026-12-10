@@ -1,4 +1,4 @@
-import { $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 interface Notice {
@@ -28,7 +28,7 @@ export interface ComposerProps {
   readonly from: string;
 }
 export function Composer(props: ComposerProps): Node {
-const [body, setBody] = $signal<string>("");
+const [body, setBody] = $state<string>("body:string", "");
 const type = "note";
 const $view = VStack(Text($r(() => `${type} from ${props.from}: ${body()}`)), m$onPress(Button(Text("Clear")), () => {
 setBody("");

@@ -1,4 +1,4 @@
-import { $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 function $appendAll<T>(items: T[], more: readonly T[]): void {
   for (const item of more) items.push(item);
@@ -28,7 +28,7 @@ return ["z"];
 }
 
 export function Tags(props: Record<string, never> = {}): Node {
-const [tags, setTags] = $signal<readonly string[]>([]);
+const [tags, setTags] = $state<readonly string[]>("tags:readonly string[]", []);
 const $view = VStack(m$onPress(Button(Text("Add")), () => {
 setTags([...tags(), "x"]);
 }), m$onPress(Button(Text("Load")), () => void (async () => {

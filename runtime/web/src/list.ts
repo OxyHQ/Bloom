@@ -15,6 +15,7 @@ import {
   $derive,
   $signal,
   $v,
+  type Context,
   context,
   effect,
   type Getter,
@@ -24,6 +25,7 @@ import {
   type Value,
   callback,
 } from './reactive';
+import { buildWithRowState, rowState } from './row-state';
 
 /** What a row closure is given: its item and its place in the list. */
 export interface ListRow<T> {
@@ -254,8 +256,10 @@ export function VirtualList<T>(
     const held =
       pinned === undefined ? undefined : $derive(() => ($v(pinned) ?? []).includes(index()));
     // The row's content, in a root of its own: given back when the row is far from the screen, drawn again when it comes near, in the context it was
-    // built in. A pinned row, and one holding the focus, keeps it.
-    const given = context();
+    // built in. A pinned row, and one holding the focus, keeps it. Its `@State`s are the row's for its key (`row-state.ts`): drawn again, it is
+    // as it was left.
+    const state = rowState();
+    const given: Context = { ...context(), rowState: state } as Context;
     let release: (() => void) | undefined;
     const content: RowContent = {
       drawn: () => release !== undefined,
@@ -266,7 +270,9 @@ export function VirtualList<T>(
           (dispose) => {
             insert(
               slot,
-              untrack(() => row({ item: value, index: untrack(() => index()) })),
+              untrack(() =>
+                buildWithRowState(state, () => row({ item: value, index: untrack(() => index()) })),
+              ),
             );
             return dispose;
           },

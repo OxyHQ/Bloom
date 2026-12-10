@@ -1,4 +1,4 @@
-import { $onChange, $r, $signal, $task, Text, TextField, VStack } from "@oxy.so/bloom-language/dom";
+import { $onChange, $r, $state, $task, Text, TextField, VStack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 import { fetchCount } from "@/api";
 
@@ -18,11 +18,11 @@ return 2;
 }
 
 export function Search(props: Record<string, never> = {}): Node {
-const [query, setQuery] = $signal<string>("");
-const [draft, setDraft] = $signal<Draft>({ text: "", tags: [] });
-const [saved, setSaved] = $signal<boolean>(true);
-const [total, setTotal] = $signal<number>(0.0);
-const [first, setFirst] = $signal<number>(0);
+const [query, setQuery] = $state<string>("query:string", "");
+const [draft, setDraft] = $state<Draft>("draft:Draft", { text: "", tags: [] });
+const [saved, setSaved] = $state<boolean>("saved:boolean", true);
+const [total, setTotal] = $state<number>("total:number", 0.0);
+const [first, setFirst] = $state<number>("first:number", 0);
 const $view = VStack(TextField([query, setQuery] as const, "Search"), Text($r(() => `${total()}`)));
 $onChange<string>(() => query(), ($a: string, $b: string) => $a === $b, (old: string, new_: string) => {
 if ((old.length === 0) && (!(new_.length === 0))) {

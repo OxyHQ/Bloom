@@ -146,7 +146,7 @@ fn the_bench_screen_draws_with_nothing_from_react() {
 #[test]
 fn state_is_signals_read_where_the_body_places_them() {
     let js = settings("state_is_signals_read_where_the_body_places_them");
-    assert!(js.contains("const [prefs, setPrefs] = $signal<Prefs>("), "{js}");
+    assert!(js.contains("const [prefs, setPrefs] = $state<Prefs>(\"prefs:Prefs\", "), "{js}");
     // A handler reads the value now and writes through the setter: no updater.
     assert!(js.contains("setOpened(opened() + 1);"), "{js}");
     assert!(js.contains("setPrefs(Prefs$setting(prefs(), key, on));"), "{js}");
@@ -850,7 +850,7 @@ fn open_url_is_the_runtimes_action() {
     assert!(js.contains("const openURL = openURLAction;"), "{js}");
     assert!(!js.contains("$env(environmentValues.openURL)"), "{js}");
     assert!(
-        js.contains("import { $r, $signal, Button, Text, m$onPress, openURLAction } from \"@oxy.so/bloom-language/dom\";"),
+        js.contains("import { $r, $state, Button, Text, m$onPress, openURLAction } from \"@oxy.so/bloom-language/dom\";"),
         "{js}"
     );
     assert!(js.contains("openURL($t0);"), "{js}");

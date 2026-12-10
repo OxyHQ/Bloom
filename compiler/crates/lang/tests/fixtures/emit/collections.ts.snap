@@ -1,5 +1,5 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { $each, $r, $signal, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $each, $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 function $mapDeleting<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
   const copy = new Map(map);
@@ -54,7 +54,7 @@ export interface TagsProps {
   readonly seen: Seen;
 }
 export function Tags(props: TagsProps): Node {
-const [picked, setPicked] = $signal<ReadonlySet<string>>(new Set<string>());
+const [picked, setPicked] = $state<ReadonlySet<string>>("picked:ReadonlySet<string>", new Set<string>());
 const $view = VStack($each(() => [...props.seen.ids], (id, $index) => m$onPress(Button(Text($r(() => id()))), () => {
 setPicked($setInserting(picked(), id()));
 })), Text($r(() => `${picked().size}`)));

@@ -1,4 +1,4 @@
-import { $onChange, $r, $signal, Text, VirtualList, m$scrollPosition, m$scrollTargetBehavior } from "@oxy.so/bloom-language/dom";
+import { $onChange, $r, $state, Text, VirtualList, m$scrollPosition, m$scrollTargetBehavior } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 
 export interface Reel {
@@ -12,7 +12,7 @@ export interface ReelsProps {
   readonly onPage: (p0: string) => void;
 }
 export function Reels(props: ReelsProps): Node {
-const [current, setCurrent] = $signal<string | undefined>(undefined);
+const [current, setCurrent] = $state<string | undefined>("current:string | undefined", undefined);
 const $view = m$scrollPosition(m$scrollTargetBehavior(VirtualList($r(() => props.reels), $fn0), "paging"), $r(() => ({ id: [current, setCurrent] as const })));
 $onChange<string | undefined>(() => current(), ($a: string | undefined, $b: string | undefined) => $a === $b, (_: string | undefined, id: string | undefined) => {
 if (id != null) {

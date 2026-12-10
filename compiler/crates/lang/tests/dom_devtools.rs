@@ -70,5 +70,5 @@ fn without_the_option_the_output_has_none_of_it() {
     let (_, file) = package("plain");
     let code = emit(&file, &dom(None));
     assert!(!code.contains("$dev") && !code.contains("bloom-language/dom/dev"), "{code}");
-    assert!(code.contains("$signal"), "{code}");
+    assert!(code.contains("$state"), "{code}");
 }
