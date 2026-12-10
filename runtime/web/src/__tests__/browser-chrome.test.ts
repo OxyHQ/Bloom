@@ -152,12 +152,13 @@ describe('the browser’s chrome', () => {
 });
 
 describe('the backdrop’s dim', () => {
-  it('is dialog.css’s backdrop over the colour', () => {
-    const css = readFileSync(join(__dirname, '..', 'dialog.css'), 'utf8');
-    const backdrop = /\.bl-dialog-backdrop \{[^}]*background-color: rgba\(([^)]*)\)/.exec(css)?.[1];
+  it('is Bloom’s one backdrop (`.bl-backdrop`) over the colour', () => {
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8');
+    const rule = /\.bl-backdrop \{[^}]*\}/.exec(css)?.[0] ?? '';
+    const backdrop = /background-color: rgba\(([^)]*)\)/.exec(rule)?.[1];
     expect(backdrop?.split(',').map(Number)).toEqual([...BACKDROP_DIM.rgb, BACKDROP_DIM.alpha]);
-    const after = /\.bl-dialog-backdrop::after \{[^}]*opacity: ([\d.]+)/.exec(css)?.[1];
-    expect(Number(after)).toBe(BACKDROP_DIM.black);
+    const dim = /box-shadow: inset 0 0 0 100vmax rgba\(0, 0, 0, ([\d.]+)\)/.exec(rule)?.[1];
+    expect(Number(dim)).toBe(BACKDROP_DIM.black);
     expect(throughBackdrop('#ffffff')).toBe('#505050');
     expect(throughBackdrop('rgb(0 0 0)')).toBe('#0b0b0b');
     expect(throughBackdrop('light-dark(white, black)')).toBe('light-dark(white, black)');

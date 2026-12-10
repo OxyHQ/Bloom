@@ -126,6 +126,8 @@ bash "$HERE/scripts/markdown-conformance.sh" || status=1
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
+# The media viewer's flight out of a thumbnail and back (gallery.ts's galleryFrame).
+bash "$HERE/scripts/gallery-flight-conformance.sh" || status=1
 # Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
 bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 # BloomGO's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.

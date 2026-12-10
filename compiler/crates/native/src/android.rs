@@ -256,6 +256,11 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ScreenFocus.kt"),
     ),
     ("so/oxy/bloom/ui/Image.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Image.kt")),
+    // The media viewer's flight geometry (no Compose): the pictures `Image.kt` records under a viewer's view are its sources.
+    (
+        "so/oxy/bloom/ui/GalleryFlight.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/GalleryFlight.kt"),
+    ),
     (
         "so/oxy/bloom/ui/ImageSources.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ImageSources.kt"),

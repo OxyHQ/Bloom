@@ -3,7 +3,6 @@
 // card over the dimmed backdrop, the title and the message, the buttons stacked full width.
 package so.oxy.bloom.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -86,16 +84,22 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
     onDismissRequest = { onAnswer(false) },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    // The card draws its own backdrop: no platform dim under it.
+    // The card's backdrop is every overlay's (`bloomBackdrop`, a sheet's dim, blur and fade): no platform dim under it.
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     LaunchedEffect(window) { window?.setDimAmount(0f) }
+    val fade = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+      fade.animateTo(
+        1f,
+        androidx.compose.animation.core.tween(SheetGeometry.FADE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      )
+    }
+    if (window != null) BloomWindowBlur(window) { fade.value }
     Box(Modifier.fillMaxSize()) {
-      // The backdrop: the frost's tint wash, then Bloom's 0.7 dim (as the date picker's sheet).
       Box(
         Modifier
           .fillMaxSize()
-          .background(Color(0x9E191919))
-          .background(Color.Black.copy(alpha = 0.7f))
+          .bloomBackdrop(SheetGeometry.DIM) { fade.value }
           .clickable(interactionSource = null, indication = null) { onAnswer(false) },
       )
       val shape = RoundedCornerShape(CARD_RADIUS)

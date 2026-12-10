@@ -1,6 +1,9 @@
 // A namespace belongs to one authored view instance. Never match unrelated controls by DOM ID.
 import { aliaLightFrame, holdAliaLight, mountMorphLight, type MorphOutline } from './alia-light';
+import { backdropOpacity, cubicBezier } from './backdrop';
 import { $v, effect, onCleanup, type Value } from './reactive';
+
+export { cubicBezier };
 
 export interface GlassIdentity {
   id: Value<string>;
@@ -54,7 +57,8 @@ const presentations = new WeakMap<HTMLElement, number>();
 // and corners follow `p` from the control's capsule to the panel's corners, the content scales inside it and fades in late,
 // the control's fill hands over to the material, and above it the control's own face (its label, as it was when pressed)
 // fades in the first 5.5 % while its light (Alia's, held at the frame it showed) runs along the growing outline and fades
-// as the sheet settles. The backdrop follows `p`.
+// as the sheet settles. The backdrop is every overlay's and fades on its own timing over the whole window (`backdrop.ts`), never
+// with `p`: only the sheet unfolds from the control.
 
 const ENTER_MS = 280;
 const EXIT_MS = 220;
@@ -75,40 +79,6 @@ function clamp01(value: number): number {
 function smoothStep(value: number): number {
   const t = clamp01(value);
   return t * t * (3 - 2 * t);
-}
-
-/** CSS's `cubic-bezier(x1, y1, x2, y2)` at `t` (the browser's solver: Newton's steps, then bisection). */
-export function cubicBezier(x1: number, y1: number, x2: number, y2: number, t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const cx = 3 * x1;
-  const bx = 3 * (x2 - x1) - cx;
-  const ax = 1 - cx - bx;
-  const cy = 3 * y1;
-  const by = 3 * (y2 - y1) - cy;
-  const ay = 1 - cy - by;
-  const x = (u: number) => ((ax * u + bx) * u + cx) * u;
-  const dx = (u: number) => (3 * ax * u + 2 * bx) * u + cx;
-  let u = t;
-  for (let i = 0; i < 8; i++) {
-    const error = x(u) - t;
-    if (Math.abs(error) < 1e-7) return ((ay * u + by) * u + cy) * u;
-    const slope = dx(u);
-    if (Math.abs(slope) < 1e-6) break;
-    u -= error / slope;
-  }
-  let lo = 0;
-  let hi = 1;
-  u = t;
-  while (lo < hi) {
-    const value = x(u);
-    if (Math.abs(value - t) < 1e-7) break;
-    if (t > value) lo = u;
-    else hi = u;
-    u = (lo + hi) / 2;
-    if (hi - lo < 1e-7) break;
-  }
-  return ((ay * u + by) * u + cy) * u;
 }
 
 /** Every edge follows the same progress between the two rectangles; the content scales uniformly inside them. */
@@ -226,6 +196,9 @@ export function sheetGlassMotion() {
   /** Where the morph is (0 the control, 1 the sheet), and the run that moves it. */
   let progress = 0;
   let run: { from: number; to: number; duration: number } | undefined;
+  /** The backdrop's opacity, and the fade that moves it (in or out, `backdropOpacity`), apart from the morph. */
+  let backdrop = 0;
+  let fade = { from: 0, to: 0 };
   let preference: MediaQueryList | undefined;
   const onPreference = () => {
     if (preference?.matches) release();
@@ -370,7 +343,6 @@ export function sheetGlassMotion() {
     panel.setProperty('--bl-morph-content', String(exposure.content));
     panel.setProperty('--bl-morph-tint', String(exposure.tint));
     panel.setProperty('--bloom-surface-presence', String(exposure.material));
-    m.backdrop?.style.setProperty('opacity', String(p));
     // Above the sheet: the outline's own layer, in the window, where the live outline is.
     const left = m.card.x + f.translateX + x;
     const top = m.card.y + f.translateY + y;
@@ -405,6 +377,8 @@ export function sheetGlassMotion() {
     const t = r.duration > 0 ? clamp01(elapsed / r.duration) : 1;
     progress = r.from + (r.to - r.from) * cubicBezier(...CURVE, t);
     draw(m, progress);
+    backdrop = backdropOpacity(fade.from, fade.to, elapsed);
+    m.backdrop?.style.setProperty('opacity', String(backdrop));
     if (t < 1) {
       clock.currentTime = elapsed;
       frame = requestAnimationFrame(tick);
@@ -419,6 +393,7 @@ export function sheetGlassMotion() {
     clock?.cancel();
     const duration = to === 1 ? ENTER_MS : EXIT_MS;
     run = { from: progress, to, duration };
+    fade = { from: backdrop, to };
     // The run's clock, held and moved by `tick` (its `finished` is what the dialog waits for before it unmounts). It
     // starts on the first frame drawn after this call, as the original's timing started on the UI thread's next frame.
     started = undefined;
@@ -427,6 +402,7 @@ export function sheetGlassMotion() {
     clock = current;
     current.pause();
     draw(m, progress);
+    m.backdrop?.style.setProperty('opacity', String(backdrop));
     frame = requestAnimationFrame(tick);
     void current.finished.then(
       () => {
@@ -473,6 +449,7 @@ export function sheetGlassMotion() {
       teardown();
       // A closing sheet folds back into the control where it is now (it may have moved or resized).
       progress = show ? 0 : 1;
+      backdrop = progress;
       morph = begin(control, target);
       if (!morph) {
         release();

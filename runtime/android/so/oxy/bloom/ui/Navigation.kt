@@ -1089,20 +1089,15 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
 /** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
-/** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */
+/** A sheet: risen from the bottom over Bloom's one backdrop, below the status bar; a tap on the backdrop closes it. */
 @Composable
 private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit) {
   Box(Modifier.fillMaxSize()) {
     Box(
       Modifier
         .fillMaxSize()
-        .layout { measurable, constraints ->
-          val placeable = measurable.measure(constraints)
-          layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(0, 0) { alpha = 1f - entry.out.value }
-          }
-        }
-        .background(Color.Black.copy(alpha = 0.4f))
+        // Every overlay's backdrop (`bloomBackdrop`, a sheet's dim), following the sheet's own way in and out.
+        .bloomBackdrop(SheetGeometry.DIM) { 1f - entry.out.value }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
           if (!entry.leaving) nav.leave(entry)
         },

@@ -3,13 +3,25 @@
 // the picture fitted to 0.9 of the screen at its corner; a tap closes it, a vertical drag past 0.15 of the screen's height
 // closes it (the backdrop fading over 0.3, the picture shrinking towards half over 0.5), two fingers zoom it between 1 and 3
 // and one pans it while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and Share in
-// the top corner. Android draws no blur in the app's window, so the backdrop is the kit's nearly opaque dim (0.92).
+// the top corner. The backdrop is every overlay's (`bloomBackdrop` and the window's blur, a sheet's dim and fade), over the
+// whole screen from the first frame, never part of the flight.
+//
+// The picture grows out of the one that was pressed and shrinks back into it (the kit's measured flight, `measureThumb` and
+// `hiddenThumbIndex`, on its native springs): the pictures of the view the cover is chained on are recorded ([GallerySources],
+// `Image.kt`), the page's own (its `previewUri`, else its `uri`) is measured once as the flight starts, and the viewer, its
+// picture laid out where it lands, is moved and scaled onto it and clipped to it as the thumbnail crops it, at the gallery's
+// corner ([galleryFlightFrame], `GalleryFlight.kt`), the thumbnail hidden while the viewer stands in for it. Every close (a
+// tap, a drag, Back) flies to where the current page's thumbnail is then, or shrinks and fades at the centre with none on
+// screen; the predictive Back gesture shrinks the picture as it is drawn, and lets it go home or back. With the system's
+// animations off it only fades.
 // Written into an app only when it compiles the standard library's `Gallery` (`GalleryMedia`).
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +54,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,28 +63,42 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.GalleryMedia
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 // `constants.ts`.
 private const val FIT_FRACTION = 0.9f
@@ -83,35 +110,189 @@ private const val MAX_ZOOM_SCALE = 3f
 private const val ZOOM_SNAP_THRESHOLD = 1.1f
 private const val ZOOM_PAN_DAMPING = 0.8f
 private const val ZOOM_PAN_MAX_BASE = 100f
-private const val OPEN_MS = 300
-private const val CLOSE_MS = 280
+/** `OPACITY_DURATION`: the fade where there is no thumbnail to fly to, and the whole flight with the animations off. */
+private const val OPACITY_MS = 200
 /** `DEFAULT_ASPECT_RATIO`. */
 private const val DEFAULT_RATIO = 4.0 / 3.0
-/** The backdrop with no blur under it (`UNBLURRED_DIM_OPACITY`). */
-private const val DIM = 0.92f
 /** The chrome over the dim: the scrim's white whatever the theme (`SCRIM_CHROME`), the caption's a little darker. */
 private val SCRIM = Color(0f, 0f, 0f, 0.55f)
 private val CAPTION_SCRIM = Color(0f, 0f, 0f, 0.6f)
+/** How long the flight waits for the thumbnail's picture at the viewer's size before it leaves without it (`onPicture`). */
+private const val PREVIEW_WAIT_MS = 250L
+/** How far the predictive Back gesture shrinks the picture before it is let go. */
+private const val BACK_SCALE = 0.8f
 
-/** A corner token as dp: `full` a circle at every size, a rung of `Radius` its value, a number itself; 12 by default. */
-private fun cornerShape(corner: String) = when (corner) {
-  "full", "infinite" -> CircleShape
-  else -> RoundedCornerShape((corner.toFloatOrNull() ?: when (corner) {
-    "none" -> 0f
-    "2xs" -> 2f
-    "xs" -> 4f
-    "sm" -> 8f
-    "lg" -> 16f
-    "xl" -> 20f
-    "2xl" -> 24f
-    "3xl" -> 28f
-    else -> 12f
-  }).dp)
+// Reanimated's springs as Compose's (stiffness / mass, damping / 2√(stiffness·mass)).
+/** `OPEN_SPRING`: `{ damping: 18, stiffness: 400, mass: 0.4 }`. */
+private val OPEN_SPRING = spring<Float>(dampingRatio = 18f / (2f * sqrt(400f * 0.4f)), stiffness = 400f / 0.4f)
+/** `CLOSE_SPRING`: `{ damping: 22, stiffness: 450, mass: 0.35 }`. */
+private val CLOSE_SPRING = spring<Float>(dampingRatio = 22f / (2f * sqrt(450f * 0.35f)), stiffness = 450f / 0.35f)
+/** `SNAP_BACK_SPRING`: `{ damping: 20, stiffness: 400, mass: 0.4 }`. */
+private val SNAP_BACK_SPRING = spring<Float>(dampingRatio = 20f / (2f * sqrt(400f * 0.4f)), stiffness = 400f / 0.4f)
+
+/** A corner token as dp: a rung of `Radius` its value, a number itself; 12 by default (`full` is a circle, [isCircle]). */
+private fun cornerDp(corner: String): Float = corner.toFloatOrNull() ?: when (corner) {
+  "none" -> 0f
+  "2xs" -> 2f
+  "xs" -> 4f
+  "sm" -> 8f
+  "lg" -> 16f
+  "xl" -> 20f
+  "2xl" -> 24f
+  "3xl" -> 28f
+  else -> 12f
+}
+
+private fun isCircle(corner: String) = corner == "full" || corner == "infinite"
+
+/** A corner token as a shape: `full` a circle at every size. */
+private fun cornerShape(corner: String) = if (isCircle(corner)) CircleShape else RoundedCornerShape(cornerDp(corner).dp)
+
+/** The picture's ratio, width over height (`itemRatio`). */
+private fun ratioOf(item: GalleryMedia): Float =
+  (item.aspectRatio ?: DEFAULT_RATIO).toFloat().takeIf { it > 0f && it.isFinite() } ?: DEFAULT_RATIO.toFloat()
+
+/** The picture fitted to 0.9 of a [width] by [height] viewer at [ratio] (`fitForRatio`), in the same unit. */
+private fun fitted(ratio: Float, width: Float, height: Float): Size {
+  var w = width * FIT_FRACTION
+  var h = w / ratio
+  if (h > height * FIT_FRACTION) {
+    h = height * FIT_FRACTION
+    w = h * ratio
+  }
+  return Size(w, h)
+}
+
+/** The part of the viewer a flight from a thumbnail shows: the frame's rounded clip, in the viewer's px. */
+private class FlightClip(private val frame: GalleryFlightFrame) : Shape {
+  override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+    Outline.Rounded(
+      RoundRect(
+        left = frame.clipLeft,
+        top = frame.clipTop,
+        right = size.width - frame.clipLeft,
+        bottom = size.height - frame.clipTop,
+        cornerRadius = CornerRadius(frame.clipRadius),
+      ),
+    )
+}
+
+/**
+ * One opening of the viewer: the kit's `flight` (0 the thumbnail, 1 the picture where the drag has it), the thumbnail it flies
+ * from and to ([source], in the viewer's px), the backdrop's own fade ([fade], every overlay's), the drag and Back's shrink, and
+ * the close.
+ */
+private class GalleryFlight(
+  val items: List<GalleryMedia>,
+  val sources: GallerySources?,
+  val corner: String,
+  val motion: Boolean,
+  private val scope: CoroutineScope,
+  private val closed: () -> Unit,
+) {
+  val flight = Animatable(0f)
+  /** The backdrop's fade, a sheet's (`SheetGeometry.FADE_MS`): over the whole screen, apart from the flight. */
+  val fade = Animatable(0f)
+  /** The picture's own opacity: 1 out of a thumbnail, faded in and out at the centre without one. */
+  val mediaAlpha = Animatable(0f)
+  var source by mutableStateOf<GalleryFlightSource?>(null)
+  var fallbackScale by mutableFloatStateOf(1f)
+  var dragY by mutableFloatStateOf(0f)
+  /** Back's shrink while the gesture is drawn, 1 at rest. */
+  var backScale by mutableFloatStateOf(1f)
+  var closing by mutableStateOf(false)
+  var settled by mutableStateOf(false)
+  /** The viewer on the screen, in px: where the dialog's window put it, and its size. */
+  var origin = Offset.Zero
+  var viewer by mutableStateOf(Size.Zero)
+  var page = 0
+  var cornerPx = 0f
+
+  /** The fitted picture of [index] in px. */
+  fun box(index: Int): Size = if (viewer == Size.Zero) Size.Zero else fitted(ratioOf(items[index]), viewer.width, viewer.height)
+
+  /** The thumbnail of [index] on the screen now, in the viewer's px, and its record; none when it is drawn nowhere. */
+  fun thumbnail(index: Int): Pair<GallerySourceNode, GalleryFlightSource>? {
+    if (!motion) return null
+    val item = items.getOrNull(index) ?: return null
+    val screen = Size(origin.x + viewer.width, origin.y + viewer.height)
+    val found = sources?.find(item.previewUri?.let { resolveImageSource(it) }, screen)
+      ?: sources?.find(resolveImageSource(item.uri), screen)
+      ?: return null
+    val (node, box) = found
+    return node to box.copy(x = box.x - origin.x, y = box.y - origin.y)
+  }
+
+  fun dragScale(height: Float): Float =
+    (1f - abs(dragY) / (height * SCALE_DRAG_FRACTION)).coerceAtLeast(MIN_DRAG_SCALE) * backScale
+
+  /** The backdrop's opacity: its fade, dimmed by the drag (over 0.3 of the screen) and by Back's shrink. */
+  fun backdrop(): Float {
+    val drag = (1f - abs(dragY) / (viewer.height.coerceAtLeast(1f) * MAX_DRAG_FRACTION)).coerceIn(0f, 1f)
+    return fade.value * drag * (2f * backScale - 1f).coerceIn(0f, 1f)
+  }
+
+  fun frame(): GalleryFlightFrame {
+    val b = box(page)
+    return galleryFlightFrame(
+      viewer.width, viewer.height, b.width, b.height, source, cornerPx, isCircle(corner), flight.value,
+      dragY = dragY, dragScale = dragScale(viewer.height), fallbackScale = fallbackScale,
+    )
+  }
+
+  /** The open: out of the page's thumbnail (once the viewer has been laid out and the preview decoded), or faded in. */
+  suspend fun open(preview: suspend (Int, Size) -> Unit) {
+    val thumb = thumbnail(page)
+    if (thumb != null) {
+      preview(page, box(page))
+      source = thumbnail(page)?.second ?: thumb.second
+      sources?.hidden = thumb.first
+      mediaAlpha.snapTo(1f)
+    } else {
+      source = null
+      fallbackScale = 1f
+      scope.launch { mediaAlpha.animateTo(1f, tween(OPACITY_MS)) }
+    }
+    scope.launch { fade.animateTo(1f, tween(SheetGeometry.FADE_MS)) }
+    if (motion) flight.animateTo(1f, OPEN_SPRING) else flight.animateTo(1f, tween(OPACITY_MS))
+    if (!closing) settled = true
+  }
+
+  /** Every close: to the current page's thumbnail where it is now, or shrinking and fading at the centre. */
+  fun dismiss() {
+    if (closing) return
+    closing = true
+    settled = false
+    val thumb = thumbnail(page)
+    source = thumb?.second
+    sources?.hidden = thumb?.first
+    if (thumb == null) {
+      fallbackScale = if (motion) MIN_DRAG_SCALE else dragScale(viewer.height)
+      scope.launch { mediaAlpha.animateTo(0f, tween(OPACITY_MS)) }
+    }
+    scope.launch { fade.animateTo(0f, tween(SheetGeometry.FADE_MS)) }
+    scope.launch {
+      try {
+        if (motion) flight.animateTo(0f, CLOSE_SPRING) else flight.animateTo(0f, tween(OPACITY_MS))
+      } finally {
+        // The thumbnail comes back on the frame its picture goes.
+        sources?.hidden = null
+        closed()
+      }
+    }
+  }
+
+  /** The viewer turned to [index]: it stands in for that page's thumbnail. */
+  fun turnTo(index: Int) {
+    page = index
+    if (settled) sources?.hidden = thumbnail(index)?.first
+  }
 }
 
 /**
  * The media viewer over the screen while [open] holds: [items] from [page] (the first by default), each turn written back to
- * it. A tap, a drag or Back flies it out and then writes [open] false.
+ * it. A tap, a drag or Back flies it out and then writes [open] false. [sources]: the pictures of the view it is presented
+ * from, the thumbnails it flies from and to.
  */
 @Composable
 fun GalleryCover(
@@ -121,26 +302,23 @@ fun GalleryCover(
   corner: String = "12",
   thumbnails: Boolean = false,
   opaque: Boolean = false,
+  sources: GallerySources? = null,
 ) {
   if (!open.get() || items.isEmpty()) return
-  // The pictures as they were when it opened (the kit's `open(items, index)`).
-  val shown = remember { items }
-  val start = remember { (page?.get() ?: 0L).toInt().coerceIn(0, shown.size - 1) }
-  val flight = remember { Animatable(0f) }
+  val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  var closing by remember { mutableStateOf(false) }
-  val dismiss: () -> Unit = {
-    if (!closing) {
-      closing = true
-      scope.launch {
-        flight.animateTo(0f, tween(CLOSE_MS))
-        open.set(false)
-      }
+  // The pictures as they were when it opened (the kit's `open(items, index)`).
+  val state = remember {
+    val motion = android.provider.Settings.Global.getFloat(
+      context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+    ) != 0f
+    GalleryFlight(items, sources, corner, motion, scope) { open.set(false) }.also {
+      it.page = (page?.get() ?: 0L).toInt().coerceIn(0, items.size - 1)
     }
   }
-  LaunchedEffect(Unit) { flight.animateTo(1f, tween(OPEN_MS)) }
+  DisposableEffect(state) { onDispose { state.sources?.hidden = null } }
   Dialog(
-    onDismissRequest = dismiss,
+    onDismissRequest = { state.dismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -154,69 +332,109 @@ fun GalleryCover(
       }
       onDispose {}
     }
-    GalleryViewer(shown, start, page, cornerShape(corner), thumbnails, opaque, flight.value, closing, dismiss)
+    // Every overlay's backdrop: the app behind blurred where the device can, as a sheet's.
+    if (window != null && !opaque) BloomWindowBlur(window) { state.backdrop() }
+    // The viewer's own pictures are none of the page's.
+    CompositionLocalProvider(LocalGallerySources provides null) {
+      GalleryViewer(state, page, cornerShape(corner), thumbnails, opaque)
+    }
   }
 }
 
 @Composable
 private fun GalleryViewer(
-  items: List<GalleryMedia>,
-  start: Int,
+  state: GalleryFlight,
   page: Binding<Long>?,
-  shape: androidx.compose.ui.graphics.Shape,
+  pictureShape: Shape,
   thumbnails: Boolean,
   opaque: Boolean,
-  flight: Float,
-  closing: Boolean,
-  dismiss: () -> Unit,
 ) {
-  val pager = rememberPagerState(initialPage = start) { items.size }
+  val items = state.items
+  val pager = rememberPagerState(initialPage = state.page) { items.size }
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
+  val density = LocalDensity.current
   var zoom by remember { mutableFloatStateOf(1f) }
   var pan by remember { mutableStateOf(Offset.Zero) }
-  var dragY by remember { mutableFloatStateOf(0f) }
   val ink = if (opaque) Colors.foreground else Color.White
   val scrim = if (opaque) Colors.mutedFill else SCRIM
+  val closing = state.closing
+  val dismiss: () -> Unit = { state.dismiss() }
+  state.cornerPx = with(density) { cornerDp(state.corner).dp.toPx() }
   LaunchedEffect(pager.currentPage) {
     zoom = 1f
     pan = Offset.Zero
+    state.turnTo(pager.currentPage)
     page?.set(pager.currentPage.toLong())
   }
-  BoxWithConstraints(Modifier.fillMaxSize()) {
-    val height = with(LocalDensity.current) { maxHeight.toPx() }
-    val dim = (1f - abs(dragY) / (height * MAX_DRAG_FRACTION)).coerceIn(0f, 1f)
-    val chrome = flight * dim
-    val dragScale = (1f - abs(dragY) / (height * SCALE_DRAG_FRACTION)).coerceAtLeast(MIN_DRAG_SCALE)
+  // The open starts once the viewer has been laid out (its place on the screen known), with the page's thumbnail decoded at
+  // the size the viewer draws it, so the picture that leaves the thumbnail is a picture from its first frame.
+  LaunchedEffect(Unit) {
+    var frames = 0
+    do {
+      withFrameNanos {}
+    } while (state.viewer == Size.Zero && ++frames < 4)
+    state.open { index, box ->
+      val item = items[index]
+      val preview = item.previewUri?.takeIf { it != item.uri } ?: return@open
+      withTimeoutOrNull(PREVIEW_WAIT_MS) {
+        ImagePipeline.load(context, resolveImageSource(preview), box.width.roundToInt(), box.height.roundToInt())
+      }
+    }
+  }
+  // The predictive Back gesture shrinks the picture as it is drawn; let go it goes home, called off it grows back.
+  PredictiveBackHandler(enabled = !closing) { events ->
+    try {
+      events.collect { event -> state.backScale = 1f - (1f - BACK_SCALE) * event.progress }
+      state.dismiss()
+    } catch (cancel: CancellationException) {
+      val from = state.backScale
+      scope.launch { Animatable(0f).animateTo(1f, SNAP_BACK_SPRING) { state.backScale = from + (1f - from) * value } }
+      throw cancel
+    }
+  }
+  BoxWithConstraints(
+    Modifier.fillMaxSize().onGloballyPositioned {
+      state.origin = it.localToScreen(Offset.Zero)
+      state.viewer = Size(it.size.width.toFloat(), it.size.height.toFloat())
+    },
+  ) {
+    val height = with(density) { maxHeight.toPx() }
     val tap = remember { MutableInteractionSource() }
+    // The backdrop: every overlay's wash and dim (a sheet's), or the theme's background in the `page` style, over the whole
+    // screen from the first frame, following its own fade.
     Box(
       Modifier.fillMaxSize()
-        .graphicsLayer { alpha = chrome }
-        .background(if (opaque) Colors.background else Color.Black.copy(alpha = DIM))
+        .then(
+          if (opaque) Modifier.graphicsLayer { alpha = state.backdrop() }.background(Colors.background)
+          else Modifier.bloomBackdrop(SheetGeometry.DIM) { state.backdrop() },
+        )
         .clickable(interactionSource = tap, indication = null) { dismiss() },
     )
     HorizontalPager(
       state = pager,
-      userScrollEnabled = zoom <= 1f && !closing,
+      userScrollEnabled = zoom <= 1f && !closing && state.settled,
       modifier = Modifier.fillMaxSize()
         .graphicsLayer {
-          // Opening and closing at the centre (no thumbnail to fly from): the pager fades, scaling from half on the way out.
-          val scale = if (closing) MIN_DRAG_SCALE + (dragScale - MIN_DRAG_SCALE) * flight else dragScale
-          alpha = flight
-          scaleX = scale
-          scaleY = scale
-          translationY = dragY * flight
+          // The flight: the pager, its page's picture in its middle, moved and scaled onto the thumbnail and clipped to it.
+          val frame = state.frame()
+          alpha = state.mediaAlpha.value
+          translationX = frame.x
+          translationY = frame.y
+          scaleX = frame.scale
+          scaleY = frame.scale
+          clip = frame.clipped
+          if (frame.clipped) shape = FlightClip(frame)
         }
         .draggable(
           orientation = Orientation.Vertical,
-          enabled = zoom <= 1f && !closing,
-          state = rememberDraggableState { delta -> dragY += delta },
+          enabled = zoom <= 1f && !closing && state.settled,
+          state = rememberDraggableState { delta -> state.dragY += delta },
           onDragStopped = {
-            if (abs(dragY) > height * DISMISS_FRACTION) dismiss()
+            if (abs(state.dragY) > height * DISMISS_FRACTION) dismiss()
             else {
-              val from = dragY
-              val back = Animatable(1f)
-              back.animateTo(0f, tween(250)) { dragY = from * value }
+              val from = state.dragY
+              Animatable(1f).animateTo(0f, SNAP_BACK_SPRING) { state.dragY = from * value }
             }
           },
         ),
@@ -224,18 +442,14 @@ private fun GalleryViewer(
       val item = items[index]
       Box(
         Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-          if (zoom <= 1f) dismiss()
+          if (zoom <= 1f && state.settled) dismiss()
         },
         contentAlignment = Alignment.Center,
       ) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-          val ratio = (item.aspectRatio ?: DEFAULT_RATIO).toFloat().takeIf { it > 0f } ?: DEFAULT_RATIO.toFloat()
-          var width = maxWidth * FIT_FRACTION
-          var tall = width / ratio
-          if (tall > maxHeight * FIT_FRACTION) {
-            tall = maxHeight * FIT_FRACTION
-            width = tall * ratio
-          }
+          val fit = fitted(ratioOf(item), maxWidth.value, maxHeight.value)
+          val width = fit.width.dp
+          val tall = fit.height.dp
           val active = index == pager.currentPage
           Box(
             Modifier.size(width, tall)
@@ -247,7 +461,7 @@ private fun GalleryViewer(
                   translationY = pan.y * zoom
                 }
               }
-              .clip(shape)
+              .clip(pictureShape)
               .then(
                 if (!active) Modifier else Modifier.pointerInput(Unit) {
                   awaitEachGesture {
@@ -273,12 +487,14 @@ private fun GalleryViewer(
                 },
               ),
           ) {
-            item.previewUri?.takeIf { it != item.uri }?.let { BloomImage(it, ContentFit.contain, Modifier.fillMaxSize()) }
+            item.previewUri?.takeIf { it != item.uri }?.let { BloomImage(resolveImageSource(it), ContentFit.contain, Modifier.fillMaxSize()) }
             Image(item.uri, alt = item.alt, contentFit = ContentFit.contain, modifier = Modifier.fillMaxSize())
           }
         }
       }
     }
+    // The chrome fades with the backdrop, read as it is drawn (the flight never recomposes the viewer).
+    val chrome = { state.backdrop() }
     if (!closing) {
       val alt = items[pager.currentPage].alt?.trim().orEmpty()
       if (alt.isNotEmpty()) {
@@ -286,7 +502,7 @@ private fun GalleryViewer(
         Box(
           Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
             .padding(start = 24.dp, end = 24.dp, bottom = if (items.size > 1) 110.dp else 48.dp)
-            .graphicsLayer { alpha = chrome },
+            .graphicsLayer { alpha = chrome() },
           contentAlignment = Alignment.Center,
         ) {
           BasicText(
@@ -303,7 +519,7 @@ private fun GalleryViewer(
         // The counter pill over the dots or the strip, 48 above the safe area, 10 apart.
         Column(
           Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp)
-            .graphicsLayer { alpha = chrome },
+            .graphicsLayer { alpha = chrome() },
           verticalArrangement = Arrangement.spacedBy(10.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {

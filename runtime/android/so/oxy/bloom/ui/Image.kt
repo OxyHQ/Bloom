@@ -15,17 +15,26 @@ import android.util.LruCache
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -243,8 +252,11 @@ fun BloomImage(
     }
   }
   val current = bitmap
+  // Under a view that presents the media viewer, the picture is one the viewer can fly from (`GallerySources`).
+  val sources = LocalGallerySources.current
   Box(
     modifier
+      .then(if (sources == null) Modifier else GallerySourceElement(sources, url, contentFit == ContentFit.contain))
       .onSizeChanged { size = it }
       // The placeholder only until the picture arrives: a picture with transparency (a sticker)
       // shows what is behind it, as React Native's image does.
@@ -270,4 +282,109 @@ fun BloomImage(
         }
       },
   )
+}
+
+// ---- The pictures the media viewer flies from ---------------------------------------------------------------------------
+
+/**
+ * The pictures under a view that presents the media viewer (`.fullScreenCover($open, Gallery(items))`): every [BloomImage] in it
+ * records where it was placed, by its address, so the viewer can grow out of the one that shows its page and shrink back into
+ * it (`GalleryCover`), and hides the one it stands in for ([hidden]) so the picture is on screen once. A record is only a
+ * reference to the picture's place: nothing is measured until a flight asks.
+ */
+class GallerySources {
+  internal val pictures = mutableListOf<GallerySourceNode>()
+
+  /** The picture the viewer stands in for, not drawn while it does. */
+  var hidden: GallerySourceNode? = null
+    set(value) {
+      if (field === value) return
+      val was = field
+      field = value
+      was?.redraw()
+      value?.redraw()
+    }
+
+  /** The last placed picture of [url] (a thumbnail's address) that is on screen, with its box on the screen; none if none is. */
+  fun find(url: String?, screen: androidx.compose.ui.geometry.Size): Pair<GallerySourceNode, GalleryFlightSource>? {
+    if (url.isNullOrEmpty()) return null
+    for (picture in pictures.asReversed()) {
+      if (picture.url != url) continue
+      val box = picture.screenBox() ?: continue
+      if (box.width <= 0f || box.height <= 0f) continue
+      if (box.x >= screen.width || box.y >= screen.height || box.x + box.width <= 0f || box.y + box.height <= 0f) continue
+      return picture to box
+    }
+    return null
+  }
+}
+
+/** The pictures of the view a media viewer is presented from: none outside one. */
+val LocalGallerySources = staticCompositionLocalOf<GallerySources?> { null }
+
+/** The pictures under one view that presents the media viewer, kept for the life of that view. */
+@Composable
+fun rememberGallerySources(): GallerySources = remember { GallerySources() }
+
+/** [content] is the view a media viewer is presented from: its pictures are the ones the viewer flies from. */
+@Composable
+fun GallerySourceScope(sources: GallerySources, content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalGallerySources provides sources, content = content)
+}
+
+internal data class GallerySourceElement(
+  val sources: GallerySources,
+  val url: String,
+  val contain: Boolean,
+) : ModifierNodeElement<GallerySourceNode>() {
+  override fun create() = GallerySourceNode(sources, url, contain)
+
+  override fun update(node: GallerySourceNode) {
+    if (node.sources !== sources) {
+      node.sources.pictures.remove(node)
+      if (node.sources.hidden === node) node.sources.hidden = null
+      node.sources = sources
+      if (node.isAttached) sources.pictures.add(node)
+    }
+    node.url = url
+    node.contain = contain
+  }
+}
+
+/** One picture's record: its place (kept as it is placed, read only by a flight) and whether the viewer stands in for it. */
+class GallerySourceNode(
+  var sources: GallerySources,
+  var url: String,
+  var contain: Boolean,
+) : Modifier.Node(), LayoutAwareModifierNode, DrawModifierNode {
+  private var coordinates: LayoutCoordinates? = null
+
+  override fun onAttach() {
+    sources.pictures.add(this)
+  }
+
+  override fun onDetach() {
+    sources.pictures.remove(this)
+    if (sources.hidden === this) sources.hidden = null
+    coordinates = null
+  }
+
+  override fun onPlaced(coordinates: LayoutCoordinates) {
+    this.coordinates = coordinates
+  }
+
+  /** The picture's box on the screen, in px, now. */
+  fun screenBox(): GalleryFlightSource? {
+    val c = coordinates?.takeIf { it.isAttached } ?: return null
+    val at = c.localToScreen(Offset.Zero)
+    return GalleryFlightSource(at.x, at.y, c.size.width.toFloat(), c.size.height.toFloat(), contain)
+  }
+
+  internal fun redraw() {
+    if (isAttached) invalidateDraw()
+  }
+
+  override fun ContentDrawScope.draw() {
+    if (sources.hidden !== this@GallerySourceNode) drawContent()
+  }
 }

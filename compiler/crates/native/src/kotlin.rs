@@ -621,6 +621,15 @@ fn view_state(condition: &str) -> Option<&'static str> {
     }
 }
 
+/// `drawn` in the scope of the media viewers' pictures it presents from (`GallerySourceScope`), innermost last.
+fn in_gallery_scopes(scopes: &[String], drawn: String, indent: usize) -> String {
+    scopes.iter().rev().fold(drawn, |drawn, sources| {
+        let p = pad(indent);
+        let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+        format!("{p}GallerySourceScope({sources}) {{\n{inner}{p}}}\n")
+    })
+}
+
 /// A modifier chain that reads the view's states (`states`, from its `.when(.hovered)` variants), drawn in
 /// `bloomViewStates`, which follows them outside the chain.
 fn in_view_states(states: &[&str], chain: String) -> String {
@@ -6590,6 +6599,8 @@ impl<'a> Emitter<'a> {
         let mut presentations = String::new();
         // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
         let mut popover_decls = String::new();
+        // A media viewer's pictures (`rememberGallerySources()`): the view is drawn in their scope, so the viewer flies from them.
+        let mut gallery_scopes: Vec<String> = Vec::new();
         let outer_states = std::mem::take(&mut self.view_states);
         let outer_node_variants = std::mem::take(&mut self.node_variants);
         // `main.bottomToolbar(footer, { placement: "overlay" })`: the screen's bar at the foot of the view, as a node's.
@@ -6609,7 +6620,12 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
-                "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
+                "fullScreenCover" => {
+                    let (decl, cover, scope) = self.cover_presentation(call, indent);
+                    popover_decls.push_str(&decl);
+                    presentations.push_str(&cover);
+                    gallery_scopes.extend(scope);
+                }
                 // `.popover($open, Popover { … })`: the view records where it is, the popover is drawn after it against that.
                 "popover" => {
                     let (decl, anchor, popover) = self.popover_presentation(call, indent);
@@ -6645,6 +6661,7 @@ impl<'a> Emitter<'a> {
         };
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
+        let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
         Some(popover_decls + &drawn + &presentations)
     }
 
@@ -7048,6 +7065,8 @@ impl<'a> Emitter<'a> {
         let mut presentations = String::new();
         // A popover's anchor, declared before the view that records it (`rememberBloomPopoverAnchor()`).
         let mut popover_decls = String::new();
+        // A media viewer's pictures (`rememberGallerySources()`): the view is drawn in their scope, so the viewer flies from them.
+        let mut gallery_scopes: Vec<String> = Vec::new();
         let mut glass_source = None;
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
@@ -7180,7 +7199,12 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
-                "fullScreenCover" => presentations.push_str(&self.cover_presentation(call, indent)),
+                "fullScreenCover" => {
+                    let (decl, cover, scope) = self.cover_presentation(call, indent);
+                    popover_decls.push_str(&decl);
+                    presentations.push_str(&cover);
+                    gallery_scopes.extend(scope);
+                }
                 // `.popover($open, Popover { … })`: the view records where it is, the popover is drawn after it against that.
                 "popover" => {
                     let (decl, anchor, popover) = self.popover_presentation(call, indent);
@@ -7788,6 +7812,7 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
+        let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
         let drawn = popover_decls + &drawn + &presentations;
         let drawn = if theme.is_empty() {
             drawn
@@ -7896,25 +7921,21 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    fn cover_presentation(&mut self, call: &Call, indent: usize) -> String {
+    /// `.fullScreenCover($open, Gallery(items)…)`: the declaration of the view's pictures (`rememberGallerySources()`), the
+    /// viewer drawn after the view, and the name the view's scope takes so its pictures are the ones the viewer flies from.
+    fn cover_presentation(&mut self, call: &Call, indent: usize) -> (String, String, Option<String>) {
         let p = pad(indent);
         let [open, content] = call.args.as_slice() else {
-            return format!(
-                "{p}{}\n",
-                self.unsupported(call.callee.span, "`.fullScreenCover` other than a binding and a `Gallery`")
-            );
+            let what = self.unsupported(call.callee.span, "`.fullScreenCover` other than a binding and a `Gallery`");
+            return (String::new(), format!("{p}{what}\n"), None);
         };
         let Some(gallery) = unwind(&content.value).filter(|c| c.name == "Gallery") else {
-            return format!(
-                "{p}{}\n",
-                self.unsupported(content.value.span, "a `.fullScreenCover` of a view other than `Gallery`")
-            );
+            let what = self.unsupported(content.value.span, "a `.fullScreenCover` of a view other than `Gallery`");
+            return (String::new(), format!("{p}{what}\n"), None);
         };
         let Some(items) = gallery.call.args.first() else {
-            return format!(
-                "{p}{}\n",
-                self.unsupported(gallery.call.callee.span, "a `Gallery` without its items")
-            );
+            let what = self.unsupported(gallery.call.callee.span, "a `Gallery` without its items");
+            return (String::new(), format!("{p}{what}\n"), None);
         };
         let mut args = vec![
             format!("open = {}", self.expr(&open.value)),
@@ -7948,7 +7969,13 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        format!("{p}GalleryCover({})\n", args.join(", "))
+        let sources = format!("bloomGallery{}", call.callee.span.start);
+        args.push(format!("sources = {sources}"));
+        (
+            format!("{p}val {sources} = rememberGallerySources()\n"),
+            format!("{p}GalleryCover({})\n", args.join(", ")),
+            Some(sources),
+        )
     }
 
     fn sheet_presentation(&mut self, call: &Call, indent: usize) -> String {

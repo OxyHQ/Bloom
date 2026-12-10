@@ -6,10 +6,20 @@
 // (the backdrop fading over 0.3 and the picture shrinking towards half over 0.5), and two fingers zoom it between 1 and 3,
 // one finger panning it while zoomed. On the web the arrows page it, Escape closes it and the arrow keys page it. Under it the
 // "2 / 5" pill and the dots (or a strip of the pictures), above them the active picture's alt text, and Share in the top
-// corner where the browser shares. It opens and closes at the centre, fading (the kit's path without a measured thumbnail).
+// corner where the browser shares.
+//
+// It opens out of the picture that was pressed and closes back into it (the kit's measured-thumbnail flight, `measureThumb`
+// and `hiddenThumbIndex`): the view `.fullScreenCover` is chained on is searched for the page's picture (an `Image` of its
+// `previewUri`, else its `uri`), its rectangle measured once as the flight starts, and the viewer's picture, laid out where it
+// lands, is moved and scaled onto it and cropped to it as the thumbnail crops it (`cover`), at the gallery's corner, then
+// grows to its place uncropped; the backdrop follows. The thumbnail is hidden while the viewer stands in for it, so the
+// picture is on screen once. Every close (a tap, a drag, Escape, the binding) flies to where the current page's thumbnail
+// is then (another after a swipe, or moved), or, with none on screen, shrinks and fades at the centre; a drag follows the
+// finger and the close starts from where it left it. Under reduced motion it only fades.
 //
 // `Gallery(items)` itself draws nothing: it is what the cover presents (a template, as `BottomSheet` is what `.sheet` does).
 
+import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
 import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs.generated';
 import { Icon, type BloomElement } from './nodes';
@@ -61,8 +71,11 @@ const SCALE_DRAG_FRACTION = 0.5;
 const MIN_DRAG_SCALE = 0.5;
 const DISMISS_FRACTION = 0.15;
 const AXIS_DECISION_OFFSET = 12;
+/** `OPEN_DURATION_WEB` and `CLOSE_DURATION_WEB`, on `Easing.out(Easing.cubic)` and `Easing.in(Easing.cubic)`. */
 const OPEN_DURATION = 300;
 const CLOSE_DURATION = 280;
+/** `OPACITY_DURATION`: the fade that stands in for the flight under reduced motion. */
+const OPACITY_DURATION = 200;
 const SNAP_BACK_DURATION = 250;
 const MAX_ZOOM_SCALE = 3;
 const ZOOM_SNAP_THRESHOLD = 1.1;
@@ -120,6 +133,14 @@ function cornerCss(value: string | number | undefined): string {
   return /^\d+(\.\d+)?$/.test(value) ? `${value}px` : value;
 }
 
+/** The same corner in px against a picture of `width` by `height`: `full` is a circle at every size (`resolveCornerRadius`). */
+function cornerPx(value: string | number | undefined, width: number, height: number): number {
+  const half = Math.min(width, height) / 2;
+  if (value === 'full' || value === 'infinite') return half;
+  const px = Number.parseFloat(cornerCss(value));
+  return Math.min(Number.isFinite(px) ? px : DEFAULT_CORNER, half);
+}
+
 function reducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -127,14 +148,157 @@ function reducedMotion(): boolean {
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeIn = (t: number) => t ** 3;
 
-/** Runs `step` from 0 to 1 over `duration` (none under reduced motion), then `done`; the returned function stops it. */
+// ---- The thumbnail the flight leaves from and lands on ---------------------------------------------------------------
+
+/** A rectangle in the window, in px. */
+export interface GalleryRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Where a picture stands on the page: its rectangle, and whether its picture fills it (`cover`) or fits in it (`contain`). */
+export interface GallerySource {
+  readonly rect: GalleryRect;
+  readonly fit: 'cover' | 'contain';
+}
+
+function sameAddress(img: HTMLImageElement, uri: string): boolean {
+  const written = img.getAttribute('src');
+  if (!written) return false;
+  if (written === uri) return true;
+  try {
+    return new URL(written, document.baseURI).href === new URL(uri, document.baseURI).href;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The thumbnail of `item` in `host` (the view the cover is chained on): an `Image` of its `previewUri`, else of its `uri`, one
+ * with a size and on screen first. None when the page draws it nowhere (the flight then fades at the centre).
+ */
+export function findGallerySource(
+  host: Element | null,
+  item: GalleryMedia | undefined,
+): HTMLImageElement | null {
+  if (!host || !item) return null;
+  const pictures = Array.from(host.querySelectorAll('img'));
+  for (const uri of [item.previewUri, item.uri]) {
+    if (!uri) continue;
+    const found = pictures.filter((img) => img.isConnected && sameAddress(img, uri));
+    const shown = found.find((img) => onScreen(img.getBoundingClientRect()));
+    if (shown) return shown;
+  }
+  return null;
+}
+
+function onScreen(rect: GalleryRect): boolean {
+  const width = window.innerWidth || document.documentElement.clientWidth;
+  const height = window.innerHeight || document.documentElement.clientHeight;
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.x < width &&
+    rect.y < height &&
+    rect.x + rect.width > 0 &&
+    rect.y + rect.height > 0
+  );
+}
+
+/** Measures `img` once, for a flight: where it is now, and how its picture sits in it. */
+function measureSource(img: HTMLImageElement | null): GallerySource | null {
+  if (!img) return null;
+  const r = img.getBoundingClientRect();
+  if (!onScreen(r)) return null;
+  const fit = getComputedStyle(img).objectFit;
+  return {
+    rect: { x: r.left, y: r.top, width: r.width, height: r.height },
+    fit: fit === 'contain' || fit === 'scale-down' ? 'contain' : 'cover',
+  };
+}
+
+/** One frame of the flight: the stage's transform and its clip (none once the picture is in its place). */
+export interface GalleryFrame {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly clip: string | null;
+}
+
+/** The flight's geometry: the window's size, the fitted picture's, the thumbnail and the corner at both ends. */
+export interface GalleryFlight {
+  readonly stage: { readonly width: number; readonly height: number };
+  readonly box: { readonly width: number; readonly height: number };
+  readonly source: GallerySource | null;
+  readonly corner: string | number | undefined;
+}
+
+/**
+ * The stage at `t` of the flight (0 the thumbnail, 1 the picture where the drag has it: `dragX`, `dragY`, `dragScale`). The
+ * picture is laid out at its fitted size in the middle of the window and moved and scaled: at 0 its middle is the thumbnail's
+ * and it covers the thumbnail (or fits in it), clipped to it at the corner, as the thumbnail shows it; the clip opens and the
+ * corner eases to the fitted picture's as `t` grows, and is gone at 1. With no thumbnail it scales from `fallbackScale` at the
+ * centre (the kit's `originScale` without a rect).
+ */
+export function galleryFrame(
+  flight: GalleryFlight,
+  t: number,
+  drag: { readonly x: number; readonly y: number; readonly scale: number },
+  fallbackScale = 1,
+): GalleryFrame {
+  const { stage, box, source, corner } = flight;
+  if (!source || box.width <= 0 || box.height <= 0) {
+    return {
+      x: drag.x * t,
+      y: drag.y * t,
+      scale: fallbackScale + (drag.scale - fallbackScale) * t,
+      clip: null,
+    };
+  }
+  const s = source.rect;
+  const sx = s.width / box.width;
+  const sy = s.height / box.height;
+  const originScale = source.fit === 'contain' ? Math.min(sx, sy) : Math.max(sx, sy);
+  const originX = s.x + s.width / 2 - stage.width / 2;
+  const originY = s.y + s.height / 2 - stage.height / 2;
+  const scale = originScale + (drag.scale - originScale) * t;
+  const frame = {
+    x: originX + (drag.x - originX) * t,
+    y: originY + (drag.y - originY) * t,
+    scale,
+  };
+  if (t >= 1) return { ...frame, clip: null };
+  // The part of the fitted picture the thumbnail shows, in the picture's own px, opening to all of it.
+  const insetX = Math.max(0, (box.width - s.width / originScale) / 2) * (1 - t);
+  const insetY = Math.max(0, (box.height - s.height / originScale) / 2) * (1 - t);
+  const shownWidth = box.width - insetX * 2;
+  const shownHeight = box.height - insetY * 2;
+  // The corner on screen, from the thumbnail's to the fitted picture's, in the picture's own px (the stage is scaled).
+  const from = cornerPx(corner, s.width, s.height);
+  const to = cornerPx(corner, box.width, box.height);
+  const radius = Math.min(
+    (from + (to - from) * t) / Math.max(scale, 1e-3),
+    Math.min(shownWidth, shownHeight) / 2,
+  );
+  const top = (stage.height - box.height) / 2 + insetY;
+  const left = (stage.width - box.width) / 2 + insetX;
+  const px = (n: number) => `${Math.round(n * 100) / 100}px`;
+  return {
+    ...frame,
+    clip: `inset(${px(top)} ${px(left)} round ${px(radius)})`,
+  };
+}
+
+/** Runs `step` from 0 to 1 over `duration`, then `done`; the returned function stops it. */
 function tween(
   duration: number,
   ease: (t: number) => number,
   step: (p: number) => void,
   done?: () => void,
 ): () => void {
-  if (duration <= 0 || reducedMotion()) {
+  if (duration <= 0) {
     step(1);
     done?.();
     return () => {};
@@ -181,12 +345,18 @@ interface Viewer {
  * Presents `body`'s pictures from its page (the first by default), each turn written to the page binding. `closed` runs
  * once the viewer has gone (after its close, or at once on `destroy`).
  */
-function present(body: GalleryBody, palette: string | undefined, closed: () => void): Viewer {
+function present(
+  body: GalleryBody,
+  palette: string | undefined,
+  host: Element | null,
+  closed: () => void,
+): Viewer {
   const items = [...($v(body.items) ?? [])];
   const labels: GalleryLabels = { ...LABELS, ...($v(body.labels) ?? {}) };
   const opaque = $v(body.style) === 'page';
   const thumbnails = $v(body.indicator) === 'thumbnails';
-  const corner = cornerCss($v(body.corner));
+  const cornerValue = $v(body.corner);
+  const corner = cornerCss(cornerValue);
   let active = Math.min(
     Math.max(Math.round($v(body.page?.[0]) ?? 0), 0),
     Math.max(items.length - 1, 0),
@@ -201,9 +371,8 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
   root.tabIndex = -1;
   root.style.setProperty('--bl-gallery-corner', corner);
 
-  const backdrop = el('button', 'bl-gallery-backdrop') as HTMLButtonElement;
-  backdrop.type = 'button';
-  backdrop.setAttribute('aria-label', labels.close);
+  // Every overlay's backdrop (`backdrop.ts`), a press that closes the viewer.
+  const backdrop = Backdrop(labels.close, 'bl-gallery-backdrop');
 
   // The flight's box: the drag and the open and close move and scale the pager, its neighbours clipped to the one page.
   const stage = el('div', 'bl-gallery-stage');
@@ -229,6 +398,8 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
         box.style.setProperty('--bl-gallery-intrinsic', `${img.naturalWidth}px`);
       }
       box.style.backgroundImage = '';
+      // A flight under way lands on the picture's new size.
+      if (box === boxes[active]) measureBox();
     });
     img.src = item.uri;
     box.appendChild(img);
@@ -299,24 +470,70 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
   root.append(backdrop, stage, caption, indicator, arrows, shareCorner);
 
   // ---- The flight and the drag ------------------------------------------------------------------------------------
+  // One value, `flight`: 0 is the picture on its thumbnail, 1 the picture where the drag has it. Its 0 end is `source` (the
+  // thumbnail measured as the flight starts), or with none the centre at `originScale`, the picture fading with
+  // `mediaOpacity`. The fitted picture's size and the window's are read when they change, never in a frame.
   let flight = 0;
   let mediaOpacity = 0;
   let originScale = 1;
+  let source: GallerySource | null = null;
   let dragX = 0;
   let dragY = 0;
   let dragScale = 1;
   let settled = false;
   let dismissing = false;
   let stop: () => void = () => {};
+  /** The flight moves (else, under reduced motion, it only fades and leaves the thumbnail where it is). */
+  const motion = !reducedMotion();
+  let stageSize = { width: 0, height: 0 };
+  let boxSize = { width: 0, height: 0 };
+  function measureBox() {
+    stageSize = {
+      width: root.clientWidth || window.innerWidth,
+      height: root.clientHeight || window.innerHeight,
+    };
+    const box = boxes[active];
+    boxSize = { width: box?.offsetWidth ?? 0, height: box?.offsetHeight ?? 0 };
+  }
+  // The backdrop's own fade, every overlay's timing (`backdrop.ts`): over the whole window from the first frame, never the flight's.
+  let fade = 0;
   const height = () => window.innerHeight || 1;
   const render = () => {
-    const tx = dragX * flight;
-    const ty = dragY * flight;
-    const scale = originScale + (dragScale - originScale) * flight;
-    stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    const frame = galleryFrame(
+      { stage: stageSize, box: boxSize, source, corner: cornerValue },
+      flight,
+      { x: dragX, y: dragY, scale: dragScale },
+      originScale,
+    );
+    stage.style.transform = `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})`;
+    stage.style.clipPath = frame.clip ?? '';
     stage.style.opacity = String(mediaOpacity);
     const dim = Math.max(0, 1 - Math.hypot(dragX, dragY) / (height() * MAX_DRAG_FRACTION));
-    root.style.setProperty('--bl-gallery-progress', String(flight * dim));
+    root.style.setProperty('--bl-gallery-progress', String(fade * dim));
+  };
+  let stopFade: () => void = () => {};
+  const fadeBackdrop = (to: number) => {
+    stopFade();
+    const from = fade;
+    const duration = to >= from ? BACKDROP_IN_MS : BACKDROP_OUT_MS;
+    stopFade = tween(
+      duration,
+      (t) => t,
+      (p) => {
+        fade = backdropOpacity(from, to, p * duration);
+        render();
+      },
+    );
+  };
+
+  // The thumbnail the viewer stands in for, hidden while it does (`hiddenThumbIndex`): it follows the page, and comes back on
+  // the frame the viewer goes.
+  let hiddenThumb: HTMLImageElement | null = null;
+  const standIn = (img: HTMLImageElement | null) => {
+    if (hiddenThumb === img) return;
+    if (hiddenThumb) hiddenThumb.style.visibility = '';
+    hiddenThumb = img;
+    if (img) img.style.visibility = 'hidden';
   };
 
   // ---- Zoom -------------------------------------------------------------------------------------------------------
@@ -354,6 +571,9 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
     resetZoom();
     active = index;
     showPage();
+    measureBox();
+    // The viewer stands in for the thumbnail of the page it shows.
+    if (motion) standIn(findGallerySource(host, items[active]));
     void body.page?.[1](index);
   };
   const pageTo = (index: number) => {
@@ -373,6 +593,7 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
   });
   const onResize = () => {
     pager.scrollLeft = active * pager.clientWidth;
+    measureBox();
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'ArrowLeft') {
@@ -468,7 +689,7 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
       else {
         const [fromX, fromY, fromScale] = [dragX, dragY, dragScale];
         stop();
-        stop = tween(SNAP_BACK_DURATION, easeOut, (p) => {
+        stop = tween(motion ? SNAP_BACK_DURATION : 0, easeOut, (p) => {
           dragX = fromX * (1 - p);
           dragY = fromY * (1 - p);
           dragScale = fromScale + (1 - fromScale) * p;
@@ -494,10 +715,13 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
     if (gone) return;
     gone = true;
     stop();
+    stopFade();
     window.removeEventListener('resize', onResize);
     window.removeEventListener('keydown', onKey);
     closeLayer(layer);
     root.remove();
+    // The thumbnail comes back on the frame its picture goes.
+    standIn(null);
     restoreFocus(opener, root);
     closed();
   };
@@ -508,14 +732,22 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
     root.classList.remove('bl-gallery-settled');
     resetZoom();
     const [fromFlight, fromOpacity] = [flight, mediaOpacity];
-    originScale = MIN_DRAG_SCALE;
+    // Home is the current page's thumbnail where it is now: another after a swipe, or moved since it opened.
+    const thumb = motion ? findGallerySource(host, items[active]) : null;
+    measureBox();
+    source = measureSource(thumb);
+    standIn(source ? thumb : null);
+    // With none on screen it shrinks towards half at the centre as it fades; under reduced motion it only fades.
+    originScale = motion ? MIN_DRAG_SCALE : dragScale;
+    const fades = !source;
+    fadeBackdrop(0);
     stop();
     stop = tween(
-      CLOSE_DURATION,
+      motion ? CLOSE_DURATION : OPACITY_DURATION,
       easeIn,
       (p) => {
         flight = fromFlight * (1 - p);
-        mediaOpacity = fromOpacity * (1 - p);
+        if (fades) mediaOpacity = fromOpacity * (1 - p);
         render();
       },
       teardown,
@@ -528,14 +760,30 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
   window.addEventListener('keydown', onKey);
   pager.scrollLeft = active * pager.clientWidth;
   showPage();
+  // Measured once the page is held still (its scrollbar gone), where the press left it.
+  const opened = motion ? findGallerySource(host, items[active]) : null;
+  const known = items[active]?.aspectRatio;
+  if (opened && !(known && known > 0) && opened.naturalWidth > 0 && opened.naturalHeight > 0) {
+    // The thumbnail is the same picture: its ratio fits the viewer's before the full one has loaded.
+    boxes[active]?.style.setProperty(
+      '--bl-gallery-ratio',
+      String(opened.naturalWidth / opened.naturalHeight),
+    );
+  }
+  measureBox();
+  source = measureSource(opened);
+  // Out of a thumbnail the picture is opaque from the first frame and the thumbnail hidden under it; from nowhere it fades.
+  mediaOpacity = source ? 1 : 0;
+  standIn(source ? opened : null);
   render();
+  fadeBackdrop(1);
   focusOnOpen(root);
   stop = tween(
-    OPEN_DURATION,
+    motion ? OPEN_DURATION : OPACITY_DURATION,
     easeOut,
     (p) => {
       flight = p;
-      mediaOpacity = p;
+      if (!source) mediaOpacity = p;
       render();
     },
     () => {
@@ -553,7 +801,8 @@ function present(body: GalleryBody, palette: string | undefined, closed: () => v
  * `.fullScreenCover($open, Gallery(items))`: while the binding is true, the `Gallery` is presented over the page. A press
  * that closes it animates it out, then writes the binding false; the binding turning false closes it the same way. The
  * gallery's template is built with the view (it draws nothing) and reads its pictures as it opens (the kit's
- * `open(items, index)`), untracked: a change of them while it is open does not run the binding's effect again.
+ * `open(items, index)`), untracked: a change of them while it is open does not run the binding's effect again. The view is
+ * where the pictures' thumbnails are looked for (`findGallerySource`).
  */
 export function m$fullScreenCover(
   node: Node,
@@ -568,8 +817,15 @@ export function m$fullScreenCover(
     if ($v(open[0])) void open[1](false);
   };
   bind(open[0], (on) => {
-    if (on && !viewer && body) viewer = untrack(() => present(body, $v(palette), closed));
-    else if (!on && viewer) viewer.dismiss();
+    if (on && !viewer && body) {
+      const host =
+        node instanceof Element
+          ? node
+          : node instanceof globalThis.Node
+            ? node.parentElement
+            : null;
+      viewer = untrack(() => present(body, $v(palette), host, closed));
+    } else if (!on && viewer) viewer.dismiss();
   });
   onCleanup(() => viewer?.destroy());
   return node;

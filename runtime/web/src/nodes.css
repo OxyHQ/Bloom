@@ -8172,10 +8172,31 @@ button.bl-heatmap-cell:focus-visible {
   color: var(--bl-menu-text2, var(--muted-foreground));
 }
 /*end*/
+/* Bloom's one backdrop (`backdrop.ts`, `overlay/Backdrop`), behind every overlay (a dialog, a sheet, a story, the media viewer): the page
+   frosted (`BACKDROP_BLUR_INTENSITY`), the blur's own wash, then dimmed by 0.28; a press on it dismisses, a drag on it moves nothing (the
+   page under a modal does not scroll, `overlay.ts`). Its fade is one timing (`backdrop.ts`). */
+.bl-backdrop {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: rgba(25, 25, 25, 0.624);
+  backdrop-filter: saturate(1.8) blur(16px);
+  -webkit-backdrop-filter: saturate(1.8) blur(16px);
+  box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.28);
+}
+.bl-backdrop:disabled {
+  cursor: default;
+}
+.bl-backdrop:focus-visible {
+  outline: none;
+}
 /* The media viewer (`gallery.ts`, the kit's `ZoomableMediaGallery`): a layer over the page, its parts stacked in one cell of a grid, each placed by its
-   own alignment. The backdrop is a press that closes it: the page frosted and dimmed as every Bloom overlay's (`BACKDROP_BLUR_INTENSITY`, 0.28 over
-   the blur's own wash), or the theme's background, opaque, in the `page` style. The backdrop and the chrome over it follow the flight and the drag
-   (`--bl-gallery-progress`); the chrome shows once the open has landed. Over the dim, the chrome is the scrim's white in every theme. */
+   own alignment. The backdrop is every overlay's (`.bl-backdrop`), a press that closes it, or the theme's background, opaque, in the `page` style. The
+   backdrop and the chrome over it follow the backdrop's own fade and the drag (`--bl-gallery-progress`), never the picture's flight; the chrome shows
+   once the open has landed. Over the dim, the chrome is the scrim's white in every theme. */
 /*needs:bl-gallery*/
 .bl-gallery {
   --bl-gallery-progress: 0;
@@ -8203,20 +8224,7 @@ button.bl-heatmap-cell:focus-visible {
   display: none;
 }
 .bl-gallery-backdrop {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
   opacity: var(--bl-gallery-progress);
-  background-color: rgba(25, 25, 25, 0.624);
-  backdrop-filter: saturate(1.8) blur(16px);
-  -webkit-backdrop-filter: saturate(1.8) blur(16px);
-  box-shadow: inset 0 0 0 100vmax rgba(0, 0, 0, 0.28);
-}
-.bl-gallery-backdrop:focus-visible {
-  outline: none;
 }
 /* The pager: one page per picture, the window's size each, snapping sideways; frozen while a picture is zoomed (a drag then pans it). The press
    and the pinch are the viewer's, the sideways swipe the browser's. */

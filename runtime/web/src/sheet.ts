@@ -3,6 +3,7 @@ import { installSheetDrag } from './sheet-drag';
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $provide, environmentValues, ownCall } from './environment';
+import { color } from './modifiers';
 import { type BloomElement, dialogSurface } from './nodes';
 import { $r, $v, context, onCleanup, type Value, callback } from './reactive';
 
@@ -17,6 +18,7 @@ interface Body {
   detached?: Value<boolean>;
   dragIndicator?: Value<string>;
   material?: Value<string>;
+  background?: Value<string>;
   scrollable?: Value<boolean>;
   sizing?: Value<string>;
   presentationCornerRadius?: Value<number>;
@@ -49,6 +51,11 @@ export function BottomSheet(...children: Child[]): BloomElement {
     },
     material: (value: Value<string>) => {
       body.material = value;
+    },
+    // `.presentationBackground(.clear)`: the sheet's own fill in place of its material; clear, its content stands on the backdrop alone
+    // (a story's card over Bloom's one backdrop), and a matched sheet unfolds only what it draws.
+    presentationBackground: (value: Value<string>) => {
+      body.background = value;
     },
     scrollable: (value: Value<boolean> = true) => {
       body.scrollable = value;
@@ -128,9 +135,19 @@ export function m$sheet(
       bind(descriptor.detached ?? false, (value) =>
         root.classList.toggle('bl-sheet-detached', value),
       );
-      bind(descriptor.material ?? 'surface', (value) =>
-        panel.classList.toggle('bl-material', value !== 'flat'),
+      bind(
+        $r(() =>
+          $v(descriptor.background) != null ? 'flat' : ($v(descriptor.material) ?? 'surface'),
+        ),
+        (value) => panel.classList.toggle('bl-material', value !== 'flat'),
       );
+      bind(descriptor.background, (value) => {
+        const fill = value == null ? undefined : color(value);
+        const clear = fill === 'transparent' || value === 'clear';
+        root.classList.toggle('bl-sheet-clear', clear);
+        if (fill == null || clear) panel.style.removeProperty('background-color');
+        else panel.style.backgroundColor = fill;
+      });
       bind(descriptor.sizing ?? 'content', (value) => {
         root.classList.toggle('bl-sheet-fill', value === 'fill');
         // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover), its content padding the safe area itself.

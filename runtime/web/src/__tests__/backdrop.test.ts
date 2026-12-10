@@ -1,0 +1,122 @@
+/** @jest-environment jsdom */
+// Bloom has one backdrop: every overlay (a dialog, a sheet, the media viewer) draws `.bl-backdrop` (`backdrop.ts`), over the whole
+// window, and its look and its fade are declared once. No overlay draws a scrim of its own.
+
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BACKDROP_IN_MS, BACKDROP_OUT_MS, backdropOpacity } from '../backdrop';
+import { Gallery, m$fullScreenCover } from '../gallery';
+import {
+  BottomSheet,
+  Button,
+  Dialog,
+  m$label,
+  m$presented,
+  m$sheet,
+  mount,
+  $r,
+  $signal,
+  Text,
+} from '../index';
+
+const SRC = join(__dirname, '..');
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('reduce'),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  });
+});
+
+test('the backdrop’s look is declared once, in `.bl-backdrop`', () => {
+  const sheets = readdirSync(SRC).filter((f) => f.endsWith('.css'));
+  const blurs: string[] = [];
+  const washes: string[] = [];
+  for (const file of sheets) {
+    const css = readFileSync(join(SRC, file), 'utf8');
+    for (const m of css.matchAll(/([^{}]+)\{[^}]*\}/g)) {
+      const rule = m[0];
+      const selector = (m[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+      if (/(?<!-webkit-)backdrop-filter: saturate\(1\.8\) blur\(16px\)/.test(rule))
+        blurs.push(`${file}: ${selector}`);
+      if (rule.includes('rgba(25, 25, 25, 0.624)')) washes.push(`${file}: ${selector}`);
+    }
+  }
+  expect(blurs).toEqual(['nodes.css: .bl-backdrop']);
+  expect(washes).toEqual(['nodes.css: .bl-backdrop']);
+});
+
+test('no runtime module builds a backdrop of its own: they all take `Backdrop()`', () => {
+  const own: string[] = [];
+  for (const file of readdirSync(SRC).filter((f) => f.endsWith('.ts') && f !== 'backdrop.ts')) {
+    const ts = readFileSync(join(SRC, file), 'utf8');
+    if (/el\(\s*'[a-z]+',\s*'[^']*backdrop[^']*'\s*\)/.test(ts)) own.push(file);
+  }
+  expect(own).toEqual([]);
+});
+
+test('the fade is one timing: in over 280 ms, out over 150 ms, from wherever it is', () => {
+  expect(BACKDROP_IN_MS).toBe(280);
+  expect(BACKDROP_OUT_MS).toBe(150);
+  expect(backdropOpacity(0, 1, 0)).toBe(0);
+  expect(backdropOpacity(0, 1, 140)).toBeGreaterThan(0.8);
+  expect(backdropOpacity(0, 1, 280)).toBe(1);
+  expect(backdropOpacity(1, 0, 150)).toBe(0);
+  expect(backdropOpacity(0.5, 0, 75)).toBeGreaterThan(0);
+  expect(backdropOpacity(0.5, 0, 75)).toBeLessThan(0.5);
+});
+
+test('a dialog, a sheet and the media viewer each draw Bloom’s one backdrop, over the whole window', async () => {
+  const app = document.createElement('div');
+  document.body.appendChild(app);
+  const [dialog, setDialog] = $signal(false);
+  const [sheet, setSheet] = $signal(false);
+  const [viewer, setViewer] = $signal(false);
+  const dispose = mount(
+    () => [
+      m$presented(m$label(Dialog(Text('Body')), 'Panel'), [dialog, setDialog] as const),
+      m$sheet(
+        Button(Text('Ask')),
+        sheet,
+        () => BottomSheet(Text('Alia')),
+        $r(() => ({ onDismiss: () => setSheet(false) })),
+      ),
+      m$fullScreenCover(
+        Button(Text('Open')),
+        [viewer, setViewer] as const,
+        Gallery([{ uri: 'https://example.test/a.jpg' }]),
+      ),
+    ],
+    app,
+  );
+  try {
+    for (const [open, close, root] of [
+      [setDialog, setDialog, '.bl-dialog-root'],
+      [setSheet, setSheet, '.bl-sheet-root'],
+      [setViewer, setViewer, '.bl-gallery'],
+    ] as const) {
+      open(true);
+      await flush();
+      const layer = document.querySelector<HTMLElement>(root);
+      expect(layer).not.toBeNull();
+      const backdrops = layer?.querySelectorAll(':scope > .bl-backdrop') ?? [];
+      expect(backdrops).toHaveLength(1);
+      // Over the window: a layer as large as it (fixed, inset 0), the backdrop its first child, unclipped and untransformed.
+      expect(layer?.firstElementChild?.classList.contains('bl-backdrop')).toBe(true);
+      expect((backdrops[0] as HTMLElement).style.transform).toBe('');
+      expect((backdrops[0] as HTMLElement).style.clipPath).toBe('');
+      close(false);
+      await flush();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  } finally {
+    dispose();
+    app.remove();
+  }
+});

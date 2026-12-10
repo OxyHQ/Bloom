@@ -1295,7 +1295,7 @@ describe('Dialog: presented by its binding, modal over the page', () => {
       // A body that is no scroller, hidden, clips the page to its box: the offset fell to 0 under a body of `height: 100%`.
       expect(document.body.style.overflow).toBe('');
       // The backdrop takes no gesture, and the sheet's scroller keeps its own.
-      expect(STYLESHEET).toContain('.bl-dialog-backdrop{touch-action:none}');
+      expect(STYLESHEET).toMatch(/\.bl-backdrop\{[^}]*touch-action:none/);
       expect(STYLESHEET).toContain('overscroll-behavior:contain');
       setOpen(false);
       await flush();

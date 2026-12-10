@@ -4,6 +4,7 @@
 // modifiers (`.title`, `.size`, `.trailing`…) are its element's `$own` handlers, which the
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
+import { Backdrop } from './backdrop';
 import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
@@ -1178,9 +1179,8 @@ export function dialogSurface(
     bind(palette, (name) => {
       root.dataset.bloomDomPalette = name;
     });
-  // The backdrop is a button (Bloom's `Backdrop`): "Dismiss <the dialog's name>".
-  const backdrop = el('button', 'bl-dialog-backdrop');
-  (backdrop as HTMLButtonElement).type = 'button';
+  // The backdrop is Bloom's one (`backdrop.ts`), a button: "Dismiss <the dialog's name>".
+  const backdrop = Backdrop(undefined, 'bl-dialog-backdrop');
   const panel = el('div', 'bl-dialog bl-material bl-live');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');

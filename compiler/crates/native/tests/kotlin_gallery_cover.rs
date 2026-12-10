@@ -1,5 +1,6 @@
 //! `.fullScreenCover($open, Gallery(items))` on the Kotlin backend: the runtime's `GalleryCover`, drawn after the view as a
-//! sheet is, with the gallery's page binding, corner, indicator and style; the view itself keeps no `fullScreenCover`.
+//! sheet is, with the gallery's page binding, corner, indicator and style; the view itself keeps no `fullScreenCover`. The view
+//! is drawn in the scope of its pictures (`GallerySourceScope`), the thumbnails the viewer grows out of and shrinks back into.
 
 fn emit(source: &str) -> (String, Vec<String>) {
     // One directory per test: they run in threads of the same process.
@@ -28,9 +29,17 @@ fn a_gallery_cover_is_the_runtimes_after_the_view() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(
         text.contains(
-            "GalleryCover(open = Binding({ open }, { open = it }), items = listOf(GalleryMedia(uri = \"https://a.test/1.jpg\", alt = \"One\")), page = Binding({ page }, { page = it }), corner = \"full\", thumbnails = true, opaque = true)"
+            "GalleryCover(open = Binding({ open }, { open = it }), items = listOf(GalleryMedia(uri = \"https://a.test/1.jpg\", alt = \"One\")), page = Binding({ page }, { page = it }), corner = \"full\", thumbnails = true, opaque = true, sources = bloomGallery"
         ),
         "{text}"
     );
+    // The pictures are declared before the view, which is drawn in their scope; the viewer is drawn after it, outside it.
+    let declared = text.find("val bloomGallery").expect("the view's pictures");
+    let scope = text.find("GallerySourceScope(bloomGallery").expect("the view in its pictures' scope");
+    let view = text.find("VStack(modifier = modifier)").expect("the view");
+    let cover = text.find("GalleryCover(").expect("the viewer");
+    assert!(declared < scope && scope < view && view < cover, "{text}");
+    let inside = &text[scope..cover];
+    assert_eq!(inside.matches('{').count(), inside.matches('}').count(), "the scope closes before the viewer: {text}");
     assert!(!text.contains("fullScreenCover ="), "{text}");
 }

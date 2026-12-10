@@ -1893,6 +1893,7 @@ export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
 export const m$detached = /* @__PURE__ */ ownModifier('detached');
 export const m$dragIndicator = /* @__PURE__ */ ownModifier('dragIndicator');
 export const m$material = /* @__PURE__ */ ownModifier('material');
+export const m$presentationBackground = /* @__PURE__ */ ownModifier('presentationBackground');
 export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
 export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
 export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');

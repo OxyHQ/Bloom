@@ -1552,6 +1552,8 @@ Bloom (UI): a picture of the media viewer.
 
 `Gallery` is Bloom's `ZoomableMediaGallery`: the pictures in a pager over the page, swiped sideways, dragged or tapped away,
 zoomed with two fingers, the "2 / 5" pill and the dots under them and the active picture's alt text above.
+It grows out of the picture that was pressed and shrinks back into it: the view `.fullScreenCover` is chained on is where it
+finds a page's thumbnail (an `Image` of its `previewUri`, else of its `uri`); with none on screen, or under reduced motion, it fades.
 
 ### `struct GalleryMedia: Equatable`
 

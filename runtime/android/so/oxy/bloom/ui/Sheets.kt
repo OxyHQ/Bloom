@@ -224,7 +224,6 @@ fun BloomSheet(
     var failed by remember(source) { mutableStateOf(false) }
     var destination by remember { mutableStateOf<android.view.View?>(null) }
     var coordinator by remember { mutableStateOf<GlassMatchedSheetView?>(null) }
-    var exposure by remember { mutableFloatStateOf(0f) }
     val matched = source != null && !failed
     val fade = remember { Animatable(0f) }
     // 1: out of sight below; 0: at rest.
@@ -269,7 +268,13 @@ fun BloomSheet(
         mounted = false
       }
     }
-    val backdropProgress = { (if (matched) exposure else fade.value) * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
+    // Matched, the backdrop still fades on its own over the whole window (every overlay's, `FADE_MS`), never with the card's morph:
+    // only the card unfolds from its control.
+    LaunchedEffect(open, matched) {
+      if (!matched) return@LaunchedEffect
+      fade.animateTo(if (open) 1f else 0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing))
+    }
+    val backdropProgress = { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     if (window != null) BloomWindowBlur(window, backdropProgress)
     val density = LocalDensity.current
     // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either). The insets are read where they are used,
@@ -420,7 +425,7 @@ fun BloomSheet(
           { if (destination === it) destination = null }) { card(Modifier.fillMaxWidth()) }
         val target = destination
         if (target != null && !failed) {
-          GlassSheetOverlay(source, target, open, onProgress = { exposure = it },
+          GlassSheetOverlay(source, target, open, onProgress = {},
             onSettled = { expanded -> if (!expanded) mounted = false },
             onUnavailable = { target.alpha = 1f; failed = true },
             onCoordinator = { coordinator = it })

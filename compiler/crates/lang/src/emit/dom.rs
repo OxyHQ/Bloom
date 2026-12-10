@@ -360,6 +360,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "detached",
     "dragIndicator",
     "material",
+    // A sheet's own fill in place of its material (`sheet.ts`): clear, its content on Bloom's one backdrop.
+    "presentationBackground",
     "scrollable",
     "sizing",
     "presentationCornerRadius",

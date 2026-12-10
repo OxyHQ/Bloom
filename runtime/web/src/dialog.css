@@ -18,35 +18,10 @@
      the panel's material would no longer see the page under the backdrop. */
   animation: bl-dialog-fade 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
 }
-/* The backdrop (`overlay/Backdrop`): the page frosted, then dimmed. */
+/* The backdrop is Bloom's one (`.bl-backdrop`, `nodes.css`), over the root: it fades with it. */
 .bl-dialog-backdrop {
   position: absolute;
   inset: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  background-color: rgba(25, 25, 25, 0.624);
-  backdrop-filter: saturate(1.8) blur(16px);
-  -webkit-backdrop-filter: saturate(1.8) blur(16px);
-}
-/* A drag on the backdrop moves nothing: the page under a modal does not scroll (`overlay.ts` locks it), and the modal's own scroller keeps its gesture. */
-.bl-dialog-backdrop {
-  touch-action: none;
-}
-.bl-dialog-backdrop:disabled {
-  cursor: default;
-}
-.bl-dialog-backdrop:focus-visible {
-  outline: none;
-}
-.bl-dialog-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-color: #000;
-  opacity: 0.28;
 }
 /* The panel: Bloom's floating material (live: what is under it moves), its edge and shadow. */
 .bl-dialog {
@@ -484,6 +459,18 @@
   .bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
     translate: none;
   }
+}
+/* `.presentationBackground(.clear)`: no panel at all, the content on Bloom's one backdrop (a story's card); matched, only the content unfolds from
+   the control, never a panel or the control's fill. */
+.bl-sheet-clear > .bl-dialog {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.bl-sheet-clear > .bl-dialog::before,
+.bl-sheet-clear > .bl-dialog::after,
+.bl-sheet-clear .bl-sheet-morph-tint {
+  display: none;
 }
 /* Matching uses the real sheet. The trigger stays mounted for keyboard focus and return. */
 .bl-sheet-glass-origin {

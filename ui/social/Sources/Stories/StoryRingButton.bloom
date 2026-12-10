@@ -89,6 +89,8 @@ public struct StoryRingButton: View {
         )
         .sizing(.fullScreen)
         .scrollable(false)
+        // No panel: the story's card on Bloom's one backdrop, which fades over the whole window; only the card unfolds from the ring.
+        .presentationBackground(.transparent)
         .glassID(user.id, scope)
         .glassTransition(.matchedGeometry)
         .label(String(localized: "stories.viewer", defaultValue: "Stories"))

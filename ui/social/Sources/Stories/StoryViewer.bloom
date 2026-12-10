@@ -2,7 +2,7 @@
 // touch screen, a slide on a wide window), each person's items one after another under the segmented progress row.
 //
 // On a phone the story fills the screen as a rounded card with the reply field under it. On a wide window it is a 9:16 card
-// centred on the dark backdrop with an arrow at each side, and the keyboard drives it: ← and → step, Space pauses (Escape closes,
+// centred on Bloom's one backdrop (the viewer draws none of its own: its sheet is clear) with an arrow at each side, and the keyboard drives it: ← and → step, Space pauses (Escape closes,
 // as every presentation does).
 //
 // Gestures: a tap on the trailing two thirds steps on, on the leading third steps back; a press held pauses (and, held long, hides
@@ -185,7 +185,6 @@ public struct StoryViewer: View {
     }
     .pageTransition(viewport.wide ? .slide : .cube)
     .frame(width: .full, height: .full)
-    .background(viewport.wide ? Color(hex: "#1a1a1a") : Color(hex: "#000000"))
     .colorScope(.dark)
     .keyboardShortcut("Right") { forward() }
     .keyboardShortcut("Left") { back() }
