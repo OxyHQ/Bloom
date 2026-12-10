@@ -292,6 +292,7 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
                     "permissions" => s.permissions(value),
                     "queries" => s.queries(value),
                     "adaptiveIcon" => s.call("AdaptiveIcon", value),
+                    "widgets" => s.calls("Widget", value),
                     _ => s.literal(value),
                 }
             }
@@ -543,6 +544,19 @@ impl Synth {
                 s.literal(value);
             }
             s.push(")");
+        });
+    }
+
+    /// An array of objects as an array of calls of `name` (`"widgets": [{ … }]` is `[Widget(…)]`).
+    fn calls(&mut self, name: &str, json: &Json) {
+        let Kind::Array(items) = &json.kind else { return self.literal(json) };
+        self.mapped(json.span, |s| {
+            s.push("[");
+            for item in items {
+                s.call(name, item);
+                s.push(", ");
+            }
+            s.push("]");
         });
     }
 

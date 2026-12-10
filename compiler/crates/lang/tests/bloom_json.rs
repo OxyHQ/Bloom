@@ -533,3 +533,83 @@ fn a_dependency_through_a_symlink_resolves_its_own_from_where_it_is() {
         out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
     );
 }
+
+const WIDGETS_MANIFEST: &str = r#"{
+  "name": "Shop",
+  "app": {
+    "id": "so.example.shop",
+    "colorPreset": "blue",
+    "widgets": [
+      {
+        "name": "Deals",
+        "view": "DealsWidget",
+        "data": "dealsData",
+        "label": "widgets.deals.label",
+        "description": "widgets.deals.description",
+        "cells": [4, 3],
+        "minResize": [110, 72],
+        "maxResize": [320, 320],
+        "refresh": 30,
+        "rotate": 30,
+        "dynamicColors": false,
+      },
+      { "name": "Cart", "view": "CartWidget", "data": "cartData", "label": "widgets.cart.label", "resizable": false },
+    ],
+  },
+}
+"#;
+
+#[test]
+fn widgets_are_read_with_their_sizes_and_policies() {
+    let root = package_at(
+        "widgets",
+        &[
+            ("bloom.json", WIDGETS_MANIFEST),
+            ("widgets/Deals.bloom", "public func dealsData() async throws -> Int { 1 }\n"),
+        ],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    let widgets = &manifest.app.widgets;
+    assert_eq!(widgets.len(), 2);
+    let deals = &widgets[0];
+    assert_eq!(
+        (deals.name.as_str(), deals.view.as_str(), deals.data.as_str()),
+        ("Deals", "DealsWidget", "dealsData")
+    );
+    assert_eq!(deals.label, "widgets.deals.label");
+    assert_eq!(deals.description.as_deref(), Some("widgets.deals.description"));
+    assert_eq!(deals.cells(), (4, 3));
+    // The cells' size by the launcher grid (70 × n − 30) where the widget names none.
+    assert_eq!(deals.min_size(), (250, 180));
+    assert_eq!(deals.min_resize, Some((110, 72)));
+    assert_eq!(deals.max_resize, Some((320, 320)));
+    assert_eq!((deals.refresh_minutes(), deals.rotate), (30, Some(30)));
+    assert!(deals.resizable && !deals.dynamic_colors);
+    let cart = &widgets[1];
+    assert_eq!((cart.cells(), cart.min_size(), cart.refresh_minutes()), ((2, 2), (110, 110), 30));
+    assert!(!cart.resizable && cart.dynamic_colors);
+    // `widgets/` is a source root like any other: its loose files are the module `Widgets`.
+    assert!(manifest.targets.iter().any(|t| t.name == "Widgets" && t.kind == TargetKind::Module));
+}
+
+#[test]
+fn a_widget_mistake_is_named_in_bloom_json() {
+    let root = package_at(
+        "widget-mistakes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Shop", "app": { "widgets": [
+  { "name": "deals", "view": "DealsWidget", "data": "DealsData", "label": "k", "cells": [4], "refresh": 5, "colour": 1 },
+  { "view": "CartWidget", "data": "cartData", "label": "k" },
+] } }"#,
+        )],
+    );
+    let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
+    let has = |text: &str| messages.iter().any(|m| m.contains(text));
+    assert!(has("`Widget` has no argument `colour:`"), "{messages:?}");
+    assert!(has("`name:` \"deals\" is not a type name"), "{messages:?}");
+    assert!(has("`data:` \"DealsData\" is not a function name"), "{messages:?}");
+    assert!(has("`cells:` is `[width, height]`"), "{messages:?}");
+    assert!(has("`refresh:` is a whole number of minutes, at least 15"), "{messages:?}");
+    assert!(has("`Widget` needs `name:`"), "{messages:?}");
+}

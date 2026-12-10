@@ -27,6 +27,7 @@ pub mod kotlin;
 mod sheet;
 pub mod swift;
 mod view_chain;
+pub mod widgets;
 
 /// `text` with each whole identifier `name` replaced by `with`.
 pub(crate) fn replace_ident(text: &str, name: &str, with: &str) -> String {
@@ -851,6 +852,20 @@ pub fn load_modules_for_target(
         let keep = module_closure(&sets, &own);
         sets.retain(|(n, _, std)| *std || !dependency_modules.contains(n) || keep.contains(n));
     }
+    // An app's widgets are a module nothing imports (`widgets/`): an Android build of the app compiles it beside the app.
+    let widened: Option<Vec<String>> = only.map(|only| {
+        let mut modules = only.to_vec();
+        let widget_module = bloom_lang::widgets::MODULE.to_string();
+        if target == Target::KotlinCompose
+            && !app.widgets.is_empty()
+            && sets.iter().any(|(n, _, std)| !std && *n == widget_module)
+            && !modules.contains(&widget_module)
+        {
+            modules.push(widget_module);
+        }
+        modules
+    });
+    let only = widened.as_deref();
     if let Some(only) = only {
         let missing: Vec<&String> = only.iter().filter(|m| !sets.iter().any(|(n, _, _)| n == *m)).collect();
         if !missing.is_empty() {
@@ -969,8 +984,16 @@ pub fn load_modules_for_target(
         modules.push(Module { name: module_name, dir, files, std: is_std });
     }
     decls.resolve();
+    if target == Target::KotlinCompose {
+        problems.extend(widgets::problems(&modules, &app, dir));
+    }
     let islands = match target {
-        Target::KotlinCompose => only.map(<[String]>::to_vec).unwrap_or_default(),
+        Target::KotlinCompose => only
+            .map(<[String]>::to_vec)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|m| m != bloom_lang::widgets::MODULE || app.widgets.is_empty())
+            .collect(),
         Target::SwiftUI => parsed
             .into_iter()
             .flat_map(|manifest| manifest.targets)

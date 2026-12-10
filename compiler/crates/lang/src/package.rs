@@ -276,6 +276,75 @@ pub struct AppSettings {
     /// packages and content providers the app talks to (Android 11's package visibility: what is not
     /// listed does not exist for it).
     pub queries: Vec<Query>,
+    /// `widgets: [Widget(name: "TrendsList", view: "TrendsListWidget", data: "trendsWidgetData", …)]`:
+    /// the app's home-screen widgets (docs/home-screen-widgets.mdx). Each draws a view of the package's
+    /// `Widgets` module (`widgets/`) from what its data function last returned; the Android build compiles
+    /// them to Jetpack Glance, iOS (WidgetKit) comes later and the web has none.
+    pub widgets: Vec<WidgetSettings>,
+}
+
+/// One home-screen widget, as the platforms' widget pickers list it: what it is called, what it
+/// draws and from what, how big it is and how often its data is read again.
+///
+/// The declaration names no platform: `cells` is the launcher grid's size (Android's
+/// `targetCellWidth`/`targetCellHeight`; WidgetKit's families are picked from it), the lengths are
+/// in dp (points on iOS), `label` and `description` are catalog keys every platform reads.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WidgetSettings {
+    /// The widget's kind, a Bloom type name (`TrendsList`): Android's provider is
+    /// `<name>WidgetReceiver`, WidgetKit's kind the same name.
+    pub name: String,
+    /// The view of the `Widgets` module it draws (`TrendsListWidget`). Its props are `entry` (what
+    /// `data` last returned, `none` before the first read) and any of `width`, `height` (dp),
+    /// `tick` (the rotation's step) and `fontScale`.
+    pub view: String,
+    /// The `Widgets` module's `async throws` function the widget's entry comes from, whose result
+    /// is `Codable`. Widgets naming the same function share one entry, one refresh and one rotation.
+    pub data: String,
+    /// The catalog key of the name the widget picker shows.
+    pub label: String,
+    /// The catalog key of the sentence under it.
+    pub description: Option<String>,
+    /// The launcher cells it takes when placed, `[width, height]`; by default `[2, 2]`.
+    pub cells: Option<(u32, u32)>,
+    /// Its smallest size when placed, `[width, height]` in dp; by default the cells' (`70 × n − 30`).
+    pub min_size: Option<(u32, u32)>,
+    /// The smallest it can be resized to; by default `min_size`.
+    pub min_resize: Option<(u32, u32)>,
+    /// The largest it can be resized to; by default unbounded.
+    pub max_resize: Option<(u32, u32)>,
+    /// `resizable: false`: a fixed size; by default it resizes both ways.
+    pub resizable: bool,
+    /// How often its data is read again, in minutes (at least 15, the platforms' floor); by default 30.
+    pub refresh: Option<u32>,
+    /// `rotate: 30`: the view's `tick` advances every that many seconds while the screen is on (at least 5).
+    pub rotate: Option<u32>,
+    /// The preset its colours come from where the device has no wallpaper colours (Android 11 and
+    /// below, or `dynamicColors: false`); by default the app's `colorPreset`.
+    pub color_preset: Option<String>,
+    /// `dynamicColors: false`: always the preset's colours; by default the wallpaper's on Android 12+.
+    pub dynamic_colors: bool,
+    /// A picture of the placed widget the picker shows (a PNG of the package); by default the
+    /// platform draws the widget itself.
+    pub preview: Option<String>,
+}
+
+impl WidgetSettings {
+    /// The cells it takes, `[2, 2]` unless it says.
+    pub fn cells(&self) -> (u32, u32) {
+        self.cells.unwrap_or((2, 2))
+    }
+
+    /// Its smallest placed size in dp: its own, else the cells' by the launcher grid's `70 × n − 30`.
+    pub fn min_size(&self) -> (u32, u32) {
+        let (w, h) = self.cells();
+        self.min_size.unwrap_or((70 * w - 30, 70 * h - 30))
+    }
+
+    /// Minutes between two reads of its data.
+    pub fn refresh_minutes(&self) -> u32 {
+        self.refresh.unwrap_or(30).max(15)
+    }
 }
 
 pub(crate) const APP_LABELS: &[&str] = &[
@@ -303,6 +372,26 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "permissions",
     "declaredPermissions",
     "queries",
+    "widgets",
+];
+
+/// What a `Widget(…)` of `widgets:` says.
+pub(crate) const WIDGET_LABELS: &[&str] = &[
+    "name",
+    "view",
+    "data",
+    "label",
+    "description",
+    "cells",
+    "minSize",
+    "minResize",
+    "maxResize",
+    "resizable",
+    "refresh",
+    "rotate",
+    "colorPreset",
+    "dynamicColors",
+    "preview",
 ];
 
 /// A dotted Android name: an application id or a permission, segments of letters, digits and `_`.
@@ -1075,8 +1164,8 @@ fn expand_every_module(manifest: &mut Manifest) {
 enum Value {
     Str(String),
     Int(i64),
-    /// `true` or `false`: no manifest key takes one today, so it is only ever an argument of the wrong type.
-    Bool,
+    /// `true` or `false` (a widget's `resizable:` and `dynamicColors:`).
+    Bool(bool),
     Array(Vec<Spanned>, Span),
     /// `Package(…)` or `.app(…)` (`member` is true for the leading dot); `.web` has no arguments.
     Call {
@@ -1188,8 +1277,9 @@ impl Reader<'_> {
                 Value::Int(*n)
             }
             Tok::Kw(kw) if matches!(kw.word(), "true" | "false") => {
+                let value = kw.word() == "true";
                 self.bump();
-                Value::Bool
+                Value::Bool(value)
             }
             Tok::P(P::LBracket) => {
                 self.bump();
@@ -1929,7 +2019,164 @@ impl Eval<'_> {
                 }
             }
         }
+        if let Some(v) = self.take(&mut args, "widgets")
+            && let Some((items, _)) = self.array(v, "`widgets:`")
+        {
+            for item in items {
+                let Some(widget) = self.widget(item) else { continue };
+                if settings.widgets.iter().any(|w| w.name == widget.name) {
+                    self.error(
+                        Diagnostic::error(
+                            "B0811",
+                            Span::default(),
+                            format!("two widgets are named `{}`", widget.name),
+                        )
+                        .label("a widget's name is its kind on every platform")
+                        .help("give each widget its own name")
+                        .toolchain(SPEC),
+                    );
+                    continue;
+                }
+                settings.widgets.push(widget);
+            }
+        }
         Some(settings)
+    }
+
+    /// `Widget(name: "TrendsList", view: "TrendsListWidget", data: "trendsWidgetData", label: "widgets.trends.label", …)`.
+    fn widget(&mut self, value: Spanned) -> Option<WidgetSettings> {
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "Widget") {
+            self.error(
+                Diagnostic::error("B0811", value.span, "a widget is a `Widget(…)`")
+                    .label("expected `Widget(name: \"Trends\", view: \"TrendsWidget\", data: \"trendsData\", label: \"widgets.trends\")`")
+                    .help("in bloom.json, write each widget as an object: `{ \"name\": \"Trends\", \"view\": \"TrendsWidget\", … }`")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        let mut args = self.labeled(value, "Widget", None, WIDGET_LABELS)?;
+        let name_of = |eval: &mut Self, args: &mut Labeled, label: &str, upper: bool| -> Option<String> {
+            let (text, span) =
+                eval.required(args, label, "Widget").and_then(|v| eval.string(v, &format!("`{label}:`")))?;
+            let valid = text
+                .chars()
+                .next()
+                .is_some_and(|c| if upper { c.is_ascii_uppercase() } else { c.is_ascii_lowercase() })
+                && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if !valid {
+                let (shape, example) = if upper {
+                    ("a type name", "TrendsList")
+                } else {
+                    ("a function name", "trendsWidgetData")
+                };
+                eval.error(
+                    Diagnostic::error("B0811", span, format!("`{label}:` \"{text}\" is not {shape}"))
+                        .label(format!("expected {shape}, such as \"{example}\""))
+                        .help("name it as the `Widgets` module declares it")
+                        .toolchain(SPEC),
+                );
+                return None;
+            }
+            Some(text)
+        };
+        let name = name_of(self, &mut args, "name", true);
+        let view = name_of(self, &mut args, "view", true);
+        let data = name_of(self, &mut args, "data", false);
+        let label = self
+            .required(&mut args, "label", "Widget")
+            .and_then(|v| self.string(v, "`label:`"))
+            .map(|(s, _)| s);
+        let description = self
+            .take(&mut args, "description")
+            .and_then(|v| self.string(v, "`description:`"))
+            .map(|(s, _)| s);
+        let mut pair = |eval: &mut Self, label: &str, max: u32| -> Option<(u32, u32)> {
+            let v = eval.take(&mut args, label)?;
+            let span = v.span;
+            let items = eval.array(v, &format!("`{label}:`"))?.0;
+            let numbers: Vec<u32> = items
+                .iter()
+                .filter_map(|i| match i.value {
+                    Value::Int(n) if n > 0 && n <= i64::from(max) => Some(n as u32),
+                    _ => None,
+                })
+                .collect();
+            if numbers.len() != 2 || items.len() != 2 {
+                eval.error(
+                    Diagnostic::error("B0811", span, format!("`{label}:` is `[width, height]`"))
+                        .label(format!("two whole numbers from 1 to {max}"))
+                        .help(format!("write `\"{label}\": [4, 3]`"))
+                        .toolchain(SPEC),
+                );
+                return None;
+            }
+            Some((numbers[0], numbers[1]))
+        };
+        let cells = pair(self, "cells", 8);
+        let min_size = pair(self, "minSize", 2000);
+        let min_resize = pair(self, "minResize", 2000);
+        let max_resize = pair(self, "maxResize", 2000);
+        let mut flag = |eval: &mut Self, label: &str| -> bool {
+            match eval.take(&mut args, label) {
+                None => true,
+                Some(Spanned { value: Value::Bool(b), .. }) => b,
+                Some(other) => {
+                    eval.error(
+                        Diagnostic::error("B0811", other.span, format!("`{label}:` is `true` or `false`"))
+                            .label("expected a boolean")
+                            .help(format!("write `\"{label}\": false`"))
+                            .toolchain(SPEC),
+                    );
+                    true
+                }
+            }
+        };
+        let resizable = flag(self, "resizable");
+        let dynamic_colors = flag(self, "dynamicColors");
+        let mut whole = |eval: &mut Self, label: &str, min: i64, unit: &str| -> Option<u32> {
+            let v = eval.take(&mut args, label)?;
+            match v.value {
+                Value::Int(n) if n >= min && n <= 100_000 => Some(n as u32),
+                _ => {
+                    eval.error(
+                        Diagnostic::error(
+                            "B0811",
+                            v.span,
+                            format!("`{label}:` is a whole number of {unit}, at least {min}"),
+                        )
+                        .label(format!("at least {min} {unit}"))
+                        .help(format!("write `\"{label}\": {}`", min.max(30)))
+                        .toolchain(SPEC),
+                    );
+                    None
+                }
+            }
+        };
+        let refresh = whole(self, "refresh", 15, "minutes");
+        let rotate = whole(self, "rotate", 5, "seconds");
+        let color_preset = match self.take(&mut args, "colorPreset") {
+            Some(v) => self.color_preset(v),
+            None => None,
+        };
+        let preview =
+            self.take(&mut args, "preview").and_then(|v| self.string(v, "`preview:`")).map(|(s, _)| s);
+        Some(WidgetSettings {
+            name: name?,
+            view: view?,
+            data: data?,
+            label: label?,
+            description,
+            cells,
+            min_size,
+            min_resize,
+            max_resize,
+            resizable,
+            refresh,
+            rotate,
+            color_preset,
+            dynamic_colors,
+            preview,
+        })
     }
 
     /// `Expo(entry: "expo-router/entry", overrides: "Native")`.

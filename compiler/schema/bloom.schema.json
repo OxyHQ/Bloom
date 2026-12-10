@@ -98,6 +98,12 @@
     }
   },
   "definitions": {
+    "widgetSize": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 2,
+      "maxItems": 2
+    },
     "platforms": {
       "description": "Platforms and their minimums.",
       "oneOf": [
@@ -253,6 +259,82 @@
             "properties": {
               "package": { "type": "string", "description": "An application id." },
               "provider": { "type": "string", "description": "A content provider's authority." }
+            }
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "description": "The app's home-screen widgets (docs/home-screen-widgets.mdx): each draws a view of the `Widgets` module (widgets/) from what its data function last returned. Android compiles them to Jetpack Glance; iOS (WidgetKit) comes later; the web has none.",
+          "items": {
+            "type": "object",
+            "required": ["name", "view", "data", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9_]*$",
+                "description": "The widget's kind on every platform (`TrendsList`)."
+              },
+              "view": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9_]*$",
+                "description": "The view of the `Widgets` module it draws; its props are `entry` and any of `width`, `height`, `tick`, `fontScale`."
+              },
+              "data": {
+                "type": "string",
+                "pattern": "^[a-z][A-Za-z0-9_]*$",
+                "description": "The `Widgets` module's `async throws` function its entry comes from (a `Codable` value). Widgets naming one function share its entry, refresh and rotation."
+              },
+              "label": {
+                "type": "string",
+                "description": "The catalog key of the name the widget picker shows."
+              },
+              "description": {
+                "type": "string",
+                "description": "The catalog key of the sentence under it."
+              },
+              "cells": {
+                "$ref": "#/definitions/widgetSize",
+                "description": "The launcher cells it takes when placed, [width, height]; by default [2, 2]."
+              },
+              "minSize": {
+                "$ref": "#/definitions/widgetSize",
+                "description": "Its smallest placed size in dp, [width, height]; by default the cells' (70 × n − 30)."
+              },
+              "minResize": {
+                "$ref": "#/definitions/widgetSize",
+                "description": "The smallest it resizes to, in dp; by default minSize."
+              },
+              "maxResize": {
+                "$ref": "#/definitions/widgetSize",
+                "description": "The largest it resizes to, in dp; by default unbounded."
+              },
+              "resizable": {
+                "type": "boolean",
+                "description": "false: a fixed size; by default it resizes both ways."
+              },
+              "refresh": {
+                "type": "integer",
+                "minimum": 15,
+                "description": "Minutes between two reads of its data; by default 30."
+              },
+              "rotate": {
+                "type": "integer",
+                "minimum": 5,
+                "description": "Seconds between two steps of the view's `tick` while the screen is on."
+              },
+              "colorPreset": {
+                "type": "string",
+                "description": "The preset its colours come from where the device has no wallpaper colours; by default the app's."
+              },
+              "dynamicColors": {
+                "type": "boolean",
+                "description": "false: always the preset's colours; by default the wallpaper's on Android 12+."
+              },
+              "preview": {
+                "$ref": "#/definitions/file",
+                "description": "A PNG of the placed widget the picker shows."
+              }
             }
           }
         },

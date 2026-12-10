@@ -129,6 +129,29 @@ fn case_ident(name: &str) -> String {
     if matches!(name, "name" | "ordinal") { format!("{name}_") } else { kw(name) }
 }
 
+/// The widget runtime's names a widget's file imports by name (`so.oxy.bloom.widget`), over any the standard library's
+/// star import also has.
+const WIDGET_NAMES: &[&str] =
+    &["Modifier", "VStack", "HStack", "ZStack", "Text", "Image", "Button", "Colors"];
+
+/// BloomUI's tokens and enums, the same on a widget: what the backend writes for `.spacing(.sm)`, `.font(.xs)`, `.align(.center)`.
+const WIDGET_TOKENS: &[&str] = &[
+    "Space",
+    "Corner",
+    "Font",
+    "Weight",
+    "Length",
+    "LengthFraction",
+    "Edge",
+    "HAlign",
+    "VAlign",
+    "Justify",
+    "Align",
+    "TextAlignment",
+    "ContentFit",
+    "fontOfSize",
+];
+
 /// The Kotlin package of a Bloom module.
 pub fn package_of(app: &str, module: &str) -> String {
     format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
@@ -221,6 +244,8 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             e.scoped_program = scoped_program;
             e.island = island;
             e.island_target = !program.islands.is_empty();
+            e.widget =
+                !module.std && module.name == bloom_lang::widgets::MODULE && !program.app.widgets.is_empty();
             let mut text = e.file(&package, &packages);
             // A type an implicit member names from a module the file does not import (`.docked`, a `SidebarForm` of
             // the module that declares the view it is passed to): imported by its name, beside the file's own imports.
@@ -386,6 +411,9 @@ struct Emitter<'a> {
     /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
     /// host's screen, which draws the screen's chrome.
     island_target: bool,
+    /// A file of the app's `Widgets` module (docs/home-screen-widgets.mdx): its views draw with the Glance subset of the
+    /// runtime (`so.oxy.bloom.widget`), not Compose's nodes.
+    widget: bool,
     /// The spans of the view being emitted's root views (its body's own, through `if` and
     /// ternaries): the screen's root view. `.onBack` puts the top toolbar's back arrow only there; on an
     /// inner view (a confirmation box) it is only the platform's BACK.
@@ -1160,6 +1188,7 @@ impl<'a> Emitter<'a> {
             static_owner: None,
             island: None,
             island_target: false,
+            widget: false,
             root_views: Vec::new(),
             composer_slots: std::collections::HashMap::new(),
             app_root: false,
@@ -2177,6 +2206,16 @@ impl<'a> Emitter<'a> {
             }
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
                 out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
+            }
+        } else if self.widget {
+            // A widget's views draw with Glance (`so.oxy.bloom.widget`): its nodes, its `Modifier` and its colours by name,
+            // over the star imports, and BloomUI's tokens and enums, which mean the same on a widget.
+            out.push_str("import androidx.compose.runtime.*\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.std.*\nimport so.oxy.bloom.widget.*\n");
+            for name in WIDGET_NAMES {
+                let _ = writeln!(out, "import so.oxy.bloom.widget.{name}");
+            }
+            for name in WIDGET_TOKENS {
+                let _ = writeln!(out, "import so.oxy.bloom.ui.{name}");
             }
         } else {
             out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");

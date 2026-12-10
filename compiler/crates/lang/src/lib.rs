@@ -57,6 +57,7 @@ mod types;
 mod ui;
 mod validate;
 mod visibility;
+pub mod widgets;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

@@ -961,6 +961,24 @@ fn country_table(name: &str) -> &'static str {
     &text[..text.find('`').expect("its closing quote")]
 }
 
+/// The widget runtime (`so.oxy.bloom.widget`): Glance's subset of BloomUI and what every home-screen widget shares, written
+/// only into an app that declares widgets (`app.widgets`, docs/home-screen-widgets.mdx).
+const WIDGET_RUNTIME: &[(&str, &str)] = &[
+    (
+        "so/oxy/bloom/widget/WidgetViews.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/widget/WidgetViews.kt"),
+    ),
+    (
+        "so/oxy/bloom/widget/Widgets.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/widget/Widgets.kt"),
+    ),
+];
+
+/// The widget runtime's files `program` needs: all of them when it declares widgets, else none.
+fn widget_runtime(program: &Program) -> &'static [(&'static str, &'static str)] {
+    if crate::widgets::module(program).is_some() { WIDGET_RUNTIME } else { &[] }
+}
+
 /// Whether a module of the app draws a phone number (`PhoneInput`): only then does it pack the country tables.
 fn uses_phone_input(program: &Program) -> bool {
     program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| f.source.contains("PhoneInput"))
@@ -980,6 +998,7 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
         .iter()
         .chain(ENGINE)
         .chain(THEME_ENGINE)
+        .chain(widget_runtime(program))
         .copied()
         .chain(std_runtime(program))
         .map(|(path, text)| crate::Emitted { path: path.into(), text: (*text).to_string() })
@@ -1019,6 +1038,43 @@ fn compiles_std(program: &Program, module: &str) -> bool {
         m.std
             && m.files.iter().any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == module))
     })
+}
+
+/// The widgets' resources and glue (`crate::widgets`), and the manifest's `<receiver>`s for them; nothing, and every
+/// file of an earlier build's widgets removed, for an app without.
+fn write_widgets(dir: &Path, program: &Program, namespace: &str) -> Result<String, String> {
+    let res = dir.join("app/src/main/res");
+    let glue_dir = dir.join("app/src/main/kotlin").join(namespace.replace('.', "/")).join("widgets");
+    let _ = std::fs::remove_dir_all(&glue_dir);
+    for folder in std::fs::read_dir(&res).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(folder.path().join("bloom_widgets.xml"));
+    }
+    for entry in std::fs::read_dir(res.join("xml")).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with("bloom_widget_") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    let Some(glue) = crate::widgets::glue(program, namespace) else { return Ok(String::new()) };
+    write(&glue_dir.join("BloomAppWidgets.kt"), &glue)?;
+    for widget in &program.app.widgets {
+        let name = crate::widgets::resource_name(widget);
+        write(&res.join("xml").join(format!("{name}.xml")), &crate::widgets::provider_info(widget))?;
+        if let Some(preview) = &widget.preview {
+            let bytes = std::fs::read(program.root.join(preview))
+                .map_err(|e| format!("the widget `{}`'s preview {preview}: {e}", widget.name))?;
+            let target = res.join("drawable-nodpi").join(format!("{name}_preview.png"));
+            std::fs::create_dir_all(target.parent().unwrap_or(&res)).map_err(|e| e.to_string())?;
+            std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+        }
+    }
+    let catalogs: Vec<(String, String)> = bloom_lang::i18n::build_catalog_files(&program.root)
+        .into_iter()
+        .map(|f| (f.locale, f.text))
+        .collect();
+    for (folder, text) in crate::widgets::strings(&program.app, &catalogs) {
+        write(&res.join(folder).join("bloom_widgets.xml"), &text)?;
+    }
+    Ok(crate::widgets::manifest_receivers(&program.app, namespace))
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -1177,6 +1233,14 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     let mut std_dependencies = String::new();
     if compiles_std(program, "WebSocket") {
         std_dependencies.push_str(&format!("  implementation(\"com.squareup.okhttp3:okhttp:{OKHTTP}\")\n"));
+    }
+    // Home-screen widgets: Jetpack Glance draws them, WorkManager reads their data and steps their rotations.
+    if crate::widgets::module(program).is_some() {
+        std_dependencies.push_str(&format!(
+            "  implementation(\"androidx.glance:glance-appwidget:{}\")\n  implementation(\"androidx.work:work-runtime:{}\")\n",
+            crate::widgets::GLANCE,
+            crate::widgets::WORK
+        ));
     }
     if compiles_std(program, "Camera") {
         for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
@@ -1415,6 +1479,9 @@ dependencies {{
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- Generated by bloom-native. Do not edit. -->\n<paths>\n  <cache-path name=\"capture\" path=\"bloom-capture/\" />\n</paths>\n",
         )?;
     }
+    // The app's home-screen widgets (docs/home-screen-widgets.mdx): their providers, each one's picker entry, and the
+    // classes their views are drawn and their data read by.
+    let widgets = write_widgets(dir, program, &namespace)?;
     write(
         &dir.join("app/src/main/AndroidManifest.xml"),
         &format!(
@@ -1430,7 +1497,7 @@ dependencies {{
 {links}    </activity>
     <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
     <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${{applicationId}}.bloom-platform" android:exported="false" />
-{files}{removed_services}  </application>
+{files}{removed_services}{widgets}  </application>
 </manifest>
 "#
         ),
@@ -1542,7 +1609,13 @@ dependencies {{
             "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ so.oxy.bloom.ui.BloomLinkHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }}\n      }}\n    }}\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =\n    so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n}}\n"
         ),
     )?;
-    for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))
+    for (path, text) in RUNTIME
+        .iter()
+        .chain(ENGINE)
+        .chain(THEME_ENGINE)
+        .chain(widget_runtime(program))
+        .copied()
+        .chain(std_runtime(program))
     {
         write(&dir.join("app/src/main/kotlin").join(path), text)?;
     }
