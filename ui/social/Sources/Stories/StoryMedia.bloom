@@ -123,6 +123,8 @@ struct StoryVideo: View {
       .poster(item.poster.flatMap { URL.parse($0) })
       .videoGravity(storyFitted(item) == .contain ? .fit : .fill)
       .frame(width: .full, height: .full)
+      // Clear, so the blurred still shows round a video drawn whole (a video's box is the muted fill until its first frame).
+      .background(.transparent)
       .label(item.alt ?? "")
       .onEnded { onEnded() }
     }

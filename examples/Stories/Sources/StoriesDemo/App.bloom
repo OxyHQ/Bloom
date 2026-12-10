@@ -11,8 +11,8 @@ func face(_ id: Int) -> String { "https://i.pravatar.cc/150?img=\(id)" }
 /// Posted `hours` ago, in seconds since 1970.
 func ago(_ hours: Double) -> Double { Date.now.timeIntervalSince1970 - hours * 3600.0 }
 
-/// The sample people: one with unseen pictures and a link, one shared with close friends, one live, one whose stories are all seen,
-/// one with a video and a text story, one with no picture.
+/// The sample people: one with unseen pictures and a link, one shared with close friends, one live (who takes no replies), one whose
+/// stories are all seen, one with a video and a text story, one with no picture.
 func samplePeople() -> [StoryUser] {
   [
     StoryUser(
@@ -114,6 +114,7 @@ func samplePeople() -> [StoryUser] {
       avatar: face(33),
       items: [StoryItem(id: "mo-1", url: photo(1035), createdAt: ago(0.2))],
       live: true,
+      replies: false,
     ),
     StoryUser(
       id: "ines",
