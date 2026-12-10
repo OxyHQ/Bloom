@@ -540,3 +540,25 @@ test("a beta's gone page is kept under its own host too", async () => {
   assert.equal(gone.status, 410);
   assert.deepEqual([...store.keys()], ['https://beta.mention.org/p/9']);
 });
+
+test('an address of web.notFound is a 404 though a route draws it, the body still the app', async () => {
+  origin(() => parts({ document: 'app' }, { headers: { 'cache-control': 'no-store' } }));
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: [...ROUTES, '/clips/:postId?/:mediaIndex?'],
+    notFound: ['/clips', '/clips/[postId]/[mediaIndex]'],
+  });
+  const bare = await worker.fetch(get('/clips'), assets());
+  assert.equal(bare.status, 404);
+  assert.equal(bare.headers.get('x-robots-tag'), 'noindex');
+  assert.match(await bare.text(), /\/entry\.js/);
+  assert.equal((await worker.fetch(get('/clips/'), assets())).status, 404);
+  assert.equal((await worker.fetch(get('/clips/1/0'), assets())).status, 404);
+  const clip = await worker.fetch(get('/clips/1'), assets());
+  assert.equal(clip.status, 200);
+  assert.equal(clip.headers.get('x-robots-tag'), null);
+  // Without a document origin too.
+  const plain = createWorker({ routes: ['/', '/clips/:postId?'], notFound: ['/clips'] });
+  assert.equal((await plain.fetch(get('/clips'), assets())).status, 404);
+  assert.equal((await plain.fetch(get('/clips/1'), assets())).status, 200);
+});

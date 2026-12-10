@@ -17,7 +17,7 @@
 //    never cached, and never the page, even where a route like `/:handle` would answer the address.
 // 3. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
-//    not-found route counts for none). With a document origin (`web.documents`), the origin is asked for the page's
+//    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
 //    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
 //      page. "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
@@ -64,9 +64,14 @@ function createWorker(config) {
   const documents = config.documents ?? null;
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
+  const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
 
-  /** Whether a route of the app answers `pathname`: an app with no route table is one page, which answers every address. */
+  /**
+   * Whether a route of the app answers `pathname`: an app with no route table is one page, which answers every address. An address of
+   * `web.notFound` is none, though a route draws it (an address the app sends on, as `/clips` to a clip).
+   */
   function routed(pathname) {
+    if (notFound.some((rule) => rule(pathname) !== null)) return false;
     if (!routes) return true;
     const path = decodedPath(pathname);
     return routes.some((matches) => matches(path));

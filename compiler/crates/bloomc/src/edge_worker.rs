@@ -26,8 +26,9 @@ pub fn source(config: &Value) -> String {
     SOURCE.replace(TEST_EXPORT, &format!("export default createWorker({});", write(config)))
 }
 
-/// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `routes` the
-/// addresses the app answers (null: an app with no route table, one page that answers every address).
+/// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `notFound` the
+/// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
+/// page that answers every address).
 pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
     let documents = match &settings.documents {
         Some(d) => object([
@@ -42,7 +43,13 @@ pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
         .map(|(from, to)| Value::Array(vec![from.as_str().into(), to.as_str().into()]))
         .collect();
     let routes = routes.map_or(Value::Null, |r| Value::Array(r.into_iter().map(Value::from).collect()));
-    object([("documents", documents), ("redirects", Value::Array(redirects)), ("routes", routes)])
+    let not_found = settings.not_found.iter().map(|a| Value::from(a.as_str())).collect();
+    object([
+        ("documents", documents),
+        ("notFound", Value::Array(not_found)),
+        ("redirects", Value::Array(redirects)),
+        ("routes", routes),
+    ])
 }
 
 /// The addresses the app at `root` answers, as the Worker matches them: each route's pattern with an Optional value's
@@ -99,11 +106,12 @@ mod tests {
                 host: Some("example.com".into()),
             }),
             redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
+            not_found: vec!["/clips".into()],
         };
         let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()])));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"]});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"]});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
     }
@@ -111,6 +119,8 @@ mod tests {
     #[test]
     fn an_app_without_settings_or_routes_is_one_page() {
         let worker = source(&config(&WebSettings::default(), None));
-        assert!(worker.contains("createWorker({\"documents\":null,\"redirects\":[],\"routes\":null});"));
+        assert!(worker.contains(
+            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routes\":null});"
+        ));
     }
 }

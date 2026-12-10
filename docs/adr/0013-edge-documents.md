@@ -31,7 +31,9 @@ that origin's document of each address into the build's own page.**
   // The document origin (optional): asked for every address that is no file of the build.
   "documents": { "origin": "https://api.mention.org", "host": "mention.org" },
   // Addresses that moved (optional): 301, the query kept; written as the file routes are.
-  "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" }
+  "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" },
+  // Addresses a route draws that are still no page (optional): 404 with `noindex`, the body the app (`/clips` sends on to a clip).
+  "notFound": ["/clips", "/clips/[postId]/[mediaIndex]"]
 }
 ```
 
@@ -55,7 +57,8 @@ not_found_handling = "none"
 
 For a GET or a HEAD it answers, in order: a redirect of `web.redirects`; a file of the build (a hashed chunk for a year; HTML under a hashed name is
 a 404 never cached); else **a page**: the build's `index.html` (asked for as `/`: `/@pepe` never reaches the asset server, which answers
-`/%40pepe`), its status from the app's routes, a 404 with `noindex` for an address no route has (the not-found route counts for none). The routes
+`/%40pepe`), its status from the app's routes, a 404 with `noindex` for an address no route has (the not-found route counts for none) or one of
+`web.notFound` (a route draws it, but it is no page: Mention's bare `/clips`, as on the Expo app's backend). The routes
 are the file routes' `Route` enum (or a hand-written `Routable` one) at build time, an Optional value's segment optional.
 
 With a document origin, the origin is asked for the page (`GET <origin><path>`, `X-Bloom-Document: parts`, the request's `Accept`,
