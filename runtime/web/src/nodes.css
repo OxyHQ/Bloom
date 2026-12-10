@@ -1519,22 +1519,10 @@
   background: transparent;
 }
 /* The bare bar's plate behind the tab in front: opaque and neutral (ChatGPT's #1f1f1f in the dark scheme, a light grey in the light one), the glyph
-   filled (the bar swaps the outline for it) and in the foreground colour rather than the accent. */
+   filled (the bar swaps the outline for it) and in the foreground colour rather than the accent. The scheme is the bar's own `color-scheme`, which it
+   inherits from the nearest view that sets one (`.colorScope`, the page), never the system's: a dark-scoped screen in a light app draws the dark plate. */
 .bl-bottom-bar[data-appearance="bare"] {
-  --bl-bar-plate: #e0e0e0;
-}
-@media (prefers-color-scheme: dark) {
-  .bl-bottom-bar[data-appearance="bare"] {
-    --bl-bar-plate: #1f1f1f;
-  }
-}
-:root[data-theme="dark"] .bl-bottom-bar[data-appearance="bare"],
-[data-bloom-scheme="dark"] .bl-bottom-bar[data-appearance="bare"] {
-  --bl-bar-plate: #1f1f1f;
-}
-:root[data-theme="light"] .bl-bottom-bar[data-appearance="bare"],
-[data-bloom-scheme="light"] .bl-bottom-bar[data-appearance="bare"] {
-  --bl-bar-plate: #e0e0e0;
+  --bl-bar-plate: light-dark(#e0e0e0, #1f1f1f);
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tabs {
   gap: 0;
@@ -5027,8 +5015,8 @@ html.bl-root-chat > body {
   border-radius: 50%;
   width: 51vmax;
   height: 51vmax;
-  mix-blend-mode: multiply;
-  opacity: 0.55;
+  mix-blend-mode: var(--bl-ambient-blend);
+  opacity: var(--bl-ambient-opacity);
   animation:
     bl-ambient-rise 2.4s cubic-bezier(0.22, 0.7, 0.24, 1) both,
     bl-ambient-drift 9s ease-in-out infinite;
@@ -5066,7 +5054,7 @@ html.bl-root-chat > body {
   }
   to {
     transform: none;
-    opacity: 0.55;
+    opacity: var(--bl-ambient-opacity);
   }
 }
 @keyframes bl-ambient-drift {
@@ -5087,16 +5075,25 @@ html.bl-root-chat > body {
 .bl-ambient[data-paused] .bl-ambient-blob {
   animation-play-state: paused;
 }
+/* The blobs multiply over a light page and screen over a dark one. A blend is no colour, so it cannot be a `light-dark()`: the scheme sets it as inherited
+   properties instead, on the page and on every view with a scheme of its own (`data-bloom-scheme`), so the nearest one wins as `color-scheme` does and the
+   system's scheme counts only where nothing above says otherwise. */
+:root,
+:root[data-theme="light"],
+[data-bloom-scheme="light"] {
+  --bl-ambient-blend: multiply;
+  --bl-ambient-opacity: 0.55;
+}
 @media (prefers-color-scheme: dark) {
-  .bl-ambient-blob {
-    mix-blend-mode: screen;
-    opacity: 0.4;
+  :root:not([data-theme="light"], [data-bloom-scheme="light"]) {
+    --bl-ambient-blend: screen;
+    --bl-ambient-opacity: 0.4;
   }
 }
-:root[data-theme="dark"] .bl-ambient-blob,
-[data-bloom-scheme="dark"] .bl-ambient-blob {
-  mix-blend-mode: screen;
-  opacity: 0.4;
+:root[data-theme="dark"],
+[data-bloom-scheme="dark"] {
+  --bl-ambient-blend: screen;
+  --bl-ambient-opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .bl-ambient-blob {

@@ -36,6 +36,32 @@ const sources = () =>
 const code = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 
+/** The bodies of the `@media (prefers-color-scheme: …)` blocks of a stylesheet. */
+function keyedOnSystemScheme(css: string): string[] {
+  const out: string[] = [];
+  const pattern = /@media[^{]*prefers-color-scheme[^{]*\{/g;
+  for (let m = pattern.exec(css); m; m = pattern.exec(css)) {
+    let depth = 1;
+    let end = m.index + m[0].length;
+    while (end < css.length && depth > 0) {
+      if (css[end] === '{') depth += 1;
+      else if (css[end] === '}') depth -= 1;
+      end += 1;
+    }
+    out.push(css.slice(m.index + m[0].length, end - 1));
+  }
+  return out;
+}
+
+/** The selectors of a block's rules, one by one. */
+const selectorsOf = (block: string): string[] =>
+  [...block.matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((rule) =>
+    rule[1]!
+      .split(/,(?![^(]*\))/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+
 describe('the theme cascades from the theme engine', () => {
   const names = themeVariables();
 
@@ -61,6 +87,21 @@ describe('the theme cascades from the theme engine', () => {
         const declared = new RegExp(`(^|[{;\\s"'\`])${escaped}\\s*:`, 'm');
         const set = new RegExp(`setProperty\\(\\s*['"\`]${escaped}['"\`]`);
         if (declared.test(text) || set.test(text)) offences.push(`${file}: ${name}`);
+      }
+    }
+    expect(offences).toEqual([]);
+  });
+
+  it("no node's paint follows the system's scheme over the theme's: a `prefers-color-scheme` rule only sets the page's own (`:root`)", () => {
+    // A rule under `@media (prefers-color-scheme: dark)` that styles a node draws it dark in a light app, and in a light-scoped screen of a dark system:
+    // the scheme in scope is the node's `color-scheme` (`light-dark()`), or an inherited property the page and each scheme scope set.
+    const offences: string[] = [];
+    for (const file of sources().filter((f) => f.endsWith('.css'))) {
+      const text = code(readFileSync(join(SRC, file), 'utf8'));
+      for (const block of keyedOnSystemScheme(text)) {
+        for (const selector of selectorsOf(block)) {
+          if (!/^:root(:not\([^)]*\))*$/.test(selector)) offences.push(`${file}: ${selector}`);
+        }
       }
     }
     expect(offences).toEqual([]);
