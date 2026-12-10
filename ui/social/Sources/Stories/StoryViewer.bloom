@@ -22,7 +22,7 @@ let STORY_AUTHOR_AVATAR = 32.0
 /// A sticker's side: 96.
 let STORY_STICKER = 96.0
 /// A story card's width over its height.
-let STORY_RATIO = 0.5625
+public let STORY_RATIO = 0.5625
 /// The shade under the chrome at the card's top: 120.
 let STORY_SCRIM = 120.0
 /// How long the chrome takes to fade away while a story is held, and back: 150 ms.
