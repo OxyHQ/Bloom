@@ -89,6 +89,10 @@ extension BloomPalette {
     // The wash over media (`spec.glass.media`): the same in every scheme, no theme colour.
     let canvas = GlassTokens.mediaCanvas
     table["mediaScrim"] = BloomRGBA(red: canvas.red, green: canvas.green, blue: canvas.blue, alpha: GlassTokens.mediaScrimAlpha)
+    // The soft wash over content (`spec.glass.wash`): the text colour at its alpha.
+    if let text = table["text"] {
+      table["wash"] = BloomRGBA(red: text.red, green: text.green, blue: text.blue, alpha: GlassTokens.washAlpha)
+    }
     let resolved = table
     self.init(scheme: theme.isDark ? .dark : .light) { resolved[$0] }
   }

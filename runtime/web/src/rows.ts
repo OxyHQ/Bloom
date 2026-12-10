@@ -34,8 +34,8 @@ export function IconCircle(glyph: Value<string>): BloomElement {
 
 // ---- ButtonGroup ------------------------------------------------------------------------------------
 
-/** The control scale's sizes (`button/shared.ts`) and `floating`: the floating chrome's (36 under a fine pointer, 44 under touch). */
-const GROUP_SIZES = ['xs', 'sm', 'md', 'lg', 'floating'];
+/** A Button's sizes (ADR 0015: `compact`, `regular`, `large`; the older rungs still drawn) and `floating`, the floating chrome's (`regular`). */
+const GROUP_SIZES = ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg', 'floating'];
 
 /**
  * `ButtonGroup { … }`: Bloom's `Button.Group`, Buttons side by side on one island of glass, a hairline between them. It only arranges:
@@ -60,7 +60,7 @@ export function ButtonGroup(...children: Child[]): BloomElement {
       bind(v, (on) => e.classList.toggle('bl-group-flush', !on)),
     separated: (v: Value<boolean> = true) =>
       bind(v, (on) => e.classList.toggle('bl-group-separated', !!on)),
-    size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'md')),
+    size: (v: Value<string>) => bind(v, (s) => setSize(GROUP_SIZES.includes(s) ? s : 'regular')),
   });
 }
 

@@ -88,3 +88,9 @@ describe('the dark forms', () => {
     expect(css).not.toContain('--glass-body');
   });
 });
+
+test('the soft wash (`.wash`) is the text colour in scope at spec.glass.wash, made again in each colour scope and scheme', () => {
+  expect(STYLESHEET).toContain(
+    ':root,[data-bloom-scope],[data-bloom-scheme]{--wash:color-mix(in srgb, var(--foreground) 8%, transparent)}',
+  );
+});

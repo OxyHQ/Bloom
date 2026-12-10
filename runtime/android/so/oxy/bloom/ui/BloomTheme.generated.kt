@@ -307,6 +307,8 @@ object Colors {
   val raisedFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card
   /** The wash over media (`spec.glass.media`'s scrim): the same in every scheme. */
   val mediaScrim: Color get() = MediaTokens.scrim
+  /** The soft wash over content (`spec.glass.wash`): the text colour in scope, translucent. */
+  val wash: Color @Composable @ReadOnlyComposable get() = foreground.copy(alpha = so.oxy.bloom.glassmenu.render.GlassTokens.WashAlpha)
 }
 
 /** A control's tone (`.tint`): its colour role, the spec's `toneRole`. */

@@ -542,6 +542,8 @@ object GlassTokens {
   /** A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill. */
   const val StateHover = ${f(glass.state.hover)}
   const val StatePressed = ${f(glass.state.pressed)}
+  /** The soft wash over content (\`spec.glass.wash\`): the text colour in scope at this alpha. */
+  const val WashAlpha = ${f(glass.wash)}
 }
 `;
   const d = (x: number) => String(Math.round(x * 10000) / 10000);
@@ -567,6 +569,8 @@ public enum GlassTokens {
   /// A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill.
   public static let stateHover: Double = ${d(glass.state.hover)}
   public static let statePressed: Double = ${d(glass.state.pressed)}
+  /// The soft wash over content (\`spec.glass.wash\`): the text colour in scope at this alpha.
+  public static let washAlpha: Double = ${d(glass.wash)}
 }
 `;
   return { kotlin, swift };
@@ -584,6 +588,8 @@ const pageRules = [
   ':root{--surface-hairline:var(--border)}',
   // What media sits on, its ink and its one scrim (`spec.glass.media`): every scheme the same.
   `:root{--media-canvas:${spec.glass.media.canvas};--media-ink:${spec.glass.media.ink};--media-scrim:color-mix(in srgb, ${spec.glass.media.canvas} ${spec.glass.media.scrim * 100}%, transparent)}`,
+  // The soft wash over content (`spec.glass.wash`): the text colour in scope, so a colour scope or a view's own scheme makes its own.
+  `:root,[data-bloom-scope],[data-bloom-scheme]{--wash:color-mix(in srgb, var(--foreground) ${spec.glass.wash * 100}%, transparent)}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),
   componentRules(),
 ].join('\n');

@@ -1665,6 +1665,10 @@ fun Button(
   loading: Boolean = false,
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
   pressed: Boolean? = null,
+  // `.selected(on)`: `pressed`'s name in ADR 0015.
+  selected: Boolean? = null,
+  // `.fullWidth()`: as wide as the stack it is in.
+  fullWidth: Boolean = false,
   inverted: Boolean = false,
   // `.linkTone(…)`: a plain button drawn as a link.
   linkTone: LinkTone? = null,
@@ -1680,7 +1684,7 @@ fun Button(
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
-    onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
+    onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
     colors = colors, onLongPress = onLongPress,
   )
 }
@@ -1724,6 +1728,10 @@ fun Button(
   // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
   // takes the selected paint.
   pressed: Boolean? = null,
+  // `.selected(on)`: `pressed`'s name in ADR 0015 (a chip, a tab, a segment, a bell).
+  selected: Boolean? = null,
+  // `.fullWidth()`: as wide as the stack it is in (the DOM's `.frame(width: .full)`).
+  fullWidth: Boolean = false,
   // `.label("Share")`: what assistive technology reads (an icon-only button's name).
   label: String? = null,
   // `.inverted()`: the theme's text colour as the fill and its background as the label, a
@@ -1751,6 +1759,11 @@ fun Button(
   // `.onLongPress { }`: a hold runs it (with the platform's haptic) and not the press, as on any other view.
   onLongPress: (() -> Unit)? = null,
 ) {
+  // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
+  @Suppress("NAME_SHADOWING")
+  val pressed = pressed ?: selected
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
   // A label-only button lets the menu own the hit target and its accessibility action.
   val trigger = LocalTriggerPress.current
   val uri = androidx.compose.ui.platform.LocalUriHandler.current

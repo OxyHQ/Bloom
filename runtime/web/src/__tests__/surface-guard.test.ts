@@ -63,11 +63,9 @@ const LITERAL = /rgba?\(\s*\d|#[0-9a-fA-F]{3,8}\b|\b(black|white)\b/;
  */
 const LEFT = new Set([
   'nodes.css :: .bl-actionbar-onimage .bl-action:active :: background',
-  'nodes.css :: .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab[aria-selected="true"] :: background',
   'nodes.css :: .bl-composer-tile-remove :: background',
   'nodes.css :: .bl-gallery-tile.bl-gallery-mark-on :: border-color',
   'nodes.css :: .bl-media-more :: background',
-  'nodes.css :: .bl-segmented-thumb :: box-shadow',
   'nodes.css :: .bl-tf-input :: border',
   'nodes.css :: .bl-ambient-blob:nth-child(1) :: background',
   'nodes.css :: .bl-ambient-blob:nth-child(2) :: background',

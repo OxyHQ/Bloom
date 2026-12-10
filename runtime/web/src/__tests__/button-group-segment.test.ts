@@ -89,7 +89,6 @@ describe('a ButtonGroup', () => {
       '--bl-btn-bg',
       '--bl-btn-bd',
       '--bl-btn-bw',
-      '--bl-btn-sh',
       '--bl-btn-fg',
       '--bl-btn-d',
       '--bl-btn-dfg',
@@ -105,6 +104,8 @@ describe('a ButtonGroup', () => {
     let seen = 0;
     for (const r of rules) {
       if (!selectors(r.selector).some((s) => segment.test(s))) continue;
+      // The selected pill a chosen Button stands on is the island's own (a layer under the rim), not the Button's geometry.
+      if (r.selector.includes('.bl-pressed')) continue;
       seen++;
       for (const [prop, value] of declarations(r.body)) {
         expect(allowed.has(prop) ? prop : `${prop} (in ${r.selector})`).toBe(prop);

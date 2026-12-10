@@ -18,4 +18,6 @@ public enum GlassTokens {
   /// A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill.
   public static let stateHover: Double = 0.1
   public static let statePressed: Double = 0.14
+  /// The soft wash over content (`spec.glass.wash`): the text colour in scope at this alpha.
+  public static let washAlpha: Double = 0.08
 }

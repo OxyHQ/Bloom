@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.Color
 
 @Suppress("EnumEntryName")
 enum class ColorRole {
-  foreground, muted, textTertiary, primary, primaryText, onPrimary, secondary, onSecondary, tertiary, onTertiary, background, surface, popover, border, input, success, successText, warning, warningText, error, onError, info, mutedFill, card, destructive, white, black, transparent, onSurface, accent, errorText, infoText, vivid, onVivid, secondaryText, tertiaryText, primarySubtle, secondarySubtle, tertiarySubtle, successSubtle, warningSubtle, errorSubtle, infoSubtle, page, surfaceFill, raisedFill, mediaScrim;
+  foreground, muted, textTertiary, primary, primaryText, onPrimary, secondary, onSecondary, tertiary, onTertiary, background, surface, popover, border, input, success, successText, warning, warningText, error, onError, info, mutedFill, card, destructive, white, black, transparent, onSurface, accent, errorText, infoText, vivid, onVivid, secondaryText, tertiaryText, primarySubtle, secondarySubtle, tertiarySubtle, successSubtle, warningSubtle, errorSubtle, infoSubtle, page, surfaceFill, raisedFill, mediaScrim, wash;
 
   /** The role's colour in the scheme it is drawn in. */
   val color: Color
@@ -61,5 +61,6 @@ enum class ColorRole {
     surfaceFill -> Colors.surfaceFill
     raisedFill -> Colors.raisedFill
     mediaScrim -> Colors.mediaScrim
+    wash -> Colors.wash
     }
 }

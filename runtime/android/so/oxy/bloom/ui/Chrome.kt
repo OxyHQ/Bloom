@@ -384,12 +384,6 @@ object ChromeMetrics {
   val bareIcon = 24.dp
   val bareBadge = 6.5.dp
   val bareBadgeRing = 1.5.dp
-  /**
-   * The plate's fill: opaque and neutral, whatever the page behind it (an ambient glow, a tinted page) is. Dark is ChatGPT's measured `#1f1f1f`;
-   * light is the same weight of black over white (12 %), not measured against a capture.
-   */
-  val barePlateDark = Color(0xFF1F1F1F)
-  val barePlateLight = Color(0xFFE0E0E0)
   val maxItem = 88.dp
   /** The folded glass capsule (the page scrolled down): 44 high, 68 narrower, each tab's pill 35 high. */
   val foldedBarHeight = 44.dp
@@ -638,12 +632,11 @@ internal fun TabCapsule(
     } finally { drag = null }
   }) {
     val item = (maxWidth - m.rowPad * 2) / items.size
-    // The selected tab's pill: the material darkened (`shadow`: black at 10% light, 30% dark).
+    // The selected tab's pill: the soft wash of the text colour (`.wash`), as a chosen Button stands on in a group; the bare bar's plate is
+    // the theme's muted fill (the DOM's `--muted`).
     if (selected >= 0 || drag != null) {
       val highlightWidth = if (bare) min(item, m.bareHighlightWidth) else item
-      val shade = if (LocalDark.current) 0.3f else 0.1f
-      // The bare plate is opaque and neutral: the field behind a screen (an ambient glow) never tints it.
-      val fill = if (bare) (if (LocalDark.current) m.barePlateDark else m.barePlateLight) else Color.Black.copy(alpha = shade)
+      val fill = if (bare) Colors.mutedFill else Colors.wash
       Box(
         Modifier
           .offset(x = m.rowPad + item * slide + (item - highlightWidth) / 2, y = (railHeight - highlightHeight) / 2)
@@ -1490,7 +1483,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
   // (Profile's poke, pixel-checked against React Native on the 8a).
   val on = pressed == true
   val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
-  val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
+  val fill = if (on) Modifier.background(Colors.wash, androidx.compose.foundation.shape.CircleShape) else Modifier
   // Over media (`TopToolbarTone.onImage`) too: the glass and the theme's ink (there is no clear material, ADR 0015).
   val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(

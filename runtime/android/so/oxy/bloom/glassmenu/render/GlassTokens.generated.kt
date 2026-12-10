@@ -28,4 +28,6 @@ object GlassTokens {
   /** A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill. */
   const val StateHover = 0.1f
   const val StatePressed = 0.14f
+  /** The soft wash over content (`spec.glass.wash`): the text colour in scope at this alpha. */
+  const val WashAlpha = 0.08f
 }

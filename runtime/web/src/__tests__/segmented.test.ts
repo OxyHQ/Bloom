@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 // `Segmented($value, Option(…)…)`: the kit's `SegmentedControl`. Its options are radio segments, the chosen one checked and alone in the
-// tab order; a press and the arrow keys write the binding; `.tabs()` announces tabs; `.style(.plain)` drops the track.
+// tab order; a press and the arrow keys write the binding; `.tabs()` announces tabs; `.style(.plain)` drops the island. It is a ButtonGroup
+// of Buttons (ADR 0015).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +26,12 @@ test('a segmented control checks the chosen option and writes a press and the ar
     const root = app.querySelector('.bl-segmented')!;
     const [monthly, yearly] = root.querySelectorAll<HTMLButtonElement>('.bl-segment');
     expect(root.getAttribute('role')).toBe('radiogroup');
-    expect(root.classList.contains('bl-segmented-md')).toBe(true);
+    // A ButtonGroup of Buttons, regular by default; the chosen one is the Button's `.selected`.
+    expect(root.classList.contains('bl-button-group')).toBe(true);
+    expect(root.classList.contains('bl-group-regular')).toBe(true);
+    expect(monthly!.classList.contains('bl-button')).toBe(true);
+    expect(monthly!.classList.contains('bl-pressed')).toBe(true);
+    expect(yearly!.classList.contains('bl-pressed')).toBe(false);
     expect([monthly!.textContent, yearly!.textContent]).toEqual(['Monthly', 'Annual']);
     expect(monthly!.getAttribute('aria-checked')).toBe('true');
     expect([monthly!.tabIndex, yearly!.tabIndex]).toEqual([0, -1]);
@@ -54,16 +60,16 @@ test('tabs, a size and the plain style', () => {
   );
   expect(root.getAttribute('role')).toBe('tablist');
   expect(root.querySelector('.bl-segment')!.getAttribute('aria-selected')).toBe('true');
-  expect(root.classList.contains('bl-segmented-sm')).toBe(true);
-  expect(root.classList.contains('bl-segmented-plain')).toBe(true);
+  expect(root.classList.contains('bl-group-compact')).toBe(true);
+  // Plain: no island.
+  expect(root.classList.contains('bl-glass')).toBe(false);
 });
 
-test('the rungs are the kit GEOMETRY: 28 tall with 10 at the sides by default, 4 of track padding and 2 between', () => {
+test('it draws nothing of its own: the chosen segment stands on the island’s selected pill, the ButtonGroup’s rule', () => {
+  expect(css).not.toContain('bl-segmented-thumb');
+  expect(css).not.toContain('--bl-seg-h');
   expect(css).toMatch(
-    /\.bl-segmented \{[^}]*--bl-seg-h: 28px; --bl-seg-pad: 10px;[^}]*gap: 2px; padding: 4px; border-radius: 9999px; background: var\(--muted\);/,
-  );
-  expect(css).toContain(
-    '.bl-segmented-sm { --bl-seg-h: 24px; --bl-seg-pad: 8px; --bl-seg-font: 13px; --bl-seg-lh: 18px; }',
+    /:root \.bl-button-group > \.bl-button\.bl-pressed::after \{[^}]*background: var\(--wash\);/,
   );
 });
 

@@ -1,19 +1,15 @@
-// `Segmented($value, Option(a, "A"), Option(b, "B"))` on the DOM (ADR 0004): the kit's `SegmentedControl`
-// (`src/segmented-control/SegmentedControl.tsx`). A full-pill track (`backgroundSecondary`, 4 of padding, 2 between the segments)
-// with the chosen segment on a card-coloured thumb that slides under it over 200 ms; a chosen label is medium in the text's
-// colour, the others regular in the secondary text. `.style(.plain)` draws neither track nor thumb. It is a radio group: the
-// arrow keys move the choice, and only the chosen segment is in the tab order.
-//
-//              xs         sm       md       lg
-//   segment h  16         24       28       36
-//   padding-x  6          8        10       12
-//   text       caption-1  body-2   body     body
-//   control h  24         32       36       44
+// `Segmented($value, Option(a, "A"), Option(b, "B"))` on the DOM: a ButtonGroup of Buttons (ADR 0015), one Button an option, the chosen one
+// `.selected` (it stands on the island's selected pill, `nodes.css`). `.style(.plain)` draws no island. It is a radio group: the arrow keys
+// move the choice, and only the chosen segment is in the tab order. Its sizes are the Button's: `xs` and `sm` a compact group, `md` (the
+// default) a regular one, `lg` a large one.
 
 import { choice } from './choice';
 import { bind, type Child, el, insert } from './core';
-import { type BloomElement, own } from './nodes';
-import { $v, isGetter, onCleanup, untrack, type Value } from './reactive';
+import { glass } from './glass';
+import { m$style } from './modifiers';
+import { Button, type BloomElement, own } from './nodes';
+import { ButtonGroup } from './rows';
+import { $v, isGetter, untrack, type Value } from './reactive';
 
 export interface OptionBody {
   value: Value<unknown>;
@@ -77,32 +73,33 @@ export function Segmented<V>(
   selection: readonly [Value<V>, (value: V) => unknown],
   ...children: Child[]
 ): BloomElement {
-  const root: BloomElement = el('div', 'bl-segmented bl-segmented-md');
+  const root = ButtonGroup();
+  root.classList.add('bl-segmented', 'bl-group-flush');
   root.setAttribute('role', 'radiogroup');
-  const thumb = el('span', 'bl-segmented-thumb');
-  thumb.setAttribute('aria-hidden', 'true');
-  root.appendChild(thumb);
+  const groupSize = root.$own!.size as (v: Value<string>) => void;
   const items = optionsOf(children);
-  // A press (or an arrow) moves the thumb in the frame after it; the app has the choice once that is painted (`choice.ts`).
+  // A press (or an arrow) shows the choice in the frame after it; the app has it once that is painted (`choice.ts`).
   const pick = choice(selection);
   const segments = items.map((option) => {
-    const segment = el('button', 'bl-segment') as HTMLButtonElement;
-    segment.type = 'button';
-    segment.setAttribute('role', 'radio');
+    const text = el('span', 'bl-segment-label');
+    bind(option.label, (label) => {
+      text.textContent = label ?? '';
+    });
+    const content: Child[] = [];
     if (option.leading) {
       const leading = el('span', 'bl-segment-leading');
       leading.setAttribute('aria-hidden', 'true');
       insert(leading, option.leading);
-      segment.appendChild(leading);
+      content.push(leading);
     }
-    const text = el('span', 'bl-segment-label');
-    segment.appendChild(text);
-    bind(option.label, (label) => {
-      text.textContent = label ?? '';
-    });
+    content.push(text);
+    const segment = m$style(Button(...content), 'plain') as HTMLButtonElement;
+    segment.classList.add('bl-segment');
+    segment.setAttribute('role', 'radio');
     if (option.iconOnly !== undefined) {
       bind(option.iconOnly, (only) => {
         text.hidden = !!only;
+        segment.classList.toggle('bl-button-icon-only', !!only);
         if (only) bind(option.label, (label) => segment.setAttribute('aria-label', label ?? ''));
         else segment.removeAttribute('aria-label');
       });
@@ -114,23 +111,15 @@ export function Segmented<V>(
     return segment;
   });
   const chosenIndex = () => items.findIndex((option) => Object.is($v(option.value), pick.shown()));
-  // The thumb sits under the chosen segment: its offset and width, measured once the row is laid out and again when it resizes.
-  const place = () => {
-    const chosen = segments[chosenIndex()];
-    thumb.hidden = !chosen;
-    if (!chosen) return;
-    thumb.style.width = `${chosen.offsetWidth}px`;
-    thumb.style.transform = `translateX(${chosen.offsetLeft}px)`;
-  };
-  // A radio's state is `aria-checked`; a tab's (`.tabs()`) `aria-selected`.
+  // A radio's state is `aria-checked`; a tab's (`.tabs()`) `aria-selected`. The chosen one is the Button's `.selected`.
   let state = 'aria-checked';
   const mark = () => {
     const at = chosenIndex();
     segments.forEach((segment, i) => {
+      segment.classList.toggle('bl-pressed', i === at);
       segment.setAttribute(state, i === at ? 'true' : 'false');
       segment.tabIndex = i === at || (at < 0 && i === 0) ? 0 : -1;
     });
-    place();
   };
   bind(pick.shown, mark);
   root.addEventListener('keydown', (event) => {
@@ -145,24 +134,16 @@ export function Segmented<V>(
     pick.choose($v(items[next]!.value) as V);
     segments[next]!.focus();
   });
-  if (typeof ResizeObserver === 'function') {
-    const observer = new ResizeObserver(() => {
-      place();
-      // The first placement does not slide: the thumb starts where the choice is.
-      requestAnimationFrame(() => root.classList.add('bl-segmented-placed'));
-    });
-    observer.observe(root);
-    onCleanup(() => observer.disconnect());
-  }
-  const setSize = (size: Value<string>) =>
-    bind(size, (value) => {
-      for (const rung of ['xs', 'sm', 'md', 'lg', 'xl'])
-        root.classList.toggle(`bl-segmented-${rung}`, rung === (value ?? 'md'));
-    });
+  const sizeOf = (size: string | null | undefined) =>
+    size === 'xs' || size === 'sm'
+      ? 'compact'
+      : size === 'lg' || size === 'xl'
+        ? 'large'
+        : 'regular';
   return own(root, {
-    size: setSize,
-    style: (style: Value<string>) =>
-      bind(style, (value) => root.classList.toggle('bl-segmented-plain', value === 'plain')),
+    size: (size: Value<string>) => bind(size, (value) => groupSize(sizeOf(value))),
+    // `.style(.plain)`: no island, the segments on what is under them.
+    style: (style: Value<string>) => bind(style, (value) => glass(root, value !== 'plain')),
     tabs: () => {
       root.setAttribute('role', 'tablist');
       for (const segment of segments) {
