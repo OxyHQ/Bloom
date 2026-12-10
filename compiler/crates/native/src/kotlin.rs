@@ -6731,9 +6731,18 @@ impl<'a> Emitter<'a> {
         let outer_node_variants = std::mem::take(&mut self.node_variants);
         // `main.bottomToolbar(footer, { placement: "overlay" })`: the screen's bar at the foot of the view, as a node's.
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
+        // `.glassID(id, scope)`: the view a presentation unfolds from (`BloomGlassSource`), as a node's.
+        let mut glass_source: Option<(String, String)> = None;
         for (name, call) in mods.iter().rev() {
             match *name {
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
+                "glassID" => {
+                    if let [id, namespace] = call.args.as_slice() {
+                        glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));
+                    } else {
+                        self.unsupported(call.callee.span, "glassID needs an ID and a namespace");
+                    }
+                }
                 // Held at its scroll's edge on the web; drawn in place on Android, as a node's `.sticky` is.
                 "sticky" => {}
                 "hidden" => {
@@ -6760,6 +6769,21 @@ impl<'a> Emitter<'a> {
                     presentations.push_str(&popover);
                 }
                 n if universal(n) => layout.insert(0, self.layout_modifier("VStack", n, call)),
+                // A view value pressed (`content.role(.button).label(name).onPress { open() }`, BloomSocial's story tile): the
+                // press, the role and the label a node takes, on the box around it; labelled and pressed, it is read as one.
+                "onPress" => layout.insert(0, self.layout_modifier("VStack", "onTapGesture", call)),
+                "role"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    layout.insert(0, format!(".bloomRole(AccessibilityRole.{})", m.name));
+                }
+                "label" if let [a] = call.args.as_slice() => {
+                    let value = self.expr(&a.value);
+                    let group = mods.iter().any(|(m, _)| matches!(*m, "onPress" | "role"));
+                    let group = if group { ", group = true" } else { "" };
+                    layout.insert(0, format!(".bloomLabel({value}{group})"));
+                }
                 n => {
                     self.unsupported(call.callee.span, format!("`.{n}` on a view value"));
                 }
@@ -6775,15 +6799,24 @@ impl<'a> Emitter<'a> {
         for (_, name, call) in std::mem::replace(&mut self.node_variants, outer_node_variants) {
             self.unsupported(call.callee.span, format!("`.{name}` in a `.when(…)` variant"));
         }
-        // Read outermost first, Compose's order. A value that only presents is drawn as it is.
-        let base = outer.unwrap_or("Modifier");
-        let drawn = if layout.is_empty() && outer.is_none() {
+        // Read outermost first, Compose's order. A value that only presents is drawn as it is. A glass source takes the outer
+        // modifier (its place in the parent) and holds the box of the rest.
+        let base = if glass_source.is_some() { "Modifier" } else { outer.unwrap_or("Modifier") };
+        let drawn = if layout.is_empty() && (outer.is_none() || glass_source.is_some()) {
             format!("{p}{n}\n")
         } else {
             format!(
                 "{p}androidx.compose.foundation.layout.Box(modifier = {base}{}) {{\n{p}  {n}\n{p}}}\n",
                 layout.concat()
             )
+        };
+        let drawn = match glass_source {
+            Some((id, namespace)) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                let source_modifier = outer.unwrap_or("Modifier");
+                format!("{p}BloomGlassSource({id}, {namespace}, {source_modifier}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
         };
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
