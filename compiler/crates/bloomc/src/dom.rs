@@ -171,17 +171,19 @@ pub fn normalize_base(base: &str) -> String {
 /// faces ([`index_html_for`]).
 #[cfg(test)]
 pub fn index_html(site: &Site) -> String {
-    index_html_for(site, "", &[], &[])
+    index_html_for(site, "", &[], &[], None)
 }
 
-/// The same page for a stylesheet that starts with `stylesheet`'s font faces: its text face is preloaded with it, the
-/// catalog of the page's locale (`catalogs`: each locale's file) is asked for with the page ([`CATALOG_BOOT`]), and so are the
-/// chunks the entry imports and those of the root route's screen (`preload`), which would otherwise wait for the file that imports them.
+/// The same page for a stylesheet that starts with `stylesheet`'s font faces: the faces its first screen draws are preloaded with it
+/// ([`text_face_preload`], `first_screen` its code), the catalog of the page's locale (`catalogs`: each locale's file) is asked for
+/// with the page ([`CATALOG_BOOT`]), and so are the chunks the entry imports and those of the root route's screen (`preload`), which
+/// would otherwise wait for the file that imports them.
 pub(crate) fn index_html_for(
     site: &Site,
     stylesheet: &str,
     catalogs: &[(String, String)],
     preload: &[String],
+    first_screen: Option<&str>,
 ) -> String {
     let boot = if catalogs.is_empty() {
         String::new()
@@ -194,7 +196,7 @@ pub(crate) fn index_html_for(
         .collect();
     let entry = format!(
         "{}{boot}<script type=\"module\" src=\"{}entry.js\"></script>{modules}",
-        text_face_preload(&site.base, stylesheet),
+        text_face_preload(&site.base, stylesheet, first_screen),
         site.base
     );
     index_html_with(site, &entry)
@@ -232,30 +234,44 @@ pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
     )
 }
 
-/// The preloads of the text face and the title face, from the `@font-face` rules a page's stylesheet starts with: the page's text is drawn in
-/// Inter from the first frame, and its titles in the display face (`--bl-font-display`'s first family: a dialog's large title, a top toolbar's), so
-/// the browser asks for those files with the page (not once the first text is laid out) and the words are never drawn in a fallback face (the
-/// display face's is a serif) and then moved.
-pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
+/// The preloads of the faces a page's first screen draws, from the `@font-face` rules its stylesheet starts with: its text in Inter from
+/// the first frame (one file: the variable font, or the regular cut), and its titles in the display face (`--bloom-font-display`'s first
+/// family), so the browser asks for those files with the page (not once the first text is laid out) and the words are never drawn in a
+/// fallback face and then moved. `first_screen` is the code the first screen runs (a build's entry and the chunks preloaded with it): a
+/// top toolbar's title (500, the display face's regular cut) and its large title (700, the bold one) are preloaded only when it can draw
+/// them; with none (`bloom dev web`), every cut of the display face. Each file once.
+pub(crate) fn text_face_preload(base: &str, stylesheet: &str, first_screen: Option<&str>) -> String {
     let base = normalize_base(base);
-    let display = stylesheet
-        .split("--bl-font-display:")
-        .nth(1)
+    let display = ["--bloom-font-display:", "--bl-font-display:"]
+        .iter()
+        .find_map(|token| stylesheet.split(token).nth(1))
         .and_then(|v| v.split([',', ';', '}']).next())
         .map(|f| f.trim().trim_matches(['"', '\'']).to_string())
         .filter(|f| !f.is_empty() && f != "Inter");
+    // The display face's weights the first screen draws: a weight up to 500 is drawn in the regular cut, a heavier one in the bold.
+    let draws = |class: &str| first_screen.is_none_or(|js| js.contains(class));
+    let regular = draws("bl-top-toolbar-title");
+    let bold = draws("bl-top-toolbar-large-title");
     let faces = stylesheet.lines().take_while(|l| l.starts_with("@font-face"));
     let mut out = String::new();
+    let mut seen: Vec<String> = Vec::new();
     let mut text_face = false;
     for rule in faces {
         let inter = rule.contains("font-family:Inter;");
-        let title = display.as_deref().is_some_and(|f| rule.contains(&format!("font-family:{f};")));
-        // One file of the text face (its variable font, or its regular cut); each cut of the display face.
+        let weight = rule.split("font-weight:").nth(1).and_then(|w| w.split([';', '}', ' ']).next());
+        let heavy = weight.and_then(|w| w.parse::<u32>().ok()).is_some_and(|w| w > 500);
+        let title = display.as_deref().is_some_and(|f| rule.contains(&format!("font-family:{f};")))
+            && if heavy { bold } else { regular };
+        // One file of the text face; each cut of the display face the first screen draws.
         if !(inter && !text_face) && !title {
             continue;
         }
-        text_face |= inter;
         let Some(url) = rule.split("url(").nth(1).and_then(|r| r.split(')').next()) else { continue };
+        if seen.iter().any(|u| u == url) {
+            continue;
+        }
+        seen.push(url.to_string());
+        text_face |= inter;
         let kind = match rule.split("format('").nth(1).and_then(|f| f.split('\'').next()) {
             Some("woff2") => "font/woff2",
             Some("opentype") => "font/otf",
@@ -743,7 +759,16 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     for (_, url, json) in &catalogs {
         write(&dist.join(url), json)?;
     }
-    write(&dist.join("index.html"), &index_html_for(&site, &faces, &sources, &preload))?;
+    // The first screen's code: the entry and the chunks the page asks for with it.
+    let mut first_screen = std::fs::read_to_string(dist.join("entry.js")).unwrap_or_default();
+    for chunk in &preload {
+        first_screen.push_str(&std::fs::read_to_string(dist.join(chunk)).unwrap_or_default());
+    }
+    let stylesheet = format!("{faces}{css}");
+    write(
+        &dist.join("index.html"),
+        &index_html_for(&site, &stylesheet, &sources, &preload, Some(&first_screen)),
+    )?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -1004,21 +1029,34 @@ mod tests {
     fn the_text_face_is_preloaded_with_the_page() {
         let faces = "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n@font-face{font-family:BlomusModernus;src:url(B.woff2) format('woff2');font-weight:400;font-display:swap}\n";
         assert_eq!(
-            text_face_preload("app", faces),
+            text_face_preload("app", faces, None),
             "<link rel=\"preload\" href=\"/app/InterVariable.woff2\" as=\"font\" type=\"font/woff2\" crossorigin>"
         );
         // The title face (the display family) is preloaded with it, each cut: a title never flashes in the display face's serif fallback.
         let titled = format!(
             "{faces}@font-face{{font-family:BlomusModernus;src:url(B-Bold.woff2) format('woff2');font-weight:700;font-display:swap}}\n:root{{--bl-font-display:BlomusModernus, Georgia, serif}}"
         );
-        let links = text_face_preload("/", &titled);
+        let links = text_face_preload("/", &titled, None);
         assert!(links.contains("href=\"/InterVariable.woff2\""));
         assert!(links.contains("href=\"/B.woff2\""));
         assert!(links.contains("href=\"/B-Bold.woff2\""));
         assert_eq!(links.matches("rel=\"preload\"").count(), 3);
         let own = "@font-face{font-family:Inter;src:url(fonts/Inter.ttf) format('truetype');font-weight:400;font-display:swap}\n";
-        assert!(text_face_preload("/", own).contains("type=\"font/ttf\""));
-        assert_eq!(text_face_preload("/", ".x{}"), "");
+        assert!(text_face_preload("/", own, None).contains("type=\"font/ttf\""));
+        assert_eq!(text_face_preload("/", ".x{}", None), "");
+        // A build preloads the cuts its first screen draws: the toolbar's title (500, the regular cut), its large title (700, the bold
+        // one), neither for a first screen with no toolbar title. The root token is Bloom's own name for the display face.
+        let built = titled.replace("--bl-font-display", "--bloom-font-display");
+        let only = |js: &str| text_face_preload("/", &built, Some(js));
+        assert_eq!(only("x").matches("rel=\"preload\"").count(), 1);
+        assert!(only("x").contains("/InterVariable.woff2"));
+        let small = only("e.className=\"bl-top-toolbar-title\"");
+        assert!(small.contains("href=\"/B.woff2\"") && !small.contains("B-Bold"), "{small}");
+        let large = only("\"bl-top-toolbar-large-title\"");
+        assert!(large.contains("href=\"/B-Bold.woff2\"") && !large.contains("href=\"/B.woff2\""), "{large}");
+        // A file named by two rules is asked for once.
+        let twice = format!("{faces}{faces}");
+        assert_eq!(text_face_preload("/", &twice, None).matches("InterVariable").count(), 1);
     }
 
     use super::*;
@@ -1135,7 +1173,7 @@ mod tests {
     #[test]
     fn the_page_asks_for_the_entry_s_chunks_with_it() {
         let preload = ["chunk-ab12cd34.js".to_string()];
-        let page = index_html_for(&Site::plain("Gemies", "app"), "", &[], &preload);
+        let page = index_html_for(&Site::plain("Gemies", "app"), "", &[], &preload, None);
         assert!(
             page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\">"),
             "{page}"

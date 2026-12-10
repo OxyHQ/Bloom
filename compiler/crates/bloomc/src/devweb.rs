@@ -1302,7 +1302,7 @@ fn index_page(shared: &Shared, site: &Site) -> String {
     let stylesheet =
         std::fs::read_to_string(site.package.dot().join("dev-web").join("public").join("bloom.css"))
             .unwrap_or_default();
-    scripts.insert_str(0, &dom::text_face_preload(&site.page.base, &stylesheet));
+    scripts.insert_str(0, &dom::text_face_preload(&site.page.base, &stylesheet, None));
     dom::index_html_with(&site.page, &scripts)
 }
 
