@@ -112,8 +112,19 @@ export function modeRules(
   return rules.join('\n');
 }
 
-/** The frost while the page scrolls: half the material's 24 px blur (`glass-motion.ts`). */
-const MOVING_FROST_PX = 12;
+/**
+ * Glass's tokens (ADR 0014, `docs/glass-material.md`), the theme's for each scheme: its frost (`--glass-filter`, the engine's material filter:
+ * a 24 px blur then vibrancy), the frost while the page scrolls (half the blur), the rim (a 1 px specular line lit from the top left, Kyant's
+ * highlight: full on the lit side, 60 % on the opposite one, faint between), its strength and the island's shadow (Kyant's: 24 blur, 4 down).
+ */
+const GLASS = {
+  movingFrost: 12,
+  rimWidth: '1px',
+  rimLight:
+    'conic-gradient(from -45deg, #000 0deg, rgb(0 0 0 / 0.55) 45deg, rgb(0 0 0 / 0.08) 90deg, rgb(0 0 0 / 0.35) 150deg, rgb(0 0 0 / 0.6) 180deg, rgb(0 0 0 / 0.35) 210deg, rgb(0 0 0 / 0.08) 270deg, rgb(0 0 0 / 0.55) 315deg, #000 360deg)',
+  rim: { light: '0.55', dark: '0.4' },
+  shadow: { light: '0 4px 24px rgb(0 0 0 / 0.1)', dark: '0 4px 24px rgb(0 0 0 / 0.28)' },
+} as const;
 
 type PaintEngine = Pick<
   typeof Paint,
@@ -121,7 +132,6 @@ type PaintEngine = Pick<
   | 'resolveSurfaceMaterial'
   | 'compositeOnto'
   | 'resolveSurfaceOptics'
-  | 'surfaceOpticsVars'
   | 'translucentTint'
   | 'resolveButtonPalette'
   | 'resolveButtonGeometry'
@@ -147,7 +157,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     resolveSurfaceMaterial,
     compositeOnto,
     resolveSurfaceOptics,
-    surfaceOpticsVars,
     translucentTint,
     resolveButtonPalette,
     resolveButtonGeometry,
@@ -209,10 +218,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     [0, 1, 2].map((i) => front.rgb[i]! * front.a + back[i]! * (1 - front.a)) as unknown as RGB;
   const cssRgb = ([r, g, b]: RGB) =>
     `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
-  const looks = {
-    light: parseLook(resolveSurfaceOptics(false).filter) ?? [],
-    dark: parseLook(resolveSurfaceOptics(true).filter) ?? [],
-  };
 
   /** A rung of a surface ladder: what a surface there paints, publishes and sits on. */
   interface Step {
@@ -327,7 +332,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     parts.push(`/*needs:${names.join(',')}*/${css}/*end*/`);
 
   // The page and each surface depth: what a surface there paints (`--bl-fill`, its material's
-  // tint; `--bloom-surface-solid`, its opaque body) and what its children sit on (`--bl-surface`).
+  // tint; `--glass-solid`, glass's opaque body) and what its children sit on (`--bl-surface`).
   for (const rung of RUNGS) {
     const { depth } = rung;
     const rules = moded(rung.at, (mode) => {
@@ -339,24 +344,22 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         isDark: step.theme.isDark,
       });
       return {
-        // The material's optics are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
-        // The moving filter: the same material at half its blur, what glass frosts with while the page scrolls (`glass-motion.ts`).
+        // Glass's tokens are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
         ...(depth === 0 && rung.steps === ladder && !options.active?.scope
           ? {
-              ...surfaceOpticsVars(optics),
-              '--bloom-surface-filter-moving': resolveSurfaceOptics(
-                mode === 'dark',
-                MOVING_FROST_PX,
-              ).filter,
+              '--glass-filter': optics.filter,
+              '--glass-filter-moving': resolveSurfaceOptics(mode === 'dark', GLASS.movingFrost)
+                .filter,
+              '--glass-rim': GLASS.rim[mode],
+              '--glass-rim-width': GLASS.rimWidth,
+              '--glass-rim-light': GLASS.rimLight,
+              '--glass-shadow': GLASS.shadow[mode],
             }
           : {}),
         '--bl-fill': step.paint,
-        '--bloom-surface-solid': step.solid,
+        // Glass's opaque body, where the reader asks for less transparency or more contrast.
+        '--glass-solid': step.solid,
         '--bl-surface': step.surface,
-        // A flat material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
-        // its backdrop filtered is a colour, its children's (its own body) through the material's
-        // filter. Glass is never baked: it frosts what is behind it (`generate.ts`).
-        '--bl-backdrop': cssRgb(filterColor(step.body, looks[mode])),
         // What the surface sits on: the gap between a grouped section's rows shows it.
         '--bl-under': depth === 0 ? step.surface : rung.steps[mode][depth - 1]!.surface,
         // The page's panel (a `Card(…).pinned()` panel, the chat shell's page): the first surface over the page, a material of the card's colour

@@ -4,7 +4,7 @@
 // modifiers (`.title`, `.size`, `.trailing`…) are its element's `$own` handlers, which the
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
-import { lens } from './glass-motion';
+import { glass as makeGlass } from './glass';
 import { Backdrop } from './backdrop';
 import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
@@ -342,11 +342,11 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
     style = v;
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
+    // A glass button is Bloom's glass (`glass.ts`): a press lights and sweeps it, its rim bends what is behind it.
+    makeGlass(e, glass ? { interactive: true, refraction: true } : false);
     e.classList.toggle('bl-surface', glass);
-    // Its edge lens and the page's glass motion (`glass-motion.ts`).
-    if (glass) lens(e);
-    // A plain button draws no material of its own: its glyph or label sits on what is under it (the material would paint the page's colour behind it).
-    e.classList.toggle('bl-material', v !== 'plain');
+    // Any other draws the flat material, but a plain one, whose glyph or label sits on what is under it.
+    e.classList.toggle('bl-material', !glass && v !== 'plain');
     // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one or the extra large one.
     setSize(glass && size !== 'lg' && size !== 'xl' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
@@ -1184,7 +1184,8 @@ export function dialogSurface(
     });
   // The backdrop is Bloom's one (`backdrop.ts`), a button: "Dismiss <the dialog's name>".
   const backdrop = Backdrop(undefined, 'bl-dialog-backdrop');
-  const panel = el('div', 'bl-dialog bl-material bl-live');
+  const panel = el('div', 'bl-dialog');
+  makeGlass(panel);
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   panel.tabIndex = -1;
@@ -1307,7 +1308,8 @@ export function dialogSurface(
     small.id = `${id}-title`;
     // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
     // whose material is a surface one level up from the panel's.
-    const group = el('div', 'bl-dialog-actions bl-material bl-live');
+    const group = el('div', 'bl-dialog-actions');
+    makeGlass(group);
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'More actions');
     const close = el('button', 'bl-dialog-close');

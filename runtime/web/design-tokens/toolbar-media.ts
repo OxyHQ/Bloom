@@ -29,9 +29,10 @@ export function toolbarMediaRules(): string {
     // Only the glyphs, light: a control keeps its glyph and its room, and loses its fill, its edge and its shadow; a press shows on a white wash.
     `${OVER}{color:${TOOLBAR_MEDIA_INK}}`,
     `${OVER} .bl-button{--bl-btn-fg:${TOOLBAR_MEDIA_INK};--bl-btn-bg:transparent;--bl-btn-h:rgb(255 255 255/.14);--bl-btn-a:rgb(255 255 255/.22);--bl-btn-bd:transparent;--bl-btn-sh:none;filter:drop-shadow(0 1px 2px rgb(0 0 0/.35))}`,
-    `${OVER} .bl-button::before,${OVER} .bl-button::after,${OVER}::before,${OVER}::after{opacity:0}`,
+    `${OVER} .bl-glass{box-shadow:none}`,
+    `${OVER} .bl-button::before,${OVER} .bl-button::after,${OVER} .bl-glass::before,${OVER} .bl-glass::after,${OVER}::before,${OVER}::after{opacity:0}`,
     `${OVER}[data-title-reveal="onScroll"] .bl-top-toolbar-title{opacity:0;pointer-events:none}`,
-    `@media (prefers-reduced-motion:no-preference){${MEDIA} .bl-top-toolbar-title,${MEDIA} .bl-button::before,${MEDIA} .bl-button::after,${MEDIA}::before,${MEDIA}::after{transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out}}`,
+    `@media (prefers-reduced-motion:no-preference){${MEDIA} .bl-top-toolbar-title,${MEDIA} .bl-button::before,${MEDIA} .bl-button::after,${MEDIA} .bl-glass::before,${MEDIA} .bl-glass::after,${MEDIA}::before,${MEDIA}::after{transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out}}`,
     // A title that waits for the scroll, on a toolbar that is not over media.
     `@supports (animation-timeline: scroll()) and (animation-range: 0px ${TOP_EDGE_SCROLL}px){`,
     '@keyframes bl-title-in{from{opacity:0}to{opacity:1}}',

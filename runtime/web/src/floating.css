@@ -2,10 +2,9 @@
    bloom.css only for a page that opens one (`needs:bl-floating`). Its chrome is the menu
    surfaces' (`MENU_PANEL_CHROME` and the menu density's 6px of padding at `md`); its colours are
    the menu palette's (`menu-palette.ts`), baked per mode as `--bl-menu-*`. The part comes before
-   the nodes' rules, so the panel's own outrank the material's (`.bl-material`) by specificity. */
-.bl-floating.bl-material {
+   the nodes' rules, so the panel's own outrank the glass's (`.bl-glass`) by specificity. */
+.bl-floating.bl-glass {
   --bl-fill: var(--bl-menu-surface);
-  --bloom-surface-corner-y: 16px;
   position: fixed;
   box-sizing: border-box;
   display: flex;
@@ -60,7 +59,7 @@
 }
 /* A popover (`popover.ts`, `.popover($open, Popover { … })`): its content in a column, which scrolls inside the panel when it is
    taller than the room the viewport leaves it. */
-.bl-floating.bl-popover.bl-material {
+.bl-floating.bl-popover.bl-glass {
   overflow-y: auto;
   overscroll-behavior: contain;
 }

@@ -1,5 +1,5 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
-import { lens } from './glass-motion';
+import { glass as makeGlass } from './glass';
 import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
@@ -167,12 +167,9 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   rail.setAttribute('role', 'tablist');
   // The capsule's comfortable width: 88 a tab and its ends; it gives way when the row is narrower (`flex-shrink`), never wider.
   rail.style.setProperty('--bl-bottom-tabs-width', `${tabs.length * MAX_TAB + ROW_PAD * 2}px`);
-  // The glass capsule is Bloom's material (its blur, fill and rim, `.bl-material`, live over the page); the bare bar has none.
-  const glass = (on: boolean) => {
-    rail.classList.toggle('bl-material', on);
-    rail.classList.toggle('bl-live', on);
-    if (on) lens(rail);
-  };
+  // The capsule is Bloom's glass (`glass.ts`: a press lights and sweeps it, its rim bends what is behind it); the bare bar has none.
+  const glass = (on: boolean) =>
+    makeGlass(rail, on ? { interactive: true, refraction: true } : false);
   glass(true);
   let driven = false;
   const fold = (on: boolean) => {

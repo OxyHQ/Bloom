@@ -89,7 +89,7 @@ test('the rules: over media the controls lose their glass and the edge, a title 
   const over = '.bl-top-toolbar[data-tone="onImage"][data-over-media]';
   expect(rules).toContain(`${over} .bl-button{--bl-btn-fg:#fff;--bl-btn-bg:transparent;`);
   expect(rules).toContain(
-    `${over} .bl-button::before,${over} .bl-button::after,${over}::before,${over}::after{opacity:0}`,
+    `${over} .bl-button::before,${over} .bl-button::after,${over} .bl-glass::before,${over} .bl-glass::after,${over}::before,${over}::after{opacity:0}`,
   );
   expect(rules).toContain(`${over}[data-title-reveal="onScroll"] .bl-top-toolbar-title{opacity:0;`);
   expect(rules).toContain(`transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out`);

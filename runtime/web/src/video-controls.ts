@@ -7,7 +7,7 @@
 //   progress    across the foot, 12 in from the sides: one segment per chapter (2 apart), each a 4 rail (6 under the pointer) with
 //               its buffered part and its played part in the tint; a 12 knob in the tint at the playhead; under a mouse a bubble
 //               with the time (and the chapter) over the point; a `slider` named "Playback position", its value "1:23 / 3:45"
-//   toolbar     under it, a floating `BottomToolbar` (`bottom-toolbar.ts`), its islands of live glass (`bl-live`):
+//   toolbar     under it, a floating `BottomToolbar` (`bottom-toolbar.ts`), its islands of glass (`glass.ts`):
 //                 leading   play / pause, a round island (its glyph morphs between the two); the speaker, a round island that
 //                           opens into a volume rail under a mouse; the time ("0:07 / 6:14", a group holding a text); the chapter
 //                           pill (its title and a chevron, opening the chapters) when the media has chapters
@@ -563,7 +563,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   // ---- the toolbar
   const toolbar = BottomToolbar();
   call(toolbar, 'presentation', 'floating');
-  toolbar.classList.add('bl-video-toolbar', 'bl-live');
+  toolbar.classList.add('bl-video-toolbar');
 
   // play / pause, its own round island
   const play = glyphButton('', 'bl-video-play');

@@ -1,30 +1,85 @@
-// Glass is one material on the web, the bottom bar's: every glass surface (a glass button, a ButtonGroup's island, `.glass()`, `.blur()`, a
-// menu) frosts what is behind it through the theme's material rule, as the bottom bar's capsule does. Only a flat material (a solid button,
-// a card) is baked in the flow; a glass button was baked too (an opaque colour where the bar is frosted).
+/** @jest-environment jsdom */
+// Bloom's glass is one system (ADR 0014): `.bl-glass`, made by `glass()` (`glass.ts`), its tokens `--glass-*` from the theme. Nothing of the
+// glass before it is left: no baked or live material presentation, no edge-glow masks or highlight filters, no surface optics variables.
 
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Button, ButtonGroup, Icon, Text, m$blur, m$glass, m$style } from '../index';
 import { STYLESHEET } from '../styles.generated';
 
-const css = STYLESHEET.replace(/\s+/g, ' ');
+const root = join(__dirname, '..', '..');
+const OLD = [
+  'bl-live',
+  'bloom-surface-filter',
+  'bloom-surface-highlight-filter',
+  'bloom-surface-edge-glow',
+  'bloom-surface-presence',
+  'bloom-surface-solid',
+  'bloom-surface-corner-y',
+  'bloom-surface-backing',
+  'bloom-surface-baked',
+  'data-bloom-material',
+  '--bl-backdrop',
+  '--bl-own-backdrop',
+  'bl-blur',
+  'surfaceOpticsVars',
+  'edgeGlowMask',
+  'edgeLightFilter',
+  'glass-motion',
+];
 
-describe('the glass material', () => {
-  it('is never baked: the baked body is a flat material’s alone', () => {
-    const baked = [...css.matchAll(/([^{}]*)\{[^{}]*background-color:var\(--bl-backdrop\)/g)].map(
-      (m) => m[1]!,
-    );
-    expect(baked.length).toBeGreaterThan(0);
-    for (const selector of baked) {
-      for (const one of selector.split(/,(?![^(]*\))/)) expect(one).toContain(':not(.bl-surface');
-    }
-    // The surfaces' own baked backdrop is gone with the second presentation.
-    expect(css).not.toContain('--bl-own-backdrop');
+/** The runtime's sources: its code, its stylesheets, its generator and its design tokens (not this test). */
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : sources(path);
+    return /\.(ts|js|css|json)$/.test(entry.name) && !path.endsWith('glass-material.test.ts')
+      ? [path]
+      : [];
   });
+}
 
-  it('frosts through the one material rule the bottom bar uses', () => {
-    expect(css).toContain('.bl-material::before{');
-    expect(css).toMatch(/\.bl-material::before\{[^}]*backdrop-filter:var\(--bloom-surface-filter/);
-  });
+test('no code of the glass before the new one is left in the web runtime', () => {
+  const found: string[] = [];
+  for (const file of [
+    ...sources(join(root, 'src')),
+    ...sources(join(root, 'scripts')),
+    ...sources(join(root, 'design-tokens')),
+  ]) {
+    const text = readFileSync(file, 'utf8');
+    for (const name of OLD)
+      if (text.includes(name)) found.push(`${file.slice(root.length)}: ${name}`);
+  }
+  expect(found).toEqual([]);
+});
 
-  it('draws one backdrop for a group: its Buttons draw no layers of their own', () => {
-    expect(css).toMatch(/\.bl-button-group>\.bl-button::before,[^{]*\{display:none\}/);
-  });
+test('every glass is one class from one function, with the theme’s tokens', () => {
+  const glassButton = m$style(Button(Icon('')), 'glass');
+  const plain = m$style(Button(Text('Save')), 'solid');
+  for (const e of [
+    glassButton,
+    ButtonGroup(Button(Text('a'))),
+    m$glass(Text('g')),
+    m$blur(Text('b')),
+  ]) {
+    expect(e.classList.contains('bl-glass')).toBe(true);
+    expect(e.classList.contains('bl-material')).toBe(false);
+  }
+  expect(plain.classList.contains('bl-glass')).toBe(false);
+  expect(plain.classList.contains('bl-material')).toBe(true);
+  const css = STYLESHEET.replace(/\s+/g, ' ');
+  for (const token of [
+    '--glass-filter:',
+    '--glass-filter-moving:',
+    '--glass-rim:',
+    '--glass-rim-light:',
+    '--glass-shadow:',
+  ])
+    expect(css).toContain(token);
+  expect(css).toMatch(
+    /\.bl-glass::before\{[^}]*backdrop-filter:var\(--glass-filter\) var\(--bl-lens,\)/,
+  );
+  // The rim reads no backdrop: one backdrop an island.
+  const rim = css.match(/\.bl-glass::after\{[^}]*\}/)?.[0] ?? '';
+  expect(rim).not.toContain('backdrop-filter');
 });

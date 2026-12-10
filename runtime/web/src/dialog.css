@@ -1,5 +1,5 @@
 /* A dialog's rules, in bloom.css only for a page that draws one (`needs:bl-dialog`). They come
-   before nodes.css's: a rule that `.bl-material` also sets is written with two classes. */
+   before nodes.css's: a rule that `.bl-glass` also sets is written with two classes. */
 /* Dialog (`dialog/Dialog.web.tsx`, `CenteredCard`, `DialogHeader`): in the flow nothing; open, a
    layer at the end of the body (its z-index set by `overlay.ts`). */
 .bl-dialog-anchor {
@@ -26,7 +26,6 @@
 /* The panel: Bloom's floating material (live: what is under it moves), its edge and shadow. */
 .bl-dialog {
   --bl-fill: var(--bl-dialog-fill);
-  --bloom-surface-corner-y: 28px;
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -155,7 +154,6 @@
 }
 .bl-dialog-bar > .bl-dialog-actions {
   --bl-fill: var(--bl-dialog-action-fill);
-  --bloom-surface-corner-y: 50%;
   position: absolute;
   top: 10px;
   right: 12px;
@@ -288,7 +286,7 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
-.bl-sheet-root > .bl-dialog:not(.bl-material) {
+.bl-sheet-root > .bl-dialog:not(.bl-glass) {
   background-color: var(--bl-surface, var(--background));
 }
 .bl-sheet-detached {

@@ -1,17 +1,46 @@
-// What moves on Bloom's one glass material (`docs/glass-material.md`), and only when something asks it to: nothing here runs at rest.
+// Bloom's glass on the web (ADR 0014, `docs/glass-material.md`): the one API every glass thing is made with, `glass(e, options)`, and what
+// moves on it. The look is the stylesheet's (`.bl-glass` in `nodes.css`, its tokens `--glass-*` from the theme, `paint.ts`); this module
+// marks a view as glass and gives it what its options ask, and nothing here runs at rest.
 //
-// - The edge lens: on Chromium, an island's frost bends what is behind its rim (Kyant's quarter-circle bevel along the rounded rect's normal),
-//   an SVG displacement map baked once per island size and added to the material's backdrop filter (`--bl-lens`). Elsewhere, or where the
-//   reader asks for less transparency or more contrast, or on a modest device, the frost alone.
-// - Cheaper while scrolling: while the page moves, the frost is the moving filter (half the blur) with no lens (`data-bl-scrolling` on the root);
-//   at rest it is the material as it always is.
-// - The light under the finger: while a glass control is pressed, a soft light sits under the pointer and follows it, and goes when it lifts.
-// - The sweep: a strip of light crosses the island once, when it is pressed or when it appears in a toolbar.
+// - `refraction`: on Chromium the island's body bends what is behind its rim (Kyant's quarter-circle bevel along the rounded rect's normal),
+//   an SVG displacement map baked once per island size (`--bl-lens`, added to the body's backdrop filter). Elsewhere, or where the reader
+//   asks for less transparency or more contrast, or on a modest device, the frost alone.
+// - `interactive`: a press lights the island under the finger (only while pressed) and sweeps a strip of light across it once; a glass island
+//   that appears in a toolbar is swept too (`sweepIfGlass`).
+// - Cheaper while scrolling: while the page moves every glass frosts with the moving filter (half the blur, no lens) (`data-bl-scrolling`);
+//   at rest it is the glass as it always is.
 // - Alia's light (`alia-light.ts`) and the sweep share one rule for when they move: on appear and on interaction, then they rest
 //   (`wakeOnInteraction`).
 //
 // Every motion is one Web Animations track on a layer's transform or opacity (the compositor plays it, no script per frame), finite, and gone
 // when it ends. Reduced motion: no light, no sweep. Nothing is set up per surface but the lens's one shared ResizeObserver.
+
+/** What a glass is given: a press lights and sweeps it (`interactive`), its rim bends what is behind it (`refraction`). */
+export interface GlassOptions {
+  readonly interactive?: boolean;
+  readonly refraction?: boolean;
+}
+
+/**
+ * Makes `e` glass (`.bl-glass`), or no glass again with `false`. Every glass of the runtime is made here: a glass button, a group's island,
+ * the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate. Whether it is also a step of the
+ * paint ladder (`.bl-surface`, what its content is painted on) is the caller's.
+ */
+export function glass(e: HTMLElement, options: GlassOptions | false = {}): void {
+  install();
+  if (options === false) {
+    e.classList.remove('bl-glass');
+    e.removeAttribute('data-glass-interactive');
+    sizes?.unobserve(e);
+    e.style.removeProperty('--bl-lens');
+    return;
+  }
+  // Glass is the view's material: a flat one it had (a button's) gives way.
+  e.classList.remove('bl-material');
+  e.classList.add('bl-glass');
+  e.toggleAttribute('data-glass-interactive', !!options.interactive);
+  if (options.refraction) lens(e);
+}
 
 /** How long a light that woke up moves before it rests: one lap of Alia's light. */
 export const GLASS_AWAKE_MS = 4400;
@@ -28,7 +57,7 @@ const LENS_HEIGHT = 12;
 const LENS_AMOUNT = 10;
 
 /** The glass a press lights: a group's island (never a button inside it), a glass button, the bottom bar's capsule. */
-const PRESSABLE = '.bl-button-group, .bl-button-glass, .bl-button-glassProminent, .bl-bottom-tabs';
+const PRESSABLE = '.bl-glass[data-glass-interactive]';
 
 type Win = Window & typeof globalThis;
 const win = (): Win | undefined => (typeof window === 'undefined' ? undefined : window);
@@ -336,7 +365,6 @@ function measure(): void {
     const h = Math.ceil(e.offsetHeight / LENS_STEP) * LENS_STEP;
     if (w <= 0 || h <= 0 || w > 640 || h > 160) {
       e.style.removeProperty('--bl-lens');
-      e.classList.remove('bl-lensed');
       continue;
     }
     const radius = Number.parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0;
@@ -344,7 +372,6 @@ function measure(): void {
     const lens = lensFor(w, h, r);
     if (!lens) continue;
     e.style.setProperty('--bl-lens', lens);
-    e.classList.add('bl-lensed');
   }
 }
 
@@ -352,10 +379,9 @@ function measure(): void {
  * Gives a glass island its edge lens (a glass button, a group, the bottom bar's capsule): its size is followed by one shared ResizeObserver,
  * and its filter written once its size has settled (never inside the observer's callback, never every frame of a resize). Nothing on a browser without the lens or a lite glass.
  */
-export function lens(e: HTMLElement): void {
+function lens(e: HTMLElement): void {
   const w = win();
   if (!w) return;
-  install();
   if (!lensSupported() || typeof ResizeObserver !== 'function' || glassIsLite()) return;
   if (!defs) {
     defs = w.document.createElementNS(SVG, 'svg');
@@ -364,7 +390,6 @@ export function lens(e: HTMLElement): void {
     defs.setAttribute('aria-hidden', 'true');
     defs.style.position = 'absolute';
     w.document.body?.append(defs);
-    w.document.documentElement.setAttribute('data-bl-lens', '');
   }
   sizes ??= new ResizeObserver((entries) => {
     for (const entry of entries) pending.add(entry.target as HTMLElement);
@@ -378,9 +403,4 @@ export function lens(e: HTMLElement): void {
 export function sweepIfGlass(node: Element): void {
   const island = node.matches?.(PRESSABLE) ? node : node.querySelector?.(PRESSABLE);
   if (island) sweep(island);
-}
-
-/** Starts the page's glass motion (the press light, the sweep, the moving filter) without a lens: what a glass that takes no lens needs. */
-export function glassMotion(): void {
-  install();
 }

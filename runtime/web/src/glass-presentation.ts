@@ -238,7 +238,7 @@ function faceOf(control: HTMLElement, width: number, height: number): HTMLElemen
     ':scope > .bl-alia-light, :scope > svg, :scope > .bl-button-decoration',
   ))
     part.remove();
-  face.classList.remove('bl-sheet-glass-origin', 'bl-material', 'bl-alia-lit');
+  face.classList.remove('bl-sheet-glass-origin', 'bl-glass', 'bl-alia-lit');
   face.removeAttribute('id');
   face.removeAttribute('tabindex');
   face.setAttribute('aria-hidden', 'true');
@@ -339,7 +339,7 @@ export function sheetGlassMotion() {
       '--bl-morph-content',
       '--bl-morph-tint',
       '--bl-morph-tint-color',
-      '--bloom-surface-presence',
+      '--glass-presence',
     ])
       m.panel.style.removeProperty(name);
     for (const child of Array.from(m.panel.children) as HTMLElement[])
@@ -508,7 +508,7 @@ export function sheetGlassMotion() {
     panel.setProperty('--bl-morph-scale', String(scale));
     panel.setProperty('--bl-morph-content', String(exposure.content));
     panel.setProperty('--bl-morph-tint', String(exposure.tint));
-    panel.setProperty('--bloom-surface-presence', String(exposure.material));
+    panel.setProperty('--glass-presence', String(exposure.material));
     // Above the sheet: the outline's own layer, in the window, where the live outline is.
     const left = m.card.x + f.translateX + x;
     const top = m.card.y + f.translateY + y;

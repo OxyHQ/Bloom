@@ -10,6 +10,7 @@
 //   jump; Enter and Space choose; Tab closes and hands focus back to the trigger. Escape closes
 //   this list only (a select inside a dialog keeps the dialog), never during an IME composition.
 
+import { glass } from './glass';
 import { doc, el } from './core';
 import { checkMark, openFloating } from './floating';
 
@@ -66,7 +67,8 @@ function isSpace(key: string): boolean {
 
 /** Opens a select's list under `o.anchor`. */
 export function openListbox(o: ListboxOptions): Listbox {
-  const panel = el('div', 'bl-floating bl-listbox bl-material bl-live bl-surface');
+  const panel = el('div', 'bl-floating bl-listbox bl-surface');
+  glass(panel);
   if (o.className) panel.classList.add(o.className);
   if (o.width !== undefined) panel.style.width = `${o.width}px`;
   const checks = o.checks !== false;

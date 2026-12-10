@@ -6,16 +6,18 @@ keeps, and what was taken from the references the owner pointed at (December 202
 
 ## What it is
 
+The system is [ADR 0014](adr/0014-one-glass.md): one function makes every glass (`glass(e, options)`, `runtime/web/src/glass.ts`), one rule draws
+it (`.bl-glass` in `nodes.css`: the body frosts and, on Chromium, bends at its rim; the rim is a specular line lit from the top left; a soft
+shadow outside), and its look is the theme's tokens (`--glass-*`, `paint.ts`, light and dark).
+
 | | Web (DOM) | Android (Kotlin) | iOS (SwiftUI) |
 | --- | --- | --- | --- |
-| The material | `.bl-material` (the theme engine's rule, `inputs.json` `material`): `::before` frosts the backdrop through `--bloom-surface-filter` (blur, saturation, contrast, brightness, all light/dark aware from `surfaceOpticsVars`) under the fill `--bl-fill`; `::after` is the edge light (`--bloom-surface-highlight-filter`) masked to the rim | `Modifier.bloomGlass` → `bloomMaterial` / `bloomLens` (`Material.kt`, the Lens: a RuntimeShader over the screen's recorded backdrop) | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
-| A glass surface | every `bl-surface` (glass button, group, `.glass()`, `.blur()`, panels) and the bottom bar (`bl-live`) frost **live** | every caller goes through `bloomGlass` | every caller goes through `MaterialPaint` |
-| A group | one island: the group is the surface, its Buttons draw no layers (`nodes.css`) | `ButtonGroup` draws `bloomGlass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule, plain buttons in it |
-| Fallbacks | reduced transparency, more contrast, forced colours: the solid fill (`--bloom-surface-solid`), no backdrop | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
+| The material | `.bl-glass` (`::before` the body: `--glass-filter` and `--bl-lens` under the tint; `::after` the rim: `--glass-rim-light`, added light) | `Modifier.bloomGlass` → `bloomLens` (`Material.kt`, the Lens: a RuntimeShader over the screen's recorded backdrop) | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
+| A group | one island: the group is the glass, its Buttons draw none (`nodes.css`) | `ButtonGroup` draws `bloomGlass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule, plain buttons in it |
+| Fallbacks | reduced transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline, no backdrop | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
 
-Until December 2026 the web had a second look: a glass surface in the flow was **baked** (its backdrop filtered into an opaque colour,
-`--bl-own-backdrop`) while the bottom bar frosted live, so a glass button looked flat and opaque beside the bar. That presentation is gone;
-only a flat material (a solid, subtle or outline button, a card) is still baked, since it is no glass.
+The flat material (`.bl-material`: a solid, subtle or outline button, a switch's track, a field, a card) is no glass: its fill, nothing behind
+it read.
 
 ## The budget
 
@@ -62,15 +64,15 @@ action button's `sweep`, a slide to confirm), 1.5–2.7 s, nothing under reduced
 
 ## What moves on it, and when
 
-The owner chose four extras (December 2026). They are options of the one material, drawn by one module per runtime (`glass-motion.ts` on
+The owner chose four extras (December 2026). They are options of the one material, drawn by one module per runtime (`glass.ts` on
 the web), and none of them runs at rest:
 
 | | Web | Android | iOS |
 | --- | --- | --- | --- |
-| **Edge lens**: the rim bends what is behind it (Kyant's quarter-circle bevel along the rounded rect's normal: a bevel of at most 12 px or the corner, a bend of at most 10 px) | Chromium: a displacement map baked once per island size (one shared ResizeObserver, written once the size settles, sizes taken to a 4 px step), added to the frost as `backdrop-filter: var(--bloom-surface-filter) var(--bl-lens)` (`.bl-lensed`); glass buttons, groups and the bottom bar's capsule. Safari and Firefox keep the frost | the Lens already refracts (`GlassShaders.kt`) | the system's glass |
+| **Edge lens**: the rim bends what is behind it (Kyant's quarter-circle bevel along the rounded rect's normal: a bevel of at most 12 px or the corner, a bend of at most 10 px) | Chromium: a displacement map baked once per island size (one shared ResizeObserver, written once the size settles, sizes taken to a 4 px step), added to the frost as `backdrop-filter: var(--glass-filter) var(--bl-lens,)` ; glass buttons, groups and the bottom bar's capsule. Safari and Firefox keep the frost | the Lens already refracts (`GlassShaders.kt`) | the system's glass |
 | **Light under the finger**, only while pressed | a soft white disc (`plus-lighter`) under the pointer, following it while the finger is down (one listener for the page, a move listener only during the press), fading in 120 ms and out 260 ms | the Lens's press pool (`press`, `pressLift` uniforms) | `.interactive()` |
 | **Sweep**: a strip of light crossing the island once, on a press and when a glass island appears in a toolbar | one transform track of 650 ms on a strip in the island's light layer (`cubic-bezier(0.22, 1, 0.36, 1)`), gone when it ends | not yet: a uniform of the Lens, with the Android agent who owns its caching | an overlay; no system equivalent |
-| **Cheaper while scrolling** | `data-bl-scrolling` on the root while any scroll comes (160 ms after the last one it goes): the frost is the moving filter (half the blur, `--bloom-surface-filter-moving`) and the lens is off; at rest the material is identical | the Lens's backdrop is recorded once a frame anyway | the system's |
+| **Cheaper while scrolling** | `data-bl-scrolling` on the root while any scroll comes (160 ms after the last one it goes): the frost is the moving filter (half the blur, `--glass-filter-moving`) and the lens is off; at rest the material is identical | the Lens's backdrop is recorded once a frame anyway | the system's |
 
 **Alia's light rests too.** It travels one lap (4.4 s, `GLASS_AWAKE_MS`) when it comes into view and when the person comes to it (a pointer
 over it, a press, the focus), then keeps its place, the look it had while moving, and draws no frame; it kept the compositor turning at the

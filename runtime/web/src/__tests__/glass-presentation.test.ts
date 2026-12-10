@@ -134,7 +134,7 @@ test('the control lends its face and light to the outline, and gets them back wh
     expect(face.textContent).toBe('Ask Alia');
     expect(face.getAttribute('aria-hidden')).toBe('true');
     expect(face.style.opacity).toBe('1');
-    expect(panel.style.getPropertyValue('--bloom-surface-presence')).toBe('0');
+    expect(panel.style.getPropertyValue('--glass-presence')).toBe('0');
     expect(panel.style.getPropertyValue('--bl-morph-content')).toBe('0');
     expect(backdrop.style.opacity).toBe('0');
     // 5.5 % of the way the face is gone: 8 % of the time, 9 % of the way on the curve.

@@ -21,6 +21,7 @@
 // - **Stacking**: the menus' surface (`bl-floating`, the menu palette's material), in a modal's layer inside one, a ranked surface outside.
 // - The content is built with the view (a `Popover` is a descriptor, like `BottomSheet`), kept while it is closed, and shown each time it opens.
 
+import { glass } from './glass';
 import { bind, type Child, el, insert, type Node } from './core';
 import { type Floating, openFloating } from './floating';
 import { ownCall } from './environment';
@@ -121,7 +122,8 @@ export function m$popover(
   const [open, write] = Array.isArray(presented)
     ? (presented as readonly [Value<boolean>, (open: boolean) => unknown])
     : [presented as Value<boolean>, undefined];
-  const panel = el('div', 'bl-floating bl-popover bl-material bl-live bl-surface');
+  const panel = el('div', 'bl-floating bl-popover bl-surface');
+  glass(panel);
   panel.setAttribute('role', 'dialog');
   panel.appendChild(body.content);
   // A press on the panel keeps focus where it is (the text field typing under it); a field of the panel's own takes it.

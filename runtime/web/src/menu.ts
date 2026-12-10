@@ -22,6 +22,7 @@
 // The rows are built once, with the view, and kept while the menu is closed (as a dialog's content
 // is); the panel is in the document only while the menu is open.
 
+import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating } from './floating';
 import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
@@ -247,7 +248,8 @@ export interface MenuPanel {
  */
 export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
   const { anchor } = o;
-  const panel = el('div', 'bl-floating bl-menu bl-material bl-live bl-surface');
+  const panel = el('div', 'bl-floating bl-menu bl-surface');
+  glass(panel);
   panel.setAttribute('role', 'menu');
   panel.setAttribute('aria-label', 'Menu');
   const list = el('div', 'bl-menu-list');

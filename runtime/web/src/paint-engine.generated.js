@@ -1819,16 +1819,6 @@ function materialFilter({ saturate, slope, offset }, blur = SURFACE_BLUR_PX) {
   const brightness = slope + 2 * offset / 255;
   return `blur(${blur}px) saturate(${saturate}) contrast(${(slope / brightness).toFixed(5)}) brightness(${brightness.toFixed(5)})`;
 }
-function edgeLightFilter(look) {
-  return `brightness(${(1 + peakGain(look.rim)).toFixed(4)})`;
-}
-function edgeGlowMask(rim) {
-  const peak = peakGain(rim);
-  const alpha = (gain) => `rgba(0,0,0,${(gain / peak).toFixed(3)})`;
-  const top = rim.glow.map(([depth, gain]) => `${alpha(gain)} ${depth}px`).join(", ");
-  const bottom = [...rim.glow].reverse().map(([depth, gain]) => `${alpha(gain)} calc(100% - ${depth}px)`).join(", ");
-  return `linear-gradient(to bottom, ${top}, ${bottom})`;
-}
 function maximumEdgeGain(rim, inset) {
   const depths = [inset, ...rim.depths, ...rim.glow.map(([depth]) => depth)].filter((depth) => depth >= inset);
   const angles = [...rim.angles, ...rim.glowByAngle.map(([angle]) => angle)];
@@ -1888,17 +1878,11 @@ function quietTextOnBody(bounds, text, floor) {
 
 
 var SURFACE_FILTER = materialFilter(SURFACE_LOOKS.light);
-var SURFACE_HIGHLIGHT_FILTER = edgeLightFilter(SURFACE_LOOKS.light);
-var SURFACE_EDGE_GLOW = edgeGlowMask(SURFACE_LOOKS.light.rim);
 var LIGHT_OPTICS = {
   filter: SURFACE_FILTER,
-  highlightFilter: SURFACE_HIGHLIGHT_FILTER,
-  glow: SURFACE_EDGE_GLOW
 };
 var DARK_OPTICS = {
   filter: materialFilter(SURFACE_LOOKS.dark),
-  highlightFilter: edgeLightFilter(SURFACE_LOOKS.dark),
-  glow: edgeGlowMask(SURFACE_LOOKS.dark.rim)
 };
 var FROSTED_OPTICS = new Map;
 function resolveSurfaceOptics(isDark, frost) {
@@ -1915,23 +1899,6 @@ function resolveSurfaceOptics(isDark, frost) {
     FROSTED_OPTICS.set(key, frosted);
   }
   return frosted;
-}
-var CAPSULE_FROM = 64;
-var DEFAULT_CORNER = 16;
-function cornerReach(radius) {
-  if (radius === undefined)
-    return `${DEFAULT_CORNER}px`;
-  if (typeof radius === "number" && Number.isFinite(radius) && radius >= 0 && radius <= CAPSULE_FROM)
-    return `${radius}px`;
-  return "50%";
-}
-function surfaceOpticsVars(optics, radius, edge = true) {
-  return {
-    "--bloom-surface-filter": optics.filter,
-    "--bloom-surface-highlight-filter": edge ? optics.highlightFilter : "none",
-    "--bloom-surface-edge-glow": optics.glow,
-    "--bloom-surface-corner-y": cornerReach(radius)
-  };
 }
 var SURFACE_TINT_OPACITY = 0.72;
 function resolveSurfaceTint(fill) {
@@ -5518,7 +5485,6 @@ export {
   resolveSurfaceMaterial,
   resolveSurfaceOptics,
   resolveSwitchOffPaint,
-  surfaceOpticsVars,
   exports_text_field as textField,
   tintedMenuSurface,
   translucentTint,

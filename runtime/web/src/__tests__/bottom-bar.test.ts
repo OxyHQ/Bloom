@@ -78,8 +78,8 @@ test('the glass bar labels each tab and folds as the page scrolls down, the acti
     'Home',
     'Clips',
   ]);
-  expect(glass.querySelector('.bl-bottom-tabs')?.classList.contains('bl-material')).toBe(true);
-  expect(bare.querySelector('.bl-bottom-tabs')?.classList.contains('bl-material')).toBe(false);
+  expect(glass.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(true);
+  expect(bare.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(false);
   const scroll = (y: number) => {
     Object.defineProperty(document.documentElement, 'scrollTop', { value: y, configurable: true });
     document.dispatchEvent(new Event('scroll'));

@@ -1,10 +1,10 @@
 /** @jest-environment jsdom */
-// What moves on the glass moves only when asked, finitely, and leaves nothing behind (`glass-motion.ts`): the light under the finger while
+// What moves on the glass moves only when asked, finitely, and leaves nothing behind (`glass.ts`): the light under the finger while
 // pressed, the sweep on a press, the moving filter while the page scrolls.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GLASS_AWAKE_MS, SWEEP_MS, glassIsLite, sweep, wakeOnInteraction } from '../glass-motion';
+import { GLASS_AWAKE_MS, SWEEP_MS, glassIsLite, sweep, wakeOnInteraction } from '../glass';
 import { Button, ButtonGroup, Icon, m$shape, m$style } from '../index';
 
 type Run = { keyframes: Keyframe[]; options: KeyframeAnimationOptions; finish: () => void };
@@ -126,18 +126,16 @@ test('a light that wakes on interaction moves for one lap, then rests', () => {
   }
 });
 
-test('the stylesheet: the lens and the moving filter only where the material is glass and transparent, and the light layer is no segment', () => {
+test('the stylesheet: the lens and the moving filter on the glass body, the solid body where less transparency is asked, the light layer no segment', () => {
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
     .replace(/\s+/g, ' ')
     .replace(/\(\s+/g, '(')
     .replace(/\s+\)/g, ')');
   expect(css).toContain(
-    '@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none)',
+    '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
   );
-  expect(css).toContain('backdrop-filter: var(--bloom-surface-filter) var(--bl-lens);');
-  expect(css).toContain(
-    'backdrop-filter: var(--bloom-surface-filter-moving, var(--bloom-surface-filter));',
-  );
+  expect(css).toContain('backdrop-filter: var(--glass-filter) var(--bl-lens,);');
+  expect(css).toContain('backdrop-filter: var(--glass-filter-moving, var(--glass-filter));');
   expect(css).toContain(
     '> :not([hidden], .bl-glass-light) ~ :not([hidden], .bl-glass-light)::before',
   );

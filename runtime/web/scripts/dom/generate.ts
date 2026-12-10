@@ -52,7 +52,6 @@ const {
   resolveSurfaceMaterial,
   compositeOnto,
   resolveSurfaceOptics,
-  surfaceOpticsVars,
   translucentTint,
   resolveButtonPalette,
   resolveButtonGeometry,
@@ -77,7 +76,6 @@ const { domStyleParts, modeRules, scopedModes, LIGHT, DARK, ROOT } = await impor
 );
 const inputs = JSON.parse(readFileSync(join(here, 'inputs.json'), 'utf8')) as {
   readonly motion: Record<string, { readonly duration: number; readonly easing: string }>;
-  readonly material: string;
   readonly words: Record<string, string>;
 };
 /**
@@ -94,7 +92,6 @@ const paintEngine = {
   resolveSurfaceMaterial,
   compositeOnto,
   resolveSurfaceOptics,
-  surfaceOpticsVars,
   translucentTint,
   resolveButtonPalette,
   resolveButtonGeometry,
@@ -380,15 +377,6 @@ const componentRules = (structureOnly = false) =>
     `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
     // A top toolbar over media (`.tone(.onImage)`): only its glyphs, light, while a video is under its row; a title that waits for the scroll.
     `/*needs:bl-top-toolbar*/${minify(toolbarMediaRules())}/*end*/`,
-    // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
-    minify(inputs.material),
-    // Glass is one material, live: every glass surface (`bl-surface`: a glass button, a `ButtonGroup`'s island, `.glass()`, `.blur()`, a menu or
-    // a popover) and the bottom bar's capsule (`bl-live`) frost what is behind them through the material's filter above, the bottom bar's look.
-    // A flat material (a solid, subtle or outline button, a card) is no glass: its body is baked in the flow, the tint over its backdrop
-    // filtered, and the edge light the same layer brightened, with no backdrop filter to run; on a live host (a dialog's controls: what is
-    // behind them moves with it) it keeps the live filter. A group's buttons draw no layers of their own (`nodes.css`): one backdrop an island.
-    minify(`.bl-material:not(.bl-surface, .bl-live, .bl-live *)::before,.bl-material:not(.bl-surface, .bl-live, .bl-live *)::after{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:var(--bl-backdrop);background-image:linear-gradient(var(--bl-fill),var(--bl-fill))}
-.bl-material:not(.bl-surface, .bl-live, .bl-live *)::after{filter:var(--bloom-surface-highlight-filter)}`),
     ...styleParts(structureOnly),
     minifyNodes(readFileSync(join(out, 'nodes.css'), 'utf8')),
     variantRules(),

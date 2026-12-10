@@ -16,13 +16,13 @@
 // edge only). A view lit first and clipped after (`.aliaLight(.xl).corner(.xl)`) clips the light too, as it reads.
 //
 // It moves only when there is a reason to: as it comes into view and when the person comes to it (a pointer over it, a press,
-// the focus), for one lap (`GLASS_AWAKE_MS`, the rule it shares with the glass's sweep, `glass-motion.ts`), then it keeps its
+// the focus), for one lap (`GLASS_AWAKE_MS`, the rule it shares with the glass's sweep, `glass.ts`), then it keeps its
 // place, the look it had while moving, and no frame is drawn for it. It rests at its frame when the person asks for reduced
 // motion, keeps its place when `paused` says so and while the view is out of the viewport; the browser stops a page that is
 // not visible by itself.
 
 import { bind } from './core';
-import { wakeOnInteraction } from './glass-motion';
+import { wakeOnInteraction } from './glass';
 import { onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 

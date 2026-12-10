@@ -172,23 +172,103 @@
   opacity: 0.5;
   pointer-events: none;
 }
-/* Bloom's web material (`surface/web-material.ts`): a host is positioned and isolated, its
-   layers painting under its content. */
+/* The flat material: a surface that is no glass (a solid, subtle or outline button, a switch's track, a field, a card, a grouped section),
+   its fill painted under its content, nothing behind it read. */
 .bl-material {
   position: relative;
   isolation: isolate;
   background-color: transparent;
 }
-/* `.glass()` in content: a surface one step up, a capsule (`surface/Surface.web.tsx`). */
-.bl-glass {
-  border-radius: 9999px;
-  --bloom-surface-corner-y: 50%;
+.bl-material::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+  background-color: var(--bl-fill);
 }
-/* What moves on the glass, only when something asks (`glass-motion.ts`): a layer of the island between its frost and its rim, clipped to
-   it, made on a press or an appearance and gone when its motion ends. The light under the finger is a soft white disc that follows the
-   pointer while it is down; the sweep a strip of light crossing the island once. Both are added light (`plus-lighter`) and move by their
-   transform or opacity alone. */
-:is(.bl-material, .bl-button-group) > .bl-glass-light {
+/* Glass (ADR 0014, `glass.ts`, `docs/glass-material.md`): Bloom's one glass, every glass thing drawn by it (a glass button, a group's island,
+   the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate). One backdrop an island:
+   - `::before`, the body: what is behind it frosted (`--glass-filter`: blur, then vibrancy) and, on Chromium, bent at its rim (`--bl-lens`),
+     under the glass's tint (`--glass-tint`, the surface's fill);
+   - `::after`, the rim: a thin specular line that follows the shape, lit from the top left and fading round it (Kyant's highlight, Apple's
+     rim), added light with no backdrop of its own;
+   - the island: a soft shadow outside it (Kyant's: 24 blur, 4 down, 10 %), nothing inside.
+   Every value is a token of the theme (`--glass-*`, light and dark). A group's buttons draw none of it: the group is the island. */
+.bl-glass {
+  position: relative;
+  isolation: isolate;
+  background-color: transparent;
+}
+/* Over a button's own shadow (`--bl-btn-sh`, none under touch): a glass button's is the glass's. */
+:root .bl-glass {
+  box-shadow: var(--glass-shadow);
+}
+.bl-glass::before,
+.bl-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+  opacity: var(--glass-presence, 1);
+  transition: opacity var(--glass-presence-ms, 0ms) ease-out;
+}
+.bl-glass::before {
+  z-index: -2;
+  background-color: var(--glass-tint, var(--bl-fill));
+  -webkit-backdrop-filter: var(--glass-filter) var(--bl-lens,);
+  backdrop-filter: var(--glass-filter) var(--bl-lens,);
+}
+.bl-glass::after {
+  z-index: -1;
+  box-sizing: border-box;
+  border: var(--glass-rim-width) solid rgb(255 255 255 / var(--glass-rim));
+  -webkit-mask-image: var(--glass-rim-light);
+  mask-image: var(--glass-rim-light);
+  mix-blend-mode: plus-lighter;
+}
+/* `.glass()` and `.blur()` in content: a capsule of glass. */
+.bl-capsule {
+  border-radius: 9999px;
+}
+/* While the page scrolls (`data-bl-scrolling`) the body frosts with the moving filter (half the blur, no lens); at rest it is the glass
+   again. Less transparency, more contrast, forced colours: the glass is solid (its opaque body), no backdrop, no rim light, a hairline. */
+:root[data-bl-scrolling] .bl-glass::before {
+  -webkit-backdrop-filter: var(--glass-filter-moving, var(--glass-filter));
+  backdrop-filter: var(--glass-filter-moving, var(--glass-filter));
+}
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-solid, var(--bl-fill));
+}
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass::after {
+  -webkit-mask-image: none;
+  mask-image: none;
+  mix-blend-mode: normal;
+  border: 1px solid var(--border);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .bl-glass::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--glass-solid, var(--bl-fill));
+  }
+  .bl-glass::after {
+    -webkit-mask-image: none;
+    mask-image: none;
+    mix-blend-mode: normal;
+    border: 1px solid var(--border);
+  }
+}
+/* What moves on the glass, only when something asks (`glass.ts`): a layer of the island between its body and its rim, clipped to it, made on
+   a press or an appearance and gone when its motion ends. The light under the finger is a soft white disc that follows the pointer while it
+   is down; the sweep a strip of light crossing the island once. Both are added light and move by their transform or opacity alone. */
+.bl-glass > .bl-glass-light {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -225,30 +305,6 @@
   );
   mix-blend-mode: plus-lighter;
   transform: translateX(-100%);
-}
-/* The edge lens (Chromium, `glass-motion.ts`): the island's frost, then its rim's bend (`--bl-lens`, a displacement map of its size). While
-   the page scrolls every glass frosts with the moving filter (half the blur, no lens), and at rest it is the material again. Never where the
-   reader asks for less transparency or more contrast, or colours are forced: the material is solid there. */
-@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
-    forced-colors: none
-  ) {
-  :root:not([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-lensed::before {
-    -webkit-backdrop-filter: var(--bloom-surface-filter) var(--bl-lens);
-    backdrop-filter: var(--bloom-surface-filter) var(--bl-lens);
-  }
-  :root[data-bl-scrolling]:not([data-bloom-transparency="reduced"], [data-bloom-contrast="more"])
-    .bl-material:is(.bl-surface, .bl-live)::before {
-    -webkit-backdrop-filter: var(--bloom-surface-filter-moving, var(--bloom-surface-filter));
-    backdrop-filter: var(--bloom-surface-filter-moving, var(--bloom-surface-filter));
-  }
-}
-/* `.blur()`: the floating island, the same body raised. */
-.bl-blur {
-  border-radius: 9999px;
-  --bloom-surface-corner-y: 50%;
-  box-shadow:
-    0 0 1px 0 rgb(0 0 0 / 0.12),
-    0 4px 8px 0 rgb(0 0 0 / 0.12);
 }
 /* GroupedSection (`grouped-section/GroupedSection.tsx`): its title, then its rows on one card,
    radius-28, the rows apart by 2px of what the card sits on. */
@@ -421,7 +477,6 @@
   width: 44px;
   height: 26px;
   border-radius: var(--bl-shape-radius);
-  --bloom-surface-corner-y: var(--bl-shape-radius);
 }
 .bl-switch[aria-checked="true"] {
   --bl-fill: var(--bl-switch-on);
@@ -461,7 +516,6 @@
   flex: none;
   box-sizing: border-box;
   border-radius: 9999px;
-  --bloom-surface-corner-y: 50%;
   border: var(--bl-btn-bw, 0px) solid var(--bl-btn-bd, transparent);
   color: var(--bl-btn-fg);
   box-shadow: var(--bl-btn-sh, none);
@@ -778,7 +832,6 @@
   flex-direction: column;
   padding: 16px;
   border-radius: 16px;
-  --bloom-surface-corner-y: 16px;
 }
 .bl-adm-edge {
   position: absolute;
@@ -852,7 +905,6 @@
   border: 1px solid var(--bl-cb-border);
   box-shadow: var(--bl-cb-shadow);
   --bl-fill: var(--bl-cb-surface);
-  --bloom-surface-corner-y: 4px;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
@@ -921,7 +973,6 @@
   padding: 7px 12px;
   border: 1px solid var(--bl-select-border);
   border-radius: 9999px;
-  --bloom-surface-corner-y: 50%;
   box-shadow: var(--bl-select-shadow);
   --bl-fill: var(--bl-select-bg);
   transition:
@@ -1157,7 +1208,6 @@
   isolation: isolate;
   --bl-fill: var(--bl-tf-bg);
   /* The edge light's corner is the field's (`SurfacePaint radius`). */
-  --bloom-surface-corner-y: var(--bl-tf-radius);
 }
 .bl-search-input-plate {
   position: absolute;
@@ -1767,7 +1817,6 @@
   border-radius: 999px;
   background: transparent;
   --bl-fill: var(--bl-b-glass-neutral, var(--surface, var(--background)));
-  --bloom-surface-corner-y: 31px;
   transition:
     block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     flex-basis 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -6387,7 +6436,6 @@ html.bl-root-chat > body {
   padding-inline: 0;
   gap: 4px;
   border-radius: 4px;
-  --bloom-surface-corner-y: 4px;
   --bl-btn-label-pad: 0px;
   --bl-btn-h: transparent;
   --bl-btn-a: transparent;
@@ -7318,7 +7366,6 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-dialog.bl-command {
   --bl-dialog-max-width: 560px;
   --bl-dialog-padding: 0;
-  --bloom-surface-corner-y: 16px;
   border-radius: 16px;
   max-height: min(480px, 80vh);
 }
@@ -7855,12 +7902,16 @@ html:not(.bl-bounded, #root.bl-bounded)
   padding: 16px;
   border: 1px solid var(--bl-menu-border, var(--border));
   border-radius: 16px;
-  /* Bloom's material (`.bl-material`, the menus' surface) in the menu palette's fill, resolved where the card is: in the colour it wears. */
+  /* Bloom's glass (`.bl-glass`, the menus' surface) in the menu palette's fill, resolved where the card is: in the colour it wears. */
   --bl-fill: var(--bl-menu-surface, var(--card));
   box-shadow: var(--bl-menu-shadow, none);
   color: var(--bl-menu-text, var(--foreground));
 }
 /* A bare panel (`.padded(false)`) leaves the card to be its own surface: in the colour it wears (a person's own), which the card's content inherits. */
+.bl-hover-card-panel:not(.bl-hover-card-bare) .bl-user-card::before,
+.bl-hover-card-panel:not(.bl-hover-card-bare) .bl-user-card::after {
+  display: none;
+}
 .bl-hover-card-panel:not(.bl-hover-card-bare) .bl-user-card {
   border: 0;
   border-radius: 0;
@@ -8182,7 +8233,6 @@ button.bl-heatmap-cell:focus-visible {
   min-height: 0;
   padding: 4px 6px;
   border-radius: 8px;
-  --bloom-surface-corner-y: 8px;
 }
 .bl-phone-country > .bl-select-field > svg {
   color: var(--bl-select-chevron);
@@ -8747,10 +8797,9 @@ button.bl-heatmap-cell:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bl-floating.bl-material.bl-date-picker-panel {
+.bl-floating.bl-glass.bl-date-picker-panel {
   --bl-fill: var(--surface);
   --bl-shape-radius: 24px;
-  --bloom-surface-corner-y: 24px;
   padding: 8px 8px 12px;
   border: 0;
   color: var(--foreground);

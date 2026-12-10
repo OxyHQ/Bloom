@@ -5,6 +5,7 @@
 // colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
 // section) is that element's `$own` handler.
 
+import { glass } from './glass';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
@@ -750,11 +751,12 @@ export function m$aliaLight(
   return e;
 }
 
-/** Bloom's one glass material (`.bl-glass` in `nodes.css`). */
+/** `.glass()`: a capsule of Bloom's glass (`glass.ts`), a step of the paint ladder. */
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
-  e.classList.add('bl-surface', 'bl-material', 'bl-glass');
+  e.classList.add('bl-surface', 'bl-capsule');
+  glass(e);
   return e;
 }
 
@@ -766,7 +768,8 @@ export function m$blur(node: Node, radius?: Value<number>): BloomElement {
   const e = element(node);
   if (radius === undefined) {
     e.$painted = true;
-    e.classList.add('bl-surface', 'bl-material', 'bl-blur');
+    e.classList.add('bl-surface', 'bl-capsule');
+    glass(e);
     return e;
   }
   bindStyle(e, radius, (r) => ({

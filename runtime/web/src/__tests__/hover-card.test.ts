@@ -654,7 +654,7 @@ describe('never takes the page', () => {
     expect(hover.contains(live()[0]!)).toBe(false);
     expect(live()[0]!.parentElement).toBe(document.body);
     const css = readFileSync(join(__dirname, '../floating.css'), 'utf8');
-    expect(css).toMatch(/\.bl-floating\.bl-material \{[^}]*position: fixed/);
+    expect(css).toMatch(/\.bl-floating\.bl-glass \{[^}]*position: fixed/);
   });
 
   test('is above what is open now, in the shared overlay registry', () => {

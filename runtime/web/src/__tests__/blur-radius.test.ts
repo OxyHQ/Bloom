@@ -18,11 +18,10 @@ function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void
 }
 
 describe('.blur', () => {
-  it('with no radius is the island material, as before', () => {
+  it('with no radius is a capsule of glass, as before', () => {
     const { host, dispose } = mounted(() => m$blur(Text('x')));
-    const e = host.querySelector('.bl-blur') as HTMLElement;
+    const e = host.querySelector('.bl-glass.bl-capsule') as HTMLElement;
     expect(e).not.toBeNull();
-    expect(e.classList.contains('bl-material')).toBe(true);
     expect(e.style.filter).toBe('');
     dispose();
   });
@@ -31,7 +30,7 @@ describe('.blur', () => {
     const { host, dispose } = mounted(() => m$blur(Image('https://example.com/a.jpg'), 24));
     const e = host.firstElementChild as HTMLElement;
     expect(e.style.filter).toBe('blur(24px)');
-    expect(host.querySelector('.bl-material')).toBeNull();
+    expect(host.querySelector('.bl-glass')).toBeNull();
     dispose();
   });
 

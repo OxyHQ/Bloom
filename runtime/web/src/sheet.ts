@@ -1,4 +1,5 @@
 // The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
+import { glass } from './glass';
 import { installSheetDrag } from './sheet-drag';
 import {
   type DetentOptions,
@@ -159,7 +160,7 @@ export function m$sheet(
         $r(() =>
           $v(descriptor.background) != null ? 'flat' : ($v(descriptor.material) ?? 'surface'),
         ),
-        (value) => panel.classList.toggle('bl-material', value !== 'flat'),
+        (value) => glass(panel, value !== 'flat' ? {} : false),
       );
       bind(descriptor.background, (value) => {
         const fill = value == null ? undefined : color(value);

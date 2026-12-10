@@ -19,6 +19,7 @@
 // and its trailing action are not drawn on
 // the DOM yet (B0960), nor a floating label or a completion.
 
+import { glass as makeGlass } from './glass';
 import { doc, el } from './core';
 import { $env, environmentValues, taker } from './environment';
 import { m$glass } from './modifiers';
@@ -157,7 +158,8 @@ function field(
   input.setAttribute('spellcheck', search ? 'false' : 'true');
   input.setAttribute('virtualkeyboardpolicy', 'auto');
   if (search) input.setAttribute('role', 'search');
-  const paint = el('div', 'bl-tf-paint bl-material bl-live');
+  const paint = el('div', 'bl-tf-paint');
+  makeGlass(paint);
   const rest = el('div', 'bl-tf-rest');
   let glass: HTMLElement | undefined;
   let cancelSearch: HTMLButtonElement | null = null;

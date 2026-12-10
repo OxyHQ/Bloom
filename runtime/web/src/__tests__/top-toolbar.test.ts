@@ -79,7 +79,7 @@ test('a transparent overlay bottom toolbar retains its mounted scroller and glas
   expect(host.dataset.bottomToolbarPlacement).toBe('overlay');
   expect(host.querySelector('.bl-scroll')).toBe(scroller);
   expect(scroller.scrollTop).toBe(80);
-  expect(reply.classList.contains('bl-material')).toBe(true);
+  expect(reply.classList.contains('bl-glass')).toBe(true);
   expect(document.activeElement).toBe(reply);
   host.remove();
 });

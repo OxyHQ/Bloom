@@ -41,6 +41,7 @@
 // - **Controlled.** `.presented($open)` binds whether it is open, and what showing and hiding writes: a card whose content closes
 //   it (the profile it previews was opened) writes `$open = false`.
 
+import { glass } from './glass';
 import { type Child, bind, el, insert } from './core';
 import { type Floating, type HoverPlacement, openFloating } from './floating';
 import { $pathname } from './navigator';
@@ -239,13 +240,13 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
     if (open || disabled || !wrapper.isConnected) return;
     // One card at a time: the one that was open closes now, not after its own delay.
     if (current && current !== self) current.close();
-    const panel = el('div', 'bl-floating bl-hover-card-panel bl-material bl-live bl-surface');
+    const panel = el('div', 'bl-floating bl-hover-card-panel bl-surface');
     panel.id = id;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', label);
     if (testID !== undefined) panel.setAttribute('data-testid', testID);
     panel.classList.toggle('bl-hover-card-bare', !padded);
-    panel.classList.toggle('bl-material', padded);
+    glass(panel, padded ? {} : false);
     // The card's view is built now, in a root of its own: the page that holds a hundred triggers builds none.
     let stop: (() => void) | undefined;
     try {

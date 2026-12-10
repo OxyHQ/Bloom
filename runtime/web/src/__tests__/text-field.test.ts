@@ -85,7 +85,7 @@ describe("TextField: Bloom's TextField on the DOM", () => {
     expect(input.hasAttribute('type')).toBe(false);
     expect([...field.children].map((c) => c.className)).toEqual([
       'bl-tf-input',
-      'bl-tf-paint bl-material bl-live',
+      'bl-tf-paint bl-glass',
       'bl-tf-rest',
       'bl-tf-ring',
     ]);

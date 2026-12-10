@@ -12,6 +12,7 @@
 //   move by `.step` and commit at once, clamped to `.bounds`. Its value is always the 24h `"HH:mm"`; `.hourFormat("12h")` draws it
 //   as `2:30 PM`.
 
+import { glass } from './glass';
 import { bind, doc, el } from './core';
 import { type Floating, openFloating } from './floating';
 import { RiCalendarLine } from './glyphs.generated';
@@ -377,7 +378,8 @@ export function DatePicker(selection: DateBinding): BloomElement {
     let month = startOfDay(pending ?? new Date());
     month.setDate(1);
 
-    const panel = el('div', 'bl-floating bl-material bl-date-picker-panel');
+    const panel = el('div', 'bl-floating bl-date-picker-panel');
+    glass(panel);
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', messages[5]);
     const card = el('div', 'bl-date-picker-month');

@@ -27,6 +27,7 @@
 // - **Options are read where they change**: a card whose `options` read state is drawn again, in place, when they do.
 // - Kotlin and Swift do not draw it: a `HoverCard` is never presented there (`hover-card.ts`).
 
+import { glass } from './glass';
 import { type Child, el, insert } from './core';
 import { Avatar } from './display';
 import { ownCall } from './environment';
@@ -215,8 +216,9 @@ export function UserHoverCard(
   displayName: Value<string>,
   options?: Value<UserHoverCardOptions | null | undefined>,
 ): BloomElement {
-  // Its own surface is Bloom's material, as a menu's: inside a surfaced panel it paints none (`nodes.css`).
-  const card: BloomElement = el('div', 'bl-user-card bl-material');
+  // Its own surface is Bloom's glass, as a menu's: inside a surfaced panel it paints none (`nodes.css`).
+  const card: BloomElement = el('div', 'bl-user-card');
+  glass(card);
   effect(() => draw(card, $v(displayName) ?? '', $v(options) ?? {}));
   return own(card, {});
 }

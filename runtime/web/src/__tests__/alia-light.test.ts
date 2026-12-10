@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { $r, $signal, m$aliaLight, m$corner, mount, ZStack } from '../index';
-import { GLASS_AWAKE_MS } from '../glass-motion';
+import { GLASS_AWAKE_MS } from '../glass';
 import {
   edgePoint,
   orbitKeyframes,
