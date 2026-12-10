@@ -82,6 +82,14 @@ test('the frame is sandboxed, its features scoped to the page, its title read al
   expect(frame?.hasAttribute('srcdoc')).toBe(false);
 });
 
+test('the box grows into the view’s frame, and the frame fills the box', () => {
+  const { box, frame } = mount('https://js.provider.com/fields');
+  expect(box.style.flex).toBe('1 1 auto');
+  expect(box.style.alignSelf).toBe('stretch');
+  expect(frame?.style.flex).toBe('1 1 auto');
+  expect(frame?.style.height).toBe('100%');
+});
+
 test('a frame of the app’s own origin never keeps it (scripts could lift the sandbox)', () => {
   expect(sandboxOf('https://app.example', 'https://app.example', [])).not.toContain(
     'allow-same-origin',

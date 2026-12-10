@@ -117,6 +117,10 @@ export function webContentSurface(
   box.className = 'bl-web-content';
   box.style.display = 'flex';
   box.style.flexDirection = 'column';
+  // The box fills the view's frame (`.frame(height:)` is set on the view around it), and the frame fills the box: without
+  // the grow, the box took its content's height and the frame the browser's default 150 px.
+  box.style.flex = '1 1 auto';
+  box.style.alignSelf = 'stretch';
   box.style.width = '100%';
   box.style.minWidth = '0';
   box.style.minHeight = '0';
