@@ -25,7 +25,12 @@ fn the_tab_pages_are_a_pager_that_keeps_each_page() {
     // Every page stays composed once shown (none is disposed as the pager moves), keyed by its route.
     assert!(pages.contains("beyondViewportPageCount = (paged.size + lead - 1)"), "{pages}");
     // A key the saved state holds in a Bundle (a route object is not one: the app crashed as it opened).
-    assert!(pages.contains("key = { page -> if (page < lead) \"leading\" else \"tab:${paged[page - lead].route}\" }"), "{pages}");
+    assert!(
+        pages.contains(
+            "key = { page -> if (page < lead) \"leading\" else \"tab:${paged[page - lead].route}\" }"
+        ),
+        "{pages}"
+    );
     // A screen pushed over the tabs takes the swipe.
     assert!(pages.contains("userScrollEnabled = paging && paged.size + lead > 1"), "{pages}");
     assert!(pages.contains("val paging = nav.top() == null"), "{pages}");
@@ -55,19 +60,39 @@ fn a_leading_page_is_the_pagers_first_and_opens_only_at_rest() {
     let navigation = runtime("Navigation.kt");
     let pages = function(&navigation, "private fun <T : Any> TabPages(");
     assert!(pages.contains("val lead = if (leading != null && paged.isNotEmpty()) 1 else 0"), "{pages}");
-    assert!(pages.contains("rememberPagerState(initialPage = pageOf(nav.selected).coerceAtLeast(0)) { paged.size + lead }"), "{pages}");
+    assert!(
+        pages.contains(
+            "rememberPagerState(initialPage = pageOf(nav.selected).coerceAtLeast(0)) { paged.size + lead }"
+        ),
+        "{pages}"
+    );
     // Open only on the settled page: the pager's `settledPage`, never its current page while a finger moves it.
     assert!(pages.contains("val open = LeadingPages.isOpen(page, lead)"), "{pages}");
-    assert!(navigation.contains("fun isOpen(settledPage: Int, lead: Int): Boolean = lead > 0 && settledPage == 0"), "{navigation}");
+    assert!(
+        navigation
+            .contains("fun isOpen(settledPage: Int, lead: Int): Boolean = lead > 0 && settledPage == 0"),
+        "{navigation}"
+    );
     // The app opens and closes it.
     assert!(pages.contains("LaunchedEffect(wantsLeading, lead)"), "{pages}");
     // Back on it returns to the first tab.
-    assert!(pages.contains("BackHandler(enabled = lead > 0 && nav.top() == null && pager.settledPage == 0"), "{pages}");
+    assert!(
+        pages.contains("BackHandler(enabled = lead > 0 && nav.top() == null && pager.settledPage == 0"),
+        "{pages}"
+    );
     // Its leftover swipe stops there: the shell's drawer (its menu button's) never takes it.
     assert!(pages.contains(".nestedScroll(fold).nestedScroll(stopAtLead)"), "{pages}");
     // No bar over it; the bar fades with the first tab while it is uncovered.
-    assert!(pages.contains("val barShown = !(lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress)"), "{pages}");
+    assert!(
+        pages.contains("val barShown = !(lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress)"),
+        "{pages}"
+    );
     assert!(navigation.contains("fun firstTabShown(position: Float, lead: Int): Float = if (lead == 0) 1f else position.coerceIn(0f, 1f)"), "{navigation}");
     // The bar's plate counts the tabs, not the leading page.
-    assert!(pages.contains("val at = (pager.currentPage + pager.currentPageOffsetFraction - lead).coerceAtLeast(0f)"), "{pages}");
+    assert!(
+        pages.contains(
+            "val at = (pager.currentPage + pager.currentPageOffsetFraction - lead).coerceAtLeast(0f)"
+        ),
+        "{pages}"
+    );
 }
