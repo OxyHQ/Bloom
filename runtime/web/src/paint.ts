@@ -124,7 +124,6 @@ type PaintEngine = Pick<
   | 'resolveButtonPalette'
   | 'resolveButtonGeometry'
   | 'resolveButtonRamps'
-  | 'BUTTON_SHADOW'
   | 'resolveBloomColors'
   | 'resolveSwitchOffPaint'
   | 'filterColor'
@@ -149,7 +148,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     resolveButtonPalette,
     resolveButtonGeometry,
     resolveButtonRamps,
-    BUTTON_SHADOW,
     resolveBloomColors,
     resolveSwitchOffPaint,
     filterColor,
@@ -403,8 +401,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
                   step,
                   translucentTint(tintedMenuSurface(resolveMenuPalette(step.theme).surface, tint)),
                 );
-              // On glass the glass casts no button shadow of its own.
-              if (style === 'glass') palette.shadow = false;
               return {
                 [`--bl-b-${key}`]: palette.rest.background,
                 [`--bl-b-${key}-fg`]: palette.rest.foreground,
@@ -414,7 +410,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
                 [`--bl-b-${key}-a`]: palette.active.background,
                 [`--bl-b-${key}-d`]: palette.disabled.background,
                 [`--bl-b-${key}-dfg`]: palette.disabled.foreground,
-                [`--bl-b-${key}-sh`]: palette.shadow ? BUTTON_SHADOW[mode] : 'none',
               };
             }),
           )
@@ -423,7 +418,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       const cls = `.bl-button.bl-button-${style}.bl-tone-${tone}`;
       needs(
         ['bl-button', style, tone],
-        `${rules}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg);--bl-btn-sh:var(--bl-b-${key}-sh)}`,
+        `${rules}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg)}`,
       );
       // On a dialog's panel: its rungs, after the page's.
       needs(
@@ -584,7 +579,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     }),
   );
   // A radio mark (`radio-indicator/RadioIndicator.tsx`): the checkbox's recipe, round: the surface on the material in the border hairline
-  // with the button shadow, the accent's gradient (500 to 600) with its inset accent edge, the dot in the preset's readable ink; and its
+  // and no shadow, the accent's gradient (500 to 600) with its inset accent edge, the dot in the preset's readable ink; and its
   // rules (`radio-indicator.css`), only on a page that draws one.
   needs(
     ['bl-radio'],
@@ -617,17 +612,14 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       // The narrow layout's (a phone's settings): the field takes 180 and the row's title the rest.
       '@media (max-width:599px){.bl-settings-value{flex:0 0 180px;width:180px}}',
   );
-  // A slider (`slider/Slider.tsx`'s `resolveSliderPaint`): the accent's fill and dot (500 to 600, left to right and top to bottom), its drop,
-  // the dragged thumb's accent edge and shadow, the value bubble's button shadow; and its rules (`slider.css`), only on a page that draws one.
+  // A slider (`slider/Slider.tsx`'s `resolveSliderPaint`): the accent's fill and dot (500 to 600, left to right and top to bottom) and the
+  // dragged thumb's accent edge, no shadow anywhere; and its rules (`slider.css`), only on a page that draws one.
   needs(
     ['bl-slider'],
     [
       moded(atDepth(0), (mode) => {
         const theme = options.theme(mode);
         const { accent } = resolveButtonRamps(theme);
-        // A ramp's `rgb(r g b)` at an opacity (`withAlpha`).
-        const faded = (c: string, a: number) =>
-          c.startsWith('rgb(') && !c.includes('/') ? c.replace(/\)$/, ` / ${a})`) : c;
         return {
           '--bl-slider-gradient': `linear-gradient(90deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
           '--bl-slider-dot-gradient': `linear-gradient(180deg, ${accent[500]} 0%, ${accent[600]} 100%)`,

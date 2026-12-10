@@ -27,7 +27,6 @@
 }
 .bl-radio-surface {
   border: calc(var(--bl-radio-size, 16px) / 16) solid var(--bl-rd-border);
-  box-shadow: none;
   --bl-fill: var(--bl-rd-surface);
 }
 .bl-radio[data-disabled] .bl-radio-surface {

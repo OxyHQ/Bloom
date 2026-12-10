@@ -307,8 +307,8 @@ export function TopToolbar(title?: Child): BloomElement {
     // The title's own parts (`.titleVisual { … }` over or beside its text, `.titleLayout`, `.titleAppearance`): data the rules of
     // `nodes.css` draw (a capsule is the title and its visual on one pill).
     titleReveal: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleReveal = value)),
-    // `.tone(.onImage)`: the toolbar floats over a picture (a video's page, a reel). While a video of its screen is under its row it is only its glyphs, light;
-    // once none is, it is the toolbar it always is (`watchMedia`, `design-tokens/toolbar-media.ts`).
+    // `.tone(.onImage)`: the toolbar floats over a picture (a video's page, a reel). While a video of its screen is under its row its edge is gone and its
+    // controls keep their glass; once none is, the edge is back (`watchMedia`, `design-tokens/toolbar-media.ts`).
     tone: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.tone = value;

@@ -45,7 +45,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-test("a toolbar over media is only its glyphs while a video of its screen covers its foot's line, and its own toolbar once none does", async () => {
+test("a toolbar is over media while a video of its screen covers its foot's line, and no longer once none does", async () => {
   const player = document.createElement('video');
   const page = ScrollView(player);
   const toolbar = m$titleReveal(m$tone(TopToolbar('Video'), 'onImage'), 'onScroll');
@@ -84,13 +84,14 @@ test('a toolbar that is not over media watches nothing', async () => {
   expect(toolbar.hasAttribute('data-over-media')).toBe(false);
 });
 
-test('the rules: over media the controls lose their glass and the edge, a title that waits for the scroll is not there, and the change is opacity', () => {
+test('the rules: over media the controls keep their glass and ink, the edge goes, a title that waits for the scroll is not there, and the change is opacity', () => {
   const rules = toolbarMediaRules();
   const over = '.bl-top-toolbar[data-tone="onImage"][data-over-media]';
-  expect(rules).toContain(`${over} .bl-button{--bl-btn-fg:#fff;--bl-btn-bg:transparent;`);
-  expect(rules).toContain(
-    `${over} .bl-button::before,${over} .bl-button::after,${over} .bl-glass::before,${over} .bl-glass::after,${over}::before,${over}::after{opacity:0}`,
-  );
+  expect(rules).toContain(`${over}::before,${over}::after{opacity:0}`);
+  // No clear material (ADR 0015): nothing over media takes a control's glass, fill or ink away, and nothing casts a shadow.
+  expect(rules).not.toContain('.bl-button');
+  expect(rules).not.toContain('.bl-glass');
+  expect(rules).not.toContain('shadow');
   expect(rules).toContain(`${over}[data-title-reveal="onScroll"] .bl-top-toolbar-title{opacity:0;`);
   expect(rules).toContain(`transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out`);
   // Not over media, `.titleReveal(.onScroll)` brings the title over the scroll's first 20 px.

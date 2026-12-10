@@ -102,8 +102,7 @@ public struct SettingsSelect<Item>: View {
     }
     .padding(.horizontal, metrics.side + 1).padding(.vertical, (compactField ? 5 : metrics.top) + 1)
     .frame(minHeight: height)
-    .background(Capsule().fill(palette.color("backgroundSecondary"))
-      .shadow(color: .black.opacity(active ? (palette.scheme == .dark ? 0.18 : 0.05) : 0), radius: 1, y: 1))
+    .background(Capsule().fill(palette.color("backgroundSecondary")))
     .overlay(Capsule().inset(by: 0.5).stroke(palette.color("borderLight"), lineWidth: 1))
     .contentShape(Capsule())
   }

@@ -166,7 +166,7 @@ describe('.inverted', () => {
 
   // Button.web.tsx hands `inverted` the text colour as the button's colour and the surface material paints it at 0.72 with the solid
   // button's hairline shadow: a signed-out banner's "Continue with Oxy" is slate (68,90,108 over the page), not an opaque ink.
-  it("paints the fill at the surface material's 0.72, with the solid button's hairline shadow, at every state", () => {
+  it("paints the fill at the surface material's 0.72, with no shadow, at every state", () => {
     const rule = STYLESHEET.split('/*needs:bl-inverted*/')[1]!
       .split('/*end*/')[0]!
       .replace(/\( /g, '(')
@@ -176,9 +176,8 @@ describe('.inverted', () => {
         new RegExp(`--bl-btn-${state}: color-mix\\(in srgb, [^;]*72%, transparent\\);`),
       );
     }
-    expect(rule).toContain(
-      '--bl-btn-sh: 0 1px 2px 0 light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.18));',
-    );
+    // No shadow: a Button casts none (ADR 0015).
+    expect(rule).not.toContain('shadow');
   });
 });
 

@@ -325,7 +325,6 @@
   height: 12px;
   border-radius: 9999px;
   background: var(--primary);
-  box-shadow: var(--surface-elevation-s);
   translate: 50% 0;
 }
 /* The volume rail: a 4 rail, its fill the text colour, the knob the text colour. */

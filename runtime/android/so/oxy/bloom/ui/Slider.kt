@@ -44,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -250,7 +249,6 @@ fun Slider(
         Modifier
           .offset(x = centre - knob / 2, y = thumbTop)
           .size(knob)
-          .shadow(if (dragging) 4.dp else 2.dp, CircleShape)
           .clip(CircleShape)
           .background(Colors.card)
           .border(1.dp, if (dragging) tone else Colors.input, CircleShape),
@@ -282,7 +280,6 @@ private fun SliderBubble(text: String, lifted: Boolean, modifier: Modifier) {
         Modifier
           .height(28.dp)
           .widthIn(min = 32.dp)
-          .shadow(if (lifted) 3.dp else 1.dp, RoundedCornerShape(8.dp))
           .clip(RoundedCornerShape(8.dp))
           .background(Colors.card)
           .border(1.dp, Colors.input, RoundedCornerShape(8.dp))

@@ -55,7 +55,6 @@ const {
   resolveButtonPalette,
   resolveButtonGeometry,
   resolveButtonRamps,
-  BUTTON_SHADOW,
   resolveBloomColors,
   resolveSwitchOffPaint,
   filterColor,
@@ -95,7 +94,6 @@ const paintEngine = {
   resolveButtonPalette,
   resolveButtonGeometry,
   resolveButtonRamps,
-  BUTTON_SHADOW,
   resolveBloomColors,
   resolveSwitchOffPaint,
   filterColor,
@@ -379,7 +377,7 @@ const componentRules = (structureOnly = false) =>
     minify(topEdgeScrollRules()),
     // A top toolbar docks with the row pinned under it (its fill and its edge effect), a page that pins a row (the runtime's `bl-dock-mark`).
     `/*needs:bl-dock-mark*/${minify(toolbarDockRules())}/*end*/`,
-    // A top toolbar over media (`.tone(.onImage)`): only its glyphs, light, while a video is under its row; a title that waits for the scroll.
+    // A top toolbar over media (`.tone(.onImage)`): no edge while a video is under its row, its controls' glass kept; a title that waits for the scroll.
     `/*needs:bl-top-toolbar*/${minify(toolbarMediaRules())}/*end*/`,
     ...styleParts(structureOnly),
     minifyNodes(readFileSync(join(out, 'nodes.css'), 'utf8')),

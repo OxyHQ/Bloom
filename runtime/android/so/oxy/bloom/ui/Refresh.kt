@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -42,15 +41,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** The refresh disc: its side, its spinner's box, its fill and shadow. */
+/** The refresh disc: its side, its spinner's box and its fill. */
 private val DISC = 40.dp
 private val ARC_RADIUS = 8.75.dp
 private val ARC_STROKE = 2.5.dp
 /** How far the disc rests below the list's top once let go (`mSpinnerOffsetEnd`). */
 private val REST = 64.dp
-/** The disc's fill (`CIRCLE_BG_LIGHT`) and its shadow (`CIRCLE_SHADOW_ELEVATION`). */
+/** The disc's fill (`CIRCLE_BG_LIGHT`); it casts no shadow (ADR 0015). */
 private val DISC_FILL = Color(0xFFFAFAFA)
-private val DISC_SHADOW = 4.dp
 /** A pull drags the disc at half the finger's travel (`DRAG_RATE`). */
 private const val DRAG_RATE = 0.5f
 
@@ -152,7 +150,6 @@ fun PullToRefresh(
           .offset { IntOffset(0, y) }
           .size(DISC)
           .scale(if (spinning || requested) 1f else 0.4f + 0.6f * progress)
-          .shadow(DISC_SHADOW, CircleShape)
           .background(DISC_FILL, CircleShape),
         contentAlignment = Alignment.Center,
       ) {

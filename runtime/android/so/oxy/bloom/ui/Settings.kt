@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -146,7 +145,6 @@ fun <T, V> SettingsSelect(
   val pill: @Composable (Boolean) -> Unit = { interactive ->
     Row(
       Modifier
-        .shadow(if (enabled) 1.dp else 0.dp, CircleShape)
         .background(Colors.surface, CircleShape)
         .border(1.dp, Colors.input, CircleShape)
         .clip(CircleShape)

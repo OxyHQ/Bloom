@@ -194,14 +194,12 @@ enum class TitleDisplay { large, inline }
 
 /**
  * `TopToolbar(…).tone(…)`. `onImage`: the toolbar floats over a picture (a video's page whose player runs under it, a reel), the original
- * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ScreenScroll.media] covers the line of its foot) it is
- * only its glyphs, white over the picture: its controls lose their glass, the edge effect is gone, and a `.titleReveal(.onScroll)` title is
- * not there; once no video is under it, it is the toolbar it always is, over 200 ms. The DOM's is the same (`toolbar-media.ts`).
+ * kit's `PageHeader tone="onImage"`. While a video of its screen is under its row ([ScreenScroll.media] covers the line of its foot) its
+ * controls keep their glass and the theme's ink (there is no clear material, ADR 0015), the edge effect is gone and a `.titleReveal(.onScroll)`
+ * title is not there; once no video is under it they come back, over 200 ms. The DOM's is the same (`toolbar-media.ts`).
  */
 enum class TopToolbarTone { default, onImage }
 
-/** A floating top toolbar's controls while it is over media ([TopToolbarTone.onImage]): their glyphs alone, white. */
-internal val LocalToolbarOverMedia = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * `.scrollEdge(…)`: the floating top toolbar's scrim over the content scrolled under it, the page's
@@ -1099,7 +1097,7 @@ fun TopToolbar(
     }
   }
   FloatingRegion {
-    CompositionLocalProvider(LocalTopToolbarControls provides true, LocalToolbarOverMedia provides overMedia) {
+    CompositionLocalProvider(LocalTopToolbarControls provides true) {
       // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
       // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
       val symmetric = titleAlign == TextAlignment.center && !searching
@@ -1398,11 +1396,10 @@ fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
 @Composable
 internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
   val m = ChromeMetrics
-  val bare = LocalToolbarOverMedia.current
   Box(
     Modifier
       .size(if (LocalBottomToolbarSearchControls.current) Space._36 else m.control)
-      .then(if (LocalButtonGroup.current || bare) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
+      .then(if (LocalButtonGroup.current) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
       .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
       .semantics {
         contentDescription = label
@@ -1410,7 +1407,7 @@ internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolea
       },
     contentAlignment = Alignment.Center,
   ) {
-    GlyphOf(icon, 22.dp, if (bare) Color.White else Colors.foreground)
+    GlyphOf(icon, 22.dp, Colors.foreground)
   }
 }
 
@@ -1494,14 +1491,13 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
   val on = pressed == true
   val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
   val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
-  // Over media (`TopToolbarTone.onImage`): the glyph alone, white, with no island.
-  val bare = LocalToolbarOverMedia.current
-  val body = (if (grouped || bare) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
+  // Over media (`TopToolbarTone.onImage`) too: the glass and the theme's ink (there is no clear material, ADR 0015).
+  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(
     content = {
       if (decoration != null) ButtonDecoration(Modifier, decoration)
       CompositionLocalProvider(
-        LocalForeground provides if (bare) Color.White else Colors.foreground,
+        LocalForeground provides Colors.foreground,
         LocalIconSize provides 20.dp,
         LocalLabelType provides (Font.lg to FontWeight.Medium),
       ) {

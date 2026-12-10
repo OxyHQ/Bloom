@@ -48,7 +48,6 @@ public struct Toggle: View {
       Circle()
         .fill(isOn ? palette.color(.onPrimary) : (palette.scheme == .dark ? palette.color(.foreground) : surface.color))
         .frame(width: m.thumb, height: m.thumb)
-        .shadow(color: .black.opacity(0.12), radius: 3, x: 0, y: 1)
         .padding(2)
     }
     .frame(width: m.width, height: m.height)

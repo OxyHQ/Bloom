@@ -32,7 +32,7 @@ describe('Button colors', () => {
 
   it('has a part the page keeps when it names the class, with no border or shadow and a darker hover and press', () => {
     const part = STYLESHEET.split('/*needs:bl-colors*/')[1]!.split('/*end*/')[0]!;
-    expect(part).toContain('--bl-btn-sh: none');
+    expect(STYLESHEET).not.toContain('--bl-btn-sh');
     expect(part).toContain('--bl-btn-bw: 0px');
     expect(part).toContain('--bl-btn-h: color-mix(in srgb, var(--bl-btn-bg) 96%, black)');
     expect(part).toContain('--bl-btn-a: color-mix(in srgb, var(--bl-btn-bg) 92%, black)');

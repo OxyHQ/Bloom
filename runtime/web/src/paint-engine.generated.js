@@ -2294,10 +2294,6 @@ var BUTTON_GEOMETRY = {
   large: CANONICAL_BUTTON_GEOMETRY.lg
 };
 var BUTTON_TRANSITION_MS = animation.duration.fast;
-var BUTTON_SHADOW = {
-  light: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
-  dark: "0 1px 2px 0 rgb(0 0 0 / 0.18)"
-};
 var TRANSPARENT = "rgba(0, 0, 0, 0)";
 var ACCENT_TABLE = {
   50: [0.97, 0.014],
@@ -2532,7 +2528,6 @@ function resolveMenuPalette(theme, desktop = false) {
       hoverBorder: c.border,
       disabledBackground: c.backgroundSecondary,
       disabledForeground: c.textTertiary,
-      shadow: BUTTON_SHADOW[mode],
       ring: c.primary,
       ringOffset: c.background
     }
@@ -5457,7 +5452,6 @@ function resolveTextFieldPalette(theme, surface = theme.colors.background, reduc
 export {
   APP_COLOR_NAMES,
   APP_COLOR_PRESETS,
-  BUTTON_SHADOW,
   BloomThemeContext,
   HANDLE_COLOR_NAMES,
   PREMIUM_COLOR_NAMES,

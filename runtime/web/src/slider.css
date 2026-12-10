@@ -40,7 +40,6 @@
   height: var(--bl-slider-rail-h);
   border-radius: 9999px;
   background: var(--bl-slider-track-tint, var(--surface));
-  box-shadow: none;
   transition: background-color 150ms ease;
 }
 @media (hover: hover) {
@@ -55,7 +54,6 @@
     --bl-slider-fill-tint,
     var(--bl-slider-tone, var(--bl-slider-gradient, var(--primary)))
   );
-  box-shadow: none;
 }
 /* The thumb's column: the bubble over the thumb, centred at the value's share of the cell, its thumb on the rail's centre. */
 .bl-slider-column {
@@ -88,11 +86,8 @@
   border-radius: 9999px;
   border: 1px solid var(--input);
   background: var(--card);
-  box-shadow: none;
   outline: none;
-  transition:
-    box-shadow 150ms ease,
-    border-color 150ms ease;
+  transition: border-color 150ms ease;
 }
 @media (hover: hover) {
   .bl-slider:not([aria-disabled="true"]) > .bl-slider-track:hover .bl-slider-thumb {
@@ -101,7 +96,6 @@
 }
 .bl-slider[data-dragging] .bl-slider-thumb {
   border-color: var(--bl-slider-accent, var(--primary));
-  box-shadow: none;
 }
 .bl-slider-thumb:focus-visible:not([data-pointer]) {
   box-shadow:
@@ -116,7 +110,6 @@
     --bl-slider-thumb-tint,
     var(--bl-slider-tone, var(--bl-slider-dot-gradient, var(--primary)))
   );
-  box-shadow: none;
   transition: filter 150ms ease;
 }
 .bl-slider[data-dragging] .bl-slider-dot,
@@ -135,10 +128,7 @@
   border-radius: 8px;
   border: 1px solid var(--input);
   background: var(--card);
-  box-shadow: none;
-  transition:
-    transform 150ms ease,
-    box-shadow 150ms ease;
+  transition: transform 150ms ease;
 }
 .bl-slider-bubble-text,
 .bl-slider-arrow {
@@ -164,7 +154,6 @@
 .bl-slider[data-dragging] .bl-slider-bubble,
 .bl-slider:has(.bl-slider-thumb:focus-visible) .bl-slider-bubble {
   transform: translateY(-2px);
-  box-shadow: none;
 }
 .bl-slider[aria-disabled="true"] {
   opacity: 0.5;

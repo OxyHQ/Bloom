@@ -131,7 +131,6 @@ describe('a ButtonGroup', () => {
       expect(rule.get('--bl-btn-fg')).toBe('var(--foreground)');
       expect(rule.get('--bl-btn-bg')).toBe('transparent');
       expect(rule.get('--bl-btn-bd')).toBe('transparent');
-      expect(rule.get('--bl-btn-sh')).toBe('none');
     }
   });
 });
