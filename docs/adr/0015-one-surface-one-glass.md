@@ -47,13 +47,29 @@ Glass UI and Kyant entries of `NOTICE` for them (Liquid Glass UI stays for `swee
 under touch: every Button's unless it says, a `ButtonGroup`'s too) and `large` (44, 52 under touch, glyph 24); the older rungs (`xs` … `xl`)
 still draw until the apps have moved. Styles `solid`, `glass`, `subtle`, `outline`, `plain` (`glassProminent` is glass tinted); glass never
 changes the size. Shapes `pill`, `circle`, `squircle` (CSS `corner-shape: squircle`, Bloom's superellipse table on Android, the continuous
-corner on iOS; square when icon-only) and `rounded` (27.4 % of the height: 17 of 62, Mention's compose button). Tint, icon, label, `.loading`, `.badge`, `.selected` (`.pressed`
+corner on iOS; square when icon-only) and `rounded` (27.4 % of the height: 17 of 62, Mention's compose button). Tint (`.inverse`: the theme's text as the fill and its background as the label, per scheme and colour scope), icon, label, `.loading`, `.badge`, `.selected` (`.pressed`
 its older name) and `.fullWidth()`. The web's sizes are `--bl-control-compact`, `--bl-control-regular` and `--bl-control-large`; Kotlin's
-`ButtonSize`, Swift's `Tokens.ButtonSize`.
+`ButtonSize`, Swift's `Tokens.ButtonSize`. Two colour roles go with it: `.wash` (the theme's text at 8 %, translucent: a chosen Button's pill, a soft press over a bubble) and `.mediaScrim` (what a press or a caption sits on over a picture).
 
-FAB is a Button configuration (the accent's tinted glass, `large`'s type, rounded 17, 62 whatever its shape: `--bl-control-fab`, the bottom
-bar's height) and draws nothing of its own. Chip, segmented items, bottom tabs, a dialog's close, a toast's actions, the gallery's and the video player's controls follow as
-configurations of Button, and the apps' hand-made pressables become Button configurations.
+What each former button-like piece is now (none draws a size, a fill, a state or a shadow of its own):
+
+| Piece | Button configuration |
+| --- | --- |
+| FAB | the accent's tinted glass, `large`'s type, rounded 17 (Mention's compose button), 62 whatever its shape (`--bl-control-fab`, the bottom bar's height); `.shape(.circle / .squircle / .pill)` changes only its outline |
+| Chip | compact, subtle or outline, a pill, `.selected` |
+| Segmented control | a `ButtonGroup` of Buttons; the one chosen `.selected`, on the island's `.wash` pill |
+| Bottom bar tab | plain, a pill, glyph over name; the tab in front on the capsule's `.wash` pill (the bare bar's plate is the theme's muted). Android keeps its one sliding pill under the tabs (the same `.wash`), which follows a drag across the bar |
+| Dialog close | glass, a circle, icon-only |
+| Toast action / close | plain, compact (the close icon-only, a circle) |
+| Error retry | solid |
+| Text field clear, reveal, search toggle, search cancel | plain (the floating search's cancel glass), a circle, icon-only, compact (the toggle and cancel regular) |
+| Code block copy, composer tile remove, breadcrumb `…`, date picker arrows | icon-only, compact (the tile's remove a glass circle) |
+| Video player controls, media viewer arrows and Share | glass circles at the toolbar's size (`regular`; the centre replay `xl`) |
+
+Still their own `<button>`, because they are other concepts (`one-button.test.ts` names each, and the list only shrinks): a switch, a select's
+field, the phone field's country select, a calendar's day, a table column's sortable header, a disclosure row's trigger, a tab strip's tab, a
+suggestion row of the composer, a deck column's resize handle, the media viewer's picture tile and the scrim. Two button-like pieces are listed
+as still to move: a post's action (to be `Button(Icon, count).style(.plain).size(.compact)`) and a suggestion card's action.
 
 ### Guards
 
@@ -61,7 +77,11 @@ configurations of Button, and the apps' hand-made pressables become Button confi
   glass host fades or blurs itself; every number is a theme token.
 - `glass-material.test.ts`: none of the WebGL glass's names come back.
 - `backdrop.test.ts`: the scrim is declared once, from its tokens.
-- Phase 2 adds `bloom check` rules against hand-made pressables and backgrounds outside Surface in apps and SDKs.
+- `one-button.test.ts`: a raw `<button>` is made only by `buttonNode`, or by a control of another concept on its list.
+- `no-shadow.test.ts` (web) and `no_shadows.rs` (Android, iOS): nothing casts a shadow; both lists are empty.
+- `bloom check` warns (B0500) on a button made by hand (`.onPress` on a stack, text, icon or label that paints itself or says
+  `.role(.button)`), on a repainted Button (`.background`, `.corner`, `.padding`, `.border` or `.ring` on a Button or FAB) and on a look chosen by
+  the scheme (`.when(.dark)`), each naming the Button configuration or token to use.
 
 ## Consequences
 
