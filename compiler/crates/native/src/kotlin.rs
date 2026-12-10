@@ -9963,6 +9963,8 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
+                // `leading:`, the page before the first tab (a camera before Home): a content the pager draws there.
+                ("NavigationStack", Some("leading")) => format!("leading = {}", self.view_arg(&a.value, indent)),
                 // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own
                 // label (drawn in its type, as the TypeScript runtime's `dividerLabel` reads it);
                 // any other view is drawn as it is.

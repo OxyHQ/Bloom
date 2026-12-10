@@ -188,7 +188,21 @@ public struct Tab<R> {
 ///
 /// The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an
 /// unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.
-public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View {
+///
+/// `leading:` is a page before the first tab on Android and iOS, as Instagram's camera before its Home: a swipe towards the start on the
+/// first tab uncovers it, following the finger, and a fling or the half way settles it open or back; Back, or a swipe towards the end,
+/// returns to the first tab, and the tab bar is not drawn over it. `leadingOpen` is whether it is settled open (true only once the page
+/// rests in front, never while it is peeked at), and setting it opens or closes it: a page that runs a camera starts it on true and
+/// lets it go on false. The web draws no leading page (its first tab takes the swipe as before).
+public func NavigationStack<R>(
+  root: R,
+  tabs: [Tab<R>] = [],
+  sheets: [R] = [],
+  action: Tab<R>? = none,
+  leading: View? = none,
+  leadingOpen: Binding<Bool>? = none,
+  destination: (R) -> View,
+) -> View {
   navigationRoot({ tabs }, { sheets }, { action }, destination)
 }
 
