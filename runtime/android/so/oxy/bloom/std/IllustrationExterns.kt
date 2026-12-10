@@ -6,7 +6,6 @@
 package so.oxy.bloom.std
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -30,10 +29,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import so.oxy.bloom.ui.BloomTheme
 import so.oxy.bloom.ui.LocalThemeColors
 
-/** `art` fitted whole and centred in a `size` dp square (SVG's `xMidYMid meet`), hidden from accessibility. */
+/**
+ * `art` fitted whole and centred in a `size` dp square (SVG's `xMidYMid meet`), hidden from accessibility. The square keeps its size in a
+ * smaller room (SwiftUI's `.frame`), its top-leading corner where the room's is and the rest past its trailing and bottom edges for the
+ * parent to clip: `Modifier.size` shrank it to the room, which scaled the art down and moved it (a story's drawing, a square as tall as
+ * the 9:16 frame, came out at 0.56 of the finger's place).
+ */
 @Composable
 internal fun illustrationCanvas(art: Illustration, size: Double) {
   val host = LocalThemeColors.current
@@ -48,7 +53,7 @@ internal fun illustrationCanvas(art: Illustration, size: Double) {
     it[IllustrationRole.secondary.ordinal] = secondary.toArgb() and 0xffffff
   }
   val painted = remember(shapes, roles[0], roles[1], roles[2]) { shapes.map { it.painted(roles) } }
-  Canvas(Modifier.size(size.dp).clearAndSetSemantics {}) {
+  Canvas(Modifier.keepSquare(size).clearAndSetSemantics {}) {
     if (art.width <= 0.0 || art.height <= 0.0) return@Canvas
     val s = minOf(this.size.width / art.width.toFloat(), this.size.height / art.height.toFloat())
     translate((this.size.width - art.width.toFloat() * s) / 2f, (this.size.height - art.height.toFloat() * s) / 2f) {
@@ -148,4 +153,13 @@ private fun DrawScope.draw(node: Drawn) {
 
 private inline fun DrawScope.transformed(m: Matrix?, crossinline block: DrawScope.() -> Unit) {
   if (m == null) block() else withTransform({ transform(m) }) { block() }
+}
+
+/** A `side` dp square however small its room: measured at its size, laid out as what the room takes, placed at its top-leading corner. */
+private fun Modifier.keepSquare(side: Double): Modifier = layout { measurable, constraints ->
+  val px = side.dp.roundToPx().coerceAtLeast(0)
+  val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(px, px))
+  val width = px.coerceIn(constraints.minWidth, constraints.maxWidth)
+  val height = px.coerceIn(constraints.minHeight, constraints.maxHeight)
+  layout(width, height) { placeable.place(0, 0) }
 }
