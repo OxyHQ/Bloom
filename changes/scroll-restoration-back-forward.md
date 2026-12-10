@@ -1,7 +1,0 @@
----
-package: '@oxy.so/bloom-language-compiler'
-bump: patch
-section: Fixed
----
-
-- On the DOM, Back and Forward (the app's own and the browser's buttons) and a reload put every scroller back where the person left it. The document in a single column was left to the browser, which restores for the entry it reaches while the screen that is leaving is still drawn, once and before a feed has arrived, so it never came back; the page's stack now takes it over (`history.scrollRestoration = 'manual'`) and keeps it with the places of its boxes, by entry, in memory and in `history.state`. A `VirtualList` is remembered by the row at its top and its offset from the edge, not by pixels, because its rows far from the top are only estimated until seen and a screen drawn again has all of them estimated: the same pixels landed on another row. A place the content cannot hold yet is written again when the screen's tree or the content's size changes (never polled) until it holds, the person takes the scroll or 8 s pass, and a list stays on its row until its layout has been still for 250 ms. Restorations are instant whatever the page's `scroll-behavior`, a screen with no place starts at the top, a carousel inside a row or a row of chips is no place of the screen, and the places of an entry the history dropped are dropped with it (a panel's, at most 32 panels in memory). A Deck wider than the window comes back to how far it was scrolled across after a reload.

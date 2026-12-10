@@ -2,7 +2,8 @@
 # Build a generated island against the installed iOS SDK and exercise its real controls in Simulator.
 set -euo pipefail
 native=$(cd "$(dirname "$0")/.." && pwd)
-compiler=$(cd "$native/../.." && pwd)
+# The Cargo workspace is the repository root, three levels above compiler/crates/native.
+workspace=$(cd "$native/../../.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-swiftui-island.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 module=IslandKeyedSuggestions
@@ -15,7 +16,7 @@ cat > "$work/fixture/Package.bloom" <<MANIFEST
 let package = Package(name: "IslandFixture", platforms: [.iOS(17)], targets: [.module("$module", native: .island), .module("NewSkill", native: .island), .module("ControlFace", native: .island), .module("SettingsChoiceCheck")])
 MANIFEST
 cp -R "$native/tests/apple-island/." "$work/check/"
-cargo run --locked --manifest-path "$compiler/Cargo.toml" -p bloom_native --bin bloom-native -- \
+cargo run --locked --manifest-path "$workspace/Cargo.toml" -p bloom_native --bin bloom-native -- \
   emit --target swiftui "$work/fixture" --module "$module,NewSkill,ControlFace,SettingsChoiceCheck" --swift-package "$work/check/Generated"
 (
   cd "$work/check"

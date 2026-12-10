@@ -15,8 +15,9 @@
 # (the Mac lane builds against the SDK; see docs/adr/0003-native-backends.md, "iOS").
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-C=$(cd "$HERE/../.." && pwd)
-RT="$HERE/runtime/ios"
+# The repository root (the Cargo workspace, examples/ and runtime/).
+C=$(cd "$HERE/../../.." && pwd)
+RT="$C/runtime/ios"
 SWIFT_BIN=${SWIFT_BIN:-$HOME/.local/swift/swift-6.4.3-RELEASE-debian13/usr/bin}
 export PATH="$SWIFT_BIN:$PATH"
 OUT=${SWIFT_CHECK_DIR:-${TMPDIR:-/tmp}/bloom-swift-check}

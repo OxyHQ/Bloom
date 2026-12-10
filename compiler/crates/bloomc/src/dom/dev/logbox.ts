@@ -178,25 +178,58 @@ export function consoleText(args: readonly unknown[]): string {
   return [head, ...rest.map(format)].filter((part) => part !== '').join(' ');
 }
 
-const LINE = /^\s*(?:at\s+(?:(.*?)\s+\()?(.+?):(\d+):(\d+)\)?|(.*?)@(.+?):(\d+):(\d+))\s*$/;
+/** `url:line:column` read from its end (no backtracking regex: a stack line is any text a page throws). */
+function stackLocation(text: string): { url: string; line: number; column: number } | null {
+  const last = text.lastIndexOf(':');
+  const prev = last > 0 ? text.lastIndexOf(':', last - 1) : -1;
+  if (prev <= 0) return null;
+  const line = text.slice(prev + 1, last);
+  const column = text.slice(last + 1);
+  if (!/^\d+$/.test(line) || !/^\d+$/.test(column)) return null;
+  return { url: text.slice(0, prev), line: Number(line), column: Number(column) };
+}
+
+/** A V8 line (`at name (url:1:2)`, `at url:1:2`) or a Firefox and Safari one (`name@url:1:2`). */
+function stackLine(
+  raw: string,
+): { name: string; url: string; line: number; column: number } | null {
+  const text = raw.trim();
+  if (text.startsWith('at ')) {
+    const rest = text.slice(3).trimStart();
+    const open = rest.indexOf(' (');
+    if (open >= 0 && rest.endsWith(')')) {
+      const at = stackLocation(rest.slice(open + 2, -1));
+      return at && { name: rest.slice(0, open).trim(), ...at };
+    }
+    const at = stackLocation(rest.endsWith(')') ? rest.slice(0, -1) : rest);
+    return at && { name: '', ...at };
+  }
+  const sign = text.indexOf('@');
+  if (sign < 0) return null;
+  const at = stackLocation(text.slice(sign + 1));
+  return at && { name: text.slice(0, sign).trim(), ...at };
+}
+
+/** What comes before a URL's query or fragment. */
+const beforeQuery = (path: string): string => {
+  const cut = path.search(/[?#]/);
+  return cut < 0 ? path : path.slice(0, cut);
+};
 
 /** The lines of a V8, Firefox or Safari stack. */
 export function parseStack(stack: string, origin = globalThis.location?.origin ?? ''): StackLine[] {
   const lines: StackLine[] = [];
   for (const text of stack.split('\n')) {
-    const m = LINE.exec(text);
-    if (!m) continue;
-    const name = (m[1] ?? m[5] ?? '').trim();
-    const url = m[2] ?? m[6] ?? '';
-    const line = Number(m[3] ?? m[7]);
-    const column = Number(m[4] ?? m[8]);
+    const parsed = stackLine(text);
+    if (!parsed || parsed.url === '') continue;
+    const { name, url, line, column } = parsed;
     let module: string | null = null;
     const path = url.startsWith(origin) ? url.slice(origin.length) : url;
     if (path.startsWith('/@m/')) {
       try {
-        module = decodeURIComponent(path.slice(4).replace(/[?#].*$/, ''));
+        module = decodeURIComponent(beforeQuery(path.slice(4)));
       } catch {
-        module = path.slice(4).replace(/[?#].*$/, '');
+        module = beforeQuery(path.slice(4));
       }
     }
     lines.push({ name, url, line, column, module });
@@ -221,7 +254,10 @@ export function codeOnly(frame: string): string {
   const lines = frame.split('\n');
   if (/^(error|warning)\[/.test(lines[0] ?? '')) lines.shift();
   const kept = lines.filter(
-    (l) => !/^\s*-->/.test(l) && !/^help: /.test(l) && !/^\s*= docs: /.test(l),
+    (l) =>
+      !l.trimStart().startsWith('-->') &&
+      !l.startsWith('help: ') &&
+      !l.trimStart().startsWith('= docs: '),
   );
   const blank = (l: string | undefined) => l !== undefined && /^\s*\|?\s*$/.test(l);
   while (blank(kept[0])) kept.shift();

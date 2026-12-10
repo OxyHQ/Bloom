@@ -3,11 +3,12 @@
 set -euo pipefail
 simulator=${1:?pass the booted iPhone simulator UDID}
 here=$(cd "$(dirname "$0")/.." && pwd)
-compiler=$(cd "$here/../.." && pwd)
+# The Cargo workspace is the repository root, three levels above compiler/crates/native.
+workspace=$(cd "$here/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fixture="$here/tests/connection-app"
-cargo run --locked --quiet --manifest-path "$compiler/Cargo.toml" -p bloom_native -- emit \
+cargo run --locked --quiet --manifest-path "$workspace/Cargo.toml" -p bloom_native -- emit \
   --target swiftui "$fixture" --out "$work/emitted" --ios-project "$work/app" --app-id so.bloom.connectioncheck
 cd "$work/app"
 cp -R "$fixture/Tests" .

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.13.0
+
+### Added
+
+- `bloom-parity` (`web-parity/parity.mjs`): the converted app against the original, element by element. It renders both web builds in the states of `cases.json` (routes, widths, themes, hover) from the same recorded network with a frozen clock, and fails when an element moves more than 1 px or changes a computed style. It writes a report per state, per component and per file, and the original beside the converted page with each deviating element framed. Elements the original does not draw twice the same are reported apart. A regression test (`node --test web-parity/__tests__/`) holds the pilot's three components in 15 states at 100%.
+- `scripts/presentational.mjs` (which `.tsx` files are props-and-styles only, from the syntax tree), `scripts/conversion-manifest.mjs` (source, method and parity per file) and `scripts/stage2-causes.mjs` (why `bloom migrate` refuses, by lines).
+- The codemod is pinned to the language it is released with (`bloomPin` in its package.json: the language's version and the digest of its spec) and reads the vocabulary of the language the app installs, not the one it runs from. An app on another language is refused before anything is written (`--allow-vocabulary-mismatch` overrides), instead of failing at its build with `Embed has no modifier .topToolbar()`.
+- `bloom-language-codemod vocabulary <dir> [--write]` moves an app's own `.bloom` modules and TS that imports the language to the names the toolbar rename gave (`.header(` is `.topToolbar(`, `Header(` is `TopToolbar(`, `PageFooter(` is `BottomToolbar(`).
+- `--files <list>` converts only the files named, and `--manifest <file>` writes what each file became (method, elements converted, why not).
+
+### Changed
+
+- The codemod carries the vocabulary it writes (`language/`: the spec, the entries and the className table) and reads the app's own installed language only when the CLI names it (`BLOOM_LANGUAGE_FROM`). The parity proof (`bloom-parity`, `--fixtures` against the language's harness) is gone with the harness. It lives in `tools/codemod/` of the repository.
+
+### Fixed
+
+- A file the codemod cannot read no longer stops the class pre-pass of the run; a `const` read of an inset with no initialiser no longer throws.
+- A platform condition on `cursor` (`web:cursor-pointer`) wrote `.when('web', v => v.cursor('pointer'))`, which the compiler rejects (a variant cannot change `.cursor()`). The cursor is drawn on the web alone, so it is written as `.cursor('pointer')`; and what a held condition cannot change is read from the spec (`variants.held.except`).
+
 ## 0.12.0
 
 ### Added

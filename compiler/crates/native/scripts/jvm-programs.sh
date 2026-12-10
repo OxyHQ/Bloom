@@ -9,6 +9,8 @@
 # Uses the Kotlin compiler from the Gradle cache (GRADLE_USER_HOME_DIR, else GRADLE_USER_HOME, else ~/.gradle).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
+# The repository root: the platform runtimes are runtime/<platform>, beside compiler/.
+ROOT=$(cd "$HERE/../../.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
 if [ -z "${BLOOM_NATIVE:-}" ]; then
   cargo build -q --manifest-path "$C/../Cargo.toml" -p bloom_native
@@ -21,7 +23,7 @@ COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
 CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.2.10):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.2.10):$(jar org.jetbrains.intellij.deps/trove4j):$COROUTINES:$(jar org.jetbrains/annotations/13.0)"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-STD="$HERE/runtime/android/so/oxy/bloom/std"
+STD="$ROOT/runtime/android/so/oxy/bloom/std"
 status=0
 # The TypeScript tests' own programs (test/packages/format-app/Sources/App/<Name>.bloom, run by
 # test/<name>.test.ts), copied into one package, so both backends are held to the same source and
