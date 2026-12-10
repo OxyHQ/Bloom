@@ -25,7 +25,11 @@ fn a_text_action_names_only_its_control() {
     assert!(diagnostics.is_empty());
     let kt: String = files.iter().map(|f| f.text.as_str()).collect();
     assert!(kt.contains(r#"Text("Ornament", modifier = Modifier.bloomAccessibilityHidden(hidden))"#), "{kt}");
-    assert!(kt.contains(r#"Text("Title", modifier = Modifier.bloomRole(AccessibilityRole.header))"#), "{kt}");
+    // A heading, in Bloom's display face.
+    assert!(
+        kt.contains(r#"Text("Title", font = Font.body.inFace(TextFace.display), modifier = Modifier.bloomRole(AccessibilityRole.header))"#),
+        "{kt}"
+    );
     assert!(kt.contains(r#"bloomLabel("Open details")"#), "{kt}");
     assert!(!kt.contains("label = \"Open details\""), "{kt}");
     assert!(kt.contains("onPress = { select() }"), "{kt}");

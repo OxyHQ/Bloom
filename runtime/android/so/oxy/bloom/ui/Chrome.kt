@@ -1505,7 +1505,7 @@ internal fun ChromeBadge(text: String, modifier: Modifier = Modifier) {
   ) {
     BasicText(
       text,
-      style = Font.caption1.copy(fontSize = 9.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = Colors.onPrimary, letterSpacing = 0.18.sp),
+      style = Font.caption1.copy(fontSize = 9.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, color = Colors.onPrimary, letterSpacing = 0.18.sp, fontFamily = BloomFonts.sans()),
     )
   }
 }
@@ -1519,7 +1519,7 @@ fun GroupText(text: String, modifier: Modifier = Modifier) {
   BasicText(
     text,
     modifier.padding(horizontal = 12.dp),
-    style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Colors.foreground, fontFeatureSettings = "tnum"),
+    style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Colors.foreground, fontFeatureSettings = "tnum", fontFamily = BloomFonts.sans()),
     maxLines = 1,
   )
 }

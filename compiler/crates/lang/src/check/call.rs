@@ -4692,6 +4692,18 @@ impl Checker<'_> {
 
     /// A token parameter: a literal in the set, or a value of the set's type.
     fn token_arg(&mut self, value: &Expr, set: &Rc<StrSet>, modifier: &str) {
+        // `.font(.display)`: the display face named by hand. Bloom's `Text` sets it itself, for the titles of the ramp and a
+        // heading; an app that wants other faces packs them (`bloom.json`'s `app.fonts`, `assets/fonts/`).
+        if modifier == "font" && names_display_face(value) {
+            self.report(
+                Diagnostic::error("B0509", value.span, "a view does not name its face: Bloom's `Text` sets the display face")
+                    .label("the display face, named by hand")
+                    .help("make the text a title: a title step (`.font(.title1)`, `.largeTitle`, `.display1`…) or a heading (`.headingLevel(1)`); an app that wants another face packs it under Bloom's file name (`assets/fonts/BlomusModernus-Regular.ttf`, `bloom.json`'s `app.fonts`)")
+                    .docs(ui::token_docs(set)),
+            );
+            self.out.types.insert(value.id, Ty::Strings(set.clone()));
+            return;
+        }
         // `.tint(support ? .success : none)`: where TS takes `undefined`, `none` leaves the
         // modifier unapplied (R4).
         if let Some(handled) = self.none_token(value, set, modifier) {
@@ -6064,6 +6076,16 @@ fn keyed(call: &Call) -> bool {
     call.trailing.is_none()
         && call.args.len() == 2
         && call.args.iter().all(|a| a.label.is_none() && !a.spread)
+}
+
+/// `.display` or `"display"`: the display face (the spec's `fontFamily`), written where a `.font` goes.
+fn names_display_face(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::ImplicitMember(member) => member.name == "display",
+        ExprKind::Str { parts, .. } => matches!(parts.as_slice(), [StrPart::Text(t)] if t == "display"),
+        ExprKind::Paren(inner) => names_display_face(inner),
+        _ => false,
+    }
 }
 
 /// A number written out (`16`, `-8`) where a token goes.

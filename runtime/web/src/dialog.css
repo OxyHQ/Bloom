@@ -13,7 +13,7 @@
   justify-content: center;
   padding: var(--bl-dialog-gutter, 20px);
   box-sizing: border-box;
-  font-family: var(--bl-font, Inter, system-ui, sans-serif);
+  font-family: var(--bloom-font-sans);
   /* `backwards`, never `both`: an animation held at its end keeps the root a backdrop root, and
      the panel's material would no longer see the page under the backdrop. */
   animation: bl-dialog-fade 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
@@ -167,7 +167,7 @@
 }
 .bl-dialog-bar-title {
   position: relative;
-  font-family: var(--bl-font-display);
+  font-family: var(--bloom-font-display);
   margin: 0;
   max-width: calc(100% - 96px);
   overflow: hidden;
@@ -230,7 +230,7 @@
 }
 .bl-dialog-title {
   margin: 0;
-  font-family: var(--bl-font-display);
+  font-family: var(--bloom-font-display);
   font-size: 32px;
   line-height: 38px;
   font-weight: 700;

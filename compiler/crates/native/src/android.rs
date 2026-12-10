@@ -854,6 +854,16 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
     ),
 ];
 
+/// Bloom's faces (`runtime/assets/fonts`), in every app's assets as `fonts/<name>`, where the runtime reads them (`BloomFonts`):
+/// Inter, the text face, and BlomusModernus's two cuts, the titles' face; with Inter's licence beside it. An app needs none of
+/// its own: one it packs under the same name (`assets/fonts/Inter.ttf`, `App(fonts:)`) replaces Bloom's.
+pub(crate) const BLOOM_FONTS: &[(&str, &[u8])] = &[
+    ("InterVariable.ttf", include_bytes!("../../../../runtime/assets/fonts/InterVariable.ttf")),
+    ("Inter-OFL.txt", include_bytes!("../../../../runtime/assets/fonts/Inter-OFL.txt")),
+    ("BlomusModernus-Regular.ttf", include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf")),
+    ("BlomusModernus-Bold.ttf", include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.ttf")),
+];
+
 /// The baked frames of the agent presets (`runtime/web/scripts/avatars/bake.ts`), by file name.
 const AVATAR_FRAMES: &[(&str, &[u8])] = &[
     ("blue_beret.still.bav", include_bytes!("../../../../runtime/assets/avatars/blue_beret.still.bav")),
@@ -1379,10 +1389,21 @@ dependencies {{
         write(&phone_dir.join("flags.json"), country_table("COUNTRY_FLAGS_JSON"))?;
     }
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
-    // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`.
+    // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`. Bloom's own faces go first, in every
+    // app (`BLOOM_FONTS`): a file the app packs under one of their names is its own face in their place.
     for (folder, files) in [("fonts", &app.fonts), ("resources", &app.resources)] {
         let target = dir.join("app/src/main/assets").join(folder);
         let _ = std::fs::remove_dir_all(&target);
+        if folder == "fonts" {
+            std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
+            let own: Vec<&str> =
+                files.iter().filter_map(|f| Path::new(f.as_str()).file_name().and_then(|n| n.to_str())).collect();
+            // The runtime reads `InterVariable.ttf` before `Inter.ttf`: an app's `Inter.ttf` leaves Bloom's out.
+            let replaced = |name: &str| own.contains(&name) || (name == "InterVariable.ttf" && own.contains(&"Inter.ttf"));
+            for (name, bytes) in BLOOM_FONTS.iter().filter(|(name, _)| !replaced(name)) {
+                std::fs::write(target.join(name), bytes).map_err(|e| format!("{}: {e}", target.display()))?;
+            }
+        }
         for file in files {
             let from = program.root.join(file);
             let bytes = std::fs::read(&from).map_err(|e| format!("`App({folder}:)` names {file}: {e}"))?;

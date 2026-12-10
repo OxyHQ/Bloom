@@ -21,7 +21,7 @@ inline fun TermRow(label: String, noinline pressed: () -> Unit, modifier: Modifi
 inline fun Section(rows: List<String>, modifier: Modifier = Modifier) {
   ScrollView(contentModifier = Modifier.bloomPadding(Edge.bottom, Space._64), modifier = modifier) {
     VStack(spacing = Space.sm, justify = Justify.center) {
-      Text("Title", modifier = Modifier.bloomMargin(Edge.bottom, Space.sm).bloomRole(AccessibilityRole.header))
+      Text("Title", font = Font.body.inFace(TextFace.display), modifier = Modifier.bloomMargin(Edge.bottom, Space.sm).bloomRole(AccessibilityRole.header))
       for (row in rows) {
         TermRow(row, { 
 }, modifier = Modifier.bloomMargin(Edge.leading, Space.xs))

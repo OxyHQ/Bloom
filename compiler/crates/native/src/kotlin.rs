@@ -427,6 +427,9 @@ struct Emitter<'a> {
     /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
     /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
     text_tokens: bool,
+    /// The text whose `.font`s [`Emitter::text_font`] reads is a heading (`.headingLevel(n)`, `.role(.header)`): its face is the
+    /// display face unless it names one, as the DOM's `.bl-text[role=heading]` and the kit's `Text` set a heading.
+    text_heading: bool,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -535,6 +538,16 @@ struct Chain<'e> {
     mods: Vec<(&'e str, &'e Call)>,
     /// The modifiers of a platform's variant (`.when("native") { v in … }`) spliced into `mods`.
     variants: Vec<&'e Call>,
+}
+
+/// Whether the modifier `.name(…)` makes its view a heading: `.headingLevel(n)` (a level, not `none`) or `.role(.header)`.
+fn is_heading(name: &str, call: &Call) -> bool {
+    let arg = call.args.first().map(|a| &a.value.kind);
+    match name {
+        "headingLevel" => !matches!(arg, Some(ExprKind::None) | None),
+        "role" => matches!(arg, Some(ExprKind::ImplicitMember(m)) if m.name == "header"),
+        _ => false,
+    }
 }
 
 fn unwind(expr: &Expr) -> Option<Chain<'_>> {
@@ -1124,6 +1137,7 @@ impl<'a> Emitter<'a> {
             node_variants: Vec::new(),
             toolbar_items: None,
             text_tokens: false,
+            text_heading: false,
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -8072,6 +8086,8 @@ impl<'a> Emitter<'a> {
             }
         }
         let size = size.unwrap_or_else(|| "Font.body".to_string());
+        // A heading is a title: the display face, whatever step it is set in.
+        let face = face.or(self.text_heading.then_some("TextFace.display"));
         match face {
             Some(face) => format!("{size}.inFace({face})"),
             None => size,
@@ -9470,6 +9486,7 @@ impl<'a> Emitter<'a> {
     ) -> String {
         let p = pad(indent);
         let variants = std::mem::take(&mut self.node_variants);
+        self.text_heading = false;
         // `RawText(…)` is `Text`'s other spelling (spec: one node).
         let node = match chain.name {
             "RawText" => "Text",
@@ -11169,8 +11186,12 @@ impl<'a> Emitter<'a> {
             };
             args.push(format!("{param} = {value}"));
         }
+        // A heading's face is the display face, its size the `.font` it has (`text_font`), or the body's when it has none.
+        self.text_heading = node == "Text" && chain.mods.iter().any(|(name, m)| is_heading(name, m));
         if let Some(at) = font_at {
             args[at] = format!("font = {}", self.text_font(&text_fonts));
+        } else if self.text_heading {
+            args.push(format!("font = {}", self.text_font(&[])));
         }
         // A variant's own modifier (`.when(.md) { v in v.font("48") }`): the argument is the variant's while its
         // condition holds, the last variant that holds deciding, as the chain reads.

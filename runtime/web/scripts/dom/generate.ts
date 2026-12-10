@@ -79,7 +79,10 @@ const inputs = JSON.parse(readFileSync(join(here, 'inputs.json'), 'utf8')) as {
   readonly material: string;
   readonly words: Record<string, string>;
 };
-/** The titles of the scale (`large-title`, `display-*`, `title-1` to `title-3`) are set in the display face. */
+/**
+ * The titles of the scale (`large-title`, `display-*`, `title-1` to `title-3`) are set in the display face; `headline`, `body`
+ * and the captions in the text face. With a heading (`.bl-text[role=heading]`), the kit's rule for the display face whole.
+ */
 const isDisplayVariant = (variant: string): boolean =>
   variant.startsWith('large-title-') ||
   variant.startsWith('display-') ||
@@ -179,6 +182,42 @@ const fontMetrics = metricNames.map((name, index) => {
       : base,
   };
 });
+/**
+ * The `@font-face` rules of `"Inter Fallback"` and `"BlomusModernus Fallback"`, the second family of each stack
+ * (`fontFamilies`): a system face (Arial or Roboto for Inter; Georgia or Noto Serif for BlomusModernus) scaled to the face's
+ * average advance (`size-adjust`) and given its ascent and descent, measured from Bloom's files (`runtime/assets/fonts`) against
+ * the system's over English text weighted by letter frequency, as Capsize and next/font measure them. Inter's numbers are
+ * next/font's own (107.12% against Arial's 107.04% here).
+ */
+function fallbackFaces(): string[] {
+  const face = (
+    family: string,
+    locals: readonly string[],
+    weight: number,
+    [size, ascent, descent]: readonly [number, number, number],
+  ) =>
+    `@font-face{font-family:"${family}";src:${locals.map((l) => `local("${l}")`).join(',')};font-weight:${weight};size-adjust:${size}%;ascent-override:${ascent}%;descent-override:${descent}%;line-gap-override:0%}`;
+  return [
+    face(
+      'Inter Fallback',
+      ['Arial', 'ArialMT', 'Roboto', 'Roboto-Regular'],
+      400,
+      [107.04, 90.5, 22.53],
+    ),
+    face(
+      'BlomusModernus Fallback',
+      ['Georgia', 'Noto Serif', 'NotoSerif-Regular'],
+      400,
+      [91.8, 103.05, 27.67],
+    ),
+    face(
+      'BlomusModernus Fallback',
+      ['Georgia Bold', 'Georgia-Bold', 'NotoSerif-Bold'],
+      700,
+      [80.1, 118.11, 31.71],
+    ),
+  ];
+}
 function fontRoleCss(): string {
   const roles = [...fontRoles].map(([role, steps]) => {
     const regular = steps.get('regular')!;
@@ -195,9 +234,18 @@ function fontRoleCss(): string {
   const weights = [...new Set(fontMetrics.flatMap((m) => m.variants))];
   const [size, leading, tracking] = fontMetrics.map((m) => m.css);
   return [
+    // Bloom's faces, once, at the root: Inter for the text, BlomusModernus for the titles, JetBrains Mono for code. Every
+    // rule reads these (a text, a toolbar's title, a tab's label); a page that wants another face sets them, nothing else.
+    `:where(:root){--bloom-font-sans:${fontFamilies.sans};--bloom-font-display:${fontFamilies.display};--bloom-font-mono:${fontFamilies.mono}}`,
+    // Each face's fallback, a system face sized to the face's metrics: a text drawn before the face arrives (`font-display:
+    // swap`) is as wide and as tall as it will be, so the swap moves nothing (`fallbackFaces`).
+    ...fallbackFaces(),
     // The enclosing host may be a native-web View, whose own face is Arial.
     `.bl-text{font-family:var(--bl-text-face,var(--bloom-font-sans,${fontFamilies.sans}))}`,
     ...roles,
+    // A text that is a heading (`.headingLevel(n)`, `.role(.header)`) is a title: the display face, whatever step of the
+    // ramp it is set in, as the kit's `Text` set a heading (a face it names itself, `.font(.mono)`, is inline and wins).
+    `.bl-text[role=heading]{--bl-text-face:var(--bloom-font-display,${fontFamilies.display})}`,
     `[data-bl-weight]{${weights.map((w) => `--bl-w-${w}:0`).join(';')}}`,
     ...weights.map((w) => `[data-bl-weight="${w}"]{--bl-w-${w}:1}`),
     `[data-bl-font],[data-bl-font] .bl-text{font-size:var(--bl-text-size,${size});line-height:var(--bl-text-leading,${leading});letter-spacing:${tracking};font-weight:var(--bl-text-weight,400)}`,

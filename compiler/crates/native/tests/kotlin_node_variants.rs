@@ -33,12 +33,13 @@ fn clean(tag: &str, body: &str) -> String {
     text
 }
 
-/// WelcomeHome's headline: a size and the display face are one style, and from `md` the variant's size in the same face.
+/// WelcomeHome's headline, a heading: its size in the display face (Bloom's face for a heading), and from `md` the variant's size
+/// in the same face.
 #[test]
 fn a_text_font_variant_keeps_its_face() {
     let text = clean(
         "font",
-        "Text(\"a\").font(\"36\").font(.display).leading(\"40px\").when(.md) { v in v.font(\"48\").leading(\"48px\") }",
+        "Text(\"a\").font(\"36\").leading(\"40px\").headingLevel(1).when(.md) { v in v.font(\"48\").leading(\"48px\") }",
     );
     assert!(
         text.contains("font = if (Environment.windowWidthDp >= 768) fontOfSize(48.0).inFace(TextFace.display) else (fontOfSize(36.0).inFace(TextFace.display))"),
@@ -51,6 +52,20 @@ fn a_text_font_variant_keeps_its_face() {
         "{text}"
     );
     assert_eq!(text.matches("font = ").count(), 1, "{text}");
+}
+
+/// A text that is a heading is set in the display face, as the DOM's `.bl-text[role=heading]`: with no `.font`, the body's size in
+/// it; a face the text names itself (`.font(.mono)`) wins; a text that is no heading keeps Inter.
+#[test]
+fn a_heading_is_set_in_the_display_face() {
+    let text = clean("heading", "Text(\"a\").role(.header)");
+    assert!(text.contains("font = Font.body.inFace(TextFace.display)"), "{text}");
+    let text = clean("heading-step", "Text(\"a\").font(.body).weight(.semibold).headingLevel(2)");
+    assert!(text.contains("font = Font.body.inFace(TextFace.display)"), "{text}");
+    let text = clean("heading-mono", "Text(\"a\").font(.mono).headingLevel(2)");
+    assert!(text.contains("inFace(TextFace.mono)") && !text.contains("TextFace.display"), "{text}");
+    let text = clean("plain", "Text(\"a\").font(\"18\")");
+    assert!(!text.contains("TextFace.display"), "{text}");
 }
 
 /// SidebarItem's label row: a stack's spacing is the variant's while its `Bool` holds.

@@ -66,7 +66,7 @@ export function m$help(node: Node, text: Value<string | undefined | null>): Bloo
     borderRadius: '8px',
     background: 'var(--foreground, #111)',
     color: 'var(--background, #fff)',
-    font: '500 12px/16px var(--bl-font, Inter, system-ui, sans-serif)',
+    font: '500 12px/16px var(--bloom-font-sans)',
     pointerEvents: 'none',
     whiteSpace: 'normal',
     overflowWrap: 'anywhere',

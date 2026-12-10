@@ -774,6 +774,13 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 
 // ---- type --------------------------------------------------------------------------
 
+/** The faces `.font(…)` names (the spec's `fontFamily`), each Bloom's root token: code's monospace, or the system's. */
+const FONT_FACES: Record<string, string> = {
+  mono: 'var(--bloom-font-mono)',
+  'system-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  display: 'var(--bloom-font-display)',
+};
+
 /**
  * `.font(.md)` (a size), `.font("14")`, or a semantic type ramp such as `.font(.body)`.
  * A size applies here and flows to a text inside it
@@ -783,6 +790,9 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 export function m$font(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
+    // A face (the spec's `fontFamily`: `.font(.mono)`): the text's face, its size and its step left as they are.
+    const face = typeof f === 'string' ? FONT_FACES[f] : undefined;
+    if (face !== undefined) return { '--bl-text-face': face };
     const t =
       typeof f === 'number'
         ? f
