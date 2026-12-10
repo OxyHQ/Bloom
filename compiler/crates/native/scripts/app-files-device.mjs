@@ -58,7 +58,7 @@ const manifest = (packed) => `let package = Package(
   name: "Files",
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
-    .package("Bloom", from: "24.5.0"),
+    .package("Bloom", from: "3.0.0"),
   ],
   app: App(id: "so.bloom.files", version: "0.1.0", build: 1, displayName: "Files", schemes: ["files"]${packed}),
   targets: [

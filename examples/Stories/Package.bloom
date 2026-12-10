@@ -4,7 +4,7 @@ let package = Package(
   name: "StoriesDemo",
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
-    .package("Bloom", from: "24.5.0"),
+    .package("Bloom", from: "3.0.0"),
     .package("BloomSocial", path: "../../ui/social"),
   ],
   app: App(id: "so.bloom.storiesdemo", version: "0.1.0", build: 1, displayName: "Stories", schemes: ["stories"]),

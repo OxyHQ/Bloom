@@ -19,7 +19,7 @@ let package = Package(
   name: "${name}Check",
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
-    .package("Bloom", from: "24.5.0"),
+    .package("Bloom", from: "3.0.0"),
     .package("BloomUI", path: "$root/ui"),
   ],
   app: App(id: "so.bloom.shellcheck.$(echo "$name" | tr 'A-Z' 'a-z')", version: "0.1.0", build: 1, displayName: "${name}Check", schemes: ["shellcheck"]),

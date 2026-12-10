@@ -19,7 +19,7 @@
     },
     "app": { "$ref": "#/definitions/app" },
     "dependencies": {
-      "description": "Bloom packages the package depends on, by name: a version (`\"24.5.0\"`, that version or a later one with the same major), or where it is. A package on disk makes its modules importable by their own names.",
+      "description": "Bloom packages the package depends on, by name: a version (`\"3.0.0\"`, that version or a later one with the same major), or where it is. A package on disk makes its modules importable by their own names.",
       "type": "object",
       "additionalProperties": {
         "oneOf": [

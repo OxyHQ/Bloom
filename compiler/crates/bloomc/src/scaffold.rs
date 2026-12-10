@@ -4,8 +4,9 @@ use std::path::Path;
 
 use crate::project::write;
 
-/// Library version in both the package manifest and compatible host builds.
-pub(crate) const BLOOM_VERSION: &str = "24.5.0";
+/// The Bloom release a new package depends on: `@oxy.so/bloom-language`'s version (the `Bloom` package, released
+/// with the compiler).
+pub(crate) const BLOOM_VERSION: &str = "3.0.0";
 
 /// Creates the package `name` in a new directory of that name.
 pub fn new(name: &str, template: &str) -> Result<bool, String> {
