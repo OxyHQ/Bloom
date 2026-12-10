@@ -62,6 +62,9 @@ fn an_app_that_says_nothing_keeps_the_network_alone() {
     let text = manifest("plain", "App(id: \"ai.gemies.app\")");
     // No permission of its own, and only the queries every app has: the in-app browser's (`android_links.rs`).
     assert!(!text.contains("<permission ") && text.matches("<queries>").count() == 1, "{text}");
-    assert!(text.contains("android.support.customtabs.action.CustomTabsService") && !text.contains("<package "), "{text}");
+    assert!(
+        text.contains("android.support.customtabs.action.CustomTabsService") && !text.contains("<package "),
+        "{text}"
+    );
     assert!(text.contains("android.permission.INTERNET") && text.contains("ACCESS_NETWORK_STATE"), "{text}");
 }
