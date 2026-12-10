@@ -141,7 +141,7 @@ fun BloomPopover(
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .shadow(12.dp, shape, clip = false)
         .clip(shape)
-        .bloomSheetGlass(presenter, POPOVER_CORNER, true) { glassOrigin }
+        .glass(corner = POPOVER_CORNER, over = GlassOver(presenter, true) { glassOrigin })
         .semantics {
           if (label != null) contentDescription = label
           dismiss { latest.set(false); true }

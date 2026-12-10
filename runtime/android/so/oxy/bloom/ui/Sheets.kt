@@ -515,7 +515,7 @@ fun BloomSheet(
           .clip(shape)
           .then(
             if (background != null) Modifier.background(background, shape)
-            else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
+            else if (material == SheetMaterial.surface && !fullScreen) Modifier.glass(corner = cornerRadius, over = GlassOver(presenter, detached) { glassOrigin })
             else Modifier.background(Colors.background, shape)
           )
           .semantics {

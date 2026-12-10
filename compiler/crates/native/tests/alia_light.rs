@@ -175,7 +175,7 @@ fn kotlin_draws_it_with_its_corner_and_its_pause() {
 }
 
 /// The light rests at rest: it moves for one lap when it appears and when the person comes to it (a touch, a hover), then keeps its
-/// place and draws no frame, the DOM's `GLASS_AWAKE_MS` (`glass-motion.ts`). An endless loop would cost the window a frame 30 times a
+/// place and draws no frame, the DOM's `GLASS_AWAKE_MS` (`glass.ts`). An endless loop would cost the window a frame 30 times a
 /// second for as long as the screen is in front.
 #[test]
 fn the_light_moves_one_lap_on_a_wake_then_rests() {
@@ -187,6 +187,6 @@ fn the_light_moves_one_lap_on_a_wake_then_rests() {
         kotlin.contains("event.type == PointerEventType.Press || event.type == PointerEventType.Enter"),
         "a touch or a hover wakes it"
     );
-    let web = read("../../../runtime/web/src/glass-motion.ts");
+    let web = read("../../../runtime/web/src/glass.ts");
     assert!(web.contains("export const GLASS_AWAKE_MS = 4400;"), "the DOM's lap is the orbit's 4400 ms");
 }

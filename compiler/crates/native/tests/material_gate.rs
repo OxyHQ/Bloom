@@ -1,7 +1,7 @@
 //! The material gate (ADR 0003, step 3): `BloomMaterial` (`runtime/…/ui/Material.kt`) is the one
 //! place the native runtime blurs, stretches, vibrates or draws the material's edge. Any other
 //! runtime file that does fails here, so a component cannot grow a material of its own: it draws
-//! through `bloomMaterial`, `bloomGlass` or `bloomBlur`.
+//! through `glass` (ADR 0014) or the flat `flatMaterial`.
 
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,7 @@ fn only_the_material_blurs_stretches_or_vibrates() {
             for (pattern, what) in MATERIAL_ONLY {
                 if code.contains(pattern) {
                     found.push(format!(
-                        "{}:{}: `{pattern}` ({what}) belongs to the material: draw through bloomMaterial, bloomGlass or bloomBlur",
+                        "{}:{}: `{pattern}` ({what}) belongs to the material: draw through glass or flatMaterial",
                         file.strip_prefix(&runtime).unwrap_or(file).display(),
                         number + 1
                     ));
@@ -85,8 +85,8 @@ fn the_material_draws_through_the_shared_lens_engine() {
         "so.oxy.bloom.glassmenu.motion.GlassJelly",
         "GlassFeedback.tick",
         "PageLens(density, view.context)",
-        "shape.createOutline(size, layoutDirection, this)",
-        "drawOutline(outline, body)",
+        "fun Modifier.glass(",
+        "fun Modifier.flatMaterial(shape: Shape, fill: Color?)",
     ] {
         assert!(material.contains(needed), "{MATERIAL} no longer uses {needed}");
     }

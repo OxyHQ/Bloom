@@ -59,13 +59,13 @@ class DetachedSheetTest {
               BloomSheet(open = outer.value, onOpenChange = { outer.value = it }) {
                 FloatingRegion {
                   BasicText("Child options", Modifier.fillMaxWidth().height(60.dp)
-                    .bloomGlass(GlassValue.regular, 18.dp).clickable { inner.value = true })
+                    .glass(GlassValue.regular, 18.dp).clickable { inner.value = true })
                 }
                 BloomSheet(open = inner.value, onOpenChange = { inner.value = it }, material = SheetMaterial.flat,
                   detached = false, showDragIndicator = false, label = "Options") {
                   FloatingRegion {
                     BasicText("Done", Modifier.fillMaxWidth().height(60.dp)
-                      .bloomBlur(18.dp).clickable { presses++; inner.value = false })
+                      .glass(corner = 18.dp, island = true).clickable { presses++; inner.value = false })
                   }
                 }
               }

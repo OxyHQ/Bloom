@@ -1817,13 +1817,13 @@ fun Button(
     shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
     else -> Modifier.height(h)
   }
-  val material = if (colors != null) Modifier.bloomMaterial(outline, bg) else when (style) {
+  val material = if (colors != null) Modifier.flatMaterial(outline, bg) else when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
-    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive())
-    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive())
-    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
-    else -> Modifier.bloomMaterial(outline, bg)
+    ButtonStyle.glass -> Modifier.glass(GlassValue.regular.interactive(), refraction = true)
+    ButtonStyle.glassProminent -> Modifier.glass(GlassValue.regular.tint(tint.color).interactive(), refraction = true)
+    ButtonStyle.outline -> Modifier.flatMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    else -> Modifier.flatMaterial(outline, bg)
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
@@ -1970,7 +1970,7 @@ fun GroupedSection(
       content = content,
       modifier = Modifier
         .fillMaxWidth()
-        .bloomMaterial(shape, fill)
+        .flatMaterial(shape, fill)
         .clip(shape)
         .drawBehind {
           // `space`: the colour behind the card between rows; `line`: the hairline, 16 in.
@@ -2620,16 +2620,15 @@ fun FollowButton(
       .then(
         when {
           style == ButtonStyle.plain -> Modifier
-          // Where the device has the lens (Android 13+), React Native's Button is drawn by it, in the
-          // page (`useLensFrame`): untinted unless solid (`withLens`'s `tint` is a solid's fill), so
-          // a subtle follow button is the neutral lens over what it sits on, followed or not.
-          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU ->
-            Modifier.bloomGlass(
-              if (style == ButtonStyle.solid || style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive()
-              else GlassValue.regular.interactive(),
+          // A glass style is glass, its rim bending what is behind it; a solid, subtle or outline one is the flat
+          // material, its fill alone (ADR 0014).
+          style == ButtonStyle.glass || style == ButtonStyle.glassProminent ->
+            Modifier.glass(
+              if (style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive() else GlassValue.regular.interactive(),
               h / 2,
+              refraction = true,
             )
-          else -> Modifier.bloomMaterial(shape, if (on && !loading) selected else rest)
+          else -> Modifier.flatMaterial(shape, if (on && !loading) selected else rest)
         },
       )
       .clip(shape)

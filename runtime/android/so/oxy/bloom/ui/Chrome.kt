@@ -620,7 +620,7 @@ internal fun TabCapsule(
     else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f),
     label = "tab selection",
   )
-  val surface = if (bare) Modifier else Modifier.bloomGlass(GlassValue.regular)
+  val surface = if (bare) Modifier else Modifier.glass(GlassValue.regular, refraction = true)
   BoxWithConstraints(modifier.height(railHeight).then(surface).pointerInput(items.size, rtl) {
     val pad = m.rowPad.toPx()
     fun index(x: Float): Float {
@@ -846,7 +846,7 @@ fun FAB(
   val side = ChromeMetrics.barHeight
   Row(
     modifier.height(side).defaultMinSize(minWidth = side)
-      .bloomGlass(GlassValue.regular.tint(Colors.primary).interactive(), side * ChromeMetrics.fabCorner)
+      .glass(GlassValue.regular.tint(Colors.primary).interactive(), side * ChromeMetrics.fabCorner, refraction = true)
       .bloomNodePress(onPress, onLongPress, interactionSource = remember { MutableInteractionSource() }, role = Role.Button)
       .semantics { if (label != null) contentDescription = label }
       .padding(horizontal = 12.dp),
@@ -1288,7 +1288,7 @@ private fun ToolbarIdentity(
             val placeable = measurable.measure(constraints)
             layout(placeable.width, (placeable.height - overlap.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
           } else Modifier)
-          .bloomGlass(GlassValue.regular, 24.dp)
+          .glass(GlassValue.regular, 24.dp)
           .heightIn(min = if (overlapping) 40.dp else if (stacked) 0.dp else m.control)
           .padding(
             start = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
@@ -1405,7 +1405,7 @@ internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolea
   Box(
     Modifier
       .size(if (LocalBottomToolbarSearchControls.current) Space._36 else m.control)
-      .then(if (LocalButtonGroup.current || bare) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
+      .then(if (LocalButtonGroup.current || bare) Modifier else Modifier.glass(GlassValue.regular.interactive(), refraction = true))
       .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
       .semantics {
         contentDescription = label
@@ -1442,7 +1442,7 @@ fun BottomToolbar(
 @Composable
 fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Row(
-    modifier.height(chromeControl).bloomGlass(GlassValue.regular),
+    modifier.height(chromeControl).glass(GlassValue.regular, refraction = true),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     CompositionLocalProvider(LocalButtonGroup provides true) {
@@ -1499,7 +1499,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
   val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
   // Over media (`TopToolbarTone.onImage`): the glyph alone, white, with no island.
   val bare = LocalToolbarOverMedia.current
-  val body = (if (grouped || bare) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
+  val body = (if (grouped || bare) modifier else modifier.glass(GlassValue.regular.interactive(), refraction = true)).then(fill).then(state)
   Layout(
     content = {
       if (decoration != null) ButtonDecoration(Modifier, decoration)

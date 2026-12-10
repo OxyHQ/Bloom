@@ -7819,10 +7819,8 @@ impl<'a> Emitter<'a> {
             for m in layout.iter_mut() {
                 *m = round_calls(m, ".bloomRing(", &radius, &rounds);
             }
-            // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
-            for m in layout.iter_mut().filter(|m| {
-                (m.starts_with(".bloomGlass(") || m.starts_with(".bloomBlur(")) && m.ends_with(')')
-            }) {
+            // The glass too (`.glass().corner(.lg)`, `.blur().corner(.lg)`): a capsule otherwise.
+            for m in layout.iter_mut().filter(|m| m.starts_with(".glass(") && m.ends_with(')')) {
                 m.pop();
                 let sep = if m.ends_with('(') { "" } else { ", " };
                 m.push_str(&format!("{sep}corner = {radius})"));
@@ -9416,11 +9414,18 @@ impl<'a> Emitter<'a> {
                 }
             })
             .collect();
+        let mut args = args;
         let kname = match name {
             "onTapGesture" => "bloomOnPress".to_string(),
+            // Bloom's one glass (`Material.kt`'s `glass`, ADR 0014): `.glass(value)`, and `.blur()`, the island that
+            // floats over the content; `.blur(radius)` blurs the view's own pixels and is no glass.
+            "glass" => "glass".to_string(),
+            "blur" if args.is_empty() => {
+                args.push("island = true".to_string());
+                "glass".to_string()
+            }
             other => format!("bloom{}", upper_first(other)),
         };
-        let mut args = args;
         if let Some(closure) = call.trailing.as_deref() {
             args.push(self.closure(closure));
         }

@@ -308,7 +308,7 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
       .fillMaxWidth()
       .then(if (contentVisible) Modifier else Modifier.fillMaxHeight())
       .bloomElevation(shape, if (LocalDark.current) TOAST_SHADOW_DARK else TOAST_SHADOW_LIGHT)
-      .bloomMaterial(shape, p.card)
+      .flatMaterial(shape, p.card)
       .border(1.dp, p.input, shape)
       .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
       .semantics { liveRegion = LiveRegionMode.Polite },
@@ -317,7 +317,7 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
   ) {
     if (!contentVisible) return@Row
     if (entry.type == "loading" || glyph != null) {
-      Box(Modifier.size(28.dp).clip(CircleShape).bloomMaterial(CircleShape, disc, sheen = false, rim = false), contentAlignment = Alignment.Center) {
+      Box(Modifier.size(28.dp).clip(CircleShape).flatMaterial(CircleShape, disc), contentAlignment = Alignment.Center) {
         if (entry.type == "loading") BloomSpinner(20.dp, accent) else Icon(glyph!!, IconSize.md, accent)
       }
     }

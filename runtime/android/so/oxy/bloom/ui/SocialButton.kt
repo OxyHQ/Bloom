@@ -108,9 +108,9 @@ fun SocialButton(
   }
   val shape = RoundedCornerShape(50)
   val material = if (body == null) {
-    Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
+    Modifier.flatMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
   } else {
-    Modifier.bloomMaterial(shape, body)
+    Modifier.flatMaterial(shape, body)
   }
   val geometry = when {
     iconOnly -> Modifier.size(h)
