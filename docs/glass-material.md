@@ -22,7 +22,7 @@ it read.
 ## The budget
 
 - **At rest, nothing runs.** No glass schedules an animation frame or runs an animation once drawn, and no rule of the material animates
-  forever (`runtime/web/src/__tests__/glass-idle.test.ts`). The glass itself asks for nothing; on Mention Home the frames a static screen still asks for (7–13 a second) and its one endless animation are Alia's light (`bl-alia-light-rotor`, Ask Alia's launcher), which is not the material and is the owner's call.
+  forever (`runtime/web/src/__tests__/glass-idle.test.ts`). The glass itself asks for nothing. What else moved at rest now rests too: the Ask Alia launcher (Gemies' SDK) read its suggestions forever, a phrase change every few seconds with its width, sweep and light (7–20 rAF and up to 80 frames a second on Mention's still Home); it reads one round when it appears, when the pointer comes over it and when its sheet closes, then 0. Gemies' ambient field (`bl-ambient-blob`, `AmbientField.kt`) drifted forever (120 frames a second on the welcome); it drifts 4.4 s after it appears and after a touch on its screen, then 0.
 - **One backdrop per island.** A group's Buttons draw no layers; a glass inside another glass reads the page, never its host.
 - **GPU only.** The frost is the compositor's `backdrop-filter`; a press is `scale` on the button; nothing in the material changes layout.
 - **Scrolling** re-filters what is under each island every frame (the browser's work, not Bloom's): the cost grows with the islands' area,
@@ -83,7 +83,7 @@ same: one lap on its appearance and on a touch or a hover (`AwakeMillis`, `AliaL
 forever; with it resting, 0 frames and no running animation once its lap ends . Scrolling Home
 at 412 px, 3 s down and up: 18.6 / 17.7 ms a frame with live glass and no lens, 21.3 / 18.1 ms with the lens and the moving filter (the
 first run bakes the islands' maps), 18.2 / 18.4 ms at 1440 px; the moving filter (half the blur) measured no cheaper than the full one on
-this phone. Gemies' welcome still runs its ambient field's drift forever (`bl-ambient-blob`), which is not the glass.
+this phone. At rest, December 10: Mention Home (412 and 1440), a profile and watch, Gemies' welcome and chat: 0 frames a second once the launcher's round and the field's wake end.
 
 **Who gets less.** Reduced motion: no sweep, and Alia's light at its resting frame. Less transparency, more contrast or forced
 colours: the material is solid, so no lens and no moving filter. A modest device (4 cores or fewer, 2 GB or less): no lens, no
