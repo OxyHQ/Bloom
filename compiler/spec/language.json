@@ -1246,6 +1246,7 @@
       "light, dark: blur, the body's Gaussian blur radius in dp (Android's createBlurEffect radius; sigma = 0.57735 radius + 0.5 device px, about 3 CSS px for 5); saturation, the colour of what is behind kept (1 as it is); black and white, the levels its luminance is lifted to; rollOff, how much of a bright backdrop is held back (dark only); veil, the share of the theme's background laid over the body; rimAlpha, the rim light on the sides, where the light (from above and below) does not fall.",
       "tinted: the veil of a tinted glass (glassProminent: the button's own colour) in place of the background's.",
       "rim: the rim light, width dp inside the edge; its colour is the glass under it passed through vibrance (Android's glassVibrant: gain times saturation, plus lift).",
+      "state: the layer a highlighted row or control lays over the glass: its content colour at hover (hover, keyboard focus, chosen) and pressed, never an opaque fill.",
       "menuBlur: the radius in dp a menu's glass grows into as it opens. media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
     ],
     "light": {
@@ -1269,6 +1270,7 @@
     "tinted": { "veil": 0.72 },
     "rim": { "width": 1, "vibrance": { "gain": 0.9117, "saturation": 1.29, "lift": 0.1471 } },
     "menuBlur": 24,
+    "state": { "hover": 0.1, "pressed": 0.14 },
     "media": { "canvas": "#000000", "ink": "#ffffff", "scrim": 0.6 },
     "scrim": { "color": "#0f0f0f", "alpha": 0.73, "blur": 16, "saturation": 1.8 }
   },

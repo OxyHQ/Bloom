@@ -6,15 +6,14 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.View
 import androidx.core.graphics.PathParser
 import so.oxy.bloom.glassmenu.records.GlassMenuItem
+import so.oxy.bloom.glassmenu.render.GlassTokens
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -208,21 +207,18 @@ internal class GlassMenuContent(
     return best
   }
 
-  fun drawPlate(canvas: Canvas, plate: RectF, alpha: Float, lightX: Float, strength: Float, shine: Float) {
+  /**
+   * The highlighted row: a layer of the menu's ink over the glass at [GlassTokens.StatePressed] (a finger on the row, a scrub), never an
+   * opaque fill, its corners concentric inside the panel ([panelRadius] less the plate's inset, at most a pill's).
+   */
+  fun drawPlate(canvas: Canvas, plate: RectF, alpha: Float, strength: Float, panelRadius: Float) {
     if (alpha <= .001f) return
-    val base = if (dark) PlateDark else PlateLight
-    val edge = (base * alpha * strength).coerceIn(0f, 1f)
-    val center = ((base + (if (dark) PlateShine else 0f) * shine) * alpha * strength).coerceIn(0f, 1f)
-    val tone = if (dark) 235 else 60
-    fun shade(opacity: Float) = Color.argb((opacity * 255f).toInt(), tone, tone, if (dark) 245 else 67)
-    val radius = plate.height() / 2f
-    fillPaint.color = Color.BLACK
-    fillPaint.shader = RadialGradient(
-      lightX.coerceIn(plate.left, plate.right), plate.centerY(), plate.width() * .62f,
-      shade(center), shade(edge), Shader.TileMode.CLAMP,
-    )
-    canvas.drawRoundRect(plate, radius, radius, fillPaint)
+    val ink = ink?.textColor?.toArgb() ?: if (dark) Color.rgb(245, 245, 245) else Color.rgb(0, 0, 0)
+    val opacity = (GlassTokens.StatePressed * alpha * strength).coerceIn(0f, 1f)
     fillPaint.shader = null
+    fillPaint.color = Color.argb((opacity * 255f).toInt(), Color.red(ink), Color.green(ink), Color.blue(ink))
+    val radius = min(plate.height() / 2f, max(0f, panelRadius - Metrics.PlateInsetX * density))
+    canvas.drawRoundRect(plate, radius, radius, fillPaint)
   }
 
   // All rows, with the rows matching `skip` left out (the submenu's header is drawn by the submenu panel).
@@ -346,8 +342,5 @@ internal class GlassMenuContent(
     const val CHEVRON_RESERVE = 24f
     const val FontFit = .978f
     const val TitleTracking = -.012f
-    const val PlateDark = .155f
-    const val PlateShine = .03f
-    const val PlateLight = .09f
   }
 }

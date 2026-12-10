@@ -47,15 +47,13 @@
 .bl-menu-item.bl-menu-gutter {
   padding-left: 36px;
 }
-/* Hover, keyboard focus, a press and a checked row share one highlight (`MENU_ITEM_ACTIVE`); a
-   disabled row takes none. */
-.bl-menu-item:not([aria-disabled="true"]):is(
-  :hover,
-  :focus-visible,
-  :active,
-  [aria-checked="true"]
-) {
+/* Hover, keyboard focus and a checked row share one highlight, a press a stronger one: layers of the menu's ink over the glass
+   (`floating.css`), rounded concentric inside the panel's padding (`nodes.css`); a disabled row takes none. */
+.bl-menu-item:not([aria-disabled="true"]):is(:hover, :focus-visible, [aria-checked="true"]) {
   background-color: var(--bl-menu-row);
+}
+.bl-menu-item:not([aria-disabled="true"]):active {
+  background-color: var(--bl-menu-row-pressed);
 }
 .bl-menu-item[aria-disabled="true"] {
   cursor: not-allowed;

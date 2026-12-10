@@ -492,6 +492,8 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
     '--glass-tinted-veil': n(glass.tinted.veil),
     '--glass-rim': `saturate(${n(v.saturation)}) ${line(v.gain, v.lift)}`,
     '--glass-rim-width': `${n(glass.rim.width)}px`,
+    '--state-hover': n(glass.state.hover),
+    '--state-pressed': n(glass.state.pressed),
     '--glass-rim-alpha': n(g.rimAlpha),
     '--glass-rim-stop': `${n(stop * 100)}%`,
     '--scrim-color': `color-mix(in srgb, ${glass.scrim.color} ${n(glass.scrim.alpha * 100)}%, transparent)`,
@@ -539,6 +541,9 @@ object GlassTokens {
   const val MediaCanvas = 0xFF${glass.media.canvas.slice(1).toUpperCase()}
   const val MediaInk = 0xFF${glass.media.ink.slice(1).toUpperCase()}
   const val MediaScrimAlpha = ${f(glass.media.scrim)}
+  /** A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill. */
+  const val StateHover = ${f(glass.state.hover)}
+  const val StatePressed = ${f(glass.state.pressed)}
 }
 `;
   const d = (x: number) => String(Math.round(x * 10000) / 10000);
@@ -561,6 +566,9 @@ public enum GlassTokens {
   /// What media sits on and its one scrim (\`spec.glass.media\`, the web's \`--media-*\`): every scheme the same.
   public static let mediaCanvas: (red: Double, green: Double, blue: Double) = (${d(mc[0]! / 255)}, ${d(mc[1]! / 255)}, ${d(mc[2]! / 255)})
   public static let mediaScrimAlpha: Double = ${d(glass.media.scrim)}
+  /// A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill.
+  public static let stateHover: Double = ${d(glass.state.hover)}
+  public static let statePressed: Double = ${d(glass.state.pressed)}
 }
 `;
   return { kotlin, swift };

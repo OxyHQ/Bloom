@@ -496,10 +496,7 @@ internal class GlassMenuSession(
     node.setPosition(0, 0, width, height)
     val recording = node.beginRecording(width, height)
     updatePlateRect()
-    content.drawPlate(
-      recording, plateRect, plateAlpha.value, jelly.lightPositionX - target.left,
-      anchor.config.highlightOpacity, anchor.config.shine,
-    )
+    content.drawPlate(recording, plateRect, plateAlpha.value, anchor.config.highlightOpacity, anchor.look.panelRadius * density)
     node.endRecording()
     return node
   }
@@ -528,7 +525,7 @@ internal class GlassMenuSession(
     canvas.translate(shown.left, shown.top)
     canvas.scale(shown.width() / target.width(), shown.height() / target.height())
     updatePlateRect()
-    content.drawPlate(canvas, plateRect, plateAlpha.value, plateRect.centerX(), anchor.config.highlightOpacity, 0f)
+    content.drawPlate(canvas, plateRect, plateAlpha.value, anchor.config.highlightOpacity, anchor.look.panelRadius * density)
     content.draw(canvas, scroll)
     canvas.restoreToCount(save)
   }

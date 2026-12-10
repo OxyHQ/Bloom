@@ -220,7 +220,7 @@ internal class GlassSubmenuLayer(
     node.setPosition(0, 0, width, height)
     val recording = node.beginRecording(width, height)
     plateRect.set(plateLeft.value, plateTop.value, plateRight.value, plateTop.value + plateHeight.value)
-    content.drawPlate(recording, plateRect, plateAlpha.value, plateRect.centerX(), anchor.config.highlightOpacity, anchor.config.shine)
+    content.drawPlate(recording, plateRect, plateAlpha.value, anchor.config.highlightOpacity, anchor.look.panelRadius * density)
     node.endRecording()
     return node
   }

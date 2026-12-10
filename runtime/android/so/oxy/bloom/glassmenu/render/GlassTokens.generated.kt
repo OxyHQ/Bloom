@@ -25,4 +25,7 @@ object GlassTokens {
   const val MediaCanvas = 0xFF000000
   const val MediaInk = 0xFFFFFFFF
   const val MediaScrimAlpha = 0.6f
+  /** A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill. */
+  const val StateHover = 0.1f
+  const val StatePressed = 0.14f
 }

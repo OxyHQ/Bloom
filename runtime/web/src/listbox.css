@@ -24,7 +24,6 @@
   min-height: 28px;
   gap: 8px;
   padding: 4px 36px 4px 8px;
-  border-radius: 10px;
   user-select: none;
   cursor: pointer;
   outline: none;
@@ -35,11 +34,14 @@
     min-height: 44px;
   }
 }
-/* Hover, keyboard focus and the chosen option share one highlight. */
+/* Hover, keyboard focus and the chosen option share one highlight, a press a stronger one: the menu's state layers (`floating.css`). */
 .bl-option:hover,
 .bl-option:focus,
 .bl-option[aria-selected="true"] {
   background-color: var(--bl-menu-row);
+}
+.bl-option:not([aria-disabled="true"]):active {
+  background-color: var(--bl-menu-row-pressed);
 }
 /* A disabled option (`ListboxOption.disabled`): faded, no highlight under the pointer. */
 .bl-option[aria-disabled="true"] {

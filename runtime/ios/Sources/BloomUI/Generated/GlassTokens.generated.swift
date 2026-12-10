@@ -15,4 +15,7 @@ public enum GlassTokens {
   /// What media sits on and its one scrim (`spec.glass.media`, the web's `--media-*`): every scheme the same.
   public static let mediaCanvas: (red: Double, green: Double, blue: Double) = (0, 0, 0)
   public static let mediaScrimAlpha: Double = 0.6
+  /// A highlighted row or control: a layer of its content colour over the glass, at hover and pressed, never an opaque fill.
+  public static let stateHover: Double = 0.1
+  public static let statePressed: Double = 0.14
 }

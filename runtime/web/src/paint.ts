@@ -657,7 +657,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   );
 
   // An anchored surface (`FloatingPanel`), a select's list and a menu open in: the menu palette's
-  // surface, row highlight and inks (glass casts no shadow), and its rules (`floating.css`), only on a
+  // surface and inks (its row highlight is a state layer of the ink, `floating.css`; glass casts no shadow), and its rules (`floating.css`), only on a
   // page that opens one.
   needs(
     ['bl-floating'],
@@ -666,7 +666,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         const palette = resolveMenuPalette(options.theme(mode));
         return {
           '--bl-menu-surface': translucentTint(palette.surface),
-          '--bl-menu-row': palette.rowHighlight,
           '--bl-menu-text': palette.text,
           '--bl-menu-text2': palette.textSecondary,
         };

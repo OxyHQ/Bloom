@@ -65,7 +65,8 @@
 .bl-concentric,
 .bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem,
 .bl-switch-thumb,
-.bl-menu-item {
+.bl-menu-item,
+.bl-option {
   border-radius: max(0px, calc(var(--bl-shape-radius, 0px) - var(--bl-shape-inset, 0px)));
 }
 /* A stack that grows (`.grow()`, `.flex(…)`) is flexible both ways, as Compose's `weight` is: it also gives way when its parent is narrower than its
