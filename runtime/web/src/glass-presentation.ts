@@ -86,16 +86,19 @@ function matchedIn(within: HTMLElement, id: string | undefined): HTMLElement | u
 /** A box's corner in px, a circle's half its side. */
 function cornerOf(view: HTMLElement, rect: Rect): number {
   const half = Math.min(rect.width, rect.height) / 2;
-  // A ring's own box may be square while its disc (its first child) is round: the first rounded of the two.
-  for (const node of [view, view.firstElementChild]) {
-    if (!(node instanceof HTMLElement)) continue;
+  // A ring's own box may be square while its disc (a view inside it, as large as most of it) is round: the roundest of them.
+  let best = 0;
+  const nodes = [view, ...Array.from(view.querySelectorAll<HTMLElement>('*')).slice(0, 24)];
+  for (const node of nodes) {
+    const box = node === view ? rect : node.getBoundingClientRect();
+    if (box.width < rect.width * 0.7) continue;
     const value = getComputedStyle(node).borderTopLeftRadius;
     const radius = value.endsWith('%')
-      ? (Number.parseFloat(value) / 100) * Math.min(rect.width, rect.height)
+      ? (Number.parseFloat(value) / 100) * Math.min(box.width, box.height)
       : Number.parseFloat(value) || 0;
-    if (radius > 0) return Math.min(radius, half);
+    best = Math.max(best, Math.min(radius, half));
   }
-  return 0;
+  return best;
 }
 
 /**
@@ -444,11 +447,12 @@ export function sheetGlassMotion() {
     const card = matchedIn(panel, id);
     if (!card) return;
     const from = matchedIn(control, id) ?? control;
+    // Matched before it is measured: the sheet's own way in (rising from the bottom) is off, so the card is where it rests.
+    root.classList.add('bl-sheet-glass-matched');
+    matched = root;
     const a = from.getBoundingClientRect();
     const b = card.getBoundingClientRect();
     if (!a.width || !a.height || !b.width || !b.height) return;
-    root.classList.add('bl-sheet-glass-matched');
-    matched = root;
     const origin = { x: a.left, y: a.top, width: a.width, height: a.height };
     const rect = { x: b.left, y: b.top, width: b.width, height: b.height };
     // Every view of the sheet beside the card's line of ancestors fades in around it.
