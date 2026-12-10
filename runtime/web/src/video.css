@@ -105,6 +105,9 @@
 .bl-video-center-play:not([data-ended]) {
   display: none;
 }
+.bl-video-chrome[data-endscreen] .bl-video-foot {
+  visibility: hidden;
+}
 .bl-video-chrome:is([data-busy], [data-upnext], [data-endscreen]) .bl-video-center {
   visibility: hidden;
 }
@@ -232,6 +235,10 @@
   gap: 12px;
   max-width: 100%;
 }
+/* A phone's player: two smaller cards, clear of what floats over the picture's corners. */
+.bl-video-endscreen[data-size="compact"] .bl-video-endscreen-cards {
+  grid-auto-columns: minmax(0, 140px);
+}
 .bl-video-endscreen-card.bl-button {
   display: flex;
   flex-direction: column;
@@ -270,10 +277,8 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-@media (max-width: 420px) {
-  .bl-video-endscreen-title {
-    -webkit-line-clamp: 1;
-  }
+.bl-video-endscreen[data-size="compact"] .bl-video-endscreen-title {
+  -webkit-line-clamp: 1;
 }
 .bl-video-foot {
   align-self: end;

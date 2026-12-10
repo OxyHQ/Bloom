@@ -856,7 +856,7 @@ private fun EndScreenLayer(list: List<VideoUpNext>, words: VideoWords, go: (Long
             Column(
               Modifier
                 .weight(1f, fill = false)
-                .widthIn(max = 200.dp)
+                .widthIn(max = if (compact) 140.dp else 200.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { go(i.toLong()) }
                 .semantics { contentDescription = "${words.playNext}: ${v.title}" },

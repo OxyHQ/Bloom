@@ -944,7 +944,9 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     chrome.toggleAttribute('data-endscreen', show);
     endLayer.hidden = !show;
     if (!show) return;
-    const most = width > 0 && width < 600 ? END_SCREEN_COMPACT : END_SCREEN_REGULAR;
+    const compact = width > 0 && width < 600;
+    endLayer.dataset.size = compact ? 'compact' : 'regular';
+    const most = compact ? END_SCREEN_COMPACT : END_SCREEN_REGULAR;
     const shown = list.slice(0, most);
     const key = `${most}|${shown.map((v) => `${v.title}|${urlOf(v.poster)}`).join('\n')}`;
     if (key === endKey) return;
@@ -960,6 +962,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
         title.textContent = v.title;
         const card = Button(poster, title) as HTMLElement;
         call(card, 'style', 'plain');
+        call(card, 'tint', 'neutral');
         card.classList.add('bl-video-endscreen-card');
         card.setAttribute('aria-label', `${words().playNext}: ${v.title}`);
         card.addEventListener('click', () => void goEnd?.(i));
