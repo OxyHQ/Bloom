@@ -1185,3 +1185,49 @@ fn bloom_import(path: &Path, source: &str, options: &crate::Options) -> Option<P
     }
     crate::modules::PLATFORMS.iter().map(|p| dir.join(format!("{source}.{p}.bloom"))).find(|p| p.is_file())
 }
+
+/// The order a file's items are checked and emitted in: the file's own, except that a top-level `let` whose value reads another the
+/// file declares later comes after it, as Swift reads a file's globals in any order (`let doubled = base * 2` above `let base = 4`).
+/// A cycle keeps the file's order (the checker reports the name it cannot read yet).
+pub fn item_order(file: &File) -> Vec<usize> {
+    let consts: std::collections::HashMap<&str, usize> = file
+        .items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| match &item.kind {
+            ItemKind::Const(c) => Some((c.name.name.as_str(), i)),
+            _ => None,
+        })
+        .collect();
+    let deps = |i: usize| -> Vec<usize> {
+        let ItemKind::Const(c) = &file.items[i].kind else { return Vec::new() };
+        let mut out = Vec::new();
+        walk_expr(&c.value, &mut |node| {
+            if let Node::Expr(Expr { kind: ExprKind::Name(name), .. }) = node
+                && let Some(&at) = consts.get(name.as_str())
+                && at != i
+                && !out.contains(&at)
+            {
+                out.push(at);
+            }
+        });
+        out
+    };
+    fn visit(i: usize, deps: &dyn Fn(usize) -> Vec<usize>, state: &mut [u8], out: &mut Vec<usize>) {
+        if state[i] != 0 {
+            return;
+        }
+        state[i] = 1;
+        for d in deps(i) {
+            visit(d, deps, state, out);
+        }
+        state[i] = 2;
+        out.push(i);
+    }
+    let mut state = vec![0u8; file.items.len()];
+    let mut out = Vec::with_capacity(file.items.len());
+    for i in 0..file.items.len() {
+        visit(i, &deps, &mut state, &mut out);
+    }
+    out
+}

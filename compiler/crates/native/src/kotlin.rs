@@ -2177,7 +2177,9 @@ impl<'a> Emitter<'a> {
         out.push('\n');
         let items = self.file.ast.items.clone();
         let derived = self.derived_items();
-        for item in &items {
+        // A top-level `val` after the ones it reads (`item_order`): Kotlin initializes a file's properties in order.
+        let order = bloom_lang::analysis::item_order(&self.file.ast);
+        for item in order.iter().map(|&i| &items[i]) {
             let text = self.item(item);
             if !text.is_empty() {
                 out.push_str(&text);

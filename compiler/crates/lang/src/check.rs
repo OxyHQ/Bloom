@@ -2666,7 +2666,15 @@ impl<'o> Checker<'o> {
         // `var title = "a".uppercased()`: each such field's type, before anything reads it.
         self.infer_field_types(file, true);
         let mut screens = 0;
-        for (index, item) in file.items.iter().enumerate() {
+        // The file's `let`s first, each after the ones it reads (Swift reads a file's globals in any order), then the rest in the file's
+        // order: a function's body may read a `let` declared below it. A view exported under another name (`public let EmptyState =
+        // EmptyStateView`) stays where it is: above it, a node of that name is still the language's.
+        let order = crate::analysis::item_order(file);
+        let (consts, rest): (Vec<usize>, Vec<usize>) = order.into_iter().partition(
+            |&i| matches!(&file.items[i].kind, ItemKind::Const(c) if view_alias(file, &c.value).is_none()),
+        );
+        for index in consts.into_iter().chain(rest) {
+            let item = &file.items[index];
             match &item.kind {
                 ItemKind::Const(c) if self.codecs_ahead.contains_key(&c.name.span) => {
                     let declared = c.ty.as_ref().map(|t| self.resolve_type(t));

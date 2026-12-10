@@ -415,6 +415,12 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         let emitted = emitter.item(index, item);
         pieces[index] = (std::mem::take(&mut emitter.hoisted), emitted);
     }
+    // A `let` after the ones it reads (`analysis::item_order`): a JS `const` read before its line throws.
+    let mut slots: Vec<Option<(Vec<Frag>, Frag)>> = pieces.into_iter().map(Some).collect();
+    let pieces: Vec<(Vec<Frag>, Frag)> = crate::analysis::item_order(file)
+        .into_iter()
+        .filter_map(|i| slots.get_mut(i).and_then(Option::take))
+        .collect();
     let mut items = Frag::default();
     for (hoisted, emitted) in pieces {
         for hoisted in hoisted {
