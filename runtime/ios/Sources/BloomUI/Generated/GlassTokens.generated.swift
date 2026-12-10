@@ -12,4 +12,7 @@ public enum GlassTokens {
   public static let scrimColor = Color(red: 0.0588, green: 0.0588, blue: 0.0588)
   public static let scrimAlpha: Double = 0.73
   public static let scrimBlur: Double = 16
+  /// What media sits on and its one scrim (`spec.glass.media`, the web's `--media-*`): every scheme the same.
+  public static let mediaCanvas: (red: Double, green: Double, blue: Double) = (0, 0, 0)
+  public static let mediaScrimAlpha: Double = 0.6
 }

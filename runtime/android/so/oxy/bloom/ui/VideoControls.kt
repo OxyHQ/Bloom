@@ -341,13 +341,12 @@ internal fun playPausePath(t: Float, path: Path = Path()): Path {
 /** The scrim under the foot: black at 56% fading to nothing over 160 dp (or 60% of the height when that is less). */
 /**
  * What media sits on, its ink and its one scrim (`spec.glass.media`, the web's `--media-canvas`, `--media-ink` and `--media-scrim`): every
- * scheme the same. A test holds them to the spec.
+ * scheme the same, from the generated `GlassTokens`.
  */
 internal object MediaTokens {
-  val canvas = Color(0xFF000000)
-  val ink = Color(0xFFFFFFFF)
-  const val SCRIM_ALPHA = 0.6f
-  val scrim = canvas.copy(alpha = SCRIM_ALPHA)
+  val canvas = Color(so.oxy.bloom.glassmenu.render.GlassTokens.MediaCanvas)
+  val ink = Color(so.oxy.bloom.glassmenu.render.GlassTokens.MediaInk)
+  val scrim = canvas.copy(alpha = so.oxy.bloom.glassmenu.render.GlassTokens.MediaScrimAlpha)
 }
 
 private val SCRIM = MediaTokens.scrim

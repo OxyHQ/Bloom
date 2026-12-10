@@ -832,7 +832,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 46 token(s).
+  /// `color`: 47 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -880,6 +880,7 @@ public enum Tokens {
     case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
+    case mediaScrim = "mediaScrim"
     public static let clear: Color = .transparent
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
@@ -935,6 +936,7 @@ public enum Tokens {
       case .page: "page"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
+      case .mediaScrim: "mediaScrim"
       }
     }
   }
@@ -1011,7 +1013,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 46 token(s).
+  /// `colorRole`: 47 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -1059,6 +1061,7 @@ public enum Tokens {
     case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
+    case mediaScrim = "mediaScrim"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .foreground }
@@ -1113,6 +1116,7 @@ public enum Tokens {
       case .page: "page"
       case .surfaceFill: "surfaceFill"
       case .raisedFill: "raisedFill"
+      case .mediaScrim: "mediaScrim"
       }
     }
   }
@@ -2844,7 +2848,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 47 token(s).
+  /// `ring`: 48 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2892,6 +2896,7 @@ public enum Tokens {
     case page = "page"
     case surfaceFill = "surfaceFill"
     case raisedFill = "raisedFill"
+    case mediaScrim = "mediaScrim"
     case none = "none"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
@@ -4128,4 +4133,5 @@ extension BloomColor {
   public static var page: BloomColor { BloomColor(.page) }
   public static var surfaceFill: BloomColor { BloomColor(.surfaceFill) }
   public static var raisedFill: BloomColor { BloomColor(.raisedFill) }
+  public static var mediaScrim: BloomColor { BloomColor(.mediaScrim) }
 }

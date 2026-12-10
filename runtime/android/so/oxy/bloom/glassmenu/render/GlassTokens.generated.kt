@@ -23,4 +23,8 @@ object GlassTokens {
   const val ScrimColor = 0xFF0F0F0F
   const val ScrimAlpha = 0.73f
   const val ScrimBlurDp = 27.4f
+  /** What media sits on, the ink over it and its one scrim (`spec.glass.media`, the web's `--media-*`): every scheme the same. */
+  const val MediaCanvas = 0xFF000000
+  const val MediaInk = 0xFFFFFFFF
+  const val MediaScrimAlpha = 0.6f
 }

@@ -86,6 +86,9 @@ extension BloomPalette {
         table[field.rawValue] = BloomRGBA(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
       }
     }
+    // The wash over media (`spec.glass.media`): the same in every scheme, no theme colour.
+    let canvas = GlassTokens.mediaCanvas
+    table["mediaScrim"] = BloomRGBA(red: canvas.red, green: canvas.green, blue: canvas.blue, alpha: GlassTokens.mediaScrimAlpha)
     let resolved = table
     self.init(scheme: theme.isDark ? .dark : .light) { resolved[$0] }
   }

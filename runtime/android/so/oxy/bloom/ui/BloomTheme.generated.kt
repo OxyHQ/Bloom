@@ -305,6 +305,8 @@ object Colors {
   val page: Color @Composable @ReadOnlyComposable get() = bloomPageFill()
   val surfaceFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: page
   val raisedFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current?.let { surfaceFillOn(it) } ?: BloomTheme.palette.card
+  /** The wash over media (`spec.glass.media`'s scrim): the same in every scheme. */
+  val mediaScrim: Color get() = MediaTokens.scrim
 }
 
 /** A control's tone (`.tint`): its colour role, the spec's `toneRole`. */
