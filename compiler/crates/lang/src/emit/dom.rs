@@ -985,7 +985,7 @@ impl Emitter<'_> {
                 Some(NameRes::Local(local)) => Some(*local),
                 _ => self.ck.bindings.get(&e.id).map(|(l, _)| *l),
             };
-            if self.dom_localizes(e) {
+            if self.dom_localizes(e) || self.dom_model_read(e) {
                 found = true;
                 return;
             }
@@ -1004,6 +1004,30 @@ impl Emitter<'_> {
             }
         });
         found
+    }
+
+    /// Whether `e` reads an `@Observable` model's state where no view local holds it: a field that is `$set`
+    /// (`Inbox.shared.unread`, `Live.shared.inbox.unread`, read as `$get`), or a member that reads its own fields where it runs
+    /// (`Inbox.shared.hasUnread`, `Inbox.shared.label("n")`, whose `self.unread` is `$get`). Placed, it is a region, so the
+    /// `$get` subscribes it, exactly as `let inbox = Inbox.shared; inbox.unread` does through its `$observed`.
+    fn dom_model_read(&self, e: &Expr) -> bool {
+        let (ExprKind::Field(object, name) | ExprKind::OptField(object, name)) = &e.kind else {
+            return false;
+        };
+        let ty = match self.expr_ty(object) {
+            Ty::Option(inner) => *inner,
+            other => other,
+        };
+        let Ty::Adt(def, _) = ty else { return false };
+        let d = &self.ck.defs[def];
+        let Some(class) = d.class.as_ref().filter(|c| c.observable) else { return false };
+        let field = &name.name;
+        if !d.fields().iter().any(|f| f.name == *field) {
+            // A computed property or a method: what it reads of `self` is `$get`.
+            return true;
+        }
+        // A `let`, an `@ObservationIgnored` field and a `lazy var`'s are never `$set`.
+        !(field.starts_with("lazy$") || class.constants.iter().chain(&class.unobserved).any(|f| f == field))
     }
 
     /// Whether `e` makes a string in the reader's language: a Bloom function, method or computed property that gives a `String`
