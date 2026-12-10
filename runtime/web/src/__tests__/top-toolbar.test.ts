@@ -3,6 +3,10 @@ import {
   $r,
   $signal,
   Button,
+  Icon,
+  m$shape,
+  m$style,
+  m$tint,
   m$subtitle,
   m$title,
   Search,
@@ -359,4 +363,22 @@ test("a title's second line is the kit's body-2 in the secondary text (TopToolba
   expect(line).toContain('font-size: 13px');
   expect(line).toContain('line-height: 18px');
   expect(line).toContain('color: var(--muted-foreground)');
+});
+
+test('a quiet Button standing alone in a floating toolbar is one of its glass islands, as Back is; a filled one and a bar’s keep their style', async () => {
+  const subtle = m$tint(m$style(m$shape(Button(Icon('search')), 'circle'), 'subtle'), 'neutral');
+  const solid = m$style(Button(Text('Upload')), 'solid');
+  const floating = m$toolbar(TopToolbar('Explore'), subtle, solid);
+  document.body.append(floating);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(subtle.classList.contains('bl-glass')).toBe(true);
+  expect(subtle.classList.contains('bl-button-glass')).toBe(true);
+  expect(solid.classList.contains('bl-glass')).toBe(false);
+  const quiet = m$style(Button(Icon('gear')), 'subtle');
+  const bar = m$toolbar(m$presentation(TopToolbar('Settings'), 'bar'), quiet);
+  document.body.append(bar);
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(quiet.classList.contains('bl-glass')).toBe(false);
 });

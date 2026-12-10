@@ -211,10 +211,24 @@ export function TopToolbar(title?: Child): BloomElement {
   // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it.
   presence(leading, itemPresence);
   presence(trailing, itemPresence);
+  // A floating toolbar's islands are glass (toolbar contract §7, Kotlin's `ChromeButton`): a quiet Button standing alone in its row (subtle,
+  // outline or plain, a menu's button too) is drawn as one, as Back is; a filled one (solid, a tinted glass) keeps its fill. A group is one
+  // island already, its Buttons none of their own.
+  const ISLAND =
+    ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button, :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-menu-trigger > .bl-button';
+  const islands = () => {
+    const presentation = topToolbar.dataset.presentation;
+    if (presentation === 'bar' || presentation === 'navigation' || presentation === 'content')
+      return;
+    for (const button of row.querySelectorAll<BloomElement>(ISLAND))
+      if (button.matches('.bl-button-subtle, .bl-button-outline, .bl-button-plain'))
+        ownCall(button, 'style', ['glass']);
+  };
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
   // there is nothing to read under, so the content is whole to the window's edge.
   if (typeof MutationObserver !== 'undefined') {
     const sync = () => {
+      islands();
       for (const group of row.querySelectorAll(
         ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button-group',
       ))
@@ -368,6 +382,7 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        islands();
         // The app's own view is as tall as it is: only that one is measured.
         stopMeasuring?.();
         stopMeasuring = value === 'content' ? measureReadingEdge(topToolbar, 'top') : undefined;
