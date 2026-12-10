@@ -212,6 +212,8 @@ pub struct Decls {
     pub views_in: BTreeMap<String, PathBuf>,
     /// The struct names two modules both declare (Mention's `ProfileLink` and OxyCore's): a call names each argument.
     pub shared_struct_names: BTreeSet<String>,
+    /// The views two files of the program declare (Mention's `Cards` and `widgets` each have a `FeedCard`).
+    pub shared_view_names: BTreeSet<String>,
     /// Each type's protocols: its declaration's and its extensions'.
     pub conforms: BTreeMap<String, Vec<String>>,
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
@@ -247,6 +249,8 @@ pub struct Decls {
     pub static_lets: BTreeSet<String>,
     /// Static computed properties, lowered `T$$get$m` (Kotlin's `val T__m`).
     pub static_getters: BTreeSet<String>,
+    /// The app's token tables (`let sizes = defineTokens(…)`), in any file of the program.
+    pub token_tables: BTreeSet<String>,
 }
 
 /// Derived code's spans (`codable.rs`'s `SYNTHETIC`): at or past `0xF000_0000`.
@@ -372,8 +376,13 @@ impl Decls {
             {
                 self.declared_in.insert(name.name.clone(), path.to_path_buf());
             }
-            if let ItemKind::View(v) = &item.kind {
-                self.views_in.insert(v.name.name.clone(), path.to_path_buf());
+            if let ItemKind::View(v) = &item.kind
+                && self
+                    .views_in
+                    .insert(v.name.name.clone(), path.to_path_buf())
+                    .is_some_and(|other| other != path)
+            {
+                self.shared_view_names.insert(v.name.name.clone());
             }
         }
         for item in all.iter().copied() {
@@ -458,6 +467,12 @@ impl Decls {
                     } else {
                         self.funcs.insert(f.name.name.clone(), params);
                     }
+                }
+                ItemKind::Const(c)
+                    if matches!(&c.value.kind, ExprKind::Call(call)
+                        if matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")) =>
+                {
+                    self.token_tables.insert(c.name.name.clone());
                 }
                 ItemKind::Const(c)
                     if matches!(&c.value.kind, ExprKind::Call(call)

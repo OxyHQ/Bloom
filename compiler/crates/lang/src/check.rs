@@ -12256,6 +12256,28 @@ impl<'o> Checker<'o> {
                 self.out.fields.insert(expr.id, FieldRes::ErrorField);
                 Ty::Str
             }
+            // A `JSONValue` (TS's `unknown`) has no members of its own: only the standard library's reads (`string`, `number`,
+            // `int`, `bool`, `array`, `object`), which `extension_property` took above. Any other name reads nothing on the web
+            // (TS's `unknown` has no properties) and is no member of the native backends' value either.
+            (Ty::Foreign(text), _) if is_json(text) && !self.in_standard_library() => {
+                const READS: [&str; 6] = ["string", "number", "int", "bool", "array", "object"];
+                let near = match name.name.as_str() {
+                    "double" | "float" | "num" => Some("number"),
+                    "boolean" => Some("bool"),
+                    "str" | "text" => Some("string"),
+                    other => closest(other, READS.iter().copied()),
+                };
+                self.report(
+                    Diagnostic::error("B0205", name.span, format!("`JSONValue` has no member `{}`", name.name))
+                        .label("no such member")
+                        .help(match near {
+                            Some(n) => format!("did you mean `.{n}`? A `JSONValue` reads with `.string`, `.number`, `.int`, `.bool`, `.array` or `.object`, or by key: `value[\"key\"]`"),
+                            None => "read it with `.string`, `.number`, `.int`, `.bool`, `.array` or `.object`, or by key: `value[\"key\"]`".to_string(),
+                        })
+                        .spec("12-standard-library-surface-draft"),
+                );
+                Ty::Unknown
+            }
             (Ty::Foreign(text), _) => {
                 self.collection_property_of_foreign(text, name);
                 self.out.fields.insert(expr.id, FieldRes::Field);

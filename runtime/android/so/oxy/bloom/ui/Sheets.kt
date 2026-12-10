@@ -588,7 +588,8 @@ fun BloomSheet(
  * `Dialog(content).presented($open)`: Bloom's dialog, which a phone presents from the bottom as [BloomSheet] (the DOM's from
  * the bottom below `md`): it is up while [presented] holds, and asked to close it writes false. [title] heads its body (the
  * DOM's dialog title, 22 on 30, semibold, 16 above the content), and names it when it has no [label]. [padding] is its body's,
- * [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's.
+ * [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's. [buttons] (`.buttons([…])`)
+ * stand under the content, one above the other at its full width, 8 apart (the DOM's `bl-dialog-actions-row`).
  */
 @Composable
 fun BloomDialog(
@@ -600,6 +601,7 @@ fun BloomDialog(
   padding: Dp = SheetGeometry.bodyPadding,
   maxWidth: Dp = SheetGeometry.maxWidth,
   maxHeightRatio: Float? = null,
+  buttons: List<DialogButton> = emptyList(),
   content: @Composable () -> Unit,
 ) {
   BloomSheet(
@@ -616,8 +618,46 @@ fun BloomDialog(
       Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
     }
     content()
+    if (buttons.isNotEmpty()) {
+      Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (button in buttons) {
+          val (style, tone) = when (button.color) {
+            "cancel" -> ButtonStyle.subtle to Tone.neutral
+            "destructive" -> ButtonStyle.solid to Tone.danger
+            else -> ButtonStyle.solid to Tone.accent
+          }
+          Button(
+            button.label,
+            onPress = press@{
+              if (button.disabled || button.loading) return@press
+              // A button closes the dialog and then runs its action, unless it says `shouldCloseOnPress: false`.
+              if (button.shouldCloseOnPress) presented.set(false)
+              button.onPress?.invoke()
+            },
+            size = ControlSize.lg,
+            style = style,
+            tint = tone,
+            loading = button.loading,
+            modifier = Modifier.fillMaxWidth().bloomDisabled(button.disabled),
+          )
+        }
+      }
+    }
   }
 }
+
+/**
+ * A dialog's button (`.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])`, Bloom's DialogAction):
+ * [color] is `default` (solid, accent), `cancel` (subtle, neutral) or `destructive` (solid, danger).
+ */
+class DialogButton(
+  val label: String,
+  val color: String = "default",
+  val onPress: (() -> Unit)? = null,
+  val disabled: Boolean = false,
+  val loading: Boolean = false,
+  val shouldCloseOnPress: Boolean = true,
+)
 
 /**
  * SheetShell's handle: a 35 by 5 pill 8dp from the card's top, the foreground at half; pressed

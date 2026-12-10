@@ -1451,7 +1451,7 @@ dependencies {{
     // A live audio room's WebRTC (LiveKit's prefixed build) loads `livekit.org.jni_zero.JniInit` by name from `JNI_OnLoad`, and neither its AAR nor
     // LiveKit's keeps it: stripped, the release app aborts as it starts (Mention's Expo app kept it the same way).
     let live_audio_rules = if compiles_std(program, "LiveAudio") {
-        "# A live audio room's WebRTC loads its JNI glue by name (LiveAudioExterns.kt): R8 keeps it.\n-keep class livekit.org.jni_zero.** { *; }\n"
+        "# A live audio room's WebRTC loads its JNI glue by name (LiveAudioExterns.kt): R8 keeps it. Its JniZero names a class the AAR\n# does not ship (JniZeroJni, generated for apps that register natives by hand), which nothing here loads.\n-keep class livekit.org.jni_zero.** { *; }\n-dontwarn livekit.org.jni_zero.JniZeroJni\n"
     } else {
         ""
     };

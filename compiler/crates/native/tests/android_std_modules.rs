@@ -183,6 +183,8 @@ fn an_app_that_joins_a_live_audio_room_links_its_externs_and_permissions_only_th
     }
     // R8 keeps the JNI glue WebRTC loads by name, or the release app aborts as it starts.
     assert!(p.proguard.contains("-keep class livekit.org.jni_zero.** { *; }"), "{}", p.proguard);
+    // The class JniZero names and the AAR does not ship: R8 is told it is missing on purpose, or a shrunk build fails.
+    assert!(p.proguard.contains("-dontwarn livekit.org.jni_zero.JniZeroJni"), "{}", p.proguard);
     assert!(p.std.contains("liveAudioOpen("), "{}", p.std);
     let plain = project("no-live-audio", PLAIN, &[]);
     assert!(!plain.files.iter().any(|f| f.contains("LiveAudio")), "{:?}", plain.files);

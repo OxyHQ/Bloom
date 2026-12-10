@@ -249,3 +249,30 @@ fun Modifier.bloomMotion(
     rotationZ = r
   }
 }
+
+/**
+ * Bloom's named motions as timings (`.animation(.fade, value)`: the spec's `motion` table, MOTION in @oxy.so/bloom/motion), each
+ * its duration over its easing's cubic-bezier. A spring (`select`, `expand`) plays as an ease-out of its response.
+ */
+object Motion {
+  private val inOutQuad = listOf(0.455, 0.03, 0.515, 0.955)
+  private val outExpo = listOf(0.16, 1.0, 0.3, 1.0)
+  private val outQuart = listOf(0.165, 0.84, 0.44, 1.0)
+  private val linear = listOf(0.0, 0.0, 1.0, 1.0)
+  private val easeOut = listOf(0.0, 0.0, 0.58, 1.0)
+  val press = Animation(100.0, inOutQuad, 0.0)
+  val select = Animation(420.0, easeOut, 0.0)
+  val expand = Animation(380.0, easeOut, 0.0)
+  val present = Animation(220.0, inOutQuad, 0.0)
+  val dismiss = Animation(150.0, inOutQuad, 0.0)
+  val fade = Animation(160.0, inOutQuad, 0.0)
+  val slide = Animation(200.0, listOf(0.25, 0.1, 0.25, 1.0), 0.0)
+  val thumb = Animation(300.0, listOf(0.34, 1.2, 0.64, 1.0), 0.0)
+  val pop = Animation(300.0, outExpo, 0.0)
+  val roll = Animation(400.0, outExpo, 0.0)
+  val enter = Animation(300.0, outQuart, 0.0)
+  val exit = Animation(180.0, linear, 0.0)
+  val restack = Animation(600.0, outQuart, 0.0)
+  val spin = Animation(1000.0, linear, 0.0)
+  val pulse = Animation(2000.0, listOf(0.4, 0.0, 0.6, 1.0), 0.0)
+}

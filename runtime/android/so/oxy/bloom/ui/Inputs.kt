@@ -589,11 +589,13 @@ fun TextField(
   caret: Binding<Long>? = null,
   // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field; `true` takes it.
   onKeyCommand: ((String) -> Boolean)? = null,
+  // `.prefix("@")`: words before the input, in the field's text (the DOM's `bl-tf-affix`, 14 on 20).
+  prefix: String? = null,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
-  modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel,
+  modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel, prefix = prefix,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -667,6 +669,7 @@ internal fun FieldInput(
   caret: Binding<Long>? = null,
   onKeyCommand: ((String) -> Boolean)? = null,
   floatingLabel: Boolean = false,
+  prefix: String? = null,
 ) {
   val field = LocalFieldControl.current
   val isInvalid = invalid || field?.invalid == true
@@ -758,6 +761,12 @@ internal fun FieldInput(
     }
     if (icon != null) {
       Icon(icon, IconSize.md, iconColor, Modifier.padding(end = 2.dp))
+    }
+    if (!prefix.isNullOrEmpty()) {
+      Text(
+        prefix, font = fontOfSize(14.0), leading = leadingOf(20.0), lines = 1L,
+        foreground = if (isDisabled) palette.textDisabled else palette.text, modifier = Modifier.padding(end = 2.dp),
+      )
     }
     val contentHeight = when {
       inPlate -> Modifier.padding(vertical = Space.sm)

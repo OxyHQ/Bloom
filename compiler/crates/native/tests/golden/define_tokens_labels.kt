@@ -23,3 +23,16 @@ fun SaveIcon(modifier: Modifier = Modifier) {
   Text("x", foreground = appColors.color.white, modifier = modifier.bloomPadding(appColors.space.gap))
 }
 
+
+/** `{ white: String }` */
+@Immutable
+data class Record_white_924a03(
+  val white: String,
+)
+
+/** `{ gap: Int }` */
+@Immutable
+data class Record_gap_70c3ea(
+  val gap: Long,
+)
+

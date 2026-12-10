@@ -9,7 +9,8 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-val GOLD: androidx.compose.ui.graphics.Color = bloomColorPair(androidx.compose.ui.graphics.Color(0xFF9B6B00L), androidx.compose.ui.graphics.Color(0xFFE5B544L))
+val GOLD: androidx.compose.ui.graphics.Color
+  @Composable get() = bloomColorPair(androidx.compose.ui.graphics.Color(0xFF9B6B00L), androidx.compose.ui.graphics.Color(0xFFE5B544L))
 
 @Composable
 inline fun GoldCheck(tail: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {

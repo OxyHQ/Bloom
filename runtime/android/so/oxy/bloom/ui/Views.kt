@@ -431,8 +431,18 @@ fun ScrollView(
   // content (a list's `onEndReachedThreshold`, as [VirtualList]'s).
   onEndReached: (() -> Unit)? = null,
   endThreshold: Double = 0.5,
+  // `.refreshable({ refreshing, onRefresh })`: a pull past the top runs `onRefresh`, and the app says while it is `refreshing` (as
+  // [VirtualList]'s).
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  if (onRefresh != null) {
+    PullToRefresh(refreshing, onRefresh, modifier) {
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, content = content)
+    }
+    return
+  }
   if (refreshable != null) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -443,7 +453,7 @@ fun ScrollView(
         try { action() } finally { refreshing = false }
       }
     }, modifier) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, content = content)
     }
     return
   }
@@ -1188,10 +1198,13 @@ fun Text(
   trackingPoints: Double? = null,
   // `.underline()`: the line under the text (a pressable "Terms" in a paragraph of its own), as a run's.
   underline: Boolean = false,
+  // `.italic()`: the face's italic, as a run's.
+  italic: Boolean = false,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (link != null || underline) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  if (italic) style = style.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
   if (weight != null) style = style.copy(fontWeight = weight)
@@ -1265,10 +1278,13 @@ fun Text(
   link: String? = null,
   modifier: Modifier = Modifier,
   trackingPoints: Double? = null,
+  // `.italic()` on the whole text: every run in the face's italic.
+  italic: Boolean = false,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
   if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  if (italic) style = style.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
   if (weight != null) style = style.copy(fontWeight = weight)
@@ -1399,6 +1415,12 @@ object BloomFonts {
 /** A glyph: SVG path data in a view box, filled or stroked. */
 open class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
+}
+
+/** `Icon(.name).size(sizes.iconSize.mark)`: a glyph at an app's own icon size (a `defineTokens` `iconSize`, in points). */
+@Composable
+fun Icon(icon: IconData, size: Dp, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
+  androidx.compose.runtime.CompositionLocalProvider(LocalIconSize provides size) { Icon(icon, null, foreground, modifier, label) }
 }
 
 /**

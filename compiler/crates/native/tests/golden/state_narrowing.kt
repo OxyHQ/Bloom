@@ -25,7 +25,9 @@ fun Folders(onSubmit: (Double) -> Unit, modifier: Modifier = Modifier) {
     Button({
       Text("Rate")
     }, onPress = { 
-    (if (rating != null) onSubmit(rating!!) else Unit)
+    if (rating != null) {
+      onSubmit(rating!!)
+    }
 })
     Button({
       Text("Pick")

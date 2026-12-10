@@ -428,7 +428,22 @@ fun TextEditor(
   // `.font(.lg)`, `.weight(.semibold)`: the text's type (a community post's title), the body's by default.
   font: androidx.compose.ui.text.TextStyle = Font.body,
   weight: androidx.compose.ui.text.font.FontWeight? = null,
+  // `.description("…")`: the hint under the editor (the DOM's field description, `caption-1-medium` 4 + 1 below it, in the hint colour).
+  description: String? = null,
 ) {
+  if (!description.isNullOrEmpty()) {
+    androidx.compose.foundation.layout.Column(modifier) {
+      TextEditor(
+        text, label, placeholder, rows, autoResize, disabled, Modifier, useDefaultBackground, invalid, autoFocus, maxLength, caret,
+        onKeyCommand, floatingLabel, focused, font, weight,
+      )
+      Text(
+        description, font = fontOfSize(12.0), leading = leadingOf(16.0), weight = Weight.medium,
+        foreground = fieldPalette().hint, modifier = Modifier.padding(top = 5.dp),
+      )
+    }
+    return
+  }
   val minRows = (rows ?: 1L).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val maxRows = (autoResize ?: rows ?: Int.MAX_VALUE.toLong())
     .coerceIn(minRows.toLong(), Int.MAX_VALUE.toLong()).toInt()

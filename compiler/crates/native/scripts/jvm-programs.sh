@@ -11,8 +11,8 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
 if [ -z "${BLOOM_NATIVE:-}" ]; then
-  cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
-  BLOOM_NATIVE="${CARGO_TARGET_DIR:-$C/target}/debug/bloom-native"
+  cargo build -q --manifest-path "$C/../Cargo.toml" -p bloom_native
+  BLOOM_NATIVE="${CARGO_TARGET_DIR:-$C/../target}/debug/bloom-native"
 fi
 G=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}/caches/modules-2/files-2.1
 jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }

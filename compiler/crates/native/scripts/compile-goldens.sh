@@ -7,7 +7,7 @@
 # that job's Gradle, SDK and dependency cache.
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-C=$(cd "$HERE/../.." && pwd)
+C=$(cd "$HERE/../../.." && pwd)
 W=${GOLDEN_DIR:-$HOME/.local/share/bloom-lang/nativebackend/goldens}
 GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}
 export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/Android/Sdk}
@@ -22,9 +22,10 @@ rm -rf "$W/app/src/main/kotlin"
 # their hand-written externs, which name Kotlin's own in full (`kotlin.text.Regex`) or kotlinc reads
 # the language's there (native-screens-search-2). Dialogs too: its host (DialogHost.kt, Compose) and
 # the activity that places it. Illustration: its tree and the runtime's Canvas, which the illustration
-# goldens draw with. Gallery: the media viewer (Gallery.kt) the gallery cover golden presents. The JVM programs' stubs have
+# goldens draw with. Gallery: the media viewer (Gallery.kt) the gallery cover golden presents. Animation: its timings and
+# `bloomMotion` (AnimationModifiers.kt), which `.animation(.fade, v)` plays. The JVM programs' stubs have
 # no Compose or ICU.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Validation,Pasteboard,Dialogs,Illustration,Bundle,WebSocket,Gallery --android-project "$W" --app-id so.bloom.goldens
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Storage,Localization,Regex,Validation,Pasteboard,Dialogs,Illustration,Bundle,WebSocket,Gallery,Animation --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.

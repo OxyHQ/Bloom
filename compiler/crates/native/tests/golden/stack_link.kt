@@ -14,7 +14,12 @@ inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Un
   VStack(modifier = modifier.bloomLink(href)) {
     Text(figure)
     HStack(modifier = Modifier.bloomOnPress({ 
-    run { val open = onOpen; if (open != null) open() else Unit }
+    run {
+      val open = onOpen
+      if (open != null) {
+        open()
+      }
+    }
 }).bloomLinkRole("https://mention.org/@nate/followers")) {
       Text("Followers")
     }

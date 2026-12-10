@@ -27,23 +27,30 @@ inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
     Button({
       Text("a")
     }, onPress = { 
-    run { val id = id; if (id != null) scope.launch {
+    run {
+      val id = id
+      if (id != null) {
+        scope.launch {
     work(id)
-  } else note("none") }
+  }
+      } else {
+        note("none")
+      }
+    }
 })
     Button({
       Text("b")
     }, onPress = { 
     when (val s3 = mode) {
-    Mode.on -> {
-      note("on")
-    }
-    Mode.off -> {
-      scope.launch {
+      Mode.on -> {
+        note("on")
+      }
+      Mode.off -> {
+        scope.launch {
     work("off")
   }
+      }
     }
-  }
 })
   }
 }

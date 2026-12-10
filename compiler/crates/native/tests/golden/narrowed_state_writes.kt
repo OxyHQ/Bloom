@@ -33,11 +33,11 @@ fun ReportBox(modifier: Modifier = Modifier) {
 fun Steps(modifier: Modifier = Modifier) {
   var step by remember { mutableStateOf<String>("edit") }
   Text(step, modifier = modifier.bloomOnPress({ 
-    (if (step == "review") run {
-    step = "edit"
-} else run {
-    step = "review"
-})
+    if (step == "review") {
+      step = "edit"
+    } else {
+      step = "review"
+    }
 }))
 }
 

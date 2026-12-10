@@ -54,7 +54,10 @@ private class SegmentedScope(val selection: Binding<Any?>, val rung: SegmentRung
 
 private val LocalSegmented = staticCompositionLocalOf<SegmentedScope?> { null }
 
-/** The control: its options in a row on the track, the one whose value [selection] holds chosen. */
+/**
+ * The control: its options in a row on the track, the one whose value [selection] holds chosen. The options are its arguments
+ * (`Segmented($x, Option(…), Option(…))`) or its trailing builder's views ([content], `Segmented($x) { Option(…) … }`), in order.
+ */
 @Suppress("UNCHECKED_CAST")
 @Composable
 fun <T> Segmented(
@@ -63,12 +66,14 @@ fun <T> Segmented(
   size: ControlSize = ControlSize.md,
   style: SegmentedStyle = SegmentedStyle.solid,
   modifier: Modifier = Modifier,
+  content: (@Composable () -> Unit)? = null,
 ) {
   val plain = style == SegmentedStyle.plain
   val track = if (plain) modifier else modifier.clip(CircleShape).background(Colors.mutedFill).padding(4.dp)
   CompositionLocalProvider(LocalSegmented provides SegmentedScope(selection as Binding<Any?>, segmentGeometry(size), plain)) {
     Row(track, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
       options.forEach { it() }
+      content?.invoke()
     }
   }
 }

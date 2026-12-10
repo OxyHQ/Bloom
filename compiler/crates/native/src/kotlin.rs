@@ -438,6 +438,10 @@ struct Emitter<'a> {
     init_mode: Option<InitMode>,
     /// The class being emitted has an `init` of its own, which assigns its `let` fields.
     class_has_init: bool,
+    /// The class being emitted (its name, Kotlin's `this@Name` label).
+    this_class: Option<String>,
+    /// How many `Task { … }` bodies (`launch { … }`, a lambda whose `this` is the coroutine's scope) the code is in.
+    in_launch: usize,
     /// The types a nested type is declared in, outermost first, qualified (`Locale`).
     nest: Vec<String>,
     /// Objects of Swift's optional chain bound non-null while the member or method read through
@@ -1206,6 +1210,8 @@ impl<'a> Emitter<'a> {
             boxed_target: None,
             init_mode: None,
             class_has_init: false,
+            this_class: None,
+            in_launch: 0,
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
@@ -2674,6 +2680,14 @@ impl<'a> Emitter<'a> {
                 }
                 let value = self.expr(&c.value);
                 let kind = if c.mutable { "var" } else { "val" };
+                // A colour of each scheme (`let GOLD = Color(light: …, dark: …)`) is chosen where it is drawn, from the composition's
+                // scheme: a composable getter, read anew in each view, not a value fixed once.
+                if !c.mutable && !ty.is_empty() && value.starts_with("bloomColorPair(") {
+                    return format!(
+                        "{vis}val {}{ty}\n  @Composable get() = {value}\n",
+                        decl_name(&c.name.name)
+                    );
+                }
                 format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
             }
             // A type the program declares takes its extensions' members inside its class.
@@ -3636,6 +3650,7 @@ impl<'a> Emitter<'a> {
         }
         let init = inits.first().cloned().cloned();
         let saved_has_init = std::mem::replace(&mut self.class_has_init, init.is_some());
+        let saved_this = self.this_class.replace(name.clone());
         let ctor = match &init {
             Some(f) => format!("({})", self.params(&f.params, f.func)),
             None => String::new(),
@@ -3738,6 +3753,7 @@ impl<'a> Emitter<'a> {
             body.push_str(&methods);
         }
         self.class_has_init = saved_has_init;
+        self.this_class = saved_this;
         let stable = if c.observable { "@Stable\n" } else { "" };
         format!(
             "{stable}{vis}class {name}{}{ctor}{supers}{}",
@@ -4025,8 +4041,19 @@ impl<'a> Emitter<'a> {
         out
     }
 
-    /// Whether `name` is this file's `let name = defineTokens(…)`.
+    /// Whether `name` is this file's `let name = defineTokens(…)`, or another file's of the program that this file does not
+    /// shadow with a declaration of its own.
     fn is_token_table(&self, name: &str) -> bool {
+        if self.decls.token_tables.contains(name)
+            && !self
+                .file
+                .ast
+                .items
+                .iter()
+                .any(|i| matches!(&i.kind, ItemKind::Const(c) if c.name.name == name))
+        {
+            return true;
+        }
         self.file.ast.items.iter().any(|i| match &i.kind {
                 ItemKind::Const(c) if c.name.name == name => matches!(&c.value.kind,
                     ExprKind::Call(call) if matches!(&call.callee.kind, ExprKind::Name(f) if f == "defineTokens")),
@@ -5744,6 +5771,11 @@ impl<'a> Emitter<'a> {
         // `if let x = v { … }`: `run { val x = v; if (x != null) { … } }`, so `x` is the
         // smart-cast value inside and nothing outside (Swift's scoping), and `v` is read once.
         if let Cond::Let(pat, value) = &i.cond {
+            // `if let _ = v { … }`: only whether `v` is there, nothing bound.
+            if matches!(pat.kind, PatternKind::Wildcard) {
+                let v = self.expr(value);
+                return self.if_branches(format!("({v}) != null"), String::new(), i, indent, mode, modifier);
+            }
             let PatternKind::Bind(n) = &pat.kind else {
                 return format!("{p}{}\n", self.unsupported(pat.span, "this `if let` pattern"));
             };
@@ -5847,6 +5879,7 @@ impl<'a> Emitter<'a> {
                     let v = self.expr(value);
                     (format!("{p}val {name} = {v}\n{p}if ({name} != null) {{\n"), 1)
                 }
+                PatternKind::Wildcard => (format!("{p}if (({}) != null) {{\n", self.expr(value)), 1),
                 _ => (format!("{p}if ({}) {{\n", self.unsupported(pat.span, "this `if let` pattern")), 1),
             },
             Cond::Case(pat, value) => {
@@ -6182,6 +6215,7 @@ impl<'a> Emitter<'a> {
                         format!("{}val {} = {tmp}!!\n", pad(indent), kw(&n.name)),
                     )
                 }
+                PatternKind::Wildcard => (format!("({}) != null", self.expr(value)), String::new()),
                 _ => (self.unsupported(pat.span, "this `if let` pattern"), String::new()),
             },
             // `if_stmt` and the value form take these through `if_chain`.
@@ -7336,8 +7370,10 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the chain's `.rotation` above.
                 "anchor" if rotates => {}
-                "accessibilityHidden" if let [a] = call.args.as_slice() => {
-                    layout.push(format!(".bloomAccessibilityHidden({})", self.expr(&a.value)));
+                "accessibilityHidden" if call.args.len() <= 1 => {
+                    let hidden =
+                        call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    layout.push(format!(".bloomAccessibilityHidden({hidden})"));
                 }
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
@@ -8218,6 +8254,10 @@ impl<'a> Emitter<'a> {
                 {
                     args.push(format!("maxWidth = {}", self.length_arg(&a.value)))
                 }
+                ("buttons", Some(v)) => match self.dialog_buttons(v) {
+                    Ok(list) => args.push(format!("buttons = {list}")),
+                    Err(e) => return format!("{p}{e}\n"),
+                },
                 ("testID" | "id", _) => {}
                 (name, _) => {
                     let what = format!("`.{name}` on a `Dialog`");
@@ -8238,6 +8278,51 @@ impl<'a> Emitter<'a> {
             body.push_str(&self.view_block(&content.body, indent + 1, None));
         }
         format!("{p}BloomDialog({}) {{\n{body}{p}}}\n", args.join(", "))
+    }
+
+    /// A dialog's `.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])` (the spec's `dialogButton`,
+    /// Bloom's DialogAction) as the runtime's `listOf(DialogButton(…))`; `initialFocus` and `testID` say nothing on a phone.
+    fn dialog_buttons(&mut self, v: &Expr) -> Result<String, String> {
+        let ExprKind::List(items) = &v.kind else {
+            return Err(self.unsupported(v.span, "`.buttons` on a `Dialog` other than a list literal"));
+        };
+        let mut buttons = Vec::new();
+        for item in items {
+            let ExprKind::Record(entries) = &item.kind else {
+                return Err(self.unsupported(item.span, "a `Dialog` button other than a record literal"));
+            };
+            let mut fields = Vec::new();
+            for entry in entries {
+                let RecordEntry::Field { key, value } = entry else {
+                    return Err(self.unsupported(item.span, "a spread in a `Dialog` button"));
+                };
+                let text = match key.name.as_str() {
+                    "initialFocus" | "testID" => continue,
+                    "color" => {
+                        let token =
+                            self.file.checked.swift_tokens.get(&value.id).cloned().or(match &value.kind {
+                                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                    [StrPart::Text(t)] => Some(t.clone()),
+                                    _ => None,
+                                },
+                                _ => None,
+                            });
+                        match token {
+                            Some(t) => format!("\"{t}\""),
+                            None => self.expr(value),
+                        }
+                    }
+                    "label" | "onPress" | "disabled" | "loading" | "shouldCloseOnPress" => self.expr(value),
+                    other => {
+                        return Err(self.unsupported(value.span, format!("a `Dialog` button's `{other}`")));
+                    }
+                };
+                fields.push(format!("{} = {text}", key.name));
+            }
+            buttons.push(format!("DialogButton({})", fields.join(", ")));
+        }
+        Ok(format!("listOf({})", buttons.join(", ")))
     }
 
     /// A text's `.font(…)`s, in order, as one style: a size or a role (`"36"`, `.title`) and a face (`.display`, `.mono`,
@@ -9056,6 +9141,34 @@ impl<'a> Emitter<'a> {
                 Some(e) => self.expr(e),
             };
             return format!(".bloomAllowsHitTesting({v})");
+        }
+        // `.accessibilityState({ checked: on, selected: s })` (the spec's object, React Native's): its keys as the runtime's
+        // parameters, as the labelled form (`.accessibilityState(checked: on)`) passes them.
+        if name == "accessibilityState"
+            && let [a] = call.args.as_slice()
+            && a.label.is_none()
+            && let ExprKind::Record(entries) = &a.value.kind
+        {
+            let mut args = Vec::new();
+            for entry in entries {
+                match entry {
+                    RecordEntry::Field { key, value }
+                        if matches!(
+                            key.name.as_str(),
+                            "selected" | "checked" | "expanded" | "busy" | "disabled"
+                        ) =>
+                    {
+                        args.push(format!("{} = {}", key.name, self.expr(value)));
+                    }
+                    RecordEntry::Field { key, .. } => {
+                        self.unsupported(key.span, format!("the accessibility state `{}`", key.name));
+                    }
+                    RecordEntry::Spread(value) => {
+                        self.unsupported(value.span, "a spread accessibility state");
+                    }
+                }
+            }
+            return format!(".bloomAccessibilityState({})", args.join(", "));
         }
         // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
         if name == "disabled" {
@@ -10643,9 +10756,14 @@ impl<'a> Emitter<'a> {
                 self.unsupported(m.callee.span, format!("Search's `.{name}`"));
                 continue;
             }
-            // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
-            // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
-            if node == "VirtualList" && *name == "refreshable" {
+            // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's (or the scroll's) `refreshing` and
+            // `onRefresh`. (On a list, a binding, or Swift's `.refreshable { await … }`, not yet; a scroll's
+            // `.refreshable { await … }` is its own `refreshable`.)
+            if *name == "refreshable"
+                && (node == "VirtualList"
+                    || (node == "ScrollView"
+                        && matches!(arg.map(|a| &a.value.kind), Some(ExprKind::Record(_)))))
+            {
                 match arg.map(|a| &a.value.kind) {
                     Some(ExprKind::Record(entries)) => {
                         for entry in entries {
@@ -10828,6 +10946,11 @@ impl<'a> Emitter<'a> {
             // `.screen()`: on the web the list scrolls the window (and binds the header to it); on
             // Kotlin the first scroll of a screen is the screen's already, so it draws nothing.
             if node == "VirtualList" && *name == "screen" {
+                continue;
+            }
+            // `.estimatedItemSize(96)` (the room a row never drawn holds, FlashList's) and `.headerFitsContent()`: a lazy column
+            // measures each row it composes, and its header is an item at its own height, so neither has anything to say here.
+            if node == "VirtualList" && matches!(*name, "estimatedItemSize" | "headerFitsContent") {
                 continue;
             }
             if node == "VirtualList" && *name == "scrollPosition" {
@@ -12110,7 +12233,10 @@ impl<'a> Emitter<'a> {
 
     fn call_args(&mut self, callee: &str, call: &Call) -> Vec<String> {
         // A struct two modules declare: which one is this file's the table cannot tell, so each argument goes by its label.
-        if self.decls.shared_struct_names.contains(callee) && call.args.iter().all(|a| a.label.is_some()) {
+        // So is a view two files declare (`FeedCard` of `Cards` and of `widgets`).
+        if (self.decls.shared_struct_names.contains(callee) || self.decls.shared_view_names.contains(callee))
+            && call.args.iter().all(|a| a.label.is_some())
+        {
             return self.args_by(None, call);
         }
         let params: Option<Vec<ParamInfo>> = self
@@ -12667,7 +12793,15 @@ impl<'a> Emitter<'a> {
             self.fresh += 1;
             let label = format!("f{}", self.fresh);
             let saved_label = self.return_label.replace(label.clone());
-            let body = self.block(&c.body, 2, Mode::Lambda);
+            // A closure that gives nothing back (`{ d in if let d, !busy { Task { … } } }`): its `if` and `switch` are statements, not
+            // a value (a `launch`'s `Job`) that Kotlin would hold against the lambda's `Unit`.
+            let unit = self
+                .file
+                .checked
+                .closures
+                .get(&c.span)
+                .is_some_and(|i| matches!(i.ret, Ty::Unit) && !i.builder && !i.returns_first);
+            let body = self.block(&c.body, 2, if unit { Mode::Unit } else { Mode::Lambda });
             self.return_label = saved_label;
             if body.contains(&format!("return@{label}")) {
                 format!("({label}@{{ {head}\n{body}}})")
@@ -12717,7 +12851,11 @@ impl<'a> Emitter<'a> {
     fn implicit(&mut self, e: &Expr, name: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
         // `.teamLine` where a `Glyph` goes (#1205's `glyphs`): that glyph, as `Icon(.teamLine)` draws it.
-        if self.file.checked.glyphs.contains_key(&e.id) {
+        // `.quillPen` as the argument of a `.icon(…)` (or `.trailingIcon(…)`) call of any receiver, which the language's lowering
+        // reads as a glyph before checking (`slot.icon(.quillPen)`, a method taking a `Glyph`): the glyph too.
+        if self.file.checked.glyphs.contains_key(&e.id)
+            || self.file.checked.ui_forms.get(&e.id).is_some_and(|f| f.written == "icon")
+        {
             return format!("{}.{}", token_class("Icon", "icon"), token_name(&name.name));
         }
         // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
@@ -12868,6 +13006,12 @@ impl<'a> Emitter<'a> {
                     && self.init_mode.as_ref().is_some_and(|m| m.whole && m.fields.contains(n)) =>
             {
                 format!("self.{}", kw(n))
+            }
+            // In a `Task { … }` (`launch { … }`, whose `this` is the coroutine's scope), the class's own: `this@Store`.
+            ExprKind::Name(n)
+                if n == "self" && !self.lowered_fn && self.in_launch > 0 && self.this_class.is_some() =>
+            {
+                format!("this@{}", self.this_class.as_deref().unwrap_or_default())
             }
             ExprKind::Name(n) if n == "self" && !self.lowered_fn => "this".into(),
             // An `async let`'s value, read under its `await` (Swift's: every read is awaited).
@@ -13322,7 +13466,9 @@ impl<'a> Emitter<'a> {
             ExprKind::Task(block) => {
                 // A `return` in it leaves the task's lambda: `return@launch`.
                 let saved = self.return_label.replace("launch".into());
+                self.in_launch += 1;
                 let body = self.block(&block.stmts, 2, Mode::Unit);
+                self.in_launch -= 1;
                 self.return_label = saved;
                 format!("{}.launch {{\n{body}  }}", self.task_scope())
             }
@@ -13338,6 +13484,16 @@ impl<'a> Emitter<'a> {
     /// so the binding is the smart-cast value in `a` and nothing outside.
     fn if_let_value(&mut self, i: &IfExpr) -> String {
         let Cond::Let(pat, value) = &i.cond else { unreachable!("an if let") };
+        if matches!(pat.kind, PatternKind::Wildcard) {
+            let v = self.expr(value);
+            let then = self.value_of(&i.then.stmts);
+            let otherwise = match i.otherwise.as_deref() {
+                Some(Else::Block(b)) => self.value_of(&b.stmts),
+                Some(Else::If(x)) => self.expr(x),
+                None => "Unit".into(),
+            };
+            return format!("if (({v}) != null) {then} else {otherwise}");
+        }
         let PatternKind::Bind(n) = &pat.kind else {
             return self.unsupported(pat.span, "this `if let` pattern");
         };
@@ -13926,7 +14082,9 @@ impl<'a> Emitter<'a> {
                 {
                     // A `return` in it leaves the task's lambda: `return@launch`.
                     let saved = self.return_label.replace("launch".into());
+                    self.in_launch += 1;
                     let body = self.block(&c.body, 2, Mode::Unit);
+                    self.in_launch -= 1;
                     self.return_label = saved;
                     return format!("{}.launch {{\n{body}  }}", self.task_scope());
                 }

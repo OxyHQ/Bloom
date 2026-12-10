@@ -1,0 +1,92 @@
+// What Mention's screens wrote that the Kotlin backend used to leave to kotlinc (and kotlinc rejected): each form here
+// compiles with the runtime (`scripts/compile-goldens.sh`).
+
+/// A store whose task reads `self` (`launch { }`'s own `this` is the coroutine's scope) and takes a glyph by a method.
+@Observable
+public final class GapStore {
+  public var count: Int = 0
+  public var glyph: Glyph? = none
+
+  public func icon(_ fallback: Glyph) -> Glyph { glyph ?? fallback }
+
+  func reload() async {
+    count += 1
+  }
+
+  public func follow() -> () -> Void {
+    return {
+      Task { await self.reload() }
+    }
+  }
+}
+
+let gapSizes = defineTokens({ iconSize: { mark: 32 }, leading: { title: 26 } })
+
+public struct ScreenGaps: View {
+  @State private var open = false
+  @State private var busy = false
+  @State private var refreshing = false
+  @State private var period = 7
+  @State private var handle = ""
+  @State private var note = ""
+  @State private var chosen: String? = none
+  private let store = GapStore()
+
+  func save(_ value: String?) async -> Bool? {
+    return value == none ? none : true
+  }
+
+  func move(_ value: String?) {
+    Task {
+      if let _ = await save(value) {
+        busy = false
+      }
+    }
+  }
+
+  var body: some View {
+    VStack {
+      ScrollView {
+        VStack(spacing: .md) {
+          Icon(store.icon(.quillPen))
+          Icon(.rocket2).size(gapSizes.iconSize.mark)
+          Text("Something wrong?").italic().leading(gapSizes.leading.title)
+          Segmented($period) {
+            Option(7, "7 Days")
+            Option(30, "30 Days")
+          }
+          TextField($handle, "Handle").prefix("@")
+          TextEditor($note, "Note").description("A fact that helps.")
+          Image("https://example.com/a.png").accessibilityHidden()
+          Text("Choice").accessibilityState({ checked: open })
+          Button("Move").onPress { move(chosen) }
+          Button("Pick").onPress {
+            let pick: (String?) -> Void = { value in
+              if let value, !busy { Task { await save(value) } }
+            }
+            pick(chosen)
+          }
+          Text("Fades").opacity(busy ? "half" : "opaque").animation(.fade, busy)
+        }
+      }
+      .refreshable({ refreshing: refreshing, onRefresh: {
+        refreshing = true
+        Task { refreshing = false }
+      } })
+      VirtualList(["a", "b"]) { row in
+        Text(row)
+      }
+      .itemKey { row, _ in row }
+      .estimatedItemSize(96)
+      .headerFitsContent()
+      Dialog(
+        VStack {
+          ListItem("All").onPress { open = false }
+        },
+      )
+      .title("Move to folder")
+      .buttons([{ label: "Cancel", color: "cancel", disabled: busy }])
+      .presented($open)
+    }
+  }
+}

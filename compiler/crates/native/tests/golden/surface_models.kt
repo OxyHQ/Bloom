@@ -70,7 +70,12 @@ fun FeedScreen(modifier: Modifier = Modifier) {
     Button({
       Text("Like")
     }, onPress = { 
-    run { val first = model.posts.firstOrNull(); if (first != null) model.like(first) else Unit }
+    run {
+      val first = model.posts.firstOrNull()
+      if (first != null) {
+        model.like(first)
+      }
+    }
 })
   }
 }
