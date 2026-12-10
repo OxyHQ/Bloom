@@ -16,3 +16,13 @@ fun <T> compositionLocalOf(defaultFactory: () -> T): ProvidableCompositionLocal<
   object : ProvidableCompositionLocal<T> {
     override val current: T get() = defaultFactory()
   }
+
+/** Snapshot state, as a plain box: Std.kt's BloomInitState (an `@Observable` class's `var` its `init` writes) holds one. */
+interface MutableState<T> {
+  var value: T
+}
+
+fun <T> mutableStateOf(value: T): MutableState<T> =
+  object : MutableState<T> {
+    override var value: T = value
+  }

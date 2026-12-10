@@ -77,6 +77,9 @@ internal fun setPreferredLocale(locale: String) {
 
 internal fun preferredLocale(): String = preferred ?: "en"
 
+/** LocalizationExterns.kt's: a locale tag, or the preferred one when it is empty (Externs.kt's compareStrings reads it). */
+internal fun formattingLocale(tag: String): String = tag.ifEmpty { preferredLocale() }
+
 internal fun localize(
   key: String,
   args: Map<String, String>,
