@@ -631,11 +631,8 @@ fun replace(route: Any) {
 fun navigationAddress(href: String, replacing: Boolean = false) {
   if (href.isEmpty()) return
   if (isExternalPath(href)) {
-    runCatching {
-      val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(href))
-        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-      so.oxy.bloom.std.BloomPlatform.context.startActivity(intent)
-    }
+    // Another site in the in-app browser, the app's own addresses at their route, other schemes in the system's apps (`Links.kt`).
+    BloomLinks.open(so.oxy.bloom.std.BloomPlatform.context, href)
     return
   }
   val nav = Navigation.target() ?: return

@@ -13,18 +13,8 @@ import android.os.Bundle
 internal fun browserOpen(url: String): Boolean {
   val uri = Uri.parse(url)
   if (uri.scheme == null) return false
-  val intent =
-    Intent(Intent.ACTION_VIEW, uri).apply {
-      // `CustomTabsIntent.EXTRA_SESSION`: present (null) asks for a Custom Tab.
-      putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-  return try {
-    BloomPlatform.context.startActivity(intent)
-    true
-  } catch (_: ActivityNotFoundException) {
-    false
-  }
+  // The in-app browser (`Links.kt`'s Custom Tab, warmed up as the app starts), else the default browser.
+  return so.oxy.bloom.ui.BloomLinks.openInBrowser(BloomPlatform.context, uri)
 }
 
 /**
