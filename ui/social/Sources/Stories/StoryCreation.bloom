@@ -6,4 +6,4 @@
 public let STORY_CREATION = true
 
 /// A print's hint says "Shake to reveal" (`StoryPhotoSticker`): a phone shakes.
-let STORY_SHAKES = true
+public let STORY_SHAKES = true
