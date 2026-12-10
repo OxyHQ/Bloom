@@ -2272,6 +2272,18 @@ locale, so `Locale.prefer` re-draws a mounted view in the new language. A plural
 a count of exactly 0 takes the catalog's `zero` form where it has one, in every language (as
 i18next's `_zero`), before the CLDR category.
 
+On the web the language is one signal the DOM runtime owns (`runtime/web/src/locale.ts`), which
+the standard library's `localize`, `preferredLocale` and formats read (`locale-signal.web.ts`):
+every binding that made a localized string or a formatted date, in a view or in a helper it
+called, runs again in the flush after `Locale.prefer`, where it is, and nothing is mounted again.
+A value a view places that a Bloom function, method or computed property makes as a `String`
+(a helper that localizes, `date.formatted()`) is a getter for that reason, though it reads
+nothing else that changes. A locale whose catalog the page has not loaded changes once the
+catalog arrives, so the strings never pass through the fallback's. The page's `<html lang>` and
+`dir` follow it. A format given no locale (`""`) is written in the preferred locale, on every
+platform. On Android the preferred locale is Compose state, read by the lookups and the
+formats, and the root provides the layout direction and the configuration's locale from it.
+
 ## 13. Diagnostics
 
 Every error has a code, a primary span, a one-line message, labels on related spans, a

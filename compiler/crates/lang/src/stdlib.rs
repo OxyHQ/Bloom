@@ -91,6 +91,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     // A view's read of the preferred locale and the stores, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../../stdlib/Bloom/locale-hook.ts")),
+    // Who hears the preferred locale change (`runtime.ts`'s `localize` and `preferredLocale` read it): no one where nothing
+    // draws, the DOM runtime's signal on the web (a web bundler reads `locale-signal.web.ts` as `locale-signal.ts`).
+    ("locale-signal.ts", include_str!("../../../../stdlib/Bloom/locale-signal.ts")),
+    ("locale-signal.web.ts", include_str!("../../../../stdlib/Bloom/locale-signal.web.ts")),
     ("stores.ts", include_str!("../../../../stdlib/Bloom/stores.ts")),
     // `SecureRandom`'s generator, `crypto.getRandomValues` (no React).
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),

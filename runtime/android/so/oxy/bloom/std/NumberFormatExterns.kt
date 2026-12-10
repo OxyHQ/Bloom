@@ -8,7 +8,7 @@ import android.icu.text.NumberFormat
 import android.icu.util.Currency
 import android.icu.util.ULocale
 
-private fun localeOf(tag: String): ULocale = if (tag.isEmpty()) ULocale.getDefault() else ULocale.forLanguageTag(tag)
+private fun localeOf(tag: String): ULocale = ULocale.forLanguageTag(formattingLocale(tag))
 
 fun formatNumber(n: Double, locale: String, minFraction: Long, maxFraction: Long): String {
   val format = NumberFormat.getInstance(localeOf(locale))

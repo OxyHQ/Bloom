@@ -38,6 +38,13 @@ internal fun setPreferredLocale(locale: String) {
 
 internal fun preferredLocale(): String = preferred ?: deviceLocale()
 
+/**
+ * The locale a formatter given [tag] writes in: [tag], or for `""` the app's (`Locale.prefer`'s, else the device's), as the web's
+ * `locale || preferredLocale()`. Read in composition it subscribes the composable, so a date or a number drawn there is written again
+ * when the language changes, as a localized string is.
+ */
+internal fun formattingLocale(tag: String): String = tag.ifEmpty { preferredLocale() }
+
 private fun lookup(key: String, locale: String): Any? =
   catalog(locale)?.get(key)
     ?: catalog(locale.substringBefore('-'))?.get(key)
@@ -45,7 +52,7 @@ private fun lookup(key: String, locale: String): Any? =
 
 private fun pluralRules(locale: String): android.icu.text.PluralRules =
   android.icu.text.PluralRules.forLocale(
-    if (locale.isEmpty()) android.icu.util.ULocale.getDefault() else android.icu.util.ULocale.forLanguageTag(locale),
+    android.icu.util.ULocale.forLanguageTag(formattingLocale(locale)),
   )
 
 // Kotlin's own `kotlin.text.Regex`: the standard library's `Regex` shares this package.
@@ -99,7 +106,7 @@ internal fun regionNameOf(code: String, locale: String): String? {
   // An ISO 3166 alpha-2 code or a UN M.49 one (`419`); anything else names no region.
   if (!(region.length == 2 && region.all { it in 'A'..'Z' }) && !(region.length == 3 && region.all { it in '0'..'9' })) return null
   val name = java.util.Locale.Builder().setRegion(region).build()
-    .getDisplayCountry(if (locale.isEmpty()) java.util.Locale.getDefault() else java.util.Locale.forLanguageTag(locale))
+    .getDisplayCountry(java.util.Locale.forLanguageTag(formattingLocale(locale)))
   return name.takeIf { it.isNotEmpty() && it != region }
 }
 

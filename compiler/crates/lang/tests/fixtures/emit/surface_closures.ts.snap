@@ -13,7 +13,7 @@ export interface PaneProps {
 }
 export function Pane(props: PaneProps): Node {
 const disabled = $env(environmentValues.disabled);
-const $view = VStack(Text(row($fn0, $fn2)), m$onPress(Button(Text($r(() => disabled() ? "Off" : "On"))), () => void (async () => {
+const $view = VStack(Text($r(() => row($fn0, $fn2))), m$onPress(Button(Text($r(() => disabled() ? "Off" : "On"))), () => void (async () => {
 await (props.onTap());
 })()));
 return $view;

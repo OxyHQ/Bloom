@@ -946,6 +946,10 @@ impl Emitter<'_> {
                 Some(NameRes::Local(local)) => Some(*local),
                 _ => self.ck.bindings.get(&e.id).map(|(l, _)| *l),
             };
+            if self.dom_localizes(e) {
+                found = true;
+                return;
+            }
             let local = local.map(|l| self.narrowed_from.get(&l).copied().unwrap_or(l));
             if let Some(local) = local {
                 let info = &self.ck.locals[local];
@@ -961,6 +965,31 @@ impl Emitter<'_> {
             }
         });
         found
+    }
+
+    /// Whether `e` makes a string in the reader's language: a Bloom function, method or computed property that gives a `String`
+    /// (`String(localized:)`, a helper that localizes, `date.formatted()`, `count.formatted()`), which the standard library writes
+    /// in the preferred locale and reads it as the runtime's signal. Placed in a view it is a getter, so a change of language draws
+    /// it again where it is, though it reads nothing else that changes. A `String`'s own members (`uppercased()`) are not: they
+    /// change only with their receiver.
+    fn dom_localizes(&self, e: &Expr) -> bool {
+        let lowered = match &e.kind {
+            ExprKind::Call(_) => match self.ck.calls.get(&e.id) {
+                Some(CallRes::Bloom { .. }) => None,
+                Some(CallRes::Extension { func, .. }) => Some(func.clone()),
+                _ => return false,
+            },
+            ExprKind::Field(..) => match self.ck.fields.get(&e.id) {
+                Some(FieldRes::Extension(func) | FieldRes::StaticGet(func)) => Some(func.clone()),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        if lowered.is_some_and(|func| func.starts_with("String$") && !func.starts_with("String$$localized")) {
+            return false;
+        }
+        let ty = self.ck.types.get(&e.id).cloned();
+        matches!(ty, Some(Ty::Str)) || matches!(ty, Some(Ty::Option(inner)) if *inner == Ty::Str)
     }
 
     /// `expr` emitted with the statements it needs: `(prelude, value)`.

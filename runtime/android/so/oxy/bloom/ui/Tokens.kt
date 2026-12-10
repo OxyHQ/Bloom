@@ -202,7 +202,24 @@ fun BloomThemeProvider(
   // A theme resolved elsewhere (an island's host app: its accents, seed or ambient colour) wins
   // over the preset's own colours, token by token.
   val palette = if (colors.isNullOrEmpty()) base else remember(base, colors) { base.with(colors) }
+  // The app's language (`Locale.prefer`, else the device's), read here so a change of it reaches the whole tree as values, never as a new
+  // tree: the layout's direction (right to left for Arabic, Hebrew, Persian…) and the configuration's locale follow it, and the screens and
+  // their state stay as they are.
+  val language = so.oxy.bloom.std.preferredLocale()
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+  val localized = remember(configuration, language) {
+    val locale = java.util.Locale.forLanguageTag(language)
+    if (configuration.locales.get(0) == locale) configuration
+    else android.content.res.Configuration(configuration).apply { setLocale(locale) }
+  }
+  val direction = remember(language) {
+    if (android.text.TextUtils.getLayoutDirectionFromLocale(java.util.Locale.forLanguageTag(language)) == android.view.View.LAYOUT_DIRECTION_RTL)
+      androidx.compose.ui.unit.LayoutDirection.Rtl
+    else androidx.compose.ui.unit.LayoutDirection.Ltr
+  }
   CompositionLocalProvider(
+    androidx.compose.ui.platform.LocalConfiguration provides localized,
+    androidx.compose.ui.platform.LocalLayoutDirection provides direction,
     LocalPalette provides palette,
     LocalDark provides dark,
     LocalPreset provides preset,

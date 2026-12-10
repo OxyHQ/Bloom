@@ -188,6 +188,8 @@ export {
   untrack,
   type Value,
 } from './reactive';
+// The page's language: what the standard library's strings and formats read (`stdlib/Bloom/locale-signal.web.ts`).
+export { localeChanged, localeDirection, localeRead } from './locale';
 
 export { KeyboardOverlay } from './keyboard-overlay';
 export { PowerSelector } from './power-selector';

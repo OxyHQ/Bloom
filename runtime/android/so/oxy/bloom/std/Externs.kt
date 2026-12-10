@@ -365,7 +365,7 @@ internal fun repeatString(s: String, count: Long): String = s.repeat(count.toInt
 
 /** `-1`, `0` or `1`, by the locale's collation (the device's when `locale` is empty). */
 internal fun compareStrings(a: String, b: String, locale: String): Long {
-  val l = if (locale.isEmpty()) java.util.Locale.getDefault() else java.util.Locale.forLanguageTag(locale)
+  val l = java.util.Locale.forLanguageTag(formattingLocale(locale))
   return Integer.signum(java.text.Collator.getInstance(l).compare(a, b)).toLong()
 }
 

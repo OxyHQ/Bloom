@@ -41,7 +41,7 @@ private val isoFormat =
 internal fun isoString(ms: Double): String = isoFormat.format(java.time.Instant.ofEpochMilli(ms.toLong()))
 
 private fun uLocale(locale: String): android.icu.util.ULocale =
-  if (locale.isEmpty()) android.icu.util.ULocale.getDefault() else android.icu.util.ULocale.forLanguageTag(locale)
+  android.icu.util.ULocale.forLanguageTag(formattingLocale(locale))
 
 private fun zone(timeZone: String): android.icu.util.TimeZone =
   if (timeZone.isEmpty()) android.icu.util.TimeZone.getDefault() else android.icu.util.TimeZone.getTimeZone(timeZone)

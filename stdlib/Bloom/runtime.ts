@@ -11,6 +11,8 @@
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from './text';
+// Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
+import { localeChanged, trackLocale } from './locale-signal';
 
 // ---- strings ----------------------------------------------------------------
 //
@@ -94,7 +96,7 @@ export function repeatString(s: string, count: number): string {
 }
 
 export function compareStrings(a: string, b: string, locale: string): number {
-  return a.localeCompare(b, locale || undefined);
+  return a.localeCompare(b, locale || preferredLocale());
 }
 
 /** `localizedStandardContains`'s text: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the page's language. */
@@ -119,7 +121,7 @@ export function formatNumber(
   minFraction: number,
   maxFraction: number,
 ): string {
-  return n.toLocaleString(locale || undefined, {
+  return n.toLocaleString(locale || preferredLocale(), {
     minimumFractionDigits: minFraction,
     maximumFractionDigits: maxFraction,
   });
@@ -136,11 +138,11 @@ export function formatCurrency(
   const options: Intl.NumberFormatOptions = { style: 'currency', currency };
   if (minFraction >= 0) options.minimumFractionDigits = minFraction;
   if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
-  return n.toLocaleString(locale || undefined, options);
+  return n.toLocaleString(locale || preferredLocale(), options);
 }
 
 export function formatCompact(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale || undefined, {
+  return new Intl.NumberFormat(locale || preferredLocale(), {
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(n);
@@ -303,7 +305,7 @@ export function formatDate(
     if (time !== 'omitted') options.timeStyle = time as Intl.DateTimeFormatOptions['timeStyle'];
   }
   if (timeZone) options.timeZone = timeZone;
-  return new Intl.DateTimeFormat(locale || undefined, options).format(ms);
+  return new Intl.DateTimeFormat(locale || preferredLocale(), options).format(ms);
 }
 
 /**
@@ -322,7 +324,7 @@ export function formatDateFields(
   const all: Intl.DateTimeFormatOptions = { ...fields };
   if (hourCycle) all.hourCycle = hourCycle as Intl.DateTimeFormatOptions['hourCycle'];
   if (timeZone) all.timeZone = timeZone;
-  const format = new Intl.DateTimeFormat(styleLocale || locale || undefined, all);
+  const format = new Intl.DateTimeFormat(styleLocale || locale || preferredLocale(), all);
   if (amPM !== 'omitted') return format.format(ms);
   // The parts without the day period, and the space that set it apart.
   const parts = format.formatToParts(ms);
@@ -338,7 +340,7 @@ export function formatDateFields(
 }
 
 export function formatRelative(value: number, unit: string, locale: string, style: string): string {
-  return new Intl.RelativeTimeFormat(locale || undefined, {
+  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
     numeric: 'auto',
     style: style as Intl.RelativeTimeFormatStyle,
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
@@ -351,7 +353,7 @@ export function formatRelativeNumeric(
   locale: string,
   style: string,
 ): string {
-  return new Intl.RelativeTimeFormat(locale || undefined, {
+  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
     numeric: 'always',
     style: style as Intl.RelativeTimeFormatStyle,
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
@@ -1257,7 +1259,10 @@ export function subscribeLocale(listener: () => void): () => void {
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
   catalogs.set(locale, catalog as Catalog);
-  bootCatalog ??= catalog as Catalog;
+  if (bootCatalog) return;
+  bootCatalog = catalog as Catalog;
+  // The page's first strings: its root says their language (`<html lang>`, `dir`) from the start.
+  localeChanged(currentPreferred());
 }
 
 /**
@@ -1295,7 +1300,8 @@ export function loadCatalog(locale: string): Promise<void> {
     .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))))
     .then((catalog: unknown) => {
       registerCatalog(name, catalog);
-      for (const listener of [...localeListeners]) listener();
+      // The strings of the locale shown: everything that read them draws again with them.
+      if (catalogFor(currentPreferred()) === name) announceLocale();
     })
     .catch(() => {
       // Offline or gone: the strings stay as they are, and the next preference asks again.
@@ -1305,22 +1311,56 @@ export function loadCatalog(locale: string): Promise<void> {
   return load;
 }
 
+/** Each `setPreferredLocale`'s turn: a preference whose catalog is still loading when another is made is not applied. */
+let preferring = 0;
+
+/**
+ * `Locale.prefer`: strings are shown in `locale` from now on. Its catalog is loaded first when the page has none of it, and the
+ * locale changes once it is there, so every string and format changes in one frame, never through the fallback's words.
+ */
 export function setPreferredLocale(locale: string): void {
-  const before = preferredLocale();
-  preferred = locale || undefined;
+  const next = locale || undefined;
+  const turn = ++preferring;
+  const shown = next ?? currentLocale();
   if (catalogSources) {
     try {
-      globalThis.localStorage?.setItem(LOCALE_KEY, preferredLocale());
+      globalThis.localStorage?.setItem(LOCALE_KEY, shown);
     } catch {
       // No storage: the next visit starts from the device's locale.
     }
-    void loadCatalog(preferredLocale());
+    const name = catalogFor(shown);
+    if (name !== undefined && !catalogs.has(name) && typeof fetch === 'function') {
+      // Offline or gone, it is applied all the same, its strings the fallback's.
+      void loadCatalog(shown).then(() => {
+        if (turn === preferring) applyPreferredLocale(next);
+      });
+      return;
+    }
   }
-  if (preferredLocale() !== before) for (const listener of [...localeListeners]) listener();
+  applyPreferredLocale(next);
 }
 
-export function preferredLocale(): string {
+function applyPreferredLocale(next: string | undefined): void {
+  const before = currentPreferred();
+  preferred = next;
+  if (currentPreferred() !== before) announceLocale();
+}
+
+/** The locale changed, or its strings arrived: the renderer's readers and the views' subscriptions draw again. */
+function announceLocale(): void {
+  localeChanged(currentPreferred());
+  for (const listener of [...localeListeners]) listener();
+}
+
+/** The locale strings are shown in, read where no renderer tracks it. */
+function currentPreferred(): string {
   return preferred ?? currentLocale();
+}
+
+/** The locale strings are shown in: the one `Locale.prefer` set, else the device's. A binding that reads it draws again when it changes. */
+export function preferredLocale(): string {
+  trackLocale();
+  return currentPreferred();
 }
 
 function lookup(
@@ -1343,7 +1383,9 @@ export function localize(
   inLocale?: string,
   defaultValue?: string,
 ): string {
-  const locale = inLocale ?? preferredLocale();
+  // Read even with a locale given: a catalog that arrives, or a new preference, draws the string again wherever it was made.
+  trackLocale();
+  const locale = inLocale ?? currentPreferred();
   // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
   // (the package's own where an app's entry of the same key replaced it), else the key alone.
   const at = key.indexOf('::');
