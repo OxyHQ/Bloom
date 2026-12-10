@@ -6,6 +6,8 @@
 //     Button(Icon(.camera)).onPress { Task.run { _ in if let photo = await camera.capture() { attach(photo) } } }
 //     camera.flip()            // front <-> back
 //     camera.torch = true      // the torch (the flash held on)
+//     await camera.startRecording()   // a video, until…
+//     let clip = await camera.stopRecording()
 //
 // The preview is CameraX on Android (camera-view's `PreviewView`, bound to the activity's lifecycle: it stops when the
 // view leaves, which is when a sheet that holds it closes) and `getUserMedia` on the web (a `<video>` the browser feeds,
@@ -31,6 +33,12 @@ extern module "./camera-surface" {
   /// the camera is not running.
   private func cameraCapture(_ session: CameraSession) async throws -> [String]
   private func cameraRelease(_ session: CameraSession)
+  /// Starts recording a video (with the microphone when `audio` and the person allowed it); false when the camera is not running,
+  /// cannot record, or is recording already.
+  private func cameraStartRecording(_ session: CameraSession, _ audio: Bool) async throws -> Bool
+  /// Stops the recording: the video's URL, file name, size in bytes, MIME type and length in seconds, as five strings; none when
+  /// nothing was recorded.
+  private func cameraStopRecording(_ session: CameraSession) async throws -> [String]
 }
 
 /// The runtime's camera: its bound use cases (Android), its stream (the web).
@@ -83,6 +91,20 @@ extension CapturedPhoto {
   }
 }
 
+/// A video the camera recorded, as a file the app owns.
+public struct RecordedVideo: Equatable {
+  /// Where it is read from: a `file:` URL on Android, a `blob:` URL on the web.
+  public let url: URL
+  /// Its file name.
+  public let name: String
+  /// Its size in bytes.
+  public let size: Int?
+  /// Its MIME type (`video/mp4` on Android, the browser's own on the web).
+  public let mimeType: String
+  /// Its length in seconds.
+  public let duration: Double
+}
+
 /// The camera the program drives: which one, the flash, the torch and the zoom are values it sets, and `capture()` takes a
 /// photo. Hold it in a `@State`; give it to `CameraPreview`.
 @Observable
@@ -120,6 +142,36 @@ public final class CameraController {
         mimeType: parts[3],
         thumbnail: URL.parse(parts[4]),
       )
+    } catch {
+      return none
+    }
+  }
+
+  /// A video is being recorded (`startRecording` until `stopRecording`).
+  public var isRecording: Bool = false
+
+  /// Starts recording a video, with sound when `audio` is true and the microphone is allowed (`Permissions.request(.microphone)`
+  /// first; without it the video is silent): false when the preview is not showing, the device cannot record beside the photo
+  /// camera, or a recording is running.
+  public func startRecording(audio: Bool = true) async -> Bool {
+    if self.isRecording { return false }
+    do {
+      let started = try await cameraStartRecording(self.session, audio)
+      self.isRecording = started
+      return started
+    } catch {
+      return false
+    }
+  }
+
+  /// Stops the recording and hands back its video: none when nothing was recording or the file could not be written.
+  public func stopRecording() async -> RecordedVideo? {
+    if !self.isRecording { return none }
+    self.isRecording = false
+    do {
+      let parts = try await cameraStopRecording(self.session)
+      guard parts.count >= 5, let url = URL.parse(parts[0]) else { return none }
+      return RecordedVideo(url: url, name: parts[1], size: Int(parts[2]), mimeType: parts[3], duration: Double(parts[4]) ?? 0.0)
     } catch {
       return none
     }

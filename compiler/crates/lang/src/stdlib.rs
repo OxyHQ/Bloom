@@ -31,6 +31,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Appearance.bloom", include_str!("../../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../../stdlib/Bloom/Pasteboard.bloom")),
     ("SecureRandom.bloom", include_str!("../../../../stdlib/Bloom/SecureRandom.bloom")),
+    // A short tap of the vibration motor (`Haptics.selection()`, `Haptics.impact(.medium)`).
+    ("Haptics.bloom", include_str!("../../../../stdlib/Bloom/Haptics.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
     ("QRCode.bloom", include_str!("../../../../stdlib/Bloom/QRCode.bloom")),
     // Exact integers of any size (`BigInt`): money in base units, over `bigint` and `BigInteger`.
@@ -111,6 +113,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("stores.ts", include_str!("../../../../stdlib/Bloom/stores.ts")),
     // `SecureRandom`'s generator, `crypto.getRandomValues` (no React).
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),
+    // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
+    ("haptic-feedback.ts", include_str!("../../../../stdlib/Bloom/haptic-feedback.ts")),
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).
     ("app-lifecycle.ts", include_str!("../../../../stdlib/Bloom/app-lifecycle.ts")),
     ("browser-window.ts", include_str!("../../../../stdlib/Bloom/browser-window.ts")),

@@ -11,6 +11,10 @@ interface Session {
   video?: HTMLVideoElement;
   stream?: MediaStream;
   facing?: string;
+  /** The recording running, its chunks and when it began. */
+  recorder?: MediaRecorder;
+  chunks?: Blob[];
+  startedAt?: number;
 }
 
 export function cameraSession(): Session {
@@ -135,6 +139,57 @@ export async function cameraCapture(session: Session): Promise<string[]> {
   ];
 }
 
+/**
+ * Starts recording the preview's stream (`MediaRecorder`, the video alone: the preview asks for no microphone on the web); false
+ * when there is no stream, no recorder in this browser, or a recording is running.
+ */
+export async function cameraStartRecording(session: Session, _audio: boolean): Promise<boolean> {
+  const Recorder = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
+  if (!session.stream || !Recorder || session.recorder) return false;
+  try {
+    const recorder = new Recorder(session.stream);
+    session.chunks = [];
+    recorder.ondataavailable = (event: BlobEvent) => {
+      if (event.data.size > 0) session.chunks?.push(event.data);
+    };
+    recorder.start(250);
+    session.recorder = recorder;
+    session.startedAt = Date.now();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Stops the recording: its URL, name, size, MIME type and length in seconds; empty when nothing was recorded. */
+export async function cameraStopRecording(session: Session): Promise<string[]> {
+  const recorder = session.recorder;
+  if (!recorder) return [];
+  const stopped = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve();
+  });
+  recorder.stop();
+  await stopped;
+  session.recorder = undefined;
+  const chunks = session.chunks ?? [];
+  session.chunks = undefined;
+  const seconds = (Date.now() - (session.startedAt ?? Date.now())) / 1000;
+  if (chunks.length === 0) return [];
+  const type = recorder.mimeType || 'video/webm';
+  const blob = new Blob(chunks, { type });
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const extension = type.includes('mp4') ? 'mp4' : 'webm';
+  return [
+    URL.createObjectURL(blob),
+    `VID_${stamp}.${extension}`,
+    String(blob.size),
+    type,
+    String(seconds),
+  ];
+}
+
 export function cameraRelease(session: Session): void {
+  if (session.recorder && session.recorder.state !== 'inactive') session.recorder.stop();
+  session.recorder = undefined;
   stop(session);
 }

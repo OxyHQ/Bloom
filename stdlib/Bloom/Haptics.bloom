@@ -1,0 +1,47 @@
+// Bloom (I/O): a short tap of the phone's vibration motor the program asks for, for the moments a finger meets something: a
+// sticker snapping to the middle, a layer over the trash, a value stepping on a wheel.
+//
+//     Haptics.selection()          // the lightest tick: a snap, a step
+//     Haptics.impact(.medium)      // a firmer knock: something landed or will be removed
+//
+// Android plays the system's predefined effects (`VibrationEffect.EFFECT_TICK`, `EFFECT_CLICK`, `EFFECT_HEAVY_CLICK`, a short pulse
+// before Android 10), which needs the app's `vibrate` permission; the web calls `navigator.vibrate` where the browser has it (Chrome
+// on Android) and does nothing elsewhere. `Haptics.isEnabled` (true by default) is the app's switch: an app with a preference for
+// vibration sets it, and every call does nothing while it is false. A view's `.haptics(false)` turns off the runtime's own
+// vibrations below it (a long press, a material press); a call here is the program's, and only `isEnabled` holds it.
+
+extern module "./haptic-feedback" {
+  /// Plays one of the platform's short effects: "selection", "light", "medium" or "heavy".
+  private func hapticPlay(_ effect: String)
+}
+
+/// How firm an `impact` is.
+public enum HapticImpact {
+  case light
+  case medium
+  case heavy
+}
+
+/// The vibration motor's short effects.
+public struct Haptics {
+  /// The app's switch for every call here (its own vibration preference): false makes each a no-op.
+  public static var isEnabled: Bool = true
+
+  /// The lightest tick, for a selection changing or a snap.
+  public static func selection() {
+    if Haptics.isEnabled { hapticPlay("selection") }
+  }
+
+  /// A knock, for something landing (`.light`), crossing a line it acts on (`.medium`) or a heavy action (`.heavy`).
+  public static func impact(_ style: HapticImpact = .light) {
+    if !Haptics.isEnabled { return }
+    switch style {
+    case .light:
+      hapticPlay("light")
+    case .medium:
+      hapticPlay("medium")
+    case .heavy:
+      hapticPlay("heavy")
+    }
+  }
+}

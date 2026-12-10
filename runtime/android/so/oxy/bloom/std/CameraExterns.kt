@@ -18,6 +18,14 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -36,21 +44,31 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-/** What the runtime keeps of one camera: the use cases bound now. */
+/** What the runtime keeps of one camera: the use cases bound now, and the recording running. */
 internal class CameraRig {
   @Volatile var capture: ImageCapture? = null
   @Volatile var camera: Camera? = null
   @Volatile var provider: ProcessCameraProvider? = null
+  /** The video use case, when the device binds it beside the photo one. */
+  @Volatile var video: VideoCapture<Recorder>? = null
+  @Volatile var recording: Recording? = null
+  @Volatile var recordFile: File? = null
+  /** The recording's length in nanoseconds once finalized, -1 when it failed. */
+  @Volatile var recordDone: CompletableDeferred<Long>? = null
 }
 
 internal fun cameraSession(): Any = CameraRig()
 
 internal fun cameraRelease(session: Any?) {
   val s = session as? CameraRig ?: return
+  s.recording?.stop()
+  s.recording = null
+  s.video = null
   s.capture = null
   s.camera = null
   s.provider?.unbindAll()
@@ -100,9 +118,21 @@ internal fun cameraSurface(
           .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
           .setTargetRotation(rotation)
           .build()
+        // The video use case beside the photo one, where the device binds the three; else the preview and photos alone.
+        val recorder = Recorder.Builder()
+          .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
+          .build()
+        val video = VideoCapture.withOutput(recorder)
         try {
           provider.unbindAll()
-          s.camera = provider.bindToLifecycle(owner, selector, preview, capture)
+          try {
+            s.camera = provider.bindToLifecycle(owner, selector, preview, capture, video)
+            s.video = video
+          } catch (_: Exception) {
+            provider.unbindAll()
+            s.camera = provider.bindToLifecycle(owner, selector, preview, capture)
+            s.video = null
+          }
           s.capture = capture
           s.provider = provider
           onState("ready")
@@ -114,6 +144,9 @@ internal fun cameraSurface(
     )
     onDispose {
       live = false
+      s.recording?.stop()
+      s.recording = null
+      s.video = null
       s.capture = null
       s.camera = null
       s.provider?.unbindAll()
@@ -154,6 +187,52 @@ internal suspend fun cameraCapture(session: Any?): List<String> {
     thumbnail(file, thumbnail)
     listOf(Uri.fromFile(file).toString(), file.name, file.length().toString(), "image/jpeg", Uri.fromFile(thumbnail).toString())
   }
+}
+
+/** Starts a recording into the cache (with the microphone when [audio] and RECORD_AUDIO is granted); false when it cannot. */
+@android.annotation.SuppressLint("MissingPermission")
+internal suspend fun cameraStartRecording(session: Any?, audio: Boolean): Boolean {
+  val s = session as CameraRig
+  val video = s.video ?: return false
+  if (s.recording != null) return false
+  val context = BloomPlatform.context
+  val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+  val directory = File(context.cacheDir, "bloom-camera").apply { mkdirs() }
+  val file = File(directory, "VID_$stamp.mp4")
+  val done = CompletableDeferred<Long>()
+  val hears = audio &&
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+  return withContext(Dispatchers.Main) {
+    try {
+      var pending = video.output.prepareRecording(context, FileOutputOptions.Builder(file).build())
+      if (hears) pending = pending.withAudioEnabled()
+      s.recordFile = file
+      s.recordDone = done
+      s.recording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
+        if (event is VideoRecordEvent.Finalize) {
+          val written = file.exists() && file.length() > 0
+          done.complete(if (written) event.recordingStats.recordedDurationNanos else -1L)
+        }
+      }
+      true
+    } catch (_: Exception) {
+      s.recording = null
+      false
+    }
+  }
+}
+
+/** Stops the recording: its URL, name, size, MIME type and length in seconds; empty when nothing was written. */
+internal suspend fun cameraStopRecording(session: Any?): List<String> {
+  val s = session as CameraRig
+  val recording = s.recording ?: return emptyList()
+  val done = s.recordDone ?: return emptyList()
+  val file = s.recordFile ?: return emptyList()
+  withContext(Dispatchers.Main) { recording.stop() }
+  s.recording = null
+  val nanos = done.await()
+  if (nanos < 0) return emptyList()
+  return listOf(Uri.fromFile(file).toString(), file.name, file.length().toString(), "video/mp4", (nanos / 1e9).toString())
 }
 
 /** [from] scaled to 256 across at most, upright as its EXIF says, written to [to] as a JPEG. */

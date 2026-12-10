@@ -63,3 +63,13 @@ test("a text's times are found in order, each with its span, and none past the v
 test("a ratio, a version or a longer number is no time") {
   #expect(mediaTimestamps(in: "v1:20 and 10:30:45:00 and 3:4").isEmpty)
 }
+
+test("a shutter's ring fills over the recording's limit, and stops it there") {
+  #expect(cameraShutterFill(elapsed: 0.0, limit: 15.0) == 0.0)
+  #expect(cameraShutterFill(elapsed: 7.5, limit: 15.0) == 0.5)
+  #expect(cameraShutterFill(elapsed: 20.0, limit: 15.0) == 1.0)
+  #expect(cameraShutterFill(elapsed: 3.0, limit: 0.0) == 0.0)
+  #expect(!cameraShutterDone(elapsed: 14.9, limit: 15.0))
+  #expect(cameraShutterDone(elapsed: 15.0, limit: 15.0))
+  #expect(!cameraShutterDone(elapsed: 99.0, limit: 0.0))
+}

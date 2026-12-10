@@ -86,7 +86,7 @@ fn an_app_that_uses_the_camera_declares_it_and_links_camerax() {
         "{}",
         p.manifest
     );
-    for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
+    for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view", "camera-video"] {
         assert!(p.gradle.contains(&format!("androidx.camera:{artifact}:")), "{artifact}\n{}", p.gradle);
     }
     assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);

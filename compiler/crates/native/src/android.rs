@@ -555,6 +555,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/SecureRandomExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/SecureRandomExterns.kt"),
     ),
+    // Haptics.bloom's effects: the system's predefined vibrations.
+    (
+        "Haptics",
+        "so/oxy/bloom/std/HapticsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/HapticsExterns.kt"),
+    ),
     (
         "Pasteboard",
         "so/oxy/bloom/std/PasteboardExterns.kt",
@@ -1251,7 +1257,7 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
         ));
     }
     if compiles_std(program, "Camera") {
-        for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view"] {
+        for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view", "camera-video"] {
             std_dependencies
                 .push_str(&format!("  implementation(\"androidx.camera:{artifact}:{CAMERAX}\")\n"));
         }
