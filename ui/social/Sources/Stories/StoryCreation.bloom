@@ -4,3 +4,6 @@
 
 /// The reader's own tile offers to make a story (its "+", and `onAdd` on a press with none).
 public let STORY_CREATION = true
+
+/// A print's hint says "Shake to reveal" (`StoryPhotoSticker`): a phone shakes.
+let STORY_SHAKES = true

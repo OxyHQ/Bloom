@@ -1,6 +1,0 @@
-// Whether a print's hint says to shake the phone (`StoryPhotoSticker`): on Android and iOS. `StoryShake.web.bloom` is the web's,
-// which says to press and hold (a held press develops a print everywhere, and a phone's browser that reports its motion develops it
-// on a shake too).
-
-/// A print's hint says "Shake to reveal".
-let STORY_SHAKES = true
