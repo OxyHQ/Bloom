@@ -15,3 +15,12 @@ warning[B0950]: `view`/`screen`/`layout` declarations is Bloom 0.x (once in this
   |
 help: write `struct X: View { … var body: some View { … } }`, or run `bloomc migrate --from 0.x` on the file
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#141-bloomc-migrate---from-0x-20
+
+warning[B0500]: a look chosen by the scheme: `.when(.dark)`
+ --> emit/bool_params.bloom:9:8
+  |
+9 |       .when("dark") { v in v.padding(.sm) }
+  |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: read a colour role or an app colour token (defineTokens), which the theme gives each scheme; one view, not one per scheme
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#tokens

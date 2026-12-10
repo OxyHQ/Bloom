@@ -181,6 +181,10 @@ impl Rules {
         if let Some(problem) = untagged_choice(chain) {
             self.errors.push(problem);
         }
+        // One Button and one Surface (ADR 0015): warnings while the apps move to them.
+        self.warnings.extend(hand_made_button(chain));
+        self.warnings.extend(repainted_button(chain));
+        self.warnings.extend(colour_by_scheme(chain));
         glass
     }
 
@@ -434,6 +438,82 @@ fn unlabelled_icon_control(chain: &Chain) -> Option<Problem> {
         message: format!("an icon-only {name} has no .label()"),
         help: Some(format!("name what it does: {name}(Icon(…)).label('Share')")),
         docs: vec![Doc::Tour(Tour::Accessibility), Doc::modifier("label")],
+    })
+}
+
+/// The views that are layout or content, never a control: a press on one of them that also paints itself (a fill, glass, corners, a
+/// border) or says it is a button is a button made by hand.
+const NOT_CONTROLS: &[&str] = &["stack", "zstack", "text", "icon", "label", "group", "view"];
+/// What paints a view as a control would.
+const PAINT: &[&str] = &["background", "glass", "corner", "border", "ring", "blur"];
+
+/// A view with `.onPress` that paints itself as a control (or has `.role(.button)`): a button made by hand, which draws its own sizes,
+/// states and target. ADR 0015: every press that looks like a button is Bloom's `Button`.
+fn hand_made_button(chain: &Chain) -> Option<Problem> {
+    if !NOT_CONTROLS.contains(&chain.kind) || !chain.has("onPress") {
+        return None;
+    }
+    let role_button = chain.modifiers.iter().any(|m| {
+        m.name == "role" && matches!(&m.value, Value::Path { root: "button", .. } | Value::Str("button"))
+    });
+    let paint = chain.modifiers.iter().find(|m| PAINT.contains(&m.name)).map(|m| m.name);
+    if paint.is_none() && !role_button {
+        return None;
+    }
+    let why = paint.map_or_else(|| "`.role(.button)`".to_string(), |p| format!("`.{p}`"));
+    let icon_only = chain.kind == "icon"
+        || (!chain.children.is_empty() && chain.children.iter().all(|c| c.kind() == "icon"));
+    let instead = if icon_only {
+        "Button(Icon(…)).iconOnly().style(.plain).size(.compact) (or .style(.glass), .shape(.circle)), with .label(…)"
+    } else {
+        "Button(…).style(.subtle | .solid | .outline | .plain | .glass).size(.compact | .regular | .large).shape(.pill | .circle | .squircle | .rounded)"
+    };
+    Some(Problem {
+        span: chain.root,
+        message: format!("a button made by hand: `.onPress` on a view that paints itself ({why})"),
+        help: Some(format!("use Bloom's Button, which draws the sizes, states and target: {instead}")),
+        docs: vec![Doc::Node("button")],
+    })
+}
+
+/// A Button given a look of its own (`.background`, `.corner`, `.padding`, `.border`): its look is its `.style`, `.size`, `.shape` and
+/// `.tint` (ADR 0015).
+fn repainted_button(chain: &Chain) -> Option<Problem> {
+    if chain.kind != "button" && chain.kind != "fab" {
+        return None;
+    }
+    let m = chain
+        .modifiers
+        .iter()
+        .find(|m| matches!(m.name, "background" | "corner" | "padding" | "border" | "ring"))?;
+    let instead = match m.name {
+        "background" => ".style(…) and .tint(…) (a brand's own colours: .colors(background, foreground))",
+        "corner" => ".shape(.pill | .circle | .squircle | .rounded)",
+        "padding" => ".size(.compact | .regular | .large); the room around it is its stack's spacing",
+        _ => ".style(.outline)",
+    };
+    Some(Problem {
+        span: m.span,
+        message: format!("a repainted Button: `.{}` on a Button", m.name),
+        help: Some(format!("a Button's look is its style, size, shape and tint: use {instead}")),
+        docs: vec![Doc::Node("button")],
+    })
+}
+
+/// `.when(.dark) { … }`: a colour or a view chosen by the scheme. The theme gives each scheme its colours, and a view reads the roles
+/// (`.foreground`, `.surface`, an app's colour token), so one view holds in both.
+fn colour_by_scheme(chain: &Chain) -> Option<Problem> {
+    let m = chain.modifiers.iter().find(|m| {
+        m.name == "when" && matches!(&m.value, Value::Path { root: "dark", .. } | Value::Str("dark"))
+    })?;
+    Some(Problem {
+        span: m.span,
+        message: "a look chosen by the scheme: `.when(.dark)`".into(),
+        help: Some(
+            "read a colour role or an app colour token (defineTokens), which the theme gives each scheme; one view, not one per scheme"
+                .into(),
+        ),
+        docs: vec![Doc::Tour(Tour::Tokens)],
     })
 }
 

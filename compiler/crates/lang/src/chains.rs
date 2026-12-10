@@ -437,6 +437,12 @@ impl Walker<'_> {
             ExprKind::Name(name) => {
                 Value::Path { root: name, methods: Vec::new(), identity: name == "identity" }
             }
+            // `.role(.button)`, `.when(.dark)`: a member of the parameter's own type, by its name.
+            ExprKind::ImplicitMember(member) => Value::Path {
+                root: member.name.as_str(),
+                methods: Vec::new(),
+                identity: member.name == "identity",
+            },
             ExprKind::Call(_) => {
                 let mut methods = Vec::new();
                 let mut current = value;
