@@ -104,6 +104,45 @@ test('it blocks the page only with its pill (collapsed) or its panel (open): the
   expect(panel().hidden).toBe(false);
 });
 
+// jsdom has no PointerEvent: a pointerdown is a plain event of that type.
+const press = () => new Event('pointerdown', { bubbles: true, composed: true });
+const atWidth = (width: number) =>
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+test('a new error never opens the list: the pill pulses; a tap on the pill opens it, a press outside or Esc puts it away', () => {
+  atWidth(412);
+  try {
+    box.setCompile([problem()], []);
+    box.flush();
+    box.report('runtime', 'error', new Error('second'));
+    box.flush();
+    expect(box.expanded).toBe(false);
+    expect(panel().hidden).toBe(true);
+    expect(pill().classList.contains('pulse')).toBe(true);
+    // the app could not start: on a phone it still only pulses
+    box.announce();
+    expect(box.expanded).toBe(false);
+    // a tap on the pill opens it, and a press on the pill is not a press outside
+    pill().dispatchEvent(press());
+    pill().click();
+    expect(box.expanded).toBe(true);
+    // a press on the page puts it away
+    document.body.dispatchEvent(press());
+    expect(box.expanded).toBe(false);
+    // a press inside the panel does not
+    pill().click();
+    panel().dispatchEvent(press());
+    expect(box.expanded).toBe(true);
+    key({ key: 'Escape' });
+    expect(box.expanded).toBe(false);
+  } finally {
+    atWidth(1024);
+  }
+  // a wider window opens the list when the app could not start: there is nothing else to see
+  box.announce();
+  expect(box.expanded).toBe(true);
+});
+
 test('a compile error is a pill with its count and message, the list closed', () => {
   box.setCompile([problem()], [problem({ code: 'B0106', severity: 'warning', message: 'unused' })]);
   box.flush();
@@ -300,13 +339,21 @@ test('the keyboard: ↓ and ↑ between entries, Enter shows the stack, c copies
   expect(copied[0]).toContain('### Uncaught error\n\nsecond');
 });
 
-test('the panel is as the person left it after a reload: open, its filter, the pause', () => {
+test('a reload keeps the filter and the pause, and starts with the pill alone even if the list was open', () => {
   box.expand();
   box.setFilter('warnings');
   box.setPaused(true);
   box.destroy();
   box = make();
-  expect(box.expanded).toBe(true);
+  box.setCompile([problem()], []);
+  box.flush();
+  // every load starts collapsed: a sheet left open on a phone took the page's taps after each reload
+  expect(box.expanded).toBe(false);
+  expect(pill().hidden).toBe(false);
+  expect(panel().hidden).toBe(true);
+  expect(JSON.parse(sessionStorage.getItem('bloom-dev:logbox') ?? '{}')).not.toHaveProperty(
+    'expanded',
+  );
   expect(box.paused).toBe(true);
   expect(q('.filter[aria-pressed=true]').textContent).toContain('Warnings');
   // No storage at all: it starts closed, as it always does.

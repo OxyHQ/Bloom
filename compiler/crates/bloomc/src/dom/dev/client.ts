@@ -129,10 +129,10 @@ const appRuns = (): boolean => {
   return !!first && !(first.tagName === 'P' && first.getAttribute('role') === 'alert');
 };
 
-/** When the app could not start at all, the list opens by itself: there is nothing else to see. */
+/** When the app could not start at all, the list opens by itself on a wider window (there is nothing else to see); on a phone the pill pulses, and a tap opens it. */
 function openWhenBroken(): void {
   const check = () => {
-    if (!appRuns() && box.entries().some((e) => e.level === 'error')) box.expand();
+    if (!appRuns() && box.entries().some((e) => e.level === 'error')) box.announce();
   };
   if (document.readyState === 'complete') setTimeout(check, 150);
   else addEventListener('load', () => setTimeout(check, 150), { once: true });

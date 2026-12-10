@@ -115,6 +115,8 @@ export interface LogBox {
   setQuery(query: string): void;
   setPaused(paused: boolean): void;
   expand(focus?: boolean): void;
+  /** Opens the list on a wider window; on a phone it only pulses the pill: the sheet would take the page. */
+  announce(): void;
   collapse(): void;
   toggle(): void;
   entries(): Entry[];
@@ -421,6 +423,9 @@ kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5p
 @media (prefers-reduced-motion: no-preference) {
   .panel { animation: rise 160ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  /* A new error while the list is closed: the pill pulses, it never opens by itself on a phone. */
+  .pill.pulse { animation: pulse 600ms ease-out 2; }
+  @keyframes pulse { 50% { transform: scale(1.06); box-shadow: 0 0 0 6px var(--error-soft); } }
 }
 `;
 
@@ -466,8 +471,8 @@ const button = (text: string, attrs: Record<string, string> = {}, cls = 'tool') 
 /** A shortcut as `<kbd>`s: one per key elsewhere, one glyph run on a Mac (`⌥⇧E`). */
 const kbd = (combo: string) => h('kbd', { text: keys(combo) });
 
+/** What a reload keeps: the filters and the pause, never whether the list was open (every load starts with the pill alone). */
 interface Kept {
-  expanded?: boolean;
   filter?: Filter;
   paused?: boolean;
   framework?: boolean;
@@ -641,6 +646,8 @@ export function createLogBox(hooks: Hooks): LogBox {
   let compile: Entry[] = [];
   const page = new Map<string, Entry>();
   let expanded = false;
+  let lastErrors = 0;
+  let pulseTimer: ReturnType<typeof setTimeout> | undefined;
   let filter: Filter = kept.filter ?? 'all';
   let query = '';
   let paused = kept.paused ?? false;
@@ -654,7 +661,7 @@ export function createLogBox(hooks: Hooks): LogBox {
 
   const keep = () => {
     try {
-      sessionStorage.setItem(STORE, JSON.stringify({ expanded, filter, paused, framework }));
+      sessionStorage.setItem(STORE, JSON.stringify({ filter, paused, framework }));
     } catch {
       // No storage (a private window, blocked site data): the panel starts as it always does.
     }
@@ -877,6 +884,14 @@ export function createLogBox(hooks: Hooks): LogBox {
     return item;
   };
 
+  const pulse = () => {
+    pill.classList.remove('pulse');
+    void pill.offsetWidth;
+    pill.classList.add('pulse');
+    clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(() => pill.classList.remove('pulse'), 1300);
+  };
+
   const draw = () => {
     scheduled = false;
     const all = entries();
@@ -884,6 +899,8 @@ export function createLogBox(hooks: Hooks): LogBox {
     const warnings = all.filter((e) => e.level === 'warning').length;
     const logs = all.filter((e) => e.kind === 'console').length;
     const problems = errors + warnings;
+    if (errors > lastErrors && !expanded) pulse();
+    lastErrors = errors;
     // The pill: the errors and the warnings, never the logs.
     pill.replaceChildren();
     const counts = h('span', { class: 'counts' });
@@ -1009,6 +1026,11 @@ export function createLogBox(hooks: Hooks): LogBox {
     }
   };
   addEventListener('keydown', onKey, true);
+  // A press anywhere but the panel puts the list away (the press still reaches the page: the host takes none).
+  const onPressOutside = (event: PointerEvent) => {
+    if (expanded && !event.composedPath().includes(host)) api.collapse();
+  };
+  addEventListener('pointerdown', onPressOutside, true);
 
   // ↑/↓ between entries, Enter shows the stack, c copies: on the panel, never while typing.
   panel.addEventListener('keydown', (event) => {
@@ -1221,6 +1243,12 @@ export function createLogBox(hooks: Hooks): LogBox {
       ensureShown(true);
       if (focus) heading.focus();
     },
+    announce() {
+      if (phone()) {
+        draw();
+        pulse();
+      } else api.expand();
+    },
     collapse() {
       if (!expanded) return;
       const inside = shadow.activeElement !== null;
@@ -1266,6 +1294,8 @@ export function createLogBox(hooks: Hooks): LogBox {
     },
     destroy() {
       removeEventListener('keydown', onKey, true);
+      removeEventListener('pointerdown', onPressOutside, true);
+      clearTimeout(pulseTimer);
       removeEventListener('resize', onResize);
       schemeObserver?.disconnect();
       clearInterval(liftTimer);
@@ -1273,10 +1303,5 @@ export function createLogBox(hooks: Hooks): LogBox {
       host.remove();
     },
   };
-  // The panel as the person left it, across a reload.
-  if (kept.expanded) {
-    expanded = true;
-    draw();
-  }
   return api;
 }
