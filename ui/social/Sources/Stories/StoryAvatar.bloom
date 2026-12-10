@@ -48,9 +48,10 @@ public func storyInitials(_ name: String) -> String {
   return out
 }
 
-/// The square a ring of `size` takes: the picture, its gap and the stroke on both sides.
-public func storyRingBox(_ size: Double) -> Double {
-  size + (STORY_RING_GAP + STORY_RING_WIDTH) * 2.0
+/// The square a ring of `size` takes: the picture, its gap and the stroke on both sides, and an `outer` gap round the stroke (a
+/// profile's avatar, cut out of its banner by the same ring its plain avatar has).
+public func storyRingBox(_ size: Double, outer: Double = 0.0) -> Double {
+  size + (STORY_RING_GAP + STORY_RING_WIDTH + outer) * 2.0
 }
 
 /// A person's avatar in their story ring.
@@ -70,9 +71,14 @@ public struct StoryAvatar: View {
   public var colors: StoryRingColors = STORY_RING_WARM
   /// The gradient of something unseen shared with close friends.
   public var closeFriendsColors: StoryRingColors = STORY_RING_CLOSE_FRIENDS
+  /// A gap round the ring, in `gapFill`: a profile's avatar keeps the ring its plain avatar has over the banner, so the ring
+  /// sits inside it and nothing moves when stories come and go.
+  public var outerGap: Double = 0.0
+  /// The colour of the gaps, round the ring and inside it: the page's, unless the avatar sits on another fill.
+  public var gapFill: Color = .background
 
   public var body: some View {
-    let box = storyRingBox(size)
+    let box = storyRingBox(size, outer: outerGap)
     ZStack {
       StoryRingFace(
         name: name,
@@ -81,6 +87,8 @@ public struct StoryAvatar: View {
         size: size,
         colors: colors,
         closeFriendsColors: closeFriendsColors,
+        outerGap: outerGap,
+        gapFill: gapFill,
       )
       if live {
         Text(String(localized: "stories.live", defaultValue: "LIVE"))
@@ -109,8 +117,8 @@ public struct StoryAvatar: View {
   }
 }
 
-/// The ring and the picture: the gradient (or the grey ring) filling the square, then the gap in the page's colour, then the
-/// picture or the person's initials.
+/// The ring and the picture, from the outside in: the outer gap (none in the tray), the gradient (or the grey ring) filling what
+/// it leaves, then the inner gap, then the picture or the person's initials; each the one before padded inward.
 struct StoryRingFace: View {
   let name: String
   let image: String?
@@ -118,6 +126,8 @@ struct StoryRingFace: View {
   let size: Double
   let colors: StoryRingColors
   let closeFriendsColors: StoryRingColors
+  var outerGap: Double = 0.0
+  var gapFill: Color = .background
 
   var body: some View {
     let box = storyRingBox(size)
@@ -148,11 +158,14 @@ struct StoryRingFace: View {
       }
       StoryPicture(name: name, image: image, size: size)
       .padding(.all, STORY_RING_GAP)
-      .background(.background)
+      .background(gapFill)
       .corner(.full)
     }
     .alignment(.center)
     .frame(width: box, height: box)
+    .padding(.all, outerGap)
+    .background(gapFill)
+    .corner(.full)
   }
 }
 

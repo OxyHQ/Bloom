@@ -175,3 +175,8 @@ test("only the next item's picture, or a video's still, loads ahead; words load 
   words.kind = .text
   #expect(storyPreload(words) == none)
 }
+
+test("a ring with an outer gap takes the plain avatar's box: 72 + (2.5 + 2.5 + 4) × 2 = 90") {
+  #expect(storyRingBox(72.0, outer: 4.0) == 90.0)
+  #expect(storyRingBox(56.0) == 66.0)
+}
