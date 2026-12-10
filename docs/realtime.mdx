@@ -80,4 +80,9 @@ standalone_test`).
 
 ## Platforms
 
-The web uses the platform's `WebSocket`, Android OkHttp (`WebSocketExterns.kt`). The transport is WebSocket only (no polling).
+The web uses the platform's `WebSocket`, Android OkHttp (`WebSocketExterns.kt`). The client's transport is Engine.IO's as the
+standard client uses them (`SocketIOTransport.engine()`, `transports: ['websocket', 'polling']`): a WebSocket first and, when it
+closes before the server says anything (a server with no WebSocket upgrade, such as a local Bun dev server, or a network that
+blocks it), HTTP long-polling over `HTTPClient`, which probes a WebSocket on the same session and moves to it once the poll in
+flight has come back. After a WebSocket that failed, the transport's next connections start with polling. `.webSocket` is the
+WebSocket alone; `EngineIOSocket` and `EngineIOPolling` are a test's own.

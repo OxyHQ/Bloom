@@ -1045,7 +1045,7 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `func authorizing(_ authorizer: (HTTPRequestInfo) async -> String?) -> HTTPClient`: The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token): `none` sends the request with the client's headers as they are.
 - `func whenUnauthorized(_ refresh: () async -> Bool) -> HTTPClient`: The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the request again with the authorizer asked anew. `false` leaves the 401 as the `HTTPError`.
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
-- `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299.
+- `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, text plain: String? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's polling frames), or none.
 - `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
 - `func upload(_ method: HTTPMethod = .post, _ path: String, file: URL, name: String = "file", field: String = "file", mimeType: String? = none, fields: [String: String] = [:], query: [String: String] = [:], cancellation: TaskSignal? = none, onProgress: ((Double) -> Void)? = none) async throws -> HTTPResponse`: A file as `multipart/form-data` (`POST` by default): `file`, a `file:`, `content:` or `blob:` URL (a picked document, a captured photo, a recording), is the part `field` (`file`) called `name`, of type `mimeType` (its own when none), and `fields` are the form's text fields (`language`); the client's headers go along (`Authorization`), and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share of the file sent (0 to 1); `cancellation` (or the `.task` that leaves) stops it. Throws an `HTTPError` unless the status is 200–299.
 - `static func putFileRange(_ url: URL, file: URL, start: Int, end: Int, timeout: Double = 300.0, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> HTTPResponse`: One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:`, `content:` or `blob:` URL a picker gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header and no credentials, as the URL signs exactly the part's length; a redirect is not followed. The bytes are streamed, not held whole, and `onProgress` hears how many were sent. The status is the caller's to read (a 403 is an expired URL to ask again for); a network failure, the `timeout` (seconds) or `cancellation` throws.  let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize) if reply.status == 403 { … ask for a fresh URL … }
@@ -2105,10 +2105,11 @@ How long to wait before connecting again after the `attempt`th failure in a row 
 ## SocketIO
 
 Bloom (I/O): `SocketIOClient`, a Socket.IO client over `WebSocket`, with no JavaScript dependency: Engine.IO v4 on the
-WebSocket transport, namespaces multiplexed over one connection (Socket.IO's manager), events and their acknowledgements, the
-handshake's `auth` asked anew on every connection, the server's heartbeat watched, reconnection with a backoff
-(`WebSocketBackoff`), rooms joined while a view wants them and joined again after every reconnection, a pause while the app is in
-the background and a wait while the device is offline. No polling transport or binary attachments.
+WebSocket transport, falling back to HTTP long-polling (and upgrading from it) where a WebSocket cannot open, namespaces
+multiplexed over one connection (Socket.IO's manager), events and their acknowledgements, the handshake's `auth` asked anew on
+every connection, the server's heartbeat watched, reconnection with a backoff (`WebSocketBackoff`), rooms joined while a view
+wants them and joined again after every reconnection, a pause while the app is in the background and a wait while the device is
+offline. No binary attachments.
 
 One connection per server for the whole app: `SocketIOClient.shared(base)` is it, and every screen listens on it. A listener, a
 room or a connection hook returns the call that stops it, so a view ties it to its life:
@@ -2195,6 +2196,32 @@ How a client opens its connection: `open(url, onMessage, onClose)` hands over th
 - `let open: (String, (String) -> Void, () -> Void) -> SocketIOLink`
 - `init(open: (String, (String) -> Void, () -> Void) -> SocketIOLink)`
 - `static var webSocket: SocketIOTransport`: The platform's WebSocket (`WebSocket.connect`).
+- `static func engine(socket: EngineIOSocket = EngineIOSocket.webSocket, polling: EngineIOPolling = EngineIOPolling.http) -> SocketIOTransport`: Engine.IO's transports as the standard client uses them (`transports: ['websocket', 'polling']`): a WebSocket first, HTTP long-polling when it cannot open (a server with no WebSocket upgrade, such as a local dev server, or a network that blocks it), upgraded to a WebSocket on the same session when the server offers one. A WebSocket that failed sends the transport's next connections straight to polling. `socket` and `polling` are a test's own; the real ones are the platform's.
+
+### `struct EngineIOPolling`
+
+The HTTP side of Engine.IO's polling transport: `get(url, signal)` is a long-poll (its body, the frames the server held, joined by a record separator) and `post(url, frames)` sends frames, joined the same way. The real one is `HTTPClient`'s; a test plays the server.
+
+- `let get: (String, TaskSignal?) async throws -> String`
+- `let post: (String, String) async throws -> Void`
+- `init(get: (String, TaskSignal?) async throws -> String, post: (String, String) async throws -> Void)`
+- `static var http: EngineIOPolling`: Over `HTTPClient`: a long-poll waits up to a minute (the server answers within its ping interval), a frame is posted as text.
+
+### `struct EngineIOSocket`
+
+A WebSocket as Engine.IO's transports open it: `open(url, onOpen, onMessage, onClose)` hands over the link and calls `onClose` once, last (also when it never opened). The real one is `WebSocket`; a test hands its own.
+
+- `let open: (String, () -> Void, (String) -> Void, () -> Void) -> SocketIOLink`
+- `init(open: (String, () -> Void, (String) -> Void, () -> Void) -> SocketIOLink)`
+- `static var webSocket: EngineIOSocket`: The platform's WebSocket (`WebSocket.connect`).
+
+### `func engineIOPollingURL(_ url: String, sid: String? = none, stamp: String = "") -> String`
+
+The polling URL of a connection's WebSocket URL (`socketIOURL`): `wss://host/socket.io/?EIO=4&transport=websocket` is `https://host/socket.io/?EIO=4&transport=polling`, with the session's `sid` once the handshake gave one and `t`, a stamp that keeps a cache from answering a poll.
+
+### `func engineIOFrames(_ body: String) -> [String]`
+
+The frames of one polling body, in order (`2␞42["a",1]` is a ping and an event); an empty body has none.
 
 ### `enum SocketIOState: String`
 

@@ -329,6 +329,9 @@ fn an_app_that_speaks_socket_io_links_the_web_socket_under_it() {
     assert!(p.files.iter().any(|f| f.ends_with("std/WebSocketExterns.kt")), "{:?}", p.files);
     assert!(p.gradle.contains("okhttp"), "{}", p.gradle);
     assert!(p.std.contains("class SocketIOClient"), "{}", p.std);
+    // Engine.IO's polling fallback rides along, over the HTTP client's externs.
+    assert!(p.std.contains("class EngineIOSession"), "{}", p.std);
+    assert!(p.files.iter().any(|f| f.ends_with("std/HttpExterns.kt")), "{:?}", p.files);
 }
 
 const DOWNLOAD: &str = "public struct App: View {\n  public var body: some View {\n    Button(\"PDF\") { Task { _ = try? await HTTPClient(baseURL: URL.parse(\"https://api.example\")!).download(\"q.pdf\", name: \"q.pdf\", type: \"application/pdf\") } }\n  }\n}\n";

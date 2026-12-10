@@ -658,7 +658,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
     ("BigInt", &["Core", "JSON"]),
-    ("SocketIO", &["Core", "JSON", "WebSocket", "Concurrency", "Time", "AppLifecycle"]),
+    ("SocketIO", &["Core", "JSON", "WebSocket", "HTTP", "URL", "Concurrency", "Time", "AppLifecycle"]),
     ("Live", &["Core", "JSON", "Concurrency", "Time"]),
 ];
 

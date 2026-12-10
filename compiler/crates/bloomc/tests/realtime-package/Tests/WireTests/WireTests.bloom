@@ -275,3 +275,121 @@ test("an event's version is the server's time or number") {
   #expect(liveVersion(Int.encode(42)) == 42.0)
   #expect(liveVersion(none) > 0.0)
 }
+
+test("the polling URL is the WebSocket's on HTTP, with the session and a stamp") {
+  let ws = "wss://api.example.com/socket.io/?EIO=4&transport=websocket"
+  #expect(engineIOPollingURL(ws) == "https://api.example.com/socket.io/?EIO=4&transport=polling")
+  #expect(engineIOPollingURL("ws://localhost:4110/socket.io/?EIO=4&transport=websocket", sid: "s1", stamp: "7")
+    == "http://localhost:4110/socket.io/?EIO=4&transport=polling&sid=s1&t=7")
+  #expect(engineIOFrames("2\u{1E}42[\"a\",1]") == ["2", "42[\"a\",1]"])
+  #expect(engineIOFrames("") == [])
+}
+
+/// A client on the engine transport of `server`, as `testClient` sets one up.
+func engineClient(_ server: EngineServer) -> SocketIOClient {
+  let client = SocketIOClient(
+    "http://localhost:4110",
+    backoff: WebSocketBackoff(base: 0.0, factor: 2.0, ceiling: 0.0, jitter: 0.0),
+  )
+  client.transport = server.transport()
+  client.idleGrace = 0.05
+  client.backgroundPause = none
+  return client
+}
+
+test("a server with a WebSocket is spoken to over it alone") {
+  let server = EngineServer()
+  let client = engineClient(server)
+  var liked: [String] = []
+  let stop = client.on("post:liked") { data in liked.append(data["postId"]?.string ?? "") }
+  #expect(server.sockets == ["ws://localhost:4110/socket.io/?EIO=4&transport=websocket"])
+  server.socketOpens()
+  server.socketSay("0{\"sid\":\"w\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}")
+  await settle()
+  #expect(server.socketSent == ["40"])
+  server.socketSay("40{\"sid\":\"a\"}")
+  #expect(client.isConnected)
+  server.socketSay("42[\"post:liked\",{\"postId\":\"p1\"}]")
+  #expect(liked == ["p1"])
+  #expect(server.polls.isEmpty)
+  stop()
+  client.close()
+}
+
+test("where the WebSocket cannot open, the client polls, then moves to the WebSocket the server offers") {
+  let server = EngineServer()
+  let client = engineClient(server)
+  var liked: [String] = []
+  let stop = client.on("post:liked") { data in liked.append(data["postId"]?.string ?? "") }
+  // The local server has no upgrade: the WebSocket closes before it says anything.
+  server.socketClose()
+  await settle()
+  #expect(server.polls.count == 1)
+  #expect(server.polls[0].hasPrefix("http://localhost:4110/socket.io/?EIO=4&transport=polling&t="))
+  server.reply(["0{\"sid\":\"s1\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000}"])
+  await settle()
+  // The namespace is asked for in a post on the session, and the next poll waits on it.
+  #expect(server.posts == ["40"])
+  #expect(server.polls.count == 2)
+  #expect(server.polls[1].contains("&sid=s1&t="))
+  // The server's frames come in a poll's body, the accepted namespace and an event together.
+  server.reply(["40{\"sid\":\"a\"}", "42[\"post:liked\",{\"postId\":\"p1\"}]"])
+  await settle()
+  #expect(client.isConnected)
+  #expect(liked == ["p1"])
+  // A ping in a poll is answered in a post.
+  server.reply(["2"])
+  await settle()
+  #expect(server.posts.last == "3")
+  // The probe: a WebSocket on the session, `2probe` once it opens.
+  #expect(server.sockets.count == 2)
+  #expect(server.sockets[1] == "ws://localhost:4110/socket.io/?EIO=4&transport=websocket&sid=s1")
+  server.socketOpens()
+  #expect(server.socketSent == ["2probe"])
+  server.socketSay("3probe")
+  // An emit while the poll in flight is flushed waits for the move.
+  client.emit("hello", String.encode("x"))
+  #expect(server.socketSent == ["2probe"])
+  server.reply(["6"])
+  await settle()
+  // The move (`5`), then what waited, over the WebSocket; polling stops.
+  #expect(server.socketSent == ["2probe", "5", "42[\"hello\",\"x\"]"])
+  let polled = server.polls.count
+  server.socketSay("42[\"post:liked\",{\"postId\":\"p2\"}]")
+  #expect(liked == ["p1", "p2"])
+  await settle()
+  #expect(server.polls.count == polled)
+  client.emit("again", String.encode("y"))
+  #expect(server.socketSent.last == "42[\"again\",\"y\"]")
+  stop()
+  client.close()
+}
+
+test("a probe that fails leaves the client polling, and the transport polls first next time") {
+  let server = EngineServer()
+  let transport = server.transport()
+  let client = engineClient(server)
+  client.transport = transport
+  let stop = client.on("post:liked") { _ in }
+  server.socketClose()
+  await settle()
+  server.reply(["0{\"sid\":\"s1\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000}"])
+  await settle()
+  // The probe never opens.
+  server.socketClose()
+  server.reply(["40"])
+  await settle()
+  #expect(client.isConnected)
+  #expect(server.polling)
+  client.emit("hello", String.encode("x"))
+  await settle()
+  #expect(server.posts.last == "42[\"hello\",\"x\"]")
+  // The connection drops (the server closes the session): the next one starts with polling, no WebSocket first.
+  let sockets = server.sockets.count
+  server.reply(["1"])
+  await settle(20)
+  #expect(server.polls.last?.contains("sid=") == false)
+  #expect(server.sockets.count == sockets)
+  stop()
+  client.close()
+}

@@ -264,17 +264,21 @@ extension HTTPClient {
     self.baseURL.appending(path: path).appendingQuery(query)
   }
 
-  /// One request; throws an `HTTPError` unless its status is 200–299.
+  /// One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's
+  /// polling frames), or none.
   public func send(
     _ method: HTTPMethod,
     _ path: String,
     query: [String: String] = [:],
     json body: JSONValue? = none,
+    text plain: String? = none,
     cancellation: TaskSignal? = none,
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
-    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
-    let text = body.map { stringifyJSON($0, 0) }
+    let base = body != none
+      ? self.headers.setting("content-type", "application/json")
+      : (plain != none ? self.headers.setting("content-type", "text/plain;charset=UTF-8") : self.headers)
+    let text = body.map { stringifyJSON($0, 0) } ?? plain
     let seen = self.refreshGeneration()
     var reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
     if reply.status == 401 {

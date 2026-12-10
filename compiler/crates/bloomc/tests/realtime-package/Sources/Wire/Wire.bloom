@@ -54,3 +54,70 @@ public func testClient(_ server: TestServer) -> SocketIOClient {
   client.backgroundPause = none
   return client
 }
+
+/// An Engine.IO server played by the test for `SocketIOTransport.engine`: its WebSockets (each one opened, refused or answered by the
+/// test) and its polling (each long-poll held until the test answers it, each post recorded).
+public final class EngineServer {
+  /// The URLs of the WebSockets opened, in order.
+  public var sockets: [String] = []
+  /// The polls asked, by URL, in order.
+  public var polls: [String] = []
+  /// The bodies posted, in order.
+  public var posts: [String] = []
+  /// What the client sent on the WebSocket it moved to (or opened first), in order.
+  public var socketSent: [String] = []
+  private var openSocket: (() -> Void)? = none
+  private var socketSays: ((String) -> Void)? = none
+  private var socketCloses: (() -> Void)? = none
+  private var answer: ((String) -> Void)? = none
+
+  public init() {}
+
+  /// The transport to give a `SocketIOClient`.
+  public func transport() -> SocketIOTransport {
+    SocketIOTransport.engine(
+      socket: EngineIOSocket(open: { url, onOpen, onMessage, onClose in
+        self.sockets.append(url)
+        self.openSocket = onOpen
+        self.socketSays = onMessage
+        self.socketCloses = onClose
+        return SocketIOLink(
+          send: { text in
+            self.socketSent.append(text)
+            return true
+          },
+          close: { self.socketCloses?() },
+        )
+      }),
+      polling: EngineIOPolling(get: { url, signal in await self.hold(url) }, post: { url, text in self.record(text) }),
+    )
+  }
+
+  /// A long-poll: held until the test answers it.
+  func hold(_ url: String) async -> String {
+    polls.append(url)
+    var got: String? = none
+    answer = { text in got = text }
+    while got == none {
+      do { try await sleep(for: .milliseconds(1)) } catch { return "" }
+    }
+    return got ?? ""
+  }
+
+  func record(_ body: String) { posts.append(body) }
+
+  /// The last WebSocket opens.
+  public func socketOpens() { openSocket?() }
+  /// The last WebSocket says `text`.
+  public func socketSay(_ text: String) { socketSays?(text) }
+  /// The last WebSocket closes (refused before it opened, or dropped).
+  public func socketClose() { socketCloses?() }
+  /// The poll waiting is answered with `frames`, joined as Engine.IO joins them.
+  public func reply(_ frames: [String]) {
+    let waiting = answer
+    answer = none
+    waiting?(frames.joined(separator: "\u{1E}"))
+  }
+  /// Whether a poll is waiting for its answer.
+  public var polling: Bool { answer != none }
+}
