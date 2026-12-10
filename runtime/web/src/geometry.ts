@@ -93,16 +93,29 @@ export function m$onToolbarRoom(
       const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;
       report(Math.max(0, Math.floor(box.width + room - gap + 0.01)));
     };
+    // It watches what the room is measured against (the row, what leads, the other actions), never the action this view is in nor the
+    // group that holds it: the app grows the view to the room it is told, and an observer of the view would hear that growth as a
+    // change of the room in the frame it was written (a ResizeObserver loop). Its own growth leaves the room as it was (as wide as
+    // it grows, the actions' start moves back).
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(measure);
       queueMicrotask(() => {
-        const row = e.closest('.bl-top-toolbar-trailing')?.parentElement;
-        observer?.observe(e);
-        if (row)
+        const trailing = e.closest<HTMLElement>('.bl-top-toolbar-trailing');
+        const row = trailing?.parentElement;
+        if (row && trailing) {
+          let action: HTMLElement = e;
+          while (action.parentElement && action.parentElement !== trailing)
+            action = action.parentElement;
+          observer?.observe(row);
           for (const child of Array.from(
-            row.querySelectorAll(':scope > *, .bl-top-toolbar-title-text, .bl-top-toolbar-visual'),
+            row.querySelectorAll<HTMLElement>(
+              ':scope > *, .bl-top-toolbar-title-text, .bl-top-toolbar-visual',
+            ),
           ))
-            observer?.observe(child);
+            if (child !== trailing) observer?.observe(child);
+          for (const other of Array.from(trailing.children))
+            if (other !== action) observer?.observe(other);
+        }
         measure();
       });
     }

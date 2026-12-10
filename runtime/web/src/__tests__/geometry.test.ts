@@ -104,3 +104,36 @@ test('a toolbar action’s room ends at the title’s visual: a mark in the midd
   dispose();
   row.remove();
 });
+
+test('a toolbar action’s room is never measured against itself: its observer watches what leads and the other actions, not the action nor their group', async () => {
+  const watched: Element[] = [];
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    observe(target: Element) {
+      watched.push(target);
+    }
+    disconnect() {}
+  };
+  const row = document.body.appendChild(document.createElement('div'));
+  row.className = 'bl-top-toolbar-row';
+  const leading = row.appendChild(document.createElement('div'));
+  leading.className = 'bl-top-toolbar-leading';
+  const trailing = row.appendChild(document.createElement('div'));
+  trailing.className = 'bl-top-toolbar-trailing';
+  const other = trailing.appendChild(document.createElement('button'));
+  let action: Element | undefined;
+  const dispose = mount(
+    (() => {
+      action = m$onToolbarRoom(Text('Ask Alia'), () => {});
+      return action;
+    }) as never,
+    trailing,
+  );
+  await Promise.resolve();
+  await Promise.resolve();
+  // The app grows the action to the room it is told: watching it, or the group it widens, would answer that growth in the frame it was written.
+  expect(watched).toEqual(expect.arrayContaining([row, leading, other]));
+  expect(watched).not.toContain(action);
+  expect(watched).not.toContain(trailing);
+  dispose();
+  row.remove();
+});
