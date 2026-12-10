@@ -58,18 +58,14 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.draw.innerShadow
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import so.oxy.bloom.glassmenu.motion.GlassJelly
 import so.oxy.bloom.glassmenu.overlay.GlassFeedback
@@ -1201,17 +1197,4 @@ private object OpWarm {
   }
 }
 
-/** One shadow layer under a floating card: its offset and blur in points, and its colour. */
-class ElevationLayer(val x: Float, val y: Float, val blur: Float, val color: Color)
 
-/**
- * A floating card's elevation (a toast's `NOTIFICATION_SHADOW`), drawn here because shadows are the
- * material's: each layer as React Native draws a `boxShadow` (an offset, a blur, no spread).
- */
-fun Modifier.bloomElevation(shape: Shape, layers: List<ElevationLayer>): Modifier {
-  var m: Modifier = this
-  for (layer in layers) {
-    m = m.dropShadow(shape, Shadow(radius = layer.blur.dp, color = layer.color, offset = DpOffset(layer.x.dp, layer.y.dp)))
-  }
-  return m
-}

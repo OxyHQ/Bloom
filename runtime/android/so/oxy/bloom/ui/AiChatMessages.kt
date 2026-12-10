@@ -4,6 +4,7 @@
 // page, pushed right with a 6 dp bleed past the column and hugging its text up to half the column.
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -25,9 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
@@ -117,17 +118,15 @@ fun AiChatUserMessage(
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
-  val dark = LocalDark.current
   val fill = surfaceFillOn(LocalBacking.current ?: Colors.surface)
   val shape = RoundedCornerShape(CardRadius)
-  val shadow = Color.Black.copy(alpha = if (dark) 0.14f else 0.05f)
   // Half the column and a little over (the offset's 6): a layout modifier, not a subcomposition per message.
   Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
     RevealFade(animate, Modifier.offset(x = 6.dp).widthFraction(0.5f, extra = 6.dp)) {
       Box(
         Modifier
-          .shadow(1.dp, shape, clip = false, ambientColor = shadow, spotColor = shadow)
           .background(fill, shape)
+          .border(Dp.Hairline, Colors.border, shape)
           .padding(horizontal = 12.dp, vertical = 11.dp),
       ) {
         CompositionLocalProvider(LocalReveal provides remember(animate) { RevealSlots(animate) }) {

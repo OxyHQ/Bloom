@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,7 +107,6 @@ internal fun AnchoredMenu(
           transformOrigin = origin
         }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
-        .shadow(18.dp, shape, clip = false)
         .clip(shape)
         .bloomSheetGlass(presenter, AnchoredMenuGeometry.corner, true) { glassOrigin }
         .semantics {

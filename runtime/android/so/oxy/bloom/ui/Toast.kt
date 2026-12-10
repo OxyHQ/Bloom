@@ -307,7 +307,6 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
       .padding(horizontal = 16.dp)
       .fillMaxWidth()
       .then(if (contentVisible) Modifier else Modifier.fillMaxHeight())
-      .bloomElevation(shape, if (LocalDark.current) TOAST_SHADOW_DARK else TOAST_SHADOW_LIGHT)
       .bloomMaterial(shape, p.card)
       .border(1.dp, p.input, shape)
       .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
@@ -342,12 +341,3 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
   }
 }
 
-/** `NOTIFICATION_SHADOW`: two soft layers under the card. */
-private val TOAST_SHADOW_LIGHT = listOf(
-  ElevationLayer(0f, 1f, 1f, Color.Black.copy(alpha = 0.04f)),
-  ElevationLayer(0f, 4f, 4f, Color.Black.copy(alpha = 0.02f)),
-)
-private val TOAST_SHADOW_DARK = listOf(
-  ElevationLayer(0f, 1f, 1f, Color.Black.copy(alpha = 0.14f)),
-  ElevationLayer(0f, 4f, 4f, Color.Black.copy(alpha = 0.10f)),
-)

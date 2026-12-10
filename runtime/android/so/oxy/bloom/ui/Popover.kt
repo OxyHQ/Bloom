@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -139,7 +138,6 @@ fun BloomPopover(
       Modifier
         .width(panelWidth)
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
-        .shadow(12.dp, shape, clip = false)
         .clip(shape)
         .bloomSheetGlass(presenter, POPOVER_CORNER, true) { glassOrigin }
         .semantics {
