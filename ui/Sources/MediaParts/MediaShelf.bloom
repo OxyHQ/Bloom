@@ -1,5 +1,5 @@
 // MediaParts: a shelf of media (YouTube's "Continue watching", "Subscriptions" and a Library's "History"; Mention's Clips shelf):
-// its heading (a glyph and the title, 18 on 28 bold, a level-2 heading) with an action at the far end ("View all", "Open clips"),
+// its heading (a glyph and the title, 18 on 28 bold in the text face, a level-2 heading) with an action at the far end ("View all", "Open clips"),
 // then its cards in one row that scrolls sideways inside the page, never widening it. The caller gives each card its width and its
 // id; the shelf keeps `inset` at its sides (the page's own room, less what a card keeps round itself). Pure flow.
 //
@@ -33,8 +33,11 @@ public struct MediaShelf: View {
       HStack(alignment: .center, spacing: .md) {
         HStack(alignment: .center, spacing: .sm) {
           if let glyph = icon { Icon(glyph).size(.lg).foregroundStyle(.primary) }
-          Text(title).font("18").leading("28px").weight(.bold).foregroundStyle(.foreground).lineLimit(1).headingLevel(2)
+          Text(title).font("18").leading("28px").weight(.bold).foregroundStyle(.foreground).lineLimit(1)
         }
+        // The row is the level-2 heading, its title in the text face (Mention's Clips shelf, a React Native `Text` header in Inter):
+        // a `Text` that is itself a heading takes Bloom's display face.
+        .headingLevel(2)
         .grow()
         .shrink(.normal)
         if let act = action {
