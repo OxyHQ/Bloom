@@ -95,7 +95,9 @@ done
 echo $$ >"$lock/pid"
 started_of $$ >"$lock/started"
 echo "rebuild-shared-binary from $here" >"$lock/what"
-trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"' EXIT
+# bash 3.2 (macOS's) exits 0 on an unbound variable when an EXIT trap is set: only a run that reaches its end succeeds.
+finished=false
+trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"; [[ $finished == true ]] || exit 1' EXIT
 
 # 1. The shared checkout up to origin/bloom, and nothing stale in it.
 cd "$shared"
@@ -127,7 +129,7 @@ CARGO_TARGET_DIR="$target" cargo build -p bloomc -p bloom_native --bins --locked
 say "built: $(tr '\n' ';' <"$stamp")"
 
 # 4. Exactly one dev server per port, on this binary.
-$restart || exit 0
+$restart || { finished=true; exit 0; }
 mkdir -p "$BLOOM_DEV_LOG_DIR"
 for server in "${servers[@]}"; do
   port="${server%%:*}"
@@ -155,3 +157,4 @@ for server in "${servers[@]}"; do
     exit 1
   fi
 done
+finished=true

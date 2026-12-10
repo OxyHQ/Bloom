@@ -110,9 +110,11 @@ lock_take() { # lock_take <dir> <what this run does>
 }
 lock_release() { [[ -z "$held_lock" || "$(cat "$held_lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$held_lock"; held_lock=""; }
 
+# bash 3.2 (macOS's) exits 0 on an unbound variable when an EXIT trap is set: only a run that reaches its end passes.
+finished=false
 if [ -n "${ANDROID_CHECK_LOCK:-}" ] || [ -d "$tools" ]; then
   # The owner's machine: one compile at a time, in kept app folders, on the shared warm daemon with the shared heap.
-  trap lock_release EXIT
+  trap 'lock_release; [[ $finished == true ]] || exit 1' EXIT
   lock_take "${ANDROID_CHECK_LOCK:-$tools/android-check.lock}" "Bloom $(git -C "$C" rev-parse --short HEAD): compile-apps.sh ($APPS)"
   work=$tools/android-check/Bloom-apps
   mkdir -p "$work"
@@ -120,7 +122,7 @@ if [ -n "${ANDROID_CHECK_LOCK:-}" ] || [ -d "$tools" ]; then
   daemon=()
 else
   work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-compile-apps.XXXXXX")
-  trap 'rm -rf "$work"' EXIT
+  trap 'rm -rf "$work"; [[ $finished == true ]] || exit 1' EXIT
   daemon=(--no-daemon)
 fi
 # The app of every BloomUI and BloomSocial module: each is imported, so each is compiled into it (the modules an app imports are
@@ -176,4 +178,5 @@ for app in $APPS; do
     status=1
   fi
 done
+finished=true
 exit $status
