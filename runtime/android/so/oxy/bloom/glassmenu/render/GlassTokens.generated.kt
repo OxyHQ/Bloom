@@ -5,11 +5,11 @@ package so.oxy.bloom.glassmenu.render
 object GlassTokens {
   /** The body's blur radius, dp (`createBlurEffect`). */
   const val BlurDp = 5f
-  /** A menu's glass as it opens: the radius it grows into, dp. */
+  /** A menu's glass as it opens: the radius its blur grows into, dp (the menu is the same glass, veiled the same way). */
   const val MenuBlurDp = 24f
   /** The body: saturation, the levels and the roll-off; its veil is the theme's background at [VeilLight] or [VeilDark]. */
-  val Light = GlassRecipe(1.2f, 0.4f, 1.03f, 0f, 0f)
-  val Dark = GlassRecipe(1.3f, 0.125f, 1.125f, 0.4f, 0f)
+  val Light = GlassRecipe(1.2f, 0.4f, 1.03f, 0f)
+  val Dark = GlassRecipe(1.3f, 0.125f, 1.125f, 0.4f)
   const val VeilLight = 0.2f
   const val VeilDark = 0.12f
   /** A tinted glass's veil of its own colour. */

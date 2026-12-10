@@ -328,8 +328,8 @@ internal class GlassMenuSession(
     child?.draw(canvas, backdrop, limits)
   }
 
-  // Where the last draw drew anything, in window px, within [limits]: the glass's shadow rect, which holds the glass
-  // (its material draws nothing outside the shape) and, while it animates, its foreground (the portal draws nothing
+  // Where the last draw drew anything, in window px, within [limits]: the glass's rect (its shapes and their jelly's
+  // reach: its material draws nothing outside the shape) and, while it animates, its foreground (the portal draws nothing
   // outside the shape either). At rest the foreground's whole node; a trigger drawn without glass, or a submenu, is
   // the whole window.
   fun drawnBounds(out: Rect, limits: Rect) {
@@ -338,8 +338,8 @@ internal class GlassMenuSession(
       return
     }
     val renderer = anchor.renderer(density)
-    val shadow = renderer.shadowBounds
-    out.set(floor(shadow.left).toInt(), floor(shadow.top).toInt(), ceil(shadow.right).toInt(), ceil(shadow.bottom).toInt())
+    val glass = renderer.glassBounds
+    out.set(floor(glass.left).toInt(), floor(glass.top).toInt(), ceil(glass.right).toInt(), ceil(glass.bottom).toInt())
     if (!animating) out.union(renderer.foregroundBounds)
     out.inset(-BoundsSlack, -BoundsSlack)
     if (!out.intersect(limits)) out.setEmpty()

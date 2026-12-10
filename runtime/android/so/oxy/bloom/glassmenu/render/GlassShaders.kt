@@ -186,7 +186,6 @@ uniform float lensAmount;
 uniform float outerHeight;
 uniform float outerAmount;
 uniform float4 face;
-uniform float4 faceFill;
 uniform float4 tint;
 uniform float highlightAlpha;
 uniform float rimAlpha;
@@ -214,7 +213,6 @@ float3 glassFace(float3 sampled) {
         luminance = dot(color, float3(.2126, .7152, .0722));
     }
     color = (luminance * (face.z - face.y) + face.y) + (color - luminance) * face.x;
-    color = mix(color, faceFill.rgb, faceFill.a);
     return mix(color, tint.rgb, tint.a);
 }
 float3 glassVibrant(float3 c) {
@@ -299,16 +297,5 @@ half4 main(float2 coord) {
     float profile = sqrt(max(1.0 - (1.0 - t) * (1.0 - t), 0.0));
     float innerAA = clamp((height - inside) / aa + 0.5, 0.0, 1.0);
     return content.eval(coord + amount * field.yz * (1.0 - profile) * innerAA) * half(coverage);
-}
-"""
-
-const val GlassShadowShader = """
-uniform float4 shadowParams;
-uniform float surfaceOpacity;
-""" + FieldFunctions + EdgeFunctions + """
-half4 main(float2 p) {
-    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
-    float shadow = nativeGaussianTail(distance / shadowParams.x) * shadowParams.y * shadowParams.w * surfaceOpacity;
-    return half4(0.0, 0.0, 0.0, shadow);
 }
 """

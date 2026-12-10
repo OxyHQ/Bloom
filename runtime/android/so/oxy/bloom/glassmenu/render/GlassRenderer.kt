@@ -31,13 +31,11 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
   private val materialPaint = Paint().apply { shader = material }
   private var solidColor: Int? = null
   private var solidInput: Shader? = null
-  private val shadow = RuntimeShader(GlassShadowShader)
-  private val shadowPaint = Paint().apply { shader = shadow }
-  private val shadowRect = RectF()
+  private val glassRect = RectF()
   private val foregroundRect = Rect()
-  // Where the last glass drew anything (its shadow's rect: the glass and its rim lie inside it, the material and the
-  // portal draw nothing outside the shape), and where its foreground was drawn, in window px.
-  val shadowBounds: RectF get() = shadowRect
+  // Where the last glass drew anything (its shapes and their jelly's reach: the material and the portal draw nothing outside
+  // the shape; the glass casts no shadow, ADR 0015), and where its foreground was drawn, in window px.
+  val glassBounds: RectF get() = glassRect
   val foregroundBounds: Rect get() = foregroundRect
   private val warmPaint = Paint().apply { color = Color.WHITE }
   private val windowLimits = Rect()
@@ -88,10 +86,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.preallocate()
     texture.bindPrepared(material)
     texture.bindPrepared(portal)
-    texture.bindPrepared(shadow)
     material.setFloatUniform("surfaceOpacity", 0f)
-    shadow.setFloatUniform("surfaceOpacity", 0f)
-    canvas.drawRect(0f, 0f, WarmSize.toFloat(), WarmSize.toFloat(), shadowPaint)
     val clamp = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.CLAMP)
     val decal = RenderEffect.createBlurEffect(WarmSample, WarmSample, Shader.TileMode.DECAL)
     warm(canvas, RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), clamp))
@@ -123,7 +118,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     texture.update(if (active) field else null)
     bindField(material, state)
     bindField(portal, state)
-    bindField(shadow, state)
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -192,12 +186,8 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
     val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
 
-    val shadowRadius = (4f + 20f * t) * density
-    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
-    shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
-    shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
-    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-    canvas.drawRect(shadowRect, shadowPaint)
+    val reach = 9f * density + state.smoothing
+    glassRect.set(union.left - reach, union.top - reach, union.right + reach, union.bottom + reach)
 
     val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
     windowLimits.set(limits)
@@ -213,26 +203,25 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       return
     }
 
-    val control = if (state.dark) GlassRecipe.ControlDark else GlassRecipe.ControlLight
-    val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
+    // Bloom's one glass (`GlassTokens`, spec.glass): a control and the menu it opens into are the same body; only their veils differ.
+    val recipe = if (state.dark) GlassTokens.Dark else GlassTokens.Light
     fun mix(a: Float, b: Float) = a + (b - a) * t
     material.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
     material.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
     material.setFloatUniform("density", density)
-    val saturation = mix(control.saturation * trigger.saturation, menu.saturation * config.saturation)
-    material.setFloatUniform("face", saturation, mix(control.black, menu.black),
-      mix(control.white, menu.white), mix(control.rollOff, menu.rollOff))
-    material.setFloatUniform("faceFill", 1f, 1f, 1f, mix(control.fillAlpha, menu.fillAlpha))
+    val saturation = recipe.saturation * mix(trigger.saturation, config.saturation)
+    material.setFloatUniform("face", saturation, recipe.black, recipe.white, recipe.rollOff)
     val tintProgress = min(t * 3f, 1f)
     val menuTint = config.tintColor
     val triggerTint = trigger.tintColor
     fun channel(menuValue: Float?, triggerValue: Float?): Float {
-      val from = triggerValue ?: menuValue ?: menu.tint
-      val to = menuValue ?: menu.tint
+      val from = triggerValue ?: menuValue ?: 0f
+      val to = menuValue ?: 0f
       return from + (to - from) * tintProgress
     }
-    val triggerAlpha = trigger.tintOpacity ?: control.tintAlpha
-    val menuAlpha = config.tintOpacity ?: menu.tintAlpha
+    // A veil named without its share is a tinted glass's (`GlassTokens.TintedVeil`).
+    val triggerAlpha = trigger.tintOpacity ?: if (triggerTint != null) GlassTokens.TintedVeil else 0f
+    val menuAlpha = config.tintOpacity ?: if (menuTint != null) GlassTokens.TintedVeil else 0f
     material.setFloatUniform(
       "tint",
       channel(menuTint?.red(), triggerTint?.red()),
