@@ -19,7 +19,8 @@ whole app, kept on the device (the web's `localStorage` key `bloom.audio`, Andro
 
 **Every player reads it.** A `Video` (and a `VideoPlayer`) is silent when it says so (`.muted()`, `VideoPlayer.isMuted`: a GIF, a preview,
 a camera's) or when the session is muted. `.muted(false)` leaves it to the session. No component keeps a mute state of its own: the player
-controls' speaker, `MuteButton` (BloomUI's `MediaParts`, a glass circle Button) and an app's own button (a story's) write the session.
+controls' speaker and `MuteButton` (BloomUI's `MediaParts`: a glass circle Button over a feed's video or a reel, `look: .plain` in a
+story's chrome; the one mute control of every app and package) write the session.
 
 **One source at a time.** A video that starts with its sound claims the session; the one that held it yields (it pauses; a kept player,
 the shell's dock, is told it was superseded). A silent one claims nothing, so a muted preview plays beside one with sound.

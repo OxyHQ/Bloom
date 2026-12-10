@@ -9,19 +9,36 @@ public func muteButtonLabel(muted: Bool, mute: String, unmute: String) -> String
   muted ? unmute : mute
 }
 
-/// The app's mute button, compact (a feed's video, a reel, a story). `mute` and `unmute` are its names in the app's language.
+/// How the mute button sits over its media: `glass` (a feed's video, a reel; a glass circle) or `plain` (a story's chrome; the glyph alone,
+/// in the media's ink).
+public enum MuteButtonLook {
+  case glass
+  case plain
+}
+
+/// The app's mute button, compact. `mute` and `unmute` are its names in the app's language; `look` how it sits over its media.
 public struct MuteButton: View {
   public var mute: String = "Mute"
   public var unmute: String = "Unmute"
+  public var look: MuteButtonLook = .glass
   private let audio = AudioSession.shared
 
   public var body: some View {
-    Button(Icon(audio.isMuted ? .volumeMute : .volumeUp).size("18"))
-    .iconOnly()
-    .style(.glass)
-    .shape(.circle)
-    .size(.compact)
-    .label(muteButtonLabel(muted: audio.isMuted, mute: mute, unmute: unmute))
-    .onPress { audio.toggleMuted() }
+    if look == .plain {
+      Button(Icon(audio.isMuted ? .volumeMute : .volumeUp).foregroundStyle(.white))
+      .iconOnly()
+      .style(.plain)
+      .tint(.neutral)
+      .label(muteButtonLabel(muted: audio.isMuted, mute: mute, unmute: unmute))
+      .onPress { audio.toggleMuted() }
+    } else {
+      Button(Icon(audio.isMuted ? .volumeMute : .volumeUp).size("18"))
+      .iconOnly()
+      .style(.glass)
+      .shape(.circle)
+      .size(.compact)
+      .label(muteButtonLabel(muted: audio.isMuted, mute: mute, unmute: unmute))
+      .onPress { audio.toggleMuted() }
+    }
   }
 }
