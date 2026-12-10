@@ -22,6 +22,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { relevantGenerators } from './check-generated.mjs';
 
 const ZERO = /^0+$/;
 const BIOME_FILES = /\.(m?[jt]sx?|jsonc?|css)$/;
@@ -93,6 +94,14 @@ export function buildChecks(scripts, hasFile = existsSync) {
       name: 'Secret scan',
       when: () => true,
       command: () => ['bun', ['scripts/check-secret-scan.mjs']],
+    });
+  }
+  if (hasFile('scripts/check-generated.mjs')) {
+    // A source pushed without its regenerated `*.generated.*` output; only the generators the push touches run.
+    checks.push({
+      name: 'Generated files',
+      when: (files) => relevantGenerators(files).length > 0,
+      command: (files) => ['node', ['scripts/check-generated.mjs', ...files]],
     });
   }
   const only = (re) => (files) => files.filter((f) => re.test(f));

@@ -258,6 +258,10 @@ jobs:
         run: cd compiler && bun run lint:rust
       # The compiler's Rust tests and its JS gates (`bun run test`, over the addon `build:addon`
       # builds from this checkout), then each package's suite.
+      # Every committed *.generated.* file a generator with a --check writes is what its sources
+      # generate (scripts/check-generated.mjs; the pre-push hook runs the ones a push touches).
+      - name: Generated files match their sources
+        run: node scripts/check-generated.mjs --all
       - name: Compiler, web runtime, editor model and codemod
         run: |
           (cd compiler && bun run build:addon && bun run typescript && bun run test)
