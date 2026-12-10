@@ -3,6 +3,8 @@ package so.oxy.bloom.ui
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -214,14 +216,26 @@ fun ProgressView(
   }
 }
 
-/** `Loading()`: the same spinner as `ProgressView()`. */
+/** `Loading().style(…)`: centred in 16 of room (`spinner`), in the line's flow with no room of its own (`inline`), or a band across its container twice the spinner's height (`top`), as the DOM's. */
+enum class LoadingStyle { spinner, top, inline }
+
+/** `Loading()`: the same spinner as `ProgressView()`, in its `.style`'s room. */
 @Composable
 fun Loading(
   size: ControlSize = ControlSize.md,
   foreground: Color? = null,
   modifier: Modifier = Modifier,
   tint: Tone = Tone.accent,
-) = ProgressView(size, foreground, modifier, tint)
+  style: LoadingStyle = LoadingStyle.spinner,
+) {
+  when (style) {
+    LoadingStyle.spinner -> ProgressView(size, foreground, modifier, tint)
+    LoadingStyle.inline -> Box(modifier, contentAlignment = Alignment.Center) { BloomSpinner(loadingSide(size), foreground ?: tint.color) }
+    LoadingStyle.top -> Box(modifier.fillMaxWidth().height(loadingSide(size) * 2), contentAlignment = Alignment.Center) {
+      BloomSpinner(loadingSide(size), foreground ?: tint.color)
+    }
+  }
+}
 
 /** `SpinnerIcon()`: the spinner's glyph alone, [size] square (26 by default), in [tint] or the text's colour. */
 @Composable

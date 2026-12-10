@@ -3874,6 +3874,7 @@ impl Checker<'_> {
                 builder: true,
                 null_ret: false,
                 returns_first: false,
+                fires: false,
             },
         );
     }
@@ -3918,6 +3919,7 @@ impl Checker<'_> {
                 builder: true,
                 null_ret: false,
                 returns_first: false,
+                fires: false,
             },
         );
     }
@@ -4053,6 +4055,7 @@ impl Checker<'_> {
                                 builder: true,
                                 null_ret: false,
                                 returns_first: false,
+                                fires: false,
                             },
                         );
                     } else {

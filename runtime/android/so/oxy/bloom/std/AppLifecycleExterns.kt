@@ -129,11 +129,13 @@ internal fun observeNetwork(onChange: () -> Unit): () -> Unit {
     }
   return try {
     manager.registerDefaultNetworkCallback(callback)
-    {
+    // A statement of its own: a lambda on the next line would be read as the call's trailing lambda.
+    val stop: () -> Unit = {
       try {
         manager.unregisterNetworkCallback(callback)
       } catch (_: RuntimeException) {}
     }
+    stop
   } catch (_: RuntimeException) {
     {}
   }

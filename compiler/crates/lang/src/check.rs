@@ -387,6 +387,9 @@ pub struct ClosureInfo {
     pub null_ret: bool,
     /// `reduce(into:)`'s closure: it gives back its first parameter, the result it changes.
     pub returns_first: bool,
+    /// It awaits where a function that is not `async` is expected (`.onPress { await load() }`): a backend starts it as a task of
+    /// its own when it is called, as the web's promise starts by itself.
+    pub fires: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -12399,6 +12402,7 @@ impl<'o> Checker<'o> {
                     builder: true,
                     null_ret: false,
                     returns_first: false,
+                    fires: false,
                 },
             );
             return Ty::Fn(f.clone());
@@ -12615,6 +12619,8 @@ impl<'o> Checker<'o> {
             builder: false,
             null_ret,
             returns_first: false,
+            // Where nothing is expected (a node's `.onPress`, whose spec type is any value) or a function that is not async.
+            fires: frame.is_async && expected_fn.as_ref().is_none_or(|f| !f.is_async),
         };
         self.out.closures.insert(c.span, info);
         let throws = escaped && expected_fn.as_ref().is_none_or(|f| f.throws);

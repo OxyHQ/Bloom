@@ -444,6 +444,8 @@ struct Emitter<'a> {
     /// where the checker resolves the name to an imported function (`settled[key] = v` beside
     /// another module's `settled(_:)`).
     class_fields: HashSet<String>,
+    /// Emitting a `let`'s closure value (`let reload = { await load() }`): an async function of its own, never started as a task.
+    binding_closure: bool,
     /// The labels of the function being emitted that are not its parameters' names (`collections filed:`): Kotlin's
     /// parameter takes the label, so a field of that name is written `this.collections` there.
     shadowing_labels: HashSet<String>,
@@ -1039,6 +1041,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "topToolbarPlacement") => "ChromePlacement",
         (_, "titleReveal") => "TitleReveal",
         ("TopToolbar", "tone") => "TopToolbarTone",
+        ("Loading", "style") => "LoadingStyle",
         (_, "titleLayout") => "TitleLayout",
         ("TopToolbar", "titleDisplay") => "TitleDisplay",
         (_, "titleAppearance") => "TitleAppearance",
@@ -1123,6 +1126,7 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             class_fields: HashSet::new(),
+            binding_closure: false,
             shadowing_labels: HashSet::new(),
             in_class_init: false,
             annotate_closure: None,
@@ -2109,6 +2113,10 @@ impl<'a> Emitter<'a> {
             // ColorPresets.bloom names the runtime's presets (`ColorPreset`, the theme's own enum).
             if self.file.path.file_stem().is_some_and(|s| s == "ColorPresets") {
                 out.push_str("import so.oxy.bloom.ui.ColorPreset\n");
+            }
+            // Appearance.bloom's `scheme` is what `.colorScope` takes: the runtime's `ColorScopeMode`.
+            if self.file.path.file_stem().is_some_and(|s| s == "Appearance") {
+                out.push_str("import so.oxy.bloom.ui.ColorScopeMode\n");
             }
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
                 out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
@@ -4938,7 +4946,10 @@ impl<'a> Emitter<'a> {
         if l.ty.is_none() {
             self.annotate_closure = self.closure_param_types(&l.value);
         }
+        let outer_binding =
+            std::mem::replace(&mut self.binding_closure, matches!(l.value.kind, ExprKind::Closure(_)));
         let value = self.expr(&l.value);
+        self.binding_closure = outer_binding;
         self.annotate_closure = None;
         match &l.pattern.kind {
             PatternKind::Bind(name) => {
@@ -12195,6 +12206,22 @@ impl<'a> Emitter<'a> {
         } else {
             format!("{} -> ", params.join(", "))
         };
+        // It awaits where a function that is not `async` is expected (`.onPress { await load() }`): its body runs as a task of the view's
+        // scope, as the web's promise starts by itself; a Compose callback is not a coroutine.
+        // A closure bound to a name (`let reload = { await load() }`) is an async function of its own, awaited where it is called.
+        let fires = !self.binding_closure && self.file.checked.closures.get(&c.span).is_some_and(|i| i.fires);
+        let outer_binding = std::mem::replace(&mut self.binding_closure, false);
+        if fires {
+            self.needs_scope = true;
+            self.fresh += 1;
+            let label = format!("f{}", self.fresh);
+            let saved_label = self.return_label.replace(label.clone());
+            let body = self.block(&c.body, 2, Mode::Unit);
+            self.return_label = saved_label;
+            self.shorthand_it = saved;
+            self.binding_closure = outer_binding;
+            return format!("{{ {head}scope.launch {label}@{{\n{body}}} }}");
+        }
         let text = if c.body.len() == 1
             && let StmtKind::Expr(e) = &c.body[0].kind
             && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_))
@@ -12214,6 +12241,7 @@ impl<'a> Emitter<'a> {
             }
         };
         self.shorthand_it = saved;
+        self.binding_closure = outer_binding;
         text
     }
 

@@ -651,6 +651,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Validation", &["JSON", "Core", "Localization", "Regex", "URL"]),
     ("SecureRandom", &["Core"]),
     ("QRCode", &["Core"]),
+    ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
 ];
