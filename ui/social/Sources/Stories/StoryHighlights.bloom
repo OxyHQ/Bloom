@@ -88,10 +88,12 @@ public struct StoryHighlights: View {
 
   func newTile() -> View {
     VStack(alignment: .center, spacing: .xs) {
-      ZStack { Icon(.add).size(.lg).foregroundStyle(.foreground) }
+      ZStack {
+        StoryMutedRing(box: storyRingBox(STORY_AVATAR))
+        Icon(.add).size(.lg).foregroundStyle(.foreground)
+      }
+      .alignment(.center)
       .frame(width: storyRingBox(STORY_AVATAR), height: storyRingBox(STORY_AVATAR))
-      .border(.border, .thin)
-      .corner(.full)
       Text(String(localized: "stories.highlightNew", defaultValue: "New"))
       .font(.xs)
       .lineLimit(1)
@@ -177,11 +179,11 @@ public struct StoryHighlightCover: View {
 
   public var body: some View {
     let box = storyRingBox(size)
-    // The grey ring filling the square, then the page's colour as the gap, then the face: each the one before padded inward,
-    // as the tray's ring is drawn.
+    // The thin grey ring with its middle cut out, and the face centred in it: the gap round the face shows what is behind, as a
+    // seen ring's does.
     ZStack {
-      ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
-      face().padding(.all, STORY_RING_GAP).background(.background).corner(.full)
+      StoryMutedRing(box: box)
+      face()
     }
     .alignment(.center)
     .frame(width: box, height: box)

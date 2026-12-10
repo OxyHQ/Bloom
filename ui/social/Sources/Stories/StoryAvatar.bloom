@@ -8,8 +8,11 @@
 
 /// The picture's diameter in the tray: 56.
 public let STORY_AVATAR = 56.0
-/// The ring's stroke: 2.5.
+/// The ring's stroke while something is unseen, the gradient: 2.5.
 public let STORY_RING_WIDTH = 2.5
+/// The ring's stroke once everything is seen (and a highlight's), thin and grey in the border role: 1. Its outer edge is the
+/// gradient's, so nothing moves when a ring turns grey; the rest of the box is the gap round the picture, cut out.
+public let STORY_RING_SEEN_WIDTH = 1.0
 /// The gap between the ring and the picture, cut out of the ring so what is behind shows through: 2.5.
 public let STORY_RING_GAP = 2.5
 /// The "+" badge's box on the reader's own avatar: 20, a 16 disc and the 2 gap round it, cut out of the ring and the picture.
@@ -131,8 +134,8 @@ public struct StoryAvatar: View {
   }
 }
 
-/// The ring and the picture: the gradient filling the square with the picture and its gap cut out of its middle (or the grey
-/// ring, a stroke), and the picture or the person's initials centred in it.
+/// The ring and the picture: the gradient filling the square with the picture and its gap cut out of its middle (or the thin
+/// grey ring, cut the same way, in the same box), and the picture or the person's initials centred in it.
 struct StoryRingFace: View {
   let name: String
   let image: String?
@@ -170,12 +173,26 @@ struct StoryRingFace: View {
         .corner(.full)
         .cutout(diameter: hole)
       } else if ring == .seen {
-        ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
+        StoryMutedRing(box: box)
       }
       StoryPicture(name: name, image: image, size: size)
     }
     .alignment(.center)
     .frame(width: box, height: box)
+  }
+}
+
+/// The thin grey ring of someone whose stories are all seen, and of a highlight's cover: the border role filling the ring's box
+/// with all but its outer `STORY_RING_SEEN_WIDTH` cut out, so what is behind shows through the gap and the box is the gradient's.
+struct StoryMutedRing: View {
+  let box: Double
+
+  var body: some View {
+    ZStack {}
+    .frame(width: box, height: box)
+    .background(.border)
+    .corner(.full)
+    .cutout(diameter: box - STORY_RING_SEEN_WIDTH * 2.0)
   }
 }
 

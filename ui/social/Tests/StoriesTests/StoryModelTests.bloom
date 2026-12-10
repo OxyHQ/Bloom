@@ -223,3 +223,10 @@ test("a ring's gaps are cut out, not painted: the stroke is what the picture and
   // The "+" badge's 16 disc and its 2 gap make its 20 box.
   #expect(STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0 == 16.0)
 }
+
+test("a seen ring is thinner than an unseen one and keeps its box: only the stroke changes when it turns grey") {
+  #expect(STORY_RING_SEEN_WIDTH < STORY_RING_WIDTH)
+  // The grey ring's hole leaves more gap round the picture, never a smaller box.
+  let box = storyRingBox(72.0)
+  #expect(box - STORY_RING_SEEN_WIDTH * 2.0 > 72.0 + STORY_RING_GAP * 2.0)
+}
