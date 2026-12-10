@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -60,6 +60,15 @@ try {
   report = checkStaleWorktree(repo, { upstream: 'origin/bloom' });
   assert.deepEqual(report.files, []);
 
+  // A line dropped on its own (a constant out of use) is an edit.
+  write('nodes.css', [
+    'a { font: var(--bloom-font-sans); }',
+    'b { color: red; }',
+    'c { gap: 4px; }',
+  ]);
+  report = checkStaleWorktree(repo, { upstream: 'origin/bloom' });
+  assert.deepEqual(report.files, []);
+
   // The old copy put back, plus one genuine line: the two reverts are reported, the new line is not.
   write('nodes.css', [v1[0], v1[1], 'd { gap: 8px; }', v1[2]]);
   report = checkStaleWorktree(repo, { upstream: 'origin/bloom' });
@@ -69,6 +78,14 @@ try {
     report.files[0].hunks.map((h) => h.line),
     [1, 4],
   );
+
+  // A new file the branch does not have is never stale, a route's brackets in its path included
+  // (`git show ref:app/[u]/x` prints nothing and succeeds there).
+  mkdirSync(join(repo, 'app', '[u]'), { recursive: true });
+  write('app/[u]/x.bloom', ['struct X {}']);
+  report = checkStaleWorktree(repo, { upstream: 'origin/bloom' });
+  assert.deepEqual(report.untracked, []);
+  rmSync(join(repo, 'app'), { recursive: true, force: true });
 
   // An untracked copy of a file the branch has, with other contents.
   run('rm', '-q', '--cached', 'other.css');

@@ -13,8 +13,8 @@
  * For each file the working tree changes, every hunk of its diff against the upstream branch is
  * read against `git blame` of the upstream version: a hunk is stale when the upstream lines it
  * replaces were written by a recent upstream commit and what it puts back is that commit's
- * parent's text (the working copy predates the commit), or when it only drops lines a recent
- * commit added. A hunk of new text is never stale (so an old line and a new one in the same hunk
+ * parent's text (the working copy predates the commit), or when it only drops a block of lines a
+ * recent commit added (or fewer, when that commit is put back elsewhere in the file). A hunk of new text is never stale (so an old line and a new one in the same hunk
  * read as an edit, not a revert). An untracked file the upstream branch has with
  * other contents is reported too. It also reports a HEAD behind the upstream branch.
  *
@@ -92,7 +92,7 @@ export function staleHunksOf(repo, file, upstream, recent) {
   const diff = git(repo, ['diff', '-U0', '--no-color', '--no-ext-diff', upstream, '--', file]);
   if (!diff) return [];
   const blame = parseBlame(git(repo, ['blame', '--porcelain', upstream, '--', file]));
-  const theirs = git(repo, ['show', `${upstream}:${file}`]).split('\n');
+  const theirs = git(repo, ['cat-file', '-p', `${upstream}:${file}`]).split('\n');
   const kept = new Set(
     readFileSync(join(repo, file), 'utf8')
       .split('\n')
@@ -101,12 +101,12 @@ export function staleHunksOf(repo, file, upstream, recent) {
   const parentText = new Map();
   const linesBefore = (sha) => {
     if (!parentText.has(sha)) {
-      const text = git(repo, ['show', `${sha}^:${file}`], { allowFail: true }) ?? '';
+      const text = git(repo, ['cat-file', '-p', `${sha}^:${file}`], { allowFail: true }) ?? '';
       parentText.set(sha, text.split('\n'));
     }
     return parentText.get(sha);
   };
-  const stale = [];
+  const found = [];
   for (const hunk of parseHunks(diff)) {
     hunk.removed = theirs.slice(hunk.oldStart - 1, hunk.oldStart - 1 + hunk.oldCount);
     const commits = new Set();
@@ -115,9 +115,20 @@ export function staleHunksOf(repo, file, upstream, recent) {
       if (sha && recent.has(sha)) commits.add(sha);
     }
     const reverted = [...commits].filter((sha) => revertsCommit(hunk, linesBefore(sha), kept));
-    if (reverted.length) stale.push({ line: hunk.oldStart, count: hunk.oldCount, reverted });
+    const dropped = hunk.added.every((l) => !l.trim());
+    const size = hunk.removed.filter((l) => l.trim()).length;
+    if (reverted.length)
+      found.push({ line: hunk.oldStart, count: hunk.oldCount, reverted, dropped, size });
   }
-  return stale;
+  // A hunk that only drops lines is also how a constant falls out of use: it counts when it is a block (3 lines or
+  // more, the Accordion's rules) or when the same commit's text is put back elsewhere in the file (a stale copy).
+  const putBack = new Set(found.filter((h) => !h.dropped).flatMap((h) => h.reverted));
+  return found
+    .map((h) =>
+      h.dropped && h.size < 3 ? { ...h, reverted: h.reverted.filter((s) => putBack.has(s)) } : h,
+    )
+    .filter((h) => h.reverted.length)
+    .map(({ line, count, reverted }) => ({ line, count, reverted }));
 }
 
 export function checkStaleWorktree(repo, { upstream, window = 400 } = {}) {
@@ -141,7 +152,7 @@ export function checkStaleWorktree(repo, { upstream, window = 400 } = {}) {
     .split('\n')
     .filter(Boolean);
   for (const file of untracked) {
-    const theirs = git(repo, ['show', `${ref}:${file}`], { allowFail: true });
+    const theirs = git(repo, ['cat-file', '-p', `${ref}:${file}`], { allowFail: true });
     if (theirs !== null && theirs !== readFileSync(join(repo, file), 'utf8')) {
       report.untracked.push(file);
     }
