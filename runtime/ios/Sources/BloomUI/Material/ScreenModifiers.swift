@@ -435,3 +435,19 @@ extension View {
   public func onScreenBlur(_ action: @escaping @MainActor () -> Void) -> some View { onDisappear { action() } }
 }
 #endif
+
+#if canImport(SwiftUI)
+extension Text {
+  /// `.textAlign(style.align)` of a `TextAlign` value: the same alignment (`justify` reads from the start, as SwiftUI cannot justify).
+  @_disfavoredOverload public func textAlign(_ align: Tokens.TextAlign) -> Text {
+    let value: BloomTextAlignment = switch align {
+    case .start, .justify: .start
+    case .center: .center
+    case .end: .end
+    case .left: .left
+    case .right: .right
+    }
+    return textAlign(value)
+  }
+}
+#endif

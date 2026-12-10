@@ -251,9 +251,16 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 && let Some(parent) = rel.parent()
                 && !parent.as_os_str().is_empty()
             {
-                let folders: Vec<String> =
-                    parent.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-                stem = format!("{}.{stem}", folders.join("."));
+                // A folder's leading dots dropped (`.bloom/routes`, the route table the compiler writes): a file whose name
+                // starts with one is hidden, and Swift's package leaves it out.
+                let folders: Vec<String> = parent
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().trim_start_matches('.').to_string())
+                    .filter(|c| !c.is_empty())
+                    .collect();
+                if !folders.is_empty() {
+                    stem = format!("{}.{stem}", folders.join("."));
+                }
             }
             out.push(Emitted {
                 path: PathBuf::from("Sources").join(&module.name).join(format!("{stem}.swift")),
