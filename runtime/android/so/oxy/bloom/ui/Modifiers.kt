@@ -540,8 +540,16 @@ fun Modifier.bloomAccessibilityState(
     if (disabled == true) disabled()
   }
 
-/** React Native's `LayoutChangeEvent`, as `.onLayout` hands it over: the view's frame in its parent, in points. */
-class LayoutChangeEvent(val nativeEvent: LayoutNativeEvent)
+/**
+ * React Native's `LayoutChangeEvent`, as `.onLayout` hands it over: the view's frame in its parent, in points. Its own `x`, `y`,
+ * `width` and `height` are the frame's too (`.onLayout { size in w = size.width }`, as the standard library's docs write it).
+ */
+class LayoutChangeEvent(val nativeEvent: LayoutNativeEvent) {
+  val x: Double get() = nativeEvent.layout.x
+  val y: Double get() = nativeEvent.layout.y
+  val width: Double get() = nativeEvent.layout.width
+  val height: Double get() = nativeEvent.layout.height
+}
 class LayoutNativeEvent(val layout: LayoutFrame)
 data class LayoutFrame(val x: Double, val y: Double, val width: Double, val height: Double)
 

@@ -8,8 +8,15 @@ import { el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, effect, onCleanup, type Value } from './reactive';
 
-/** React Native's `LayoutChangeEvent`, as the DOM measures it. */
+/**
+ * React Native's `LayoutChangeEvent`, as the DOM measures it. Its own `x`, `y`, `width` and `height` are the frame's too
+ * (`.onLayout { size in w = size.width }`, as the standard library's docs write it), as on Android.
+ */
 export interface LayoutChangeEvent {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
   readonly nativeEvent: {
     readonly layout: {
       readonly x: number;
@@ -43,7 +50,7 @@ export function m$onLayout(
       const key = `${layout.x},${layout.y},${width},${height}`;
       if (key === last) return;
       last = key;
-      told = { nativeEvent: { layout } };
+      told = { ...layout, nativeEvent: { layout } };
       frame ||= requestAnimationFrame(() => {
         frame = 0;
         const event = told;

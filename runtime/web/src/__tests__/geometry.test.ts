@@ -46,6 +46,39 @@ test('hands the view’s frame over after each layout that changes it, in the ne
   globalThis.requestAnimationFrame = raf;
 });
 
+test('the event is the frame too: `.onLayout { size in size.width }`', () => {
+  let report: ((width: number, height: number) => void) | undefined;
+  const frames: FrameRequestCallback[] = [];
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    constructor(callback: ResizeObserverCallback) {
+      report = (width, height) =>
+        callback(
+          [{ borderBoxSize: [{ inlineSize: width, blockSize: height }] } as never],
+          this as never,
+        );
+    }
+    observe() {}
+    disconnect() {}
+  };
+  const seen: number[][] = [];
+  const host = document.body.appendChild(document.createElement('div'));
+  const dispose = mount(
+    (() =>
+      m$onLayout(Text('Canvas'), (e) =>
+        seen.push([e.width, e.height, e.nativeEvent.layout.width]),
+      )) as never,
+    host,
+  );
+  report?.(360, 640);
+  for (const f of frames.splice(0)) f(0);
+  expect(seen).toEqual([[360, 640, 360]]);
+  dispose();
+  host.remove();
+  globalThis.requestAnimationFrame = raf;
+});
+
 test('a toolbar action’s room is its width and the room between the actions and what leads, less the gap', async () => {
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     observe() {}

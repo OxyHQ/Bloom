@@ -1,0 +1,17 @@
+// `.onLayout`'s event is the view's frame too: `size.width` and `size.height` (the standard library's docs' spelling, Mention's story
+// canvas) read the same numbers as `e.nativeEvent.layout.width`, on the web and on Android.
+public struct Canvas: View {
+  @State var width: Double = 0
+  @State var height: Double = 0
+  @State var left: Double = 0
+  var body: some View {
+    ZStack {
+      Text("\(width) × \(height)")
+    }
+    .onLayout { size in
+      width = size.width
+      height = size.height
+    }
+    .onLayout { e in left = e.nativeEvent.layout.x }
+  }
+}
