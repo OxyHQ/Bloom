@@ -1193,6 +1193,14 @@ fn import_uses(
     {
         uses.push(("Animation".to_string(), crate::codable::synthetic(*span)));
     }
+    // `.presentationDetents([.medium, .fraction(0.3)])`: each detent is the standard library's `PresentationDetent`, named by no word of
+    // the file; the checker types the list as one of them.
+    if let Some(span) = members.get("presentationDetents")
+        && !own.contains("PresentationDetent")
+        && offered.contains_key("PresentationDetent")
+    {
+        uses.push(("PresentationDetent".to_string(), crate::codable::synthetic(*span)));
+    }
     let casts = cast_targets(source);
     // `Box(0)` calls the class's `init` (`Box$$init`), declared beside it.
     let called: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();

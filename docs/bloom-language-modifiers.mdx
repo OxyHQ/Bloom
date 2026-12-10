@@ -3088,6 +3088,15 @@ Its height ceiling, as a fraction of the window's (`0.9`).
 - Signature: `.maxHeightRatio(value: number)`
 - Taken by: [dialog](bloom-language-nodes.mdx#dialog)
 
+### `presentationDetents`
+
+The heights a bottom sheet rests at (SwiftUI's `.presentationDetents`): a list of the standard library's `PresentationDetent` (`.medium`, half the window; `.large`, its whole room; `.fraction(0.3)`; `.height(240)`, each at most `.large`), and with `selection:` a binding of the one it rests at, both ways. It opens at the selection (the smallest without one); a drag moves it between them, a flick goes on to the next one its way and a slow release settles on the nearest; a drag below half the smallest closes it unless `.interactiveDismissDisabled()`; its content scrolls only at the largest. A press on the grip moves it to its next detent.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (`[PresentationDetent]`), then `selection:` (a binding, optional)
+- Signature: `.presentationDetents(detents: [PresentationDetent], selection: Binding<PresentationDetent>?)`
+- Taken by: [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
+
 ### `onDismissed`
 
 Once it has finished closing, its exit animation done (Bloom's `onDismissed`): after its binding turned false and it left the screen, the place to unmount what presented it.

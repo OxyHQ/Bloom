@@ -368,6 +368,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A bottom sheet's tallest share of the window, its widest, and which gesture moves it (`sheet.ts`).
     "maxWidth",
     "manualActivation",
+    // The heights a bottom sheet rests at (`.presentationDetents([.medium, .large], selection: $detent)`).
+    "presentationDetents",
     "tabBarStyle",
     "replacesBottomBar",
     "navigationBarBackButtonHidden",

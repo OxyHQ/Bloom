@@ -43,6 +43,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -114,6 +115,58 @@ internal object SheetGeometry {
   fun <T> leave() = spring<T>(dampingRatio = 0.884f, stiffness = 312.5f)
 }
 
+/**
+ * A height a sheet rests at (`.presentationDetents([.medium, .large, .fraction(0.3), .height(240)])`, SwiftUI's `PresentationDetent`, the
+ * standard library's struct of a `kind` and a `value`): half the window, the whole room, a share of the window or a height. Each is at most
+ * [Large].
+ */
+sealed class SheetDetent {
+  abstract val kind: String
+  abstract val value: Double
+
+  data object Medium : SheetDetent() {
+    override val kind get() = "medium"
+    override val value get() = 0.5
+  }
+
+  data object Large : SheetDetent() {
+    override val kind get() = "large"
+    override val value get() = 1.0
+  }
+
+  data class Fraction(val share: Float) : SheetDetent() {
+    override val kind get() = "fraction"
+    override val value get() = share.toDouble()
+  }
+
+  data class Height(val height: Dp) : SheetDetent() {
+    override val kind get() = "height"
+    override val value get() = height.value.toDouble()
+  }
+
+  /** Its height in pixels, in a window [window] tall whose sheet has [room] (both pixels). */
+  internal fun px(window: Float, room: Float, density: Density): Float = when (this) {
+    Medium -> window * 0.5f
+    Large -> room
+    is Fraction -> window * share
+    is Height -> with(density) { height.toPx() }
+  }.coerceIn(0f, room)
+
+  companion object {
+    /** The standard library's `PresentationDetent(kind:value:)` as one. */
+    fun of(kind: String, value: Double): SheetDetent = when (kind) {
+      "medium" -> Medium
+      "fraction" -> Fraction(value.toFloat())
+      "height" -> Height(Dp(value.toFloat()))
+      else -> Large
+    }
+  }
+}
+
+/** A binding of the standard library's `PresentationDetent` (`selection: $detent`) as one of [SheetDetent]: what the emitted sheet passes. */
+fun <T> sheetDetentBinding(binding: Binding<T>, kind: (T) -> String, value: (T) -> Double, make: (String, Double) -> T): Binding<SheetDetent> =
+  Binding({ binding.value.let { SheetDetent.of(kind(it), value(it)) } }, { binding.set(make(it.kind, it.value)) })
+
 /** The language's sheetMaterial values. Flat uses the theme's backing fill. */
 enum class SheetMaterial { surface, flat }
 
@@ -170,6 +223,14 @@ fun BloomSheet(
   scrollable: Boolean = false,
   /** The card's ceiling, a share of the window's height (a dialog's `.maxHeightRatio(0.9)`). */
   maxHeightRatio: Float? = null,
+  /**
+   * `.presentationDetents(…)`: the heights the sheet rests at. The card is as tall as the tallest and rests lower by a translation, a drag
+   * moves it between them (a flick to the next one its way, a slow release to the nearest), down past the smallest closes it, and its
+   * content scrolls only at the tallest (below it the content's scroll moves the sheet first). Empty: as tall as its content or its room.
+   */
+  detents: List<SheetDetent> = emptyList(),
+  /** `.presentationDetents(…, selection: $detent)`: the detent it rests at, both ways (it opens at it, else at the smallest). */
+  detentSelection: Binding<SheetDetent>? = null,
   content: @Composable () -> Unit,
 ) {
   if (!LocalSheetPresented.current) return
@@ -233,10 +294,14 @@ fun BloomSheet(
     val scope = rememberCoroutineScope()
     val latestOpen by rememberUpdatedState(open)
     var returnJob by remember { mutableStateOf<Job?>(null) }
+    // With detents, a sheet returns to the detent it rests at (set below, once its rests are known).
+    var restoreDetent: (() -> Unit)? = null
     val returnToRest = {
       returnJob?.cancel()
+      val restore = restoreDetent
       val from = drag
-      if (from != 0f) returnJob = scope.launch {
+      if (restore != null) restore()
+      else if (from != 0f) returnJob = scope.launch {
         Animatable(from).animateTo(0f, SheetGeometry.enter()) { drag = value }
       }
     }
@@ -303,6 +368,61 @@ fun BloomSheet(
       else -> Dp.Infinity
     }
     val topGap = if (fullScreen) 0.dp else with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
+    // `.presentationDetents(…)`: each rest's height in pixels, ascending (two of one height are one rest), in the room the sheet has
+    // between its top gap and its foot. The card is as tall as the tallest and rests lower by `restY` (animated between rests, read where
+    // it draws); its foot pads what is below the window (`hiddenPx`, read where it lays out), written when a rest is chosen and never
+    // during a drag. The keyboard lifts the card's foot ([footPadding]) and shortens it: the rests are measured against what it has.
+    val detentMode = detents.isNotEmpty() && !fullScreen
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val still = remember(context) {
+      android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    val windowPx = size.height.toFloat()
+    val roomPx = windowPx - with(density) { topGap.toPx() } - (if (detached) navigationBars.getBottom(density) + edgeGapPx else 0).toFloat()
+    val rests = remember(detents, windowPx, roomPx, density) {
+      detents.map { it.px(windowPx, roomPx, density) to it }
+        .filter { it.first > 0f }
+        .distinctBy { kotlin.math.round(it.first) }
+        .sortedBy { it.first }
+        .ifEmpty { listOf(roomPx to SheetDetent.Large) }
+    }
+    val trackPx = rests.last().first
+    val cardPx = if (detentMode && height > 0f) height else trackPx
+    val restOf = { i: Int -> (cardPx - rests[i.coerceIn(0, rests.lastIndex)].first).coerceAtLeast(0f) }
+    val initialDetent = remember {
+      detentSelection?.value?.let { wanted -> rests.indexOfFirst { it.second == wanted } }?.takeIf { it >= 0 } ?: 0
+    }
+    var detentIndex by remember { mutableIntStateOf(initialDetent) }
+    val restY = remember { Animatable(if (detentMode) trackPx - rests[initialDetent].first else 0f) }
+    var hiddenPx by remember { mutableIntStateOf(kotlin.math.round(restY.value).toInt()) }
+    val settleDetent: (Int, Boolean) -> Unit = { i, write ->
+      returnJob?.cancel()
+      val index = i.coerceIn(0, rests.lastIndex)
+      detentIndex = index
+      val target = restOf(index)
+      hiddenPx = kotlin.math.round(target).toInt()
+      val from = restY.value + drag
+      drag = 0f
+      returnJob = scope.launch {
+        restY.snapTo(from)
+        if (still) restY.snapTo(target) else restY.animateTo(target, SheetGeometry.enter())
+      }
+      val detent = rests[index].second
+      if (write && detentSelection != null && detentSelection.value != detent) detentSelection.set(detent)
+    }
+    if (detentMode) restoreDetent = { settleDetent(detentIndex, false) }
+    // The owner writing the selection moves the sheet to it; the window or the keyboard changing the card's height keeps it at its rest.
+    val wantedDetent = if (detentMode) detentSelection?.value else null
+    LaunchedEffect(detentMode, rests, cardPx, wantedDetent) {
+      if (!detentMode) return@LaunchedEffect
+      val wanted = wantedDetent?.let { w -> rests.indexOfFirst { it.second == w } }?.takeIf { it >= 0 }
+      if (wanted != null && wanted != detentIndex) settleDetent(wanted, false)
+      else if (drag == 0f && !restY.isRunning) {
+        val target = restOf(detentIndex)
+        restY.snapTo(target)
+        hiddenPx = kotlin.math.round(target).toInt()
+      }
+    }
     SheetPredictiveBack(window, open,
       begin = {
         returnJob?.cancel()
@@ -325,13 +445,33 @@ fun BloomSheet(
     val moveSheet: (Float) -> Unit = { dy ->
       returnJob?.cancel()
       val next = drag + dy
-      drag = if (next >= 0f) next else drag.coerceAtMost(0f) + minOf(dy, 0f) * SheetGeometry.OVERDRAG
+      drag = when {
+        // With detents the sheet moves up to its tallest rest, then follows a pull past it at a share.
+        detentMode -> if (restY.value + next >= 0f || dy > 0f) next else drag + dy * SheetGeometry.OVERDRAG
+        next >= 0f -> next
+        else -> drag.coerceAtMost(0f) + minOf(dy, 0f) * SheetGeometry.OVERDRAG
+      }
     }
     val finishDrag: (Float) -> Unit = { velocity ->
-      val reach = minOf(140f * density.density, height * 0.45f)
-      if (drag > 0f && (velocity > 900f * density.density || (drag >= reach && velocity > -300f * density.density))) {
-        requestClose()
-      } else returnToRest()
+      if (detentMode) {
+        // A flick goes on to the next rest its way (down past the smallest closes the sheet); a slow release settles on the nearest, or
+        // closes the sheet below half the smallest.
+        val shown = cardPx - (restY.value + drag)
+        val heights = rests.map { minOf(it.first, cardPx) }
+        val target = when {
+          kotlin.math.abs(velocity) > 500f * density.density ->
+            if (velocity > 0f) heights.indexOfLast { it < shown - 1f }.takeIf { it >= 0 }
+            else heights.indexOfFirst { it > shown + 1f }.let { if (it < 0) heights.lastIndex else it }
+          shown >= heights.first() / 2f -> heights.indices.minBy { kotlin.math.abs(heights[it] - shown) }
+          else -> null
+        }
+        if (target == null) requestClose() else settleDetent(target, true)
+      } else {
+        val reach = minOf(140f * density.density, height * 0.45f)
+        if (drag > 0f && (velocity > 900f * density.density || (drag >= reach && velocity > -300f * density.density))) {
+          requestClose()
+        } else returnToRest()
+      }
     }
     Box(
       Modifier
@@ -348,20 +488,28 @@ fun BloomSheet(
         .padding(start = sideGap, end = sideGap, top = topGap)
         .footPadding(bottomGapPx)
         .widthIn(max = if (bleed || fullScreen) Dp.Infinity else maxWidth)
-        .heightIn(max = maxHeight)
-        .then(if (fill || fullScreen) Modifier.fillMaxHeight() else Modifier)
+        .then(
+          when {
+            detentMode -> Modifier.height(with(density) { trackPx.toDp() })
+            fill || fullScreen -> Modifier.heightIn(max = maxHeight).fillMaxHeight()
+            else -> Modifier.heightIn(max = maxHeight)
+          }
+        )
         .fillMaxWidth()
         .onSizeChanged { height = it.height.toFloat() }
         .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
         .graphicsLayer {
-          translationY = (if (matched) 0f else out.value * (height + bottomGapPx().toFloat())) + drag
+          translationY = (if (matched) 0f else out.value * (height + bottomGapPx().toFloat())) + (if (detentMode) restY.value else 0f) + drag
           val scale = 1f - 0.05f * (translationY / screenHeight.coerceAtLeast(1f)).coerceIn(0f, 1f)
           scaleX = scale
           scaleY = scale
         }
       val card: @Composable (Modifier) -> Unit = { modifier ->
         Box(
-          modifier.sheetDragging({ drag }, moveSheet, finishDrag, returnToRest)
+          // With detents the sheet is displaced from its tallest rest: the content's scroll moves it up first, and only a gesture that
+          // moved it settles it.
+          modifier.sheetDragging(if (detentMode) ({ restY.value + drag }) else ({ drag }), moveSheet, finishDrag, returnToRest,
+            engaged = if (detentMode) ({ drag != 0f }) else ({ true }))
           // The card takes its own presses: a press on it never reaches the backdrop.
           .pointerInput(Unit) { detectTapGestures { } }
           .clip(shape)
@@ -385,7 +533,8 @@ fun BloomSheet(
             else -> bodyPadding
           }
           Column(
-            Modifier.fillMaxWidth().then(if (fill || fullScreen) Modifier.fillMaxHeight() else Modifier)
+            Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
+              .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
               .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
               .footPadding(navigationPaddingPx).padding(padding),
             verticalArrangement = Arrangement.spacedBy(gap),

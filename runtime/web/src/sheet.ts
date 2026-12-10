@@ -1,11 +1,18 @@
 // The DOM sheet presentation reuses the dialog layer for focus, Escape, scroll lock and backdrop.
 import { installSheetDrag } from './sheet-drag';
+import {
+  type DetentOptions,
+  keyboardInset,
+  type PresentationDetent,
+  type SheetDetents,
+  sheetDetents,
+} from './sheet-detents';
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $provide, environmentValues, ownCall } from './environment';
 import { color } from './modifiers';
 import { type BloomElement, dialogSurface } from './nodes';
-import { $r, $v, context, onCleanup, type Value, callback } from './reactive';
+import { $r, $v, context, effect, onCleanup, untrack, type Value, callback } from './reactive';
 
 interface SheetOptions {
   readonly title?: string;
@@ -24,6 +31,8 @@ interface Body {
   presentationCornerRadius?: Value<number>;
   maxHeightRatio?: Value<number>;
   maxWidth?: Value<number>;
+  detents?: Value<readonly PresentationDetent[]>;
+  detentOptions?: Value<DetentOptions | undefined>;
   bleed?: Value<boolean>;
   interactiveDismissDisabled?: Value<boolean>;
   label?: Value<string | undefined>;
@@ -70,6 +79,15 @@ export function BottomSheet(...children: Child[]): BloomElement {
     maxHeightRatio: (value: Value<number>) => {
       body.maxHeightRatio = value;
     },
+    // `.presentationDetents([.medium, .large], selection: $detent)`: the heights the sheet rests at (`sheet-detents.ts`), and the one it rests
+    // at, both ways.
+    presentationDetents: (
+      detents: Value<readonly PresentationDetent[]>,
+      options?: Value<DetentOptions | undefined>,
+    ) => {
+      body.detents = detents;
+      body.detentOptions = options;
+    },
     // `.maxWidth(600)`: the widest the sheet grows, in points, centred in a wider window (800 when it says none).
     maxWidth: (value: Value<number>) => {
       body.maxWidth = value;
@@ -103,6 +121,8 @@ export function m$sheet(
   const scope = context();
   const motion = sheetGlassMotion();
   let body: Body | undefined;
+  /** The open sheet's detents, when its BottomSheet declares them. */
+  let detents: SheetDetents | undefined;
   const dismiss = () => {
     if (body?.onDismissAttempt?.() !== false) ($v(options)?.onDismiss ?? dismissState)?.();
   };
@@ -179,14 +199,49 @@ export function m$sheet(
         grip.hidden = value === 'hidden';
       });
       panel.prepend(grip);
+      const rests = descriptor.detents
+        ? sheetDetents(
+            root,
+            panel,
+            () => $v(descriptor.detents) ?? [],
+            () => $v(descriptor.detentOptions),
+          )
+        : undefined;
+      detents = rests;
+      // The app writing the selection or the list moves the open sheet to it.
+      if (rests)
+        effect(() => {
+          $v(descriptor.detents);
+          $v($v(descriptor.detentOptions)?.selection?.[0]);
+          untrack(() => rests.update());
+        });
+      // The keyboard pushes the sheet: the root's foot is above it (`--bl-sheet-keyboard`), and a sheet with detents measures its
+      // rests in what is left.
+      const win = root.ownerDocument.defaultView;
+      const viewport = win?.visualViewport;
+      const keyboard = () => {
+        if (win) root.style.setProperty('--bl-sheet-keyboard', `${keyboardInset(win)}px`);
+      };
+      keyboard();
+      viewport?.addEventListener('resize', keyboard);
+      viewport?.addEventListener('scroll', keyboard);
       const removeDrag = installSheetDrag(
         panel,
         grip,
         () => !!$v(descriptor.interactiveDismissDisabled),
         dismiss,
+        rests,
       );
       onCleanup(() => {
         removeDrag();
+        rests?.dispose();
+        if (detents === rests) detents = undefined;
+        viewport?.removeEventListener('resize', keyboard);
+        viewport?.removeEventListener('scroll', keyboard);
+        root.classList.remove('bl-sheet-detents', 'bl-sheet-below-top');
+        for (const name of ['--bl-sheet-track', '--bl-sheet-hidden', '--bl-sheet-keyboard'])
+          root.style.removeProperty(name);
+        panel.style.removeProperty('--bl-sheet-y');
         grip.remove();
       });
       const children = el('div', 'bl-sheet-content');
@@ -199,9 +254,11 @@ export function m$sheet(
       body = undefined;
     };
   }
-  const surface = dialogSurface([], mountBody, (panel, show) =>
-    motion.play(panel, body?.identity, $v(body?.transition), show),
-  );
+  const surface = dialogSurface([], mountBody, (panel, show) => {
+    // In the window now: a sheet with detents reads its rests and rests at its selection before it is painted.
+    if (show) detents?.open();
+    return motion.play(panel, body?.identity, $v(body?.transition), show);
+  });
   // A controlled presentation asks its owner to close. A programmatic close only changes the binding.
   ownCall(surface, 'presented', [[open, dismiss]]);
   return node;

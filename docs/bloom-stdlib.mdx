@@ -2801,6 +2801,37 @@ Opens `route` in a new panel of the host (a Deck's `openPanel`); `false`, and no
 
 A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of its own (its screens, Back, Forward, scroll places), so the panels of a window navigate apart; without a panel a stack is the page's own, which the browser's history follows. Panels are for a shell that draws several (a Deck, a split).  - `id` names the panel (unique in the window, the same each time it is made again): it scopes its keys and scroll places. - `active` says whether the person is in this panel (a closure, read where the panel draws: a panel made again for each change would lose its screens). The active panel shows its screen in the browser's address bar and gets the browser's Back and Forward; the others never touch the address. - `source` is the path its stack starts from when it has no history yet (`/explore`); the app's root without one. - `state` and `onChange` keep the history where the host wants it. With `state` (a closure over the host's own state: a Deck's observable panel) the history is controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data. - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call. - `scroll` and `onScroll` keep where each screen of the stack was scrolled to, by the entry's `key` (the pixels of each of its scrollers), where the host keeps the panel. `scroll` (a closure over the host's state) gives the places to put a screen back at when it is drawn, `none` for none held; `onScroll` is told all of them each time one is written (a screen left, the page hidden), so a reload, another device or another viewer's workspace restores them. Without `scroll` the session's own places are the ones restored. The DOM reads them; Android's stacks keep each screen's saved state by entry and read neither.  NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source, state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) }, scroll: { panel.places }, onScroll: { p in panel.places = p }) { NavigationStack(root: Route.feed) { route in screen(route) } }
 
+## Presentation
+
+Bloom (presentation): the heights a `BottomSheet` rests at, SwiftUI's `PresentationDetent`.
+
+```swift
+@State private var detent: PresentationDetent = .medium
+
+.sheet(open, {
+  BottomSheet { Comments() }
+  .presentationDetents([.fraction(0.3), .medium, .large], selection: $detent)
+})
+
+```
+
+The sheet opens at the selection (the smallest detent without one), a drag moves it between them and settles on the one its
+release points at (its speed too), a drag below the smallest closes it, and its content scrolls only at the largest.
+
+### `struct PresentationDetent: Equatable`
+
+A height a sheet rests at (SwiftUI's `PresentationDetent`): half the window (`.medium`), the whole of it (`.large`), a share of it (`.fraction(0.3)`) or a height in points (`.height(240)`). Each is at most `.large`.
+
+- `let kind: String`: `medium`, `large`, `fraction` or `height`.
+- `let value: Double`: The share of the window (`fraction`, and `medium`'s 0.5 and `large`'s 1), or the height in points (`height`).
+
+### `extension PresentationDetent`
+
+- `static let medium: PresentationDetent`: Half the window's height.
+- `static let large: PresentationDetent`: The whole room a sheet has: the window, below its top inset.
+- `static func fraction(_ share: Double) -> PresentationDetent`: `share` of the window's height (`0.3`), at most `.large`.
+- `static func height(_ points: Double) -> PresentationDetent`: `points` tall, at most `.large`.
+
 ## Dialogs
 
 Bloom (UI): the system's alert and confirmation dialogs, awaited.

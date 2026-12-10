@@ -1,0 +1,34 @@
+// Bloom (presentation): the heights a `BottomSheet` rests at, SwiftUI's `PresentationDetent`.
+//
+//     @State private var detent: PresentationDetent = .medium
+//
+//     .sheet(open, {
+//       BottomSheet { Comments() }
+//       .presentationDetents([.fraction(0.3), .medium, .large], selection: $detent)
+//     })
+//
+// The sheet opens at the selection (the smallest detent without one), a drag moves it between them and settles on the one its
+// release points at (its speed too), a drag below the smallest closes it, and its content scrolls only at the largest.
+
+/// A height a sheet rests at (SwiftUI's `PresentationDetent`): half the window (`.medium`), the whole of it (`.large`), a share
+/// of it (`.fraction(0.3)`) or a height in points (`.height(240)`). Each is at most `.large`.
+public struct PresentationDetent: Equatable {
+  /// `medium`, `large`, `fraction` or `height`.
+  public let kind: String
+  /// The share of the window (`fraction`, and `medium`'s 0.5 and `large`'s 1), or the height in points (`height`).
+  public let value: Double
+}
+
+extension PresentationDetent {
+  /// Half the window's height.
+  public static let medium: PresentationDetent = PresentationDetent(kind: "medium", value: 0.5)
+
+  /// The whole room a sheet has: the window, below its top inset.
+  public static let large: PresentationDetent = PresentationDetent(kind: "large", value: 1.0)
+
+  /// `share` of the window's height (`0.3`), at most `.large`.
+  public static func fraction(_ share: Double) -> PresentationDetent { PresentationDetent(kind: "fraction", value: share) }
+
+  /// `points` tall, at most `.large`.
+  public static func height(_ points: Double) -> PresentationDetent { PresentationDetent(kind: "height", value: points) }
+}

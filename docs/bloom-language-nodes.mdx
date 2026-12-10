@@ -2146,6 +2146,7 @@ Modifiers:
 - [`.interactiveDismissDisabled()`](bloom-language-modifiers.mdx#interactivedismissdisabled) `(value?: boolean)`: A drag down does not dismiss it.
 - [`.onDismissAttempt()`](bloom-language-modifiers.mdx#ondismissattempt) `(value: () => boolean)`: Asked before the reader's dismissal (back, the backdrop, Escape, a drag); `false` keeps it open.
 - [`.manualActivation()`](bloom-language-modifiers.mdx#manualactivation) `(value?: boolean)`: The body's drag starts only at the top of its scroll and past 8 down (for scrolling content on Android).
+- [`.presentationDetents()`](bloom-language-modifiers.mdx#presentationdetents) `(detents: [PresentationDetent], selection?: Binding<PresentationDetent>)`: The heights it rests at (`.medium`, `.large`, `.fraction(0.3)`, `.height(240)`), and the one it rests at, both ways.
 - [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child, options?: SheetFooter)`: A bar under the body, its height reserved; `viewport` keeps it at the screen's edge while dragged.
 - [`.progress()`](bloom-language-modifiers.mdx#progress) `(value: Progress | undefined)`: The sheet's presence, 0 (closed) to 1 (presented), on the UI thread.
 - [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: The sheet's accessible name.

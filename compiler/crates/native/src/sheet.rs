@@ -33,6 +33,43 @@ pub(crate) struct Presentation<'a> {
     /// `.sizing(.fullScreen)`: the sheet is the window, edge to edge, with no corner and no handle; its content pads the safe area
     /// itself (SwiftUI's full-screen cover). A downward drag still closes it.
     pub full_screen: bool,
+    /// `.presentationDetents([.medium, .large, .fraction(0.3), .height(240)])`: the heights the sheet rests at, as written (empty: the
+    /// sheet is as tall as its content, or its room).
+    pub detents: Vec<Detent<'a>>,
+    /// `.presentationDetents(…, selection: $detent)`: the binding of the detent it rests at, both ways.
+    pub detent_selection: Option<&'a Expr>,
+}
+
+/// One of `.presentationDetents`'s detents (the standard library's `PresentationDetent`).
+pub(crate) enum Detent<'a> {
+    Medium,
+    Large,
+    /// A share of the window's height.
+    Fraction(&'a Expr),
+    /// A height in points.
+    Height(&'a Expr),
+}
+
+impl<'a> Detent<'a> {
+    /// `.medium`, `.large`, `.fraction(x)` or `.height(x)`, as written in the list.
+    fn parse(expr: &'a Expr) -> Result<Self, String> {
+        match &expr.kind {
+            ExprKind::ImplicitMember(name) if name.name == "medium" => Ok(Self::Medium),
+            ExprKind::ImplicitMember(name) if name.name == "large" => Ok(Self::Large),
+            ExprKind::Call(call) => match (&call.callee.kind, call.args.as_slice()) {
+                (ExprKind::ImplicitMember(name), [arg]) if arg.label.is_none() && name.name == "fraction" => {
+                    Ok(Self::Fraction(&arg.value))
+                }
+                (ExprKind::ImplicitMember(name), [arg]) if arg.label.is_none() && name.name == "height" => {
+                    Ok(Self::Height(&arg.value))
+                }
+                _ => {
+                    Err("a native sheet detent other than .medium, .large, .fraction(…) or .height(…)".into())
+                }
+            },
+            _ => Err("a native sheet detent other than .medium, .large, .fraction(…) or .height(…)".into()),
+        }
+    }
 }
 
 impl<'a> Presentation<'a> {
@@ -92,6 +129,8 @@ impl<'a> Presentation<'a> {
             scrollable: None,
             max_height_ratio: None,
             full_screen: false,
+            detents: Vec::new(),
+            detent_selection: None,
         };
         match options {
             [] => {}
@@ -151,6 +190,22 @@ impl<'a> Presentation<'a> {
                 },
                 "scrollable" => sheet.scrollable = Some(first),
                 "maxHeightRatio" => sheet.max_height_ratio = first,
+                "presentationDetents" => {
+                    let mut positional = modifier.args.iter().filter(|a| a.label.is_none());
+                    let Some(ExprKind::List(items)) = positional.next().map(|a| &a.value.kind) else {
+                        return Err("native sheet detents that are not a list literal".into());
+                    };
+                    sheet.detents = items.iter().map(Detent::parse).collect::<Result<_, _>>()?;
+                    for arg in modifier.args.iter().filter(|a| a.label.is_some()) {
+                        match arg.label.as_ref().map(|l| l.name.as_str()) {
+                            Some("selection") => sheet.detent_selection = Some(&arg.value),
+                            Some(other) => {
+                                return Err(format!("`.presentationDetents(…, {other}:)` on a native target"));
+                            }
+                            None => {}
+                        }
+                    }
+                }
                 other => return Err(format!("BottomSheet.{other} on a native target")),
             }
         }

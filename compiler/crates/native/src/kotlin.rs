@@ -8036,6 +8036,34 @@ impl<'a> Emitter<'a> {
         if let Some(ratio) = sheet.max_height_ratio {
             args.push(format!("maxHeightRatio = ({}).toFloat()", self.expr(ratio)));
         }
+        // `.presentationDetents([.medium, .fraction(0.3)], selection: $detent)`: the runtime's `SheetDetent`s, and the standard library's
+        // `PresentationDetent` binding seen as one of them.
+        if !sheet.detents.is_empty() {
+            let detents: Vec<String> = sheet
+                .detents
+                .iter()
+                .map(|d| match d {
+                    crate::sheet::Detent::Medium => "SheetDetent.Medium".to_string(),
+                    crate::sheet::Detent::Large => "SheetDetent.Large".to_string(),
+                    crate::sheet::Detent::Fraction(x) => {
+                        format!("SheetDetent.Fraction(({}).toFloat())", self.expr(x))
+                    }
+                    crate::sheet::Detent::Height(x) => {
+                        format!(
+                            "SheetDetent.Height(androidx.compose.ui.unit.Dp(({}).toFloat()))",
+                            self.expr(x)
+                        )
+                    }
+                })
+                .collect();
+            args.push(format!("detents = listOf({})", detents.join(", ")));
+            if let Some(selection) = sheet.detent_selection {
+                args.push(format!(
+                    "detentSelection = sheetDetentBinding({}, {{ it.kind }}, {{ it.value }}) {{ kind, value -> PresentationDetent(kind = kind, value = value) }}",
+                    self.expr(selection)
+                ));
+            }
+        }
         if let Some(radius) = sheet.corner_radius {
             args.push(format!(
                 "cornerRadius = androidx.compose.ui.unit.Dp(({}).toFloat())",

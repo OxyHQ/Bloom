@@ -62,6 +62,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("LocaleObservation.bloom", include_str!("../../../../stdlib/Bloom/LocaleObservation.bloom")),
     ("LocalizationHook.bloom", include_str!("../../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../../stdlib/Bloom/Navigation.bloom")),
+    // The heights a `BottomSheet` rests at (`PresentationDetent`, `.presentationDetents`).
+    ("Presentation.bloom", include_str!("../../../../stdlib/Bloom/Presentation.bloom")),
     ("Dialogs.bloom", include_str!("../../../../stdlib/Bloom/Dialogs.bloom")),
     ("Data.bloom", include_str!("../../../../stdlib/Bloom/Data.bloom")),
     ("Documents.bloom", include_str!("../../../../stdlib/Bloom/Documents.bloom")),

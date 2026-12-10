@@ -24,8 +24,11 @@ internal fun Modifier.sheetDragging(
   move: (Float) -> Unit,
   finish: (Float) -> Unit,
   cancel: () -> Unit,
+  /** Whether the gesture moved the sheet: a fling the content took alone (a sheet resting below its top) is the content's. */
+  engaged: () -> Boolean = { true },
 ): Modifier {
   val currentMove by rememberUpdatedState(move)
+  val moved by rememberUpdatedState(engaged)
   val currentFinish by rememberUpdatedState(finish)
   val currentCancel by rememberUpdatedState(cancel)
   val distance by rememberUpdatedState(displaced)
@@ -45,7 +48,7 @@ internal fun Modifier.sheetDragging(
       }
 
       override suspend fun onPreFling(available: Velocity): Velocity {
-        if (distance() <= 0f) return Velocity.Zero
+        if (distance() <= 0f || !moved()) return Velocity.Zero
         currentFinish(available.y)
         return Velocity(0f, available.y)
       }

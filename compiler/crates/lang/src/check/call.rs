@@ -4528,6 +4528,19 @@ impl Checker<'_> {
                 }
                 continue;
             }
+            // `.presentationDetents([.medium, .fraction(0.3)])`: a list of the standard library's `PresentationDetent`, so each
+            // `.medium`, `.large`, `.fraction(…)` and `.height(…)` is one of its members, as SwiftUI's `Set<PresentationDetent>`.
+            if name.name == "presentationDetents"
+                && index == 0
+                && let Some(TypeName::Def(def)) = self.type_names.get("PresentationDetent").cloned()
+            {
+                let detents = Ty::List(Box::new(Ty::Adt(def, Vec::new())));
+                let found = self.boundary(value, Some(&detents));
+                if !self.coerce(&found, &detents) {
+                    self.mismatch(value.span, &found, &detents);
+                }
+                continue;
+            }
             match kind {
                 ParamKind::Token(set) => self.token_arg(value, &set, &name.name),
                 ParamKind::TokenOrPoints(set) => self.points_arg(value, &set, &name.name),

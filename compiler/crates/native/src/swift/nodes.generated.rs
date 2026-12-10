@@ -70,7 +70,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("BookingBar", &["loading", "disabled"]),
     ("BookingCard", &["loading", "disabled", "guestsOpen"]),
     ("BottomBar", &["selection", "style", "action", "minimize", "progress", "hide", "testID", "id"]),
-    ("BottomSheet", &["glassID", "glassTransition", "detached", "dragIndicator", "presentationCornerRadius", "presentationBackground", "material", "scrollable", "sizing", "bleed", "interactiveDismissDisabled", "onDismissAttempt", "manualActivation", "maxHeightRatio", "maxWidth", "bottomToolbar", "progress", "label", "id"]),
+    ("BottomSheet", &["glassID", "glassTransition", "detached", "dragIndicator", "presentationCornerRadius", "presentationBackground", "material", "scrollable", "sizing", "bleed", "interactiveDismissDisabled", "onDismissAttempt", "manualActivation", "maxHeightRatio", "presentationDetents", "maxWidth", "bottomToolbar", "progress", "label", "id"]),
     ("BottomToolbar", &["presentation", "toolbar", "pinning", "scrollEdge", "ignoresSafeArea", "contentMargins", "testID", "id"]),
     ("Breadcrumb", &["size", "collapses", "separatorView", "labels"]),
     ("BreadcrumbItem", &["size", "icon", "prefix", "link", "active", "disabled", "hoverMenu"]),
