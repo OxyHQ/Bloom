@@ -7,8 +7,14 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
+  # `bloom` is pushed to directly (no pull request, no merge queue): every push
+  # runs build and language (the Rust workspace, the compiler's gates with the
+  # standard library's tsc, the DOM runtime's Jest), so a red suite on it is
+  # seen on the push that made it, not inherited by the next agent as "already
+  # failing on origin". Android stays on pull requests and main (the pre-push
+  # hook compiles the apps' Kotlin where the toolchain is installed).
   push:
-    branches: [main]
+    branches: [main, bloom]
   workflow_dispatch:
 
 permissions:
@@ -32,7 +38,8 @@ env:
 # reusing that payload).
 concurrency:
   group: bloom-validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push to `bloom` supersedes the run of the one before: its tree holds it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/bloom' }}
 
 jobs:
   # Has the full suite already run on this exact tree? On a push to main that
@@ -350,7 +357,7 @@ jobs:
   android:
     name: Android (${{ matrix.variant }})
     needs: [provenance, scope]
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/bloom') && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): 5 min, against 3 hosted. Slower, so
     # the router sends it here only while Seldon is the sooner start.
     runs-on: *seldon-lane
@@ -402,7 +409,7 @@ jobs:
   # empty cache and saves what Gradle downloaded. A cache warmer, not a gate.
   gradle-dependency-cache:
     name: Warm Gradle caches (${{ matrix.variant }})
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -453,7 +460,7 @@ jobs:
   # installs or fetches directly, with retries.
   native-toolchain-cache:
     name: Warm Android caches
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -613,6 +620,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
           IS_DRAFT: ${{ github.event.pull_request.draft == true }}
+          BLOOM_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/bloom' }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           SCOPE_FAMILIES: ${{ needs.scope.outputs.families }}
         run: |
@@ -667,6 +675,12 @@ jobs:
                 exit 1
                 ;;
             esac
+            # A push to `bloom` runs build and language; Android is left to pull requests and main.
+            if [ "$BLOOM_PUSH" = true ] && [ "$job" = android ]; then
+              [ "$result" = skipped ] || [ "$result" = success ] || failures+=("android did not pass on a push to bloom: $result")
+              echo "android: not run on a push to bloom"
+              continue
+            fi
             if [ -n "$scoped" ] && [[ "$scoped" != *",$job,"* ]]; then
               [ "$result" = skipped ] || failures+=("$job ran outside this pull request's scope: $result")
               echo "$job: not in this pull request's scope ($scoped), skipped"

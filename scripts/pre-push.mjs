@@ -15,6 +15,9 @@
  * What it runs: Biome on the files the push changes, then the repo's own
  * `verify:fast` package script when it defines one (put the repo's fast guards
  * there), then the secret scan when the repo has `scripts/check-secret-scan.mjs`.
+ * Bloom's own: the generated files the push touches, the Android apps' kotlinc,
+ * the tests of the Cargo crates it touches (with the standard library's tsc), and
+ * the DOM runtime's Jest tests related to what it changes.
  *
  * It FAILS CLOSED only when a check fails. A missing tool, an unreachable base or
  * an unexpected error lets the push through with a warning.
@@ -30,6 +33,8 @@ const run = (cmd, args, opts = {}) =>
   spawnSync(cmd, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    // A test suite's output (cargo, Jest) passes the default 1 MiB, which would kill it and read as "cannot run".
+    maxBuffer: 256 * 1024 * 1024,
     ...opts,
   });
 const git = (...args) => run('git', args);
@@ -72,6 +77,40 @@ export function reachesAndroid(file) {
   return /^(compiler\/crates\/(lang|native|bloomc)\/|runtime\/android\/|stdlib\/|ui\/|examples\/)/.test(
     file,
   );
+}
+
+/**
+ * The Cargo packages whose own tests a push touches: each crate a changed file is in (`compiler/crates/<dir>/`, its package's name
+ * from its `Cargo.toml`), and the crates whose tests read what else it changes (the standard library, BloomUI and the examples are
+ * compiled by `bloom_lang`'s and `bloom_native`'s tests; the Android runtime is read by `bloom_native`'s; the DOM runtime by
+ * `bloom_lang`'s). Not their dependents: CI runs the whole workspace on every push to `bloom` and `main`. Docs touch none.
+ */
+export function touchedCrates(files, read = (f) => readFileSync(f, 'utf8'), exists = existsSync) {
+  const dirs = new Set();
+  for (const file of files) {
+    if (/\.mdx?$/.test(file)) continue;
+    const crate = /^compiler\/crates\/([^/]+)\//.exec(file);
+    if (crate) dirs.add(crate[1]);
+    if (/^(stdlib|ui|examples)\//.test(file)) {
+      dirs.add('lang');
+      dirs.add('native');
+    }
+    if (/^runtime\/android\//.test(file)) dirs.add('native');
+    if (/^runtime\/web\/src\//.test(file)) dirs.add('lang');
+  }
+  const names = [];
+  for (const dir of [...dirs].sort()) {
+    const manifest = `compiler/crates/${dir}/Cargo.toml`;
+    if (!exists(manifest)) continue;
+    const name = /^name\s*=\s*"([^"]+)"/m.exec(read(manifest))?.[1];
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/** The DOM runtime's sources a push changes, whose related Jest tests it runs (`jest --findRelatedTests`). */
+export function runtimeSources(files) {
+  return files.filter((f) => /^runtime\/web\/src\/.+\.ts$/.test(f) && !f.includes('/__tests__/'));
 }
 
 /** The checks, each with the changed files that make it relevant. */
@@ -123,6 +162,40 @@ export function buildChecks(scripts, hasFile = existsSync) {
       name: 'Android apps compile (kotlinc)',
       when: (files) => files.some(reachesAndroid),
       command: () => ['bash', ['compiler/crates/native/scripts/compile-apps.sh', '--hook']],
+    });
+  }
+  if (hasFile('Cargo.toml') && hasFile('compiler/crates/lang/tests/tsc/check-stdlib.sh')) {
+    // The tests of the crates the push touches, and the standard library's emitted TS through tsc when the compiler or the standard
+    // library changed (it reads what `bloom_lang`'s stdlib test writes, so it runs after them). The suites the push cannot reach are CI's.
+    checks.push({
+      name: 'Rust tests (touched crates)',
+      when: (files) => touchedCrates(files).length > 0,
+      commands: (files) => {
+        const crates = touchedCrates(files);
+        const commands = [
+          ['cargo', ['test', '--locked', '-q', ...crates.flatMap((c) => ['-p', c])]],
+        ];
+        if (crates.includes('bloom_lang'))
+          commands.push(['bash', ['compiler/crates/lang/tests/tsc/check-stdlib.sh']]);
+        return commands;
+      },
+    });
+  }
+  if (hasFile('runtime/web/jest.config.js')) {
+    // The DOM runtime's tests that import what the push changes.
+    checks.push({
+      name: 'DOM runtime tests (related)',
+      when: (files) => runtimeSources(files).length > 0,
+      command: (files) => [
+        'node_modules/.bin/jest',
+        [
+          '--config',
+          'runtime/web/jest.config.js',
+          '--passWithNoTests',
+          '--findRelatedTests',
+          ...runtimeSources(files),
+        ],
+      ],
     });
   }
   const only = (re) => (files) => files.filter((f) => re.test(f));

@@ -4,7 +4,14 @@
  */
 
 import assert from 'node:assert/strict';
-import { buildChecks, cargoManifests, pushedRefs, reachesAndroid } from './pre-push.mjs';
+import {
+  buildChecks,
+  cargoManifests,
+  pushedRefs,
+  reachesAndroid,
+  runtimeSources,
+  touchedCrates,
+} from './pre-push.mjs';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -26,7 +33,7 @@ assert.deepEqual(pushedRefs(`refs/heads/x ${ZERO} refs/heads/x ${OTHER}\n`), [])
 assert.deepEqual(pushedRefs(`refs/tags/v1 ${SHA} refs/tags/v1 ${ZERO}\n`), []);
 assert.deepEqual(pushedRefs(''), []);
 
-const LANGUAGE_CHECKS = /gofmt|cargo|terraform|ruff/;
+const LANGUAGE_CHECKS = /gofmt|cargo|terraform|ruff|Rust tests|DOM runtime tests/;
 const names = (scripts, files) =>
   buildChecks(scripts, (f) => files.includes(f))
     .map((c) => c.name)
@@ -75,6 +82,45 @@ assert.deepEqual(lang(['a.py'], ['ruff.toml']), ['ruff (changed files)']);
 assert.deepEqual(lang(['README.md']), []);
 const gofmt = buildChecks({}).find((c) => c.name.startsWith('gofmt'));
 assert.equal(gofmt.failOnOutput, true);
+
+// The tests of the crates a push touches: each crate's own, the ones that read the standard library, BloomUI and the runtimes.
+const MANIFESTS = {
+  'compiler/crates/lang/Cargo.toml': '[package]\nname = "bloom_lang"\n',
+  'compiler/crates/native/Cargo.toml': '[package]\nname = "bloom_native"\n',
+  'compiler/crates/migrate/Cargo.toml': '[package]\nname = "bloom_migrate"\n',
+};
+const crates = (files) =>
+  touchedCrates(
+    files,
+    (f) => MANIFESTS[f],
+    (f) => f in MANIFESTS,
+  );
+assert.deepEqual(crates(['compiler/crates/migrate/src/lib.rs']), ['bloom_migrate']);
+assert.deepEqual(crates(['compiler/crates/lang/tests/stdlib.rs']), ['bloom_lang']);
+assert.deepEqual(crates(['stdlib/Bloom/JSON.bloom']), ['bloom_lang', 'bloom_native']);
+assert.deepEqual(crates(['runtime/android/so/oxy/bloom/ui/Views.kt']), ['bloom_native']);
+assert.deepEqual(crates(['runtime/web/src/marks.ts']), ['bloom_lang']);
+assert.deepEqual(
+  crates(['compiler/crates/lang/README.md', 'docs/a.mdx', 'runtime/web/jest.config.js']),
+  [],
+);
+const RUST = ['Cargo.toml', 'compiler/crates/lang/tests/tsc/check-stdlib.sh'];
+const rust = buildChecks({}, (f) => RUST.includes(f)).find((c) => c.name.startsWith('Rust tests'));
+assert.ok(rust);
+assert.ok(!rust.when(['docs/x.mdx']));
+const jest = buildChecks({}, (f) => f === 'runtime/web/jest.config.js').find((c) =>
+  c.name.startsWith('DOM runtime tests'),
+);
+assert.deepEqual(
+  runtimeSources(['runtime/web/src/marks.ts', 'runtime/web/src/__tests__/marks.test.ts', 'a.ts']),
+  ['runtime/web/src/marks.ts'],
+);
+assert.ok(jest.when(['runtime/web/src/marks.ts']));
+assert.ok(!jest.when(['runtime/web/src/__tests__/marks.test.ts']));
+assert.deepEqual(jest.command(['runtime/web/src/marks.ts'])[1].slice(-2), [
+  '--findRelatedTests',
+  'runtime/web/src/marks.ts',
+]);
 
 console.log('pre-push: all fixture tests passed');
 
