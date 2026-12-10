@@ -94,6 +94,11 @@ export interface Floating {
   place(): void;
   /** Closes it (its exit, then removed); focus inside it goes back to the trigger. */
   close(): void;
+  /**
+   * A card only (`hover`): the same panel, placed against `anchor` now (another trigger of the same card), sliding there from where it
+   * was (`REANCHOR_MS`, its transform alone; at once under reduced motion). Nothing in it is built again.
+   */
+  reanchor(anchor: HTMLElement, trigger: HTMLElement): void;
 }
 
 /** `DEFAULT_SIDE_OFFSET`: the gap between the anchor and its panel. */
@@ -106,6 +111,8 @@ const EXIT_MS = 150;
 const MORPH_OPEN_MS = 340;
 const MORPH_CLOSE_MS = 300;
 const MORPH_EASE = 'cubic-bezier(0.2, 0.9, 0.2, 1)';
+/** A card moving to another trigger of its own (`reanchor`). */
+const REANCHOR_MS = 180;
 
 /** The rows' own progress along the way: they enter over `0.45..0.85` and, closing, are gone by the time the surface is half back. */
 function rowsKeyframes(opening: boolean): Keyframe[] {
@@ -233,7 +240,10 @@ function swallowClickOf(): void {
 
 /** Opens `o.panel` under `o.anchor`. */
 export function openFloating(o: FloatingOptions): Floating {
-  const { anchor, panel } = o;
+  const { panel } = o;
+  // A card's anchor and trigger move when another trigger of the same card takes it (`reanchor`).
+  let anchor = o.anchor;
+  let trigger = o.trigger;
   const exit = exits.get(panel);
   if (exit !== undefined) clearTimeout(exit);
   exits.delete(panel);
@@ -252,7 +262,8 @@ export function openFloating(o: FloatingOptions): Floating {
   if (modal) modal.append(panel);
   else {
     releasePalette = followPortalPalette(anchor, panel);
-    mountSurface(panel);
+    // Inside the view that gives its source its theme, so the theme cascades to it (`mountSurface`).
+    mountSurface(panel, anchor);
   }
 
   const place = () => {
@@ -384,7 +395,7 @@ export function openFloating(o: FloatingOptions): Floating {
     if (event.key === 'Tab' && !card && !anchored) {
       event.preventDefault();
       o.dismiss();
-      o.trigger.focus({ preventScroll: true });
+      trigger.focus({ preventScroll: true });
       return;
     }
     if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
@@ -437,7 +448,7 @@ export function openFloating(o: FloatingOptions): Floating {
     cancelAnimationFrame(frame);
     globalThis.removeEventListener('resize', onLayout);
     globalThis.removeEventListener('scroll', onLayout, true);
-    if (panel.contains(doc().activeElement)) o.trigger.focus({ preventScroll: true });
+    if (panel.contains(doc().activeElement)) trigger.focus({ preventScroll: true });
     panel.classList.remove('bl-floating-in');
     panel.classList.add('bl-floating-out');
     panel.style.pointerEvents = 'none';
@@ -454,5 +465,28 @@ export function openFloating(o: FloatingOptions): Floating {
       ),
     );
   };
-  return { place, close };
+  let slide: Animation | undefined;
+  const reanchor = (next: HTMLElement, nextTrigger: HTMLElement) => {
+    if (closed || !card || next === anchor) return;
+    const from = panel.getBoundingClientRect();
+    slide?.cancel();
+    anchor = next;
+    trigger = nextTrigger;
+    place();
+    const to = panel.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (
+      (dx === 0 && dy === 0) ||
+      typeof panel.animate !== 'function' ||
+      globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    // From where it was to where it is: the transform alone, so nothing under it is laid out again.
+    slide = panel.animate(
+      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+      { duration: REANCHOR_MS, easing: 'ease-out' },
+    );
+  };
+  return { place, close, reanchor };
 }

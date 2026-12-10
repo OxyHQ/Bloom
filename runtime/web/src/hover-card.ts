@@ -33,6 +33,10 @@
 //   built with the page and shown when it opens.
 // - **Semantics.** The card is a non-modal `dialog` named by `.label` ("Hover card"), the trigger's control says it has one
 //   (`aria-haspopup="dialog"`, `aria-expanded`) and, while it is open, is described by it (`aria-describedby`).
+// - **One card for one id.** Triggers with the same `.id` (every avatar, name and @handle of one person) are one card: the pointer
+//   going from one to another while it is open, or within its close delay, takes the card with it. The same card slides to the new
+//   trigger (`floating.ts`'s `reanchor`, 180 ms, its transform alone), with its content and its state as they were: nothing is built
+//   or read again, nothing fades. A trigger of another id waits for its own open delay, as any card does.
 // - **Motion.** The surface's own fade, scale and 2px blur from the side it opens on, 150 ms, nothing under reduced motion.
 // - **Controlled.** `.presented($open)` binds whether it is open, and what showing and hiding writes: a card whose content closes
 //   it (the profile it previews was opened) writes `$open = false`.
@@ -86,8 +90,20 @@ function milliseconds(value: number | string | null | undefined, fallback: numbe
 type Content = Child | (() => readonly Child[]);
 
 let serial = 0;
+/** What the open card offers the other triggers: its id, and taking it to one of them. */
+interface OpenCard {
+  readonly close: () => void;
+  /** Closes it after its close delay (the pointer left the trigger it is at). */
+  readonly hide: () => void;
+  /** The `.id` of its triggers, if they have one. */
+  readonly key: () => string | undefined;
+  /** The trigger it is placed against. */
+  readonly at: () => HTMLElement;
+  /** Places it against `wrapper`, another trigger of the same id, and keeps it open. */
+  readonly adopt: (wrapper: HTMLElement) => void;
+}
 /** The card that is open, if any: opening another closes it. */
-let current: { readonly close: () => void } | null = null;
+let current: OpenCard | null = null;
 /** The open cards, for tests. */
 export function openHoverCards(): number {
   return current ? 1 : 0;
@@ -148,6 +164,8 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
   let panelEl: HTMLElement | null = null;
   /** Disposes what the open card's view built, once its exit is over. */
   let disposeLater: (() => void) | undefined;
+  /** The trigger the open card is placed against: this one, or another of the same id that took it. */
+  let at: HTMLElement = wrapper;
 
   const hold = (): void => {
     if (timer !== undefined) clearTimeout(timer);
@@ -179,7 +197,43 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
     if (open) setOpen(false);
   };
 
-  const self = { close: dismiss };
+  /** The `.id` the triggers of one card share (`m$id`'s `data-bl-id`). */
+  const key = (): string | undefined => wrapper.dataset.blId || undefined;
+
+  /** Takes the open card to `other`: the same panel, slid there, its timer held, the trigger's attributes moved. */
+  const adopt = (other: HTMLElement): void => {
+    hold();
+    if (!open || other === at) return;
+    const control = controlOf(other);
+    floating?.reanchor(other, control);
+    at = other;
+    if (described) {
+      described.removeAttribute('aria-describedby');
+      if (described.hasAttribute('aria-expanded')) described.setAttribute('aria-expanded', 'false');
+    }
+    described = control;
+    control.setAttribute('aria-describedby', id);
+    if (control.hasAttribute('aria-expanded')) control.setAttribute('aria-expanded', 'true');
+  };
+
+  const self: OpenCard = { close: dismiss, hide, key, at: () => at, adopt };
+
+  /** The open card of this trigger's id, when there is one: this trigger takes it instead of opening its own. */
+  const shared = (): OpenCard | null => {
+    const k = key();
+    return k !== undefined && current?.key() === k && current.at().isConnected ? current : null;
+  };
+  /** Rests on this trigger: an open card of its id comes here; else its own opens after its delay. */
+  const enter = (): void => {
+    const card = shared();
+    if (card) card.adopt(wrapper);
+    else show();
+  };
+  /** Leaves this trigger: the card placed against it closes after its delay. */
+  const leave = (): void => {
+    if (current && current !== self && current.at() === wrapper) current.hide();
+    else hide();
+  };
 
   function present(): void {
     if (open || disabled || !wrapper.isConnected) return;
@@ -221,6 +275,7 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
     panel.addEventListener('pointerleave', (event) => {
       if (hovers(event)) hide();
     });
+    at = wrapper;
     floating = openFloating({
       anchor: wrapper,
       trigger: control,
@@ -265,20 +320,20 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
   } else wrapper.setAttribute('aria-haspopup', 'dialog');
 
   wrapper.addEventListener('pointerenter', (event) => {
-    if (!disabled && hovers(event) && canHover()) show();
+    if (!disabled && hovers(event) && canHover()) enter();
   });
   wrapper.addEventListener('pointerleave', (event) => {
-    if (hovers(event)) hide();
+    if (hovers(event)) leave();
   });
   // A press on the trigger goes where it goes; the card has nothing more to say, and the one that was about to open never does.
   wrapper.addEventListener('pointerdown', dismiss);
   // Focus and blur bubble here from the focusable child, so the wrapper needs no tab stop of its own.
   wrapper.addEventListener('focusin', (event) => {
-    if (!disabled && canHover() && focusVisible(event)) show();
+    if (!disabled && canHover() && focusVisible(event)) enter();
   });
   wrapper.addEventListener('focusout', (event) => {
     const to = (event as FocusEvent).relatedTarget as globalThis.Node | null;
-    if (!to || !wrapper.contains(to)) hide();
+    if (!to || !wrapper.contains(to)) leave();
   });
 
   // A route change closes it: the page the card was previewing from is not the page in front of the person any more.

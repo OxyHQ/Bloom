@@ -1225,7 +1225,8 @@ export function dialogSurface(
     root.classList.remove('bl-leaving');
     opener = doc().activeElement;
     releaseBody ??= mountBody?.(root, panel, inner);
-    mountSurface(root);
+    // Inside the view that gives the dialog's place its theme, so the theme cascades to it (`mountSurface`).
+    mountSurface(root, anchor);
     openLayer(layer);
     transition?.(panel, true);
     body.scrollTop = 0;

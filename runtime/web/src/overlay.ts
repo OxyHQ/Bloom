@@ -88,13 +88,47 @@ export function rankZ(rank: number): number {
  * else the body. While an element is full screen the browser draws only it and what it holds: a surface opened then
  * (a video's speed menu) goes in it.
  */
-export function mountSurface(root: HTMLElement): void {
+export function mountSurface(root: HTMLElement, source?: HTMLElement): void {
   const portal = document.getElementById('bloom-portal-root');
   const full = document.fullscreenElement;
-  root.style.pointerEvents = portal && !full ? 'auto' : '';
-  const container = full ?? portal ?? document.body;
+  const themed = full ? null : themedHost(source);
+  root.style.pointerEvents = portal && !full && !themed ? 'auto' : '';
+  const container = full ?? themed ?? portal ?? document.body;
   // Reversing a dismissal reuses the same layer. Reparenting it would interrupt the browser's animation.
   if (root.parentNode !== container) container.appendChild(root);
+}
+
+/**
+ * Where a surface opened from `source` lives so it inherits its theme: the nearest view around `source` with a colour or a scheme of its own
+ * (`data-bloom-scope`, `data-bloom-scheme`: `theme.ts`), when that is not the page. The theme cascades from that view to everything inside it, the
+ * surface too, and follows it live; nothing is copied onto the surface. None (the end of the body) when the page itself carries the theme, or when the
+ * view would not let a fixed, topmost surface be one: something from it up is a containing block for fixed boxes (a transform, a filter, a
+ * containment) or a stacking context the page's other layers could cover.
+ */
+function themedHost(source: HTMLElement | undefined): HTMLElement | null {
+  const host = source?.closest<HTMLElement>('[data-bloom-scope],[data-bloom-scheme]');
+  if (!host || host === document.documentElement || host === document.body) return null;
+  for (let n: HTMLElement | null = host; n && n !== document.body; n = n.parentElement) {
+    const s = getComputedStyle(n);
+    const contains = /paint|layout|strict|content/.test(s.contain ?? '');
+    const changes = /transform|filter|perspective/.test(s.willChange ?? '');
+    const backdrop = (s as CSSStyleDeclaration & { backdropFilter?: string }).backdropFilter;
+    const layered =
+      (s.position !== 'static' && s.zIndex !== 'auto' && s.zIndex !== '') ||
+      (s.opacity !== '' && Number(s.opacity) < 1) ||
+      s.isolation === 'isolate';
+    if (
+      (s.transform && s.transform !== 'none') ||
+      (s.filter && s.filter !== 'none') ||
+      (backdrop && backdrop !== 'none') ||
+      (s.perspective && s.perspective !== 'none') ||
+      contains ||
+      changes ||
+      layered
+    )
+      return null;
+  }
+  return host;
 }
 
 /** A portalled control keeps the palette of its source, including live theme changes. */

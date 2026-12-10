@@ -13,6 +13,7 @@ import {
   m$align,
   m$closeDelay,
   m$disabled,
+  m$id,
   m$label,
   m$openDelay,
   m$padded,
@@ -318,6 +319,128 @@ describe('lazy and one at a time', () => {
     frame(400);
     expect(live()).toHaveLength(0);
     expect(error).toHaveBeenCalled();
+  });
+});
+
+describe('one card for one id', () => {
+  /** Two triggers of one person (an avatar and a name), `left` apart, sharing `.id`. */
+  function pair(firstId = 'ada', secondId = 'ada') {
+    const avatar = m$id(HoverCard(trigger(), card()), firstId);
+    const name = m$id(HoverCard(trigger(), card()), secondId);
+    avatar.dataset.left = '200';
+    name.dataset.left = '600';
+    document.body.append(avatar, name);
+    const rect = Element.prototype.getBoundingClientRect;
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const left = Number((this as HTMLElement).dataset?.left ?? Number.NaN);
+      if (Number.isNaN(left)) return rect.call(this);
+      return {
+        left,
+        top: 300,
+        width: 100,
+        height: 20,
+        right: left + 100,
+        bottom: 320,
+        x: left,
+        y: 300,
+        toJSON() {},
+      } as DOMRect;
+    });
+    return { avatar, name };
+  }
+
+  test('the pointer going to another trigger of the same id takes the same card there: built once, never closed', () => {
+    const { avatar, name } = pair();
+    avatar.dispatchEvent(pointer('pointerenter'));
+    frame(400);
+    const panel = live()[0]!;
+    // Centred on the avatar: 250 - 143.
+    expect(panel.style.left).toBe('107px');
+    avatar.dispatchEvent(pointer('pointerleave'));
+    name.dispatchEvent(pointer('pointerenter'));
+    frame(5000);
+    expect(panels()).toEqual([panel]);
+    expect(live()).toEqual([panel]);
+    expect(built).toBe(1);
+    // Centred on the name now: 650 - 143.
+    expect(panel.style.left).toBe('507px');
+    const [first, second] = [avatar, name].map((w) => w.querySelector('a')!);
+    expect(second?.getAttribute('aria-describedby')).toBe(panel.id);
+    expect(first?.hasAttribute('aria-describedby')).toBe(false);
+    // Leaving the trigger it is at closes it after the delay, as leaving its own would.
+    name.dispatchEvent(pointer('pointerleave'));
+    frame(149);
+    expect(live()).toHaveLength(1);
+    frame(1);
+    expect(live()).toHaveLength(0);
+  });
+
+  test('within its close delay the card is taken, not closed and opened again, and it comes back to the first trigger', () => {
+    const { avatar, name } = pair();
+    avatar.dispatchEvent(pointer('pointerenter'));
+    frame(400);
+    const panel = live()[0]!;
+    avatar.dispatchEvent(pointer('pointerleave'));
+    frame(120);
+    name.dispatchEvent(pointer('pointerenter'));
+    frame(1000);
+    expect(live()).toEqual([panel]);
+    name.dispatchEvent(pointer('pointerleave'));
+    frame(100);
+    avatar.dispatchEvent(pointer('pointerenter'));
+    frame(1000);
+    expect(live()).toEqual([panel]);
+    expect(panel.style.left).toBe('107px');
+    expect(built).toBe(1);
+  });
+
+  test('it slides from where it was, its transform alone, in 180 ms', () => {
+    const animate = jest.fn(() => ({ cancel() {} }));
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+    try {
+      const { avatar, name } = pair();
+      avatar.dispatchEvent(pointer('pointerenter'));
+      frame(400);
+      const panel = live()[0]!;
+      const before = animate.mock.calls.length;
+      // The panel's box is where its style puts it (an own property: the prototype's is the spy every anchor answers).
+      Object.defineProperty(panel, 'getBoundingClientRect', {
+        value: () => ({
+          left: Number.parseFloat(panel.style.left),
+          top: 328,
+          width: 286,
+          height: 200,
+        }),
+      });
+      name.dispatchEvent(pointer('pointerenter'));
+      const call = animate.mock.calls.slice(before).find((c) => c.length > 0) as unknown as [
+        Keyframe[],
+        KeyframeAnimationOptions,
+      ];
+      expect(call[0]).toEqual([
+        { transform: 'translate(-400px, 0px)' },
+        { transform: 'translate(0, 0)' },
+      ]);
+      expect(call[1]).toMatchObject({ duration: 180 });
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
+  test('a trigger of another id opens its own card after its own delay', () => {
+    const { avatar, name } = pair('ada', 'grace');
+    avatar.dispatchEvent(pointer('pointerenter'));
+    frame(400);
+    const panel = live()[0]!;
+    avatar.dispatchEvent(pointer('pointerleave'));
+    name.dispatchEvent(pointer('pointerenter'));
+    frame(399);
+    expect(live()).not.toContain(panel);
+    frame(1);
+    expect(live()).toHaveLength(1);
+    expect(built).toBe(2);
   });
 });
 
