@@ -70,8 +70,8 @@ the web), and none of them runs at rest:
 | | Web | Android | iOS |
 | --- | --- | --- | --- |
 | **Edge lens**: the rim bends what is behind it (Kyant's quarter-circle bevel along the rounded rect's normal: a bevel of at most 12 px or the corner, a bend of at most 10 px) | Chromium: a displacement map baked once per island size (one shared ResizeObserver, written once the size settles, sizes taken to a 4 px step), added to the frost as `backdrop-filter: var(--glass-filter) var(--bl-lens,)` ; glass buttons, groups and the bottom bar's capsule. Safari and Firefox keep the frost | the Lens already refracts (`GlassShaders.kt`) | the system's glass |
-| **Light under the finger**, only while pressed | a soft white disc (`plus-lighter`) under the pointer, following it while the finger is down (one listener for the page, a move listener only during the press), fading in 120 ms and out 260 ms | the Lens's press pool (`press`, `pressLift` uniforms) | `.interactive()` |
-| **Sweep**: a strip of light crossing the island once, on a press and when a glass island appears in a toolbar | one transform track of 650 ms on a strip in the island's light layer (`cubic-bezier(0.22, 1, 0.36, 1)`), gone when it ends | not yet: a uniform of the Lens, with the Android agent who owns its caching | an overlay; no system equivalent |
+| **Press** | no light, no glare, no sweep (the owner's call): a glass button scales a little, a flat one takes its pressed fill | a control's press pool, lift and rim glare are 0 | the system's |
+| **Sweep**: a strip of light crossing the island once when a glass island appears in a toolbar | one transform track of 650 ms on a strip in the island's light layer (`cubic-bezier(0.22, 1, 0.36, 1)`), gone when it ends | not yet: a uniform of the Lens, with the Android agent who owns its caching | an overlay; no system equivalent |
 | **Cheaper while scrolling** | `data-bl-scrolling` on the root while any scroll comes (160 ms after the last one it goes): the frost is the moving filter (half the blur, `--glass-filter-moving`) and the lens is off; at rest the material is identical | the Lens's backdrop is recorded once a frame anyway | the system's |
 
 **Alia's light rests too.** It travels one lap (4.4 s, `GLASS_AWAKE_MS`) when it comes into view and when the person comes to it (a pointer
@@ -80,14 +80,14 @@ display's rate for as long as it was on the screen. The sweep and Alia's light s
 same: one lap on its appearance and on a touch or a hover (`AwakeMillis`, `AliaLight.kt`).
 
 **Measured on the Pixel 10 Pro** (Chrome, December 2026). At rest Mention Home asked for 7–13 frames a second with Alia's light turning
-forever; with it resting, 0 frames and no running animation once its lap ends (a press's light and sweep play, then nothing). Scrolling Home
+forever; with it resting, 0 frames and no running animation once its lap ends . Scrolling Home
 at 412 px, 3 s down and up: 18.6 / 17.7 ms a frame with live glass and no lens, 21.3 / 18.1 ms with the lens and the moving filter (the
 first run bakes the islands' maps), 18.2 / 18.4 ms at 1440 px; the moving filter (half the blur) measured no cheaper than the full one on
 this phone. Gemies' welcome still runs its ambient field's drift forever (`bl-ambient-blob`), which is not the glass.
 
-**Who gets less.** Reduced motion: no light, no sweep, and Alia's light at its resting frame. Less transparency, more contrast or forced
-colours: the material is solid, so no lens and no moving filter. A modest device (4 cores or fewer, 2 GB or less): no lens, no light, no
-sweep (`glassIsLite`). A light layer is made on the press or the appearance that needs it and removed when its motion ends.
+**Who gets less.** Reduced motion: no sweep, and Alia's light at its resting frame. Less transparency, more contrast or forced
+colours: the material is solid, so no lens and no moving filter. A modest device (4 cores or fewer, 2 GB or less): no lens, no
+sweep (`glassIsLite`). A light layer is made on the appearance that needs it and removed when its motion ends.
 
 ## Not chosen
 

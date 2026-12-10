@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
-// What moves on the glass moves only when asked, finitely, and leaves nothing behind (`glass.ts`): the light under the finger while
-// pressed, the sweep on a press, the moving filter while the page scrolls.
+// What moves on the glass moves only when asked, finitely, and leaves nothing behind (`glass.ts`): the sweep as an island appears, the
+// moving filter while the page scrolls; a press shows no light.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,28 +38,15 @@ beforeEach(() => {
 const glassButton = () => m$shape(m$style(Button(Icon('')), 'glass'), 'circle');
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-test('a press on a glass button in a group lights the group’s island under the finger, sweeps it once, and leaves nothing when done', async () => {
+test('a press shows no light, no glare and no sweep: only the button’s own feedback', async () => {
   const inner = glassButton();
   const group = ButtonGroup(inner, glassButton());
   document.body.append(group);
   inner.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
-  const layer = group.querySelector(':scope > .bl-glass-light');
-  expect(layer).not.toBeNull();
-  expect(inner.querySelector('.bl-glass-light')).toBeNull();
-  expect(layer?.querySelector('.bl-glass-glow')).not.toBeNull();
-  expect(layer?.querySelector('.bl-glass-sweep')).not.toBeNull();
-  // Every motion is finite and plays a transform or an opacity alone.
-  for (const run of runs) {
-    expect(Number(run.options.duration)).toBeGreaterThan(0);
-    expect(run.options.iterations ?? 1).toBe(1);
-    for (const frame of run.keyframes)
-      for (const key of Object.keys(frame).filter((k) => k !== 'offset' && k !== 'easing'))
-        expect(['transform', 'opacity']).toContain(key);
-  }
   document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
-  for (const run of runs) run.finish();
   await flush();
-  expect(group.querySelector('.bl-glass-light')).toBeNull();
+  expect(runs).toHaveLength(0);
+  expect(document.querySelector('.bl-glass-light, .bl-glass-glow, .bl-glass-sweep')).toBeNull();
 });
 
 test('the sweep crosses once; nothing moves under reduced motion or a lite glass', async () => {
@@ -73,7 +60,6 @@ test('the sweep crosses once; nothing moves under reduced motion or a lite glass
   expect(button.querySelector('.bl-glass-light')).toBeNull();
   reducedMotion = true;
   sweep(button);
-  button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
   expect(runs).toHaveLength(1);
   reducedMotion = false;
   document.documentElement.setAttribute('data-bloom-transparency', 'reduced');

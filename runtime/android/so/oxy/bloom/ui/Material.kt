@@ -890,10 +890,6 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
 
 // bloom-lens's GlassMenuAndroidView constants (its companion is internal to the Expo module).
 private const val FIELD_STEP = 4f
-private const val LIGHT_RADIUS = 38f
-private const val LIGHT_LIFT = .055f
-private const val LIGHT_POOL = .07f
-private const val LIGHT_RIM_LIFT = .3f
 private const val REST_CAPTURE_MARGIN = 16f
 private const val REST_GUARD = 24f
 
@@ -936,13 +932,11 @@ private fun prepareLensState(
   state.dark = dark
   state.config = menu
   state.trigger = trigger
-  val glow = jelly.glowValue * trigger.shine
-  state.pressX = left + jelly.lightPositionX
-  state.pressY = top + jelly.lightPositionY
-  state.pressRadius = LIGHT_RADIUS * density
-  state.poolGain = LIGHT_POOL * glow
-  state.pressLift = LIGHT_LIFT * glow
-  state.rimLift = LIGHT_RIM_LIFT * glow
+  // A press shows no light on a control (no pool under the finger, no lift, no rim glare): its feedback is the jelly's scale alone
+  // (ADR 0014). A menu's own press keeps its light (`GlassMenuSession`).
+  state.poolGain = 0f
+  state.pressLift = 0f
+  state.rimLift = 0f
 }
 
 /** `LENS_FILL_TINT`: a solid control's tint over its lens (`src/floating/lens/lens-tint.ts`). */

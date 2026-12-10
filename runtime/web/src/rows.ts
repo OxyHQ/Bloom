@@ -47,8 +47,8 @@ const GROUP_SIZES = ['xs', 'sm', 'md', 'lg', 'floating'];
  */
 export function ButtonGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-button-group bl-surface');
-  // One island of glass (`glass.ts`): one backdrop, one rim, one light, its rim bending what is behind it.
-  glass(e, { interactive: true, refraction: true });
+  // One island of glass (`glass.ts`): one backdrop, one rim, its rim bending what is behind it.
+  glass(e, { refraction: true });
   e.setAttribute('role', 'group');
   e.$painted = true;
   insert(e, children);

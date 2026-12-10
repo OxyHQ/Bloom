@@ -342,8 +342,8 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
     style = v;
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
-    // A glass button is Bloom's glass (`glass.ts`): a press lights and sweeps it, its rim bends what is behind it.
-    makeGlass(e, glass ? { interactive: true, refraction: true } : false);
+    // A glass button is Bloom's glass (`glass.ts`): its rim bends what is behind it; a press only scales it a little.
+    makeGlass(e, glass ? { refraction: true } : false);
     e.classList.toggle('bl-surface', glass);
     // Any other draws the flat material, but a plain one, whose glyph or label sits on what is under it.
     e.classList.toggle('bl-material', !glass && v !== 'plain');

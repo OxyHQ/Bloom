@@ -26,27 +26,25 @@ hosting it from Compose Multiplatform. This ADR is the system built from them, a
 | Rim | a 1 px specular line that follows the shape, lit from the top left: full there, 60 % opposite, faint between (Kyant's highlight `|dot(normal, 45°)|`, Apple's rim); added light, no backdrop of its own | `.bl-glass::after`: a white border at `--glass-rim`, masked by `--glass-rim-light` (a conic gradient), `mix-blend-mode: plus-lighter` |
 | Refraction | the rim bends what is behind it: Kyant's quarter-circle bevel `(1 - √(1 - t²)) · amount` along the rounded rect's normal (bevel ≤ 12 px or the corner, bend ≤ 10 px) | Chromium: a displacement map baked once per island size (`--bl-lens`, an SVG filter in the body's backdrop filter); Safari and Firefox: the frost alone |
 | Shadow | soft, outside only (Kyant's: 24 blur, 4 down, 10 %; 28 % in the dark) | `box-shadow: var(--glass-shadow)` on the island |
-| Light under the finger | while pressed only: a soft white disc under the pointer (Liquid Glass UI's press light, Kyant's glow) | `.bl-glass-glow`, a transform and an opacity track |
-| Sweep | a strip of light crossing the island once, on a press and when it appears in a toolbar (not Liquid Glass UI's page sweep, a WebGL page transition) | `.bl-glass-sweep`, one 650 ms transform track |
+| Press | no light, no glare, no sweep (the owner's call): a glass button scales a little, a flat one takes its pressed fill | the button's own `:active` |
+| Sweep | a strip of light crossing the island once when it appears in a toolbar (not Liquid Glass UI's page sweep, a WebGL page transition) | `.bl-glass-sweep`, one 650 ms transform track |
 
 Tokens (`paint.ts`, per scheme, the page's only): `--glass-filter`, `--glass-filter-moving`, `--glass-rim`, `--glass-rim-width`,
 `--glass-rim-light`, `--glass-shadow`, `--glass-solid` (the opaque body), `--glass-presence` (a sheet's morph fades the glass in).
 
 ### The API
 
-`glass(e, { interactive, refraction })` (`runtime/web/src/glass.ts`) makes a view glass, `glass(e, false)` takes it away. `interactive`: a press
-lights and sweeps it. `refraction`: its rim bends. Who calls it:
+`glass(e, { refraction })` (`runtime/web/src/glass.ts`) makes a view glass, `glass(e, false)` takes it away. `refraction`: its rim bends. Who calls it:
 
 | Glass | Options |
 | --- | --- |
-| a `Button` with `.style(.glass)` or `.glassProminent` | interactive, refraction |
-| a `ButtonGroup` (one island: its buttons draw none of it) | interactive, refraction |
-| the bottom bar's capsule | interactive, refraction |
+| a `Button` with `.style(.glass)` or `.glassProminent` | refraction |
+| a `ButtonGroup` (one island: its buttons draw none of it) | refraction |
+| the bottom bar's capsule | refraction |
 | `.glass()`, `.blur()` (a capsule), a search's plate | — |
 | a menu, a popover, a list box, a hover card, a date picker, a sheet, a dialog and its actions | — |
 
-The language keeps `.glass()`, `.style(.glass)`, `ButtonGroup` and `.blur()`; options in the language (`.glass(.regular, interactive:,
-refraction:)`) are a later step, and until then each role takes the options above. Whether a glass is also a step of the paint ladder
+The language keeps `.glass()`, `.style(.glass)`, `ButtonGroup` and `.blur()`; options in the language (`.glass(.regular, refraction:)`) are a later step, and until then each role takes the options above. Whether a glass is also a step of the paint ladder
 (`.bl-surface`) is the caller's, as before. A view that was a flat material (a button's) stops being one when it becomes glass.
 
 The flat material (`.bl-material`: a solid, subtle or outline button, a switch's track, a field, a chip, a card) is no glass: its fill under its
@@ -61,15 +59,15 @@ content, nothing behind it read, no rim.
 - **Cheaper while scrolling.** While any scroll comes the root takes `data-bl-scrolling` and every glass frosts with the moving filter (half
   the blur, no lens); at rest the glass is as it always is.
 - **The lens is baked rarely.** One shared ResizeObserver; a size is measured once it has settled (120 ms), to a 4 px step.
-- **Who gets less.** Reduced motion: no light, no sweep, Alia's light at rest. Less transparency, more contrast, forced colours: the opaque body,
-  a hairline, no backdrop. A modest device (4 cores or fewer, 2 GB or less): no lens, no light, no sweep.
+- **Who gets less.** Reduced motion: no sweep, Alia's light at rest. Less transparency, more contrast, forced colours: the opaque body,
+  a hairline, no backdrop. A modest device (4 cores or fewer, 2 GB or less): no lens, no sweep.
 
 ### Android
 
 The same design in the one Kotlin modifier (`Modifier.bloomGlass`, `Material.kt`, the Lens: a RuntimeShader over the screen's recorded
 backdrop), Kyant's way: the backdrop recorded once into a shared layer and drawn shifted under each island through the effect chain (vibrancy ⇒
-blur ⇒ lens), rebuilt only when what it reads changes; the cache the Android runtime keeps for its lenses lives inside it. It already refracts
-and lights a press (`press`, `pressLift` uniforms). To do with the Android runtime's owner: the rim as above (in place of its edge sheen),
+blur ⇒ lens), rebuilt only when what it reads changes; the cache the Android runtime keeps for its lenses lives inside it. It already refracts;
+a control's press shows no light there either (its pool, lift and rim glare are 0, `prepareLensState`). To do with the Android runtime's owner: the rim as above (in place of its edge sheen),
 the sweep as a uniform, the shadow, and the tokens read from the same table as the web's. Alia's light already rests (`AwakeMillis`).
 
 ### iOS

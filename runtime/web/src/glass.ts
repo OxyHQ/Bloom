@@ -5,8 +5,8 @@
 // - `refraction`: on Chromium the island's body bends what is behind its rim (Kyant's quarter-circle bevel along the rounded rect's normal),
 //   an SVG displacement map baked once per island size (`--bl-lens`, added to the body's backdrop filter). Elsewhere, or where the reader
 //   asks for less transparency or more contrast, or on a modest device, the frost alone.
-// - `interactive`: a press lights the island under the finger (only while pressed) and sweeps a strip of light across it once; a glass island
-//   that appears in a toolbar is swept too (`sweepIfGlass`).
+// - The sweep: a strip of light crosses a glass island once when it appears in a toolbar (`sweepIfGlass`). A press shows no light, no glare
+//   and no sweep: its feedback is the button's own (a slight scale on glass, the pressed fill on a flat one).
 // - Cheaper while scrolling: while the page moves every glass frosts with the moving filter (half the blur, no lens) (`data-bl-scrolling`);
 //   at rest it is the glass as it always is.
 // - Alia's light (`alia-light.ts`) and the sweep share one rule for when they move: on appear and on interaction, then they rest
@@ -15,9 +15,8 @@
 // Every motion is one Web Animations track on a layer's transform or opacity (the compositor plays it, no script per frame), finite, and gone
 // when it ends. Reduced motion: no light, no sweep. Nothing is set up per surface but the lens's one shared ResizeObserver.
 
-/** What a glass is given: a press lights and sweeps it (`interactive`), its rim bends what is behind it (`refraction`). */
+/** What a glass is given: its rim bends what is behind it (`refraction`). */
 export interface GlassOptions {
-  readonly interactive?: boolean;
   readonly refraction?: boolean;
 }
 
@@ -30,7 +29,6 @@ export function glass(e: HTMLElement, options: GlassOptions | false = {}): void 
   install();
   if (options === false) {
     e.classList.remove('bl-glass');
-    e.removeAttribute('data-glass-interactive');
     sizes?.unobserve(e);
     e.style.removeProperty('--bl-lens');
     return;
@@ -38,7 +36,6 @@ export function glass(e: HTMLElement, options: GlassOptions | false = {}): void 
   // Glass is the view's material: a flat one it had (a button's) gives way.
   e.classList.remove('bl-material');
   e.classList.add('bl-glass');
-  e.toggleAttribute('data-glass-interactive', !!options.interactive);
   if (options.refraction) lens(e);
 }
 
@@ -47,17 +44,11 @@ export const GLASS_AWAKE_MS = 4400;
 /** The sweep: one pass across the island. */
 export const SWEEP_MS = 650;
 const SWEEP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
-/** The light under the finger fades in and out. */
-const PRESS_IN_MS = 120;
-const PRESS_OUT_MS = 260;
 /** The page is still once no scroll has come for this long. */
 const SCROLL_REST_MS = 160;
 /** The lens: its bevel (at most the corner) and how far it bends at the rim, in px. Kyant's control: 12 and 24 dp; Bloom's is softer. */
 const LENS_HEIGHT = 12;
 const LENS_AMOUNT = 10;
-
-/** The glass a press lights: a group's island (never a button inside it), a glass button, the bottom bar's capsule. */
-const PRESSABLE = '.bl-glass[data-glass-interactive]';
 
 type Win = Window & typeof globalThis;
 const win = (): Win | undefined => (typeof window === 'undefined' ? undefined : window);
@@ -117,13 +108,11 @@ function install(): void {
     },
     { capture: true, passive: true },
   );
-  // The light under the finger and the sweep: one listener, a press on any glass.
-  doc.addEventListener('pointerdown', (event) => press(event), { capture: true, passive: true });
 }
 
-// ---- the light under the finger, the sweep --------------------------------------------------------------------------------------------
+// ---- the sweep -------------------------------------------------------------------------------------------------------------------------
 
-/** The island's light layer (made on its first press or appearance): between the frost and the rim, clipped to the island. */
+/** The island's light layer (made on its appearance): between the frost and the rim, clipped to the island. */
 function lightLayer(host: HTMLElement): HTMLElement {
   let layer = host.querySelector<HTMLElement>(':scope > .bl-glass-light');
   if (!layer) {
@@ -139,48 +128,7 @@ const tidy = (layer: HTMLElement) => {
   if (!layer.firstChild) layer.remove();
 };
 
-function press(event: PointerEvent): void {
-  const target = event.target as Element | null;
-  if (!target?.closest || reducedMotion() || glassIsLite()) return;
-  const host = target.closest<HTMLElement>(PRESSABLE);
-  if (!host || typeof host.animate !== 'function') return;
-  const group = host.parentElement?.closest<HTMLElement>('.bl-button-group');
-  const island = group ?? host;
-  sweep(island);
-  const layer = lightLayer(island);
-  const glow = island.ownerDocument.createElement('span');
-  glow.className = 'bl-glass-glow';
-  layer.append(glow);
-  const box = island.getBoundingClientRect();
-  const side = Math.min(180, Math.max(36, 0.9 * Math.max(box.width, box.height)));
-  glow.style.width = glow.style.height = `${side}px`;
-  const at = (e: PointerEvent) => {
-    glow.style.transform = `translate(${e.clientX - box.left - side / 2}px, ${e.clientY - box.top - side / 2}px)`;
-  };
-  at(event);
-  glow.animate([{ opacity: 0 }, { opacity: 1 }], { duration: PRESS_IN_MS, fill: 'forwards' });
-  const doc = island.ownerDocument;
-  const lift = () => {
-    doc.removeEventListener('pointermove', at, true);
-    doc.removeEventListener('pointerup', lift, true);
-    doc.removeEventListener('pointercancel', lift, true);
-    glow
-      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: PRESS_OUT_MS, fill: 'forwards' })
-      .finished.then(
-        () => {
-          glow.remove();
-          tidy(layer);
-        },
-        () => {},
-      );
-  };
-  // Only while the finger is down: the move listener lives for the press.
-  doc.addEventListener('pointermove', at, true);
-  doc.addEventListener('pointerup', lift, true);
-  doc.addEventListener('pointercancel', lift, true);
-}
-
-/** A strip of light crosses `host`'s island once (a press, an appearance); nothing under reduced motion or a lite glass. */
+/** A strip of light crosses `host`'s island once (its appearance in a toolbar); nothing under reduced motion or a lite glass. */
 export function sweep(host: Element): void {
   const island = host as HTMLElement;
   if (typeof island.animate !== 'function' || reducedMotion() || glassIsLite()) return;
@@ -401,6 +349,6 @@ function lens(e: HTMLElement): void {
 
 /** A glass island that appears in a toolbar (or holds one that does) is swept once. */
 export function sweepIfGlass(node: Element): void {
-  const island = node.matches?.(PRESSABLE) ? node : node.querySelector?.(PRESSABLE);
+  const island = node.matches?.('.bl-glass') ? node : node.querySelector?.('.bl-glass');
   if (island) sweep(island);
 }

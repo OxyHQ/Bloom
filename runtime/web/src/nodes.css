@@ -265,9 +265,9 @@
     border: 1px solid var(--border);
   }
 }
-/* What moves on the glass, only when something asks (`glass.ts`): a layer of the island between its body and its rim, clipped to it, made on
-   a press or an appearance and gone when its motion ends. The light under the finger is a soft white disc that follows the pointer while it
-   is down; the sweep a strip of light crossing the island once. Both are added light and move by their transform or opacity alone. */
+/* What moves on the glass, only when something asks (`glass.ts`): a layer of the island between its body and its rim, clipped to it, made
+   when the island appears in a toolbar and gone when its motion ends: the sweep, a strip of light crossing the island once, added light
+   moved by its transform alone. A press shows no light. */
 .bl-glass > .bl-glass-light {
   position: absolute;
   inset: 0;
@@ -276,20 +276,6 @@
   overflow: hidden;
   pointer-events: none;
   contain: strict;
-}
-.bl-glass-glow {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    rgb(255 255 255 / 0.2),
-    rgb(255 255 255 / 0.07) 55%,
-    transparent
-  );
-  mix-blend-mode: plus-lighter;
-  opacity: 0;
 }
 .bl-glass-sweep {
   position: absolute;
