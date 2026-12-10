@@ -79,6 +79,7 @@ struct Watch: View {
   @State var ends: Int = 0
   @State var next: Bool = true
   @State var opened: Int = 0
+  @State var words: String = ""
   var chapters: [VideoChapter] { [VideoChapter(title: "Intro", start: 0), VideoChapter(title: "The build", start: 42.5)] }
 
   var body: some View {
@@ -103,6 +104,9 @@ struct Watch: View {
     .captions([VideoCaption(url: "https://example.com/en.vtt", lang: "en", label: "English")])
     .startAt(83)
     .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
+    .onCaption { text in
+      words = text
+    }
     .bloomAspectRatio(16.0 / 9.0)
   }
 

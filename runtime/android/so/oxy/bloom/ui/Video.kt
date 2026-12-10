@@ -571,6 +571,24 @@ internal fun mediaItem(url: String, captions: List<VideoCaption> = emptyList(), 
   return builder.build()
 }
 
+/**
+ * Which of a video's caption languages ([langs], BCP 47) a reader of [wanted] (the first preferred) reads: the same tag, else the same
+ * language ("es" for "es-419"), else the first; -1 when there is none. The DOM's `preferredCaption`.
+ */
+internal fun preferredCaption(langs: List<String>, wanted: List<String>): Int {
+  if (langs.isEmpty()) return -1
+  val lower = langs.map { it.lowercase() }
+  for (want in wanted) {
+    val w = want.lowercase()
+    val exact = lower.indexOf(w)
+    if (exact >= 0) return exact
+    val base = w.substringBefore('-')
+    val same = lower.indexOfFirst { it.substringBefore('-') == base }
+    if (same >= 0) return same
+  }
+  return 0
+}
+
 /** The text tracks of [captions] as chosen ([choice] among them, -1 for none): off, or the chosen language preferred and on. */
 internal fun captionParameters(
   params: androidx.media3.common.TrackSelectionParameters,
@@ -864,6 +882,7 @@ fun Video(
   captions: List<VideoCaption>? = null,
   startAt: Number? = null,
   nowPlaying: VideoNowPlaying? = null,
+  onCaption: ((String) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -905,6 +924,28 @@ fun Video(
   // `.captions([…])` and `.nowPlaying(…)`: given to the next source loaded.
   player.captions = captions.orEmpty()
   player.nowPlaying = nowPlaying
+  // The language of the captions the reader turned on in this view: the next video drawn here (autoplay, a suggestion) shows its track of
+  // that language, as YouTube keeps captions on from one video to the next. With `.onCaption`, the app draws the captions: the track of
+  // that language (else the reader's, else the first) is chosen, and the words of its cue are handed over as they change.
+  val captionLang = remember { mutableStateOf<String?>(null) }
+  val drawsCaptions = onCaption != null
+  LaunchedEffect(slot, captions, drawsCaptions) {
+    val langs = player.captions.map { it.lang }
+    val want = when {
+      drawsCaptions -> preferredCaption(langs, listOfNotNull(captionLang.value) + java.util.Locale.getDefault().toLanguageTag())
+      else -> captionLang.value?.let { lang -> langs.indexOf(lang) } ?: -1
+    }
+    if (want >= 0 && slot.captionChoice != want) slot.chooseCaption(want)
+    if (!drawsCaptions) {
+      // The reader's changes from now on (the first value is the one just chosen).
+      var first = true
+      snapshotFlow { slot.captionChoice }.collect { i ->
+        if (first) first = false else captionLang.value = player.captions.getOrNull(i)?.lang
+      }
+    }
+  }
+  val cueTo by rememberUpdatedState(onCaption)
+  if (drawsCaptions) LaunchedEffect(slot) { snapshotFlow { slot.cue }.collect { cueTo?.invoke(it) } }
   // `.startAt(seconds)`: where it starts; another value (another timestamp opened) moves it there.
   // A number of either kind (`.startAt(83)` is a whole number, a position read from a link a Double).
   val start = startAt?.toDouble()
@@ -974,8 +1015,8 @@ fun Video(
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }
-    // The caption showing, over the foot of the picture (above the controls' toolbar).
-    if (slot.cue.isNotEmpty()) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+    // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
+    if (slot.cue.isNotEmpty() && !drawsCaptions) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     if (drawn && !fullscreen) {
       VideoControlsLayer(
         player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
@@ -1018,6 +1059,7 @@ fun Video(
   captions: List<VideoCaption>? = null,
   startAt: Number? = null,
   nowPlaying: VideoNowPlaying? = null,
+  onCaption: ((String) -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1026,6 +1068,6 @@ fun Video(
   LaunchedEffect(inFront) { if (!inFront) player.pause() }
   Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
-    onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying,
+    onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
   )
 }

@@ -526,6 +526,8 @@ public struct Video: View {
   var captionList: [VideoCaption] = []
   var start: Double? = nil
   var now: VideoNowPlaying? = nil
+  /// The app draws the captions (`.onCaption`): iOS draws no side-loaded WebVTT yet, so it hears no words (see `VideoCaption`).
+  var captionWords: ((String) -> Void)? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -597,6 +599,8 @@ public struct Video: View {
   public func startAt(_ seconds: Double?) -> Video { var v = self; v.start = seconds; return v }
   /// What the system's media controls say plays while this video does.
   public func nowPlaying(_ now: VideoNowPlaying?) -> Video { var v = self; v.now = now; return v }
+  /// The app draws the captions: the words of the cue showing, handed over as they change (the DOM and Android; iOS hears none yet).
+  public func onCaption(_ action: @escaping (String) -> Void) -> Video { var v = self; v.captionWords = action; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

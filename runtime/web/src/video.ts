@@ -94,6 +94,48 @@ function captionSource(url: string): Promise<string> {
   return source;
 }
 
+/** The words of the cues showing on `track`, one per line: their markup (`<i>`, `<c.x>`, a voice) and entities read as text. */
+export function cueText(track: TextTrack | null | undefined): string {
+  const cues = track?.activeCues;
+  if (!cues) return '';
+  const lines: string[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i] as (TextTrackCue & { text?: string; getCueAsHTML?: () => DocumentFragment }) | undefined;
+    if (!cue) continue;
+    const words =
+      typeof cue.getCueAsHTML === 'function'
+        ? (cue.getCueAsHTML().textContent ?? '')
+        : (cue.text ?? '').replace(/<[^>]*>/g, '');
+    if (words.trim()) lines.push(words.trim());
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Which of a video's caption languages (`langs`, BCP 47) a reader of `wanted` (theirs, the first preferred) reads: the same tag, else the
+ * same language ("es" for "es-419"), else the first; -1 when there is none.
+ */
+export function preferredCaption(langs: readonly string[], wanted: readonly string[]): number {
+  if (langs.length === 0) return -1;
+  const lower = langs.map((l) => l.toLowerCase());
+  for (const want of wanted) {
+    const w = want.toLowerCase();
+    const exact = lower.indexOf(w);
+    if (exact >= 0) return exact;
+    const base = w.split('-')[0] ?? w;
+    const same = lower.findIndex((l) => (l.split('-')[0] ?? l) === base);
+    if (same >= 0) return same;
+  }
+  return 0;
+}
+
+/** The reader's languages, the first preferred (the browser's). */
+function readerLanguages(): readonly string[] {
+  const nav = globalThis.navigator;
+  if (nav?.languages?.length) return nav.languages;
+  return nav?.language ? [nav.language] : [];
+}
+
 /** The event a view hears when its player's source failed with nothing to fall back to (the unavailable message). */
 export const VIDEO_FAILED = 'bl-video-failed';
 
@@ -683,6 +725,53 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let startAt = 0;
   // The caption tracks (`.captions`), given to each element drawn.
   let captions: readonly VideoCaption[] = [];
+  // The language of the captions the reader turned on in this view: the next video drawn here (autoplay, a suggestion) shows its track of
+  // that language, as YouTube keeps captions on from one video to the next.
+  let captionLang: string | null = null;
+  // `.onCaption { text in … }`: the app draws the captions (Clips' words over the reel). The track of the language chosen (else the reader's,
+  // else the first) is followed hidden, and the words of its cues are handed over as they change ("" between them).
+  let onCaption: ((text: string) => unknown) | undefined;
+  let followed: TextTrack | null = null;
+  let cueShown = '';
+  const cueChanged = () => {
+    const text = cueText(followed);
+    if (text === cueShown) return;
+    cueShown = text;
+    void onCaption?.(text);
+  };
+  const followCaption = (next: TextTrack | null) => {
+    if (next === followed) return;
+    followed?.removeEventListener('cuechange', cueChanged);
+    followed = next;
+    if (next) {
+      next.mode = 'hidden';
+      next.addEventListener('cuechange', cueChanged);
+    }
+    cueChanged();
+  };
+  /** The caption the view shows on `video`: the app's (`.onCaption`), else the language the reader had on. */
+  const showCaption = (video: HTMLVideoElement) => {
+    const tracks = [...video.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    if (onCaption) {
+      const at = preferredCaption(
+        tracks.map((t) => t.srclang),
+        captionLang ? [captionLang] : readerLanguages(),
+      );
+      followCaption(tracks[at]?.track ?? null);
+      return;
+    }
+    followCaption(null);
+    if (!captionLang) return;
+    const t = tracks.find((t) => t.srclang === captionLang)?.track;
+    if (t && t.mode !== 'showing') t.mode = 'showing';
+  };
+  /** The reader turned captions on, changed them or turned them off (the controls): the language kept for the next video drawn here. */
+  const captionsChanged = () => {
+    if (onCaption || !element) return;
+    const tracks = [...element.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    if (tracks.length === 0) return;
+    captionLang = tracks.find((t) => t.track?.mode === 'showing')?.srclang ?? null;
+  };
   /** `video`'s `<track>`s are the captions given now (none shown until the reader turns one on; the one showing kept when they stay). */
   const giveCaptions = (video: HTMLVideoElement) => {
     const have = [...video.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
@@ -690,8 +779,10 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (
       have.length === captions.length &&
       have.every((t, i) => t.dataset.blCaption === key(captions[i] as VideoCaption))
-    )
+    ) {
+      showCaption(video);
       return;
+    }
     for (const t of have) t.remove();
     for (const c of captions) {
       const track = document.createElement('track');
@@ -704,6 +795,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         if (track.isConnected || track.parentElement === video) track.src = src;
       });
     }
+    showCaption(video);
   };
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
@@ -790,6 +882,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (next === element && (!element || element.parentElement === e)) return;
     if (element) {
       for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
+      element.textTracks?.removeEventListener?.('change', captionsChanged);
       // The player's element another view takes stays where it is until that view moves it there (never out of the page between them).
       if (element.parentElement === e && lease?.player?.element !== element) element.remove();
     }
@@ -805,6 +898,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       e.insertBefore(element, image);
       if (from) handOver(e, from);
       giveCaptions(element);
+      element.textTracks?.addEventListener?.('change', captionsChanged);
       for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
       if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
       frame();
@@ -909,6 +1003,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         views.delete(draw);
         if (element) {
           for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
+          element.textTracks?.removeEventListener?.('change', captionsChanged);
           // Shown by no other view, it leaves with this one.
           if (views.size === 0 && element.parentElement === e) element.remove();
           element = null;
@@ -1057,6 +1152,13 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         captions = list ?? [];
         if (element) giveCaptions(element);
       }),
+    // `.onCaption { text in … }`: the app draws the captions; the words of the cue showing are handed over (`followCaption`).
+    onCaption: (f: ((text: string) => unknown) | null | undefined) => {
+      onCaption = f ?? undefined;
+      cueShown = '';
+      if (element) showCaption(element);
+      else if (!onCaption) followCaption(null);
+    },
     // `.fallback(url)`: the original file behind an HLS playlist, played if the playlist fails (`videoFallback`).
     fallback: (v: Value<UrlLike>) =>
       bind(v, (u) => {

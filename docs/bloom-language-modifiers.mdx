@@ -5498,7 +5498,7 @@ Runs when the countdown to the next video ends or its play is pressed: the app g
 
 ### `captions`
 
-A video's caption tracks (`VideoCaption(url:lang:label:)`, WebVTT): offered by the controls' captions button (C on the web) and the settings' Captions menu, none shown until the reader turns one on.
+A video's caption tracks (`VideoCaption(url:lang:label:)`, WebVTT): offered by the controls' captions button (C on the web) and the settings' Captions menu, none shown until the reader turns one on. The language turned on stays on for the next video drawn in the same view (autoplay, a suggestion), as YouTube's captions do.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -5521,6 +5521,15 @@ What the system's media controls say plays while a video does (`VideoNowPlaying(
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.nowPlaying(value: VideoNowPlaying?)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onCaption`
+
+The app draws a video's captions itself (`Video(player: p).captions(tracks).onCaption { text in words = text }`, Clips' words over the reel): the track of the language the reader last chose in that view, else of the reader's language, else the first, is followed without being drawn, and the words of the cue showing are handed over as they change (`""` between cues; markup and entities read as text). Web and Android; iOS draws no side-loaded WebVTT yet and hands over none.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onCaption(value: (String) -> Void)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `onScrub`

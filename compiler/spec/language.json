@@ -2278,6 +2278,7 @@
     "captions": ["value"],
     "startAt": ["value"],
     "nowPlaying": ["value"],
+    "onCaption": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4534,7 +4535,8 @@
         "fallback",
         "captions",
         "startAt",
-        "nowPlaying"
+        "nowPlaying",
+        "onCaption"
       ],
       "params": { "autoplay": ["value?"] }
     },

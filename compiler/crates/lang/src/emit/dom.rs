@@ -615,6 +615,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "startAt",
     // What the system's media controls say plays (`.nowPlaying(VideoNowPlaying(title:artist:artwork:))`).
     "nowPlaying",
+    // The app draws the captions: the words of the cue showing (`.onCaption { text in … }`).
+    "onCaption",
     // A gallery's own.
     "page",
     "pageIndicator",

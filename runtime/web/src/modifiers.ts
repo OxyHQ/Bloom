@@ -2121,6 +2121,8 @@ export const m$upNext = /* @__PURE__ */ ownModifier('upNext');
 export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
 /** `.captions([VideoCaption(url:lang:label:)])`: a video's caption tracks (WebVTT), offered by the controls' captions button and menu. */
 export const m$captions = /* @__PURE__ */ ownModifier('captions');
+/** `.onCaption { text in … }`: the app draws the captions; the words of the cue showing (of the reader's language, else the first track). */
+export const m$onCaption = /* @__PURE__ */ ownModifier('onCaption');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */

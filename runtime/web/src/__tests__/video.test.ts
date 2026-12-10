@@ -18,6 +18,7 @@ import {
 import {
   m$captions,
   m$controls,
+  m$onCaption,
   m$nowPlaying,
   m$scrollTargetBehavior,
   m$startAt,
@@ -27,6 +28,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { effect, root } from '../reactive';
 import {
+  cueText,
+  preferredCaption,
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
   videoAttach,
@@ -362,6 +365,127 @@ test('`.captions` gives each element drawn a `<track>` per caption: its language
   expect(tracks[0]?.getAttribute('src')).toBe('/subs/en.vtt');
   expect(tracks.some((t) => t.default)).toBe(false);
   dispose();
+});
+
+/** jsdom has no text tracks: each `<track>` gets one that keeps its mode, its listeners and the cues said active. */
+function fakeTextTracks(): () => void {
+  const proto = window.HTMLTrackElement.prototype as unknown as Record<string, unknown>;
+  const made = new WeakMap<object, unknown>();
+  Object.defineProperty(proto, 'track', {
+    configurable: true,
+    get(this: HTMLTrackElement) {
+      let t = made.get(this);
+      if (!t) {
+        const target = new EventTarget() as EventTarget & { mode: string; activeCues: unknown[] };
+        target.mode = 'disabled';
+        target.activeCues = [];
+        made.set(this, target);
+        t = target;
+      }
+      return t;
+    },
+  });
+  // And each element's list of them, which says when one's mode changed (jsdom's is a bare array).
+  const media = window.HTMLMediaElement.prototype as unknown as Record<string, unknown>;
+  const lists = new WeakMap<object, EventTarget>();
+  const own = Object.getOwnPropertyDescriptor(media, 'textTracks');
+  Object.defineProperty(media, 'textTracks', {
+    configurable: true,
+    get(this: HTMLMediaElement) {
+      let list = lists.get(this);
+      if (!list) {
+        list = new EventTarget();
+        lists.set(this, list);
+      }
+      return list;
+    },
+  });
+  return () => {
+    delete proto.track;
+    delete media.textTracks;
+    if (own) Object.defineProperty(media, 'textTracks', own);
+  };
+}
+
+test('preferredCaption: the same tag, else the same language, else the first', () => {
+  expect(preferredCaption(['en', 'es', 'pt-BR'], ['es-419'])).toBe(1);
+  expect(preferredCaption(['en', 'pt-BR'], ['pt-PT', 'en'])).toBe(1);
+  expect(preferredCaption(['en', 'ES'], ['es'])).toBe(1);
+  expect(preferredCaption(['en', 'fr'], ['ja'])).toBe(0);
+  expect(preferredCaption([], ['en'])).toBe(-1);
+});
+
+test('cueText: the words of the cues showing, their markup left out, one per line', () => {
+  const track = { activeCues: [{ text: '<v Nate>Hello <i>there</i>' }, { text: '  ' }, { text: 'Second' }] };
+  expect(cueText(track as never)).toBe('Hello there\nSecond');
+  expect(cueText(null)).toBe('');
+});
+
+test('`.onCaption` follows the track of the reader\'s language hidden and hands over the words of each cue', async () => {
+  const restore = fakeTextTracks();
+  const heard: string[] = [];
+  const model = new Model('https://x/a.mp4');
+  const { host, dispose } = mounted(() =>
+    m$onCaption(
+      m$captions(Video(model), [
+        { url: '/subs/xx.vtt', lang: 'xx' },
+        { url: '/subs/en.vtt', lang: 'en' },
+      ]),
+      (text: string) => heard.push(text),
+    ),
+  );
+  videoPlay(model);
+  await Promise.resolve();
+  await Promise.resolve();
+  const [other, mine] = [...host.querySelectorAll<HTMLTrackElement>('video track')].map(
+    (t) => t.track as unknown as EventTarget & { mode: string; activeCues: unknown[] },
+  );
+  // jsdom's reader reads English: its track is followed, hidden (the app draws it), the other left off.
+  expect(mine?.mode).toBe('hidden');
+  expect(other?.mode).toBe('disabled');
+  if (!mine) throw new Error('no track');
+  mine.activeCues = [{ text: 'Hello' }];
+  mine.dispatchEvent(new Event('cuechange'));
+  mine.activeCues = [];
+  mine.dispatchEvent(new Event('cuechange'));
+  expect(heard).toEqual(['Hello', '']);
+  dispose();
+  restore();
+});
+
+test('the captions the reader turned on stay on in the next video drawn in the same view, in their language', async () => {
+  const restore = fakeTextTracks();
+  const first = new Model('https://x/a.mp4');
+  const second = new Model('https://x/b.mp4');
+  const [player, setPlayer] = $signal(first);
+  const [subs, setSubs] = $signal([
+    { url: '/subs/a-en.vtt', lang: 'en' },
+    { url: '/subs/a-es.vtt', lang: 'es' },
+  ]);
+  const { host, dispose } = mounted(() => m$captions(Video($r(() => player())), subs));
+  videoPlay(first);
+  await Promise.resolve();
+  await Promise.resolve();
+  const spanish = [...host.querySelectorAll<HTMLTrackElement>('video track')][1];
+  (spanish?.track as unknown as { mode: string }).mode = 'showing';
+  host.querySelector('video')?.textTracks?.dispatchEvent?.(new Event('change'));
+  setSubs([
+    { url: '/subs/b-es.vtt', lang: 'es' },
+    { url: '/subs/b-en.vtt', lang: 'en' },
+  ]);
+  setPlayer(second);
+  videoPlay(second);
+  await Promise.resolve();
+  await Promise.resolve();
+  const modes = [...host.querySelectorAll<HTMLTrackElement>('video track')].map(
+    (t) => [t.srclang, (t.track as unknown as { mode: string }).mode],
+  );
+  expect(modes).toEqual([
+    ['es', 'showing'],
+    ['en', 'disabled'],
+  ]);
+  dispose();
+  restore();
 });
 
 test('`.startAt` starts the player there before it loads, and a new value moves it (a link to 1:23, another timestamp)', async () => {
