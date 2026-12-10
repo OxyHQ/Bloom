@@ -75,6 +75,8 @@ export type GlassView = {
   visible: boolean;
   /** The shape to draw, or null to clear. `refresh`: re-read sizes and colours. */
   lens: (refresh: boolean) => GlassLens | null;
+  /** (Bloom) True while the page moves under the glass (a scroll): the surroundings are not pictured again until it rests. */
+  busy?: () => boolean;
   /** The first frame reached the canvas. */
   drawn?: () => void;
   /** The GPU context is gone: return to the plain CSS look. */
@@ -1202,7 +1204,9 @@ function createEngine(): GlassEngine | null {
       const now = performance.now();
       if (refresh || v.remirror || a.w !== aw || a.h !== ah || a.reach !== reach) a.due = true;
       v.remirror = false;
-      if (a.due && a.w && now - a.at < AROUND_EVERY) {
+      if (a.due && a.w && v.busy?.()) {
+        // The page moves under the glass: the picture it has is kept, and taken again once it rests (their AROUND_WAIT).
+      } else if (a.due && a.w && now - a.at < AROUND_EVERY) {
         if (!a.timer)
           a.timer = window.setTimeout(
             () => {

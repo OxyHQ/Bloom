@@ -385,6 +385,7 @@ function mount(host: HTMLElement): void {
       };
       return lens;
     },
+    busy: () => now() - scrolledAt < SETTLE_MS,
     drawn: () => {
       if (ready) return;
       ready = true;

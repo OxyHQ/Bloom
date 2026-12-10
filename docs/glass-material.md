@@ -129,6 +129,10 @@ as the picture taken once it rests; past 384 px it shows the page's colour under
   the renderer (the CSS glass), 25.0 / 25.0 / 24.9 ms with it; frames over 20 ms 10–24 before, 11 after. The renderer spends 1.6–1.9 ms a
   frame (280–320 ms in the 3 s for Mention's five islands: reading the picture shifted, one upload and one draw each), and takes no picture.
   Taking pictures during the scroll (one a band at most every 150 ms) cost p95 25–33 ms and 300–430 ms in pictures: not done.
+  Again on the deployed build, the page reloaded with WebGL2 withheld (the solid glass) and with the renderer, alternating, two scrolls each:
+  p95 41.8 / 25.1 / 41.8 / 33.4 ms without, 41.5 / 33.3 / 33.4 / 25.1 ms with: the phone's own spread (it was busy and warm), no cost of
+  the renderer above it. That run found the surroundings the rim mirrors pictured during a scroll when the bar folded (a resize): they now
+  wait for the page to rest, as their engine's do (`AROUND_WAIT`).
 - **A picture of the page** (`drawDom`, on the Pixel): 5–15 ms for a toolbar or the bar alone, 11–32 ms with the 384 px of room, 30–75 ms
   the first one, cold. Taken at rest, one a frame, a toolbar's glass sharing one.
 - **One WebGL2 context** for every island; each island's canvas is its box plus 8 px beside and 10 px above and below, at the device's

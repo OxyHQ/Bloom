@@ -238,6 +238,13 @@
 .bl-glass[data-bl-glass-ready]::after {
   content: none;
 }
+/* A group's buttons draw none of it: the group's island is the glass, and a backdrop read by a button would blur the island's own
+   picture under it. */
+:root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass) {
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Less transparency, more contrast, forced colours, or no WebGL2 for the glass that bends (`data-bl-glass-solid`): the glass is solid (its
    opaque body), no backdrop, no rim light, a hairline. */
 :root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-glass,
