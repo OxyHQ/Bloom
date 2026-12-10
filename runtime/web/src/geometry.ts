@@ -30,6 +30,11 @@ export function m$onLayout(
     const call = $v(handler);
     if (typeof call !== 'function') return;
     let last = '';
+    // The frame is handed over in the next animation frame, never inside the observer's callback: an app that writes from it (a width
+    // that sizes a mask, an offset) changes what this observer, or one around it, watches, and a change made inside the callback is the
+    // browser's ResizeObserver loop. Measured again by then, the last frame of the moment is the one told.
+    let told: LayoutChangeEvent | undefined;
+    let frame = 0;
     const observer = new ResizeObserver(([entry]) => {
       const box = entry?.borderBoxSize?.[0];
       const width = box ? box.inlineSize : e.offsetWidth;
@@ -38,10 +43,19 @@ export function m$onLayout(
       const key = `${layout.x},${layout.y},${width},${height}`;
       if (key === last) return;
       last = key;
-      call({ nativeEvent: { layout } });
+      told = { nativeEvent: { layout } };
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const event = told;
+        told = undefined;
+        if (event) call(event);
+      });
     });
     observer.observe(e);
-    onCleanup(() => observer.disconnect());
+    onCleanup(() => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    });
   });
   return e;
 }

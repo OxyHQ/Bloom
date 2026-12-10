@@ -2,8 +2,14 @@
 // `.onLayout` on the DOM: the frame the runtime measured, handed over as React Native's `LayoutChangeEvent`, once per change.
 import { m$onLayout, m$onToolbarRoom, mount, Text } from '../index';
 
-test('hands the view’s frame over after each layout that changes it', () => {
+test('hands the view’s frame over after each layout that changes it, in the next frame, never inside the observer', () => {
   let report: ((width: number, height: number) => void) | undefined;
+  const frames: FrameRequestCallback[] = [];
+  const raf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+  const frame = () => {
+    for (const f of frames.splice(0)) f(0);
+  };
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     constructor(callback: ResizeObserverCallback) {
       report = (width, height) =>
@@ -25,11 +31,19 @@ test('hands the view’s frame over after each layout that changes it', () => {
     host,
   );
   report?.(171.5, 20);
+  // Nothing is told inside the observer's callback, where a write would be a ResizeObserver loop.
+  expect(seen).toEqual([]);
+  frame();
   report?.(171.5, 20);
+  frame();
+  // Two layouts before a frame: the last is told.
+  report?.(120, 20);
   report?.(96, 20);
+  frame();
   expect(seen).toEqual([171.5, 96]);
   dispose();
   host.remove();
+  globalThis.requestAnimationFrame = raf;
 });
 
 test('a toolbar action’s room is its width and the room between the actions and what leads, less the gap', async () => {
