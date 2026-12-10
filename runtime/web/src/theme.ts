@@ -77,7 +77,20 @@ export function checkRecipePart(part: keyof Recipe, value: string | number | und
 
 /** Whether a recipe names a colour of its own (a preset or a seed), or only tunes the one around it. */
 const hasBase = (r: Recipe | undefined) => r?.preset !== undefined || r?.seed !== undefined;
-const isEmpty = (r: Recipe | undefined) => !r || Object.values(r).every((v) => v === undefined);
+/** The parts a recipe may say, and nothing else a claim carries (its targets, whether it was released). */
+const PARTS: readonly (keyof Recipe)[] = [
+  'preset',
+  'seed',
+  'secondary',
+  'tertiary',
+  'variant',
+  'contrast',
+];
+/**
+ * Whether a recipe says nothing: none of its parts is given. Only the parts count, so a screen's claim with no colour (`.colorPreset(none)`, a profile
+ * with no colour) is empty while it holds its targets, and claims nothing: the colour around the screen cascades into it.
+ */
+const isEmpty = (r: Recipe | undefined) => !r || PARTS.every((part) => r[part] === undefined);
 
 const keyOf = (r: Recipe) =>
   JSON.stringify([
@@ -353,7 +366,9 @@ function effective(target: HTMLElement, own: Recipe | undefined): Recipe | undef
   const inherited = (above && recipeOf.get(above)) || { preset: 'oxy' };
   return {
     ...inherited,
-    ...Object.fromEntries(Object.entries(own!).filter(([, v]) => v !== undefined)),
+    ...Object.fromEntries(
+      PARTS.filter((part) => own![part] !== undefined).map((part) => [part, own![part]]),
+    ),
   };
 }
 
@@ -386,8 +401,12 @@ interface Claim extends Recipe {
 
 const claimOf = new WeakMap<HTMLElement, Claim>();
 
-/** The screen host a view is the content of (its wrappers hold nothing else), or null when the view is not a screen. */
+/**
+ * The screen host a view is (a view with screen chrome, `.title(…)`, is its own screen host, the colour named after it) or is the content of (its wrappers
+ * hold nothing else), or null when the view is not a screen.
+ */
 function screenHost(view: HTMLElement): HTMLElement | null {
+  if (view.classList.contains('bl-top-toolbar-screen')) return view;
   let top = view;
   for (;;) {
     const parent = top.parentElement;

@@ -54,6 +54,29 @@ fn a_literal_preset_is_the_runtimes_enum() {
     assert!(!text.contains("systemBars"), "a view that is not the app's root leaves the bars: {text}");
 }
 
+/// A screen's colour cascades from the app's root, as on the web: a view with screen chrome and a colour of its own (a profile's) is the screen's
+/// claim (`claim = true`), which the root scope lays over the app's colour while the screen is in front; a view with a colour and no chrome
+/// (a card) colours itself alone.
+#[test]
+fn a_screens_colour_is_claimed_by_the_apps_root_scope() {
+    let source = "public struct Profile: View {\n  public var body: some View {\n    VStack {\n      Text(\"card\").colorPreset(.rose)\n    }\n    .title(\"Profile\")\n    .colorPreset(.forestFire)\n  }\n}\n";
+    let text = emit("claim", source);
+    assert!(text.contains("ColorScope(preset = ColorPreset.forestFire, claim = true) {"), "{text}");
+    assert!(text.contains("ColorScope(preset = ColorPreset.rose) {"), "a card claims nothing: {text}");
+    assert_eq!(text.matches("claim = true").count(), 1, "{text}");
+    let tokens = kotlin("Tokens.kt");
+    for needed in [
+        "claim: Boolean = false,",
+        "if (claim) ClaimColour(",
+        "val claims = if (systemBars) remember { ColourClaims() } else null",
+        "LocalRouteInFront.current &&",
+        "LocalDeckPanelId.current == null &&",
+        "!LocalSheetContent.current",
+    ] {
+        assert!(tokens.contains(needed), "Tokens.kt lacks `{needed}`");
+    }
+}
+
 /// The rest of the recipe: the accents a brand pins, the engine's variant and its contrast level are the scope's own parameters, and the runtime's
 /// `ColorScope`, `ColorVariant` and `seedPaletteColors` take them.
 #[test]

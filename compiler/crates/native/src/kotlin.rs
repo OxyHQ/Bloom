@@ -7758,6 +7758,11 @@ impl<'a> Emitter<'a> {
             if self.app_root && self.root_views.contains(&e.span) {
                 theme.push("systemBars = true".into());
             }
+            // A screen's colour (the view has screen chrome: `.title`, `.topToolbar`) is the screen's claim as on the web
+            // (`theme.ts`): the app's root scope takes it while the screen is in front, so the bars around the screen are in its colour too.
+            if !screen_mods.is_empty() {
+                theme.push("claim = true".into());
+            }
             let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
             format!("{p}ColorScope({}) {{\n{inner}{p}}}\n", theme.join(", "))
         };

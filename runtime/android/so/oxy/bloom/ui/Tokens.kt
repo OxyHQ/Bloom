@@ -10,6 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -249,6 +251,11 @@ private fun seedRecipeFor(
  *
  * `systemBars` is the app's root: the status and navigation bars take its scheme (the host's
  * [LocalSystemBars]), so the icons stay readable when the person chose a scheme the device is not in.
+ * It is also where a screen's colour cascades from: `claim` is a screen's own scope (`.colorPreset`
+ * or `.seed` on a view with screen chrome, a profile's colour), which the root scope takes while
+ * that screen is in front, outside a Deck panel and a sheet, as the web's screen claim (`theme.ts`)
+ * does. The bars, the shell and the screen are then one colour, and the app's comes back with the
+ * screen's leaving. A claim that names no colour (a profile with none) claims nothing.
  */
 @Composable
 fun ColorScope(
@@ -260,38 +267,94 @@ fun ColorScope(
   variant: ColorVariant? = null,
   contrast: Double? = null,
   systemBars: Boolean = false,
+  claim: Boolean = false,
   content: @Composable () -> Unit,
 ) {
+  if (claim) ClaimColour(ColourClaim(preset, seed, secondarySeed, tertiarySeed, variant, contrast))
+  // The root scope's claims: the screen in front's colour is laid over the app's own (its preset and seed alike), the rest of the recipe with it.
+  val claims = if (systemBars) remember { ColourClaims() } else null
+  val over = claims?.top()
+  val own = over ?: ColourClaim(preset, seed, secondarySeed, tertiarySeed, variant, contrast)
   val dark = when (scope) {
     ColorScopeMode.dark -> true
     ColorScopeMode.light -> false
     null -> LocalDark.current
   }
-  val name = preset?.token ?: LocalPreset.current
+  val name = own.preset?.token ?: LocalPreset.current
   // A scope that names a preset leaves the recipe of the one around it behind; one that names none keeps it and
   // tunes it with what it says (a seed given over its preset, an accent, a variant, a contrast).
-  val inherited = if (preset == null) LocalRecipe.current else SeedRecipe()
+  val inherited = if (own.preset == null && over == null) LocalRecipe.current else SeedRecipe()
   val recipe = SeedRecipe(
-    seed ?: inherited.seed,
-    secondarySeed ?: inherited.secondary,
-    tertiarySeed ?: inherited.tertiary,
-    variant ?: inherited.variant,
-    contrast ?: inherited.contrast,
+    own.seed ?: inherited.seed,
+    own.secondarySeed ?: inherited.secondary,
+    own.tertiarySeed ?: inherited.tertiary,
+    own.variant ?: inherited.variant,
+    own.contrast ?: inherited.contrast,
   )
   if (systemBars) {
     val bars = LocalSystemBars.current
     SideEffect { bars?.scheme(dark) }
   }
-  BloomThemeProvider(
-    preset = name,
-    dark = dark,
-    seed = recipe.seed,
-    secondarySeed = recipe.secondary,
-    tertiarySeed = recipe.tertiary,
-    variant = recipe.variant,
-    contrast = recipe.contrast,
-    content = content,
-  )
+  val themed: @Composable () -> Unit = {
+    BloomThemeProvider(
+      preset = name,
+      dark = dark,
+      seed = recipe.seed,
+      secondarySeed = recipe.secondary,
+      tertiarySeed = recipe.tertiary,
+      variant = recipe.variant,
+      contrast = recipe.contrast,
+      content = content,
+    )
+  }
+  if (claims != null) CompositionLocalProvider(LocalColourClaims provides claims, content = themed) else themed()
+}
+
+/** A screen's colour recipe as it claims the app's root scope (`ColorScope`'s `claim`). */
+data class ColourClaim(
+  val preset: ColorPreset? = null,
+  val seed: String? = null,
+  val secondarySeed: String? = null,
+  val tertiarySeed: String? = null,
+  val variant: ColorVariant? = null,
+  val contrast: Double? = null,
+) {
+  /** Whether it names a colour (a preset or a seed): one that only tunes the colour around it claims nothing. */
+  val names: Boolean get() = preset != null || seed != null
+}
+
+/** The claims on the app's root scope, the last laid the one drawn; each is taken back when its screen leaves the front. */
+class ColourClaims {
+  private class Entry(val claim: ColourClaim)
+  private val entries = mutableStateListOf<Entry>()
+
+  fun top(): ColourClaim? = entries.lastOrNull()?.claim
+
+  internal fun lay(claim: ColourClaim): () -> Unit {
+    val entry = Entry(claim)
+    entries.add(entry)
+    return { entries.remove(entry) }
+  }
+}
+
+/** The app's root scope's claims, for a screen's scope inside it; none outside an app root (an island, a preview). */
+val LocalColourClaims = staticCompositionLocalOf<ColourClaims?> { null }
+
+/**
+ * Lays a screen's colour on the root scope while the screen is in front, outside a Deck panel (a panel keeps its colour) and a sheet (it keeps
+ * its colour to itself, as the web's dialog does), and takes it back when the screen leaves or the colour changes.
+ */
+@Composable
+private fun ClaimColour(claim: ColourClaim) {
+  val claims = LocalColourClaims.current ?: return
+  val active = claim.names &&
+    LocalRouteInFront.current &&
+    LocalDeckPanelId.current == null &&
+    !LocalSheetContent.current
+  DisposableEffect(claims, claim, active) {
+    val release = if (active) claims.lay(claim) else null
+    onDispose { release?.invoke() }
+  }
 }
 
 /**

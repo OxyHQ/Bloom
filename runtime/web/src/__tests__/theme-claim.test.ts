@@ -6,6 +6,7 @@ let m$seed: typeof import('../index').m$seed;
 let Label: typeof import('../index').Text;
 let VStack: typeof import('../index').VStack;
 let root: typeof import('../reactive').root;
+let attachTopToolbar: typeof import('../top-toolbar').attachTopToolbar;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 const scopeOf = (e: Element) => e.getAttribute('data-bloom-scope');
@@ -33,6 +34,7 @@ beforeEach(() => {
   jest.resetModules();
   ({ m$colorPreset, m$seed, Text: Label, VStack } = require('../index'));
   ({ root } = require('../reactive'));
+  ({ attachTopToolbar } = require('../top-toolbar'));
   document.head.innerHTML = '';
   document.body.innerHTML = '<div id="root"></div>';
   document.documentElement.removeAttribute('data-bloom-scope');
@@ -126,5 +128,64 @@ describe("a screen's colour as the tree is now", () => {
     expect(scopeOf(app)).toBe(own);
     expect(scopeOf(document.documentElement)).toBe(own);
     expect(scopeOf(middle)).not.toBe(rose);
+  });
+});
+
+describe("a screen's colour cascades from where it is set, and nowhere else", () => {
+  it('is claimed when the coloured view is the screen itself (`.title(…).colorPreset(…)`): the shell takes it, not the screen alone', async () => {
+    const app = m$colorPreset(VStack(Label('shell')), 'blue') as HTMLElement;
+    const own = scopeOf(app)!;
+    document.getElementById('root')!.appendChild(app);
+    let end = () => {};
+    root((dispose) => {
+      end = dispose;
+      // The screen's chrome first, its colour after: the coloured view is the screen host (Mention's connections and profile screens).
+      const screen = attachTopToolbar(Label('screen'), true);
+      app.appendChild(m$colorPreset(screen, 'rose') as HTMLElement);
+    });
+    await settle();
+    const screen = app.querySelector<HTMLElement>('.bl-top-toolbar-screen')!;
+    const rose = scopeOf(screen)!;
+    expect(rose).not.toBe(own);
+    // The page and the app's root view (the sidebar, the bars, the background) are in the screen's colour, so nothing shows the app's around it.
+    expect(scopeOf(app)).toBe(rose);
+    expect(scopeOf(document.documentElement)).toBe(rose);
+    end();
+    await settle();
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+  });
+
+  it('a coloured view inside a screen that is not its content (a card, a row) colours that view alone: it never leaks into the shell', async () => {
+    const { app, own, panel } = shell('bl-card-panel', (view) => {
+      const row = VStack(Label('a row')) as HTMLElement;
+      const card = m$colorPreset(VStack(Label('card')), 'rose') as HTMLElement;
+      const list = VStack(row, card) as HTMLElement;
+      view.appendChild(list);
+      return view;
+    });
+    await settle();
+    const card = app.querySelector<HTMLElement>('[data-bloom-scope]:not(html)')!;
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    expect(scopeOf(panel)).toBeNull();
+    const scoped = [...app.querySelectorAll<HTMLElement>('[data-bloom-scope]')].filter(
+      (e) => e !== app,
+    );
+    expect(scoped).toHaveLength(1);
+    expect(scopeOf(scoped[0]!)).not.toBe(own);
+    expect(card).toBeTruthy();
+  });
+
+  it('a screen with no colour of its own claims nothing: the app’s colour cascades into it', async () => {
+    const { app, own, panel } = shell(
+      'bl-card-panel',
+      (view) => m$colorPreset(view, undefined as never) as HTMLElement,
+    );
+    await settle();
+    expect(scopeOf(panel)).toBeNull();
+    expect(scopeOf(app)).toBe(own);
+    expect(scopeOf(document.documentElement)).toBe(own);
+    expect(app.querySelector('.bl-top-toolbar-screen [data-bloom-scope]')).toBeNull();
   });
 });
