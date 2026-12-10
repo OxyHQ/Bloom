@@ -239,7 +239,10 @@ fn an_app_that_hosts_a_page_links_the_web_view_and_nothing_else() {
     // The platform's WebView only: no dependency, no permission beyond the network every app has, no JavaScript interface.
     assert!(!p.gradle.contains("androidx.webkit"), "{}", p.gradle);
     assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
-    assert!(!include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt").contains("addJavascriptInterface("));
+    assert!(
+        !include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt")
+            .contains("addJavascriptInterface(")
+    );
     let plain = project("web-content-none", PLAIN, &[]);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", plain.files);
 }
