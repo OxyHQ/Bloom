@@ -196,7 +196,10 @@ func storyStrokesArt(_ strokes: [StoryStroke], brushes: [StoryBrush], glow: Bool
       }
     }
   }
-  return Illustration(width: width, height: height, nodes: nodes)
+  // A square as wide as the frame's longer side, the frame in its top-leading corner at one point to one point: the illustration is
+  // fitted into a square (`IllustrationView`), so a frame-shaped art would sit centred in it, shifted off the frame.
+  let side = max(width, height)
+  return Illustration(width: side, height: side, nodes: nodes)
 }
 
 /// A drawing over the whole frame, `width` × `height` points: pens and markers opaque, highlighters see-through (one layer, so
@@ -207,7 +210,7 @@ public struct StoryDrawingView: View {
   public let height: Double
 
   func layer(_ art: Illustration) -> View {
-    ZStack { IllustrationView(art, size: max(width, height)) }.frame(width: width, height: height).clipped()
+    ZStack { IllustrationView(art, size: max(width, height)) }.alignment(.topLeading).frame(width: width, height: height).clipped()
   }
 
   public var body: some View {

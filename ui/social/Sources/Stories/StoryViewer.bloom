@@ -265,6 +265,7 @@ struct StoryPage: View {
   /// The video in front: its length in milliseconds once known, and whether it is playing (its segment waits while it buffers).
   /// The card's width, which sizes its stickers as their author saw them.
   @State private var cardWidth: Double = 0.0
+  @State private var cardHeight: Double = 0.0
   @State private var videoMS: Double = 0.0
   @State private var playing: Bool = false
 
@@ -351,6 +352,7 @@ struct StoryPage: View {
           itemId: shown.id,
           own: user.isOwn,
           frameWidth: cardWidth,
+          frameHeight: cardHeight,
           onReact: { emoji in onReact(emoji) },
         )
         .layerAlignment(x: overlay.x, y: overlay.y)
@@ -394,7 +396,10 @@ struct StoryPage: View {
     .background(.black)
     .corner(.md)
     .clipped()
-    .onLayout { e in cardWidth = e.nativeEvent.layout.width }
+    .onLayout { e in
+      cardWidth = e.nativeEvent.layout.width
+      cardHeight = e.nativeEvent.layout.height
+    }
     .matchedGeometry(user.id, cards)
   }
 

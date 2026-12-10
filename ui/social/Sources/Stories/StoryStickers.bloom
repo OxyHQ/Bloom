@@ -305,6 +305,8 @@ public struct StoryOverlayContent: View {
   public var itemId: String = ""
   /// The frame's width, in points; 0: the sticker's natural size.
   public var frameWidth: Double = 0.0
+  /// The story frame's height in points, which a drawing fills (0: the width's 9:16).
+  public var frameHeight: Double = 0.0
   public var onPress: (() -> Void)? = none
   public var onReact: ((String) -> Void)? = none
 
@@ -340,7 +342,7 @@ public struct StoryOverlayContent: View {
       StoryDrawingView(
         strokes: overlay.sticker.strokes,
         width: frameWidth > 0.0 ? frameWidth : STORY_STICKER_FRAME,
-        height: (frameWidth > 0.0 ? frameWidth : STORY_STICKER_FRAME) / STORY_RATIO,
+        height: frameHeight > 0.0 ? frameHeight : (frameWidth > 0.0 ? frameWidth : STORY_STICKER_FRAME) / STORY_RATIO,
       )
       .allowsHitTesting(false)
     } else {

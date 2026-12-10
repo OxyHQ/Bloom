@@ -345,6 +345,7 @@ struct StoryOverlayView: View {
   var itemId: String = ""
   var own: Bool = false
   var frameWidth: Double = 0.0
+  var frameHeight: Double = 0.0
   var onReact: ((String) -> Void)? = none
 
   var body: some View {
@@ -354,6 +355,7 @@ struct StoryOverlayView: View {
       own: own,
       itemId: itemId,
       frameWidth: frameWidth,
+      frameHeight: frameHeight,
       onPress: onPress,
       onReact: onReact,
     )
