@@ -330,3 +330,16 @@ fn an_app_that_speaks_socket_io_links_the_web_socket_under_it() {
     assert!(p.gradle.contains("okhttp"), "{}", p.gradle);
     assert!(p.std.contains("class SocketIOClient"), "{}", p.std);
 }
+
+const DOWNLOAD: &str = "public struct App: View {\n  public var body: some View {\n    Button(\"PDF\") { Task { _ = try? await HTTPClient(baseURL: URL.parse(\"https://api.example\")!).download(\"q.pdf\", name: \"q.pdf\", type: \"application/pdf\") } }\n  }\n}\n";
+
+#[test]
+fn an_app_that_downloads_asks_where_to_save_through_the_activity() {
+    let p = project("download", DOWNLOAD, &["HTTP"]);
+    // `HTTPClient.download` saves through the activity's create-document launcher, registered as it is created.
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    for file in ["std/HttpExterns.kt", "std/BloomResults.kt", "std/Files.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.std.contains("requestDownload("), "requestDownload");
+}

@@ -355,6 +355,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/HttpExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
     ),
+    // `HTTPClient.download` asks where to save through the activity (`BloomResults`' create-document launcher).
+    (
+        "HTTP",
+        "so/oxy/bloom/std/BloomResults.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/BloomResults.kt"),
+    ),
     // WebSocket.bloom's connection: OkHttp's WebSocket (its dependency is written into the app's build file).
     (
         "WebSocket",
@@ -1582,7 +1588,7 @@ dependencies {{
         }
     }
     // What the activity is asked for (a permission, a picker) is registered as it is created.
-    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio", "Geolocation"]
+    let register_results = if ["Permissions", "Media", "Camera", "Documents", "Audio", "Geolocation", "HTTP"]
         .iter()
         .any(|m| compiles_std(program, m))
     {

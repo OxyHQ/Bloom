@@ -665,6 +665,56 @@ export async function request(
 }
 
 /**
+ * `HTTPClient.download`: `request`, its body (when the status is 200–299) saved as a file the browser downloads under `name` (an `<a download>`
+ * over a `blob:` URL, as `saveFile` does), typed `mimeType` or the response's own type; the bytes stay a `Blob`, never text. `text` is
+ * `'saved'` once handed to the browser (a browser says nothing of where the person put it); for any other status it is the body, read whole,
+ * and nothing is saved.
+ */
+export async function requestDownload(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  name: string,
+  mimeType: string,
+): Promise<HTTPReply> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    if (response.status < 200 || response.status > 299) {
+      return { status: response.status, text: await response.text(), headers: out };
+    }
+    const doc = (globalThis as { document?: Document }).document;
+    if (!doc?.body) throw new Error('Bloom: nowhere to save a file here (no DOM)');
+    const received = await response.blob();
+    const blob = mimeType ? new Blob([received], { type: mimeType }) : received;
+    const link = doc.createElement('a');
+    const href = URL.createObjectURL(blob);
+    link.href = href;
+    link.download = name;
+    link.style.display = 'none';
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Revoking at once can cancel the download the click has only just queued.
+    setTimeout(() => URL.revokeObjectURL(href), 0);
+    return { status: response.status, text: 'saved', headers: out };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
  * A request that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive`, which the browser sends even while the
  * page is torn down (a report flushed on `visibilitychange` or `pagehide`), with its headers, unlike `navigator.sendBeacon`.
  * Nothing of the answer is read and a failure (a network error, a body past the browser's 64 KB keepalive budget) is dropped.

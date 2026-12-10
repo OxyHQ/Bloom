@@ -43,6 +43,11 @@ object BloomResults {
   /** Registers what the standard library asks the activity for; call it in `MainActivity.onCreate`, before `super.onCreate`. */
   fun register(host: ComponentActivity) {
     activity = WeakReference(host)
+    // A download the person keeps (`HTTPClient.download`, HttpExterns.kt): held in the cache, then written where they choose.
+    BloomFiles.cacheDir = { host.applicationContext.cacheDir }
+    BloomFiles.documentWriter = { name, mimeType ->
+      createDocument(name, mimeType)?.let { host.applicationContext.contentResolver.openOutputStream(it, "wt") }
+    }
     permissions = host.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
       pendingPermissions?.complete(granted)
       permissionChanges.intValue++

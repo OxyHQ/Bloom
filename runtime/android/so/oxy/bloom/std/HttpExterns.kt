@@ -64,6 +64,88 @@ internal suspend fun request(
 }
 
 /**
+ * `HTTPClient.download`: the request, its body (when the status is 200–299) streamed to a file in the cache while the connection is open,
+ * then written where the person chooses ([BloomFiles.documentWriter]: Android's `ACTION_CREATE_DOCUMENT`, named [name], typed [mimeType] or
+ * the response's own type). The bytes never become text. `text` is `"saved"` once written, empty when the person backs out; for any other
+ * status it is the body, read whole, and nothing is saved. The cached copy is always deleted; with no writer (the JVM) it throws.
+ */
+internal suspend fun requestDownload(
+  method: String,
+  url: String,
+  headers: Map<String, String>,
+  body: String?,
+  signal: TaskSignal?,
+  timeoutMs: Double,
+  name: String,
+  mimeType: String,
+): HTTPReply {
+  val intercepted = BloomHttp.intercept?.invoke(method, url, body)
+  if (intercepted != null && intercepted.status !in 200L..299L) return intercepted
+  val folder = BloomFiles.cacheDir?.invoke()
+  val cached = java.io.File.createTempFile("bloom-download", null, folder)
+  try {
+    val received = if (intercepted != null) {
+      withContext(Dispatchers.IO) { cached.writeBytes(intercepted.text.toByteArray(Charsets.UTF_8)) }
+      intercepted
+    } else {
+      withContext(Dispatchers.IO) {
+        val connection = URI(url).toURL().openConnection() as HttpURLConnection
+        val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+        try {
+          connection.requestMethod = method
+          connection.instanceFollowRedirects = true
+          if (timeoutMs > 0) {
+            connection.connectTimeout = timeoutMs.toInt()
+            connection.readTimeout = timeoutMs.toInt()
+          }
+          for ((key, value) in headers) connection.setRequestProperty(key, value)
+          if (body != null) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+          }
+          val status = connection.responseCode
+          val out = LinkedHashMap<String, String>()
+          for ((key, values) in connection.headerFields) {
+            if (key != null) out[key.lowercase()] = values.joinToString(", ")
+          }
+          if (status !in 200..299) {
+            val text = connection.errorStream?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
+            return@withContext HTTPReply(status.toLong(), text, out)
+          }
+          connection.inputStream.use { input ->
+            cached.outputStream().use { file ->
+              val buffer = ByteArray(64 * 1024)
+              while (true) {
+                coroutineContext.ensureActive()
+                if (signal?.aborted == true) throw CancellationException("cancelled")
+                val read = input.read(buffer)
+                if (read < 0) break
+                file.write(buffer, 0, read)
+              }
+            }
+          }
+          HTTPReply(status.toLong(), "", out)
+        } finally {
+          closing.dispose()
+          connection.disconnect()
+        }
+      }
+    }
+    if (received.status !in 200L..299L) return received
+    val writer = BloomFiles.documentWriter ?: throw IllegalStateException("Bloom: nowhere to save a file here")
+    val given = received.headers["content-type"]?.substringBefore(';')?.trim().orEmpty()
+    val type = mimeType.ifEmpty { given.ifEmpty { "application/octet-stream" } }
+    val target = writer(name, type) ?: return HTTPReply(received.status, "", received.headers)
+    withContext(Dispatchers.IO) {
+      target.use { out -> cached.inputStream().use { it.copyTo(out, 64 * 1024) } }
+    }
+    return HTTPReply(received.status, "saved", received.headers)
+  } finally {
+    cached.delete()
+  }
+}
+
+/**
  * A request that outlives its screen (`HTTPClient.beacon`, the web's `fetch` `keepalive`): [request] on the task scope,
  * which the process keeps running after the app leaves the front. Its answer is not read and a failure is dropped.
  */
