@@ -349,6 +349,9 @@ export function Avatar(
     if (src && /^(https?:|data:|blob:|\/)/.test(src)) {
       const img = doc().createElement('img');
       img.alt = '';
+      // As `Image`'s: decoded off the main thread, loaded once it is near the viewport.
+      img.decoding = 'async';
+      img.loading = 'lazy';
       img.src = src;
       img.draggable = false;
       disc.replaceChildren(img);
@@ -614,6 +617,10 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
   const e: BloomElement = el('div', 'bl-image');
   const img = doc().createElement('img');
   img.draggable = false;
+  // Off the main thread, and only once it is near the viewport (before `src`, which starts the load): a feed's pictures below the
+  // fold wait for the scroll instead of competing with the first screen's.
+  img.decoding = 'async';
+  img.loading = 'lazy';
   e.appendChild(img);
   bind(source, (src) => {
     img.src = pictureURL(src);

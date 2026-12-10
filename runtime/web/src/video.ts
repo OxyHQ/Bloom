@@ -550,6 +550,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   const e: BloomElement = el('div', 'bl-video');
   const image = el('img', 'bl-video-poster');
   image.alt = '';
+  // As `Image`'s: decoded off the main thread, loaded once it is near the viewport.
+  image.decoding = 'async';
+  image.loading = 'lazy';
   image.hidden = true;
   image.draggable = false;
   e.appendChild(image);

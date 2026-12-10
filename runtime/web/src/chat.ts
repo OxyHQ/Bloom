@@ -226,6 +226,8 @@ export function ImageMessage(
       img.className = 'bl-media-photo';
       img.draggable = false;
       img.alt = '';
+      img.decoding = 'async';
+      img.loading = 'lazy';
       img.src = mediaSource(list[0]!);
       e.appendChild(img);
       return;
@@ -252,6 +254,8 @@ export function ImageMessage(
       img.className = 'bl-media-photo';
       img.draggable = false;
       img.alt = '';
+      img.decoding = 'async';
+      img.loading = 'lazy';
       img.src = mediaSource(list[cell.index]!);
       tile.appendChild(img);
       if (cell.index === layout.cells.length - 1 && layout.overflow > 0) {
