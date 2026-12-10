@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -802,8 +803,10 @@ private fun <T : Identifiable> LazyVirtualList(
           // moved down by as much as it is pinned above the content's start, it pins below the
           // floating header, as Bloom's sticky rows do (read in the layer: no recomposition). A pinned row is the screen's strip: drawn on the surface it sits on, as
           // the DOM draws it, so the rows that scroll under it never show through and no screen paints its own.
+          // Above the rows that scroll under it: moved down in its layer, it covers the rows laid out after it, which Compose draws after
+          // it (a pinned post's "Pinned" line showed over a profile's tab strip). The strip is the list's own layer, as the DOM's sticky row is.
           Box(
-            Modifier.graphicsLayer {
+            Modifier.zIndex(1f).graphicsLayer {
               val info = state.layoutInfo
               val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
               translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
