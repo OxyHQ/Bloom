@@ -2168,8 +2168,6 @@
     "tuning": ["value"],
     "screen": ["value?"],
     "contentView": ["contentView"],
-    "onSelectAll": ["value"],
-    "onClear": ["value"],
     "groupSize": ["value"],
     "arrows": ["value"],
     "arrowsVisibility": ["arrowsVisibility"],
@@ -4235,10 +4233,6 @@
       ],
       "params": { "refreshable": ["value"], "contentMaxWidth": ["value"] }
     },
-    "listSelectionBar": {
-      "constructors": ["ListSelectionBar"],
-      "modifiers": ["selecting", "onSelectAll", "onClear", "rowActions", "labels"]
-    },
     "carousel": {
       "constructors": ["Carousel"],
       "modifiers": [
@@ -4390,10 +4384,6 @@
       "modifiers": ["presented", "side", "openDelay", "size"],
       "size": "tooltipSize",
       "params": { "side": ["tooltipSide"] }
-    },
-    "appShellMenuButton": {
-      "constructors": ["AppShellMenuButton"],
-      "modifiers": []
     },
     "breadcrumb": {
       "constructors": ["Breadcrumb"],
@@ -5862,7 +5852,6 @@
     "List": ["value"],
     "SectionedList": ["value"],
     "VirtualList": ["value", "value"],
-    "ListSelectionBar": ["number", "number"],
     "Carousel": ["...children"],
     "CarouselItem": ["...children"],
     "CarouselDots": ["number", "binding"],
@@ -5880,7 +5869,6 @@
     "Stepper": ["binding"],
     "StepperRow": ["binding", "label"],
     "Tooltip": ["view", "label"],
-    "AppShellMenuButton": [],
     "Breadcrumb": ["...children"],
     "BreadcrumbItem": ["label"],
     "ActivityHeatmap": ["value"],

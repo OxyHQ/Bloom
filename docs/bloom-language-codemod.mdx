@@ -428,8 +428,8 @@ from a component or a condition, a trigger that is a component's children).
 
 Kept as JSX with their reason (`KEPT`): `AppShell`, `AppShellPanels` and `AppShellPanel` (a layout route's
 `AppLayout(navigator)` with `.shellLayout()` and `.panels(Panel(id, content))`).
-`AppShellMenuButton` has no node yet and is listed with the other unmapped
-Bloom components. Components removed in Bloom 22 (`SettingsRow`,
+`AppShellMenuButton` is not a language node (an app's menu button is a `Button`) and is listed with the other
+unmapped Bloom components. Components removed in Bloom 22 (`SettingsRow`,
 `SettingsCard`, `GlyphButton`, `CloseButton`,
 `ButtonGroup`, `ButtonGroupItem`) are reported as `removed:` with their Bloom 22
 replacement (`REMOVED`, from `docs/migrating-to-22.mdx`): the app moves to it in

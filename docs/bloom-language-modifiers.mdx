@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (735). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (733). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -4433,7 +4433,7 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.labels(value: DatePickerLabels)`
-- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [listSelectionBar](bloom-language-nodes.mdx#listselectionbar), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [codeBlock](bloom-language-nodes.mdx#codeblock), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTable](bloom-language-nodes.mdx#datatable), [video](bloom-language-nodes.mdx#video)
+- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [codeBlock](bloom-language-nodes.mdx#codeblock), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [tagField](bloom-language-nodes.mdx#tagfield), [fileUpload](bloom-language-nodes.mdx#fileupload), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [dataTable](bloom-language-nodes.mdx#datatable), [video](bloom-language-nodes.mdx#video)
 
 ### `quickSelect`
 
@@ -4774,7 +4774,7 @@ Selection mode: every row shows its checkbox.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.selecting(value: boolean)`
-- Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [listSelectionBar](bloom-language-nodes.mdx#listselectionbar), [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection)
+- Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection)
 
 ### `selectionLabel`
 
@@ -4792,7 +4792,7 @@ The row's trailing action buttons, and what choosing one does (by key).
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value; a value
 - Signature: `.rowActions(actions: readonly ListAction[], onAction: (key: string) => void)`
-- Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow), [listSelectionBar](bloom-language-nodes.mdx#listselectionbar)
+- Taken by: [listItem](bloom-language-nodes.mdx#listitem), [mailRow](bloom-language-nodes.mdx#mailrow)
 
 ### `swipeActions`
 
@@ -4959,20 +4959,6 @@ The content laid out in a view of its own inside the content container, as Bloom
 - Parameters: `contentView`
 - Signature: `.contentView(build: (view: ScrollContentView) => ScrollContentView)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview)
-
-### `onSelectAll`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.onSelectAll(value: (checked: boolean) => void)`
-- Taken by: [listSelectionBar](bloom-language-nodes.mdx#listselectionbar)
-
-### `onClear`
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.onClear(value: () => void)`
-- Taken by: [listSelectionBar](bloom-language-nodes.mdx#listselectionbar)
 
 ### `groupSize`
 

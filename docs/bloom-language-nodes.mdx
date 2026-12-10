@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (453), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (451), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -159,7 +159,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [mailRow](#mailrow) | `MailRow` | `@oxy.so/bloom-language/list` |
 | [list](#list) | `List`, `SectionedList` | `@oxy.so/bloom-language/list` |
 | [virtualList](#virtuallist) | `VirtualList` | `@oxy.so/bloom-language/list` |
-| [listSelectionBar](#listselectionbar) | `ListSelectionBar` | `@oxy.so/bloom-language/list` |
 | [carousel](#carousel) | `Carousel` | `@oxy.so/bloom-language/carousel` |
 | [carouselItem](#carouselitem) | `CarouselItem` | `@oxy.so/bloom-language/carousel` |
 | [carouselDots](#carouseldots) | `CarouselDots` | `@oxy.so/bloom-language/carousel` |
@@ -177,7 +176,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [stepper](#stepper) | `Stepper` | `@oxy.so/bloom-language/stepper` |
 | [stepperRow](#stepperrow) | `StepperRow` | `@oxy.so/bloom-language/stepper` |
 | [tooltip](#tooltip) | `Tooltip` | `@oxy.so/bloom-language/tooltip` |
-| [appShellMenuButton](#appshellmenubutton) | `AppShellMenuButton` | `@oxy.so/bloom-language/app-shell-menu-button` |
 | [breadcrumb](#breadcrumb) | `Breadcrumb` | `@oxy.so/bloom-language/breadcrumb` |
 | [breadcrumbItem](#breadcrumbitem) | `BreadcrumbItem` | `@oxy.so/bloom-language/breadcrumb` |
 | [activityHeatmap](#activityheatmap) | `ActivityHeatmap` | `@oxy.so/bloom-language/activity-heatmap` |
@@ -3188,22 +3186,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `listSelectionBar`
-
-- `ListSelectionBar(count: number, total: number)`: Bloom `ListSelectionBar`: `count` of `total` selected.
-
-Imported from `@oxy.so/bloom-language/list`.
-
-Modifiers:
-
-- [`.selecting()`](bloom-language-modifiers.mdx#selecting) `(value: boolean)`
-- [`.onSelectAll()`](bloom-language-modifiers.mdx#onselectall) `(value: (checked: boolean) => void)`
-- [`.onClear()`](bloom-language-modifiers.mdx#onclear) `(value: () => void)`
-- [`.rowActions()`](bloom-language-modifiers.mdx#rowactions) `(actions: readonly ListAction[], onAction: (key: string) => void)`
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Partial<MailStrings>)`: Wording of your own (Bloom speaks it in the locale).
-
-And every universal modifier.
-
 ### `carousel`
 
 - `Carousel(...slides: Child[])`: Bloom `Carousel`: its `CarouselItem`s.
@@ -3514,14 +3496,6 @@ Modifiers:
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: TooltipSize)`: `sm` or `md`; the nearest Bloom scope's by default.
 
 And every universal modifier.
-
-### `appShellMenuButton`
-
-- `AppShellMenuButton()`: Bloom `AppShellMenuButton`: the button that opens the app shell's drawer, for a page that draws its own top toolbar (a top toolbar's `.toolbarLeading()`). It hides while the sidebar is in flow, and shows a close glyph while the drawer is open.
-
-Imported from `@oxy.so/bloom-language/app-shell-menu-button`.
-
-Takes the universal modifiers.
 
 ### `breadcrumb`
 
