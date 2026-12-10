@@ -112,6 +112,54 @@ export function BottomSheet(...children: Child[]): BloomElement {
   return node;
 }
 
+/**
+ * A clear sheet (`.presentationBackground(.transparent)`) has no panel to press: a tap on the empty room around its content (a
+ * view that paints nothing, under nothing that paints: a story's page beside its card) is a tap on the backdrop under it, which
+ * closes the sheet as every presentation's does (the backdrop's own press, so `.dismissOnBackdrop(false)` holds). A tap on what
+ * the sheet draws (a card, a button, a text, a picture) stays its own, and a drag (the sheet's own, or a swipe) presses nothing.
+ */
+function forwardClearTaps(root: HTMLElement, panel: HTMLElement): () => void {
+  let down: { x: number; y: number } | undefined;
+  const onDown = (event: PointerEvent) => {
+    down = { x: event.clientX, y: event.clientY };
+  };
+  const onClick = (event: MouseEvent) => {
+    const from = down;
+    down = undefined;
+    if (!root.classList.contains('bl-sheet-clear') || event.defaultPrevented) return;
+    if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) return;
+    if (!emptyRoom(event.target, panel)) return;
+    root.querySelector<HTMLButtonElement>(':scope > .bl-backdrop')?.click();
+  };
+  panel.addEventListener('pointerdown', onDown, true);
+  panel.addEventListener('click', onClick);
+  return () => {
+    panel.removeEventListener('pointerdown', onDown, true);
+    panel.removeEventListener('click', onClick);
+  };
+}
+
+const PRESSABLE =
+  'button, a, input, textarea, select, label, summary, [role=button], [role=link], [role=slider], [contenteditable], .bl-pressable, img, video, svg, canvas, iframe';
+
+/** Whether `target` is the empty room of `panel`: it and every view up to the panel paint nothing, hold no text and take no press. */
+function emptyRoom(target: EventTarget | null, panel: HTMLElement): boolean {
+  if (!(target instanceof HTMLElement) || !panel.contains(target)) return false;
+  if (target.closest(PRESSABLE)) return false;
+  if (Array.from(target.childNodes).some((n) => n.nodeType === 3 && n.textContent?.trim()))
+    return false;
+  for (let view: HTMLElement | null = target; view; view = view.parentElement) {
+    const style = getComputedStyle(view);
+    const fill = style.backgroundColor;
+    const painted =
+      (fill !== '' && fill !== 'transparent' && fill !== 'rgba(0, 0, 0, 0)') ||
+      (style.backgroundImage !== '' && style.backgroundImage !== 'none');
+    if (painted) return false;
+    if (view === panel) break;
+  }
+  return true;
+}
+
 export function m$sheet(
   node: Node,
   open: Value<boolean>,
@@ -233,8 +281,10 @@ export function m$sheet(
         dismiss,
         rests,
       );
+      const removeClearTap = forwardClearTaps(root, panel);
       onCleanup(() => {
         removeDrag();
+        removeClearTap();
         rests?.dispose();
         if (detents === rests) detents = undefined;
         viewport?.removeEventListener('resize', keyboard);

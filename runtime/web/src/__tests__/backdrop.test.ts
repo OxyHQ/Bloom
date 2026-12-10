@@ -10,13 +10,17 @@ import {
   BottomSheet,
   Button,
   Dialog,
+  m$background,
   m$label,
+  m$onPress,
+  m$presentationBackground,
   m$presented,
   m$sheet,
   mount,
   $r,
   $signal,
   Text,
+  VStack,
 } from '../index';
 
 const SRC = join(__dirname, '..');
@@ -142,5 +146,69 @@ test('a clear sheet paints no panel over the backdrop: the theme’s background 
     style.remove();
     root.remove();
     flat.remove();
+  }
+});
+
+test('a tap on the room around a clear sheet’s content closes it, as the backdrop does; a tap on its content is the content’s', async () => {
+  const app = document.createElement('div');
+  document.body.appendChild(app);
+  const [open, setOpen] = $signal(false);
+  const steps: string[] = [];
+  const dispose = mount(
+    () =>
+      m$sheet(
+        Button(Text('Ana')),
+        open,
+        () =>
+          m$presentationBackground(
+            BottomSheet(
+              VStack(
+                m$background(
+                  VStack(
+                    m$onPress(Text('next'), () => steps.push('next')),
+                    Text('Hello'),
+                  ),
+                  'black',
+                ),
+              ),
+            ),
+            'transparent',
+          ),
+        $r(() => ({ onDismiss: () => setOpen(false) })),
+      ),
+    app,
+  );
+  try {
+    setOpen(true);
+    await flush();
+    const root = document.querySelector<HTMLElement>('.bl-sheet-root');
+    expect(root?.classList.contains('bl-sheet-clear')).toBe(true);
+    // The card: the view that holds both texts, painted black.
+    const hello = [...(root?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+      (e) => e.textContent === 'Hello' && e.childElementCount === 0,
+    );
+    let card = hello?.parentElement ?? null;
+    while (card && !card.textContent?.includes('next')) card = card.parentElement;
+    expect(card && getComputedStyle(card).backgroundColor).not.toMatch(
+      /^(|transparent|rgba\(0, 0, 0, 0\))$/,
+    );
+    // The card's own press steps; its painted face and its text take a tap without closing.
+    const next = [...(card?.querySelectorAll<HTMLElement>('*') ?? [])].find(
+      (e) => e.textContent === 'next',
+    );
+    next?.click();
+    expect(steps).toEqual(['next']);
+    card?.click();
+    hello?.click();
+    await flush();
+    expect(open()).toBe(true);
+    // The room around the card (the page that holds it) is the backdrop's.
+    (card?.parentElement as HTMLElement).click();
+    await flush();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(open()).toBe(false);
+  } finally {
+    dispose();
+    app.remove();
   }
 });
