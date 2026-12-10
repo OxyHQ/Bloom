@@ -424,12 +424,31 @@ export function dateFromParts(
     : new Date(year, month - 1, day, hour, minute, second).getTime();
 }
 
+// The device's locale and time zone, read once and again only when the browser says its languages changed: making an
+// `Intl.DateTimeFormat` to ask is a fraction of a millisecond on a phone, and every date a feed row formats asked (45 ms of
+// a Mention page's first load on the Pixel). A time zone changed under an open page is read again with the next language change
+// or the next time the page comes back to the front.
+let deviceOptions: Intl.ResolvedDateTimeFormatOptions | undefined;
+let listening = false;
+function resolvedDeviceOptions(): Intl.ResolvedDateTimeFormatOptions {
+  if (!listening) {
+    listening = true;
+    const forget = () => {
+      deviceOptions = undefined;
+    };
+    globalThis.addEventListener?.('languagechange', forget);
+    globalThis.document?.addEventListener?.('visibilitychange', forget);
+  }
+  deviceOptions ??= Intl.DateTimeFormat().resolvedOptions();
+  return deviceOptions;
+}
+
 export function currentLocale(): string {
-  return Intl.DateTimeFormat().resolvedOptions().locale;
+  return resolvedDeviceOptions().locale;
 }
 
 export function currentTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return resolvedDeviceOptions().timeZone;
 }
 
 // ---- URL ----------------------------------------------------------------------
