@@ -96,12 +96,19 @@ function write(client: UrlClient, how: 'push' | 'replace'): void {
   const history = globalThis.history;
   if (!history) return;
   if (how === 'push') seq += 1;
+  // Writing the address the page is at again keeps its fragment (a secret a link handed the page, `Browser.fragment`).
+  const path = client.path();
+  const at = globalThis.location;
+  const address =
+    how === 'replace' && at && at.hash !== '' && path === `${at.pathname}${at.search}`
+      ? `${path}${at.hash}`
+      : path;
   try {
     (how === 'push' ? history.pushState : history.replaceState).call(
       history,
       stamped(client, seq),
       '',
-      client.path(),
+      address,
     );
   } catch {
     // an address the browser refuses (a file page, a sandbox) leaves the history as it was
@@ -132,13 +139,15 @@ export function registerUrlClient(client: UrlClient): () => void {
  * The page opened at an address deeper than the stack's root (a link, a typed address): the stack has the screens under it (`[root, screen]`) and the browser's tape holds
  * only the one entry, so Back would leave the app. The tape is made the stack's, as the Back of an app that was opened at a screen goes to its root: the entry the page
  * stands on becomes the first screen's, and each screen above it is pushed. `addresses` are the stack's entries' addresses, under the page's base. A reload (an entry that
- * already holds its tape) is left as it is.
+ * already holds its tape) is left as it is. The entry the page was opened at keeps the address's fragment (`#cs=…`): it is the page's, a secret a link hands
+ * it there included, and `Browser.fragment` reads it after this.
  */
 export function urlSeed(client: UrlClient, addresses: readonly string[]): void {
   const history = globalThis.history;
   if (!history || client.panel || urlOwner() !== client || heldBy(history.state)) return;
   const { entries, index } = client.state();
   if (index === 0 || addresses.length !== entries.length) return;
+  const fragment = globalThis.location?.hash ?? '';
   try {
     for (let at = 0; at <= index; at++) {
       const state = {
@@ -149,7 +158,11 @@ export function urlSeed(client: UrlClient, addresses: readonly string[]): void {
           tape: serializeHistory({ entries, index: at }),
         } satisfies Stamp,
       };
-      (at === 0 ? history.replaceState : history.pushState).call(history, state, '', addresses[at]);
+      const address =
+        at === index && fragment !== '' && !(addresses[at] ?? '').includes('#')
+          ? `${addresses[at]}${fragment}`
+          : addresses[at];
+      (at === 0 ? history.replaceState : history.pushState).call(history, state, '', address);
     }
   } catch {
     // an address the browser refuses (a file page, a sandbox) leaves the history as it was

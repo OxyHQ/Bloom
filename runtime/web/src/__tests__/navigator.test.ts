@@ -226,6 +226,18 @@ describe('the stack', () => {
       dispose();
     }
   });
+
+  it("keeps the address's fragment on the entry the page was opened at (a secret a link hands the page)", async () => {
+    history.replaceState(null, '', '/c/7#cs=cs_7_secret');
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    try {
+      await settle();
+      expect(location.pathname).toBe('/c/7');
+      expect(location.hash).toBe('#cs=cs_7_secret');
+    } finally {
+      dispose();
+    }
+  });
 });
 
 describe('a case that redirects (`@redirect("/")`)', () => {
