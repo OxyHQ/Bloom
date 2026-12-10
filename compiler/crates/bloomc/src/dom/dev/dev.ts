@@ -15,7 +15,6 @@
 // page when none is), and what cannot be applied asks for a reload.
 
 import {
-  $signal,
   context,
   type Context,
   type Getter,
@@ -23,6 +22,7 @@ import {
   root,
   untrack,
 } from '@oxy.so/bloom-language/dom/reactive';
+import { $state } from '@oxy.so/bloom-language/dom';
 import { capture, reinstate } from './place.js';
 
 type Cell = {
@@ -122,7 +122,7 @@ export function $devView<P>(
 
 export function $devState<T>(key: string, init: T): readonly [Getter<T>, (next: T) => void] {
   const instance = (context() as { dev?: Instance } | null)?.dev;
-  if (!instance) return $signal(init);
+  if (!instance) return $state(key, init);
   const full = `${instance.path}#${key}`;
   const found = cellsByPath.get(full);
   if (found && swapping) {
@@ -132,7 +132,8 @@ export function $devState<T>(key: string, init: T): readonly [Getter<T>, (next: 
     instance.cells.set(key, found);
     return found.pair as readonly [Getter<T>, (next: T) => void];
   }
-  const cell: Cell = { pair: $signal(init) as Cell['pair'], key, owner: instance };
+  // In a `VirtualList` row the cell is the row's (`row-state.ts`), as in a production build: the row drawn again finds it.
+  const cell: Cell = { pair: $state(key, init) as Cell['pair'], key, owner: instance };
   instance.cells.set(key, cell);
   if (!found) cellsByPath.set(full, cell);
   return cell.pair as readonly [Getter<T>, (next: T) => void];
