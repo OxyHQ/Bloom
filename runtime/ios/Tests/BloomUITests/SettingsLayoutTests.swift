@@ -17,7 +17,13 @@ import Testing
 
   @Test func importButtonKeepsItsSizeAndThemeWhileLoading() throws {
     let button = BloomUI.Button(BloomUI.Text("Import skill")).tint(.action)
-    #expect(button.material == .glassProminent(.tertiary))
+    // Solid, subtle and outline are the solid material, the glass styles glass (ADR 0015).
+    #expect(button.material == .solid(.tertiary))
+    #expect(button.style(.subtle).material == .fill(themeKey: "tertiarySubtle"))
+    #expect(button.style(.outline).material == .flat)
+    #expect(button.style(.glassProminent).material == .glassProminent(.tertiary))
+    #expect(button.style(.glass).material == .glass(.regular, interactive: true))
+    #expect(BloomUI.Button(BloomUI.Text("Cancel")).tint(.neutral).material == .solid(.card))
     #expect(button.inkKey == "tertiaryForeground")
     let ready = try #require(ImageRenderer(content: button).cgImage)
     let loading = try #require(ImageRenderer(content: button.loading()).cgImage)

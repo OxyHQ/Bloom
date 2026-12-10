@@ -100,10 +100,9 @@ public struct Toggle: View {
 
 // ---- Button ------------------------------------------------------------------------------
 
-/// A pill: xs 24 / sm 32 / md 36 / lg 44 tall, padding 8 (12 at lg), on the shared material
-/// (Liquid Glass on iOS 26): `solid` accent by default (prominent glass, `primaryForeground`
-/// label), `subtle` and `outline` (glass tinted with the accent, its subtle foreground), `plain`
-/// (no material, its tint when pressed); `glass` and `glassProminent` at lg.
+/// A pill: xs 24 / sm 32 / md 36 / lg 44 tall, padding 8 (12 at lg), on Bloom's materials (ADR 0015): `solid` the tone's colour
+/// (the accent by default, `primaryForeground` label; a neutral one the card), `subtle` the tone's subtle colour (a neutral one the
+/// muted fill), `outline` no fill and the theme's border, `plain` nothing until pressed; `glass` and `glassProminent` the one glass.
 public struct Button<Label: View>: View {
   let label: Label
   var action: (@MainActor () -> Void)?
@@ -155,10 +154,8 @@ public struct Button<Label: View>: View {
     }
   }
 
-  /// Every button is the one shared material (the owner's decision, 2026-11-28: Liquid Glass
-  /// for everything on iOS): solid is prominent glass in the accent, subtle and outline are
-  /// glass tinted with it, plain draws nothing until pressed. Before iOS 26, and under reduce
-  /// transparency or increased contrast, the material paints its fallback.
+  /// The tone's colour role: what a solid button is painted in, a subtle one's subtle colour, a prominent glass's tint (ADR 0015:
+  /// solid, subtle and outline are the solid material, as on Android and the web; only `glass` and `glassProminent` are glass).
   var fillRole: Tokens.Color? {
     switch tone ?? .accent {
     case .neutral: nil
@@ -174,11 +171,10 @@ public struct Button<Label: View>: View {
 
   var material: BloomMaterial {
     switch appearance {
-    case .solid, .glassProminent:
-      fillRole.map(BloomMaterial.glassProminent) ?? .glass(.regular, interactive: true)
-    case .subtle, .outline:
-      .glass(.regular, tint: fillRole, opacity: MaterialTokens.opacity(.subtle), interactive: true)
-    case .plain: .flat
+    case .solid: fillRole.map(BloomMaterial.solid) ?? .solid(.card)
+    case .subtle: fillRole.map { BloomMaterial.fill(themeKey: $0.rawValue + "Subtle") } ?? .solid(.mutedFill)
+    case .outline, .plain: .flat
+    case .glassProminent: fillRole.map(BloomMaterial.glassProminent) ?? .glass(.regular, interactive: true)
     case .glass: .glass(.regular, interactive: true)
     }
   }
@@ -227,6 +223,8 @@ public struct Button<Label: View>: View {
           decorationView.allowsHitTesting(false).accessibilityHidden(true)
         }
       }
+      // An outline button is no fill and the theme's border (the solid material's hairline).
+      .overlay { if appearance == .outline { shape.strokeBorder(palette.color(BloomColor(.border)), lineWidth: 1) } }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) { action?() }
       // A custom ButtonStyle draws its own disabled face, including author-supplied colours.
       .opacity(isDisabled ? 0.5 : 1)
