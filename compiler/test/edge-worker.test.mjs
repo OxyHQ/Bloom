@@ -331,6 +331,15 @@ test('files are served as they are; a hashed chunk for a year, and never as the 
   assert.equal(await (await worker.fetch(get('/entry.js'), assets())).text(), 'x()');
 });
 
+test('a chunk the build does not have is a 404, even where a route like /:handle answers the address', async () => {
+  const worker = createWorker({ documents: null, routes: ['/', '/:handle'] });
+  const gone = await worker.fetch(get('/chunk-notthere.js', { accept: '*/*' }), assets());
+  assert.equal(gone.status, 404);
+  assert.equal(gone.headers.get('cache-control'), 'no-store');
+  assert.ok(!(await gone.text()).includes('/entry.js'), 'never the page');
+  assert.equal((await worker.fetch(get('/ana'), assets())).status, 200);
+});
+
 test('without a document origin a page is the build with the routes status', async () => {
   const worker = createWorker({ documents: null, redirects: [], routes: ROUTES });
   const home = await worker.fetch(get('/'), assets());

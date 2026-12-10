@@ -12,8 +12,9 @@
 // What it answers, in order, for a GET or a HEAD:
 //
 // 1. An address that moved (`web.redirects`): 301 to where it is now, the query kept.
-// 2. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. An HTML page under a hashed
-//    name is a chunk this release does not have (an old tab asking for the last release's): 404, never cached.
+// 2. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. A hashed name the build does
+//    not have, or an HTML page under one, is a chunk of another release (an old tab asking for the last release's): 404,
+//    never cached, and never the page, even where a route like `/:handle` would answer the address.
 // 3. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none). With a document origin (`web.documents`), the origin is asked for the page's
@@ -77,6 +78,9 @@ function createWorker(config) {
 
     if (!url.pathname.startsWith('/@')) {
       const asset = await env.ASSETS.fetch(request);
+      if (asset.status === 404 && HASHED.test(url.pathname)) {
+        return text('Not found', 404, { 'cache-control': 'no-store' });
+      }
       if (asset.status !== 404) {
         const html = isHtml(asset);
         if (HASHED.test(url.pathname)) {
