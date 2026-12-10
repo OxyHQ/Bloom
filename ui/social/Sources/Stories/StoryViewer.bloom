@@ -704,6 +704,8 @@ struct StoryBottomBar: View {
             .onPress { onSend() }
           }
         }
+        // As wide as the bar, so with no field the heart and send sit at its trailing end.
+        .frame(width: .full)
       }
     }
     .padding(.horizontal, .sm)
