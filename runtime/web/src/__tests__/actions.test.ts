@@ -157,6 +157,21 @@ describe('Action', () => {
     fresh.dispose();
   });
 
+  it('takes its own press: a pressable around it (a post row that opens the post) never gets it', async () => {
+    const like = jest.fn();
+    const row = jest.fn();
+    const { host, dispose } = mounted(() =>
+      m$onPress(ActionBar(m$onPress(Action('M0 0', 'Like'), like), Action('M0 0', 'Share')), row),
+    );
+    const actions = host.querySelectorAll<HTMLElement>('.bl-action');
+    actions[0].click();
+    actions[1].click();
+    await Promise.resolve();
+    expect(like).toHaveBeenCalledTimes(1);
+    expect(row).not.toHaveBeenCalled();
+    dispose();
+  });
+
   it('does not pop an action that does not ask for it (a repost, a save)', async () => {
     const [on, setOn] = $signal(false);
     const { host, dispose } = mounted(() =>
@@ -176,7 +191,7 @@ describe('Action', () => {
     dispose();
   });
 
-  it('spins in the glyph\'s place while it is busy, and takes no press', async () => {
+  it("spins in the glyph's place while it is busy, and takes no press", async () => {
     const press = jest.fn();
     const [busy, setBusy] = $signal(true);
     const { host, dispose } = mounted(() =>
