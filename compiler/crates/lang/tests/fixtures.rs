@@ -19,6 +19,14 @@ pub fn options() -> Options {
     paths.insert("@oxy.so/services/ui/client".to_string(), vec!["stubs/oxy-services.d.ts".to_string()]);
     paths.insert("@oxy.so/core/logger".to_string(), vec!["stubs/oxy-logger.d.ts".to_string()]);
     paths.insert("@tanstack/react-query".to_string(), vec!["stubs/tanstack-query.d.ts".to_string()]);
+    // React, React Native and Reanimated are no dependencies of Bloom (CI installs none): the fixtures read stand-ins, so what they
+    // emit is the same on every machine.
+    paths.insert("react".to_string(), vec!["stubs/react.d.ts".to_string()]);
+    paths.insert("react-native".to_string(), vec!["stubs/react-native.d.ts".to_string()]);
+    paths.insert(
+        "react-native-reanimated".to_string(),
+        vec!["stubs/react-native-reanimated.d.ts".to_string()],
+    );
     Options { root: Some(fixtures()), paths, dev: false, ..Default::default() }
 }
 

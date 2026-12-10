@@ -16,6 +16,8 @@ const BLOOM_BABEL = {
 module.exports = {
   testEnvironment: 'node',
   rootDir: __dirname,
+  // Each test package's standard library, written before the workers start (`test/global-setup.js`).
+  globalSetup: '<rootDir>/test/global-setup.js',
   // The crates hold the core's own snapshots (`*.snap`), which are not Jest's.
   roots: ['<rootDir>/test'],
   testMatch: ['<rootDir>/test/**/*.test.ts'],

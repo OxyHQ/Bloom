@@ -34,6 +34,8 @@ fn options() -> bloom_lang::Options {
         ("@/*", "stubs/frontend/*"),
         ("react-i18next", "stubs/react-i18next.d.ts"),
         ("react-native", "stubs/react-native.d.ts"),
+        // React is no dependency of Bloom (CI installs none): its stand-in, so a draft reads the same types on every machine.
+        ("react", "stubs/react.d.ts"),
         ("expo-router", "stubs/expo-router.d.ts"),
         ("@mention/shared-types", "stubs/shared-types.d.ts"),
         ("@oxy.so/bloom/icons/*", "stubs/icon.d.ts"),

@@ -46,6 +46,39 @@ declare module '@oxy.so/bloom-language' {
   export function useObserved(model: Observable, fields: readonly string[]): number;
   export function view<P extends object = Record<string, never>>(body: (props: P) => Child): (props: P) => Child;
 }
+// React, as far as the native bridges the compiler writes (`NativeBloom*Bridge.ts`) and the types above name it: no dependency of
+// Bloom since the React kit left, so a fresh install (CI's) has none.
+declare module 'react' {
+  export type ComponentType<P = {}> = (props: P) => unknown;
+  export interface ReactElement {
+    readonly type: unknown;
+    readonly props: unknown;
+  }
+  export function createElement(type: unknown, props?: unknown, ...children: unknown[]): ReactElement;
+}
+// React Native's codegen surface, as far as the native module and component specs the compiler writes (`Native*.ts`,
+// `*NativeComponent.ts`) name it: no dependency of Bloom, so a fresh install has none. As React Native's own declarations type it.
+declare module 'react-native' {
+  export interface TurboModule {}
+  export const TurboModuleRegistry: {
+    get<T extends TurboModule>(name: string): T | null;
+    getEnforcing<T extends TurboModule>(name: string): T;
+  };
+  export interface ViewProps {
+    readonly testID?: string;
+  }
+  export type HostComponent<P> = (props: P) => unknown;
+  export function codegenNativeComponent<P>(name: string, options?: object): HostComponent<P>;
+  export namespace CodegenTypes {
+    type Int32 = number;
+    type Double = number;
+    type Float = number;
+    type WithDefault<T, V extends T | null | undefined> = T | null | undefined;
+    type DirectEventHandler<E> = (event: { readonly nativeEvent: E }) => void;
+    type BubblingEventHandler<E> = (event: { readonly nativeEvent: E }) => void;
+    type EventEmitter<T> = (handler: (value: T) => void) => { remove(): void };
+  }
+}
 // The values a module imports from the entry that exports them (`/core`, `/text`), as the root's.
 declare module '@oxy.so/bloom-language/core' {
   export * from '@oxy.so/bloom-language';
