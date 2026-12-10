@@ -196,6 +196,8 @@ private struct NavigationTopToolbar: ViewModifier {
     }
     let backed = titled
       .navigationBarBackButtonHidden(topToolbar.backHidden || topToolbar.backAction != nil)
+      // The back swipe runs the toolbar's own back (`.onBack`), as Android's Back does (BackGesture.swift).
+      .bloomBackGesture(ownBack: topToolbar.backAction)
       .onPreferenceChange(BloomScrollOffsetKey.self) { y in
         MainActor.assumeIsolated {
           if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = y }

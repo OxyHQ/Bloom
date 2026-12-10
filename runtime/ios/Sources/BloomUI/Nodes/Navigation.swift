@@ -15,9 +15,12 @@ public final class BloomRouter: ObservableObject {
   /// The router of the app's `NavigationStack` (the one `push(_:)` drives).
   public static var current: BloomRouter? = nil
 
-  @Published var paths: [Int: [AnyHashable]] = [:]
+  /// Each tab's pushed screens. Whatever writes them (a push, `dismiss()`, the system's back swipe through the stack's path
+  /// binding) answers the presentations whose screen it took away (`BloomPresentations.settle`).
+  @Published var paths: [Int: [AnyHashable]] = [:] { didSet { BloomPresentations.settle(self) } }
   @Published var selected = 0
-  @Published var sheet: AnyHashable? = nil
+  /// The sheet in front; its drag down writes nil, as `dismiss()` does.
+  @Published var sheet: AnyHashable? = nil { didSet { BloomPresentations.settle(self) } }
   var sheetRoutes: Set<AnyHashable> = []
 
   public init() {}
@@ -37,13 +40,21 @@ public final class BloomRouter: ObservableObject {
     paths[selected] = path
   }
 
+  /// Back, as Android's Back and the web's history back: the sheet closed, else the screen in front away, else the first tab.
   func back() {
     if sheet != nil {
       sheet = nil
     } else if var path = paths[selected], !path.isEmpty {
       path.removeLast()
       paths[selected] = path
+    } else if !tabRoutes.isEmpty && selected != 0 {
+      selected = 0
     }
+  }
+
+  /// Whether Back has somewhere to go (`canDismiss()`): the sheet, a screen pushed, or a tab other than the first.
+  var canGoBack: Bool {
+    sheet != nil || !(paths[selected] ?? []).isEmpty || (!tabRoutes.isEmpty && selected != 0)
   }
 
   /// The route an address names in the stack's `Routable` enum (`routeOfAddress`), set by its `NavigationStack`.
@@ -301,13 +312,10 @@ public struct NavigationTransition: Sendable, Equatable {
   public static func sweep(from: SweepEdge = .top) -> NavigationTransition { NavigationTransition(kind: .sweep, from: from) }
 }
 
-/// Back to the screen under this one (or closes the sheet in front).
+/// Back to the screen under this one (or closes the sheet in front). A screen opened with `present(route)` that goes so hands back
+/// nothing (the router answers it as the screen leaves).
 public func dismiss() {
-  MainActor.assumeIsolated {
-    BloomRouter.current?.back()
-    // A screen opened with `present(route)` that goes without its value hands back nothing.
-    BloomPresentations.finish(nil)
-  }
+  MainActor.assumeIsolated { BloomRouter.current?.back() }
 }
 
 /// Whose tab bar the navigation draws.
@@ -396,6 +404,16 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
       }
     }
     .environment(\.bloomInsideNavigation, true)
+    // A `sheets:` route (`push`, `present`): the system's sheet over the stack, its own stack inside for the screen's toolbar. Its
+    // drag down writes the router's sheet away, as `dismiss()` does, so a presentation of it is answered with nothing.
+    .sheet(item: Binding(
+      get: { router.sheet.map(BloomSheetRoute.init) },
+      set: { if $0 == nil { router.sheet = nil } }
+    )) { item in
+      if let route = item.route.base as? R {
+        SwiftUI.NavigationStack { destination(route) }
+      }
+    }
     .onAppear {
       router.sheetRoutes = Set(sheets.map { AnyHashable($0) })
       // `push(href:)`'s addresses, read in the stack's route enum.
@@ -412,13 +430,21 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
     let path = Binding<[AnyHashable]>(
       get: { router.paths[index] ?? [] },
       set: { router.paths[index] = $0 })
+    // The back swipe (BackGesture.swift): each screen pushed follows it whether or not it shows the system's back button.
     return SwiftUI.NavigationStack(path: path) {
       destination(start)
+        .bloomBackGesture()
         .navigationDestination(for: AnyHashable.self) { route in
-          if let r = route.base as? R { destination(r) }
+          if let r = route.base as? R { destination(r).bloomBackGesture() }
         }
     }
   }
+}
+
+/// The router's sheet route, as the system's `.sheet(item:)` takes it.
+struct BloomSheetRoute: Identifiable {
+  let route: AnyHashable
+  var id: AnyHashable { route }
 }
 
 /// The tab bar over the stacks: the progressive blur band under it, the bar 16 above the bottom

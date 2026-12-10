@@ -328,6 +328,8 @@ private struct OwnBack: ViewModifier {
           Button(action: action) { Icon(.arrowLeft).size(.md) }.style(.plain).iconOnly().bloomLabel("Back")
         }
       }
+      // The back swipe runs it too, as Android's Back does (BackGesture.swift).
+      .bloomBackGesture(ownBack: action)
     #else
     content
     #endif

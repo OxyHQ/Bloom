@@ -58,6 +58,10 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
   `.frame(width: .full)` spans with its fill (`.fullWidth()`).
 - **The `.native` targets' Swift** (`ios/*.swift` beside an `extern native` module) is copied into each Swift module that imports the
   target: its functions are that module's, as the Kotlin's are the package's.
+- **A kept video** (`VideoPlayer.keepAlive(true)`) is the pools' contract without a pool: one AVPlayer per player, shared by its
+  views, never paused by another player starting or by a view that disappears, told `onSuperseded` when another starts with sound.
+- **Back** is the system's swipe, whatever the screen's back button: a pushed screen follows it, `.onBack` runs when it is let go,
+  the root has none; every way a screen leaves writes the router, which answers its `present(route)` with `none` (`settle`).
 - **Not drawn here, accepted so a chain compiles:** a fine pointer's states (`.cursor`, `.hoverForeground`), a wide window's layout
   (`.panelGap`, a chat shell's rail and page width) and a document's head; each says so where it is declared.
 

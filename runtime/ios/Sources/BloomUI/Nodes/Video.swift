@@ -10,7 +10,9 @@
 // and at the end the kit's round button is the replay; a video that fails says so, with a retry.
 //
 // One video plays at a time: a player that starts pauses the one that played before (the DOM's and Android's pool of one
-// decoder). The engine is AVFoundation where there is one; elsewhere (the Linux type-check) the API stands with no engine.
+// decoder), except a kept one (`keepAlive(true)`, the shell's media dock), which plays on through scrolling and covered screens
+// and is told when another starts with its sound. The engine is AVFoundation where there is one; elsewhere (the Linux
+// type-check) the API stands with no engine.
 #if canImport(SwiftUI)
 import Foundation
 import SwiftUI
@@ -58,17 +60,22 @@ public final class VideoPlayer {
   /// What it plays: its URL, or its fallback once the URL failed.
   var source: String { failedOver ? (fallback ?? url.absoluteString) : url.absoluteString }
   @ObservationIgnored lazy var engine = VideoEngine(player: self)
-  /// The player that plays now: the one before it pauses as another starts.
-  private static weak var current: VideoPlayer?
+  /// Whether it was ever asked to play: a kept player paused since (in the dock) stays paused as its page shows it again.
+  @ObservationIgnored var played = false
+  /// The player that plays now, never a kept one: the one before it pauses as another starts.
+  static weak var current: VideoPlayer?
 
   public init(url: BloomURL) {
     self.url = url
   }
 
-  /// Starts or resumes playing (from the start when it is at its end), pausing the player that played before.
+  /// Starts or resumes playing (from the start when it is at its end), pausing the player that played before. A kept player
+  /// (`keepAlive(true)`) is never that one: it plays on, and is told it was superseded when this one starts with its sound.
   public func play() {
-    if let other = Self.current, other !== self { other.pause() }
-    Self.current = self
+    BloomKeptVideos.starting(self)
+    if let other = Self.current, other !== self, !other.isKeptAlive, !(isKeptAlive && isSilent) { other.pause() }
+    if !isKeptAlive { Self.current = self }
+    played = true
     if duration > 0 && currentTime >= duration - 0.25 { seek(to: 0) }
     isPlaying = true
     engine.play(rate: rate)
@@ -90,6 +97,69 @@ public final class VideoPlayer {
   func reload() {
     failed = false
     engine.reload()
+  }
+
+  /// Keeps it playing as the reader moves through the app (the shell's media dock holds its picture while its page is away), as
+  /// the DOM's and Android's pools keep it: another player starting never pauses it, a view of it that disappears (scrolled away,
+  /// its screen covered) leaves it playing, and its one AVPlayer goes on as it is in the next view of it (the dock), its position
+  /// and buffer untouched. `onSuperseded` runs when another video starts with its sound while this one plays (a silent one, a
+  /// feed's muted preview, does not). `keepAlive(false)` makes it an ordinary player again.
+  public func keepAlive(_ on: Bool, onSuperseded: @escaping () -> Void = {}) {
+    if on {
+      BloomKeptVideos.entries[ObjectIdentifier(self)] = BloomKeptVideos.Entry(player: self, superseded: onSuperseded)
+      BloomKeptVideos.listen()
+      if Self.current === self { Self.current = nil }
+    } else {
+      BloomKeptVideos.entries.removeValue(forKey: ObjectIdentifier(self))
+    }
+  }
+
+  /// Whether it is kept alive (`keepAlive(true)`).
+  public var isKeptAlive: Bool { BloomKeptVideos.isKept(self) }
+}
+
+/// The players kept alive (`keepAlive(true)`) and what each is told when another video with its sound starts.
+@MainActor
+enum BloomKeptVideos {
+  struct Entry {
+    weak var player: VideoPlayer?
+    let superseded: () -> Void
+  }
+
+  static var entries: [ObjectIdentifier: Entry] = [:]
+  private static var sessionObserver: NSObjectProtocol?
+
+  /// Whether `player` is kept alive.
+  static func isKept(_ player: VideoPlayer) -> Bool { entries[ObjectIdentifier(player)]?.player != nil }
+
+  /// `player` starting: unless it is kept itself or silent (`.muted()`, a feed's preview, or the session muted), the kept players
+  /// that are playing are told they are superseded (Android's `VideoPool.supersede`, the DOM's `claimSound`).
+  static func starting(_ player: VideoPlayer) {
+    if isKept(player) || player.isSilent { return }
+    supersede(except: player)
+  }
+
+  /// The kept players playing, but `player`, are told another source holds the sound.
+  static func supersede(except player: VideoPlayer? = nil) {
+    entries = entries.filter { $0.value.player != nil }
+    for entry in Array(entries.values) {
+      if let other = entry.player, other !== player, other.isPlaying { entry.superseded() }
+    }
+  }
+
+  /// The app's sound turned on (`AudioSession`): a video playing with its sound now holds it, and a kept one playing beside it
+  /// yields (Android's `VideoPool.soundOn`).
+  static func soundOn() {
+    guard let playing = VideoPlayer.current, playing.isPlaying, !isKept(playing), !playing.isSilent else { return }
+    supersede(except: playing)
+  }
+
+  /// Follows the session once a player is kept.
+  static func listen() {
+    if sessionObserver != nil { return }
+    sessionObserver = NotificationCenter.default.addObserver(forName: AudioSession.changed, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { soundOn() }
+    }
   }
 }
 
@@ -599,7 +669,8 @@ public struct Video: View {
     .onChange(of: player.isPlaying) { _, on in
       if let now, on { VideoNowPlayingCenter.claim(player, now) } else if let now { VideoNowPlayingCenter.claim(player, now) }
     }
-    .onDisappear { VideoNowPlayingCenter.release(player) }
+    // A kept player plays on with its page away: the system's media controls stay its.
+    .onDisappear { if !player.isKeptAlive { VideoNowPlayingCenter.release(player) } }
     #endif
     .onDisappear { if given == nil { player.pause() } }
   }
@@ -687,6 +758,15 @@ public struct Video: View {
   }
 }
 
+/// `.autoplay()` as its view comes on screen: it plays unless the reader paused it with the controls, or it is a kept player
+/// (the dock's) paused since it played, which stays paused as its page shows it again (the DOM's rule).
+@MainActor func videoAutoplaysOnAppear(_ player: VideoPlayer) -> Bool {
+  !player.held && !(player.isKeptAlive && player.played && !player.isPlaying)
+}
+
+/// `.autoplay()` as its view leaves (scrolled away, its screen covered by another or by a tab): it pauses, unless it is kept.
+@MainActor func videoPausesOnDisappear(_ player: VideoPlayer) -> Bool { !player.isKeptAlive }
+
 /// The picture, its poster, and the layers over it: the controls, or an unavailable video's message.
 private struct VideoSurface: View {
   let player: VideoPlayer
@@ -724,8 +804,8 @@ private struct VideoSurface: View {
       }
     }
     .clipped()
-    .onAppear { if autoplay && !player.held { player.play() } }
-    .onDisappear { if autoplay { player.pause() } }
+    .onAppear { if autoplay && videoAutoplaysOnAppear(player) { player.play() } }
+    .onDisappear { if autoplay && videoPausesOnDisappear(player) { player.pause() } }
     .onChange(of: player.currentTime) { _, t in timeUpdate?(t) }
     .onChange(of: player.isPlaying) { _, on in if on { started = true } }
     .onChange(of: player.ended) { _, _ in end?() }

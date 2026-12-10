@@ -1,6 +1,6 @@
-// Two pieces of the standard library that live on BloomUI's types: Navigation.bloom's `Redirect(to:)` (a screen that is only an
-// address: once it has appeared, the route its path names takes its place in the stack, as expo-router's `Redirect` does) and
-// Video.bloom's `VideoPlayer.keepAlive(_:onSuperseded:)` (a player the shell's media dock holds while its page is away).
+// A piece of the standard library that lives on BloomUI's types: Navigation.bloom's `Redirect(to:)` (a screen that is only an
+// address: once it has appeared, the route its path names takes its place in the stack, as expo-router's `Redirect` does).
+// Video.bloom's `VideoPlayer.keepAlive(_:onSuperseded:)` is `Nodes/Video.swift`'s.
 #if canImport(SwiftUI)
 import SwiftUI
 import Bloom
@@ -52,45 +52,4 @@ private func bloomParse<R: Routable>(_ path: String, like front: R) -> (route: A
   return (AnyHashable(route), route.routeTag == R.routeTable.root)
 }
 
-// MARK: - VideoPlayer.keepAlive
-
-/// The players kept alive (`keepAlive(true)`) and what each is told when another video with its sound starts.
-@MainActor
-enum BloomKeptVideos {
-  struct Entry {
-    weak var player: VideoPlayer?
-    let superseded: () -> Void
-  }
-
-  static var entries: [ObjectIdentifier: Entry] = [:]
-
-  /// Whether `player` is kept alive.
-  static func isKept(_ player: VideoPlayer) -> Bool { entries[ObjectIdentifier(player)]?.player != nil }
-
-  /// `player` starting: the kept players that are playing are told they are superseded, unless it is kept itself or a muted loop
-  /// (a feed's preview). The player's own `play()` calls it.
-  static func starting(_ player: VideoPlayer) {
-    entries = entries.filter { $0.value.player != nil }
-    if isKept(player) || (player.isMuted && player.loops) { return }
-    for entry in entries.values {
-      if let other = entry.player, other !== player, other.isPlaying { entry.superseded() }
-    }
-  }
-}
-
-extension VideoPlayer {
-  /// Keeps it playing as the reader moves through the app (the shell's media dock holds its picture while its page is away):
-  /// `onSuperseded` runs when another video starts with its sound while this one plays (a muted loop does not).
-  /// `keepAlive(false)` makes it an ordinary player again.
-  public func keepAlive(_ on: Bool, onSuperseded: @escaping () -> Void = {}) {
-    if on {
-      BloomKeptVideos.entries[ObjectIdentifier(self)] = BloomKeptVideos.Entry(player: self, superseded: onSuperseded)
-    } else {
-      BloomKeptVideos.entries.removeValue(forKey: ObjectIdentifier(self))
-    }
-  }
-
-  /// Whether it is kept alive (`keepAlive(true)`).
-  public var isKeptAlive: Bool { BloomKeptVideos.isKept(self) }
-}
 #endif
