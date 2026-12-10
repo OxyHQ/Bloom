@@ -48,7 +48,7 @@ fun Card(
   val parent = Colors.surfaceFill
   val fill = if (style == CardStyle.plain) null else if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
   var card = modifier
-  if (fill != null) card = card.bloomMaterial(shape, fill, rim = border == CardBorder.none)
+  if (fill != null) card = card.bloomMaterial(shape, fill)
   // An elevated card casts no shadow (ADR 0015, the owner's call): it is set off by the theme's hairline.
   val width = when (border) {
     CardBorder.none -> if (raise != CardElevation.none) Dp.Hairline else null

@@ -23,6 +23,12 @@ scrim: on the web its glass samples the page under `.bl-backdrop`; on Android th
 presenting window, so the renderer lays the scrim's wash, blur and saturation over that sample as the scrim fades in
 (`GlassSurfaceState.scrim`). A menu is blurred as every glass is (5 dp), on Android as on the web.
 
+A glass in a screen's or a sheet's content (a video's mute button, the composer in Ask Alia's sheet) blurs what is behind it as the web's
+does. Android has no backdrop filter and a display list cannot hold itself, so the content is recorded once (`ScreenBackdrop`, the same
+recording the toolbars' islands sample) and the content's host (`ContentGlassHost`, after the content and before the toolbars) draws each
+such glass and its content where its view is, clipped as its view is; the view draws nothing in its place and keeps its touches. A solid
+surface (`bloomMaterial`: a card, a toast, a field) is its fill alone, as the web's `.bl-material`: no rim, sheen or lens (`content_glass.rs`).
+
 ## How the web draws it
 
 - The island reads no backdrop itself: its two pseudo-elements do, siblings under its content in its stacking context (`isolation`). The
