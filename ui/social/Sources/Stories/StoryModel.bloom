@@ -36,6 +36,32 @@ public enum StoryOverlayKind: String {
   case music
   /// A reply the story answers: its author's picture (`image`, `subtitle` their name) beside their words (`text`) in a bubble.
   case reply
+  /// A tag (`text`, without its `#`): a pill a press opens (the app's `onOverlay`).
+  case hashtag
+  /// A place (`text` its name): a pill with a pin a press opens.
+  case location
+  /// A picture laid over the story (`image`), plain or as a print (`sticker.frame`).
+  case photo
+  /// A looping GIF (`video`, its still `image`).
+  case gif
+  /// One emoji in a bubble (`text`): a press sends it as the reader's reaction.
+  case emoji
+  /// The author's own picture (`image`) in a white ring.
+  case avatar
+  /// A poll (`text` its question, `sticker.options` 2 to 4 answers): a press votes.
+  case poll
+  /// A question (`text`) the reader answers; with `sticker.answer`, an answer shared by the author.
+  case question
+  /// An emoji slider (`text` its question, `sticker.emoji`): the reader drags the emoji.
+  case slider
+  /// A countdown (`text` its title, `sticker.endsAt`): a press asks to be reminded.
+  case countdown
+  /// A prompt (`text`) others answer with a story of their own (`sticker.variant`).
+  case addYours
+  /// The story stays blurred until the reader sends a message: its card (`text`, the author's prompt).
+  case reveal
+  /// Strokes drawn over the whole frame (`sticker.strokes`).
+  case drawing
 }
 
 /// A layer over an item (a sticker, a link, a mention, words), placed by a fraction of the story's frame: `x` 0 at the leading
@@ -58,12 +84,20 @@ public struct StoryOverlay: Identifiable, Equatable {
   public var rotation: Double = 0.0
   /// What a screen reader says for it (the words, when none).
   public var label: String? = none
+  /// Its size over its natural one (0.2 to 5), as the author pinched it.
+  public var scale: Double = 1.0
+  /// A GIF's loop.
+  public var video: String? = none
+  /// A sticker's own settings: a text's style, a poll's answers, a countdown's end, the reader's results…
+  public var sticker: StorySticker = StorySticker()
 }
 
 /// The song a story plays: "artist · title" under the author's name, after the sound's glyph.
 public struct StoryMusic: Equatable {
   public let title: String
   public var artist: String? = none
+  /// The snippet the story plays while it is in front and its sound is on.
+  public var previewUrl: String? = none
 }
 
 /// A post or a clip a story shares (`StoryKind.shared`), drawn as its card over the story's colour, else over its own blurred,
@@ -219,6 +253,14 @@ public struct StoryItem: Identifiable, Equatable {
   public var aspect: Double? = none
   /// The post or the clip it shares (`StoryKind.shared`).
   public var shared: StoryShared? = none
+  /// A text's or a shared post's colour at the foot: with one, the background is a gradient from `background` down to it.
+  public var backgroundEnd: Color? = none
+  /// False: a reveal story the reader has not opened yet, drawn blurred (from `blur`) until they send a message.
+  public var revealed: Bool = true
+  /// The small picture a story still blurred is drawn from.
+  public var blur: String? = none
+  /// The sticker the story is made with, as the app words it ("Frames by Mention"): the author row's second line.
+  public var attribution: String? = none
 }
 
 /// A person and their stories, in the order they posted them.
@@ -334,6 +376,7 @@ public func storyPreload(_ item: StoryItem) -> String? {
 /// Whether `item` makes a sound the viewer's sound button turns on: a video, or a shared clip the reader may see.
 public func storyHasSound(_ item: StoryItem) -> Bool {
   if item.kind == .video { return true }
+  if storyMusicPreview(item) != none { return true }
   guard item.kind == .shared, let post = item.shared else { return false }
   return post.available && post.video != none
 }

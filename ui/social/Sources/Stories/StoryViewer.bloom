@@ -261,6 +261,8 @@ struct StoryPage: View {
   }
 
   /// The video in front: its length in milliseconds once known, and whether it is playing (its segment waits while it buffers).
+  /// The card's width, which sizes its stickers as their author saw them.
+  @State private var cardWidth: Double = 0.0
   @State private var videoMS: Double = 0.0
   @State private var playing: Bool = false
 
@@ -339,9 +341,22 @@ struct StoryPage: View {
       }
       // The item's overlays, each a layer of the card at its place; only a link or a mention takes a press.
       for overlay in shown.overlays {
-        StoryOverlayView(overlay: overlay, onPress: { onOverlay(overlay.id) })
+        StoryOverlayView(
+          overlay: overlay,
+          onPress: {
+            if overlay.kind == .reveal { typing = true } else { onOverlay(overlay.id) }
+          },
+          itemId: shown.id,
+          own: user.isOwn,
+          frameWidth: cardWidth,
+          onReact: { emoji in onReact(emoji) },
+        )
         .layerAlignment(x: overlay.x, y: overlay.y)
         .id("\(shown.id):\(overlay.id)")
+      }
+      // The story's song, while it is in front, not held and its sound on.
+      if active, let song = storyMusicPreview(shown), let url = URL.parse(song) {
+        StoryMusicPlayer(url: url, playing: !paused && !muted).id("\(shown.id):music")
       }
       // The chrome over everything the story holds (a shared card or a sticker placed high never hides the author or the bar).
       StoryChrome(
@@ -355,7 +370,8 @@ struct StoryPage: View {
         restart: restart,
         menu: menu,
         muted: muted,
-        closes: wide,
+        // ✕ beside ⋯ on every screen, as Instagram's (a drag down closes a phone's too).
+        closes: true,
         onEnd: { if shown.kind != .video { onForward() } },
         onMute: onMute,
         onClose: onClose,
@@ -371,7 +387,13 @@ struct StoryPage: View {
   /// The card, as wide as its column and the height the bar under it leaves. It is the view of the person's id the matched sheet
   /// unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page fading in around it.
   func placedCard() -> View {
-    card().frame(width: .full).background(.black).corner(.md).clipped().matchedGeometry(user.id, cards)
+    card()
+    .frame(width: .full)
+    .background(.black)
+    .corner(.md)
+    .clipped()
+    .onLayout { e in cardWidth = e.nativeEvent.layout.width }
+    .matchedGeometry(user.id, cards)
   }
 
   /// The card with the bar under it, on the dark around it (never over the story): the page's width on a phone, under the status
@@ -532,6 +554,18 @@ struct StoryChrome: View {
             }
             .role(.link)
             .onPress { onShared() }
+          } else if let said = shown.attribution {
+            // The sticker the story is made with: "Frames by Mention".
+            HStack(alignment: .center, spacing: .xxs) {
+              Icon(.stickyNote).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+              Text(said)
+              .font(.xs)
+              .weight(.semibold)
+              .foregroundStyle(.white)
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+              .lineLimit(1)
+              .shrink(.normal)
+            }
           } else if let song = shown.music {
             HStack(alignment: .center, spacing: .xxs) {
               Icon(.music2).size(.xs).foregroundStyle(.white).accessibilityHidden(true)

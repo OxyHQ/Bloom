@@ -1,0 +1,1157 @@
+// A story's stickers, drawn the same in an app's editor and in the viewer (`StoryOverlayContent`): words in a style, a tag, a
+// place, a person, a link, a song, a picture or a print, a GIF, an emoji, the author's picture, a poll, a question, an emoji slider,
+// a countdown, an "Add yours" prompt, a reveal card and a drawing. Each is placed by its overlay's `x`/`y` (the caller's
+// `.layerAlignment`), sized by its `scale` times the frame's width over `STORY_STICKER_FRAME` and turned by its `rotation`.
+//
+// The component reads nothing from the network. A sticker the reader acts on (a vote, a slide, an answer, a reminder, "Add yours",
+// the author's results) calls the app's `storyStickerActions`, whose `state` hands back the results as the app holds them (read in
+// the sticker's body, so an observable store redraws it live); the sticker keeps what the reader did until then.
+// bloom:colour-data the palettes a person picks a story's words and strokes from, and the colours of a print: content, not chrome
+
+/// The frame width a sticker's natural size is drawn for: 360. A frame `w` wide draws it `w / 360` as large.
+public let STORY_STICKER_FRAME = 360.0
+
+/// The colours a story's words and strokes are picked from, white first.
+public let STORY_PALETTE = [
+  "#FFFFFF", "#000000", "#F43F5E", "#F97316", "#FACC15", "#22C55E", "#14B8A6", "#3B82F6", "#6366F1", "#A855F7", "#EC4899",
+  "#A3A3A3",
+]
+
+/// How a text sticker's words are drawn.
+public enum StoryTextFace: String {
+  /// Inter, bold.
+  case classic
+  /// Inter, light.
+  case modern
+  /// Inter, extra bold, in capitals.
+  case strong
+  /// The display face (serif).
+  case serif
+  /// The monospaced face, as a typewriter's.
+  case typewriter
+  /// Inter with a glow of its colour.
+  case neon
+}
+
+/// The faces a text sticker offers, in the editor's order.
+public let STORY_TEXT_FACES: [StoryTextFace] = [.classic, .modern, .strong, .serif, .typewriter, .neon]
+
+/// What is behind a text sticker's words.
+public enum StoryTextBackground: String {
+  /// Nothing: the words in their colour over a soft shadow.
+  case clear
+  /// A plate of the colour, the words in black or white over it.
+  case solid
+  /// A see-through plate of the colour, the words white.
+  case translucent
+}
+
+/// A text sticker's look.
+public struct StoryTextStyle: Equatable {
+  public var face: StoryTextFace = .classic
+  /// `#RRGGBB`.
+  public var color: String = "#FFFFFF"
+  public var background: StoryTextBackground = .clear
+  public var align: TextAlign = "center"
+  /// The words' size at a 360-wide frame.
+  public var size: Double = 28.0
+}
+
+/// A stroke's brush.
+public enum StoryBrush: String {
+  /// A thin opaque line.
+  case pen
+  /// A wide opaque line.
+  case marker
+  /// A wide see-through line.
+  case highlighter
+  /// A light core in a glow of its colour.
+  case neon
+}
+
+/// One stroke of a drawing: its points as fractions of the frame (x, y, x, y…), its width a share of the frame's width.
+public struct StoryStroke: Equatable {
+  public var brush: StoryBrush = .pen
+  /// `#RRGGBB`.
+  public var color: String = "#FFFFFF"
+  public var width: Double = 0.012
+  public var points: [Double] = []
+}
+
+/// What an "Add yours" prompt asks for.
+public enum StoryAddYoursVariant: String {
+  case prompt
+  /// A song with it (the overlay's `subtitle`).
+  case music
+  /// The author's layout to fill.
+  case template
+}
+
+/// How a picture sticker is framed.
+public enum StoryPhotoFrame: String {
+  case plain
+  /// A print: a white frame, its caption and time under the picture, developing when shaken.
+  case polaroid
+}
+
+/// What the reader (or the author) sees of a sticker's responses, as the app holds them.
+public struct StoryStickerState: Equatable {
+  /// A poll's votes per answer: the author's, or the reader's once they voted.
+  public var counts: [Int]? = none
+  /// The answer the reader voted for.
+  public var voted: Int? = none
+  /// An emoji slider's average (0 to 1): the author's, or the reader's once they slid.
+  public var average: Double? = none
+  /// Where the reader left the slider.
+  public var value: Double? = none
+  /// How many people answered (votes, slides, answers, reminders, stories added): the author's.
+  public var responders: Int? = none
+  /// The reader asked to be reminded of a countdown.
+  public var reminded: Bool = false
+  /// The reader answered a question.
+  public var answered: Bool = false
+}
+
+/// A sticker's own settings.
+public struct StorySticker: Equatable {
+  /// A text's style.
+  public var style: StoryTextStyle? = none
+  /// A poll's answers, 2 to 4.
+  public var options: [String] = []
+  /// A slider's emoji.
+  public var emoji: String? = none
+  /// A countdown's end, in seconds since 1970.
+  public var endsAt: Double? = none
+  public var variant: StoryAddYoursVariant = .prompt
+  public var frame: StoryPhotoFrame = .plain
+  /// A print's caption.
+  public var caption: String? = none
+  /// When a print's picture was taken, in seconds since 1970 (printed under it).
+  public var takenAt: Double? = none
+  /// A question's answer, shared by the author as a story of its own: the card is shown, not answered.
+  public var answer: String? = none
+  /// A drawing's strokes.
+  public var strokes: [StoryStroke] = []
+  /// A song's snippet.
+  public var previewUrl: String? = none
+  /// The responses, as they were when the story was read (the app's `state` goes over it).
+  public var state: StoryStickerState? = none
+
+  public init() {}
+}
+
+/// What the app does when the reader acts on a sticker: by the story's id and the overlay's (`vote` with the answer's place,
+/// `slide` with the slider's value, `remind` on or off), the author's results (`responses`), "Add yours" (`respond`), a reveal card
+/// pressed (`reveal`, the story's id: the viewer focuses its reply field too). `state` hands back an overlay's responses as the app
+/// holds them now (by the overlay's id), read in the sticker's body.
+public struct StoryStickerActions {
+  public var vote: ((String, String, Int) -> Void)? = none
+  public var slide: ((String, String, Double) -> Void)? = none
+  public var answer: ((String, String) -> Void)? = none
+  public var remind: ((String, String, Bool) -> Void)? = none
+  public var respond: ((String, String) -> Void)? = none
+  public var responses: ((String, String) -> Void)? = none
+  public var reveal: ((String) -> Void)? = none
+  public var state: ((String) -> StoryStickerState?)? = none
+
+  public init() {}
+
+  public init(
+    vote: ((String, String, Int) -> Void)? = none,
+    slide: ((String, String, Double) -> Void)? = none,
+    answer: ((String, String) -> Void)? = none,
+    remind: ((String, String, Bool) -> Void)? = none,
+    respond: ((String, String) -> Void)? = none,
+    responses: ((String, String) -> Void)? = none,
+    reveal: ((String) -> Void)? = none,
+    state: ((String) -> StoryStickerState?)? = none,
+  ) {
+    self.vote = vote
+    self.slide = slide
+    self.answer = answer
+    self.remind = remind
+    self.respond = respond
+    self.responses = responses
+    self.reveal = reveal
+    self.state = state
+  }
+}
+
+/// The app's sticker actions (`.environment(storyStickerActions, StoryStickerActions(vote: …, state: …))` around the tray, a
+/// profile's ring or the app); none: the stickers are drawn and take no press.
+public let storyStickerActions = EnvironmentKey("storyStickerActions", default: StoryStickerActions())
+
+/// A poll's votes as whole percentages that add up to 100 (the largest remainders rounded up); all 0 with no vote.
+public func storyPollPercents(_ counts: [Int]) -> [Int] {
+  var total = 0
+  for count in counts { total += max(0, count) }
+  if total == 0 { return counts.map { _ in 0 } }
+  var floors: [Int] = []
+  var remainders: [Double] = []
+  var given = 0
+  for count in counts {
+    let exact = Double(max(0, count)) * 100.0 / Double(total)
+    let whole = Int(exact)
+    floors.append(whole)
+    remainders.append(exact - Double(whole))
+    given += whole
+  }
+  var left = 100 - given
+  while left > 0 {
+    var best = 0
+    var index = 0
+    for rest in remainders {
+      if rest > remainders[best] { best = index }
+      index += 1
+    }
+    floors[best] += 1
+    remainders[best] = -1.0
+    left -= 1
+  }
+  return floors
+}
+
+/// A countdown's time left, in whole days, hours and minutes (rounded up to the minute), or ended.
+public struct StoryCountdownParts: Equatable {
+  public let days: Int
+  public let hours: Int
+  public let minutes: Int
+  public let ended: Bool
+}
+
+/// What is left of a countdown ending at `endsAt` at `now` (seconds since 1970).
+public func storyCountdownParts(endsAt: Double, now: Double) -> StoryCountdownParts {
+  let left = endsAt - now
+  if left <= 0.0 { return StoryCountdownParts(days: 0, hours: 0, minutes: 0, ended: true) }
+  let whole = Int(left / 60.0)
+  let minutes = Double(whole) * 60.0 < left ? whole + 1 : whole
+  return StoryCountdownParts(days: minutes / 1440, hours: (minutes % 1440) / 60, minutes: minutes % 60, ended: false)
+}
+
+/// A countdown box's two digits: "07".
+func storyTwoDigits(_ n: Int) -> String { n < 10 ? "0\(n)" : "\(n)" }
+
+/// Whether a sticker of `kind` takes the reader's press in the viewer (the rest let a tap through to the story under them).
+public func storyStickerTakesPress(_ kind: StoryOverlayKind) -> Bool {
+  switch kind {
+  case .link, .mention, .hashtag, .location, .emoji, .poll, .question, .slider, .countdown, .addYours, .reveal, .photo:
+    return true
+  default:
+    return false
+  }
+}
+
+/// The responses a sticker shows: the app's now, else the story's own, with what the reader just did over them (`local`).
+public func storyStickerShown(_ stored: StoryStickerState?, live: StoryStickerState?, local: StoryStickerState) -> StoryStickerState {
+  var shown = live ?? stored ?? StoryStickerState()
+  if shown.voted == none { shown.voted = local.voted }
+  if shown.value == none { shown.value = local.value }
+  if local.answered { shown.answered = true }
+  if local.reminded != (stored?.reminded ?? false) && live == none { shown.reminded = local.reminded }
+  return shown
+}
+
+/// Two hex digits as a number (0 to 255); 255 for what is not hex.
+func storyHexByte(_ pair: String) -> Int {
+  let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+  var value = 0
+  for ch in pair.lowercased() {
+    guard let at = digits.firstIndex(of: String(ch)) else { return 255 }
+    value = value * 16 + at
+  }
+  return value
+}
+
+/// Whether `hex` (`#RRGGBB`) is light enough that black words read over it.
+public func storyColourIsLight(_ hex: String) -> Bool {
+  let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+  if digits.count < 6 { return true }
+  let r = Double(storyHexByte(String(digits.prefix(2))))
+  let g = Double(storyHexByte(String(digits.dropFirst(2).prefix(2))))
+  let b = Double(storyHexByte(String(digits.dropFirst(4).prefix(2))))
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 160.0
+}
+
+/// A sticker's natural size times its scale and the frame's width over `STORY_STICKER_FRAME` (frame 0: natural size).
+public func storyStickerScale(_ overlay: StoryOverlay, frameWidth: Double) -> Double {
+  let frame = frameWidth > 0.0 ? frameWidth / STORY_STICKER_FRAME : 1.0
+  return max(0.2, min(5.0, overlay.scale)) * frame
+}
+
+/// Whether a print develops when the phone is shaken: false until Bloom's shake gesture (`.onShake`) is drawn everywhere; until
+/// then a press held develops it, on every platform (`StoryPhotoSticker.develop`).
+let STORY_SHAKES = false
+
+/// A picture sticker's natural width: 168.
+let STORY_PHOTO_WIDTH = 168.0
+/// A GIF's natural side: 140.
+let STORY_GIF_SIDE = 140.0
+/// The author's picture: 96.
+let STORY_AVATAR_SIDE = 96.0
+/// An emoji's bubble: 88.
+let STORY_EMOJI_SIDE = 88.0
+/// A card sticker's natural width (poll, question, slider, countdown, add yours, reveal): 240.
+let STORY_CARD_STICKER = 240.0
+
+/// Any overlay as the story draws it, at its natural size times its `scale` (and the frame's width over `STORY_STICKER_FRAME`),
+/// turned by its `rotation`; the caller places it (`.layerAlignment(x: overlay.x, y: overlay.y)`). `interactive`: the viewer's,
+/// where a sticker takes the reader's press (`onPress` for a link, a mention, a tag, a place and a reveal card; `onReact` for an
+/// emoji; the rest through `storyStickerActions`); `own`: the author's own story, which shows the results. A drawing fills the frame
+/// (it needs `frameWidth`).
+///
+///     StoryOverlayContent(overlay: layer).layerAlignment(x: layer.x, y: layer.y)
+public struct StoryOverlayContent: View {
+  public let overlay: StoryOverlay
+  public var interactive: Bool = false
+  public var own: Bool = false
+  /// The story's id, handed to `storyStickerActions`.
+  public var itemId: String = ""
+  /// The frame's width, in points; 0: the sticker's natural size.
+  public var frameWidth: Double = 0.0
+  public var onPress: (() -> Void)? = none
+  public var onReact: ((String) -> Void)? = none
+
+  func sticker() -> View {
+    let kind = overlay.kind
+    if kind == .poll {
+      StoryPollSticker(overlay: overlay, interactive: interactive, own: own, itemId: itemId)
+    } else if kind == .slider {
+      StorySliderSticker(overlay: overlay, interactive: interactive, own: own, itemId: itemId)
+    } else if kind == .question {
+      StoryQuestionSticker(overlay: overlay, interactive: interactive, own: own, itemId: itemId)
+    } else if kind == .countdown {
+      StoryCountdownSticker(overlay: overlay, interactive: interactive, own: own, itemId: itemId)
+    } else if kind == .addYours {
+      StoryAddYoursSticker(overlay: overlay, interactive: interactive, own: own, itemId: itemId)
+    } else if kind == .reveal {
+      StoryRevealSticker(overlay: overlay, interactive: interactive, itemId: itemId, onPress: onPress)
+    } else if kind == .photo {
+      StoryPhotoSticker(overlay: overlay, interactive: interactive)
+    } else if kind == .gif {
+      StoryGifSticker(overlay: overlay)
+    } else if kind == .emoji {
+      StoryEmojiSticker(overlay: overlay, interactive: interactive && !own, onReact: onReact)
+    } else if kind == .avatar {
+      StoryAvatarSticker(overlay: overlay)
+    } else {
+      StoryPlainSticker(overlay: overlay, interactive: interactive, onPress: onPress)
+    }
+  }
+
+  public var body: some View {
+    if overlay.kind == .drawing {
+      StoryDrawingView(
+        strokes: overlay.sticker.strokes,
+        width: frameWidth > 0.0 ? frameWidth : STORY_STICKER_FRAME,
+        height: (frameWidth > 0.0 ? frameWidth : STORY_STICKER_FRAME) / STORY_RATIO,
+      )
+      .allowsHitTesting(false)
+    } else {
+      sticker()
+      .rotation(overlay.rotation)
+      .label(storyOverlayLabel(overlay))
+    }
+  }
+}
+
+/// The stickers that are a card or words: a caption or styled words, a link, a mention, a tag, a place, a song, a picture sticker,
+/// a reply.
+struct StoryPlainSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let onPress: (() -> Void)?
+
+  func press() { if interactive { onPress?() } }
+
+  func styled(_ style: StoryTextStyle) -> View {
+    let words = style.face == .strong ? (overlay.text ?? "").uppercased() : overlay.text ?? ""
+    let ink: Color = style.background == .solid ? (storyColourIsLight(style.color) ? .black : .white) : style
+      .background == .translucent ? .white : Color(hex: style.color)
+    let plate: Color = style.background == .solid ? Color(hex: style.color) : style.background == .translucent ? Color(hex: "\(style.color)8C") : .transparent
+    ZStack {
+      if style.face == .serif {
+        Text(words).font(.title1).foregroundStyle(ink).textAlign(style.align)
+      } else if style.face == .typewriter {
+        Text(words).font("28").font(.mono).foregroundStyle(ink).textAlign(style.align)
+      } else if style.face == .modern {
+        Text(words).font("28").weight(.light).foregroundStyle(ink).textAlign(style.align)
+      } else if style.face == .strong {
+        Text(words).font("28").weight(.extrabold).foregroundStyle(ink).textAlign(style.align)
+      } else if style.face == .neon {
+        // A glow: the words in their colour, blurred, under the same words in white.
+        ZStack {
+          Text(words).font("28").weight(.bold).foregroundStyle(Color(hex: style.color)).textAlign(style.align).blur(6.0)
+          Text(words).font("28").weight(.semibold).foregroundStyle(.white).textAlign(style.align)
+        }
+      } else if style.background == .clear {
+        Text(words).font("28").weight(.bold).foregroundStyle(ink).textShadow("0 1px 2px rgb(0 0 0 / 0.8)").textAlign(style.align)
+      } else {
+        Text(words).font("28").weight(.bold).foregroundStyle(ink).textAlign(style.align)
+      }
+    }
+    .padding(.horizontal, .sm)
+    .padding(.vertical, .xxs)
+    .background(plate)
+    .corner(.sm)
+  }
+
+  var body: some View {
+    let words = overlay.text ?? ""
+    let kind = overlay.kind
+    if kind == .link {
+      HStack(alignment: .center, spacing: .xs) {
+        Icon(.link).size(.md).foregroundStyle(.info).accessibilityHidden(true)
+        Text(words).font(.sm).weight(.semibold).foregroundStyle(.info).lineLimit(1).shrink(.normal)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+      .background(.white)
+      .corner(.md)
+      .role(.link)
+      .onPress { press() }
+    } else if kind == .mention {
+      Text(words)
+      .font(.md)
+      .weight(.bold)
+      .foregroundStyle(.white)
+      .padding(.horizontal, .sm)
+      .padding(.vertical, .xs)
+      .background(.black.opacity(0.45))
+      .corner(.sm)
+      .role(.link)
+      .onPress { press() }
+    } else if kind == .hashtag {
+      HStack(alignment: .center, spacing: .none) {
+        Text("#").font(.lg).weight(.extrabold).foregroundStyle(.vivid)
+        Text(words).font(.lg).weight(.bold).foregroundStyle(.black).lineLimit(1).shrink(.normal)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .xs)
+      .background(.white)
+      .corner(.md)
+      .role(.link)
+      .onPress { press() }
+    } else if kind == .location {
+      HStack(alignment: .center, spacing: .xs) {
+        Icon(.mapPin2).size(.md).foregroundStyle(.vivid).accessibilityHidden(true)
+        Text(words.uppercased()).font(.md).weight(.bold).foregroundStyle(.vivid).lineLimit(1).shrink(.normal)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .xs)
+      .background(.white)
+      .corner(.md)
+      .role(.link)
+      .onPress { press() }
+    } else if kind == .music {
+      // The song: its cover, then its title over its artist, on a white card.
+      HStack(alignment: .center, spacing: .sm) {
+        if let cover = overlay.image {
+          Image(cover)
+          .contentFit(.cover)
+          .frame(width: STORY_SONG_COVER, height: STORY_SONG_COVER)
+          .background(.mutedFill)
+          .corner(.xs)
+          .accessibilityHidden(true)
+        } else {
+          ZStack { Icon(.music2).size(.sm).foregroundStyle(.white).accessibilityHidden(true) }
+          .frame(width: STORY_SONG_COVER, height: STORY_SONG_COVER)
+          .background(.black)
+          .corner(.xs)
+        }
+        VStack(alignment: .leading, spacing: .none) {
+          Text(words).font("11").weight(.semibold).foregroundStyle(.black).lineLimit(1)
+          if let artist = overlay.subtitle {
+            Text(artist).font("9").foregroundStyle(.black.opacity(0.55)).lineLimit(1)
+          }
+        }
+        .shrink(.normal)
+      }
+      .padding(.vertical, .xs)
+      .padding(.leading, .xs)
+      .padding(.trailing, .sm)
+      .background(.white)
+      .corner(.sm)
+      .allowsHitTesting(false)
+    } else if kind == .reply {
+      // A reply the story answers: its author's picture beside their words on a dark bubble.
+      HStack(alignment: .center, spacing: .sm) {
+        StoryPicture(name: overlay.subtitle ?? "", image: overlay.image, size: STORY_OVERLAY_PICTURE)
+        Text(words)
+        .font(.md)
+        .foregroundStyle(.white)
+        .lineLimit(3)
+        .padding(.horizontal, .md)
+        .padding(.vertical, .sm)
+        .background(.black.opacity(0.6))
+        .corner(.lg)
+        .shrink(.normal)
+      }
+      .padding(.horizontal, .md)
+      .allowsHitTesting(false)
+    } else if kind == .sticker {
+      Image(overlay.image ?? "")
+      .contentFit(.contain)
+      .frame(width: STORY_STICKER, height: STORY_STICKER)
+      .allowsHitTesting(false)
+    } else if let style = overlay.sticker.style {
+      styled(style).allowsHitTesting(false)
+    } else {
+      // A caption: large white words with a soft shadow, kept off the card's edges, lined up by where they sit across it.
+      Text(words)
+      .font("18")
+      .weight(.medium)
+      .foregroundStyle(.white)
+      .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+      .textAlign(storyOverlayAlignment(overlay.x))
+      .padding(.horizontal, .lg)
+      .allowsHitTesting(false)
+    }
+  }
+}
+
+/// A picture laid over the story, rounded; or a print (`StoryPhotoFrame.polaroid`): the picture in a white frame with its caption
+/// and its time under it. In the viewer a print starts undeveloped, pale, with "Shake to reveal" under it, and develops when the
+/// phone is shaken (a press held, where there is nothing to shake).
+struct StoryPhotoSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+
+  @Environment(\.locale) private var locale
+  /// The print has developed.
+  @State private var developed: Bool = false
+
+  func develop() { developed = true }
+
+  func taken() -> String {
+    let at = Date(timeIntervalSince1970: overlay.sticker.takenAt ?? Date.now.timeIntervalSince1970)
+    let day = at.formatted(DateFormat.dateTime.month().day(.twoDigits).year(), locale: locale.identifier)
+    let time = at.formatted(DateFormat.dateTime.hour().minute(), locale: locale.identifier)
+    return "\(day) · \(time)"
+  }
+
+  func print() -> View {
+    let pale = interactive && !developed
+    VStack(alignment: .leading, spacing: .xs) {
+      ZStack {
+        Image(overlay.image ?? "").contentFit(.cover).frame(width: .full).aspectRatio(1.0).background(.mutedFill)
+        // Undeveloped: the picture under a milky film that clears as it develops.
+        ZStack {}
+        .frame(width: .full, height: .full)
+        .background(Color(hex: "#F4F2EC"))
+        .opacity(pale ? "80" : "transparent")
+        .animation(Animation.easeOut(duration: 900.0), pale)
+        .allowsHitTesting(false)
+      }
+      .frame(width: .full)
+      .aspectRatio(1.0)
+      .clipped()
+      if let caption = overlay.sticker.caption, !caption.isEmpty {
+        Text(caption).font(.md).weight(.medium).foregroundStyle(Color(hex: "#1C1C1C")).lineLimit(2)
+      }
+      Text(taken()).font("11").foregroundStyle(Color(hex: "#6B6B6B")).lineLimit(1)
+    }
+    .padding(.top, .sm)
+    .padding(.horizontal, .sm)
+    .padding(.bottom, .md)
+    .frame(width: STORY_PHOTO_WIDTH)
+    .background(Color(hex: "#FBFAF6"))
+    .corner(.xxs)
+  }
+
+  var body: some View {
+    if overlay.sticker.frame == .polaroid {
+      VStack(alignment: .center, spacing: .sm) {
+        print()
+        if interactive && !developed {
+          Text(
+            STORY_SHAKES ? String(localized: "stories.sticker.shakeToReveal", defaultValue: "Shake to reveal") : String(
+              localized: "stories.sticker.holdToReveal",
+              defaultValue: "Press and hold to reveal",
+            ),
+          )
+          .font(.sm)
+          .weight(.semibold)
+          .foregroundStyle(.white)
+          .padding(.horizontal, .md)
+          .padding(.vertical, .xs)
+          .background(.black.opacity(0.6))
+          .corner(.full)
+        }
+      }
+      .onLongPress { develop() }
+    } else {
+      Image(overlay.image ?? "")
+      .contentFit(.cover)
+      .frame(width: STORY_PHOTO_WIDTH)
+      .aspectRatio(0.8)
+      .background(.mutedFill)
+      .corner(.md)
+      .allowsHitTesting(false)
+    }
+  }
+}
+
+/// A GIF, looping silently (its still until the loop loads).
+struct StoryGifSticker: View {
+  let overlay: StoryOverlay
+
+  var body: some View {
+    if let address = overlay.video, let url = URL.parse(address) {
+      StoryGifLoop(url: url, poster: overlay.image).frame(width: STORY_GIF_SIDE, height: STORY_GIF_SIDE).allowsHitTesting(false)
+    } else {
+      Image(overlay.image ?? "").contentFit(.contain).frame(width: STORY_GIF_SIDE, height: STORY_GIF_SIDE).allowsHitTesting(false)
+    }
+  }
+}
+
+struct StoryGifLoop: View {
+  let url: URL
+  let poster: String?
+
+  @State private var player = VideoPlayer(url: url)
+
+  var body: some View {
+    Video(player: player)
+    .poster(poster.flatMap { URL.parse($0) })
+    .videoGravity(.fit)
+    .background(.transparent)
+    .onAppear {
+      player.isMuted = true
+      player.loops = true
+      player.play()
+    }
+    .onDisappear { player.pause() }
+  }
+}
+
+/// One emoji in a white bubble; in the viewer a press sends it as the reader's reaction.
+struct StoryEmojiSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let onReact: ((String) -> Void)?
+
+  var body: some View {
+    let emoji = overlay.text ?? ""
+    ZStack {
+      Text(emoji).font("48").accessibilityHidden(true)
+    }
+    .frame(width: STORY_EMOJI_SIDE, height: STORY_EMOJI_SIDE)
+    .background(.white)
+    .corner(.full)
+    .role(.button)
+    .label(String(localized: "stories.sticker.react", args: ["emoji": emoji], defaultValue: "React with {emoji}"))
+    .onPress { if interactive { onReact?(emoji) } }
+  }
+}
+
+/// The author's picture in a white ring.
+struct StoryAvatarSticker: View {
+  let overlay: StoryOverlay
+
+  var body: some View {
+    Image(overlay.image ?? "")
+    .contentFit(.cover)
+    .frame(width: STORY_AVATAR_SIDE, height: STORY_AVATAR_SIDE)
+    .background(.mutedFill)
+    .corner(.full)
+    .border(.white, .thick)
+    .allowsHitTesting(false)
+  }
+}
+
+/// A card sticker's frame: white, rounded, its natural width.
+struct StoryStickerCard: View {
+  let content: View
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .sm) { content }
+    .padding(.all, .md)
+    .frame(width: STORY_CARD_STICKER)
+    .background(.white)
+    .corner(.lg)
+  }
+}
+
+/// A card's question or prompt, black on white, centred.
+struct StoryStickerTitle: View {
+  let words: String
+
+  var body: some View {
+    Text(words).font(.md).weight(.bold).foregroundStyle(.black).textAlign(.center).lineLimit(3).frame(width: .full)
+  }
+}
+
+/// A poll: its question, then its answers; once the reader voted (or on the author's own story) each answer's share.
+struct StoryPollSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let own: Bool
+  let itemId: String
+
+  @Environment(\.storyStickerActions) private var actions
+  @State private var local = StoryStickerState()
+
+  func vote(_ index: Int) {
+    if !interactive || own || local.voted != none { return }
+    local = StoryStickerState(voted: index)
+    actions.vote?(itemId, overlay.id, index)
+  }
+
+  var body: some View {
+    let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: local)
+    let results = (own || shown.voted != none) ? shown.counts : none
+    let percents = storyPollPercents(results ?? overlay.sticker.options.map { _ in 0 })
+    StoryStickerCard(
+      content: VStack(alignment: .center, spacing: .sm) {
+        if let question = overlay.text, !question.isEmpty { StoryStickerTitle(words: question) }
+        for index in 0..<overlay.sticker.options.count {
+          let option = overlay.sticker.options[index]
+          if results != none {
+            VStack(alignment: .leading, spacing: .xxs) {
+              HStack(alignment: .center, spacing: .xs) {
+                Text(option).font(.sm).weight(.semibold).foregroundStyle(.black).lineLimit(1).shrink(.normal)
+                if shown.voted == index { Icon(.checkLine).size(.sm).foregroundStyle(.vivid).accessibilityHidden(true) }
+                Spacer()
+                Text("\(index < percents.count ? percents[index] : 0)%").font(.sm).weight(.bold).foregroundStyle(.black)
+              }
+              ProgressBar(Double(index < percents.count ? percents[index] : 0), 100.0)
+              .tint(shown.voted == index ? .vivid : .black.opacity(0.3))
+              .trackTint(.black.opacity(0.1))
+              .decorative()
+            }
+            .frame(width: .full)
+            .id("\(index)")
+          } else {
+            Text(option)
+            .font(.sm)
+            .weight(.semibold)
+            .foregroundStyle(.black)
+            .textAlign(.center)
+            .lineLimit(2)
+            .padding(.vertical, .sm)
+            .padding(.horizontal, .md)
+            .frame(width: .full)
+            .background(.black.opacity(0.05))
+            .corner(.md)
+            .role(.button)
+            .onPress { vote(index) }
+            .id("\(index)")
+          }
+        }
+        if own, let count = shown.responders {
+          StoryStickerResponders(count: count, onPress: { actions.responses?(itemId, overlay.id) })
+        }
+      },
+    )
+  }
+}
+
+/// "12 responses" under a card on the author's own story: their results.
+struct StoryStickerResponders: View {
+  let count: Int
+  let onPress: () -> Void
+
+  var body: some View {
+    Text(String(localized: "stories.sticker.responses", args: ["count": "\(count)"], defaultValue: "{count} responses"))
+    .font(.xs)
+    .weight(.semibold)
+    .foregroundStyle(.vivid)
+    .role(.button)
+    .onPress { onPress() }
+  }
+}
+
+/// The emoji slider's track: 28 tall.
+let STORY_SLIDER_TRACK = 28.0
+/// The average's mark on the slider: 4 wide.
+let STORY_SLIDER_MARK = 4.0
+
+/// An emoji slider: its question over a track whose emoji the reader drags; let go, it is sent, and the average shows.
+struct StorySliderSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let own: Bool
+  let itemId: String
+
+  @Environment(\.storyStickerActions) private var actions
+  @State private var local = StoryStickerState()
+  /// Where the emoji is while dragged, and where it was when the finger went down.
+  @State private var dragged: Double = 0.15
+  @State private var from: Double = 0.15
+  @State private var trackWidth: Double = 0.0
+
+  func move(_ dx: Double) {
+    if !interactive || own || local.value != none || trackWidth <= 0.0 { return }
+    dragged = max(0.0, min(1.0, from + dx / trackWidth))
+  }
+
+  func release() {
+    if !interactive || own || local.value != none { return }
+    from = dragged
+    local = StoryStickerState(value: dragged)
+    actions.slide?(itemId, overlay.id, dragged)
+  }
+
+  var body: some View {
+    let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: local)
+    let at = shown.value ?? dragged
+    let emoji = overlay.sticker.emoji ?? "😍"
+    StoryStickerCard(
+      content: VStack(alignment: .center, spacing: .sm) {
+        if let question = overlay.text, !question.isEmpty { StoryStickerTitle(words: question) }
+        ZStack {
+          ProgressBar(at, 1.0).tint(.vivid).trackTint(.black.opacity(0.1)).decorative().frame(width: .full)
+          if let average = (own || shown.value != none) ? shown.average : none {
+            ZStack {}
+            .frame(width: STORY_SLIDER_MARK, height: STORY_SLIDER_TRACK)
+            .background(.black.opacity(0.55))
+            .corner(.full)
+            .layerAlignment(x: average, y: 0.5)
+            .accessibilityHidden(true)
+          }
+          Text(emoji).font("28").layerAlignment(x: at, y: 0.5).accessibilityHidden(true)
+        }
+        .frame(width: .full, height: STORY_SLIDER_TRACK)
+        .onLayout { e in trackWidth = e.nativeEvent.layout.width }
+        .drag(.horizontal) { d in move(d.x) }
+        .onDragEnded { _ in release() }
+        .label(overlay.text ?? emoji)
+        if own, let count = shown.responders {
+          StoryStickerResponders(count: count, onPress: { actions.responses?(itemId, overlay.id) })
+        }
+      },
+    )
+  }
+}
+
+/// A question: its prompt over a field-like box; a press asks the app for the reader's answer. On the author's own story the count
+/// of answers (a press opens them); with an answer shared (`sticker.answer`), the card shows it and takes no press.
+struct StoryQuestionSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let own: Bool
+  let itemId: String
+
+  @Environment(\.storyStickerActions) private var actions
+
+  func press() {
+    if !interactive || overlay.sticker.answer != none { return }
+    if own { actions.responses?(itemId, overlay.id) } else { actions.answer?(itemId, overlay.id) }
+  }
+
+  var body: some View {
+    let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: StoryStickerState())
+    VStack(alignment: .center, spacing: .none) {
+      Text(overlay.text ?? "")
+      .font(.md)
+      .weight(.bold)
+      .foregroundStyle(.white)
+      .textAlign(.center)
+      .lineLimit(3)
+      .padding(.all, .md)
+      .frame(width: .full)
+      .background(.vivid)
+      VStack(alignment: .center, spacing: .xs) {
+        if let answer = overlay.sticker.answer {
+          Text(answer).font(.md).weight(.semibold).foregroundStyle(.black).textAlign(.center).lineLimit(5)
+        } else if own {
+          Text(
+            String(
+              localized: "stories.sticker.responses",
+              args: ["count": "\(shown.responders ?? 0)"],
+              defaultValue: "{count} responses",
+            ),
+          )
+          .font(.sm)
+          .weight(.semibold)
+          .foregroundStyle(.vivid)
+        } else {
+          Text(
+            shown.answered ? String(localized: "stories.sticker.answerSent", defaultValue: "Answer sent") : String(
+              localized: "stories.sticker.typeSomething",
+              defaultValue: "Type something…",
+            ),
+          )
+          .font(.sm)
+          .foregroundStyle(.black.opacity(0.45))
+          .textAlign(.center)
+          .padding(.vertical, .sm)
+          .frame(width: .full)
+          .background(.black.opacity(0.05))
+          .corner(.md)
+        }
+      }
+      .padding(.all, .md)
+      .frame(width: .full)
+      .background(.white)
+    }
+    .frame(width: STORY_CARD_STICKER)
+    .corner(.lg)
+    .clipped()
+    .role(.button)
+    .onPress { press() }
+  }
+}
+
+/// A countdown box: its two digits over its unit.
+struct StoryCountdownBox: View {
+  let value: Int
+  let unit: String
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      Text(storyTwoDigits(value)).font("28").weight(.bold).font(.mono).foregroundStyle(.black)
+      Text(unit).font("11").foregroundStyle(.black.opacity(0.55))
+    }
+    .padding(.horizontal, .sm)
+    .padding(.vertical, .xs)
+    .background(.black.opacity(0.05))
+    .corner(.md)
+  }
+}
+
+/// A countdown: its title, the days, hours and minutes left (redrawn once a minute, never per frame), and "Remind me"; the author
+/// sees how many asked to be reminded.
+struct StoryCountdownSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let own: Bool
+  let itemId: String
+
+  @Environment(\.storyStickerActions) private var actions
+  @State private var now: Double = Date.now.timeIntervalSince1970
+  @State private var local = StoryStickerState()
+  @State private var touched: Bool = false
+
+  func remind(_ on: Bool) {
+    if !interactive || own { return }
+    touched = true
+    local = StoryStickerState(reminded: on)
+    actions.remind?(itemId, overlay.id, on)
+  }
+
+  var body: some View {
+    let parts = storyCountdownParts(endsAt: overlay.sticker.endsAt ?? now, now: now)
+    let live = actions.state?(overlay.id)
+    let reminded = touched ? local.reminded : (live ?? overlay.sticker.state ?? StoryStickerState()).reminded
+    StoryStickerCard(
+      content: VStack(alignment: .center, spacing: .sm) {
+        StoryStickerTitle(words: overlay.text ?? "")
+        if parts.ended {
+          Text(String(localized: "stories.sticker.countdownEnded", defaultValue: "Countdown ended"))
+          .font(.sm)
+          .weight(.semibold)
+          .foregroundStyle(.black.opacity(0.55))
+        } else {
+          HStack(alignment: .center, spacing: .xs) {
+            StoryCountdownBox(value: parts.days, unit: String(localized: "stories.sticker.days", defaultValue: "days"))
+            StoryCountdownBox(value: parts.hours, unit: String(localized: "stories.sticker.hours", defaultValue: "hours"))
+            StoryCountdownBox(value: parts.minutes, unit: String(localized: "stories.sticker.minutes", defaultValue: "minutes"))
+          }
+          .justify(.center)
+          if own {
+            StoryStickerResponders(
+              count: (live ?? overlay.sticker.state)?.responders ?? 0,
+              onPress: { actions.responses?(itemId, overlay.id) },
+            )
+          } else {
+            HStack(alignment: .center, spacing: .xs) {
+              Icon(reminded ? .checkLine : .notification3Line).size(.sm).foregroundStyle(.vivid).accessibilityHidden(true)
+              Text(
+                reminded ? String(localized: "stories.sticker.reminderSet", defaultValue: "Reminder set") : String(
+                  localized: "stories.sticker.remindMe",
+                  defaultValue: "Remind me",
+                ),
+              )
+              .font(.sm)
+              .weight(.semibold)
+              .foregroundStyle(.vivid)
+            }
+            .role(.button)
+            .onPress { remind(!reminded) }
+          }
+        }
+      },
+    )
+    .task(id: overlay.id) {
+      // Once a minute while it is drawn: the minutes are the smallest unit it shows.
+      while true {
+        let next = Date.now.timeIntervalSince1970
+        now = next
+        if storyCountdownParts(endsAt: overlay.sticker.endsAt ?? next, now: next).ended { break }
+        do { try await sleep(for: .seconds(60.0 - next.truncatingRemainder(dividingBy: 60.0))) } catch { break }
+      }
+    }
+  }
+}
+
+/// "Add yours": its prompt, how many added theirs, the button that answers it with a story and the way to the responses.
+struct StoryAddYoursSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let own: Bool
+  let itemId: String
+
+  @Environment(\.storyStickerActions) private var actions
+
+  var body: some View {
+    let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: StoryStickerState())
+    StoryStickerCard(
+      content: VStack(alignment: .center, spacing: .sm) {
+        HStack(alignment: .center, spacing: .xs) {
+          Icon(overlay.sticker.variant == .template ? .layoutGridLine : overlay.sticker.variant == .music ? .music2 : .addLine)
+          .size(.sm)
+          .foregroundStyle(.vivid)
+          .accessibilityHidden(true)
+          Text(String(localized: "stories.sticker.addYours", defaultValue: "Add yours"))
+          .font(.xs)
+          .weight(.bold)
+          .foregroundStyle(.vivid)
+        }
+        StoryStickerTitle(words: overlay.text ?? "")
+        if overlay.sticker.variant == .music, let song = overlay.subtitle {
+          HStack(alignment: .center, spacing: .xxs) {
+            Icon(.music2).size(.xs).foregroundStyle(.black.opacity(0.6)).accessibilityHidden(true)
+            Text(song).font(.xs).foregroundStyle(.black.opacity(0.6)).lineLimit(1)
+          }
+        }
+        if (shown.responders ?? 0) > 0 {
+          Text(
+            String(
+              localized: "stories.sticker.participants",
+              args: ["count": "\(shown.responders ?? 0)"],
+              defaultValue: "{count} people added theirs",
+            ),
+          )
+          .font(.xs)
+          .foregroundStyle(.black.opacity(0.55))
+          .role(.button)
+          .onPress { if interactive { actions.responses?(itemId, overlay.id) } }
+        }
+        if !own {
+          Text(String(localized: "stories.sticker.addYoursButton", defaultValue: "Add yours"))
+          .font(.sm)
+          .weight(.bold)
+          .foregroundStyle(.white)
+          .padding(.vertical, .xs)
+          .frame(width: .full)
+          .textAlign(.center)
+          .background(.vivid)
+          .corner(.full)
+          .role(.button)
+          .onPress { if interactive { actions.respond?(itemId, overlay.id) } }
+        } else {
+          Text(String(localized: "stories.sticker.seeResponses", defaultValue: "See responses"))
+          .font(.sm)
+          .weight(.semibold)
+          .foregroundStyle(.vivid)
+          .role(.button)
+          .onPress { if interactive { actions.responses?(itemId, overlay.id) } }
+        }
+      },
+    )
+  }
+}
+
+/// A reveal story's card: the author's prompt over "Message to reveal"; a press asks the viewer to open its reply field.
+struct StoryRevealSticker: View {
+  let overlay: StoryOverlay
+  let interactive: Bool
+  let itemId: String
+  let onPress: (() -> Void)?
+
+  @Environment(\.storyStickerActions) private var actions
+
+  func press() {
+    if !interactive { return }
+    actions.reveal?(itemId)
+    onPress?()
+  }
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      if let prompt = overlay.text, !prompt.isEmpty {
+        Text(prompt)
+        .font(.md)
+        .weight(.medium)
+        .foregroundStyle(.black)
+        .textAlign(.center)
+        .lineLimit(3)
+        .padding(.horizontal, .md)
+        .padding(.vertical, .sm)
+        .background(.white)
+        .corner(.md)
+      }
+      HStack(alignment: .center, spacing: .xs) {
+        Icon(.chat3).size(.md).foregroundStyle(.info).accessibilityHidden(true)
+        Text(String(localized: "stories.sticker.messageToReveal", defaultValue: "Message to reveal"))
+        .font(.md)
+        .weight(.semibold)
+        .foregroundStyle(.info)
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+      .background(.white)
+      .corner(.full)
+    }
+    .role(.button)
+    .onPress { press() }
+  }
+}
+
+/// A reveal story the reader has not opened: its picture (or still) blurred hard and darkened, under the card.
+struct StoryRevealBackdrop: View {
+  let item: StoryItem
+
+  var body: some View {
+    let still = item.blur ?? item.poster ?? ""
+    let picture = still.isEmpty && item.kind == .image ? item.url : still
+    ZStack {
+      if !picture.isEmpty {
+        Image(picture)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_REVEAL_BLUR)
+        .scale(.swell)
+        .opacity("70")
+        .accessibilityHidden(true)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .background(item.background ?? .black)
+    .label(String(localized: "stories.sticker.hidden", defaultValue: "Send a message to see this story"))
+  }
+}
+
+/// The blur of a story not revealed yet: 60.
+let STORY_REVEAL_BLUR = 60.0
+
+/// The song a story plays (its music line's, else its song sticker's snippet).
+public func storyMusicPreview(_ item: StoryItem) -> String? {
+  if let preview = item.music?.previewUrl { return preview }
+  for overlay in item.overlays {
+    if overlay.kind == .music, let preview = overlay.sticker.previewUrl { return preview }
+  }
+  return none
+}
+
+/// The story's song, playing while it is in front, not held and its sound on; one player, paused when the story leaves.
+struct StoryMusicPlayer: View {
+  let url: URL
+  let playing: Bool
+
+  @State private var player = VideoPlayer(url: url)
+
+  func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
+
+  var body: some View {
+    ZStack {}
+    .accessibilityHidden(true)
+    .onChange(of: playing) { _, on in sync(on) }
+    .onAppear {
+      player.loops = true
+      sync(playing)
+    }
+    .onDisappear { player.pause() }
+  }
+}
