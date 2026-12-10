@@ -3713,6 +3713,12 @@ impl<'o> Checker<'o> {
                     (Some(label), _) => (true, false, Some(label.name.clone())),
                     (None, func) => (func && !rest, false, Some(p.name.name.clone())),
                 };
+                // A default other than `none` on an optional parameter: an explicit `none` crosses as `null`, which the function
+                // reads as `none` (the default is for the argument left out, which is `undefined`; `function_inner`).
+                let null = !rest
+                    && !p.inout
+                    && p.default.as_ref().is_some_and(|d| !matches!(d.kind, ExprKind::None))
+                    && matches!(self.resolve(&ty), Ty::Option(_));
                 ParamTy {
                     labelled,
                     positional,
@@ -3721,7 +3727,7 @@ impl<'o> Checker<'o> {
                     optional: p.default.is_some(),
                     rest,
                     inout: p.inout,
-                    null: false,
+                    null,
                 }
             })
             .collect();
@@ -4000,7 +4006,9 @@ impl<'o> Checker<'o> {
         if !fits {
             return ty;
         }
-        Ty::Fn(Rc::new(FnTy { options: true, ..(**fn_ty).clone() }))
+        // Its arguments are one object's fields, where a field left out takes its default: no `null` for an explicit `none`.
+        let params = fn_ty.params.iter().map(|p| ParamTy { null: false, ..p.clone() }).collect();
+        Ty::Fn(Rc::new(FnTy { options: true, params, ..(**fn_ty).clone() }))
     }
 
     /// The witness parameters a generic function's constraints take (`$w_T_Equatable` of a

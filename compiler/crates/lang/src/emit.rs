@@ -694,7 +694,7 @@ fn helper_text(name: &str) -> &'static str {
         // Swift's mutating members, on an array or a record nothing else holds (`crate::cow`):
         // each changes it in place and gives the member's result; an index out of range traps.
         "mutated" => {
-            "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+            "function $mutated<K, V>(value: ReadonlyMap<K, V>, change: (copy: Map<K, V>) => unknown): Map<K, V>;\nfunction $mutated<E>(value: ReadonlySet<E>, change: (copy: Set<E>) => unknown): Set<E>;\nfunction $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T;\nfunction $mutated(value: unknown, change: (copy: never) => unknown): unknown {\n  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: unknown) => unknown)(value) : Array.isArray(value) ? [...value] : { ...(value as object) }) as never;\n  change(copy);\n  return copy;\n}"
         }
         // A key path's value read through its names (one, or a nested key path's), `none` past a
         // `none` (`\\.author?.name`).
@@ -2488,6 +2488,8 @@ impl<'a> Emitter<'a> {
         let params = self.ck.fn_params.get(&f.span).cloned().unwrap_or_default();
         let mut list = Vec::new();
         let mut inouts: Vec<(String, Ty)> = Vec::new();
+        // The parameters an explicit `none` reaches as `null` (`ParamTy::null`): each read as `none` again at the body's start.
+        let mut nulls = String::new();
         for (param, local) in f.params.iter().zip(&params) {
             let ty = self.ck.locals[*local].ty.clone();
             let dots = if param.rest { "..." } else { "" };
@@ -2503,11 +2505,23 @@ impl<'a> Emitter<'a> {
             } else {
                 self.ts_type(&ty)
             };
-            let mut p = Frag::at(param.span, format!("{dots}{}: {text}", js_name(&param.name.name)));
+            let name = js_name(&param.name.name);
+            // `key: String? = "pk"`: JS takes the default for `undefined`, the argument left out; an explicit `none` comes as
+            // `null` and is `none` (`undefined`) in the body, never the default.
+            let null = !param.inout && !self.live_params.contains(local) && null_for_none_param(param, &ty);
+            let mut p = if null {
+                nulls.push_str(&format!("const {name} = {name}$ ?? undefined;\n"));
+                Frag::at(param.span, format!("{dots}{name}$: {text} | null"))
+            } else {
+                Frag::at(param.span, format!("{dots}{name}: {text}"))
+            };
             if let Some(default) = &param.default {
                 p.s(" = ").f(self.value_expr(default));
             }
             list.push(p);
+        }
+        if self.options_fn {
+            nulls.clear();
         }
         if std::mem::take(&mut self.options_fn) && !list.is_empty() {
             // `@jsOptions`: one object, destructured (`{ tab, isWeb = false }: { … }`).
@@ -2641,6 +2655,17 @@ impl<'a> Emitter<'a> {
             }
         };
         self.inout_ret = outer_inout;
+        let mut body = body;
+        if !nulls.is_empty()
+            && let Some(at) = body.text.find("{\n").map(|i| i + 2)
+        {
+            body.text.insert_str(at, &nulls);
+            for mark in &mut body.marks {
+                if mark.0 as usize >= at {
+                    mark.0 += nulls.len() as u32;
+                }
+            }
+        }
         if js_receiver {
             list.insert(0, Frag::of("this: unknown"));
         }
@@ -6295,6 +6320,29 @@ impl<'a> Emitter<'a> {
             Ty::List(t) if matches!(**t, Ty::Tuple(..)) => Some(self.ts_type(&object_ty)),
             _ => None,
         };
+        let target = AssignStmt {
+            target: (**object).clone(),
+            op: AssignOp::Set,
+            value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+            span: expr.span,
+        };
+        if !unit && as_bloom.is_none() {
+            // A member with a result (`removeValue(forKey:)`): one copy, changed once, gives the result, and the copy is the place's new
+            // value. Its arguments are read once, outside any closure (a narrowed `frame.packet.id` stays narrowed).
+            let before = self.expr(object);
+            let copied = self.temp();
+            let mut stmt = Frag::of(format!("const {copied} = "));
+            stmt.f(copy(before)).s(";");
+            self.push_stmt(stmt);
+            let value = self.mutate_in_place(recv, name, Frag::of(copied.clone()), args);
+            let temp = self.temp();
+            let mut stmt = Frag::of(format!("const {temp} = "));
+            stmt.f(value).s(";");
+            self.push_stmt(stmt);
+            self.assign_override = Some((res, Frag::of(copied)));
+            self.assign(&target, expr.span);
+            return Frag::of(temp);
+        }
         let as_bloom = |place: Frag| -> Frag {
             match &as_bloom {
                 Some(ty) => place.wrap("(", &format!(" as {ty})")),
@@ -6318,12 +6366,6 @@ impl<'a> Emitter<'a> {
         let changed = self.mutate_in_place(recv, name, Frag::of("$copy"), args);
         let mut value = Frag::of("$mutated(");
         value.f(current).s(", ($copy) => ").f(changed).s(")");
-        let target = AssignStmt {
-            target: (**object).clone(),
-            op: AssignOp::Set,
-            value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
-            span: expr.span,
-        };
         self.assign_override = Some((res, value));
         self.assign(&target, expr.span);
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
@@ -6747,8 +6789,19 @@ impl<'a> Emitter<'a> {
         // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
         // crosses as `null`.
         // A Bloom function type's `@jsNull` parameter (a TS callback handed in) takes `null` too.
-        let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
+        let callee = self.expr_ty(&call.callee);
+        let slots: Vec<ParamTy> = match &callee {
             Ty::Fn(f) if f.ts || f.params.iter().any(|p| p.null) => f.params.clone(),
+            _ => Vec::new(),
+        };
+        // A generic Bloom function's parameter of its type parameter (`item: Item?`): TS infers nothing of a bare `undefined`,
+        // so an explicit `none` there is written with its type (`undefined as Item | undefined`).
+        let declared = match self.ck.names.get(&call.callee.id) {
+            Some(NameRes::Local(local)) => Some(self.ck.locals[*local].ty.clone()),
+            None => None,
+        };
+        let generic_slots: Vec<bool> = match declared.as_ref().unwrap_or(&callee) {
+            Ty::Fn(f) if f.generics > 0 && !f.ts => f.params.iter().map(|p| mentions_param(&p.ty)).collect(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order
@@ -6760,6 +6813,13 @@ impl<'a> Emitter<'a> {
                 }
                 Some(i) if self.live_args.remove(&call.args[*i].value.id) => {
                     self.dom_live_arg(&call.args[*i].value)
+                }
+                Some(i)
+                    if matches!(call.args[*i].value.kind, ExprKind::None)
+                        && generic_slots.get(slot_index).copied().unwrap_or(false) =>
+                {
+                    let null = slots.get(slot_index).is_some_and(|p| p.null);
+                    self.typed_none(&call.args[*i].value, null)
                 }
                 Some(i) => match slots.get(slot_index) {
                     Some(p) => self.ts_slot(&call.args[*i].value, p.null, &p.ty),
@@ -6810,6 +6870,21 @@ impl<'a> Emitter<'a> {
             return f.wrap("((...$a) => (", ")(...$a) ?? null)");
         }
         self.expr(value)
+    }
+
+    /// An explicit `none` written with the type the call gives it (`undefined as Item | undefined`), so TS infers the generic
+    /// function's type parameter from it; `null`: the parameter takes `null` for `none` (`ParamTy::null`). A type the checker left
+    /// open is written bare.
+    fn typed_none(&mut self, value: &Expr, null: bool) -> Frag {
+        let none = if null { "null" } else { "undefined" };
+        let ty = self.expr_ty(value);
+        let open = matches!(ty, Ty::Unknown)
+            || matches!(&ty, Ty::Option(inner) if matches!(**inner, Ty::Unknown | Ty::Var(_) | Ty::Never));
+        if open {
+            return Frag::at(value.span, none);
+        }
+        let text = self.ts_type(&ty);
+        Frag::at(value.span, format!("({none} as {text}{})", if null { " | null" } else { "" }))
     }
 
     /// `value` where TS takes `T | null` and no `undefined`: `none` is `null`, an optional
@@ -9229,6 +9304,7 @@ impl<'a> Emitter<'a> {
                 if t.rest {
                     return format!("...{}: {}[]", js_name(&p.name.name), self.ts_type(&t.ty));
                 }
+                // An optional input takes `null` already (`ts_input`): an explicit `none` crosses as one (`ParamTy::null`).
                 let input = self.ts_input(&t.ty);
                 match p.default {
                     Some(_) if last_required.is_some_and(|last| i < last) => {
@@ -9596,6 +9672,14 @@ fn plain_item(expr: &Expr) -> bool {
         ExprKind::Field(receiver, _) => plain_item(receiver),
         _ => true,
     }
+}
+
+/// Whether an explicit `none` for `param` crosses as `null` (`ParamTy::null`, as the checker marks it): an optional parameter
+/// with a default other than `none`.
+fn null_for_none_param(param: &Param, ty: &Ty) -> bool {
+    !param.rest
+        && param.default.as_ref().is_some_and(|d| !matches!(d.kind, ExprKind::None))
+        && matches!(ty, Ty::Option(_))
 }
 
 /// Whether `ty` names a type parameter (`T`).

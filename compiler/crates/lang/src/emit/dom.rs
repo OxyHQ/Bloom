@@ -2984,6 +2984,13 @@ impl Emitter<'_> {
         receiver: Frag,
     ) -> Frag {
         let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
+        // A view the chain reads (`$r(() => row$())`, an `if let`'s bound view): its nodes as a region, which a modifier takes as any node.
+        let receiver = if is_getter_call(&receiver.text) {
+            let nodes = self.dom_import("$nodes");
+            receiver.wrap(&format!("{nodes}("), ")")
+        } else {
+            receiver
+        };
         let mut values = vec![receiver];
         for arg in call.args.iter().filter(|a| a.label.is_none()) {
             let view = holds_views(self.ck.types.get(&arg.value.id));

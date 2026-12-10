@@ -12,10 +12,13 @@ function $insertAt<T>(items: T[], item: T, at: number): void {
   if (!(at >= 0 && at <= items.length)) throw new RangeError(`Index out of range: ${at} is not in 0...${items.length}`);
   items.splice(at, 0, item);
 }
-function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {
-  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };
+function $mutated<K, V>(value: ReadonlyMap<K, V>, change: (copy: Map<K, V>) => unknown): Map<K, V>;
+function $mutated<E>(value: ReadonlySet<E>, change: (copy: Set<E>) => unknown): Set<E>;
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T;
+function $mutated(value: unknown, change: (copy: never) => unknown): unknown {
+  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: unknown) => unknown)(value) : Array.isArray(value) ? [...value] : { ...(value as object) }) as never;
   change(copy);
-  return copy as T;
+  return copy;
 }
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
   return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
@@ -178,12 +181,13 @@ export function nested(b: Bag): readonly [Bag, Bag] {
 let c = b;
 c = { ...c, items: ($mutated(c.items, ($copy) => $copy.push(4)) as number[]) };
 c = { ...c, items: ($mutated(c.items, ($copy) => $sortNatural($copy)) as number[]) };
-const $t5 = $removeFirst([...c.items]);
-c = { ...c, items: ($mutated(c.items, ($copy) => $removeFirst($copy)) as number[]) };
-const first = $t5;
+const $t5 = [...c.items];
+const $t6 = $removeFirst($t5);
+c = { ...c, items: ($t5 as number[]) };
+const first = $t6;
 let bags: Bag[] = [b, c];
-const $t6 = 1;
-bags[$t6] = { ...bags[$t6]!, items: ($mutated(bags[1]!.items, ($copy) => $copy.push(first)) as number[]) };
+const $t7 = 1;
+bags[$t7] = { ...bags[$t7]!, items: ($mutated(bags[1]!.items, ($copy) => $copy.push(first)) as number[]) };
 return [c, bags[1]!] as const;
 }
 
@@ -191,8 +195,8 @@ function Basket(props: Record<string, never> = {}): Node {
 const [items, setItems] = $state<readonly number[]>("items:readonly number[]", []);
 const [counts, setCounts] = $state<Readonly<Record<string, number>>>("counts:Readonly<Record<string, number>>", {});
 const $view = m$onPress(Button(Text("Add")), () => {
-const $t7 = items().length;
-setItems($mutated(items(), ($copy) => $copy.push($t7)));
+const $t8 = items().length;
+setItems($mutated(items(), ($copy) => $copy.push($t8)));
 setItems($mutated(items(), ($copy) => $swapAt($copy, 0, 1)));
 setCounts($mutated(counts(), ($copy) => $removeAll($copy)));
 });
@@ -201,12 +205,12 @@ return $view;
 
 export function escapes(ys: readonly number[]): readonly (readonly number[])[] {
 let xs: number[] = [...ys];
-const $t8 = 0;
-xs[$t8] = xs[$t8]! + (1);
-let g: (readonly number[])[] = [[...xs]];
 const $t9 = 0;
+xs[$t9] = xs[$t9]! + (1);
+let g: (readonly number[])[] = [[...xs]];
 const $t10 = 0;
-g[$t9] = $at(g[$t9]!, $t10, 2);
+const $t11 = 0;
+g[$t10] = $at(g[$t10]!, $t11, 2);
 const f = () => [...xs];
 return [[...xs], f(), g[0]!];
 }
@@ -217,7 +221,7 @@ return n;
 }
 
 function fill(xs: number[], v: number): number[] {
-for (let i = 0, $t11 = xs.length; i < $t11; i++) {
+for (let i = 0, $t12 = xs.length; i < $t12; i++) {
 xs[i] = v;
 }
 xs.push(v);
@@ -245,28 +249,28 @@ return [[...xs], xs];
 
 export function inouts(): readonly [readonly number[], number, number, number, readonly number[], readonly number[]] {
 let xs: number[] = [1, 2, 3];
-const $t12 = fill(xs, 7);
-xs = $t12;
-const $t13 = takeLast(xs);
-xs = $t13[1];
-const last = $t13[0];
+const $t13 = fill(xs, 7);
+xs = $t13;
+const $t14 = takeLast(xs);
+xs = $t14[1];
+const last = $t14[0];
 let n = 1;
-const $t14 = bump(n);
-n = $t14;
 const $t15 = bump(n);
 n = $t15;
+const $t16 = bump(n);
+n = $t16;
 let a = 1;
 let b = 2;
-const $t16 = swapped(a, b);
-a = $t16[0];
-b = $t16[1];
+const $t17 = swapped(a, b);
+a = $t17[0];
+b = $t17[1];
 let bag: Bag = { items: [5] };
-const $t17 = fill([...bag.items], 9);
-bag = { ...bag, items: ($t17 as number[]) };
+const $t18 = fill([...bag.items], 9);
+bag = { ...bag, items: ($t18 as number[]) };
 let ys: number[] = [4];
-const $t18 = echo(ys);
-ys = $t18[1];
-const echoed = $t18[0];
+const $t19 = echo(ys);
+ys = $t19[1];
+const echoed = $t19[0];
 ys.push(1);
 return [[...xs], last, n, (a * 10) + b, bag.items, [...echoed, ...ys]] as const;
 }

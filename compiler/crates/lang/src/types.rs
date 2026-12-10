@@ -154,7 +154,9 @@ pub struct ParamTy {
     pub rest: bool,
     /// Swift's `inout`: the argument is a place (`&x`), written back when the call returns.
     pub inout: bool,
-    /// A TS parameter typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
+    /// `none` crosses as `null`: a TS parameter typed `T | null` (no `undefined`, not optional), or a Bloom
+    /// function's optional parameter with a default other than `none`, whose `undefined` is the argument
+    /// left out (it takes the default) and whose `null` is an explicit `none`.
     pub null: bool,
 }
 

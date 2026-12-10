@@ -532,7 +532,12 @@ public struct Ring: View {
     let root = package("presentation-view", &[("Package.bloom", MANIFEST), (file, src)]);
     let out = build(&root, file, &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("m$sheet($r(() => props.source), $r(() => props.isPresented)"), "{}", out.code);
+    // The source the presentation reads is a region of its nodes (`$nodes`), which the modifier takes as any view.
+    assert!(
+        out.code.contains("m$sheet($nodes($r(() => props.source)), $r(() => props.isPresented)"),
+        "{}",
+        out.code
+    );
     assert!(out.code.contains("$r(() => props.front), $r(() => props.scope)"), "{}", out.code);
     assert!(out.code.contains("get isPresented() {"), "{}", out.code);
 }

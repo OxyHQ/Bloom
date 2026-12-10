@@ -1109,6 +1109,8 @@ impl Checker<'_> {
         let rest = FnTy { params: params.to_vec(), ..(*f).clone() };
         let (order, rest_args) = self.bloom_args(call, &rest, false);
         self.task_signal(expr, &rest.params, &order);
+        // The member as the call sees it, its receiver given: what each argument crosses as (`ParamTy::null`).
+        self.out.types.entry(call.callee.id).or_insert_with(|| Ty::Fn(Rc::new(rest.clone())));
         if matches!(self.resolve(recv), Ty::Any(_))
             && let ExprKind::Field(object, _) = &call.callee.kind
         {
@@ -1311,6 +1313,8 @@ impl Checker<'_> {
         let rest = FnTy { params: params.to_vec(), ..(*f).clone() };
         let (order, rest_args) = self.bloom_args(call, &rest, false);
         self.task_signal(expr, &rest.params, &order);
+        // The member as the call sees it, its receiver given: what each argument crosses as (`ParamTy::null`).
+        self.out.types.entry(call.callee.id).or_insert_with(|| Ty::Fn(Rc::new(rest.clone())));
         self.out.calls.insert(expr.id, CallRes::Extension { func, order, rest: rest_args });
         Some(if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() })
     }

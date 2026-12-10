@@ -1,7 +1,10 @@
-function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {
-  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };
+function $mutated<K, V>(value: ReadonlyMap<K, V>, change: (copy: Map<K, V>) => unknown): Map<K, V>;
+function $mutated<E>(value: ReadonlySet<E>, change: (copy: Set<E>) => unknown): Set<E>;
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T;
+function $mutated(value: unknown, change: (copy: never) => unknown): unknown {
+  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: unknown) => unknown)(value) : Array.isArray(value) ? [...value] : { ...(value as object) }) as never;
   change(copy);
-  return copy as T;
+  return copy;
 }
 
 export function Array$evens(self: readonly number[]): readonly number[] {
