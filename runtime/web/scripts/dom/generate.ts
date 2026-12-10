@@ -494,7 +494,6 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
     '--glass-rim-width': `${n(glass.rim.width)}px`,
     '--glass-rim-alpha': n(g.rimAlpha),
     '--glass-rim-stop': `${n(stop * 100)}%`,
-    '--glass-ring': `inset 0 -${n(glass.ring.blur / 2)}px ${n(glass.ring.blur)}px -2px rgb(0 0 0 / ${n(glass.ring.alpha)})`,
     '--scrim-color': `color-mix(in srgb, ${glass.scrim.color} ${n(glass.scrim.alpha * 100)}%, transparent)`,
     '--scrim-filter': `saturate(${n(glass.scrim.saturation)}) blur(${n(glass.scrim.blur)}px)`,
   };
@@ -532,8 +531,6 @@ object GlassTokens {
   /** The rim's light on the sides (full above and below). */
   const val RimAlphaLight = ${f(glass.light.rimAlpha)}
   const val RimAlphaDark = ${f(glass.dark.rimAlpha)}
-  /** The soft dark band inside the edge. */
-  const val RingAlpha = ${f(glass.ring.alpha)}
   /** The scrim behind every modal: its colour at [ScrimAlpha] over the window blurred by [ScrimBlurDp]. */
   const val ScrimColor = 0xFF${hex}
   const val ScrimAlpha = ${f(glass.scrim.alpha)}
@@ -577,8 +574,8 @@ const pageRules = [
   `:root{color-scheme:light dark}:root:is(${LIGHT}){color-scheme:light}:root:is(${DARK},.dark){color-scheme:dark}`,
   modeRules((root: string) => root, vars),
   modeRules((root: string) => root, glassVars, true),
-  // A solid surface's edge and elevation (Surface, ADR 0017): the theme's border, and the spec's elevation roles, the only shadows a surface casts.
-  `:root{--surface-hairline:var(--border);${['s', 'm', 'floating'].map((role) => `--surface-elevation-${role}:${(spec.scales.shadow as Record<string, string>)[role]}`).join(';')}}`,
+  // A solid surface's edge (Surface, ADR 0015): the theme's border. An elevation is that hairline, never a shadow.
+  ':root{--surface-hairline:var(--border)}',
   // What media sits on, its ink and its one scrim (`spec.glass.media`): every scheme the same.
   `:root{--media-canvas:${spec.glass.media.canvas};--media-ink:${spec.glass.media.ink};--media-scrim:color-mix(in srgb, ${spec.glass.media.canvas} ${spec.glass.media.scrim * 100}%, transparent)}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),

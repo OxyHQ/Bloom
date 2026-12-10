@@ -19,17 +19,17 @@ look on web and native, near-zero idle cost and fast scroll, pure flow layout, g
 
 | Material | What | Web | Android | iOS |
 | --- | --- | --- | --- | --- |
-| `solid` | cards, toasts, fields, solid/subtle/outline buttons | `.bl-material` (`--bl-fill`), `--surface-hairline`, `--surface-elevation-*` (the spec's shadow roles) | `flatMaterial` | the theme colour |
+| `solid` | cards, toasts, fields, solid/subtle/outline buttons | `.bl-material` (`--bl-fill`), `--surface-hairline` (an elevation is the hairline, never a shadow) | `flatMaterial` | the theme colour |
 | `glass` | glass buttons, islands, the bottom bar, search, menus, popovers, sheets, dialogs | `.bl-glass` (`glass(e)`, `glass.ts`) | `bloomGlass` | `glassEffect` |
 | `scrim` | the one backdrop behind every modal | `.bl-backdrop`, `--scrim-color`, `--scrim-filter` | `OverlayBackdrop` | the same numbers |
 
-No component paints its own background, blur, rim or shadow outside these. There is no clear glass.
+No component paints its own background, blur or rim outside these, and nothing casts a shadow (the owner's call, 2026-12-10: no shadow he did not ask for; `no-shadow.test.ts`). There is no clear glass.
 
 ### The glass
 
 Android's recipe from before 2026-12-10, its numbers in `spec.glass` (light and dark), generated into the web's `--glass-*` tokens per
 scheme (and per `.colorScope`) by `runtime/web/scripts/dom/generate.ts`: the backdrop blurred 5 dp, saturated, its levels lifted, under a
-veil of the theme's background; a soft dark band inside the edge; a rim one point wide whose colour is the glass under it through Android's
+veil of the theme's background; a rim one point wide whose colour is the glass under it through Android's
 vibrance, lit above and below. On the web the body and the rim are the island's two pseudo-elements, each a `backdrop-filter` the compositor
 draws from the page's pixels on every frame: no picture of the page, no canvas, no WebGL, no observer, nothing at rest. The island itself
 never fades, blurs, masks or blends (it would become a backdrop root and its layers would read nothing): panels fade by their layers and

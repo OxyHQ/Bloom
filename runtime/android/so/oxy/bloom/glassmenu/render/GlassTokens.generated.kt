@@ -17,8 +17,6 @@ object GlassTokens {
   /** The rim's light on the sides (full above and below). */
   const val RimAlphaLight = 0.55f
   const val RimAlphaDark = 1f
-  /** The soft dark band inside the edge. */
-  const val RingAlpha = 0.06f
   /** The scrim behind every modal: its colour at [ScrimAlpha] over the window blurred by [ScrimBlurDp]. */
   const val ScrimColor = 0xFF0F0F0F
   const val ScrimAlpha = 0.73f

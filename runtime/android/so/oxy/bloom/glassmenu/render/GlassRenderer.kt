@@ -247,8 +247,6 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     material.setFloatUniform("pressLift", state.pressLift)
     material.setFloatUniform("rimLift", state.rimLift)
-    // The soft dark band inside the edge (spec.glass.ring).
-    material.setFloatUniform("ringAlpha", GlassTokens.RingAlpha)
     material.setFloatUniform("magnify", state.magnify)
 
     glassNode.setPosition(nodeRect)

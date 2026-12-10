@@ -40,7 +40,7 @@
   height: var(--bl-slider-rail-h);
   border-radius: 9999px;
   background: var(--bl-slider-track-tint, var(--surface));
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
+  box-shadow: none;
   transition: background-color 150ms ease;
 }
 @media (hover: hover) {
@@ -55,7 +55,7 @@
     --bl-slider-fill-tint,
     var(--bl-slider-tone, var(--bl-slider-gradient, var(--primary)))
   );
-  box-shadow: var(--bl-slider-fill-shadow, none);
+  box-shadow: none;
 }
 /* The thumb's column: the bubble over the thumb, centred at the value's share of the cell, its thumb on the rail's centre. */
 .bl-slider-column {
@@ -88,9 +88,7 @@
   border-radius: 9999px;
   border: 1px solid var(--input);
   background: var(--card);
-  box-shadow:
-    var(--bl-slider-thumb-shadow, 0 2px 4px rgba(0, 0, 0, 0.1)),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow: none;
   outline: none;
   transition:
     box-shadow 150ms ease,
@@ -103,13 +101,12 @@
 }
 .bl-slider[data-dragging] .bl-slider-thumb {
   border-color: var(--bl-slider-accent, var(--primary));
-  box-shadow: var(--bl-slider-drag-shadow, 0 3px 8px rgba(0, 0, 0, 0.22));
+  box-shadow: none;
 }
 .bl-slider-thumb:focus-visible:not([data-pointer]) {
   box-shadow:
     0 0 0 2px var(--card),
-    0 0 0 4px var(--bl-slider-accent, var(--primary)),
-    0 2px 4px rgba(0, 0, 0, 0.1);
+    0 0 0 4px var(--bl-slider-accent, var(--primary));
 }
 .bl-slider-dot {
   width: 8px;
@@ -119,7 +116,7 @@
     --bl-slider-thumb-tint,
     var(--bl-slider-tone, var(--bl-slider-dot-gradient, var(--primary)))
   );
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  box-shadow: none;
   transition: filter 150ms ease;
 }
 .bl-slider[data-dragging] .bl-slider-dot,
@@ -138,7 +135,7 @@
   border-radius: 8px;
   border: 1px solid var(--input);
   background: var(--card);
-  box-shadow: var(--bl-slider-bubble-shadow, 0 1px 2px rgba(0, 0, 0, 0.05));
+  box-shadow: none;
   transition:
     transform 150ms ease,
     box-shadow 150ms ease;
@@ -167,11 +164,7 @@
 .bl-slider[data-dragging] .bl-slider-bubble,
 .bl-slider:has(.bl-slider-thumb:focus-visible) .bl-slider-bubble {
   transform: translateY(-2px);
-  box-shadow: var(
-    --bl-slider-bubble-lifted,
-    0 1px 1px rgba(0, 0, 0, 0.04),
-    0 4px 4px rgba(0, 0, 0, 0.02)
-  );
+  box-shadow: none;
 }
 .bl-slider[aria-disabled="true"] {
   opacity: 0.5;

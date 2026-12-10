@@ -120,7 +120,6 @@ test('the stylesheet: the body and the rim are the glass’s two layers under it
     '--glass-veil:',
     '--glass-rim:',
     '--glass-rim-alpha:',
-    '--glass-ring:',
     '--scrim-color:',
   ])
     expect(sheet).toContain(token);

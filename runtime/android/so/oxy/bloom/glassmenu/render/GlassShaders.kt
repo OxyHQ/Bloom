@@ -152,11 +152,6 @@ float nativeGlassShapeCoverage(float3 field) {
     float aa = max(abs(field.y) + abs(field.z), 0.0001);
     return clamp(.5 - field.x / aa, 0.0, 1.0);
 }
-float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density) {
-    float a = shiftedDistance / (5.0 * density) * .7071067811865476;
-    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * .7071067811865476;
-    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0) * coverage;
-}
 float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     float height, float angle, float curvature) {
     float depth = -signedDistance;
@@ -193,7 +188,6 @@ uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
 uniform float rimLift;
-uniform float ringAlpha;
 uniform float magnify;
 """ + FieldFunctions + EdgeFunctions + """
 float glassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
@@ -228,11 +222,6 @@ half4 main(float2 coord) {
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
-    float ring = 0.0;
-    if (depth < 22.0 * density) {
-        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
-        ring = nativeGlassRingCoverage(shifted, coverage, density) * ringAlpha;
-    }
     // Bloom: no stroke outside the shape. The key and fill strokes drew a line just outside the top and
     // bottom edges (where the normal faces up or down), ending in a blob where the edge turns; the
     // glass's edge is its rim and light, inside the shape.
@@ -253,8 +242,6 @@ half4 main(float2 coord) {
     }
 
     float4 covered = float4(glassFace(filtered), 1.0) * coverage;
-    covered.rgb *= 1.0 - ring;
-    covered.a = covered.a * (1.0 - ring) + ring;
 
     float pool = 0.0;
     if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {

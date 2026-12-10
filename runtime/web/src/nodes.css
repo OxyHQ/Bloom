@@ -231,7 +231,6 @@
     var(--glass-tint, var(--background)) calc(var(--glass-veil) * 100%),
     transparent
   );
-  box-shadow: var(--glass-ring);
   -webkit-backdrop-filter: var(--glass-body);
   backdrop-filter: var(--glass-body);
 }
@@ -487,9 +486,7 @@
   width: 22px;
   height: 22px;
   background: var(--bl-switch-off-thumb);
-  box-shadow:
-    0 1px 2px 0 rgb(0 0 0 / 0.06),
-    0 1px 3px 0 rgb(0 0 0 / 0.1);
+  box-shadow: none;
   transition:
     transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1),
     background-color 0.3s ease;
@@ -925,7 +922,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--bl-cb-border);
-  box-shadow: var(--bl-cb-shadow);
+  box-shadow: none;
   --bl-fill: var(--bl-cb-surface);
   transition:
     background-color 0.15s ease,
@@ -936,7 +933,7 @@
 .bl-checkbox[aria-checked="mixed"] .bl-cb-box {
   border-width: 0;
   background-image: var(--bl-cb-marked);
-  box-shadow: var(--bl-cb-marked-shadow);
+  box-shadow: none;
 }
 .bl-checkbox[aria-checked="true"] .bl-cb-box::before,
 .bl-checkbox[aria-checked="true"] .bl-cb-box::after,
@@ -995,7 +992,7 @@
   padding: 7px 12px;
   border: 1px solid var(--bl-select-border);
   border-radius: 9999px;
-  box-shadow: var(--bl-select-shadow);
+  box-shadow: none;
   --bl-fill: var(--bl-select-bg);
   transition:
     border-color 0.2s ease,
@@ -1015,8 +1012,7 @@
 .bl-select:focus-visible .bl-select-field {
   box-shadow:
     0 0 0 2px var(--bl-select-ring-offset),
-    0 0 0 4px var(--bl-select-ring),
-    var(--bl-select-shadow);
+    0 0 0 4px var(--bl-select-ring);
 }
 .bl-select:disabled {
   cursor: not-allowed;
@@ -3181,7 +3177,7 @@ html.bl-root-chat > body {
   flex-direction: row;
 }
 .bl-card-solid {
-  box-shadow: var(--surface-elevation-s);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-card-outline {
   border-width: 1px;
@@ -3196,13 +3192,13 @@ html.bl-root-chat > body {
   box-shadow: none;
 }
 .bl-card[data-elevation="s"] {
-  box-shadow: var(--surface-elevation-s);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-card[data-elevation="m"] {
-  box-shadow: var(--surface-elevation-m);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-card[data-elevation="floating"] {
-  box-shadow: var(--surface-elevation-floating);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-card[data-outline="hairline"] {
   border-width: 0.5px;
@@ -3365,7 +3361,7 @@ html.bl-root-chat > body {
   pointer-events: none;
   background: var(--surface);
   border-inline-end: 1px solid var(--surface-hairline);
-  box-shadow: var(--surface-elevation-m);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
   opacity: 0;
 }
 @supports (animation-timeline: scroll(root inline)) {
@@ -4481,7 +4477,7 @@ html.bl-root-chat > body {
   border-radius: 9999px;
   padding: 6px 14px;
   font-weight: 600;
-  box-shadow: var(--surface-elevation-s);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 
 /* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
@@ -4827,7 +4823,7 @@ html.bl-root-chat > body {
 }
 .bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"] {
   background: var(--background);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  box-shadow: none;
 }
 /*end*/
 
@@ -4861,9 +4857,7 @@ html.bl-root-chat > body {
   padding: 11px 12px;
   border-radius: 16px;
   background: var(--bloom-surface-raised, light-dark(var(--card), var(--popover)));
-  box-shadow:
-    var(--surface-elevation-s),
-    0 0 0 0.5px var(--surface-hairline);
+  box-shadow: 0 0 0 0.5px var(--surface-hairline);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5442,9 +5436,7 @@ html.bl-root-chat > body {
   position: relative;
   border-radius: 24px;
   background: var(--bloom-surface-raised, var(--card));
-  box-shadow:
-    var(--surface-elevation-s),
-    inset 0 0 0 1px var(--surface-hairline);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-suggestion-button {
   display: flex;
@@ -5594,9 +5586,7 @@ html.bl-root-chat > body {
 }
 /* The drawer's card carries its own shadow while it is slid over the sidebar. */
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
-  box-shadow:
-    var(--surface-elevation-floating),
-    0 0 0 1px var(--surface-hairline);
+  box-shadow: 0 0 0 1px var(--surface-hairline);
 }
 @media (min-width: 768px) {
   .bl-chat-shell[data-open="true"] > .bl-chat-pane {
@@ -7506,7 +7496,7 @@ html:not(.bl-bounded, #root.bl-bounded)
   border-radius: 16px;
   background: var(--card);
   color: var(--foreground);
-  box-shadow: var(--surface-elevation-s);
+  box-shadow: inset 0 0 0 1px var(--surface-hairline);
   pointer-events: auto;
   touch-action: pan-y;
   transform-origin: bottom center;
@@ -8842,7 +8832,7 @@ button.bl-heatmap-cell:focus-visible {
   font-weight: 500;
   font-size: 14px;
   line-height: 20px;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  box-shadow: none;
   outline: none;
   transition: border-color 100ms ease-out;
 }
@@ -8866,7 +8856,7 @@ button.bl-heatmap-cell:focus-visible {
   font-weight: 500;
   font-size: 14px;
   line-height: 20px;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  box-shadow: none;
   outline: none;
   transition: border-color 100ms ease-out;
 }

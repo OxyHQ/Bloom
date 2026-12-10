@@ -561,10 +561,10 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       const p = {
         surface: theme.colors.card,
         border: theme.colors.border,
-        shadow: BUTTON_SHADOW[mode],
         gradient: [accent[500], accent[600]],
         gradientHover: [accent[400], accent[500]],
-        markedShadow: `inset 0 2px 0 0 rgba(255, 255, 255, 0.25), inset 0 0 0 1px ${accent[500]}`,
+        // Its edge in the accent: a hairline, no shadow (ADR 0015).
+        markedEdge: `inset 0 0 0 1px ${accent[500]}`,
         mark: theme.colors.primaryForeground,
         ring: accent[500],
         text: theme.colors.text,
@@ -573,10 +573,9 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       return {
         '--bl-cb-surface': translucentTint(p.surface),
         '--bl-cb-border': p.border,
-        '--bl-cb-shadow': p.shadow,
         '--bl-cb-marked': `linear-gradient(180deg, ${p.gradient[0]} 0%, ${p.gradient[1]} 100%)`,
         '--bl-cb-marked-hover': `linear-gradient(180deg, ${p.gradientHover[0]} 0%, ${p.gradientHover[1]} 100%)`,
-        '--bl-cb-marked-shadow': p.markedShadow,
+        '--bl-cb-marked-edge': p.markedEdge,
         '--bl-cb-mark': p.mark,
         '--bl-cb-ring': p.ring,
         '--bl-cb-text': p.text,
@@ -597,7 +596,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
           '--bl-rd-surface': translucentTint(theme.colors.card),
           '--bl-rd-flat': theme.colors.card,
           '--bl-rd-border': theme.colors.border,
-          '--bl-rd-shadow': BUTTON_SHADOW[mode],
           '--bl-rd-marked': `linear-gradient(180deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
           '--bl-rd-edge': accent[500]!,
           '--bl-rd-mark': theme.colors.primaryForeground,
@@ -633,14 +631,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         return {
           '--bl-slider-gradient': `linear-gradient(90deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
           '--bl-slider-dot-gradient': `linear-gradient(180deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
-          '--bl-slider-fill-shadow': `inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 2px ${faded(accent[700]!, 0.16)}`,
           '--bl-slider-accent': accent[500]!,
-          '--bl-slider-drag-shadow': `0 3px 8px ${faded(accent[600]!, 0.22)}`,
-          '--bl-slider-bubble-shadow': BUTTON_SHADOW[mode],
-          '--bl-slider-bubble-lifted':
-            mode === 'dark'
-              ? '0 1px 1px 0 rgba(0, 0, 0, 0.14), 0 4px 4px 0 rgba(0, 0, 0, 0.1)'
-              : '0 1px 1px 0 rgba(0, 0, 0, 0.04), 0 4px 4px 0 rgba(0, 0, 0, 0.02)',
         };
       }),
       options.asset?.('slider.css') ?? '',
@@ -657,7 +648,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         '--bl-select-bg-hover': translucentTint(t.hoverBackground),
         '--bl-select-border': t.border,
         '--bl-select-border-hover': t.hoverBorder,
-        '--bl-select-shadow': t.shadow,
         '--bl-select-text': palette.text,
         '--bl-select-chevron': palette.textSecondary ?? palette.text,
         '--bl-select-ring': t.ring,

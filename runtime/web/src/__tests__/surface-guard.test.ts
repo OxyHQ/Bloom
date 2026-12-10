@@ -1,5 +1,5 @@
 // The surface guard (ADR 0015): nothing in the runtime's CSS paints its own blur, and what paints a literal colour or shadow outside the three
-// materials (solid `.bl-material` with `--surface-hairline` and `--surface-elevation-*`, glass `.bl-glass`, the scrim `.bl-backdrop`) is on a
+// materials (solid `.bl-material` with `--surface-hairline`, glass `.bl-glass`, the scrim `.bl-backdrop`) is on a
 // list that only shrinks: a new literal fails, and an entry no longer found fails too, so the list is cut as the rules move to tokens.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -65,20 +65,10 @@ const LEFT = new Set([
   'nodes.css :: .bl-actionbar-onimage .bl-action:active :: background',
   'nodes.css :: .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab[aria-selected="true"] :: background',
   'nodes.css :: .bl-composer-tile-remove :: background',
-  'nodes.css :: .bl-date-picker-chip :: box-shadow',
   'nodes.css :: .bl-gallery-tile.bl-gallery-mark-on :: border-color',
   'nodes.css :: .bl-media-more :: background',
   'nodes.css :: .bl-segmented-thumb :: box-shadow',
-  'nodes.css :: .bl-switch-thumb :: box-shadow',
-  'nodes.css :: .bl-tabs-filled > .bl-tabs-scroll > .bl-tabs-row > .bl-tabitem[aria-selected="true"] :: box-shadow',
   'nodes.css :: .bl-tf-input :: border',
-  'nodes.css :: .bl-time-field :: box-shadow',
-  'radio-indicator.css :: .bl-radio-marked :: box-shadow',
-  'slider.css :: .bl-slider-dot :: box-shadow',
-  'slider.css :: .bl-slider-rail :: box-shadow',
-  'slider.css :: .bl-slider-thumb :: box-shadow',
-  'slider.css :: .bl-slider-thumb:focus-visible:not([data-pointer]) :: box-shadow',
-  'slider.css :: .bl-slider[data-dragging] .bl-slider-bubble, .bl-slider:has(.bl-slider-thumb:focus-visible) .bl-slider-bubble :: box-shadow',
   'nodes.css :: .bl-ambient-blob:nth-child(1) :: background',
   'nodes.css :: .bl-ambient-blob:nth-child(2) :: background',
   'nodes.css :: .bl-ambient-blob:nth-child(3) :: background',
