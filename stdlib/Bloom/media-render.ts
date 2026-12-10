@@ -1,5 +1,5 @@
-// `MediaRender.bloom` on the web (the DOM renderer), the same contract as Android's. `SnapshotView` wraps its content in an element of
-// no box of its own (`display: contents`) and `ViewSnapshot.image` draws that content as the page does: each element cloned with its
+// `MediaRender.bloom` on the web (the DOM renderer), the same contract as Android's. The views decorate their content's own element
+// (a wrapper would take it out of its parent's layout): `SnapshotView` keeps it and `ViewSnapshot.image` draws it as the page does: each element cloned with its
 // computed style, its pictures, canvases and video frames inlined, the page's fonts embedded, into an SVG `foreignObject` scaled to the
 // size asked and drawn on a canvas, a PNG `blob:` URL. `Filtered` draws its content through an SVG `feColorMatrix` (CSS `filter`), `Placed`
 // through a CSS transform. `probe` reads a picture (`createImageBitmap`) or a video's first frame (a detached `<video>`); `compose` draws
@@ -17,6 +17,7 @@ const contentNode = (content: Content): Node => {
 
 /** What the page keeps of one `SnapshotView`: the element round its content. */
 interface SnapshotSession {
+  /** The content's element. */
   box?: HTMLElement;
 }
 
@@ -25,14 +26,10 @@ export function snapshotSession(): SnapshotSession {
 }
 
 export function snapshotSurface(session: SnapshotSession, content: Content): Node {
+  // The content itself is recorded: a wrapper would take it out of its parent's layout.
   const node = contentNode(content);
-  const document = doc();
-  if (!document) return node;
-  const box = document.createElement('div');
-  box.style.display = 'contents';
-  box.appendChild(node);
-  session.box = box;
-  return box;
+  if (node instanceof HTMLElement) session.box = node;
+  return node;
 }
 
 /** `url` read as a `data:` URL; empty when it cannot be read (a picture another site does not share). */
@@ -136,7 +133,7 @@ export async function snapshotCapture(
   width: number,
   height: number,
 ): Promise<string[]> {
-  const root = session.box?.firstElementChild;
+  const root = session.box;
   const document = doc();
   if (!root || !document) return [];
   const bounds = root.getBoundingClientRect();
@@ -180,45 +177,57 @@ export async function snapshotCapture(
 
 let filters = 0;
 
-export function filteredSurface(matrix: readonly number[], content: Content): Node {
-  const doc = (globalThis as { document?: Document }).document;
-  const node = contentNode(content);
-  if (!doc || matrix.length !== 20) return node;
-  const box = doc.createElement('div');
-  box.style.display = 'contents';
+/** The page's one SVG `filter` for each matrix, made the first time it is asked for. */
+const filterIds = new Map<string, string>();
+
+function matrixFilter(matrix: readonly number[]): string | undefined {
+  const document = doc();
+  if (!document?.body || matrix.length !== 20) return undefined;
+  if (matrix.every((v, i) => v === (i === 0 || i === 6 || i === 12 || i === 18 ? 1 : 0)))
+    return undefined;
+  const key = matrix.join(' ');
+  const known = filterIds.get(key);
+  if (known) return known;
   const id = `bl-filter-${++filters}`;
   const ns = 'http://www.w3.org/2000/svg';
-  const svg = doc.createElementNS(ns, 'svg');
+  const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('width', '0');
   svg.setAttribute('height', '0');
   svg.setAttribute('aria-hidden', 'true');
   svg.style.position = 'absolute';
-  const filter = doc.createElementNS(ns, 'filter');
+  const filter = document.createElementNS(ns, 'filter');
   filter.setAttribute('id', id);
   filter.setAttribute('color-interpolation-filters', 'sRGB');
-  const colour = doc.createElementNS(ns, 'feColorMatrix');
+  const colour = document.createElementNS(ns, 'feColorMatrix');
   colour.setAttribute('type', 'matrix');
-  colour.setAttribute('values', matrix.join(' '));
+  colour.setAttribute('values', key);
   filter.appendChild(colour);
   svg.appendChild(filter);
-  box.appendChild(svg);
-  if (node instanceof HTMLElement || node instanceof SVGElement) node.style.filter = `url(#${id})`;
-  box.appendChild(node);
-  return box;
+  document.body.appendChild(svg);
+  filterIds.set(key, id);
+  return id;
+}
+
+export function filteredSurface(matrix: readonly number[], content: Content): Node {
+  // The filter is the content's own style: a wrapper would take it out of its parent's layout.
+  const node = contentNode(content);
+  const id = matrixFilter(matrix);
+  if (node instanceof HTMLElement || node instanceof SVGElement)
+    node.style.filter = id ? `url(#${id})` : '';
+  return node;
 }
 
 export function placedSurface(placement: readonly number[], content: Content): Node {
-  const doc = (globalThis as { document?: Document }).document;
+  // The content's own transform, about its middle: a wrapper would take it out of its parent's layout.
   const node = contentNode(content);
-  if (!doc || placement.length < 4) return node;
-  const box = doc.createElement('div');
+  if (!(node instanceof HTMLElement) || placement.length < 4) return node;
   const x = placement[0] ?? 0.5;
   const y = placement[1] ?? 0.5;
   const scale = placement[2] ?? 1;
   const rotation = placement[3] ?? 0;
-  box.style.cssText = `width:100%;height:100%;transform:translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%) rotate(${rotation}deg) scale(${scale})`;
-  box.appendChild(node);
-  return box;
+  node.style.transformOrigin = '50% 50%';
+  node.style.transform = `translate(${(x - 0.5) * 100}%, ${(y - 0.5) * 100}%) rotate(${rotation}deg) scale(${scale})`;
+  return node;
 }
 
 type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -419,33 +428,6 @@ export async function mediaCompose(
   return [URL.createObjectURL(blob), name, String(blob.size), 'image/jpeg', '0'];
 }
 
-/** An SVG `feColorMatrix` in the page, for a canvas's `filter: url(#…)`; none for the identity. */
-function filterId(filter: readonly number[]): string | undefined {
-  const document = doc();
-  if (!document || filter.length !== 20) return undefined;
-  const identity = filter.every(
-    (v, i) => v === (i === 0 || i === 6 || i === 12 || i === 18 ? 1 : 0),
-  );
-  if (identity) return undefined;
-  const id = `bl-compose-filter-${++filters}`;
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('width', '0');
-  svg.setAttribute('height', '0');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.style.position = 'absolute';
-  const element = document.createElementNS(ns, 'filter');
-  element.setAttribute('id', id);
-  element.setAttribute('color-interpolation-filters', 'sRGB');
-  const colour = document.createElementNS(ns, 'feColorMatrix');
-  colour.setAttribute('type', 'matrix');
-  colour.setAttribute('values', filter.join(' '));
-  element.appendChild(colour);
-  svg.appendChild(element);
-  document.body.appendChild(svg);
-  return id;
-}
-
 /** The type a recording is written as: MP4 where the browser records it, else WebM. */
 function recordingType(): string | undefined {
   const Recorder = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
@@ -498,7 +480,7 @@ async function composeVideo(
   const context = canvas.getContext('2d');
   if (!context) return [];
   const over = overlay ? await picture(overlay) : undefined;
-  const id = filterId(filter);
+  const id = matrixFilter(filter);
   const draw = () => {
     const gradient = context.createLinearGradient(0, 0, 0, height);
     gradient.addColorStop(0, ground[0] ?? '#000000');
