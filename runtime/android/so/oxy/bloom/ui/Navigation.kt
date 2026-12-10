@@ -1177,7 +1177,8 @@ private fun <T : Any> TabPages(
       modifier = Modifier.fillMaxSize(),
       beyondViewportPageCount = (paged.size - 1).coerceAtLeast(0),
       userScrollEnabled = paging && paged.size > 1,
-      key = { page -> paged[page].route!! },
+      // A key the saved state can hold (a Bundle's): the route's own text, not the route.
+      key = { page -> "tab:${paged[page].route}" },
     ) { page ->
       val route = paged[page].route!!
       val near = kotlin.math.abs(page - pager.currentPage) <= 1 && (pager.isScrollInProgress || page == pager.currentPage)

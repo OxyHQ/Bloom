@@ -24,7 +24,8 @@ fn the_tab_pages_are_a_pager_that_keeps_each_page() {
     assert!(pages.contains("HorizontalPager("), "{pages}");
     // Every page stays composed once shown (none is disposed as the pager moves), keyed by its route.
     assert!(pages.contains("beyondViewportPageCount = (paged.size - 1)"), "{pages}");
-    assert!(pages.contains("key = { page -> paged[page].route!! }"), "{pages}");
+    // A key the saved state holds in a Bundle (a route object is not one: the app crashed as it opened).
+    assert!(pages.contains("key = { page -> \"tab:${paged[page].route}\" }"), "{pages}");
     // A screen pushed over the tabs takes the swipe.
     assert!(pages.contains("userScrollEnabled = paging && paged.size > 1"), "{pages}");
     assert!(pages.contains("val paging = nav.top() == null"), "{pages}");
