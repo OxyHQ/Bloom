@@ -566,6 +566,10 @@ pub struct CheckResult {
     /// ([`live_view_fn`]): a view calls one with each reactive argument as a getter (`$r(() => …)`), which its body
     /// reads where it uses it (`$v(tabs)`), as a struct view reads its props; the call is never a region built again.
     pub live_view_fns: HashSet<LocalId>,
+    /// The module functions (by their lowered names: `unreadLabel`, `Badge$text`, this module's and imported) whose bodies read an
+    /// `@Observable` model's state through its type (`Store.shared.unread`), or call one that does: a view reads a call of one in a
+    /// reactive region (`$r`), so what it reads subscribes it, as an inline `Store.shared.unread` does.
+    pub model_fns: HashSet<String>,
     /// Type names the module declares or imports: what the emitter names them.
     pub type_imports: Vec<String>,
     /// Imported names that are types only (a struct or enum of another `.bloom` module,
@@ -2702,6 +2706,8 @@ impl<'o> Checker<'o> {
                 self.out.items.insert(index, local);
             }
         }
+        let model_fns = self.model_reading_fns(file);
+        self.out.model_fns.extend(model_fns);
         self.forwarded_handles(file);
         self.conformances(file);
         for item in &file.items {
@@ -5469,6 +5475,8 @@ impl<'o> Checker<'o> {
             }
         }
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
+        // A type's members read through it (`post.label`, `Badge.text()`) are called by their lowered names, whichever import names them.
+        self.out.model_fns.extend(module.model_fns.iter().filter(|n| n.contains('$')).cloned());
         for (name, local, spec_span) in names {
             if let Some(availability) = module.available.get(&name.name) {
                 self.available.insert(local.name.clone(), availability.clone());
@@ -5501,6 +5509,9 @@ impl<'o> Checker<'o> {
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
                     if module.live_fns.contains(&name.name) {
                         self.out.live_view_fns.insert(id);
+                    }
+                    if module.model_fns.contains(&name.name) {
+                        self.out.model_fns.insert(local.name.clone());
                     }
                     if let Some(handle) = module.handles.get(&name.name) {
                         self.out.view_handles.insert(local.name.clone(), remap(handle, &map));
@@ -6638,7 +6649,50 @@ impl<'o> Checker<'o> {
         };
         let indexed = segs.iter().any(|s| matches!(s, Seg::Index(_)));
         let bound = info.kind == LocalKind::Bound && segs.is_empty();
-        let model = class.is_some() && !segs.is_empty();
+        // The last segment whose owner is a class (`self.inner.count`: `count`, of `inner`): what is written, in that object; the
+        // segments before it are only read (a `let` holding a class is written through, as Swift's is).
+        // The expression each segment is read from (`self`, `self.inner` for `self.inner.count`), its type recorded for a backend
+        // that asks whether it is a class's object (Kotlin writes in it, never a copy).
+        let mut prefixes: Vec<&Expr> = Vec::new();
+        let mut at = &a.target;
+        while let ExprKind::Field(inner, _) | ExprKind::Index(inner, _) = &at.kind {
+            prefixes.push(inner);
+            at = inner;
+        }
+        prefixes.reverse();
+        let written_from = {
+            let mut ty = self.resolve(&info.ty);
+            let mut last = None;
+            for (index, seg) in segs.iter().enumerate() {
+                if index > 0
+                    && let Some(prefix) = prefixes.get(index)
+                    && !matches!(ty, Ty::Unknown)
+                {
+                    self.out.types.entry(prefix.id).or_insert_with(|| ty.clone());
+                }
+                if let Ty::Option(inner) = ty {
+                    ty = self.resolve(&inner);
+                }
+                let owner_class = matches!(&ty, Ty::Adt(def, _) if self.out.defs[*def].class.is_some());
+                if owner_class && matches!(seg, Seg::Field(_)) {
+                    last = Some(index);
+                }
+                ty = match (seg, &ty) {
+                    (Seg::Field(field), Ty::Adt(def, args)) => self.out.defs[*def]
+                        .fields()
+                        .iter()
+                        .find(|f| f.name == field.name)
+                        .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
+                    (Seg::Index(_), Ty::List(element) | Ty::Map(element) | Ty::Dict(_, element)) => {
+                        (**element).clone()
+                    }
+                    _ => Ty::Unknown,
+                };
+                ty = self.resolve(&ty);
+            }
+            last
+        };
+        let model = (class.is_some() && !segs.is_empty()) || written_from.is_some_and(|k| k > 0);
         if !bound && !model && !indexed {
             return false;
         }
@@ -6681,10 +6735,13 @@ impl<'o> Checker<'o> {
                     match self.out.defs[def].fields().iter().find(|f| f.name == field.name) {
                         Some(f) => {
                             let found = substitute(&f.ty, &args);
-                            if index == 0
-                                && let Some((class_def, class)) = &class
+                            // A segment before the class whose field is written is read, not written.
+                            let read_through = written_from.is_some_and(|k| index < k);
+                            if read_through {
+                            } else if let Some(owner) = self.out.defs[def].class.clone()
+                                && (index > 0 || class.is_some())
                             {
-                                self.model_write(*class_def, class, field, name == "self");
+                                self.model_write(def, &owner, field, index == 0 && name == "self");
                             } else {
                                 let f = f.clone();
                                 self.struct_let_write(def, &f, field.span, index == 0 && name == "self");
@@ -6800,6 +6857,55 @@ impl<'o> Checker<'o> {
 
     /// A write to a class's field: a `let` only in its `init`, a `private(set)` only in
     /// the class's own members.
+    /// The functions of `file` (by their lowered names) that read an `@Observable` model's state through its type (`Store.shared.x`,
+    /// `Store.current`), or call a function that does (of this file, or one already known: `CheckResult::model_fns`).
+    fn model_reading_fns(&self, file: &File) -> HashSet<String> {
+        let observable = |name: &str| matches!(self.type_names.get(name), Some(TypeName::Def(d)) if self.out.defs[*d].class.as_ref().is_some_and(|c| c.observable));
+        let fns: Vec<(&str, &FnDecl)> = file
+            .items
+            .iter()
+            .filter_map(|item| match &item.kind {
+                ItemKind::Fn(f) => Some((f.name.name.as_str(), f)),
+                _ => None,
+            })
+            .collect();
+        let mut found: HashSet<String> = HashSet::default();
+        loop {
+            let mut grew = false;
+            for (name, f) in &fns {
+                if found.contains(*name) {
+                    continue;
+                }
+                let mut reads = false;
+                for stmt in &f.body.stmts {
+                    crate::analysis::walk_stmt(stmt, &mut |node| {
+                        let crate::analysis::Node::Expr(e) = node else { return };
+                        match &e.kind {
+                            ExprKind::Field(base, _) | ExprKind::OptField(base, _) if matches!(&base.kind, ExprKind::Name(t) if observable(t)) =>
+                            {
+                                reads = true;
+                            }
+                            ExprKind::Call(call)
+                                if matches!(&call.callee.kind, ExprKind::Name(n)
+                                    if found.contains(n.as_str()) || self.out.model_fns.contains(n.as_str())) =>
+                            {
+                                reads = true;
+                            }
+                            _ => {}
+                        }
+                    });
+                }
+                if reads {
+                    found.insert((*name).to_string());
+                    grew = true;
+                }
+            }
+            if !grew {
+                return found;
+            }
+        }
+    }
+
     fn model_write(&mut self, def: DefId, class: &ClassDef, field: &Ident, through_self: bool) {
         let owner = &self.out.defs[def].name;
         let inside = self.member_fn.as_ref().is_some_and(|f| f.split('$').next() == Some(owner.as_str()));
@@ -12778,6 +12884,8 @@ struct Signatures {
     values: HashMap<String, (Ty, LocalKind)>,
     /// Its values that are live view functions (`CheckResult::live_view_fns`), by name.
     live_fns: HashSet<String>,
+    /// Its functions that read a model's state (`CheckResult::model_fns`), by name.
+    model_fns: HashSet<String>,
     /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
     /// `@Environment(\.feedMode)` reads.
     key_values: HashMap<String, Ty>,
@@ -12947,6 +13055,10 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
         })
         .collect();
+    let own_model_fns = sub.model_reading_fns(&file);
+    sub.out.model_fns.extend(own_model_fns);
+    let model_fns =
+        sub.out.model_fns.iter().filter(|name| !private_imports.contains(*name)).cloned().collect();
     let live_fns = sub.scopes[0]
         .iter()
         .filter(|(name, id)| !private_imports.contains(*name) && sub.out.live_view_fns.contains(*id))
@@ -12969,6 +13081,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         live_fns,
+        model_fns,
         key_values,
         handles: sub.out.view_handles.iter().map(|(name, ty)| (name.clone(), sub.zonk(ty))).collect(),
         transparent: std::mem::take(&mut sub.out.transparent),
@@ -13042,6 +13155,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         named_aliases: HashSet::default(),
         values: HashMap::default(),
         live_fns: HashSet::default(),
+        model_fns: HashSet::default(),
         key_values: HashMap::default(),
         handles: HashMap::default(),
         transparent,

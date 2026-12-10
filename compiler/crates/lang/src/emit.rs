@@ -3472,43 +3472,75 @@ impl<'a> Emitter<'a> {
                 parts.reverse();
                 // The type at each segment, from the root's: what tells a `[K: V]`'s key.
                 let mut at_ty = self.ck.locals[local].ty.clone();
+                // The type each segment is read from (a class's field is written in that object).
+                let mut owners: Vec<Ty> = Vec::new();
                 let segs: Vec<Seg> = parts
                     .into_iter()
-                    .map(|(index, field)| match (index, field) {
-                        (Some(index), _) => {
-                            let dict = matches!(at_ty, Ty::Dict(..));
-                            at_ty = match std::mem::replace(&mut at_ty, Ty::Unknown) {
-                                Ty::List(t) | Ty::Map(t) | Ty::Dict(_, t) => *t,
-                                _ => Ty::Unknown,
-                            };
-                            let key = self.path_or_temp(index);
-                            if dict {
-                                Seg::Key(key)
-                            } else {
-                                Seg::Index(key, self.ck.map_writes.contains(&index.id))
+                    .map(|(index, field)| {
+                        owners.push(match &at_ty {
+                            Ty::Option(inner) => (**inner).clone(),
+                            other => other.clone(),
+                        });
+                        match (index, field) {
+                            (Some(index), _) => {
+                                let dict = matches!(at_ty, Ty::Dict(..));
+                                at_ty = match std::mem::replace(&mut at_ty, Ty::Unknown) {
+                                    Ty::List(t) | Ty::Map(t) | Ty::Dict(_, t) => *t,
+                                    _ => Ty::Unknown,
+                                };
+                                let key = self.path_or_temp(index);
+                                if dict {
+                                    Seg::Key(key)
+                                } else {
+                                    Seg::Index(key, self.ck.map_writes.contains(&index.id))
+                                }
                             }
+                            (_, Some(field)) => {
+                                let cast = self.mutable_cast(&at_ty, &field);
+                                at_ty = match &at_ty {
+                                    Ty::Adt(def, args) => self.ck.defs[*def]
+                                        .fields()
+                                        .iter()
+                                        .find(|f| f.name == field)
+                                        .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
+                                    _ => Ty::Unknown,
+                                };
+                                Seg::Field(field, cast)
+                            }
+                            _ => unreachable!(),
                         }
-                        (_, Some(field)) => {
-                            let cast = self.mutable_cast(&at_ty, &field);
-                            at_ty = match &at_ty {
-                                Ty::Adt(def, args) => self.ck.defs[*def]
-                                    .fields()
-                                    .iter()
-                                    .find(|f| f.name == field)
-                                    .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
-                                _ => Ty::Unknown,
-                            };
-                            Seg::Field(field, cast)
-                        }
-                        _ => unreachable!(),
                     })
                     .collect();
-                let root = self.local_name(local);
+                let mut root = self.local_name(local);
                 let path = |base: &str, seg: &Seg| match seg {
                     Seg::Field(f, _) => member_path(base, f),
                     // The element is there (Swift traps when it is not): TS reads it non-null.
                     Seg::Index(i, _) => format!("{base}[{i}]!"),
                     Seg::Key(k) => format!("{base}.get({k})!"),
+                };
+                // A class's field reached through the place (`self.inner.count = 3`, `pair.box.n = 1`, `self.rows[i].done = true`
+                // with a class's rows): written in that object, through its store when it is observable, never a copy of it put in
+                // the place (which would replace the object with a plain one and lose the write to whoever holds it).
+                let (model, raw, segs, root_ty) = match (1..segs.len()).rev().find(|&k| {
+                    matches!(&segs[k], Seg::Field(..))
+                        && matches!(&owners[k], Ty::Adt(def, _) if self.ck.defs[*def].class.is_some())
+                }) {
+                    Some(k) => {
+                        for seg in &segs[..k] {
+                            root = path(&root, seg);
+                        }
+                        let Ty::Adt(def, _) = &owners[k] else { unreachable!("a class") };
+                        let observable = self.ck.defs[*def].class.as_ref().is_some_and(|c| c.observable);
+                        let lazy = matches!(&segs[k], Seg::Field(f, _) if f.starts_with("lazy$"));
+                        let owner = owners[k].clone();
+                        (
+                            Some(observable),
+                            !observable || lazy,
+                            segs.into_iter().skip(k).collect::<Vec<_>>(),
+                            owner,
+                        )
+                    }
+                    None => (model, raw, segs, self.ck.locals[local].ty.clone()),
                 };
                 let mut current = root.clone();
                 for seg in &segs {
@@ -3523,7 +3555,7 @@ impl<'a> Emitter<'a> {
                 // An owned class field's element (`self.cache[k] = v`): written in place too.
                 let field_in_place = model == Some(false)
                     && matches!(segs.get(1), Some(Seg::Index(..) | Seg::Key(_)))
-                    && matches!(&segs[0], Seg::Field(f, _) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
+                    && matches!(&segs[0], Seg::Field(f, _) if self.cow.owns_field(Some(&root_ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
                     Some(_) if field_in_place => (path(&path(&root, &segs[0]), &segs[1]), &segs[2..]),

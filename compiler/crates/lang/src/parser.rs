@@ -4360,14 +4360,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                 has_in = true;
             }
         }
-        let tuple =
-            !has_in && matches!(self.tok(), Tok::P(P::LParen)) && matches!(self.nth(1), Tok::Ident(_));
+        // A parameter's name: an identifier, or a keyword that never starts an expression (`{ body in … }`, `{ type in … }`).
+        let param_name = |tok: &Tok| match tok {
+            Tok::Ident(_) => true,
+            Tok::Kw(kw) => is_soft(*kw),
+            _ => false,
+        };
+        let tuple = !has_in && matches!(self.tok(), Tok::P(P::LParen)) && param_name(self.nth(1));
         if tuple {
             self.bump();
         }
-        if !has_in && matches!(self.tok(), Tok::Ident(_)) {
-            while let Tok::Ident(_) = self.tok() {
-                let name = self.ident("a parameter");
+        if !has_in && param_name(self.tok()) {
+            while param_name(self.tok()) {
+                let name = self.name_or_keyword("a parameter");
                 let ty = if self.at(P::Colon) {
                     self.bump();
                     Some(self.type_expr())

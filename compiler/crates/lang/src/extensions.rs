@@ -856,7 +856,11 @@ impl Ids {
 
 fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec<Item>) {
     let is_static = member.modifiers.is_static;
-    let visibility = if member.modifiers.visibility_span.is_some() || !owner.written {
+    let visibility = if owner.visibility == Visibility::Private && owner.concrete {
+        // A `private` type's members are its file's, whatever they say: lowered to `T$m` they are never offered to the module's
+        // other files, where a call of another type's member of the same name (`self.send(…)` of an `HTTPClient`) would import them.
+        Visibility::Private
+    } else if member.modifiers.visibility_span.is_some() || !owner.written {
         member.visibility
     } else {
         owner.visibility

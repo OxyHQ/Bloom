@@ -13310,6 +13310,36 @@ impl<'a> Emitter<'a> {
             {
                 format!("{} ?: {n}.0", self.expr(a))
             }
+            // `xs ?? []` and `table ?? [:]`: the empty value takes its type from the left (`JSON.parse(s).array ?? []`, whose `[]`
+            // the checker may leave unsolved: `listOf<Any?>()`, which Kotlin will not take as a `List<JSONValue>`).
+            ExprKind::Binary(BinaryOp::Default, a, b)
+                if matches!(&b.kind, ExprKind::List(items) if items.is_empty())
+                    || matches!(&b.kind, ExprKind::Map(entries) if entries.is_empty()) =>
+            {
+                let solved = |t: &Ty| match t {
+                    Ty::List(inner) | Ty::Set(inner) | Ty::Map(inner) => !unsolved(inner),
+                    Ty::Dict(k, v) | Ty::JsMap(k, v) => !unsolved(k) && !unsolved(v),
+                    _ => false,
+                };
+                let left = match self.ty_of(a) {
+                    Some(Ty::Option(inner)) => Some(inner.as_ref()),
+                    other => other,
+                };
+                let empty = [self.ty_of(b), left, self.ty_of(e)]
+                    .into_iter()
+                    .flatten()
+                    .find(|t| solved(t))
+                    .cloned()
+                    .map(|t| self.empty_of(&t, false));
+                let held = self.expr(a);
+                match empty {
+                    Some(empty) => format!("{held} ?: {empty}"),
+                    None => {
+                        let fallback = self.expr(b);
+                        format!("{held} ?: {fallback}")
+                    }
+                }
+            }
             ExprKind::Binary(op, a, b) => {
                 let count = literal_int(b);
                 let int = matches!(self.ty_of(e), Some(Ty::Int));
@@ -15156,3 +15186,8 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "quality",
     "qualityAuto",
 ];
+
+/// Whether the type `ty` is one the checker left unsolved (an inference variable, or unknown): Kotlin's `Any?` for it.
+fn unsolved(ty: &Ty) -> bool {
+    matches!(ty, Ty::Var(_) | Ty::Unknown)
+}

@@ -84,7 +84,7 @@ class Palette() {
       }
     }
     val value = (t * 2.0).toLong()
-    cache = cache + (t to value)
+    cache = cache.setting(t, value)
     return value
   }
 }

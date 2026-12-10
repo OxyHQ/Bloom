@@ -279,7 +279,7 @@ private func engineIOTransport(_ socket: EngineIOSocket, _ polling: EngineIOPoll
   return SocketIOTransport(open: { url, onMessage, onClose in
     let session = EngineIOSession(url: url, socket: socket, polling: polling, memory: memory, deliver: onMessage, ended: onClose)
     session.begin()
-    return SocketIOLink(send: { text in session.write(text) }, close: { session.shut() })
+    return SocketIOLink(send: { text in session.send(text) }, close: { session.shut() })
   })
 }
 
@@ -371,10 +371,8 @@ private final class EngineIOSession {
           self.finish()
           return
         }
-        // It never carried a frame: this server or network has no WebSocket for us. Polling, from now on first. (Written
-        // through a local: a write through a class's class-typed field is emitted as a value copy.)
-        let memo = self.memory
-        memo.webSocketFailed = true
+        // It never carried a frame: this server or network has no WebSocket for us. Polling, from now on first.
+        self.memory.webSocketFailed = true
         self.carrier = none
         self.startPolling()
       },
@@ -382,7 +380,7 @@ private final class EngineIOSession {
     onSocket = true
   }
 
-  func write(_ text: String) -> Bool {
+  func send(_ text: String) -> Bool {
     if finished { return false }
     if onSocket {
       if let link = carrier { return link.send(text) }

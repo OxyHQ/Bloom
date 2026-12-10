@@ -990,7 +990,7 @@ impl Emitter<'_> {
                 Some(NameRes::Local(local)) => Some(*local),
                 _ => self.ck.bindings.get(&e.id).map(|(l, _)| *l),
             };
-            if self.dom_localizes(e) || self.dom_model_read(e) {
+            if self.dom_localizes(e) || self.dom_model_read(e) || self.dom_model_fn(e) {
                 found = true;
                 return;
             }
@@ -1009,6 +1009,31 @@ impl Emitter<'_> {
             }
         });
         found
+    }
+
+    /// Whether `e` calls a function that reads a model's state through its type (`CheckResult::model_fns`: `unreadLabel()` over
+    /// `Store.shared.unread`, `post.badge` an extension's computed property over one): placed, it is a region, so what the function
+    /// reads as it runs subscribes it.
+    fn dom_model_fn(&self, e: &Expr) -> bool {
+        if self.ck.model_fns.is_empty() {
+            return false;
+        }
+        match &e.kind {
+            ExprKind::Call(call) => match self.ck.calls.get(&e.id) {
+                Some(CallRes::Extension { func, .. }) => self.ck.model_fns.contains(&**func),
+                Some(CallRes::Bloom { .. }) => matches!(
+                    self.ck.names.get(&call.callee.id),
+                    Some(NameRes::Local(l)) if self.ck.locals[*l].kind == LocalKind::ModuleFn
+                        && self.ck.model_fns.contains(&self.ck.locals[*l].name)
+                ),
+                _ => false,
+            },
+            ExprKind::Field(..) | ExprKind::OptField(..) => matches!(
+                self.ck.fields.get(&e.id),
+                Some(FieldRes::Extension(func) | FieldRes::StaticGet(func)) if self.ck.model_fns.contains(&**func)
+            ),
+            _ => false,
+        }
     }
 
     /// Whether `e` reads an `@Observable` model's state where no view local holds it: a field that is `$set`
