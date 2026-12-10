@@ -22,6 +22,9 @@ interface LazyView {
 
 const views = new Map<string, LazyView>();
 
+/** The views of `import lazy` (a sheet's, a dialog's, a settings page's): loaded when drawn, else once the route screens have, at idle. */
+const lazies = new Set<readonly [string, LazyView]>();
+
 /** The loads a `Deferred` waits for: each lazy view drawn while its content is built, not loaded yet, adds its own. */
 let collecting: Promise<unknown>[] | null = null;
 
@@ -90,7 +93,9 @@ export function $lazy<P>(
   name: string,
   load: () => Promise<Record<string, unknown>>,
 ): LazyComponent<P> {
-  return lazyComponent(name, { load });
+  const lazy: LazyView = { load };
+  lazies.add([name, lazy]);
+  return lazyComponent(name, lazy);
 }
 
 /** `preload(X)`: starts loading a lazy view's module (a press about to open its sheet). */
@@ -135,7 +140,11 @@ export function loadRouteViews(
   return loadViews(routesAtAddress().flatMap((kind) => byCase[kind] ?? []));
 }
 
-/** Every other view, once the page is idle (not when the person asked to save data): the next screen is there before it is pushed. */
+/**
+ * Every other view, once the page is idle (not when the person asked to save data): the next screen is there before it is pushed, and
+ * then, at the next idle moment, each `import lazy` view not drawn yet, so a sheet or a dialog opens on its content, never its placeholder,
+ * while the first load carries neither.
+ */
 export function preloadViews(): void {
   const connection = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)
     ?.connection;
@@ -143,5 +152,12 @@ export function preloadViews(): void {
   const idle =
     (globalThis as { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback ??
     ((fn: () => void) => setTimeout(fn, 200));
-  idle(() => void loadViews([...views.keys()]));
+  idle(
+    () =>
+      void loadViews([...views.keys()]).then(() =>
+        idle(() => {
+          for (const [name, lazy] of lazies) if (!lazy.view) fetchView(name, lazy).catch(() => {});
+        }),
+      ),
+  );
 }

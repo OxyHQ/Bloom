@@ -1,7 +1,15 @@
 /** @jest-environment jsdom */
 
 import { installRoutes, mount, Text } from '../index';
-import { $deferred, $lazy, $lazyView, $preload, loadRouteViews, loadViews } from '../route-views';
+import {
+  $deferred,
+  $lazy,
+  $lazyView,
+  $preload,
+  loadRouteViews,
+  loadViews,
+  preloadViews,
+} from '../route-views';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -100,5 +108,39 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       again,
     );
     expect(again.textContent).toBe('Again');
+  });
+
+  it('loads an import lazy view never drawn once the page is idle, after the route screens, and one already loaded never again', async () => {
+    const order: string[] = [];
+    $lazyView('IdleScreen', async () => {
+      order.push('screen');
+      return { IdleScreen: () => Text('screen') };
+    });
+    const Sheet = $lazy('IdleSheet', async () => {
+      order.push('sheet');
+      return { IdleSheet: () => Text('sheet') };
+    });
+    let drawnLoads = 0;
+    const Drawn = $lazy('DrawnSheet', async () => {
+      drawnLoads++;
+      return { DrawnSheet: () => Text('drawn') };
+    });
+    await Drawn.preload();
+    preloadViews();
+    // Nothing loads in the frame the app mounts in.
+    expect(order).toEqual([]);
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 210));
+    expect(order).toEqual(['screen', 'sheet']);
+    expect(drawnLoads).toBe(1);
+    const root = document.getElementById('root')!;
+    mount(
+      () =>
+        $deferred(
+          () => Sheet({}),
+          () => Text('Loading'),
+        ),
+      root,
+    );
+    expect(root.textContent).toBe('sheet');
   });
 });
