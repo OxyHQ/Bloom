@@ -36,6 +36,8 @@ extern module "./browser-window" {
   private func browserNavigate(_ url: String) -> Bool
   /// Whether the page runs inside another page's frame.
   private func pageIsFramed() -> Bool
+  /// The page back to its top, smoothly, when it is scrolled down: true; false at the top or off the web.
+  private func pageScrollToTop() -> Bool
   /// Posts `json` to the page around this one's frame, at exactly `origin`: false when there is none.
   private func embedderPost(_ json: String, _ origin: String) -> Bool
   /// The next message of the page around this one's frame from one of `origins` (any listed origin; none when empty) as
@@ -91,6 +93,12 @@ public struct Browser {
   /// browser) on Android. False when there is nothing to show it in.
   ///
   ///     if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
+  /// The page back to its top, smoothly, when the window is scrolled down (a screen's reselect: `Tab.onReselect`, a destination pressed again):
+  /// true when it moved, false at the top already or off the web, where a list goes back itself.
+  ///
+  ///     if !Browser.scrollPageToTop() { reload() }
+  public static func scrollPageToTop() -> Bool { pageScrollToTop() }
+
   public static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool {
     if target == .sameTab, browserNavigate(url.absoluteString) { return true }
     return browserOpen(url.absoluteString)

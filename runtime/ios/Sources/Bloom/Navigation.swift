@@ -110,10 +110,12 @@ public struct Tab<R> {
   public var action: (@MainActor () -> Void)?
   /// A person's picture in the glyph's place (`.avatar(…)`).
   public var picture: DestinationAvatar?
+  /// What a press on the tab already in front, at its root, runs (`.onReselect { }`).
+  public var reselect: (@MainActor () -> Void)?
 
   public init(
     route: R, title: String, icon: String, marker: TabBadge? = nil, action: (@MainActor () -> Void)? = nil,
-    picture: DestinationAvatar? = nil
+    picture: DestinationAvatar? = nil, reselect: (@MainActor () -> Void)? = nil
   ) {
     self.route = route
     self.title = title
@@ -121,12 +123,15 @@ public struct Tab<R> {
     self.marker = marker
     self.action = action
     self.picture = picture
+    self.reselect = reselect
   }
 
   /// The tab with a badge on it (`nil` takes it off).
   public func badge(_ badge: TabBadge?) -> Tab<R> { var t = self; t.marker = badge; return t }
   /// The tab whose press runs `action` instead of selecting it.
   public func onSelect(_ action: @escaping @MainActor () -> Void) -> Tab<R> { var t = self; t.action = action; return t }
+  /// The tab whose press, while it is in front at its root, runs `action`.
+  public func onReselect(_ action: @escaping @MainActor () -> Void) -> Tab<R> { var t = self; t.reselect = action; return t }
   /// The tab with a person's picture in its glyph's place.
   public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { var t = self; t.picture = picture; return t }
 }

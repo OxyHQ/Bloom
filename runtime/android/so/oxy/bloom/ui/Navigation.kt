@@ -151,15 +151,19 @@ class Tab<out T>(
   val marker: TabBadge? = null,
   val action: (() -> Unit)? = null,
   val picture: DestinationAvatar? = null,
+  val reselect: (() -> Unit)? = null,
 ) {
   /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
-  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action, picture)
+  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action, picture, reselect)
 
   /** `Tab(...).onSelect { }`: a press runs [action] instead of selecting the tab (a signed-out reader's Profile opens the sign-in in place). */
-  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action, picture)
+  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action, picture, reselect)
+
+  /** `Tab(...).onReselect { }`: a press on the tab already in front, at its root, runs [action] (the screen back to its top, read again). */
+  fun onReselect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, this.action, picture, action)
 
   /** `Tab(...).avatar(DestinationAvatar(url:name:))`: a person's picture in the glyph's place (`null` gives the glyph back). */
-  fun avatar(picture: DestinationAvatar?): Tab<T> = Tab(route, title, icon, marker, action, picture)
+  fun avatar(picture: DestinationAvatar?): Tab<T> = Tab(route, title, icon, marker, action, picture, reselect)
 }
 
 /**
@@ -1389,8 +1393,15 @@ private fun <T : Any> TabPages(
         items = items,
         selected = tabs.indexOfFirst { it.route == nav.selected },
         onSelect = { index ->
-          val action = tabs[index].action
-          if (action != null) action() else nav.push(tabs[index].route)
+          val tab = tabs[index]
+          val action = tab.action
+          val reselect = tab.reselect
+          // The tab in front pressed again at its root is the screen's reselect (`Tab.onReselect`), never a push that changes nothing.
+          when {
+            action != null -> action()
+            reselect != null && tab.route == nav.selected && nav.top() == null -> reselect()
+            else -> nav.push(tab.route)
+          }
         },
         action = bar,
         appearance = tabBarStyle,

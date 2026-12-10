@@ -68,6 +68,9 @@ internal fun browserNavigate(url: String): Boolean = false
 /** An app is never inside another page's frame on Android: `EmbeddingPage.isEmbedded` is false. */
 internal fun pageIsFramed(): Boolean = false
 
+/** `Browser.scrollPageToTop()`: there is no page on Android (a list goes back to its top itself). */
+internal fun pageScrollToTop(): Boolean = false
+
 @Suppress("UNUSED_PARAMETER")
 internal fun embedderPost(json: String, origin: String): Boolean = false
 
