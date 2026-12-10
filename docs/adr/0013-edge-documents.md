@@ -73,7 +73,28 @@ The origin marks the head tags that describe the address `data-bloom-head="serve
 has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under its public
 address (`https://<host><path>`), served stale within `stale-while-revalidate` while it is asked for again; a 404 or 410 for 60 s; never for a
 request with a cookie or an `Authorization`. A purge of that address (Mention's post purge names `https://mention.org/p/<id>`) purges it. A `beta.`
-host answers `noindex, nofollow` on everything.
+host answers `noindex, nofollow` on everything. A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit`,
+`stale` (kept, being asked for again), `miss` (the origin's, now kept) or `bypass` (the origin's, not kept).
+
+**Confirming that a purge reaches the edge's copy.** The copy is a Cache API entry under the public URL, and Cloudflare's purge by URL
+evicts Cache API entries of that zone (the Worker and the address are both in it: `beta.mention.org` and `mention.org` are the
+`mention.org` zone). To confirm it on a deploy, with a page whose origin answer is `public, s-maxage` (a post, a profile):
+
+1. Ask twice for the same address with a plain browser request: the second answer is `X-Bloom-Edge-Cache: hit` (the copy is per data
+   centre, so ask from the same place).
+2. Purge `https://<documents.host><path>` (the key, never the beta's address): the dashboard's Custom Purge, or
+   `POST /zones/<zone>/purge_cache {"files": ["https://mention.org/p/<id>"]}` with a token that may purge that zone (Mention's
+   post purge, `postPageEdgePurge.ts`, names this URL already).
+3. Ask again: `X-Bloom-Edge-Cache: miss`, and the page is the origin's current one.
+
+Without the purge, step 3 stays `hit` until `s-maxage` (then `stale` while it is asked for again).
+
+**Edge identity.** Every origin request comes from Cloudflare's address, so an origin that limits by address or trusts the zone's
+verified-bot header would see the Worker, not the reader. With the Worker secret `BLOOM_EDGE_KEY`, each request to the origin carries
+`X-Bloom-Edge-Key` (the secret), `X-Bloom-Client-IP` (the reader's `CF-Connecting-IP`) and `X-Bloom-Verified-Bot` (`1` when the edge
+verified the reader as a known bot: the zone's own header named by the Worker variable `BLOOM_EDGE_BOT_HEADER`, else
+`request.cf.verifiedBotCategory`); a reader's own `X-Bloom-*` headers are dropped first. The origin trusts the two only when the key matches
+its own copy (Mention: `BLOOM_EDGE_KEY`, docs/seo.md "Edge identity"). Without the secret nothing is sent and nothing changes.
 
 Without a document origin (Gemies today) the Worker is the hand-written ones' behaviour plus real 404s from the routes.
 

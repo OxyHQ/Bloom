@@ -392,14 +392,18 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
   );
   // Kept under the public address, so a purge of https://mention.org/p/1 purges it.
   assert.deepEqual([...store.keys()], ['https://mention.org/p/1']);
-  assert.match(await (await worker.fetch(get('/p/1'), assets(), ctx)).text(), /<title[^>]*>v1</);
+  const second = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await second.text(), /<title[^>]*>v1</);
+  assert.equal(second.headers.get('x-bloom-edge-cache'), 'hit');
   assert.equal(served, 1);
   // Past s-maxage, within stale-while-revalidate: the kept page, and the origin asked again behind it.
   const kept = store.get('https://mention.org/p/1');
   const headers = new Headers(kept.headers);
   headers.set('x-bloom-stored-at', String(Date.now() - 400_000));
   store.set('https://mention.org/p/1', new Response(await kept.text(), { headers }));
-  assert.match(await (await worker.fetch(get('/p/1'), assets(), ctx)).text(), /<title[^>]*>v1</);
+  const stale = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await stale.text(), /<title[^>]*>v1</);
+  assert.equal(stale.headers.get('x-bloom-edge-cache'), 'stale');
   await Promise.all(waited);
   assert.equal(served, 2);
   assert.match(await (await worker.fetch(get('/p/1'), assets(), ctx)).text(), /<title[^>]*>v2</);
@@ -407,7 +411,52 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
   const signed = new Request('https://mention.org/p/1', {
     headers: { accept: 'text/html', cookie: 's=1' },
   });
-  assert.match(await (await worker.fetch(signed, assets(), ctx)).text(), /<title[^>]*>v3</);
+  const bypassed = await worker.fetch(signed, assets(), ctx);
+  assert.match(await bypassed.text(), /<title[^>]*>v3</);
+  assert.equal(bypassed.headers.get('x-bloom-edge-cache'), 'bypass');
+  // A purge of the public address (the backend's, by URL) leaves nothing: the next answer is the origin's again.
+  store.delete('https://mention.org/p/1');
+  const purged = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await purged.text(), /<title[^>]*>v4</);
+  assert.equal(purged.headers.get('x-bloom-edge-cache'), 'miss');
+});
+
+test('with the edge key the origin is told who is asking; a reader cannot say it for themselves', async () => {
+  const asked = origin(() => parts({ document: 'app' }));
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const env = (extra = {}) => ({ ...assets(), ...extra });
+  const spoofed = new Request('https://mention.org/p/1', {
+    headers: {
+      accept: 'text/html',
+      'cf-connecting-ip': '203.0.113.9',
+      'x-verified-bot': 'true',
+      'x-bloom-client-ip': '198.51.100.1',
+      'x-bloom-edge-key': 'guess',
+    },
+  });
+  // No key: nothing is said, and the reader's own X-Bloom-* never reach the origin.
+  await worker.fetch(spoofed.clone(), env());
+  assert.equal(asked[0].headers.get('x-bloom-edge-key'), null);
+  assert.equal(asked[0].headers.get('x-bloom-client-ip'), null);
+  // With the key: the secret, the reader's address and the zone's verdict on them.
+  await worker.fetch(
+    spoofed.clone(),
+    env({ BLOOM_EDGE_KEY: 'k3y', BLOOM_EDGE_BOT_HEADER: 'x-verified-bot' }),
+  );
+  assert.equal(asked[1].headers.get('x-bloom-edge-key'), 'k3y');
+  assert.equal(asked[1].headers.get('x-bloom-client-ip'), '203.0.113.9');
+  assert.equal(asked[1].headers.get('x-bloom-verified-bot'), '1');
+  await worker.fetch(get('/p/1'), env({ BLOOM_EDGE_KEY: 'k3y' }));
+  assert.equal(asked[2].headers.get('x-bloom-verified-bot'), '0');
+  // Another method too, with the reader's spoofed headers gone.
+  const post = new Request('https://mention.org/ap/inbox', {
+    method: 'POST',
+    body: '{}',
+    headers: { 'cf-connecting-ip': '203.0.113.9', 'x-bloom-client-ip': '198.51.100.1' },
+  });
+  await worker.fetch(post, env({ BLOOM_EDGE_KEY: 'k3y' }));
+  assert.equal(asked[3].headers.get('x-bloom-client-ip'), '203.0.113.9');
+  assert.equal(asked[3].headers.get('x-bloom-edge-key'), 'k3y');
 });
 
 test('other methods go to the origin as they came', async () => {

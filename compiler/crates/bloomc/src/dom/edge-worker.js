@@ -33,6 +33,16 @@
 //    `stale-while-revalidate` while it is asked for again.
 //
 // Every other method goes to the origin as it came (the build has no write surface), or to the assets without one.
+//
+// Who is asking (Bloom ADR 0013, "Edge identity"): the origin sees the Worker's address, not the reader's. With the Worker
+// secret `BLOOM_EDGE_KEY` set, every request to the origin carries `X-Bloom-Edge-Key` (the secret, which the origin compares
+// with its own copy), `X-Bloom-Client-IP` (the reader's `CF-Connecting-IP`) and `X-Bloom-Verified-Bot` (`1` when the edge
+// verified the reader as a search engine or an unfurler: the zone's header named by the Worker variable
+// `BLOOM_EDGE_BOT_HEADER`, set by a transform rule on `cf.client.bot`, or `request.cf.verifiedBotCategory`). A reader's own
+// `X-Bloom-*` headers never reach the origin. Without the secret none is sent.
+//
+// A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit` (the edge's copy), `stale` (the
+// edge's copy while it is asked for again), `miss` (the origin, then kept), `bypass` (the origin, not kept).
 // A `beta.` host is `noindex, nofollow` on every answer: the beta is for people who were given the address.
 
 const PARTS = 'application/vnd.bloom.document+json';
@@ -58,7 +68,7 @@ function createWorker(config) {
 
   async function answer(request, env, ctx, url) {
     const reading = request.method === 'GET' || request.method === 'HEAD';
-    if (!reading) return documents ? forward(request, url) : env.ASSETS.fetch(request);
+    if (!reading) return documents ? forward(request, url, env) : env.ASSETS.fetch(request);
 
     for (const rule of redirects) {
       const to = rule(url.pathname);
@@ -92,7 +102,7 @@ function createWorker(config) {
     });
     if (!documents) return htmlPage(shell, status, appHeaders(status));
 
-    const found = await documentOf(request, url, ctx);
+    const found = await documentOf(request, url, ctx, env);
     if (found.kind === 'relay') return found.response;
     if (found.kind === 'failed') {
       return htmlPage(shell, 503, {
@@ -115,20 +125,24 @@ function createWorker(config) {
       'cache-control': /no-store/.test(control) ? 'no-store' : 'no-cache',
     };
     if (!own && code === 404) served['x-robots-tag'] = 'noindex';
+    served['x-bloom-edge-cache'] = found.cache ?? 'bypass';
     return htmlPage(merge(shell, parts), code, served, found.vary);
   }
 
   /** The page's document: the edge's copy while it is fresh (or stale and being asked for again), else the origin's answer. */
-  async function documentOf(request, url, ctx) {
+  async function documentOf(request, url, ctx, env) {
     const cache = globalThis.caches?.default;
     const cacheable =
       cache && !request.headers.has('authorization') && !request.headers.has('cookie');
     const key = new Request(`https://${documents.host ?? url.host}${url.pathname}${url.search}`);
     const ask = async () => {
-      const found = classify(await askOrigin(request, url), request, url);
+      const found = classify(await askOrigin(request, url, env), request, url);
       if (cacheable && found.kind === 'parts') {
         const keep = keeping(found);
-        if (keep) await cache.put(key, stored(found, keep));
+        if (keep) {
+          await cache.put(key, stored(found, keep));
+          found.cache = 'miss';
+        }
       }
       return found;
     };
@@ -140,7 +154,7 @@ function createWorker(config) {
         const stale = Number(hit.headers.get('x-bloom-stale'));
         if (age <= fresh + stale) {
           if (age > fresh) ctx?.waitUntil?.(ask().catch(() => undefined));
-          return { kind: 'parts', ...(await hit.json()) };
+          return { kind: 'parts', ...(await hit.json()), cache: age > fresh ? 'stale' : 'hit' };
         }
       }
     }
@@ -172,7 +186,7 @@ function createWorker(config) {
     });
   }
 
-  async function askOrigin(request, url) {
+  async function askOrigin(request, url, env) {
     const headers = new Headers({
       'x-bloom-document': 'parts',
       'x-forwarded-host': documents.host ?? url.host,
@@ -184,6 +198,7 @@ function createWorker(config) {
     }
     const client = request.headers.get('cf-connecting-ip');
     if (client) headers.set('x-forwarded-for', client);
+    identify(headers, request, env);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ORIGIN_TIMEOUT_MS);
     try {
@@ -266,11 +281,12 @@ function createWorker(config) {
     return resolved.toString();
   }
 
-  async function forward(request, url) {
+  async function forward(request, url, env) {
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-host', documents.host ?? url.host);
     headers.set('x-forwarded-proto', 'https');
     headers.delete('host');
+    identify(headers, request, env);
     const body =
       request.method === 'GET' || request.method === 'HEAD'
         ? undefined
@@ -301,6 +317,31 @@ function createWorker(config) {
       return finish(response, request, url);
     },
   };
+}
+
+/** The headers that say who is asking (the header comment's "Who is asking"): the reader's own `X-Bloom-*` go first. */
+function identify(headers, request, env) {
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith('x-bloom-') && name.toLowerCase() !== 'x-bloom-document')
+      headers.delete(name);
+  }
+  const key = env?.BLOOM_EDGE_KEY;
+  if (!key) return;
+  headers.set('x-bloom-edge-key', key);
+  const client = request.headers.get('cf-connecting-ip');
+  if (client) headers.set('x-bloom-client-ip', client);
+  headers.set('x-bloom-verified-bot', verifiedBot(request, env) ? '1' : '0');
+}
+
+/** Whether the edge verified the reader as a known bot: the zone's own header, else Cloudflare's verdict on the request. */
+function verifiedBot(request, env) {
+  const name = env?.BLOOM_EDGE_BOT_HEADER;
+  if (name) {
+    const value = (request.headers.get(name) ?? '').trim().toLowerCase();
+    if (value === '1' || value === 'true') return true;
+  }
+  const cf = request.cf ?? {};
+  return Boolean(cf.verifiedBotCategory) || cf.botManagement?.verifiedBot === true;
 }
 
 /** The headers of an answer that is passed on: all but the connection's own. */
