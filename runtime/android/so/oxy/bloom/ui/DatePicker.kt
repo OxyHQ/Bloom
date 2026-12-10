@@ -243,7 +243,6 @@ private fun calendarPalette(): CalendarPalette {
 /** `MONTH_PANEL_WIDTH`: 15 + 7 × 32 + 6 × 12 + 15. */
 private val MONTH_PANEL_WIDTH = 326.dp
 private val PANEL_PADDING = 15.dp
-private val PANEL_RADIUS = 16.dp
 /** Header to grid. */
 private val HEADER_GAP = 20.dp
 private val DAY_SIZE = 32.dp
@@ -476,11 +475,10 @@ private fun CalendarMonthPanel(
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val title = formatMonthTitle(month, locale)
   val weekdays = remember(weekStart, locale) { weekdayLabels(weekStart, locale) }
-  val shape = RoundedCornerShape(PANEL_RADIUS)
+  // The month stands on the sheet's glass (the web's date picker is one overlay glass, `glass(panel, true, 'overlay')`): no card of its own.
   Column(
     Modifier
       .width(MONTH_PANEL_WIDTH)
-      .bloomMaterial(shape, palette.panel)
       .padding(PANEL_PADDING),
     verticalArrangement = Arrangement.spacedBy(HEADER_GAP),
   ) {

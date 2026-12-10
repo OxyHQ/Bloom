@@ -165,16 +165,33 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
 internal fun sheetShape(corner: Dp, detached: Boolean): Shape =
   if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
 
-internal fun Modifier.bloomSheetGlass(presenter: View, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
+/**
+ * A floating panel's glass (a sheet, a dialog, a popover, an anchored menu): the overlay's glass over the presenting window. [scrim] is how far
+ * the modal scrim under the panel has faded in (0 to 1; none under a popover or a menu): the panel's glass reads the window through it, as the
+ * web's panel reads the page through `.bl-backdrop`.
+ */
+internal fun Modifier.bloomSheetGlass(
+  presenter: View,
+  corner: Dp,
+  detached: Boolean,
+  scrim: () -> Float = { 0f },
+  origin: () -> Offset?,
+): Modifier = composed {
   val root = presenter.rootView as? ViewGroup
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || root == null) {
     return@composed background(Colors.background, sheetShape(corner, detached))
   }
-  bloomDialogGlass(root, corner, detached, origin)
+  bloomDialogGlass(root, corner, detached, scrim, origin)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
+private fun Modifier.bloomDialogGlass(
+  root: ViewGroup,
+  corner: Dp,
+  detached: Boolean,
+  scrim: () -> Float,
+  origin: () -> Offset?,
+): Modifier = composed {
   val view = LocalView.current
   val dark = LocalDark.current
   val base = Colors.page
@@ -218,6 +235,7 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
       val y = position.y - rootAt[1]
       state.physicalCorners = corners
       prepareLensState(state, jelly, x, y, size.width, size.height, radius, dark, trigger, menu, density)
+      state.scrim = scrim()
       limits.set(0, 0, root.width, root.height)
       state.captureBounds.roundOut(sample)
       val guard = kotlin.math.ceil(2f + 2f * max(menu.blur, trigger.blur) * density).toInt()

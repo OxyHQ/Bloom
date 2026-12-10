@@ -227,10 +227,10 @@ internal fun GlassMenu(
   val line = Colors.border.toArgb()
   val veil = Colors.background.toArgb()
   // The menu is Bloom's one glass (`GlassTokens`, spec.glass) at the overlay's veil (a floating panel's: more opaque than its trigger's,
-  // so its rows read over busy content), its blur growing to the menu's as it opens.
+  // so its rows read over busy content), blurred as every glass is, as the web's menu is.
   val config = remember(ink, muted, danger, line, veil, dark) {
     GlassMenuConfigRecord(
-      blur = GlassTokens.MenuBlurDp,
+      blur = GlassTokens.BlurDp,
       tintColor = android.graphics.Color.valueOf(veil), tintOpacity = if (dark) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight,
       textColor = android.graphics.Color.valueOf(ink), mutedColor = android.graphics.Color.valueOf(muted),
       destructiveColor = android.graphics.Color.valueOf(danger), separatorColor = android.graphics.Color.valueOf(line),

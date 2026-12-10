@@ -1249,7 +1249,7 @@
       "overlay: the veil of the glass a floating panel is made of (a menu, a popover, a hover card, a select's list, a date picker, a dialog, a sheet), light and dark: the same glass as a bar's islands, more opaque, so what it holds reads over busy content.",
       "rim: the rim light, width dp inside the edge; its colour is the glass under it passed through vibrance (Android's glassVibrant: gain times saturation, plus lift).",
       "state: the layer a highlighted row or control lays over the glass: its content colour at hover (hover, keyboard focus, chosen) and pressed, never an opaque fill.",
-      "menuBlur: the radius in dp a menu's glass grows into as it opens. media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
+      "media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
     ],
     "light": {
       "blur": 5,
@@ -1272,7 +1272,6 @@
     "tinted": { "veil": 0.72 },
     "overlay": { "light": { "veil": 0.5 }, "dark": { "veil": 0.4 } },
     "rim": { "width": 1, "vibrance": { "gain": 0.9117, "saturation": 1.29, "lift": 0.1471 } },
-    "menuBlur": 24,
     "state": { "hover": 0.1, "pressed": 0.14 },
     "media": { "canvas": "#000000", "ink": "#ffffff", "scrim": 0.6 },
     "wash": 0.08,
