@@ -696,9 +696,10 @@ impl Emitter<'_> {
                 ExprKind::ImplicitMember(role) => role.name.as_str(),
                 ExprKind::Str { parts, .. } => match parts.as_slice() {
                     [StrPart::Text(role)] => role,
-                    _ => return self.unsupported(span, "a dynamic accessibility role"),
+                    _ => return format!("\n{}.bloomRole({})", pad(indent), self.expr(&arg.value)),
                 },
-                _ => return self.unsupported(span, "a dynamic accessibility role"),
+                // A role chosen as the view draws (`.role(row.openable ? .button : .none)`): the runtime's table.
+                _ => return format!("\n{}.bloomRole({})", pad(indent), self.role_text(&arg.value)),
             };
             let modifier = match role {
                 // Traits and labels applied to a SwiftUI container propagate to each child.
@@ -712,7 +713,23 @@ impl Emitter<'_> {
                 "image" => "accessibilityAddTraits(.isImage)",
                 "text" => "accessibilityAddTraits(.isStaticText)",
                 "summary" => "accessibilityAddTraits(.isSummaryElement)",
-                "list" | "listbox" | "radiogroup" | "region" => "accessibilityElement(children: .contain)",
+                "list" | "listbox" | "radiogroup" | "region" | "group" | "menu" => {
+                    "accessibilityElement(children: .contain)"
+                }
+                // VoiceOver has no alert, tab, radio or option of its own (`BloomRole` in the runtime says the same):
+                // an alert is read as one element, a tab, radio, option or menu item is a button whose selection is
+                // its state's, a checkbox or switch a toggle, a tab list a tab bar, a progress bar a value that changes.
+                "alert" => "accessibilityElement(children: .combine)",
+                "tab" | "radio" | "option" | "menuitem" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)"
+                }
+                "checkbox" | "switch" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle)"
+                }
+                "tablist" => "accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar)",
+                "progressbar" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)"
+                }
                 "none" => return String::new(),
                 _ => return self.unsupported(span, format!("the '{role}' accessibility role")),
             };
@@ -816,6 +833,20 @@ impl Emitter<'_> {
             "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",
             sheet.show_drag_indicator,
         )
+    }
+
+    /// A role written as an expression, as the string the runtime's `bloomRole` reads: a written role (`.button`,
+    /// `"tab"`) is its name, a ternary of them each branch's.
+    fn role_text(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::ImplicitMember(role) => format!("{:?}", role.name),
+            ExprKind::Ternary(cond, a, b) => {
+                let cond = self.expr(cond);
+                format!("({cond} ? {} : {})", self.role_text(a), self.role_text(b))
+            }
+            ExprKind::Paren(inner) => self.role_text(inner),
+            _ => self.expr(e),
+        }
     }
 
     /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.

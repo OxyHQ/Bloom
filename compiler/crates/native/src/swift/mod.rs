@@ -1026,32 +1026,42 @@ impl<'a> Emitter<'a> {
             let binds: Vec<String> = (0..v.payload.len()).map(|i| format!("let v{i}")).collect();
             // A catch-all's `[String]` is its segments joined by `/`.
             let is_rest = |p: &Payload| matches!(&p.ty.kind, TypeKind::List(inner) if crate::type_name(inner).as_deref() == Some("String"));
+            // An optional parameter (`case agents(id: String?)`) is a segment only when it holds a value.
+            let optional = |p: &Payload| matches!(&p.ty.kind, TypeKind::Optional(_));
             let texts: Vec<String> = v
                 .payload
                 .iter()
                 .enumerate()
                 .map(|(i, p)| {
                     if is_rest(p) {
-                        format!("v{i}.joined(separator: \"/\")")
+                        format!("[v{i}.joined(separator: \"/\")]")
+                    } else if optional(p) {
+                        format!("(v{i}.map({{ [String(describing: $0)] }}) ?? [])")
                     } else {
-                        format!("String(describing: v{i})")
+                        format!("[String(describing: v{i})]")
                     }
                 })
                 .collect();
-            let _ = writeln!(values, "    case .{case}({}): [{}]", binds.join(", "), texts.join(", "));
-            // Each parameter read back by its type; a route whose parameter does not read is none.
+            let _ = writeln!(values, "    case .{case}({}): {}", binds.join(", "), texts.join(" + "));
+            // Each parameter read back by its type; a route whose parameter does not read is none, and an optional one
+            // that is absent is nil.
             let mut guards = Vec::new();
+            let mut optionals = Vec::new();
             let mut args = Vec::new();
             for (i, p) in v.payload.iter().enumerate() {
                 let key = format!("{:?}", label(i, p));
-                let read = match crate::type_name(&p.ty).as_deref() {
+                let ty = match &p.ty.kind {
+                    TypeKind::Optional(inner) => inner.as_ref(),
+                    _ => &p.ty,
+                };
+                let read = match crate::type_name(ty).as_deref() {
                     _ if is_rest(p) => {
-                        format!("params[{key}].map {{ $0.split(separator: \"/\").map(String.init) }}")
+                        format!("params[{key}].map({{ $0.split(separator: \"/\").map(String.init) }})")
                     }
                     Some("String") => format!("params[{key}]"),
-                    Some("Int") => format!("params[{key}].flatMap {{ Int($0) }}"),
-                    Some("Float" | "Double") => format!("params[{key}].flatMap {{ Double($0) }}"),
-                    Some("Bool") => format!("params[{key}].flatMap {{ Bool($0) }}"),
+                    Some("Int") => format!("params[{key}].flatMap({{ Int($0) }})"),
+                    Some("Float" | "Double") => format!("params[{key}].flatMap({{ Double($0) }})"),
+                    Some("Bool") => format!("params[{key}].flatMap({{ Bool($0) }})"),
                     _ => {
                         self.unsupported(
                             p.span,
@@ -1060,17 +1070,26 @@ impl<'a> Emitter<'a> {
                         "nil as String?".into()
                     }
                 };
-                guards.push(format!("let v{i} = {read}"));
+                if optional(p) {
+                    optionals.push(format!("      let v{i} = {read}\n"));
+                } else {
+                    guards.push(format!("let v{i} = {read}"));
+                }
                 match &p.name {
                     Some(n) => args.push(format!("{}: v{i}", label_of(&n.name))),
                     None => args.push(format!("v{i}")),
                 }
             }
+            let guarded = if guards.is_empty() {
+                String::new()
+            } else {
+                format!("      guard {} else {{ return nil }}\n", guards.join(", "))
+            };
             let _ = writeln!(
                 readers,
-                "    case {:?}:\n      guard {} else {{ return nil }}\n      return .{case}({})",
+                "    case {:?}:\n{guarded}{}      return .{case}({})",
                 v.name.name,
-                guards.join(", "),
+                optionals.concat(),
                 args.join(", ")
             );
         }
