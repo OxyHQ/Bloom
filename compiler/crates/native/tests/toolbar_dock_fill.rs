@@ -63,8 +63,9 @@ fn the_toolbar_fades_its_scrim_out_and_its_surface_fill_in_as_the_row_docks() {
     // The dock is the screen's, read by the toolbar from the composition: a screen whose list pins no row has none, and the toolbar is as it was.
     assert!(chrome.contains("val docking = scroll?.dock != null"));
     assert!(chrome.contains("fun docked(): Float = dock?.invoke() ?: 0f"));
-    // The scrim (the blur of `.auto`, the veil of `.always`) is `1 - docked`: no ramp is left between the toolbar and the row.
-    assert_eq!(chrome.matches("1f - scroll.docked()").count(), 3, "the blur, its opacity and the veil");
+    // The edge (the surface's gradient, of `.auto` and `.always` alike, ADR 0015) is `1 - docked`: no ramp is left between the toolbar
+    // and the row.
+    assert_eq!(chrome.matches("1f - scroll.docked()").count(), 1, "the edge's one gradient");
     // The fill is the surface fill the row paints, over the toolbar's own band, `docked` opaque.
     assert!(chrome.contains("val fill = Colors.surfaceFill"));
     let fill = between(&chrome, "if (docking) {", "FloatingRegion {");

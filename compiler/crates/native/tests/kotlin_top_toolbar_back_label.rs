@@ -43,7 +43,10 @@ fn a_screens_back_label_names_its_back_button_and_an_in_page_top_toolbar_is_the_
         "{text}"
     );
     assert!(text.contains("TopToolbar(title = \"Clear\", scrollEdge = ScrollEdge.none)"), "{text}");
-    assert_eq!(text.matches("progressiveTopToolbar = false").count(), 2);
+    assert!(
+        !text.contains("progressiveTopToolbar"),
+        "the toolbars' edges read no backdrop: nothing to switch off"
+    );
     assert!(text.contains("TopToolbar(title = \"Search\", backLabel = \"Back\")"), "{text}");
     assert!(text.contains("TopToolbar(title = \"Explore\", backLabel = \"Atrás\")"), "{text}");
 }

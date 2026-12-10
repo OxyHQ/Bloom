@@ -1588,7 +1588,6 @@ fun ScreenChrome(
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
-  progressiveTopToolbar: Boolean = topToolbar != null,
   underlay: (@Composable () -> Unit)? = null,
   // `.navigationBarBackButtonHidden(…)` on the screen's root: no top toolbar within the screen draws the stack's Back.
   backHidden: Boolean = false,
@@ -1601,7 +1600,7 @@ fun ScreenChrome(
   val hide = backHidden || LocalBackHidden.current
   val reaching: @Composable () -> Unit = { CompositionLocalProvider(LocalBackHidden provides hide, content = content) }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1611,11 +1610,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
     }
   }
 }
@@ -1640,7 +1639,6 @@ private fun ScreenChromeBody(
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
-  progressiveTopToolbar: Boolean = topToolbar != null,
   topToolbarOverMedia: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -1664,7 +1662,7 @@ private fun ScreenChromeBody(
       topToolbar = topToolbar, drawsTopToolbar = !innerToolbar.value, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar,
       replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
-      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, progressiveTopToolbar = progressiveTopToolbar, topToolbarOverMedia = topToolbarOverMedia,
+      bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia,
       modifier = modifier, content = content,
     )
   }
@@ -1694,7 +1692,6 @@ private fun ScreenChromeLayers(
   bottomToolbarKeyboardGap: Number = 8,
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
-  progressiveTopToolbar: Boolean = topToolbar != null,
   topToolbarOverMedia: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
@@ -1781,7 +1778,7 @@ private fun ScreenChromeLayers(
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
   val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
-  // The edge veil and all optical chrome sample the same content layer. The content
+  // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
   // Whether the top toolbar says `soft` or `softToolbar`: the content fades into the page under it (`LocalSoftEdge`, set by the top toolbar).
@@ -1793,8 +1790,8 @@ private fun ScreenChromeLayers(
   val opticalBottomToolbar = overlaysBottomToolbar && bottomEdge != ScrollEdge.none && bottomEdge != ScrollEdge.soft && bottomEdge != ScrollEdge.softToolbar
   val followsIme = overlaysBottomToolbar && keyboardPolicy == BottomToolbarKeyboard.follow
   val reserve = remember(clearancePx) { { bottomToolbarRoom.intValue + clearancePx } }
-  val needsSource = (api >= 31 && ((progressiveTopToolbar && drawnTopToolbar != null) || opticalBottomToolbar)) ||
-    (api >= 33 && (drawnTopToolbar != null || showsBottomToolbar))
+  // The optical chrome (the islands' glass, Android 13+) samples the screen's content; the toolbars' edges are plain gradients and read nothing.
+  val needsSource = api >= 33 && (drawnTopToolbar != null || showsBottomToolbar)
   val backdrop = if (needsSource) {
     val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
     val base = background ?: LocalBacking.current ?: Colors.page

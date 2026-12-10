@@ -6933,7 +6933,7 @@ impl<'a> Emitter<'a> {
                         && let Some(h) = unwind(e)
                         && h.name == "TopToolbar"
                     {
-                        let (args, _, _) = self.top_toolbar_args(&h, indent);
+                        let args = self.top_toolbar_args(&h, indent);
                         return format!("{p}TopToolbar({})\n", args.join(", "));
                     }
                     let what = if *n == "AppLayout" {
@@ -8449,14 +8449,8 @@ impl<'a> Emitter<'a> {
     /// view, and its own toolbars and `.titleAlign`); `.topToolbar(false)` draws none.
     /// A `TopToolbar(…)` chain's arguments for the runtime's `TopToolbar`, and the scroll edge and presentation it asks of
     /// the screen around it.
-    fn top_toolbar_args(
-        &mut self,
-        h: &Chain,
-        indent: usize,
-    ) -> (Vec<String>, Option<String>, Option<String>) {
+    fn top_toolbar_args(&mut self, h: &Chain, indent: usize) -> Vec<String> {
         let mut args: Vec<String> = Vec::new();
-        let mut edge_mode: Option<String> = None;
-        let mut top_toolbar_style: Option<String> = None;
         // The bar's own modifiers (`.frame(maxWidth:)`, `.testID`), in one chain.
         let mut bar_mods = String::new();
         if let Some(t) = h.call.args.first() {
@@ -8555,9 +8549,6 @@ impl<'a> Emitter<'a> {
                 "titleReveal" | "scrollEdge" => {
                     if let Some(a) = c.args.first() {
                         let v = self.token_or_expr("TopToolbar", m, &a.value);
-                        if *m == "scrollEdge" {
-                            edge_mode = Some(v.clone());
-                        }
                         args.push(format!("{m} = {v}"));
                     }
                 }
@@ -8587,7 +8578,6 @@ impl<'a> Emitter<'a> {
                         let v = self.token_or_expr("TopToolbar", "presentation", &a.value);
                         if v != "TopToolbarPresentation.floating" {
                             args.push(format!("presentation = {v}"));
-                            top_toolbar_style = Some(v);
                         }
                     }
                 }
@@ -8609,15 +8599,13 @@ impl<'a> Emitter<'a> {
         if !bar_mods.is_empty() {
             args.push(format!("modifier = Modifier{bar_mods}"));
         }
-        (args, edge_mode, top_toolbar_style)
+        args
     }
 
     fn screen_chrome(&mut self, root: &str, mods: &[(&str, &Call)], drawn: String, indent: usize) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
-        let mut edge_mode = None;
-        let mut top_toolbar_style = None;
         let mut toolbar_view: Option<String> = None;
         // `.screenScroll(…)`: who scrolls the screen. `auto` (the default) is the screen's own
         // viewport: a stack at its root scrolls in a `ScrollView`, which keeps the chrome's room at
@@ -8793,7 +8781,6 @@ impl<'a> Emitter<'a> {
                 "scrollEdge" => {
                     if let Some(a) = call.args.first() {
                         let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
-                        edge_mode = Some(v.clone());
                         args.push(format!("scrollEdge = {v}"));
                     }
                 }
@@ -8828,10 +8815,7 @@ impl<'a> Emitter<'a> {
                                     format!("topToolbarOverMedia = ({v}) == TopToolbarTone.onImage")
                                 });
                             }
-                            let (bar, edge, style) = self.top_toolbar_args(&h, indent);
-                            args.extend(bar);
-                            edge_mode = edge.or(edge_mode);
-                            top_toolbar_style = style.or(top_toolbar_style);
+                            args.extend(self.top_toolbar_args(&h, indent));
                         }
                         // A view that is the screen's top toolbar (`.topToolbar(toolbar())`, a function that returns one): drawn in
                         // the toolbar's place.
@@ -8870,35 +8854,6 @@ impl<'a> Emitter<'a> {
                     | "scrollEdge"
             )
         });
-        if chromed && !none {
-            let mut conditions = Vec::new();
-            for (value, expected, unconditional) in [
-                (
-                    top_toolbar_style,
-                    "TopToolbarPresentation.floating",
-                    &["TopToolbarPresentation.bar", "TopToolbarPresentation.navigation"][..],
-                ),
-                (
-                    edge_mode,
-                    "ScrollEdge.auto",
-                    &["ScrollEdge.none", "ScrollEdge.always", "ScrollEdge.soft", "ScrollEdge.softToolbar"][..],
-                ),
-            ] {
-                if let Some(value) = value
-                    && value != expected
-                {
-                    if unconditional.contains(&value.as_str()) {
-                        conditions.clear();
-                        conditions.push("false".to_owned());
-                        break;
-                    }
-                    conditions.push(format!("{value} == {expected}"));
-                }
-            }
-            if !conditions.is_empty() {
-                own.push(format!("progressiveTopToolbar = {}", conditions.join(" && ")));
-            }
-        }
         let top_toolbar = if none || !chromed {
             "null".to_string()
         } else if let Some(view) = toolbar_view {
