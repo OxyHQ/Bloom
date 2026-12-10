@@ -2,16 +2,7 @@
 // `.headingLevel(n)` on any view is a heading for assistive technology and nothing it draws, and a modifier a node does not
 // take warns once for its kind, never once a build: a view built again and again cannot flood the console.
 
-import {
-  $r,
-  $signal,
-  m$count,
-  m$headingLevel,
-  mount,
-  Text,
-  TopToolbar,
-  VStack,
-} from '../index';
+import { $r, $signal, m$count, m$headingLevel, mount, Text, TopToolbar, VStack } from '../index';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
@@ -75,7 +66,9 @@ describe('a modifier a node does not take', () => {
       setTick(i);
       await flush();
     }
-    const calls = warn.mock.calls.filter(([message]) => String(message).includes('.count() does nothing'));
+    const calls = warn.mock.calls.filter(([message]) =>
+      String(message).includes('.count() does nothing'),
+    );
     expect(calls).toHaveLength(1);
     warn.mockRestore();
     dispose();

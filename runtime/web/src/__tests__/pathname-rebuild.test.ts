@@ -36,7 +36,10 @@ describe('the pathname', () => {
             builds += 1;
             // The shell reads the address (an immersive route, a full-screen one) while it builds the stack.
             const immersive = pathname() === '/videos';
-            return VStack(Text(immersive ? 'immersive' : 'framed'), navigationRoot([], [], undefined, screen));
+            return VStack(
+              Text(immersive ? 'immersive' : 'framed'),
+              navigationRoot([], [], undefined, screen),
+            );
           }),
         ),
       document.body,

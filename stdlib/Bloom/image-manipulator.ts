@@ -14,7 +14,12 @@ export interface Frame {
 }
 
 /** The size (and crop) an action of `kind` with `values` leaves an image of `width` by `height` at; throws on a crop wholly outside it. */
-export function nextFrame(kind: number, values: readonly number[], width: number, height: number): Frame {
+export function nextFrame(
+  kind: number,
+  values: readonly number[],
+  width: number,
+  height: number,
+): Frame {
   const [a = -1, b = -1, c = -1, d = -1] = values;
   switch (kind) {
     case 1: {
@@ -108,10 +113,12 @@ function draw(
 }
 
 async function decode(url: string): Promise<ImageBitmap> {
-  const bitmapOf = (globalThis as { createImageBitmap?: typeof createImageBitmap }).createImageBitmap;
+  const bitmapOf = (globalThis as { createImageBitmap?: typeof createImageBitmap })
+    .createImageBitmap;
   if (!bitmapOf) throw new Error('Bloom: no image decoder here');
   const response = await fetch(url);
-  if (!response.ok && response.status !== 0) throw new Error(`Bloom: the image could not be read (${response.status})`);
+  if (!response.ok && response.status !== 0)
+    throw new Error(`Bloom: the image could not be read (${response.status})`);
   return bitmapOf(await response.blob(), { imageOrientation: 'from-image' });
 }
 
@@ -126,7 +133,11 @@ function encode(canvas: Surface, type: string, quality: number): Promise<Blob> {
   );
 }
 
-const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 
 function fileName(type: string): string {
   const id = Math.random().toString(36).slice(2, 10);

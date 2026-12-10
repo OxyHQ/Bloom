@@ -165,7 +165,12 @@ describe('drawing', () => {
     );
     jest.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
       if (tag !== 'canvas') return Document.prototype.createElement.call(document, tag);
-      const canvas: FakeCanvas & Record<string, unknown> = { width: 0, height: 0, calls: [], toBlob };
+      const canvas: FakeCanvas & Record<string, unknown> = {
+        width: 0,
+        height: 0,
+        calls: [],
+        toBlob,
+      };
       canvas.getContext = () => fakeContext(canvas);
       canvases.push(canvas);
       return canvas as unknown as HTMLElement;
