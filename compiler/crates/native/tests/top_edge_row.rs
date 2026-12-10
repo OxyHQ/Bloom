@@ -13,15 +13,6 @@ fn runtime(name: &str) -> String {
     .unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
-fn floats(text: &str, name: &str) -> Vec<f32> {
-    let line = text
-        .lines()
-        .find(|l| l.contains(&format!("val {name} = floatArrayOf(")))
-        .unwrap_or_else(|| panic!("no {name}"));
-    let inner = &line[line.find('(').unwrap() + 1..line.rfind(')').unwrap()];
-    inner.split(',').map(|v| v.trim().trim_end_matches('f').parse().unwrap()).collect()
-}
-
 #[test]
 fn the_top_edge_has_no_tail_past_the_row() {
     let chrome = runtime("Chrome.kt");

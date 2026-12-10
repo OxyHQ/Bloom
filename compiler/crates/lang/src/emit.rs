@@ -914,8 +914,11 @@ pub(crate) struct TabExtras<'e> {
     pub(crate) avatar: Option<&'e Expr>,
 }
 
+/// A bottom tab as [`bottom_tab`] reads it: its route, its title, its icon's name and where that is written.
+pub(crate) type BottomTab<'e> = (&'e Expr, &'e Expr, String, Span);
+
 /// [`bottom_tab`] of a tab written with its `.badge(…)` and `.avatar(…)`: the tab at the foot of the chain, and what the chain adds.
-pub(crate) fn bottom_tab_chain(expr: &Expr) -> Option<((&Expr, &Expr, String, Span), TabExtras<'_>)> {
+pub(crate) fn bottom_tab_chain(expr: &Expr) -> Option<(BottomTab<'_>, TabExtras<'_>)> {
     let mut extras = TabExtras::default();
     let mut tab = expr;
     while let ExprKind::Call(outer) = &tab.kind

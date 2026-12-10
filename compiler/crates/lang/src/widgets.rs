@@ -378,11 +378,8 @@ impl Checker<'_> {
                     );
                 }
             }
-            "link" => {
-                if node == "ZStack" {
-                    // A link on a layer stack is the whole widget's tap: fine.
-                }
-            }
+            // A link on a layer stack is the whole widget's tap: fine.
+            "link" if node == "ZStack" => {}
             _ => {}
         }
     }

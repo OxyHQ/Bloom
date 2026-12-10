@@ -9017,7 +9017,7 @@ impl<'a> Emitter<'a> {
         node: &str,
         call: &Call,
         hidden_chain: &mut Option<String>,
-        mut paints: Option<&mut Vec<String>>,
+        paints: Option<&mut Vec<String>>,
     ) -> Option<String> {
         // A breakpoint (`.lg`: the window is at least that wide, the web's min-width media query at the same
         // rung) is the window's width in dp; the schemes and states are reported until the runtime has them.
@@ -9081,7 +9081,7 @@ impl<'a> Emitter<'a> {
                 self.node_variants.push((on.clone(), name.to_string(), inner.clone()));
             }
         }
-        if let Some(paints) = paints.as_deref_mut()
+        if let Some(paints) = paints
             && !paint.is_empty()
         {
             paint.reverse();

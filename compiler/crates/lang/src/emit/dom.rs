@@ -3286,6 +3286,54 @@ fn holds_views(ty: Option<&Ty>) -> bool {
     }
 }
 
+/// Whether `text` is one `$r(() => …)` getter, whole (not a call that starts with one).
+fn is_getter_call(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix("$r(") else { return false };
+    let mut depth = 1usize;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (at, c) in rest.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' | '`' => quote = Some(c),
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return at + 1 == rest.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// A `.when(…)`'s condition when it is live (a breakpoint or a state: `.md`, `.hovered`), which the stylesheet holds;
+/// `None` for one the view settles as it renders (a platform, `disabled`, the app's own boolean).
+fn live_condition(call: &Call) -> Option<String> {
+    let name = match &call.args.first()?.value.kind {
+        ExprKind::ImplicitMember(m) => m.name.as_str(),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(t)] => t.as_str(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let conditions = bloom_language_compiler::spec::TOKEN_SETS.iter().find(|(set, _)| *set == "condition")?.1;
+    let settled = matches!(name, "web" | "native" | "ios" | "android" | "disabled");
+    (conditions.contains(&name) && !settled).then(|| name.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     /// `DISABLED_KEEPERS` are the DOM runtime's generated `disabled` takers but a stack.
@@ -3349,52 +3397,4 @@ mod tests {
             );
         }
     }
-}
-
-/// Whether `text` is one `$r(() => …)` getter, whole (not a call that starts with one).
-fn is_getter_call(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix("$r(") else { return false };
-    let mut depth = 1usize;
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (at, c) in rest.char_indices() {
-        if let Some(q) = quote {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' {
-                escaped = true;
-            } else if c == q {
-                quote = None;
-            }
-            continue;
-        }
-        match c {
-            '"' | '\'' | '`' => quote = Some(c),
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return at + 1 == rest.len();
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
-/// A `.when(…)`'s condition when it is live (a breakpoint or a state: `.md`, `.hovered`), which the stylesheet holds;
-/// `None` for one the view settles as it renders (a platform, `disabled`, the app's own boolean).
-fn live_condition(call: &Call) -> Option<String> {
-    let name = match &call.args.first()?.value.kind {
-        ExprKind::ImplicitMember(m) => m.name.as_str(),
-        ExprKind::Str { parts, .. } => match parts.as_slice() {
-            [StrPart::Text(t)] => t.as_str(),
-            _ => return None,
-        },
-        _ => return None,
-    };
-    let conditions = bloom_language_compiler::spec::TOKEN_SETS.iter().find(|(set, _)| *set == "condition")?.1;
-    let settled = matches!(name, "web" | "native" | "ios" | "android" | "disabled");
-    (conditions.contains(&name) && !settled).then(|| name.to_string())
 }

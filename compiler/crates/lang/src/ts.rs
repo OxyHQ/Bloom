@@ -1100,7 +1100,7 @@ fn embedded_runtime(from: &Path, specifier: &str, options: &Options) -> Option<P
 
 thread_local! {
     /// The packages whose copy of the runtime this process has written (once each).
-    static RUNTIME_WRITTEN: ThreadCache<std::collections::BTreeSet<PathBuf>> = thread_cache(std::collections::BTreeSet::new());
+    static RUNTIME_WRITTEN: ThreadCache<std::collections::BTreeSet<PathBuf>> = const { thread_cache(std::collections::BTreeSet::new()) };
 }
 
 /// A `paths` map: each pattern with its targets.

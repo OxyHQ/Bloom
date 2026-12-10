@@ -153,8 +153,8 @@ fn strip_comments(source: &str) -> String {
                     }
                     i += 1;
                 }
-                for k in i..(i + 2).min(bytes.len()) {
-                    out[k] = b' ';
+                for byte in out.iter_mut().take((i + 2).min(bytes.len())).skip(i) {
+                    *byte = b' ';
                 }
                 i += 2;
                 continue;

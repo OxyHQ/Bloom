@@ -14265,6 +14265,9 @@ fn reads_a_call(expr: &Expr) -> bool {
     }
 }
 
+/// The type of a `@Namespace`'s value (the glass and matched-geometry scope), as the checker spells it: what `scope: Namespace` names.
+pub const NAMESPACE_TY: &str = "Bloom.Namespace";
+
 #[cfg(test)]
 mod normalized_paths {
     use super::normalized;
@@ -14283,6 +14286,3 @@ mod normalized_paths {
         assert_eq!(normalized(Path::new("../a.bloom")), Path::new("../a.bloom"));
     }
 }
-
-/// The type of a `@Namespace`'s value (the glass and matched-geometry scope), as the checker spells it: what `scope: Namespace` names.
-pub const NAMESPACE_TY: &str = "Bloom.Namespace";
