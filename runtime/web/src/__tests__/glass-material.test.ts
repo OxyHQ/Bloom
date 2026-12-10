@@ -8,7 +8,9 @@ const css = STYLESHEET.replace(/\s+/g, ' ');
 
 describe('the glass material', () => {
   it('is never baked: the baked body is a flat material’s alone', () => {
-    const baked = [...css.matchAll(/([^{}]*)\{[^{}]*background-color:var\(--bl-backdrop\)/g)].map((m) => m[1]!);
+    const baked = [...css.matchAll(/([^{}]*)\{[^{}]*background-color:var\(--bl-backdrop\)/g)].map(
+      (m) => m[1]!,
+    );
     expect(baked.length).toBeGreaterThan(0);
     for (const selector of baked) {
       for (const one of selector.split(/,(?![^(]*\))/)) expect(one).toContain(':not(.bl-surface');
