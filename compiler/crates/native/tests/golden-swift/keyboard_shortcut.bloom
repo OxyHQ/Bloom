@@ -1,5 +1,5 @@
-// `.keyboardShortcut` is a key of a hardware keyboard that presses a view: drawn on the DOM and on Android, B0960 on SwiftUI (which has its
-// own `.keyboardShortcut` for a menu's button only), not a call the runtime does not have.
+// `.keyboardShortcut` is a key of a hardware keyboard that presses a view: on SwiftUI BloomUI's `bloomKeyboardShortcut` (an invisible
+// button with the key that runs the view's press), as on the DOM and Android.
 public struct Shortcuts: View {
   @State private var count = 0
   var body: some View {

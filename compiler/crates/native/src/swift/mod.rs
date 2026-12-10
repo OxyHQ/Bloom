@@ -58,7 +58,6 @@ const KEYWORDS: &[&str] = &[
     "inout",
     "internal",
     "let",
-    "open",
     "operator",
     "private",
     "precedencegroup",
@@ -170,6 +169,7 @@ fn stores_view(ty: &TypeExpr) -> bool {
     match &ty.kind {
         TypeKind::Named { name, args, .. } => name.name == "View" && args.is_empty(),
         TypeKind::Optional(inner) | TypeKind::List(inner) | TypeKind::Map(_, inner) => stores_view(inner),
+        TypeKind::Fn { ret, .. } => stores_view(ret),
         _ => false,
     }
 }
@@ -295,6 +295,13 @@ pub(crate) struct Emitter<'a> {
     pub(crate) in_task: bool,
     /// The file's module when it is hosted as an island (`Program::islands`).
     pub(crate) island: Option<&'a str>,
+    /// How deep the options records being emitted nest (their builders' parameter names, `o1`, `o2`…).
+    pub(crate) options_depth: usize,
+    /// The span of the call argument (or options field) being emitted: the one place a record literal of no declared struct is an
+    /// options value, typed by the parameter it is passed to.
+    pub(crate) options_at: Option<Span>,
+    /// Inside a `@MainActor` type: its static values are the main actor's, never unchecked.
+    pub(crate) main_actor_type: bool,
 }
 
 pub(crate) fn pad(indent: usize) -> String {
@@ -318,6 +325,9 @@ impl<'a> Emitter<'a> {
             hooks: None,
             in_task: false,
             island: None,
+            options_depth: 0,
+            options_at: None,
+            main_actor_type: false,
         }
     }
 
@@ -513,6 +523,10 @@ impl<'a> Emitter<'a> {
                 if let Some(swift) = renamed_type(&name.name, &args) {
                     return format!("{some}{swift}");
                 }
+                // A BloomUI token set the program does not declare itself (`IconSize`, `Font`): its enum in `Tokens`.
+                if args.is_empty() && nodes::is_token_type(&name.name) && !self.declares_type(&name.name) {
+                    return format!("Tokens.{}", name.name);
+                }
                 if args.is_empty() {
                     format!("{some}{}", name.name)
                 } else {
@@ -568,6 +582,15 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Whether the program declares a type named `name` (a struct, an enum, a class, a protocol, a view or an alias).
+    pub(crate) fn declares_type(&self, name: &str) -> bool {
+        self.decls.structs.contains_key(name)
+            || self.decls.enums.contains_key(name)
+            || self.decls.views.contains_key(name)
+            || self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
+            || self.file.ast.items.iter().any(|i| i.kind.name().name == name)
+    }
+
     /// Whether the function type written at `span` throws. The tree drops a function type's
     /// `throws` (`(T) async throws -> U`), so it is read from the source between the
     /// parameters' `)` and the `->`, at the top level.
@@ -603,7 +626,9 @@ impl<'a> Emitter<'a> {
     /// closure parameter may always be kept: stored, or captured by a `Task`).
     fn param_type(&mut self, t: &TypeExpr) -> String {
         let text = self.ty(t);
-        if matches!(t.kind, TypeKind::Fn { .. }) { format!("@escaping {text}") } else { text }
+        let fn_alias = matches!(&t.kind, TypeKind::Named { name, args, .. }
+            if args.is_empty() && self.program_witnesses.is_some_and(|w| w.fn_aliases.contains(&name.name)));
+        if matches!(t.kind, TypeKind::Fn { .. }) || fn_alias { format!("@escaping {text}") } else { text }
     }
 
     fn generics(&mut self, generics: &[Ident], constraints: &[(Ident, TypeExpr)]) -> String {
@@ -677,6 +702,10 @@ impl<'a> Emitter<'a> {
                 };
                 format!("{vis}typealias {} = {}\n", kw(&c.name.name), kw(n))
             }
+            ItemKind::Const(c) if define_tokens_arg(&c.value).is_some() => {
+                let scales = define_tokens_arg(&c.value).unwrap_or_default();
+                self.define_tokens(vis, &c.name.name, scales)
+            }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr_value(&c.value, 0);
@@ -718,6 +747,63 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `defineTokens({ scale: { name: value } })` (runtime/web/src/tokens.ts): the app's tokens, one nested namespace per
+    /// scale (`sizes.avatarSize.card`). A length (`space`, `iconSize`, `avatarSize`, `corner`, `length`) and a `leading`
+    /// are points (`Double`), a `color` the colour its text names (`BloomColor(css:)`).
+    fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
+        let mut out = format!("{vis}enum {} {{\n", kw(name));
+        for entry in scales {
+            let RecordEntry::Field { key: scale, value } = entry else {
+                self.unsupported(entry.value().span, "a spread in `defineTokens`");
+                continue;
+            };
+            let ExprKind::Record(tokens) = &value.kind else {
+                self.unsupported(value.span, "a `defineTokens` scale that is not a record literal");
+                continue;
+            };
+            let _ = writeln!(out, "  {vis}enum {} {{", kw(&scale.name));
+            for token in tokens {
+                let RecordEntry::Field { key, value } = token else {
+                    self.unsupported(token.value().span, "a spread in `defineTokens`");
+                    continue;
+                };
+                let number = match &value.kind {
+                    ExprKind::Int(n) => Some(*n as f64),
+                    ExprKind::Float(f) => Some(*f),
+                    _ => None,
+                };
+                let text = match &value.kind {
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(t)] => Some(t.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let ident = token_ident(&key.name);
+                match (scale.name.as_str(), number, text) {
+                    ("space" | "iconSize" | "avatarSize" | "length" | "corner" | "leading", Some(n), _) => {
+                        let _ = writeln!(out, "    {vis}static let {ident}: Double = {n:?}");
+                    }
+                    ("color", _, Some(t)) => {
+                        let _ = writeln!(
+                            out,
+                            "    {vis}static let {ident}: BloomColor = BloomColor(stringLiteral: {t:?})"
+                        );
+                    }
+                    _ => {
+                        self.unsupported(
+                            value.span,
+                            format!("the `{}.{}` token of `defineTokens`", scale.name, key.name),
+                        );
+                    }
+                }
+            }
+            out.push_str("  }\n");
+        }
+        out.push_str("}\n");
+        out
+    }
+
     /// `public let session = EnvironmentKey("session", default: Session.signedOut)`: a key
     /// of SwiftUI's environment (`@Environment(\.session)` reads it).
     fn environment_key(&mut self, c: &ConstDecl) -> Option<String> {
@@ -756,7 +842,17 @@ impl<'a> Emitter<'a> {
             }
             TypeKind::Optional(element) => {
                 let inner = self.record_field_type(element);
-                if inner == "any View" { format!("({inner})?") } else { format!("{inner}?") }
+                if inner == "any View" || matches!(element.kind, TypeKind::Fn { .. }) {
+                    format!("({inner})?")
+                } else {
+                    format!("{inner}?")
+                }
+            }
+            // A function that makes a view (`icon: (Bool, IconSize) -> View`): it returns the view erased, whatever it draws.
+            TypeKind::Fn { is_async, params, .. } => {
+                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                let effects = if *is_async { " async" } else { "" };
+                format!("({}){effects} -> any View", params.join(", "))
             }
             _ => self.ty(ty),
         }
@@ -1173,9 +1269,11 @@ impl<'a> Emitter<'a> {
         };
         let mut out = format!("{observable}{attrs}{vis}{word} {}{generics}{head} {{\n", kw(&c.name.name));
         let saved = self.enter_type(&c.name.name, vis == "public ", &conforms);
+        let was_main = std::mem::replace(&mut self.main_actor_type, attrs.contains("@MainActor"));
         for m in &c.body.members {
             out.push_str(&self.type_member(m, 1, true));
         }
+        self.main_actor_type = was_main;
         out.push_str("}\n");
         self.witness_names = saved;
         out
@@ -1260,7 +1358,14 @@ impl<'a> Emitter<'a> {
             }
             TypeMemberKind::Func(f) => {
                 let attrs = self.attrs(&m.modifiers, &[]);
-                format!("\n{p}{attrs}{}", self.func(vis, f, m.modifiers.is_static, indent, None).trim_start())
+                let text = self.func(vis, f, m.modifiers.is_static, indent, None);
+                let text = text.trim_start();
+                // `mutating func` (a value type's member that changes `self`): Swift's own word, after the visibility.
+                if m.modifiers.is_mutating && !class {
+                    let at = text.find("func ").unwrap_or(0);
+                    return format!("\n{p}{attrs}{}mutating {}", &text[..at], &text[at..]);
+                }
+                format!("\n{p}{attrs}{text}")
             }
             TypeMemberKind::Computed { name, ty, body, setter } => {
                 if let Some(s) = setter {
@@ -1285,7 +1390,14 @@ impl<'a> Emitter<'a> {
                     .map(|v| format!(" = {}", self.expr_value(v, indent + 1)))
                     .unwrap_or_default();
                 let _ = class;
-                format!("{p}{vis}{setter}{st}{word} {}{ty_text}{value}\n", kw(&name.name))
+                // A type's static stored value is shared state Swift 6 checks across actors: Bloom code runs on the main actor, so
+                // one Swift cannot prove `Sendable` (a class's instance, a closure) is unchecked, as a module-level one is.
+                let unsafe_static = match ty {
+                    _ if !m.modifiers.is_static || self.main_actor_type => "",
+                    Some(t) if !*mutable && sendable_ty(t, self.sendable_types, 0) => "",
+                    _ => "nonisolated(unsafe) ",
+                };
+                format!("{p}{unsafe_static}{vis}{setter}{st}{word} {}{ty_text}{value}\n", kw(&name.name))
             }
             TypeMemberKind::Subscript { .. } => self.unsupported(m.span, "a user-defined subscript"),
             TypeMemberKind::Type(_) => self.unsupported(m.span, "a nested type declaration"),
@@ -1522,6 +1634,9 @@ pub(crate) struct Witnesses {
     pub(crate) child_views: HashSet<String>,
     builder_slots: std::collections::HashMap<String, Vec<String>>,
     protocols: std::collections::HashMap<String, (bool, Vec<String>)>,
+    /// The program's aliases of a function type (`typealias ClaimsDecoder = (String) -> TokenClaims?`): a parameter of one is
+    /// `@escaping`, as one written as the function type is.
+    pub(crate) fn_aliases: HashSet<String>,
 }
 
 impl Witnesses {
@@ -1531,6 +1646,7 @@ impl Witnesses {
         let mut thrown = HashSet::new();
         let mut child_views = HashSet::new();
         let mut builder_slots = std::collections::HashMap::new();
+        let mut fn_aliases = HashSet::new();
         fn note(thrown: &mut HashSet<String>, f: &FnDecl) {
             if let Some(Throws { ty: Some(t), .. }) = &f.throws
                 && let Some(n) = crate::type_name(t)
@@ -1605,6 +1721,11 @@ impl Witnesses {
                 }
                 _ => {}
             }
+            if let ItemKind::Alias(a) = &item.kind
+                && matches!(a.ty.kind, TypeKind::Fn { .. })
+            {
+                fn_aliases.insert(a.name.name.clone());
+            }
             if let ItemKind::Protocol(p) = &item.kind {
                 let reqs = p.requirements.iter().map(|r| r.name().name.clone()).collect();
                 protocols.insert(p.name.name.clone(), (public, reqs));
@@ -1624,7 +1745,7 @@ impl Witnesses {
                 }
             }
         }
-        Witnesses { public_types, thrown, child_views, builder_slots, protocols }
+        Witnesses { public_types, thrown, child_views, builder_slots, protocols, fn_aliases }
     }
 }
 
@@ -1783,4 +1904,39 @@ fn sendable_types(program: &Program) -> HashSet<String> {
             return known;
         }
     }
+}
+
+/// `defineTokens({ … })`'s scales.
+fn define_tokens_arg(e: &Expr) -> Option<&[RecordEntry]> {
+    let ExprKind::Call(call) = &e.kind else { return None };
+    let ExprKind::Name(n) = &call.callee.kind else { return None };
+    if n != "defineTokens" {
+        return None;
+    }
+    match call.args.as_slice() {
+        [a] if a.label.is_none() => match &a.value.kind {
+            ExprKind::Record(scales) => Some(scales.as_slice()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A token's Swift name: its own when it is an identifier, else `t` and its characters (`"48%"` → `t48pct`).
+fn token_ident(name: &str) -> String {
+    let ident = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if ident {
+        return kw(name);
+    }
+    let mut out = String::from("t");
+    for c in name.chars() {
+        match c {
+            '%' => out.push_str("pct"),
+            '.' => out.push('_'),
+            c if c.is_ascii_alphanumeric() => out.push(c),
+            _ => out.push('_'),
+        }
+    }
+    out
 }

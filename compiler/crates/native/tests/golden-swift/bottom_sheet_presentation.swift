@@ -20,17 +20,17 @@ import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
 public struct SheetActions: View {
-  @State var `open` = false
+  @State var open = false
   @State var nested = false
 
   public var body: some View {
     Button("Open")
     .bloomOnPress {
-      `open` = true
+      open = true
     }
-    .bloomDetachedSheet(isPresented: Binding(get: { `open` }, set: {
+    .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
-      `open` = false
+      open = false
     }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: "Options") {
       VStack {
         Button("Options")
@@ -48,7 +48,7 @@ public struct SheetActions: View {
         }
         Button("Close sheet")
         .bloomOnPress {
-          `open` = false
+          open = false
         }
       }
     }

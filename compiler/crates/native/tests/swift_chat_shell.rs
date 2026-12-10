@@ -29,9 +29,9 @@ fn the_sidebar_is_a_real_view_bound_to_the_owners_open_state() {
     let out = files.iter().map(|f| f.text.as_str()).collect::<String>();
     for needle in [
         "BloomUI.AiChatShell(Button(",
-        "`open` = true",
+        "open = true",
         "sidebar: { AnyView(Button(",
-        "`open` = false",
+        "open = false",
         "mobileSidebar: { AnyView(Text(",
         "sidebarWidth: 276",
         "closeLabel: \"Close chats\"",

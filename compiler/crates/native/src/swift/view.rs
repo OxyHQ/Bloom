@@ -463,13 +463,25 @@ impl Emitter<'_> {
     /// A view expression: its base, then its own modifiers (the node's methods), then the
     /// universal ones, each group in source order. A builder closure is drawn as a builder.
     pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
-        let chain = unwind(e);
+        let chain = self.view_chain(e);
+        // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
+        // view whatever it is (`any View` does not conform to `View`), then its modifiers.
+        if chain.mods.is_empty() && self.holds_view(chain.base) {
+            return format!("AnyView({})", self.expr(chain.base));
+        }
+        if self.holds_view(chain.base) {
+            let mut out = format!("AnyView({})", self.expr(chain.base));
+            for (name, call, span) in &chain.mods {
+                out.push_str(&self.modifier(name, call, *span, indent, false));
+            }
+            return out;
+        }
         let ctor = constructor(chain.base).map(str::to_string);
         if ctor.as_deref() == Some("Composer")
             && !self.decls.views.contains_key("Composer")
             && !self.program_witnesses.is_some_and(|w| w.public_types.contains("Composer"))
         {
-            return match bloom_lang::portable_composer::native_call(e) {
+            return match bloom_lang::portable_composer::native_call_with(e, true) {
                 Ok(view) => self.view_expr(&view, indent),
                 Err(reason) => self.unsupported(e.span, reason),
             };
@@ -544,20 +556,63 @@ impl Emitter<'_> {
         out
     }
 
+    /// A view expression unwound as [`unwind`] does, stopping at a receiver that is not a view (`item.icon(…)` of a struct is the
+    /// struct's function, never a modifier `icon` on `item`).
+    pub(crate) fn view_chain<'e>(&self, expr: &'e Expr) -> crate::view_chain::Chain<'e> {
+        let mut mods = Vec::new();
+        let mut at = expr;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(inner, name) = &call.callee.kind
+            && !matches!(inner.kind, ExprKind::Name(ref n) if n.chars().next().is_some_and(char::is_uppercase))
+            && !self.is_value(inner)
+        {
+            mods.push((name, call, at.span));
+            at = inner;
+        }
+        mods.reverse();
+        crate::view_chain::Chain { base: at, mods }
+    }
+
+    /// Whether the checker typed `e` as something other than a view (a struct, a list, a string…).
+    fn is_value(&self, e: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        match self.file.checked.types.get(&e.id) {
+            Some(Ty::View(_)) | None => false,
+            Some(
+                Ty::Adt(..)
+                | Ty::List(_)
+                | Ty::Str
+                | Ty::Int
+                | Ty::Float
+                | Ty::Bool
+                | Ty::Map(_)
+                | Ty::Dict(..)
+                | Ty::Option(_),
+            ) => true,
+            Some(_) => false,
+        }
+    }
+
+    /// Whether `base` is a view held by a value rather than drawn by a constructor or a function: a name or field of view type
+    /// (a stored view, a view parameter), or the call of a function-typed value (`item.icon(selected, size)`, `row(item)` of a
+    /// closure parameter).
+    fn holds_view(&self, base: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        let is_view = matches!(self.file.checked.types.get(&base.id), Some(Ty::View(_)));
+        if !is_view {
+            return false;
+        }
+        match &base.kind {
+            ExprKind::Field(object, _) => self.is_value(object),
+            ExprKind::Call(call) => match &call.callee.kind {
+                ExprKind::Field(object, _) => self.is_value(object),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
-        // Alia's light is drawn by the Kotlin and DOM backends; SwiftUI has no light to give the view yet (B0960,
-        // not a modifier the runtime lacks, which would not compile).
-        if name.name == "aliaLight" && !own {
-            return self.unsupported(span, "`.aliaLight` (Alia's light is not drawn on SwiftUI yet)");
-        }
-        // A key of a hardware keyboard presses a view on the DOM and on Android (`BloomShortcut`); SwiftUI has `.keyboardShortcut` for a
-        // button of a menu only, and the runtime has no `bloomKeyboardShortcut` to call: B0960, not a call that does not compile.
-        if name.name == "keyboardShortcut" && !own {
-            return self.unsupported(
-                span,
-                "`.keyboardShortcut` (a key of a hardware keyboard is not drawn on SwiftUI yet)",
-            );
-        }
         // The document's head is the web's (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`):
         // SwiftUI has no document, so they draw nothing.
         if !own
@@ -662,6 +717,7 @@ impl Emitter<'_> {
                     let body = self.view_stmt(&a.value, indent + 1);
                     format!("Group {{\n{body}{}}}", pad(indent))
                 } else {
+                    self.options_at = Some(a.value.span);
                     numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent))
                 };
                 match &a.label {
@@ -1026,7 +1082,10 @@ impl Emitter<'_> {
                         .as_ref()
                         .and_then(|label| numeric_modifier_arg(&label.name, &a.value))
                         .unwrap_or_else(|| self.view_arg(&a.value, indent)),
-                    _ => self.view_arg(&a.value, indent),
+                    _ => {
+                        self.options_at = Some(a.value.span);
+                        self.view_arg(&a.value, indent)
+                    }
                 };
                 match &a.label {
                     Some(l) => format!("{}: {value}", label(&l.name)),

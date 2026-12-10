@@ -104,17 +104,83 @@ public struct Tab<R> {
   public let route: R
   public let title: String
   public let icon: String
+  /// A mark that something new is there (`.badge(.dot)`).
+  public var marker: TabBadge?
+  /// What a press runs instead of selecting the tab (`.onSelect { }`).
+  public var action: (@MainActor () -> Void)?
+  /// A person's picture in the glyph's place (`.avatar(…)`).
+  public var picture: DestinationAvatar?
 
-  public init(route: R, title: String, icon: String) {
+  public init(
+    route: R, title: String, icon: String, marker: TabBadge? = nil, action: (@MainActor () -> Void)? = nil,
+    picture: DestinationAvatar? = nil
+  ) {
     self.route = route
     self.title = title
     self.icon = icon
+    self.marker = marker
+    self.action = action
+    self.picture = picture
+  }
+
+  /// The tab with a badge on it (`nil` takes it off).
+  public func badge(_ badge: TabBadge?) -> Tab<R> { var t = self; t.marker = badge; return t }
+  /// The tab whose press runs `action` instead of selecting it.
+  public func onSelect(_ action: @escaping @MainActor () -> Void) -> Tab<R> { var t = self; t.action = action; return t }
+  /// The tab with a person's picture in its glyph's place.
+  public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { var t = self; t.picture = picture; return t }
+}
+
+extension Tab: @unchecked Sendable where R: Sendable {}
+extension Tab: Equatable where R: Equatable {
+  public static func == (a: Tab<R>, b: Tab<R>) -> Bool {
+    a.route == b.route && a.title == b.title && a.icon == b.icon && a.marker == b.marker && a.picture == b.picture
+  }
+}
+extension Tab: Hashable where R: Hashable {
+  public func hash(into hasher: inout Hasher) {
+    hasher.combine(route)
+    hasher.combine(title)
+    hasher.combine(icon)
   }
 }
 
-extension Tab: Sendable where R: Sendable {}
-extension Tab: Equatable where R: Equatable {}
-extension Tab: Hashable where R: Hashable {}
+/// The colour of a tab's badge, by the role it speaks for (the app's accent by default).
+public enum TabBadgeTone: String, Sendable, Equatable, Hashable {
+  case accent, success, warning, danger, info
+}
+
+/// A mark on a tab that something new is there: a dot (`count` 0) or a number (above 99 reads `99+`).
+public struct TabBadge: Equatable, Hashable, Sendable {
+  public let count: Int
+  public let tone: TabBadgeTone
+
+  public init(count: Int = 0, tone: TabBadgeTone = .accent) {
+    self.count = count
+    self.tone = tone
+  }
+
+  /// A dot, 7 points across, at the top end of the tab's glyph.
+  public static var dot: TabBadge { TabBadge(count: 0, tone: .accent) }
+  /// A number.
+  public static func count(_ count: Int) -> TabBadge { TabBadge(count: count, tone: .accent) }
+  /// The same badge in another tone.
+  public func tinted(_ tone: TabBadgeTone) -> TabBadge { TabBadge(count: count, tone: tone) }
+}
+
+/// A person's picture in a destination's glyph place (a tab's, a sidebar row's): `url`, else the initial of `name`, else the empty
+/// avatar; a skeleton disc while `loading`.
+public struct DestinationAvatar: Equatable, Hashable, Sendable {
+  public let url: String?
+  public var name: String?
+  public var loading: Bool
+
+  public init(url: String?, name: String? = nil, loading: Bool = false) {
+    self.url = url
+    self.name = name
+    self.loading = loading
+  }
+}
 
 /// The router's state (`router.ts`'s `RouterStore`, as a value): the stack's entries (the root
 /// first) and the tab in front. `push` of a tab or the root selects it; a `sheets:` route is

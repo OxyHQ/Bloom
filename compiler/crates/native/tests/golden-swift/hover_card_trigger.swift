@@ -21,13 +21,13 @@ import struct SwiftUI.Spacer
 
 public struct HoverCardTrigger: View {
   let name: String
-  @State private var `open` = false
+  @State private var open = false
 
   public var body: some View {
     VStack {
       Text(name)
       Button("Open") {
-          `open` = true
+          open = true
         }
     }
   }

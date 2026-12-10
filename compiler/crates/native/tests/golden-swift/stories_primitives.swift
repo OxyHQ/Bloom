@@ -23,7 +23,7 @@ import struct SwiftUI.Namespace
 public struct StoriesPrimitives: View {
   @State var page = 0
   @State var held = false
-  @State var `open` = false
+  @State var open = false
   @SwiftUI.Namespace var scope
   var length: Double
 
@@ -52,13 +52,13 @@ public struct StoriesPrimitives: View {
       .decorative()
       Button("Open")
       .bloomOnPress {
-        `open` = true
+        open = true
       }
       .bloomGlassID("story", scope)
     }
-    .bloomDetachedSheet(isPresented: Binding(get: { `open` }, set: {
+    .bloomDetachedSheet(isPresented: Binding(get: { open }, set: {
       guard !$0 else { return }
-      `open` = false
+      open = false
     }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, glassIdentity: BloomSheetGlassIdentity("story", in: scope), glassTransition: .matchedGeometry, fullScreen: true) {
       Text("Story")
     }

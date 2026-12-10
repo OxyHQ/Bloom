@@ -57,3 +57,8 @@ pub fn takes_children(name: &str) -> bool {
             "NavigationStack" | "ForEach" | "List" | "ScrollView" | "VStack" | "HStack" | "ZStack"
         )
 }
+
+/// Whether `name` is one of BloomUI's token sets (`IconSize`, `Font`): `Tokens.IconSize` on Swift.
+pub fn is_token_type(name: &str) -> bool {
+    table::TOKEN_TYPES.binary_search(&name).is_ok()
+}

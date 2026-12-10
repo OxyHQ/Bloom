@@ -96,6 +96,18 @@ fn alia_light_tables_match() {
     let t = numbers(&typescript, "export const SPECTRUM_FALLOFF");
     assert_eq!(k.len(), 32, "the falloff is 16 pairs: {k:?}");
     assert_eq!(k, t, "the falloff is the same on both backends");
+    let swift = read("../../../runtime/ios/Sources/BloomUI/Material/AliaLight.swift");
+    let block = &swift[swift.find("static let falloff").expect("the Swift falloff")..];
+    let block = &block[block.find("= [").expect("its table") + 3..block.find("\n  ]").expect("its end")];
+    assert_eq!(numbers(&format!("falloff\n{block}\n]"), "falloff"), k, "the falloff is the same on SwiftUI");
+    for (name, swift_name) in [
+        ("the orbit", "orbitMillis = 4400.0"),
+        ("the resting frame", "restMillis = 82.0 * 50.0"),
+        ("the unit's cap", "unitCap = 44.0"),
+        ("the reach", "* 0.58"),
+    ] {
+        assert!(swift.contains(swift_name), "{name} in AliaLight.swift");
+    }
     for (name, kotlin_name, typescript_name) in [
         ("the orbit", "OrbitMillis = 4400L", "SPECTRUM_ORBIT_MS = 4400"),
         ("the resting frame", "RestMillis = 82L * 50L", "SPECTRUM_REST_FRAME = 82"),
@@ -154,17 +166,18 @@ fn emit_for(target: bloom_native::Target, source: &str) -> Result<String, Vec<St
     Ok(files?.iter().map(|f| f.text.clone()).collect())
 }
 
-/// SwiftUI has no light to give the view yet: it says so, instead of writing a modifier BloomUI does not have (which
-/// would not compile).
+/// SwiftUI draws the light too (`AliaLight.swift`, BloomUI's `bloomAliaLight`), with its corner and its pause.
 #[test]
-fn swiftui_reports_the_light_it_does_not_draw() {
-    let source = "public struct Lit: View {\n  public var body: some View {\n    Button(\"Ask Alia\").onPress { }.aliaLight()\n  }\n}\n";
-    let out = emit_for(bloom_native::Target::SwiftUI, source);
-    let text = match out {
-        Ok(text) => text,
-        Err(messages) => messages.join("\n"),
-    };
-    assert!(text.contains("aliaLight") && !text.contains(".bloomAliaLight"), "{text}");
+fn swiftui_draws_it_with_its_corner_and_its_pause() {
+    let source = "public struct Lit: View {\n  let busy: Bool\n  public var body: some View {\n    Text(\"Ask\").aliaLight(.xl, busy)\n  }\n}\n";
+    let text = emit_for(bloom_native::Target::SwiftUI, source).expect("the Swift backend draws it");
+    assert!(text.contains(".bloomAliaLight(.xl, busy)"), "{text}");
+    let swift = read("../../../runtime/ios/Sources/BloomUI/Material/AliaLight.swift");
+    assert!(
+        swift
+            .contains("public func bloomAliaLight(_ corner: Tokens.Corner? = .full, _ paused: Bool = false)"),
+        "the runtime's modifier"
+    );
 }
 
 #[test]

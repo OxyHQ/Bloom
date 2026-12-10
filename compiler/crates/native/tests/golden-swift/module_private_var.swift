@@ -26,13 +26,13 @@ public func showChannelInfo() {
 }
 
 public struct ChannelInfoHost: View {
-  @State private var `open` = false
+  @State private var open = false
 
   public var body: some View {
     Text("Channels")
     .onAppear {
       globalShowChannelInfo = {
-        `open` = true
+        open = true
       }
     }
     .onDisappear {

@@ -479,8 +479,78 @@ impl Emitter<'_> {
                     _ => self.unsupported(e.span, "a spread select choice"),
                 }
             }
-            _ => self.unsupported(e.span, "a record literal not typed by a struct"),
+            // An options record of no declared struct (`AmbientField({ intensity: 1.0 })`, `{ label, onPress }` inside one): the
+            // value of the parameter's own options type, built field by field (`.with { o in o.intensity = 1.0 }`), so a field
+            // left out keeps its default and the order is the source's. The type is the context's (a BloomUI node's parameter,
+            // a `BloomOptions` struct).
+            _ => self.options_record(e, entries),
         }
+    }
+
+    /// A record literal of no declared struct, as its context's `BloomOptions` value (runtime/ios BloomUI's `Options.swift`):
+    /// `.with { o in o.field = value }`. A view in a field is type-erased (`AnyView`), as is the view a closure field returns;
+    /// a spread is the starting value (`.with(base) { … }`).
+    fn options_record(&mut self, e: &Expr, entries: &[RecordEntry]) -> String {
+        let named = entries.iter().all(|x| match x {
+            RecordEntry::Field { key, .. } => {
+                key.name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                    && key.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            }
+            RecordEntry::Spread(_) => true,
+        });
+        if self.options_at != Some(e.span) || !named {
+            return self.unsupported(e.span, "a record literal not typed by a struct");
+        }
+        self.options_at = None;
+        self.options_depth += 1;
+        let o = format!("o{}", self.options_depth);
+        let mut base = None;
+        let mut sets = Vec::new();
+        for entry in entries {
+            match entry {
+                RecordEntry::Spread(v) => base = Some(self.expr(v)),
+                RecordEntry::Field { key, value } => {
+                    self.options_at = Some(value.span);
+                    let v = self.options_value(value);
+                    sets.push(format!("{o}.{} = {v}", kw(&key.name)));
+                }
+            }
+        }
+        self.options_depth -= 1;
+        let start = base.map(|b| format!("({b})")).unwrap_or_default();
+        if sets.is_empty() {
+            return match start.as_str() {
+                "" => ".with { _ in }".into(),
+                _ => format!(".with{start} {{ _ in }}"),
+            };
+        }
+        format!(".with{start} {{ {o} in {} }}", sets.join("; "))
+    }
+
+    /// A field's value in an options record: a view erased to `AnyView`, a closure that returns a view returning one.
+    fn options_value(&mut self, value: &Expr) -> String {
+        let is_view =
+            |t: Option<&str>| t.is_some_and(|t| t == "View" || t.starts_with("View<") || t == "some View");
+        if is_view(self.type_at(value.span)) {
+            let v = self.expr(value);
+            return format!("AnyView({v})");
+        }
+        if let ExprKind::Closure(c) = &value.kind
+            && let Some(Stmt { kind: StmtKind::Expr(last), .. }) = c.body.last()
+            && is_view(self.type_at(last.span))
+            && !matches!(last.kind, ExprKind::If(_) | ExprKind::Match(_))
+        {
+            let head: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+            let head = if head.is_empty() { String::new() } else { format!(" {} in", head.join(", ")) };
+            let mut lines = Vec::new();
+            for stmt in &c.body[..c.body.len() - 1] {
+                lines.push(self.block(std::slice::from_ref(stmt), 0, Mode::Unit).trim().to_string());
+            }
+            let v = self.expr(last);
+            lines.push(format!("return AnyView({v})"));
+            return format!("{{{head} {} }}", lines.join("; "));
+        }
+        self.expr(value)
     }
 
     pub(crate) fn string(&mut self, parts: &[StrPart]) -> String {
@@ -556,6 +626,7 @@ impl Emitter<'_> {
     }
 
     fn arg_value(&mut self, e: &Expr) -> String {
+        self.options_at = Some(e.span);
         match &e.kind {
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             _ => self.expr(e),
@@ -599,7 +670,7 @@ impl Emitter<'_> {
         // A node and its modifiers anywhere (`words.map { Text(w).foregroundStyle(.primary) }`):
         // a view, drawn as one (its universal modifiers BloomUI's).
         if matches!(&call.callee.kind, ExprKind::Field(..)) {
-            let chain = super::view::unwind(e);
+            let chain = self.view_chain(e);
             if !chain.mods.is_empty()
                 && super::view::constructor(chain.base).is_some_and(super::nodes::is_node)
             {

@@ -51,6 +51,11 @@ const ALIASES = {
 
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
 const sets = tokenSetsOf(spec);
+// The sets drawn as an enum of \`Tokens\` (a token with a Swift name at least), by the enum's name.
+const tokenTypes = Object.entries(sets)
+  .filter(([, tokens]) => tokens.some((token) => swiftName(token) !== null))
+  .map(([set]) => set[0].toUpperCase() + set.slice(1))
+  .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 const lines = [];
 for (const [set, tokens] of Object.entries(sets).sort(([a], [b]) => a.localeCompare(b))) {
   const pairs = [];
@@ -115,6 +120,9 @@ pub const CHILDREN: &[&str] = ${rustList([...children].sort())};
 
 /// The modifiers every node takes.
 pub const UNIVERSAL: &[&str] = ${rustList(universal)};
+
+/// BloomUI's token sets, by their Swift enum's name in \`Tokens\` (sorted by their UTF-8 bytes).
+pub const TOKEN_TYPES: &[&str] = ${rustList(tokenTypes)};
 `;
 
 // ---- BloomUI's tokens, as Swift --------------------------------------------------------

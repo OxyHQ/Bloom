@@ -71,8 +71,33 @@ extension String {
   /// The string for `key` in the current locale, `{name}`s replaced from `args` and the plural
   /// form chosen by `count` (`{count}` replaced too); `key` itself when missing. (Bloom's
   /// `String(localized:)`; Foundation's `String(localized:)` initializer is its own.)
-  public static func localized(_ key: String, args: OrderedDictionary<String, String> = [:], count: Double? = nil) -> String {
-    localize(key, args, count)
+  public static func localized(
+    _ key: String, args: OrderedDictionary<String, String> = [:], count: Double? = nil, locale: String? = nil,
+    defaultValue: String? = nil
+  ) -> String {
+    localize(key, args, count, locale, defaultValue)
+  }
+
+  /// `String(localized: "feed.title", locale: locale)`, as Bloom writes it: the catalogs' string (Foundation's
+  /// `String(localized:)` reads the bundle's strings files, which a Bloom app does not have).
+  public init(localized key: String, args: OrderedDictionary<String, String> = [:], locale: String? = nil, defaultValue: String? = nil) {
+    self = localize(key, args, nil, locale, defaultValue)
+  }
+
+  /// The plural form `count` chooses (`String(localized: "feed.count", count: posts.count)`).
+  public init(
+    localized key: String, args: OrderedDictionary<String, String> = [:], count: Double, locale: String? = nil,
+    defaultValue: String? = nil
+  ) {
+    self = localize(key, args, count, locale, defaultValue)
+  }
+
+  /// The plural form an integer `count` chooses.
+  public init(
+    localized key: String, args: OrderedDictionary<String, String> = [:], count: Int, locale: String? = nil,
+    defaultValue: String? = nil
+  ) {
+    self = localize(key, args, Double(count), locale, defaultValue)
   }
 }
 
@@ -86,8 +111,11 @@ private func lookup(_ key: String, _ locale: String) -> JSONValue? {
 }
 
 /// The runtime's `localize`.
-func localize(_ given: String, _ args: OrderedDictionary<String, String>, _ count: Double?) -> String {
-  let locale = preferredLocale()
+func localize(
+  _ given: String, _ args: OrderedDictionary<String, String>, _ count: Double?, _ wanted: String? = nil,
+  _ defaultValue: String? = nil
+) -> String {
+  let locale = wanted.flatMap { $0.isEmpty ? nil : $0 } ?? preferredLocale()
   // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
   // (the package's own where an app's entry of the same key replaced it), else the key alone.
   let table = given.range(of: "::")
@@ -95,7 +123,7 @@ func localize(_ given: String, _ args: OrderedDictionary<String, String>, _ coun
   let text: String
   switch lookup(given, locale) ?? (table == nil ? nil : lookup(key, locale)) {
   case nil:
-    text = key
+    text = defaultValue ?? key
   case .string(let s)?:
     text = s
   case .object(let forms)?:
