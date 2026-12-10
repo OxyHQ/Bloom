@@ -1,12 +1,12 @@
-// A post's action bar on the DOM (Mention's G15): `ActionBar { Action(.like, "Like").count(3).active(true) … }.trailing(…).countFormat(f)`,
-// drawn as Bloom's `EngagementBar` (`src/engagement-bar` before the React kit was removed) at its `md` geometry: a 20 glyph, 6/2 padding, a 4
-// gap to a 13 tabular count, the bar bled 6 on both sides so the first glyph lines up with the content; an action on in its tone's text
-// colour, held on its tone's subtle wash while pressed. An action that asks for them (`EngagementAction`'s `popOnActivate`, `rollCount`)
-// pops its glyph when a press turns it on and rolls its count to the value the press brought; nothing animates a change no press made.
-// Their rules are `nodes.css`'s (`/*needs:bl-actionbar*/`).
+// A post's action bar on the DOM (Mention's G15): `ActionBar { Action(.like, "Like").count(3).active(true) … }.trailing(…).countFormat(f)`.
+// Each action is Bloom's Button (ADR 0015): `Button(glyph, count).style(.plain).size(.compact)`, its ink the neutral tint at rest and its tone's
+// when it is on (`.selected`), the count tabular and semibold when on; the bar only lays the actions out (bled so the first glyph lines up
+// with the content) and sets their glyph's size (`ActionBar.size`, the original `EngagementBar`'s rungs, 20 at `md`). An action that asks
+// for them (`EngagementAction`'s `popOnActivate`, `rollCount`) pops its glyph when a press turns it on and rolls its count to the value the
+// press brought; nothing animates a change no press made. The bar's layout and the two animations are `nodes.css`'s (`/*needs:bl-actionbar*/`).
 
 import { bind, type Child, el, insert } from './core';
-import { Icon, type BloomElement } from './nodes';
+import { Button, Icon, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
 import { $r, $signal, $v, effect, type Value, callback } from './reactive';
 
@@ -100,13 +100,13 @@ export function Action(
   label: Value<string>,
   count?: Value<number | null>,
 ): BloomElement {
-  const e: BloomElement = el('button', 'bl-action');
-  (e as HTMLButtonElement).type = 'button';
   const icon = el('span', 'bl-action-glyph');
   const countText = el('span', 'bl-action-count');
-  e.append(icon, countText);
+  const e: BloomElement = Button(icon, countText);
+  e.classList.add('bl-action');
   const [filled, setFilled] = $signal<string | null>(null);
   const [active, setActive] = $signal(false);
+  const [tone, setTone] = $signal('accent');
   const [amount, setAmount] = $signal<number | null>(
     count === undefined ? null : ($v(count) ?? null),
   );
@@ -118,6 +118,12 @@ export function Action(
   let drawn: string | null = null;
   const glyphIcon = Icon($r(() => (active() && filled() ? filled()! : $v(glyph))));
   icon.appendChild(glyphIcon);
+  // The Button's configuration: plain, compact, the neutral ink at rest and the tone's when on, announced as pressed when on.
+  const button = e.$own!;
+  button.style!('plain' as never);
+  button.size!('compact' as never);
+  button.tint!($r(() => (active() ? tone() : 'neutral')) as never);
+  button.selected!(active as never);
   let busy = false;
   bind(label, (l) => e.setAttribute('aria-label', l));
   if (count !== undefined) bind(count, (c) => setAmount(c ?? null));
@@ -178,7 +184,6 @@ export function Action(
       bind(v, (on) => {
         const was = active();
         setActive(!!on);
-        e.setAttribute('aria-pressed', String(!!on));
         e.classList.toggle('bl-action-on', !!on);
         // The pop plays when a press turns the action on, not when its props arrive on.
         if (pops && on && !was && press?.off && !reducedMotion()) {
@@ -192,8 +197,8 @@ export function Action(
     loading: (v: Value<boolean> = true) =>
       bind(v, (on) => {
         busy = !!on;
+        // The glyph gives way to Bloom's spinner; the count stays, and a press does nothing while it is busy.
         e.toggleAttribute('aria-busy', busy);
-        (e as HTMLButtonElement).disabled = busy;
         icon.replaceChildren(busy ? spinnerGlyph(16) : glyphIcon);
       }),
     popOnActivate: (v: Value<boolean> = true) =>
@@ -204,11 +209,7 @@ export function Action(
       bind(v, (on) => {
         rolls = !!on;
       }),
-    tint: (v: Value<string>) =>
-      bind(v, (tone) => {
-        for (const c of [...e.classList]) if (c.startsWith('bl-tone-')) e.classList.remove(c);
-        e.classList.add(`bl-tone-${tone}`);
-      }),
+    tint: (v: Value<string>) => bind(v, (t) => setTone(t)),
     onPress: (action: (() => unknown) | null | undefined) => {
       handler = callback(action);
     },

@@ -246,7 +246,7 @@ describe('SuggestionStack', () => {
     );
     expect(h.querySelector('h1')?.textContent).toBe('Hello');
     expect(h.querySelectorAll('.bl-suggestion-item')).toHaveLength(2);
-    h.querySelectorAll<HTMLElement>('.bl-suggestion-button')[1]?.click();
+    h.querySelectorAll<HTMLElement>('.bl-suggestion-action .bl-button')[1]?.click();
     expect(picked).toEqual(['b']);
   });
 

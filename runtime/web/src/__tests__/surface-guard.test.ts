@@ -62,7 +62,6 @@ const LITERAL = /rgba?\(\s*\d|#[0-9a-fA-F]{3,8}\b|\b(black|white)\b/;
  * - Content, not surfaces: the camera's and the ambient field's own colours, a badge, a count and a remove disc over media.
  */
 const LEFT = new Set([
-  'nodes.css :: .bl-actionbar-onimage .bl-action:active :: background',
   'nodes.css :: .bl-gallery-tile.bl-gallery-mark-on :: border-color',
   'nodes.css :: .bl-media-more :: background',
   'nodes.css :: .bl-tf-input :: border',

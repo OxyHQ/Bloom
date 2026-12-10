@@ -5355,25 +5355,6 @@ html.bl-root-chat > body {
   background: var(--bloom-surface-raised, var(--card));
   box-shadow: inset 0 0 0 1px var(--surface-hairline);
 }
-.bl-suggestion-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  align-self: stretch;
-  box-sizing: border-box;
-  min-height: 47px;
-  border-radius: 32px;
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.bl-suggestion-button:hover {
-  background: var(--muted);
-}
 /*end*/
 
 /* A root that fills the height (`.frame(maxHeight: .full)`: a row of panels, a column of them, a screen) is the window's height, as a SwiftUI root that expands
@@ -5532,19 +5513,6 @@ html.bl-root-chat > body {
 }
 .bl-suggestion-action {
   display: flex;
-}
-.bl-suggestion-button {
-  align-self: flex-start;
-  min-height: 34px;
-  padding: 0 14px;
-  gap: 4px;
-  font-size: 15px;
-  border-radius: 9999px;
-  color: var(--primary-text);
-  border-color: color-mix(in srgb, var(--primary-text) 55%, transparent);
-}
-.bl-suggestion-button:hover {
-  background: color-mix(in srgb, var(--primary-text) 10%, transparent);
 }
 .bl-suggestion-chevron {
   font-size: 18px;
@@ -6800,9 +6768,9 @@ html:not(.bl-bounded, #root.bl-bounded)
   --bl-frame-bottom: 0px;
 }
 
-/* `ActionBar` and `Action` (`Views.kt`, Bloom's `EngagementBar` at `md`): a 20 glyph, 6/2 padding, a 4 gap to a 13 tabular count, the bar bled 6 on both
-   sides so the first glyph lines up with the content; an action on in its tone's text colour, its count semibold, held on the tone's subtle wash while
-   pressed; over a picture (`.tint(.onImage)`) the glyph and count are white and held on a 16% white wash; the pop when a press turns it on. */
+/* `ActionBar` and `Action` (`Views.kt`, ADR 0015): each action is a Button (plain, compact: its height, padding, ink, press and focus are the
+   Button's), the bar lays them out, bled by the compact Button's padding and its label's (8 + 2) so the first glyph lines up with the content,
+   and sets their glyph's size (`--bl-act-icon`, the original `EngagementBar`'s rungs: 20 at `md`); the count is tabular, semibold when on. */
 /*needs:bl-actionbar*/
 .bl-actionbar {
   --bl-act-icon: 20px;
@@ -6810,16 +6778,16 @@ html:not(.bl-bounded, #root.bl-bounded)
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: calc(100% + 12px);
-  margin-inline: -6px;
+  width: calc(100% + 20px);
+  margin-inline: -10px;
 }
 .bl-actionbar-row {
   display: flex;
   align-items: center;
   min-width: 0;
 }
-/* An ActionBar in a ButtonGroup is a segment of its island (a video page's like | downvote): no bleed past the island, the group's height,
-   and its actions the room a Button's label has (`regular`'s), so the glyph and the count sit inside the island's rim. */
+/* An ActionBar in a ButtonGroup is a segment of its island (a video page's like | downvote): no bleed past the island, and its actions the
+   group's height. */
 .bl-button-group > .bl-actionbar {
   width: auto;
   height: var(--bl-group-h);
@@ -6827,7 +6795,6 @@ html:not(.bl-bounded, #root.bl-bounded)
 }
 .bl-button-group > .bl-actionbar .bl-action {
   height: var(--bl-group-h);
-  padding: 0 12px;
 }
 .bl-actionbar-trailing {
   display: flex;
@@ -6850,35 +6817,17 @@ html:not(.bl-bounded, #root.bl-bounded)
   gap: 8px;
   margin-top: 8px;
 }
-.bl-action {
-  --bl-act-on: var(--primary-text);
-  --bl-act-wash: var(--primary-subtle);
-  display: inline-flex;
-  flex: none;
-  align-items: center;
+/* A column of actions (a video's): each glyph over its count, the Button as tall as both. */
+.bl-actionbar-vertical .bl-action {
+  height: auto;
+}
+.bl-actionbar-vertical .bl-action > .bl-button-label {
+  flex-direction: column;
   gap: 4px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  cursor: pointer;
 }
-.bl-action:active:not(:disabled) {
-  background: var(--bl-act-wash);
-}
-/* `.loading()`: the spinner in the glyph's place, in the resting colour, taking no press. */
-.bl-action[aria-busy] {
-  color: var(--muted-foreground);
-  cursor: default;
-}
-.bl-action:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.bl-action-on {
-  color: var(--bl-act-on);
+/* Over a picture (`.tint(.onImage)`): an action at rest in the media's ink. */
+.bl-actionbar-onimage .bl-action:not(.bl-action-on) {
+  --bl-btn-fg: var(--media-ink);
 }
 .bl-action-glyph {
   display: flex;
@@ -6888,59 +6837,19 @@ html:not(.bl-bounded, #root.bl-bounded)
   width: var(--bl-act-icon);
   height: var(--bl-act-icon);
 }
-.bl-action-glyph .bl-icon {
+.bl-action .bl-action-glyph .bl-icon {
   --bl-icon: var(--bl-act-icon);
 }
 .bl-action-count {
   font-size: var(--bl-act-count);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  line-height: normal;
 }
 .bl-action-count[hidden] {
   display: none;
 }
 .bl-action-on .bl-action-count {
   font-weight: 600;
-}
-.bl-actionbar-vertical .bl-action {
-  flex-direction: column;
-  gap: 4px;
-  min-width: 44px;
-  min-height: 44px;
-  justify-content: center;
-  padding: 4px 6px;
-}
-.bl-actionbar-onimage .bl-action:not(.bl-action-on) {
-  color: #fff;
-}
-.bl-actionbar-onimage .bl-action:active {
-  background: rgb(255 255 255 / 0.16);
-}
-.bl-action.bl-tone-success {
-  --bl-act-on: var(--success-text);
-  --bl-act-wash: var(--success-subtle);
-}
-.bl-action.bl-tone-warning {
-  --bl-act-on: var(--warning-text);
-  --bl-act-wash: var(--warning-subtle);
-}
-.bl-action.bl-tone-error,
-.bl-action.bl-tone-danger {
-  --bl-act-on: var(--error-text);
-  --bl-act-wash: var(--error-subtle);
-}
-.bl-action.bl-tone-info {
-  --bl-act-on: var(--info-text);
-  --bl-act-wash: var(--info-subtle);
-}
-.bl-action.bl-tone-secondary,
-.bl-action.bl-tone-support {
-  --bl-act-on: var(--secondary-text, var(--primary-text));
-  --bl-act-wash: var(--secondary-subtle, var(--primary-subtle));
-}
-.bl-action.bl-tone-neutral {
-  --bl-act-on: var(--muted-foreground);
-  --bl-act-wash: var(--muted);
 }
 /* `.popOnActivate()`: the glyph dips to 0.7 by a tenth of the pop, swells to 1.2 by four tenths and settles (`MOTION.pop`, 300 ms on
    `outExpo`), while a 2 ring of its colour bursts from 0.4 to 1.6 of the glyph and fades from 0.6 (`EngagementPop`). */

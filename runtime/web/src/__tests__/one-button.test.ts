@@ -22,10 +22,6 @@ const OTHER_CONCEPTS: Record<string, string> = {
   'nodes.ts bl-select': "a select's field (a form control)",
   'phone-input.ts bl-select': "the phone field's country select",
   'table.ts bl-table-sort': "a table column's sortable header",
-  // Still to become Button configurations (ADR 0015, phase 2).
-  'actions.ts bl-action':
-    "a post's action (like, reply, repost): to become Button(Icon, count).style(.plain).size(.compact)",
-  'app-nodes.ts bl-suggestion-button': "a suggestion card's action: to become a plain Button",
 };
 
 test('a raw <button> is made only by buttonNode, or by a control that is another concept', () => {

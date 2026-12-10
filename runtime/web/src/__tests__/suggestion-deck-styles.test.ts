@@ -51,8 +51,9 @@ describe('the welcome deck stylesheet', () => {
     const classes = new Set<string>();
     for (const e of [root, ...root.querySelectorAll('*')])
       for (const c of e.classList) classes.add(c);
-    // `bl-scroll` is every scroll region's (the toolbars' chrome looks for it), not a node's part.
-    const own = new Set(['bl-suggestion-deck', 'bl-scroll']);
+    // `bl-scroll` is every scroll region's (the toolbars' chrome looks for it), not a node's part; `bl-button` is a card's action, Bloom's
+    // one Button (ADR 0015), whose parts any page with a Button keeps.
+    const own = new Set(['bl-suggestion-deck', 'bl-scroll', 'bl-button']);
     const borrowed = parts()
       .filter((p) => !p.needs.some((n) => own.has(n)))
       .flatMap((p) => p.needs.filter((n) => classes.has(n)));

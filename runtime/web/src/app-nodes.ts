@@ -4,7 +4,7 @@
 
 import { bind, type Child, el, insert, variant } from './core';
 import { marksAncestors, pageFlag } from './marks';
-import type { BloomElement } from './nodes';
+import { Button, type BloomElement } from './nodes';
 import { Menu } from './menu';
 import { choice } from './choice';
 import { colors } from './tokens.generated';
@@ -816,13 +816,14 @@ export function SuggestionStack(
       const body = el('p', 'bl-suggestion-body');
       body.textContent = item.body;
       const action = el('div', 'bl-suggestion-action');
-      const button = el('button', 'bl-suggestion-button');
-      button.type = 'button';
-      button.textContent = item.actionLabel;
+      // The action is Bloom's Button (ADR 0015): outline in the accent, compact, its words and a chevron.
       const chevron = el('span', 'bl-suggestion-chevron');
       chevron.setAttribute('aria-hidden', 'true');
       chevron.textContent = '›';
-      button.appendChild(chevron);
+      const button = Button(item.actionLabel, chevron);
+      button.$own!.style!('outline' as never);
+      button.$own!.size!('compact' as never);
+      button.$own!.tint!('accent' as never);
       button.addEventListener('click', () => choose(item.id));
       action.appendChild(button);
       detail.append(ornament, head, body, action);

@@ -2167,13 +2167,12 @@ fun GroupedSectionItem(
 }
 
 // ---- the post's action bar -----------------------------------------------------------
-// Bloom's EngagementBar (src/engagement-bar), at its `md` geometry: a 20 glyph, 6/2 padding,
-// a 4 gap to a 13 tabular count, the bar bled 6 on both sides so the first glyph lines up with
-// the content; an action on in its tone's text colour (`resolveAccentColors(…, 'outlined')`),
-// held on its tone's subtle wash; the pop when a press turns it on, and the count's roll.
+// A post's actions (ADR 0015): each is Bloom's Button, plain and compact, its ink the neutral tint at rest and its tone's when on
+// (`selected`); the bar lays them out, bled by the compact Button's side padding (10) so the first glyph lines up with the content,
+// and sizes their glyph (Bloom's EngagementBar rungs: 20 at `md`) and their 13 tabular count; the pop when a press turns one on, and
+// the count's roll.
 
-private const val ENGAGEMENT_PAD_X = 6
-private const val ENGAGEMENT_PAD_Y = 2
+private const val ENGAGEMENT_BLEED = 10
 private const val ENGAGEMENT_COUNT_GAP = 4
 private const val ROLL_DISTANCE = 10
 
@@ -2252,7 +2251,7 @@ fun ActionBar(
       }
       return@CompositionLocalProvider
     }
-    Row(modifier.fillMaxWidth().bleed(ENGAGEMENT_PAD_X.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().bleed(ENGAGEMENT_BLEED.dp), verticalAlignment = Alignment.CenterVertically) {
       content()
       if (trailing != null) {
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -2272,30 +2271,6 @@ private fun Modifier.bleed(x: androidx.compose.ui.unit.Dp): Modifier = layout { 
   val placeable = measurable.measure(wide)
   layout((placeable.width - 2 * px).coerceAtLeast(0), placeable.height) { placeable.place(-px, 0) }
 }
-
-/** A tone's text colour (the outlined foreground) and its subtle wash: `tonePalette`'s. */
-private val Tone.text: Color
-  @Composable get() = when (this) {
-    Tone.success -> BloomTheme.palette.successText
-    Tone.warning -> BloomTheme.palette.warningText
-    Tone.error, Tone.danger -> BloomTheme.palette.errorText
-    Tone.info -> BloomTheme.palette.infoText
-    Tone.secondary, Tone.support -> BloomTheme.palette.secondaryText
-    Tone.tertiary, Tone.action -> BloomTheme.palette.tertiaryText
-    Tone.neutral -> BloomTheme.palette.mutedForeground
-    else -> BloomTheme.palette.primaryText
-  }
-
-private val Tone.wash: Color
-  @Composable get() = when (this) {
-    Tone.success -> BloomTheme.palette.successSubtle
-    Tone.warning -> BloomTheme.palette.warningSubtle
-    Tone.error, Tone.danger -> BloomTheme.palette.errorSubtle
-    Tone.info -> BloomTheme.palette.infoSubtle
-    Tone.secondary, Tone.support -> BloomTheme.palette.secondarySubtle
-    Tone.tertiary, Tone.action -> BloomTheme.palette.tertiarySubtle
-    else -> BloomTheme.palette.primarySubtle
-  }
 
 /** Bloom's `outExpo` (motion's `pop` and `roll`). */
 private val OutExpo = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
@@ -2332,12 +2307,7 @@ fun Action(
 ) {
   val format = LocalCountFormat.current
   val look = LocalEngagementLook.current
-  val onColor = tint.text
-  val color = if (active) onColor else if (look.onImage) Color.White else Colors.muted
-  val wash = if (look.onImage) Color.White.copy(alpha = 0.16f) else tint.wash
   val glyph = if (active) Icons.active(icon) else icon
-  val interaction = remember { MutableInteractionSource() }
-  val pressed by interaction.collectIsPressedAsState()
   val pop = remember { androidx.compose.animation.core.Animatable(1f) }
   var pressedOn by remember { mutableStateOf(false) }
   val shown = count?.let { kotlin.math.round(it.toDouble()).toLong() }?.takeIf { it != 0L || look.showZero }
@@ -2351,62 +2321,63 @@ fun Action(
     }
     pressedOn = false
   }
-  val body = modifier
-    .clip(RoundedCornerShape(50))
-    .background(if (pressed) wash else Color.Transparent)
-    .bloomNodePress(
-      {
-        pressedOn = !active
-        if (rollCount) pressedText = shown?.let(format)
-        onPress?.invoke()
-      },
-      onLongPress,
-      enabled = !loading,
-      interactionSource = interaction,
-    )
-    .semantics { contentDescription = label }
-  val glyphBox: @Composable () -> Unit = {
-    Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {
-      if (loading) {
-        SpinnerIcon(size = 16.dp, tint = if (look.onImage) Color.White else Colors.muted)
-      } else {
-        val t = pop.value
-        if (t < 1f) {
-          // The ring bursts from 0.4 to 1.6 and fades from 0.6.
-          Canvas(Modifier.size(look.icon.dp)) {
-            val r = size.minDimension / 2 * (0.4f + 1.2f * t)
-            drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
+  // The Button's content: the glyph (or Bloom's spinner while busy) and the count, in the Button's ink.
+  val content: @Composable () -> Unit = {
+    val color = currentForeground
+    val glyphBox: @Composable () -> Unit = {
+      Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {
+        if (loading) {
+          SpinnerIcon(size = 16.dp, tint = color)
+        } else {
+          val t = pop.value
+          if (t < 1f) {
+            // The ring bursts from 0.4 to 1.6 and fades from 0.6.
+            Canvas(Modifier.size(look.icon.dp)) {
+              val r = size.minDimension / 2 * (0.4f + 1.2f * t)
+              drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
+            }
           }
+          val scale = if (t < 1f) popScale(t) else 1f
+          Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
         }
-        val scale = if (t < 1f) popScale(t) else 1f
-        Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+      }
+    }
+    val countView: @Composable () -> Unit = {
+      if (shown != null) {
+        RollingCount(format(shown), shown, color, active, look.countSize, rollFrom = pressedText, onRolled = { pressedText = null })
+      }
+    }
+    if (look.vertical) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp)) {
+        glyphBox()
+        countView()
+      }
+    } else {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp)) {
+        glyphBox()
+        countView()
       }
     }
   }
-  val countView: @Composable () -> Unit = {
-    if (shown != null) {
-      RollingCount(format(shown), shown, color, active, look.countSize, rollFrom = pressedText, onRolled = { pressedText = null })
-    }
-  }
-  if (look.vertical) {
-    Column(
-      body.sizeIn(minWidth = 44.dp, minHeight = 44.dp).padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = 4.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp, Alignment.CenterVertically),
-    ) {
-      glyphBox()
-      countView()
-    }
-  } else {
-    Row(
-      body.padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = ENGAGEMENT_PAD_Y.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp),
-    ) {
-      glyphBox()
-      countView()
-    }
-  }
+  Button(
+    content = content,
+    onPress = if (loading) ({}) else ({
+      pressedOn = !active
+      if (rollCount) pressedText = shown?.let(format)
+      onPress?.invoke()
+    }),
+    size = ButtonSize.compact,
+    style = ButtonStyle.plain,
+    // The neutral ink at rest, the tone's when on; over a picture, at rest, the media's ink.
+    tint = if (active) tint else Tone.neutral,
+    foreground = if (look.onImage && !active) MediaTokens.ink else null,
+    selected = active,
+    label = label,
+    modifier = modifier,
+    onLongPress = onLongPress,
+    // A column's action (a video's) is as tall as its glyph over its count (a line of 18 and 4 above and below).
+    height = if (look.vertical) look.icon.dp + (ENGAGEMENT_COUNT_GAP + 26).dp else null,
+  )
 }
 
 /**
