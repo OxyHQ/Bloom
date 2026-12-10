@@ -8508,12 +8508,15 @@ impl<'a> Emitter<'a> {
         // A root stack that holds a scroll that grows (`VStack { Header(); ScrollView { … }.grow() }`) is already the screen's canvas: the list
         // takes what the header leaves, and wrapped in a second vertical scroll it would have no height (it draws nothing). A list without
         // `.grow()` under other views is the screen's scroll as before (`virtual_list_in_screen`). `.screenScroll(.auto)` asks for the wrapper by name.
+        // So is one that holds a list that pages (`.scrollTargetBehavior(.paging)`, a reel a page): each page is the screen's height, which a
+        // vertical scroll around it would make unbounded (pages of no height, nothing drawn or played).
         let holds_scroll = !scroll_asked && {
             let child = pad(indent + 1);
-            drawn.lines().any(|l| {
-                l.strip_prefix(child.as_str())
-                    .is_some_and(|rest| rest.starts_with("ScrollView(") && rest.contains("weight("))
-            })
+            drawn.contains(", paging = true")
+                || drawn.lines().any(|l| {
+                    l.strip_prefix(child.as_str())
+                        .is_some_and(|rest| rest.starts_with("ScrollView(") && rest.contains("weight("))
+                })
         };
         let drawn = if scrolls && !holds_scroll {
             let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
