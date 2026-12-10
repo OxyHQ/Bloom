@@ -81,7 +81,7 @@ pub enum Value<'s> {
     None,
     /// A string literal.
     Str(&'s str),
-    /// A name with methods called on it (`clear.dimmed()`, `identity`): the
+    /// A name with methods called on it (`regular.tint('primary')`, `identity`): the
     /// root's name, the methods outermost first, and whether the name is the
     /// language's `identity` glass.
     Path { root: &'s str, methods: Vec<&'s str>, identity: bool },
@@ -169,8 +169,8 @@ struct Glass {
     in_content: bool,
     /// Tinted with a colour (`.tint()`, or `glassProminent`'s accent).
     tinted: bool,
-    /// `clear` with neither a tint nor `.dimmed()`.
-    undimmed_clear: bool,
+    /// `clear` or `.dimmed()`: the clear glass Bloom has no more (ADR 0015).
+    clear: bool,
 }
 
 impl Rules {
@@ -266,13 +266,13 @@ impl Rules {
                     *count += 1;
                 }
             }
-            if glass.undimmed_clear {
-                self.warnings.push(Problem {
+            if glass.clear {
+                self.errors.push(Problem {
                     span: glass.span,
-                    message: "clear glass with no dimming layer".into(),
+                    message: "there is no clear glass".into(),
                     help: Some(
-                        "Apple: clear glass sits over rich media, with a dimming layer when the media is bright: \
-                         .glass(clear.dimmed()), or a tint"
+                        "every glass is tinted and blurred, the same on every platform (ADR 0015): write .glass(), or \
+                         .glass(regular.tint(…)) for a tinted one; over media it takes the colour of what is under it"
                             .into(),
                     ),
                     docs: vec![Doc::Tour(Tour::LiquidGlassRules), Doc::modifier("glass")],
@@ -387,7 +387,7 @@ fn glass_of(chain: &Chain) -> Option<Glass> {
     let in_content = chain.has("inContent");
     let mut glass: Option<Span> = None;
     let mut identity = false;
-    let (mut tinted, mut undimmed_clear) = (false, false);
+    let (mut tinted, mut clear) = (false, false);
     for modifier in &chain.modifiers {
         match modifier.name {
             "glass" => {
@@ -404,7 +404,7 @@ fn glass_of(chain: &Chain) -> Option<Glass> {
                 }
                 glass = (!identity).then_some(modifier.span);
                 tinted = methods.contains(&"tint");
-                undimmed_clear = root == "clear" && !tinted && !methods.contains(&"dimmed");
+                clear = root == "clear" || methods.contains(&"dimmed");
             }
             "style" if matches!(modifier.value, Value::Str("glass" | "glassProminent")) => {
                 glass = glass.or(Some(modifier.span));
@@ -416,7 +416,7 @@ fn glass_of(chain: &Chain) -> Option<Glass> {
     if glass.is_none() && chain.kind == "fab" && !identity {
         glass = Some(chain.root);
     }
-    glass.map(|span| Glass { span, in_content, tinted, undimmed_clear })
+    glass.map(|span| Glass { span, in_content, tinted, clear })
 }
 
 /// A `Button` or `FAB` whose content is glyphs alone has a `.label()`: the

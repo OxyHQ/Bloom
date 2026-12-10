@@ -527,12 +527,12 @@ Glass is SwiftUI's `glassEffect`: Liquid Glass on iOS 26, the lens on Android
 and OxyOS, Bloom's frosted `Surface` on the web.
 
 ```tsx check
-import { Button, HStack, Icon, Text, regular, clear } from '@oxy.so/bloom-language';
+import { Button, HStack, Icon, Text, regular } from '@oxy.so/bloom-language';
 import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
 
 export const chip = Text('Live').padding('horizontal', 'sm').padding('vertical', 'xs').glass().corner('full');
 export const tinted = HStack(Text('Recording')).padding('sm').glass(regular.tint('error', 'medium')).corner('lg');
-export const overPhoto = Button(Icon(RiShareLine)).label('Share').glass(clear.dimmed());
+export const overPhoto = Button(Icon(RiShareLine)).label('Share').glass();
 ```
 
 ### Glass groups
@@ -570,7 +570,7 @@ export function Tools() {
 | --- | --- |
 | `.glass()` (`regular`) | chrome over content: bars, floating buttons, headers |
 | `.glass(regular.tint(role, opacity?))` | the one prominent control (opacities `subtle` `dim` `medium` `strong`) |
-| `.glass(clear)` | over media; dim it (`clear.dimmed()`) or tint it |
+| over media | the same `.glass()`: it takes the colour of what is under it; there is no clear glass (ADR 0015) |
 | `.glass(identity)` | no glass, same chain (`editing ? regular : identity`) |
 | `Button(...).style('glass' \| 'glassProminent')` | a control on glass |
 | `.blur()` | Bloom's floating island (not glass) |

@@ -1745,10 +1745,9 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .overlay }
   }
 
-  /// `glassMaterial`: 2 token(s).
+  /// `glassMaterial`: 1 token(s).
   public enum GlassMaterial: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case regular = "regular"
-    case clear = "clear"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .regular }

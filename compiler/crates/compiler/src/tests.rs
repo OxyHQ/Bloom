@@ -3427,17 +3427,13 @@ fn rules(body: &str) -> crate::Output {
 }
 
 #[test]
-fn clear_glass_takes_a_dimming_layer() {
-    let bare = rules("export const x = () => VStack(Text('a')).glass(clear);\n");
-    assert_eq!(messages(&bare.warnings), ["clear glass with no dimming layer"]);
-    let dimmed = rules("export const x = () => VStack(Text('a')).glass(clear.dimmed());\n");
-    assert!(
-        dimmed.warnings.is_empty() && dimmed.diagnostics.is_empty(),
-        "{:?}",
-        messages(&dimmed.diagnostics)
-    );
-    let tinted = rules("export const x = () => VStack(Text('a')).glass(clear.tint('primary'));\n");
-    assert!(tinted.warnings.is_empty());
+fn there_is_no_clear_glass() {
+    for glass in ["clear", "clear.dimmed()", "clear.tint('primary')", "regular.dimmed()"] {
+        let out = rules(&format!("export const x = () => VStack(Text('a')).glass({glass});\n"));
+        assert_eq!(messages(&out.diagnostics), ["there is no clear glass"], "{glass}");
+    }
+    let regular = rules("export const x = () => VStack(Text('a')).glass(regular.tint('primary'));\n");
+    assert!(regular.diagnostics.is_empty() && regular.warnings.is_empty());
 }
 
 #[test]

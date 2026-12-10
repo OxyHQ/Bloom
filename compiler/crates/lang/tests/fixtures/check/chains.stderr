@@ -19,8 +19,8 @@ help: name what it does: Button(Icon(…)).label('Share')
 error[B0500]: glass on glass: this glass is inside another glass
   --> check/chains.bloom:10:21
    |
-10 |           Text("b").glass(clear.dimmed())
-   |                     ^^^^^^^^^^^^^^^^^^^^^
+10 |           Text("b").glass(regular)
+   |                     ^^^^^^^^^^^^^^
    |
 help: Liquid Glass is one layer: drop this .glass(), or put both side by side in a GlassGroup
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#liquid-glass-rules
@@ -44,10 +44,10 @@ help: write `struct X: View { … var body: some View { … } }`, or run `bloomc
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#141-bloomc-migrate---from-0x-20
 
 warning[B0602]: cannot find TS declarations for "@oxy.so/bloom-language"
- --> check/chains.bloom:2:32
+ --> check/chains.bloom:2:25
   |
-2 | import { clear, regular } from "@oxy.so/bloom-language"
-  |                                ^^^^^^^^^^^^^^^^^^^^^^^^ its names are `Foreign`: annotate them before Bloom logic uses them
+2 | import { regular } from "@oxy.so/bloom-language"
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^ its names are `Foreign`: annotate them before Bloom logic uses them
   |
 help: check the path, the `paths` map or that the package is installed
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary

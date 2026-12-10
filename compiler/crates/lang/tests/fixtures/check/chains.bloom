@@ -1,5 +1,5 @@
 // The chain rules the embedded pass holds over TSX, held over `.bloom`.
-import { clear, regular } from "@oxy.so/bloom-language"
+import { regular } from "@oxy.so/bloom-language"
 
 view Bars(items: [String]) {
   body {
@@ -7,7 +7,7 @@ view Bars(items: [String]) {
       HStack {
         Button(Icon("share"))
         VStack {
-          Text("b").glass(clear.dimmed())
+          Text("b").glass(regular)
         }
         .glass(regular)
       }

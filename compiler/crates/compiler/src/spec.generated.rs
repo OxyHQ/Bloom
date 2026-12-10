@@ -77,7 +77,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("tone", &["neutral", "accent", "vivid", "support", "action", "success", "warning", "danger", "info"]),
     ("engagementTone", &["primary", "vivid", "secondary", "tertiary", "success", "warning", "error", "info"]),
     ("controlSize", &["xs", "sm", "md", "lg", "xl"]),
-    ("glassMaterial", &["regular", "clear"]),
+    ("glassMaterial", &["regular"]),
     ("glassTransition", &["matchedGeometry", "materialize"]),
     ("buttonStyle", &["solid", "subtle", "outline", "plain", "glass", "glassProminent"]),
     ("titleVisibility", &["automatic", "visible", "hidden"]),
@@ -2244,7 +2244,6 @@ pub const MODIFIER_CATEGORIES: &[(&str, &str)] = &[
 /// A glass value's methods (`regular.tint('primary', 'subtle')`) → their parameter types.
 pub const GLASS_VALUE: &[(&str, &[&str])] = &[
     ("tint", &["colorRole", "glassOpacity?"]),
-    ("dimmed", &[]),
     ("interactive", &["boolean?"]),
 ];
 

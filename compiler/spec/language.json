@@ -258,7 +258,7 @@
       "baseline": "baseline"
     },
     "glassOpacity": {
-      "$comment": "A glass tint's transparency. dim is Apple's dimming layer under clear glass over bright media (35% black: clear.dimmed()).",
+      "$comment": "A glass tint's transparency.",
       "subtle": 0.24,
       "dim": 0.35,
       "medium": 0.48,
@@ -560,7 +560,7 @@
       "info"
     ],
     "controlSize": ["xs", "sm", "md", "lg", "xl"],
-    "glassMaterial": ["regular", "clear"],
+    "glassMaterial": ["regular"],
     "glassTransition": ["matchedGeometry", "materialize"],
     "buttonStyle": ["solid", "subtle", "outline", "plain", "glass", "glassProminent"],
     "titleVisibility": ["automatic", "visible", "hidden"],
@@ -1276,7 +1276,6 @@
   "glassValue": {
     "$comment": "A glass value's methods (regular.tint('primary', 'subtle')): their parameter types, as in modifiers. A tint is a colour role alone, at a glassOpacity.",
     "tint": ["colorRole", "glassOpacity?"],
-    "dimmed": [],
     "interactive": ["boolean?"]
   },
   "toneRole": {

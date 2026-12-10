@@ -75,27 +75,22 @@ import so.oxy.bloom.glassmenu.motion.GlassJelly
 import so.oxy.bloom.glassmenu.overlay.GlassFeedback
 
 /**
- * `.glass(value)`: the material a glass value names (`regular`, the default, or `clear`), a tint
- * (a colour role at a glass opacity), dimmed, and interactive (it answers a press). The language's
- * `GlassValue` (spec `glassValue`).
+ * `.glass(value)`: Bloom's one glass (`regular`; there is no clear glass, ADR 0015), a tint (a colour role at a glass opacity) and
+ * interactive (it answers a press). The language's `GlassValue` (spec `glassValue`).
  */
 @Immutable
 data class GlassValue(
-  val material: GlassMaterial = GlassMaterial.regular,
   val tint: Color? = null,
   val tintOpacity: GlassOpacity? = null,
-  val dimmed: Boolean = false,
   val interactive: Boolean = false,
 ) {
   fun tint(color: Color, opacity: GlassOpacity? = null): GlassValue = copy(tint = color, tintOpacity = opacity)
 
-  fun dimmed(): GlassValue = copy(dimmed = true)
-
   fun interactive(on: Boolean = true): GlassValue = copy(interactive = on)
 
   companion object {
+    /** Bloom's one glass (ADR 0015: there is no clear glass). */
     val regular = GlassValue()
-    val clear = GlassValue(GlassMaterial.clear)
   }
 }
 
@@ -156,26 +151,17 @@ fun Modifier.bloomMaterial(
 }
 
 /**
- * `.glass(value)`: a glass value's material. Where the device has the lens engine (Android 13+, a
- * hardware canvas), [bloomLens] draws the shared Lens material. In a screen's chrome its
- * source is the actual sibling content. Elsewhere it uses the scoped backing. The tint rendition: regular glass paints the edge's sheen over
- * the surface in scope (its own body only when tinted), clear glass paints the surface fill at its
- * opacity with no sheen, and `.dimmed()` darkens the body as Apple's dimming layer does.
+ * `.glass(value)`: Bloom's one glass. Where the device has the lens engine (Android 13+, a hardware canvas), [bloomLens] draws the
+ * shared Lens material; in a screen's chrome its source is the actual sibling content. Elsewhere the surface in scope paints its body
+ * (a tinted glass's own colour at its veil) under the edge's sheen.
  */
 fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.Infinity): Modifier = composed {
-  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !value.dimmed) {
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
     return@composed if (LocalScreenBackdrop.current == null && LocalFloatingRegion.current && !LocalSheetContent.current)
       bloomWindowLens(value, corner) else bloomLens(value, corner)
   }
-  val material = value.material
-  val opacity = (value.tintOpacity ?: material.tintOpacity)?.value
-  val fill = when {
-    value.tint != null -> value.tint.copy(alpha = opacity ?: value.tint.alpha)
-    material.fillsSurface -> Colors.surface.copy(alpha = opacity ?: 1f)
-    else -> Colors.surface
-  }
-  val body = if (value.dimmed) dim(fill) else fill
-  bloomMaterial(materialShape(corner), body, sheen = material.sheen, pressable = value.interactive)
+  val body = value.tint?.let { it.copy(alpha = value.tintOpacity?.value ?: GlassTokens.TintedVeil) } ?: Colors.surface
+  bloomMaterial(materialShape(corner), body, sheen = true, pressable = value.interactive)
 }
 
 /** A dialog owns its drawing layer. Its glass samples the presenting window, which never
@@ -993,17 +979,6 @@ fun Modifier.bloomEdgeScroll(
 
 /** A capsule (`Dp.Infinity`) or a rounded rectangle. */
 fun materialShape(corner: Dp): Shape = if (corner == Dp.Infinity) RoundedCornerShape(50) else RoundedCornerShape(corner)
-
-/** `.dimmed()`: the glass's body under Apple's dimming layer (35% black, `GlassOpacity.dim`). */
-private fun dim(color: Color): Color {
-  val a = GlassOpacity.dim.value
-  return Color(
-    red = color.red * (1f - a),
-    green = color.green * (1f - a),
-    blue = color.blue * (1f - a),
-    alpha = color.alpha + (1f - color.alpha) * a,
-  )
-}
 
 /** A surface's press: the engine's jelly, run each frame while it moves, and the press's haptic. */
 private class MaterialPress(val modifier: Modifier)

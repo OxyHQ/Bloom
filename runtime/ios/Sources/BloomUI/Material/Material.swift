@@ -3,12 +3,13 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-public enum BloomGlassKind: Sendable, Equatable { case regular, clear }
+/// The one glass (ADR 0015: there is no clear glass).
+public enum BloomGlassKind: Sendable, Equatable { case regular }
 
 /// What a surface is made of.
 public enum BloomMaterial: Sendable, Equatable {
   /// Liquid Glass: `tint` a colour role at `opacity` (the spec's `glassOpacity`).
-  case glass(BloomGlassKind = .regular, tint: Tokens.Color? = nil, opacity: Double? = nil, interactive: Bool = false, dimmed: Bool = false)
+  case glass(BloomGlassKind = .regular, tint: Tokens.Color? = nil, opacity: Double? = nil, interactive: Bool = false)
   /// Regular glass tinted with a tone's role (`buttonStyle(.glassProminent)`).
   case glassProminent(Tokens.Color = .primary)
   /// Bloom's opaque paint of a role.
@@ -71,7 +72,7 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   @available(iOS 26.0, macOS 26.0, *)
   private var systemGlass: Glass {
     switch material {
-    case .glass(_, let tint, let opacity, let interactive, _):
+    case .glass(_, let tint, let opacity, let interactive):
       // Bloom's one glass (spec.glass, ADR 0015): regular and veiled, never clear; untinted, the theme's background at the scheme's
       // veil; tinted, its colour at its opacity, the tinted veil by default.
       let veil = tint.map { BloomColor($0).opacity(opacity ?? GlassTokens.tintedVeil) }
@@ -101,7 +102,7 @@ extension BloomMaterial {
     let tint: BloomRGBA
     let strength: Double
     switch self {
-    case .glass(_, let role?, let opacity, _, _):
+    case .glass(_, let role?, let opacity, _):
       tint = palette.rgba(role)
       strength = opacity ?? MaterialTokens.opacity(.subtle)
     case .glassProminent(let role):

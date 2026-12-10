@@ -1,0 +1,44 @@
+error[B0500]: there is no clear glass
+ --> check/no_clear_glass.bloom:7:17
+  |
+7 |       Text("a").glass(clear)
+  |                 ^^^^^^^^^^^^
+  |
+help: every glass is tinted and blurred, the same on every platform (ADR 0015): write .glass(), or .glass(regular.tint(…)) for a tinted one; over media it takes the colour of what is under it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#liquid-glass-rules
+
+error[B0500]: there is no clear glass
+ --> check/no_clear_glass.bloom:8:17
+  |
+8 |       Text("b").glass(regular.dimmed())
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: every glass is tinted and blurred, the same on every platform (ADR 0015): write .glass(), or .glass(regular.tint(…)) for a tinted one; over media it takes the colour of what is under it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#liquid-glass-rules
+
+warning[B0950]: `view`/`screen`/`layout` declarations is Bloom 0.x (once in this file)
+ --> check/no_clear_glass.bloom:4:1
+  |
+4 | view Clear {
+  | ^^^^ retired in 2.0
+  |
+help: write `struct X: View { … var body: some View { … } }`, or run `bloomc migrate --from 0.x` on the file
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#141-bloomc-migrate---from-0x-20
+
+warning[B0602]: cannot find TS declarations for "@oxy.so/bloom-language"
+ --> check/no_clear_glass.bloom:2:32
+  |
+2 | import { clear, regular } from "@oxy.so/bloom-language"
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^ its names are `Foreign`: annotate them before Bloom logic uses them
+  |
+help: check the path, the `paths` map or that the package is installed
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
+
+warning[B0500]: 2 glasses side by side outside a GlassGroup
+ --> check/no_clear_glass.bloom:6:5
+  |
+6 |     VStack {
+  |     ^^^^^^^^
+  |
+help: wrap them in GlassGroup(...): nearby glass renders together, blends and morphs as one
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tour.mdx#glass-groups

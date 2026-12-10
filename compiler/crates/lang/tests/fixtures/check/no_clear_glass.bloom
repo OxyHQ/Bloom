@@ -1,0 +1,11 @@
+// There is no clear glass (ADR 0015): every glass is tinted and blurred. `clear` and `.dimmed()` are errors with that help.
+import { clear, regular } from "@oxy.so/bloom-language"
+
+view Clear {
+  body {
+    VStack {
+      Text("a").glass(clear)
+      Text("b").glass(regular.dimmed())
+    }
+  }
+}

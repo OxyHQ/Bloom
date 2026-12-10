@@ -114,7 +114,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("fontFamily", &[("mono", "mono"), ("display", "display"), ("systemMono", "system-mono")]),
     ("galleryIndicator", &[("dots", "dots"), ("thumbnails", "thumbnails")]),
     ("galleryStyle", &[("overlay", "overlay"), ("page", "page")]),
-    ("glassMaterial", &[("regular", "regular"), ("clear", "clear")]),
+    ("glassMaterial", &[("regular", "regular")]),
     ("glassOpacity", &[("subtle", "subtle"), ("dim", "dim"), ("medium", "medium"), ("strong", "strong")]),
     ("glassTransition", &[("matchedGeometry", "matchedGeometry"), ("materialize", "materialize")]),
     ("gridFlow", &[("rows", "rows"), ("columns", "columns")]),
