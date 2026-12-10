@@ -67,17 +67,20 @@ public struct HStack<Content: View>: View {
 
 /// Children drawn over one another, aligned in the stack.
 public struct ZStack<Content: View>: View {
-  var alignment: SwiftUI.Alignment
+  var layerAlignment: SwiftUI.Alignment
   let content: Content
 
   public init(alignment: Tokens.Anchor = .center, @ViewBuilder content: () -> Content) {
-    self.alignment = alignment.swift
+    self.layerAlignment = alignment.swift
     self.content = content()
   }
 
   public var body: some View {
-    SwiftUI.ZStack(alignment: alignment) { content }
+    SwiftUI.ZStack(alignment: layerAlignment) { content }
   }
+
+  /// `.alignment(.bottom)`: where the layers sit in the stack.
+  public func alignment(_ anchor: Tokens.Anchor) -> Self { var z = self; z.layerAlignment = anchor.swift; return z }
 }
 
 extension BloomJustify {

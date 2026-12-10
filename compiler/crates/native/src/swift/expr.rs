@@ -684,8 +684,15 @@ impl Emitter<'_> {
         // a view, drawn as one (its universal modifiers BloomUI's).
         if matches!(&call.callee.kind, ExprKind::Field(..)) {
             let chain = self.view_chain(e);
+            // A view a value holds (`content.glassID(id, scope).onPress { … }` of a `(View) -> View` closure's parameter) is
+            // drawn as one too: its modifiers are BloomUI's.
+            let held_view = matches!(chain.base.kind, ExprKind::Name(_))
+                && matches!(
+                    self.file.checked.types.get(&chain.base.id),
+                    Some(bloom_lang::backend::Ty::View(_))
+                );
             if !chain.mods.is_empty()
-                && super::view::constructor(chain.base).is_some_and(super::nodes::is_node)
+                && (super::view::constructor(chain.base).is_some_and(super::nodes::is_node) || held_view)
             {
                 return self.view_expr(e, self.indent);
             }

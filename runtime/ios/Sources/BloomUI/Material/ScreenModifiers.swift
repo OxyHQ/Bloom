@@ -89,8 +89,8 @@ extension View {
   /// shows through), centred at (`x`, `y`) of the view, moved by `dx`/`dy` and scaled by `scale` (at rest when it follows a scroll,
   /// `over`).
   public func bloomCutout(
-    diameter: Double? = nil, width: Double? = nil, height: Double? = nil, corner: Double? = nil, x: Double, y: Double,
-    over: ClosedRange<Double>? = nil, scale: Double = 1, dx: Double = 0, dy: Double = 0
+    diameter: Double? = nil, width: Double? = nil, height: Double? = nil, corner: Double? = nil, x: Double? = nil,
+    y: Double? = nil, over: ClosedRange<Double>? = nil, scale: Double = 1, dx: Double = 0, dy: Double = 0
   ) -> some View {
     let w = diameter ?? width ?? 0
     let h = diameter ?? height ?? 0
@@ -100,10 +100,11 @@ extension View {
     return mask {
       Rectangle()
         .overlay {
-          GeometryReader { _ in
+          // The hole's centre is (`x`, `y`) from the view's top leading corner, its centre where either is left out.
+          GeometryReader { box in
             RoundedRectangle(cornerRadius: radius * k, style: .continuous)
               .frame(width: w * k, height: h * k)
-              .position(x: x + ox, y: y + oy)
+              .position(x: (x ?? box.size.width / 2) + ox, y: (y ?? box.size.height / 2) + oy)
               .blendMode(.destinationOut)
           }
         }
