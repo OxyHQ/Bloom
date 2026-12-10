@@ -5,10 +5,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
+const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .replace(/\s+/g, ' ');
 
 test('a run inside a text inherits its wrapping', () => {
-  const rule = /:is\(\.bl-text, \.bl-raw\) \.bl-text, :is\(\.bl-text, \.bl-raw\) \.bl-raw \{([^}]*)\}/.exec(css)?.[1] ?? '';
+  const rule =
+    /:is\(\.bl-text, \.bl-raw\) \.bl-text, :is\(\.bl-text, \.bl-raw\) \.bl-raw \{([^}]*)\}/.exec(
+      css,
+    )?.[1] ?? '';
   expect(rule).toContain('white-space: inherit;');
   expect(rule).toContain('overflow-wrap: inherit;');
 });

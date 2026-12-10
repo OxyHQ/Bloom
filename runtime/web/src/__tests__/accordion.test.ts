@@ -25,7 +25,15 @@ function sections(open: readonly [() => unknown, (v: unknown) => void]) {
   );
   const triggers = [...host.querySelectorAll<HTMLButtonElement>('.bl-acc-trigger')];
   const contents = [...host.querySelectorAll<HTMLElement>('.bl-acc-content')];
-  return { host, triggers, contents, dispose: () => (stop(), host.remove()) };
+  return {
+    host,
+    triggers,
+    contents,
+    dispose: () => {
+      stop();
+      host.remove();
+    },
+  };
 }
 
 test('a String binding opens one section at a time, and the press on the open one closes it', async () => {
