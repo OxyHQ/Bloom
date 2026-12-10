@@ -372,11 +372,15 @@ function merge(shell, parts) {
       .replace(/<meta\b[^>]*>/gi, (tag) => (supersededMeta(tag) ? '' : tag))
       .replace(/<link\b[^>]*>/gi, (tag) =>
         /\brel\s*=\s*(["']?)canonical\1[\s/>]/i.test(tag) ? '' : tag,
-      )
-      .replace(
-        /<script\b[^>]*\btype\s*=\s*(["'])application\/ld\+json\1[^>]*>[\s\S]*?<\/script>/gi,
-        '',
       );
+    // The shell's own structured data gives way to the origin's. Removed until none is left, so a block
+    // that removing another one joins together is removed too.
+    const structured =
+      /<script\b[^>]*\btype\s*=\s*(["'])application\/ld\+json\1[^>]*>[\s\S]*?<\/script>/gi;
+    for (let before = ''; before !== html; ) {
+      before = html;
+      html = html.replace(structured, '');
+    }
     let addition = head;
     const title = /<title\b([^>]*)>([\s\S]*?)<\/title>/i.exec(head);
     if (title) {
