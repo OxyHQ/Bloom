@@ -21,7 +21,9 @@ porque esas decisiones necesitan datos que la API pública no expone.
   sustituye descripción, robots, Open Graph, Twitter, canonical y JSON-LD del build; su estado y su `X-Robots-Tag` son los de la página. Las
   redirecciones del origen se reenvían en el host de la petición (la beta sigue en beta); robots.txt, sitemaps, ActivityPub y oEmbed pasan tal cual;
   un origen que responde HTML deja la página como está; un origen caído da 503 con `Retry-After` y `noindex`.
-- **Caché en el edge** bajo la dirección pública (`https://<host><ruta>`), así la purga de esa URL la purga; sirve lo caducado dentro de
+- **Caché en el edge** bajo la dirección pedida, en el host que sirve el Worker (`https://<host de la petición><ruta>`), nunca bajo el de
+  producción desde una beta (la caché de la zona es una sola); en producción es la dirección pública, así la purga de esa URL la purga, y una beta
+  guarda su copia 60 s como mucho; sirve lo caducado dentro de
   `stale-while-revalidate` mientras vuelve a pedirlo.
 - **En el navegador**, el head que escribió el servidor (marcado `data-bloom-head="server"`) manda en su dirección: los `.documentTitle`/`.documentMeta`…
   de lo mismo esperan. Al ir a otra dirección se retira y se aplican los de las vistas.

@@ -29,9 +29,12 @@
 //    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status;
 //    - the origin down, slow (5 s) or failing: the page, 503, `Retry-After: 30`, `noindex`, never cached;
 //    - anything else (robots.txt, a sitemap, ActivityPub, oEmbed…): relayed as it is.
-//    A page the origin says may be cached at the edge (`public, s-maxage`) is kept under its public address
-//    (`https://<documents.host><path>`), so purging that address purges it; it is served stale within
-//    `stale-while-revalidate` while it is asked for again.
+//    A page the origin says may be cached at the edge (`public, s-maxage`) is kept under the address it was asked at
+//    (`https://<the host this Worker answers><path>`), never under another host's: the edge's cache is the zone's, shared
+//    with the zone's own cache rules and with every other Worker in it, so a beta that kept `https://mention.org/p/1`
+//    would put its parts where `mention.org` reads its pages. On the documents host (production) that address is the
+//    public one, so purging it purges the page; another host (a `beta.`) keeps its copy at most `OTHER_HOST_SECONDS`,
+//    as nothing purges it. It is served stale within `stale-while-revalidate` while it is asked for again.
 //
 // Every other method goes to the origin as it came (the build has no write surface), or to the assets without one.
 //
@@ -52,6 +55,8 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 const ORIGIN_TIMEOUT_MS = 5000;
 /** A 404 or a 410 of the origin is kept this long at the edge. */
 const GONE_SECONDS = 60;
+/** The longest a host other than the documents host (a beta, which no purge reaches) keeps a page, fresh and stale. */
+const OTHER_HOST_SECONDS = 60;
 /** What the origin's page says of itself that the page served keeps. */
 const RELAYED = ['cache-control', 'x-robots-tag', 'retry-after'];
 
@@ -138,11 +143,11 @@ function createWorker(config) {
     const cache = globalThis.caches?.default;
     const cacheable =
       cache && !request.headers.has('authorization') && !request.headers.has('cookie');
-    const key = new Request(`https://${documents.host ?? url.host}${url.pathname}${url.search}`);
+    const key = new Request(cacheKey(url));
     const ask = async () => {
       const found = classify(await askOrigin(request, url, env), request, url);
       if (cacheable && found.kind === 'parts') {
-        const keep = keeping(found);
+        const keep = keptFor(keeping(found), url);
         if (keep) {
           await cache.put(key, stored(found, keep));
           found.cache = 'miss';
@@ -175,6 +180,13 @@ function createWorker(config) {
       return null;
     const stale = /(?:^|,)\s*stale-while-revalidate=(\d+)/.exec(control);
     return [Number(shared[1]), stale ? Number(stale[1]) : 0];
+  }
+
+  /** How long this host keeps it: the documents host as the origin says, any other host at most `OTHER_HOST_SECONDS`. */
+  function keptFor(keep, url) {
+    if (!keep || !documents.host || url.host === documents.host) return keep;
+    const fresh = Math.min(keep[0], OTHER_HOST_SECONDS);
+    return [fresh, Math.min(keep[1], OTHER_HOST_SECONDS - fresh)];
   }
 
   function stored(found, [fresh, stale]) {
@@ -321,6 +333,15 @@ function createWorker(config) {
       return finish(response, request, url);
     },
   };
+}
+
+/**
+ * The edge cache's key for the page at `url`: the address it was asked at, on the host this Worker answers. Never the
+ * documents host's when the Worker answers another (a beta): the zone's cache is shared, and a key on the public host
+ * is the public page's own.
+ */
+function cacheKey(url) {
+  return `https://${url.host}${url.pathname}${url.search}`;
 }
 
 /** The headers that say who is asking (the header comment's "Who is asking"): the reader's own `X-Bloom-*` go first. */

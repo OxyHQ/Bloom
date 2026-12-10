@@ -35,7 +35,7 @@ that origin's document of each address into the build's own page.**
 }
 ```
 
-`host` is the host whose pages the origin is asked for (`X-Forwarded-Host`) and the edge cache's key; a `beta.` host asks for the apex's pages,
+`host` is the host whose pages the origin is asked for (`X-Forwarded-Host`); a `beta.` host asks for the apex's pages,
 so a beta shows production's documents (its canonicals name production) and stays `noindex`. `bloom check` names a mistake in it (B0811).
 
 ### The Worker
@@ -70,19 +70,23 @@ With a document origin, the origin is asked for the page (`GET <origin><path>`, 
 | Anything else: robots.txt, a sitemap, ActivityPub, oEmbed | Relays it as it is |
 
 The origin marks the head tags that describe the address `data-bloom-head="server"`. Every other method goes to the origin as it came (the build
-has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under its public
-address (`https://<host><path>`), served stale within `stale-while-revalidate` while it is asked for again; a 404 or 410 for 60 s; never for a
-request with a cookie or an `Authorization`. A purge of that address (Mention's post purge names `https://mention.org/p/<id>`) purges it. A `beta.`
+has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under the
+address it was asked at, on the host the Worker answers (`https://<request host><path>`), served stale within `stale-while-revalidate` while
+it is asked for again; a 404 or 410 for 60 s; never for a request with a cookie or an `Authorization`. Never under the documents host when the
+Worker answers another: the zone's cache is one, shared with the zone's cache rules and every Worker in it, so a beta that kept
+`https://mention.org/p/<id>` put its parts where production reads its pages (2026-12-10). On the documents host the key is the public address,
+and a purge of it (Mention's post purge names `https://mention.org/p/<id>`) purges it; another host (a `beta.`), which no purge reaches, keeps
+its copy 60 s at most, fresh and stale together. A `beta.`
 host answers `noindex, nofollow` on everything. A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit`,
 `stale` (kept, being asked for again), `miss` (the origin's, now kept) or `bypass` (the origin's, not kept).
 
-**Confirming that a purge reaches the edge's copy.** The copy is a Cache API entry under the public URL, and Cloudflare's purge by URL
+**Confirming that a purge reaches the edge's copy.** On the documents host the copy is a Cache API entry under the public URL, and Cloudflare's purge by URL
 evicts Cache API entries of that zone (the Worker and the address are both in it: `beta.mention.org` and `mention.org` are the
 `mention.org` zone). To confirm it on a deploy, with a page whose origin answer is `public, s-maxage` (a post, a profile):
 
 1. Ask twice for the same address with a plain browser request: the second answer is `X-Bloom-Edge-Cache: hit` (the copy is per data
    centre, so ask from the same place).
-2. Purge `https://<documents.host><path>` (the key, never the beta's address): the dashboard's Custom Purge, or
+2. Purge `https://<documents.host><path>` (the key; a beta's own copy is `https://<beta host><path>`, gone within 60 s): the dashboard's Custom Purge, or
    `POST /zones/<zone>/purge_cache {"files": ["https://mention.org/p/<id>"]}` with a token that may purge that zone (Mention's
    post purge, `postPageEdgePurge.ts`, names this URL already).
 3. Ask again: `X-Bloom-Edge-Cache: miss`, and the page is the origin's current one.
