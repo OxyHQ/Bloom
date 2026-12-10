@@ -490,10 +490,20 @@ struct StoryPlainSticker: View {
       .padding(.horizontal, .md)
       .allowsHitTesting(false)
     } else if kind == .sticker {
-      Image(overlay.image ?? "")
-      .contentFit(.contain)
-      .frame(width: STORY_STICKER, height: STORY_STICKER)
-      .allowsHitTesting(false)
+      // A catalogue sticker's animation (`url`, a Lottie) loops over its still; only the story in front plays it.
+      if let animation = overlay.url, !animation.isEmpty {
+        Lottie(animation)
+        .loop()
+        .fallback(Image(overlay.image ?? "").contentFit(.contain))
+        .decorative()
+        .frame(width: STORY_STICKER, height: STORY_STICKER)
+        .allowsHitTesting(false)
+      } else {
+        Image(overlay.image ?? "")
+        .contentFit(.contain)
+        .frame(width: STORY_STICKER, height: STORY_STICKER)
+        .allowsHitTesting(false)
+      }
     } else if let style = overlay.sticker.style {
       styled(style).allowsHitTesting(false)
     } else {
