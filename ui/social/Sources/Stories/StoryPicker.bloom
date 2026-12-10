@@ -1,6 +1,6 @@
 // A person's stories as a grid of small 9:16 cards, for picking some of them (a highlight's stories from an archive): each card the
-// story's picture, its video's still or its words on their colour, with the day it was posted; a press chooses it (a check in its
-// corner) or lets it go. The grid reads nothing: the app hands it the stories and keeps the choice (`selected`, by id, in the order
+// story's picture, its video's still or its words on their colour, with the day it was posted at its top; a press chooses it (a
+// check at its foot) or lets it go. The grid reads nothing: the app hands it the stories and keeps the choice (`selected`, by id, in the order
 // pressed). While the first stories load it is its skeleton; while more follow, a skeleton row closes it and asks for them
 // (`onMore`) as it comes into view.
 
@@ -75,15 +75,19 @@ public struct StoryPicker: View {
     let chosen = selected.contains(item.id)
     ZStack {
       StoryThumbnail(item: item)
-      // The day it was posted, at the card's foot; the check at its top-trailing corner.
+      // The day it was posted at the card's top-leading corner, the check at its bottom-trailing one (Instagram's archive).
       if let posted = item.createdAt {
         Text(storyDay(posted))
         .font(.xs)
         .weight(.semibold)
         .foregroundStyle(.white)
         .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+        .padding(.horizontal, .xs)
+        .padding(.vertical, .xxs)
+        .background(.black.opacity(0.45))
+        .corner(.xs)
         .padding(.all, .xs)
-        .layerAlignment(x: 0.0, y: 1.0)
+        .layerAlignment(x: 0.0, y: 0.0)
       }
       ZStack {
         if chosen { Icon(.check).size("14").foregroundStyle(.white) }
@@ -93,7 +97,7 @@ public struct StoryPicker: View {
       .border(.white, .thin)
       .corner(.full)
       .padding(.all, .xs)
-      .layerAlignment(x: 1.0, y: 0.0)
+      .layerAlignment(x: 1.0, y: 1.0)
       .accessibilityHidden(true)
     }
     .corner(.xs)
