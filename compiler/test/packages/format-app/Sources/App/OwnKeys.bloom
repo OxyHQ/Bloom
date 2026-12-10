@@ -1,3 +1,4 @@
+// bloom:colour-data a dictionary the subscript test reads, never a view's paint
 // A `[String: V]` is a JS object on the TS backend: its subscript reads its own keys alone, never
 // one its prototype has (lang-mention-35: `table["constructor"]` was `Object`).
 private let colors: [String: String] = ["blue": "#1D9BF0", "plum": "#7C3AED"]

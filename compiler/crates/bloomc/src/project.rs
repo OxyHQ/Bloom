@@ -258,6 +258,14 @@ pub fn check(package: &Package, options: &CheckOptions) -> Result<bool, String> 
     crate::bind::check_tsc(package, options)
 }
 
+/// Whether `path` is the package's own source: under its root, outside its `.bloom/` (the installed runtime and the standard library) and
+/// outside a dependency it holds (`node_modules`).
+fn own_source(package: &Package, path: &Path) -> bool {
+    path.strip_prefix(&package.root).is_ok_and(|relative| {
+        !relative.components().any(|c| matches!(c.as_os_str().to_str(), Some(".bloom" | "node_modules")))
+    })
+}
+
 /// A file of a module being checked: its source and what it shows other files.
 struct FileState {
     path: PathBuf,
@@ -283,6 +291,7 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
     let mut emitted: BTreeMap<usize, Vec<(PathBuf, String)>> = BTreeMap::new();
     let (mut errors, mut warnings, mut files_checked, mut total_files) = (0, 0, 0, 0);
     let mut modules_checked = std::collections::BTreeSet::new();
+    let is_app = manifest.targets.iter().any(|t| t.kind == bloom_lang::package::TargetKind::App);
     for level in package::levels(manifest) {
         // Each file's own key: the compiler, the manifest, its path and its text.
         let mut modules: Vec<(usize, Vec<FileState>)> = Vec::new();
@@ -369,9 +378,17 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
             let state = &modules[m].1[f];
             bloom_lang::compile(&state.source, &shown(&state.path), &compile_options)
         });
-        for (&(m, f, key), output) in stale.iter().zip(results) {
+        for (&(m, f, key), mut output) in stale.iter().zip(results) {
             let (index, states) = &modules[m];
             let state = &states[f];
+            // B0509: an app's own views read the theme in scope (`colours.rs`); a dependency's files, a library's (the theme engine, BloomUI)
+            // and a test's (it compares colours as data) are not an app's views.
+            let tests = manifest.targets[*index].kind == bloom_lang::package::TargetKind::Tests;
+            if is_app && !tests && own_source(package, &state.path) {
+                output
+                    .diagnostics
+                    .extend(bloom_lang::colours::literal_colours(&state.source, &shown(&state.path)));
+            }
             report(&output.warnings);
             report(&output.diagnostics);
             errors += output.diagnostics.len();
@@ -526,5 +543,30 @@ mod tests {
         edit(&root.join("Sources/Feed/Feed.bloom"), "headline(post) +", "(headline(post) ?? \"\") +");
         assert_eq!(rechecked(&package), ["Feed.bloom", "Format.bloom", "Post.bloom"]);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// B0509: an app's own view that writes a colour fails `bloom check`; the same file in a library (the theme engine, BloomUI) does not,
+    /// and a colour by name (an app colour token) is an app's to use.
+    #[test]
+    fn an_apps_view_that_writes_a_colour_fails_the_check() {
+        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false, platforms: Vec::new() };
+        let run = |tag: &str, target: &str, view: &str| {
+            let root = std::env::temp_dir().join(format!("bloom-colours-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            write(
+                &root.join("Package.bloom"),
+                &format!("let package = Package(\n  name: \"Paint\",\n  platforms: [.web],\n  targets: [\n    {target},\n  ]\n)\n"),
+            )
+            .unwrap();
+            write(&root.join("Sources/App/Card.bloom"), view).unwrap();
+            let ok = check_modules(&Package::load(&root).unwrap(), &options, true).unwrap().ok;
+            let _ = std::fs::remove_dir_all(&root);
+            ok
+        };
+        let written = "public struct Card: View {\n  public var body: some View {\n    Text(\"x\").foregroundStyle(Color(hex: \"#0095f6\"))\n  }\n}\n";
+        let named = "private let brand = defineTokens({ color: { brand: \"#0095f6\" } })\n\npublic struct Card: View {\n  public var body: some View {\n    Text(\"x\").foregroundStyle(brand.color.brand)\n  }\n}\n";
+        assert!(!run("app", ".app(\"App\")", written), "an app's written colour passed");
+        assert!(run("library", ".module(\"App\")", written), "a library is not an app's views");
+        assert!(run("token", ".app(\"App\")", named), "an app colour token is a colour by name");
     }
 }

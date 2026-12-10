@@ -17,6 +17,7 @@ pub mod bloomui;
 mod chains;
 mod check;
 mod codable;
+pub mod colours;
 mod composition;
 pub mod conditions;
 mod cow;
