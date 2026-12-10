@@ -41,6 +41,7 @@ import {
   RiPictureInPictureLine,
   RiPlayFill,
   RiRefreshLine,
+  RiRepeat2Line,
   RiSettings3Line,
   RiVolumeDownLine,
   RiVolumeMuteLine,
@@ -98,6 +99,10 @@ export interface VideoLabels {
   readonly playNext?: string;
   readonly quality?: string;
   readonly qualityAuto?: string;
+  readonly loop?: string;
+  readonly sleepTimer?: string;
+  readonly sleepTimerOff?: string;
+  readonly endOfVideo?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -128,6 +133,10 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   playNext: 'Play now',
   quality: 'Quality',
   qualityAuto: 'Auto',
+  loop: 'Loop',
+  sleepTimer: 'Sleep timer',
+  sleepTimerOff: 'Off',
+  endOfVideo: 'End of video',
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
@@ -138,6 +147,22 @@ export interface VideoUpNext {
 
 /** How long the countdown to the next video runs, in seconds. */
 export const UP_NEXT_SECONDS = 5;
+
+/** The sleep timer's choices in minutes (YouTube's); the menu also has Off and the end of the video. */
+export const SLEEP_MINUTES = [10, 15, 20, 30, 45, 60] as const;
+
+/** Minutes as the sleep timer's menu writes them, in the reader's language: `15 minutes`. */
+export function formatMinutes(minutes: number): string {
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: 'unit',
+      unit: 'minute',
+      unitDisplay: 'long',
+    }).format(minutes);
+  } catch {
+    return `${minutes} min`;
+  }
+}
 
 /** The rates of the speed menu, slowest first. */
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
@@ -388,6 +413,9 @@ export interface ChromeHost {
   } | null;
   /** Plays rendition `index` from now on (-1: Auto). */
   chooseQuality?(index: number): void;
+  /** Whether it starts again from the beginning when it ends (the settings' Loop), and turning it. */
+  loops?(): boolean;
+  setLoops?(on: boolean): void;
 }
 
 /** The app's autoplay switch (`.autoplayNext($on)`): whether it is on, and turning it. */
@@ -654,7 +682,19 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   const pipRow = Item($r(() => words().pictureInPicture));
   call(pipRow, 'icon', RiPictureInPictureLine);
   call(pipRow, 'onPress', () => togglePip());
-  const extras = Section(autoRow, pipRow);
+  // Loop: the video starts again at its end (no up next then), the player's own setting.
+  const [looping, setLooping] = $signal(false);
+  const loopRow = Item($r(() => words().loop));
+  call(loopRow, 'icon', RiRepeat2Line);
+  call(loopRow, 'checked', looping);
+  call(loopRow, 'keepOpen', true);
+  call(loopRow, 'onPress', () => {
+    host.setLoops?.(!host.loops?.());
+    setLooping(host.loops?.() ?? false);
+    schedule();
+  });
+  loopRow.hidden = !host.setLoops;
+  const extras = Section(autoRow, loopRow, pipRow);
   const captionRows = Section();
   call(captionRows, 'selection', [
     $r(() => String(captionIndex())),
@@ -697,7 +737,40 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   );
   qualityMenu.hidden = true;
   let qualityKey = '';
-  const settingsMenu = Menu(settingsButton, extras, Section(captionMenu, qualityMenu, rateMenu));
+  // The sleep timer: Off, a number of minutes or the end of the video; when it runs out the video pauses (`sleepFor`), and at the end of
+  // the video nothing plays next.
+  const [sleep, setSleepSignal] = $signal('off');
+  let sleepTimer: ReturnType<typeof setTimeout> | undefined;
+  let slept = false;
+  const sleepOff = Item($r(() => words().sleepTimerOff));
+  call(sleepOff, 'tag', 'off');
+  const sleepEnd = Item($r(() => words().endOfVideo));
+  call(sleepEnd, 'tag', 'end');
+  const sleepRows = Section(
+    sleepOff,
+    ...SLEEP_MINUTES.map((m) => {
+      const row = Item(formatMinutes(m));
+      call(row, 'tag', String(m));
+      return row;
+    }),
+    sleepEnd,
+  );
+  call(sleepRows, 'selection', [sleep, (v: string) => sleepFor(v)] as const);
+  const sleepMenu = Submenu(
+    $r(() => {
+      const v = sleep();
+      const w = words();
+      const now =
+        v === 'off' ? w.sleepTimerOff : v === 'end' ? w.endOfVideo : formatMinutes(Number(v));
+      return `${w.sleepTimer} · ${now}`;
+    }),
+    sleepRows,
+  );
+  const settingsMenu = Menu(
+    settingsButton,
+    extras,
+    Section(captionMenu, qualityMenu, rateMenu, sleepMenu),
+  );
   settingsMenu.classList.add('bl-video-settings-menu');
 
   const pip = glyphButton(pipGlyph, 'bl-video-pip');
@@ -833,6 +906,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       host.ended() &&
       !playing() &&
       !cancelled &&
+      !slept &&
+      sleep() !== 'end' &&
       autoplayOn() &&
       next !== null &&
       goNext !== null;
@@ -931,6 +1006,21 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     schedule();
   };
   const skip = (by: number) => seekTo(host.currentTime() + by);
+  /** The sleep timer set to `choice` ('off', minutes, or 'end'): minutes from now it pauses the video; 'end' waits for its end. */
+  function sleepFor(choice: string) {
+    clearTimeout(sleepTimer);
+    sleepTimer = undefined;
+    setSleepSignal(choice);
+    const minutes = Number(choice);
+    if (minutes > 0) {
+      sleepTimer = setTimeout(() => {
+        sleepTimer = undefined;
+        setSleepSignal('off');
+        if (playing()) host.pause();
+      }, minutes * 60_000);
+    }
+    schedule();
+  }
   function setRate(next: number) {
     setRateSignal(next);
     if (element) element.playbackRate = next;
@@ -1319,7 +1409,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     const more = settingsExtras([...items], caps);
     autoRow.hidden = !more.includes('autoplay');
     pipRow.hidden = !more.includes('pictureInPicture');
-    extras.hidden = autoRow.hidden && pipRow.hidden;
+    extras.hidden = autoRow.hidden && pipRow.hidden && loopRow.hidden;
     captionMenu.hidden = !caps.captions;
   }
   const drawWords = () => {
@@ -1347,6 +1437,12 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     bigPath.setAttribute('d', on ? PAUSE_SHAPE : PLAY_SHAPE);
     bigPath.style.setProperty('d', `path("${on ? PAUSE_SHAPE : PLAY_SHAPE}")`);
     const over = !on && host.ended();
+    // The sleep timer set to the end of the video: it ends there, nothing next (the timer is spent); playing again plays on.
+    if (over && sleep() === 'end') {
+      slept = true;
+      setSleepSignal('off');
+    } else if (on) slept = false;
+    setLooping(host.loops?.() ?? false);
     bigPlay.toggleAttribute('data-ended', over);
     named(bigPlay, over ? words().replay : on ? words().pause : words().play, VIDEO_KEYS.play);
     drawUpNext();
@@ -1467,6 +1563,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     resize,
     dispose() {
       clearTimeout(hideTimer);
+      clearTimeout(sleepTimer);
       clearTimeout(busyTimer);
       clearTimeout(pulseTimer);
       pulseRun?.cancel();

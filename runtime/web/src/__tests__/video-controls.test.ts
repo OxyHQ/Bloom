@@ -216,6 +216,87 @@ test('the settings menu sets the speed of the picture, its row saying the rate',
   p.dispose();
 });
 
+test("the settings' Loop turns the player's loop on and off, its row checked while it loops", async () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model);
+  p.play().click();
+  p.q<HTMLButtonElement>('.bl-video-settings').click();
+  await Promise.resolve();
+  const rows = () => [...document.querySelectorAll<HTMLElement>('.bl-menu-item')];
+  const text = (r: HTMLElement | undefined) => r?.querySelector('.bl-menu-text')?.textContent;
+  const loop = () => rows().find((r) => text(r) === 'Loop');
+  expect(loop()?.hidden).toBe(false);
+  loop()?.click();
+  await Promise.resolve();
+  expect(model.loops).toBe(true);
+  expect(p.q<HTMLVideoElement>('video').loop).toBe(true);
+  expect(loop()?.getAttribute('aria-checked')).toBe('true');
+  loop()?.click();
+  await Promise.resolve();
+  expect(model.loops).toBe(false);
+  p.dispose();
+});
+
+test('the sleep timer pauses the video when its minutes run out, and set to the end of the video plays nothing next', async () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model);
+  p.play().click();
+  const rows = () => [...document.querySelectorAll<HTMLElement>('.bl-menu-item')];
+  const text = (r: HTMLElement | undefined) => r?.querySelector('.bl-menu-text')?.textContent ?? '';
+  const choose = async (row: string) => {
+    p.q<HTMLButtonElement>('.bl-video-settings').click();
+    await Promise.resolve();
+    rows()
+      .find((r) => text(r).startsWith('Sleep timer'))
+      ?.click();
+    await Promise.resolve();
+    rows()
+      .find((r) => text(r) === row)
+      ?.click();
+    await Promise.resolve();
+  };
+  await choose('15 minutes');
+  p.q<HTMLButtonElement>('.bl-video-settings').click();
+  await Promise.resolve();
+  expect(text(rows().find((r) => text(r).startsWith('Sleep timer')))).toBe(
+    'Sleep timer · 15 minutes',
+  );
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  jest.advanceTimersByTime(14 * 60_000);
+  expect(model.isPlaying).toBe(true);
+  jest.advanceTimersByTime(60_000);
+  expect(model.isPlaying).toBe(false);
+  p.dispose();
+
+  // The end of the video: the app's next video is not offered.
+  const [on, setOn] = $signal(true);
+  let went = 0;
+  const second = new Model('https://x/b.mp4');
+  const q = player(second, (v) => {
+    own(v, 'autoplayNext', [on, setOn]);
+    own(v, 'upNext', { title: 'Next one' });
+    own(v, 'onAutoplayNext', () => went++);
+  });
+  q.play().click();
+  const rowsQ = () => [...document.querySelectorAll<HTMLElement>('.bl-menu-item')];
+  q.q<HTMLButtonElement>('.bl-video-settings').click();
+  await Promise.resolve();
+  rowsQ()
+    .find((r) => text(r).startsWith('Sleep timer'))
+    ?.click();
+  await Promise.resolve();
+  rowsQ()
+    .find((r) => text(r) === 'End of video')
+    ?.click();
+  await Promise.resolve();
+  second.$set('isPlaying', false);
+  q.q<HTMLVideoElement>('video').dispatchEvent(new Event('ended'));
+  expect(q.q('.bl-video-upnext').hidden).toBe(true);
+  jest.advanceTimersByTime(6000);
+  expect(went).toBe(0);
+  q.dispose();
+});
+
 test('the controls hide 3 s after it plays and stay while it is paused; a tap on the picture plays or pauses and shows them', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);

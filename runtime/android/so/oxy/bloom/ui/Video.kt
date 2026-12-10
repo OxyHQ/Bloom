@@ -646,6 +646,11 @@ internal class VideoSlot(val player: VideoPlayer) {
   /** The renditions of the source (media3's video tracks) and the one chosen in the quality menu (-1: Auto, media3's adaptive choice). */
   var levels by mutableStateOf<List<VideoLevel>>(emptyList())
   var qualityChoice by mutableStateOf(-1)
+  /** The sleep timer: its choice (minutes; 0 off; -1 the end of the video), when its minutes run out (a clock time, 0: none), and whether
+   *  it stopped the video at its end (nothing plays next until it plays again). */
+  var sleepChoice by mutableStateOf(0)
+  var sleepUntil by mutableStateOf(0L)
+  var slept by mutableStateOf(false)
   /** The caption chosen (-1: off) and the cue showing now, drawn over the picture. */
   var captionChoice by mutableStateOf(-1)
   var cue by mutableStateOf("")

@@ -100,7 +100,9 @@ export function cueText(track: TextTrack | null | undefined): string {
   if (!cues) return '';
   const lines: string[] = [];
   for (let i = 0; i < cues.length; i++) {
-    const cue = cues[i] as (TextTrackCue & { text?: string; getCueAsHTML?: () => DocumentFragment }) | undefined;
+    const cue = cues[i] as
+      | (TextTrackCue & { text?: string; getCueAsHTML?: () => DocumentFragment })
+      | undefined;
     if (!cue) continue;
     const words =
       typeof cue.getCueAsHTML === 'function'
@@ -939,6 +941,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     ended: () => ended,
     quality: () => videoQuality(model),
     chooseQuality: (index) => videoChooseQuality(model, index),
+    loops: () => model.loops,
+    setLoops: (on) => model.$set('loops', on),
   };
   const levelsChanged = () => chrome?.levels();
   // The system's media controls (`.nowPlaying`, `video-session.ts`): held while this video plays, driving the player drawn now.

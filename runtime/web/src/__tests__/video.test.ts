@@ -416,12 +416,14 @@ test('preferredCaption: the same tag, else the same language, else the first', (
 });
 
 test('cueText: the words of the cues showing, their markup left out, one per line', () => {
-  const track = { activeCues: [{ text: '<v Nate>Hello <i>there</i>' }, { text: '  ' }, { text: 'Second' }] };
+  const track = {
+    activeCues: [{ text: '<v Nate>Hello <i>there</i>' }, { text: '  ' }, { text: 'Second' }],
+  };
   expect(cueText(track as never)).toBe('Hello there\nSecond');
   expect(cueText(null)).toBe('');
 });
 
-test('`.onCaption` follows the track of the reader\'s language hidden and hands over the words of each cue', async () => {
+test("`.onCaption` follows the track of the reader's language hidden and hands over the words of each cue", async () => {
   const restore = fakeTextTracks();
   const heard: string[] = [];
   const model = new Model('https://x/a.mp4');
@@ -477,9 +479,10 @@ test('the captions the reader turned on stay on in the next video drawn in the s
   videoPlay(second);
   await Promise.resolve();
   await Promise.resolve();
-  const modes = [...host.querySelectorAll<HTMLTrackElement>('video track')].map(
-    (t) => [t.srclang, (t.track as unknown as { mode: string }).mode],
-  );
+  const modes = [...host.querySelectorAll<HTMLTrackElement>('video track')].map((t) => [
+    t.srclang,
+    (t.track as unknown as { mode: string }).mode,
+  ]);
   expect(modes).toEqual([
     ['es', 'showing'],
     ['en', 'disabled'],

@@ -109,6 +109,10 @@ data class VideoLabels(
   val playNext: String? = null,
   val quality: String? = null,
   val qualityAuto: String? = null,
+  val loop: String? = null,
+  val sleepTimer: String? = null,
+  val sleepTimerOff: String? = null,
+  val endOfVideo: String? = null,
 )
 
 /** The words drawn and announced: the app's, else Bloom's. */
@@ -134,9 +138,21 @@ internal class VideoWords(labels: VideoLabels?) {
   val captionsOff = labels?.captionsOff ?: "Off"
   val quality = labels?.quality ?: "Quality"
   val qualityAuto = labels?.qualityAuto ?: "Auto"
+  val loop = labels?.loop ?: "Loop"
+  val sleepTimer = labels?.sleepTimer ?: "Sleep timer"
+  val sleepTimerOff = labels?.sleepTimerOff ?: "Off"
+  val endOfVideo = labels?.endOfVideo ?: "End of video"
 }
 
 internal fun videoWords(labels: VideoLabels?) = VideoWords(labels)
+
+/** The sleep timer's choices in minutes (the DOM's `SLEEP_MINUTES`); the menu also has Off and the end of the video. */
+internal val SLEEP_MINUTES = listOf(10, 15, 20, 30, 45, 60)
+
+/** Minutes as the sleep timer's menu writes them, in the device's language: `15 minutes`. */
+internal fun formatMinutes(minutes: Int): String =
+  android.icu.text.MeasureFormat.getInstance(java.util.Locale.getDefault(), android.icu.text.MeasureFormat.FormatWidth.WIDE)
+    .format(android.icu.util.Measure(minutes, android.icu.util.MeasureUnit.MINUTE))
 
 /** The rates of the speed menu, slowest first (the DOM's `PLAYBACK_RATES`). */
 internal val PLAYBACK_RATES = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
@@ -459,7 +475,28 @@ internal fun VideoControlsLayer(
   val ended = !playing && duration > 0 && player.currentTime >= duration - 0.25
   var cancelled by remember { mutableStateOf(false) }
   LaunchedEffect(ended) { if (!ended) cancelled = false }
-  val upNextShown = ended && !cancelled && upNext != null && onAutoplayNext != null && autoplayNext?.get() == true
+  // The sleep timer (the settings'): when its minutes run out the video pauses; set to the end of the video, it ends there and nothing
+  // plays next (the timer is spent). The slot keeps it, so full screen and back keep it running.
+  LaunchedEffect(slot.sleepUntil) {
+    val until = slot.sleepUntil
+    if (until > 0) {
+      delay(maxOf(0L, until - System.currentTimeMillis()))
+      slot.sleepUntil = 0L
+      slot.sleepChoice = 0
+      player.held = true
+      player.pause()
+    }
+  }
+  LaunchedEffect(ended) {
+    if (ended && slot.sleepChoice < 0) {
+      slot.sleepChoice = 0
+      slot.slept = true
+    } else if (!ended) {
+      slot.slept = false
+    }
+  }
+  val upNextShown = ended && !cancelled && !slot.slept && slot.sleepChoice >= 0 && upNext != null && onAutoplayNext != null &&
+    autoplayNext?.get() == true
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
   Box(
@@ -572,10 +609,15 @@ internal fun VideoControlsLayer(
                     presented = menuBinding({ settingsOpen }) { settingsOpen = it },
                     label = words.settings,
                   ) {
-                    if (PlayerItem.autoplay in extras && autoplayNext != null) {
-                      Section {
+                    Section {
+                      if (PlayerItem.autoplay in extras && autoplayNext != null) {
                         Item(words.autoplay, checked = autoplayNext.get(), keepOpen = true, onPress = { autoplayNext.set(!autoplayNext.get()) })
                       }
+                      // Loop: the video starts again at its end (no up next then).
+                      Item(words.loop, checked = player.loops, keepOpen = true, onPress = {
+                        player.loops = !player.loops
+                        touch()
+                      })
                     }
                     if (caps.captions) {
                       val name = player.captions.getOrNull(slot.captionChoice)?.let { it.label ?: it.lang } ?: words.captionsOff
@@ -611,6 +653,24 @@ internal fun VideoControlsLayer(
                         }),
                       ) {
                         for (r in PLAYBACK_RATES) Item(formatRate(r), tag = r)
+                      }
+                    }
+                    val sleepNow = when {
+                      slot.sleepChoice > 0 -> formatMinutes(slot.sleepChoice)
+                      slot.sleepChoice < 0 -> words.endOfVideo
+                      else -> words.sleepTimerOff
+                    }
+                    Submenu("${words.sleepTimer} · $sleepNow") {
+                      Section(
+                        selection = MenuSelection({ slot.sleepChoice }, { next: Int ->
+                          slot.sleepChoice = next
+                          slot.sleepUntil = if (next > 0) System.currentTimeMillis() + next * 60_000L else 0L
+                          touch()
+                        }),
+                      ) {
+                        Item(words.sleepTimerOff, tag = 0)
+                        for (m in SLEEP_MINUTES) Item(formatMinutes(m), tag = m)
+                        Item(words.endOfVideo, tag = -1)
                       }
                     }
                   }
