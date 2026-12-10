@@ -1,0 +1,16 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export declare function total(n: number): number;
+export declare function squares(n: number): readonly number[];
+export declare function indices(n: number): readonly number[];
+export declare function window(xs: readonly number[], from: number): readonly number[];
+export declare function countdown(n: number): number;
+export interface DotsProps {
+  readonly count: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Dots())` in Bloom, `mount(Dots, element, props)` from TS). */
+export declare const Dots: (props: DotsProps) => Node;
+export interface StarsProps {
+  readonly rating: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Stars())` in Bloom, `mount(Stars, element, props)` from TS). */
+export declare const Stars: (props: StarsProps) => Node;

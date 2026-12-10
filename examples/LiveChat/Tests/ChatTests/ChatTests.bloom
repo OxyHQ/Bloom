@@ -1,0 +1,54 @@
+import Chat
+
+/// A server the test plays: what the client sent, and the server's side of the connection.
+final class Server {
+  var sent: [String] = []
+  var deliver: ((String) -> Void)? = none
+
+  func client() -> SocketIOClient {
+    let client = SocketIOClient(chatServer, backoff: WebSocketBackoff(base: 0.0, factor: 2.0, ceiling: 0.0, jitter: 0.0))
+    client.backgroundPause = none
+    client.transport = SocketIOTransport(open: { _, onMessage, _ in
+      self.deliver = onMessage
+      return SocketIOLink(send: { text in
+        self.sent.append(text)
+        return true
+      }, close: {})
+    })
+    return client
+  }
+
+  func say(_ text: String) { deliver?(text) }
+}
+
+test("a conversation joins its room, merges its read with the events, and leaves when it stops") {
+  let server = Server()
+  let socket = server.client()
+  let store = ChatStore("c1", me: "me", socket: socket, reload: { _ in
+    ChatPage(messages: [ChatMessage(id: "m1", authorId: "ana", text: "hi", at: 1.0)], seq: 10.0)
+  })
+  let stop = store.follow()
+  server.say("0{\"sid\":\"s\",\"pingInterval\":25000,\"pingTimeout\":20000}")
+  server.say("40/chat,{\"sid\":\"x\"}")
+  #expect(server.sent.contains("42/chat,[\"conversation:join\",{\"conversationId\":\"c1\"}]"))
+  try? await sleep(for: .milliseconds(5))
+  #expect(store.messages.items.map { $0.id } == ["m1"])
+  // Ana types, then her message arrives: once, even when the server sends it twice.
+  server.say("42/chat,[\"typing\",{\"conversationId\":\"c1\",\"userId\":\"ana\"}]")
+  #expect(store.typing.present == ["ana"])
+  server.say("42/chat,[\"message\",{\"conversationId\":\"c1\",\"id\":\"m2\",\"authorId\":\"ana\",\"text\":\"there\",\"at\":2,\"seq\":11}]")
+  server.say("42/chat,[\"message\",{\"conversationId\":\"c1\",\"id\":\"m2\",\"authorId\":\"ana\",\"text\":\"there\",\"at\":2,\"seq\":11}]")
+  #expect(store.messages.items.map { $0.id } == ["m1", "m2"])
+  #expect(store.typing.present.isEmpty)
+  // The reader's own message is drawn at once and replaced by the server's copy.
+  store.send("yo", id: "me-1", at: 3.0)
+  #expect(store.messages.item("me-1")?.pending == true)
+  server.say("42/chat,[\"message\",{\"conversationId\":\"c1\",\"id\":\"me-1\",\"authorId\":\"me\",\"text\":\"yo\",\"at\":3,\"seq\":12}]")
+  #expect(store.messages.item("me-1")?.pending == false)
+  #expect(store.messages.items.count == 3)
+  server.say("42/chat,[\"read\",{\"conversationId\":\"c1\",\"userId\":\"ana\",\"messageId\":\"me-1\"}]")
+  #expect(store.readUpTo["ana"] == "me-1")
+  stop()
+  #expect(server.sent.last == "42/chat,[\"conversation:leave\",{\"conversationId\":\"c1\"}]")
+  socket.close()
+}

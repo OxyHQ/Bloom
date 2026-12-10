@@ -1,0 +1,45 @@
+// The state one app keeps for its settings (`SettingsDialog`, `SettingsDialogModel.bloom`): whether the web's dialog is open, the page in front, the search's text,
+// and the route the native stack shows them at. `open` and `show` are each platform's (`SettingsPresentation.bloom`, `SettingsPresentation.web.bloom`).
+
+/// One app's settings: whether the web's dialog is open and the page in front, and where the native stack shows them. The app keeps one (`let settings =
+/// SettingsDialogState(route: …, home: …)`), opens it from anywhere with `open(_:)`, and draws it with `SettingsDialog` (in its shell) and `SettingsDialogScreen` (its
+/// settings route).
+///
+/// - `route(page)` is the app's route of the settings screen, the list for `none` (`Route.settings(page: page)`): the native stack pushes it. The web never pushes it; a
+///   settings address it reaches opens the dialog instead.
+/// - `home` is where the web goes when a settings address was opened with no page under it (a link, a reload), as the kit's route does (`router.replace("/")`).
+@Observable
+public final class SettingsDialogState {
+  /// The dialog is open (the web; native settings are a screen, which the stack holds).
+  public var isPresented: Bool = false
+  /// The page in front; `none` is the list (beside the list, its first page).
+  public var page: String? = none
+  /// What the list's search field holds.
+  public var query: String = ""
+  public let route: (String?) -> Routable
+  public let home: Routable
+
+  public init(route: (String?) -> Routable, home: Routable) {
+    self.route = route
+    self.home = home
+  }
+
+  /// Opens the settings at `page` (the list for `none`): the dialog on the web, the settings screen pushed on native.
+  public func open(_ page: String? = none) { presentSettings(self, page) }
+
+  /// Goes to `page` from inside the settings (a row, a page that opens another): the dialog shows it on the web, the stack pushes its screen on native.
+  public func show(_ page: String) { showSettingsPage(self, page) }
+
+  /// Back to the list from a page (the web's narrow dialog; the native stack's Back is its own).
+  public func back() { page = none }
+
+  /// Closes the dialog.
+  public func close() { isPresented = false }
+
+  /// Goes to a place outside the settings (a sign-in, a page a settings page links to): on the web the dialog closes and the route is pushed under it, on a
+  /// native host the route is pushed over the settings screen, whose Back returns to it.
+  public func leave(_ route: Routable) {
+    isPresented = false
+    push(route)
+  }
+}

@@ -1,0 +1,12 @@
+// Bloom's colour engine written once in Bloom (the owner's rule, ADR 0003's theme): bloomc compiles
+// it to TypeScript and bloom-native to Kotlin (kotlin-compose) and Swift, and each backend is held to
+// the goldens the TypeScript engine wrote (test/goldens). Private and unpublished; the web runtime
+// runs the TypeScript engine's bundle (runtime/web's paint-engine.generated.js) until this one replaces
+// it. Gates: `bun test` here (the TypeScript backend) and scripts/kotlin-golden.sh (the JVM).
+let package = Package(
+  name: "BloomThemeEngine",
+  platforms: [.iOS(17), .android(26), .web],
+  targets: [
+    .module("ColorEngine"),
+  ]
+)

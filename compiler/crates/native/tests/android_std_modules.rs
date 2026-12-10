@@ -1,0 +1,350 @@
+//! What an Android app takes from the standard library's modules it uses, and only then: the camera's permission and feature in
+//! the manifest, CameraX and OkHttp in the build file, and the activity's registration of the permission and picker results. An
+//! app that uses none of them carries none of it.
+
+use std::path::PathBuf;
+
+struct Project {
+    manifest: String,
+    gradle: String,
+    settings: String,
+    proguard: String,
+    activity: String,
+    files: Vec<String>,
+    /// What the program and the standard library's Bloom emit as Kotlin, all in one text.
+    std: String,
+}
+
+fn project(tag: &str, view: &str, std: &[&str]) -> Project {
+    let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-std-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Gemies");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: App(id: \"ai.gemies.app\"),\n  targets: [.app(\"Gemies\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(module.join("App.bloom"), view).expect("source");
+    let program = bloom_native::load_with_std(&root, std).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let out = root.join("out");
+    bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
+    let read = |path: &str| std::fs::read_to_string(out.join(path)).expect(path);
+    let mut files = Vec::new();
+    for entry in walk(&out.join("app/src/main/kotlin")) {
+        files.push(entry.strip_prefix(&out).unwrap().to_string_lossy().into_owned());
+    }
+    let activity = read("app/src/main/kotlin/ai/gemies/app/MainActivity.kt");
+    // The Kotlin the program's own and the standard library's Bloom compile to.
+    let (emitted, problems) = bloom_native::kotlin::emit_all(&program);
+    assert!(problems.is_empty(), "{}", problems[0].render(None));
+    let std = emitted.iter().map(|f| f.text.as_str()).collect::<Vec<_>>().join("\n");
+    let project = Project {
+        manifest: read("app/src/main/AndroidManifest.xml"),
+        gradle: read("app/build.gradle.kts"),
+        settings: read("settings.gradle.kts"),
+        proguard: read("app/proguard-rules.pro"),
+        activity,
+        files,
+        std,
+    };
+    let _ = std::fs::remove_dir_all(&root);
+    project
+}
+
+fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(walk(&path));
+            } else {
+                out.push(path);
+            }
+        }
+    }
+    out
+}
+
+const CAMERA: &str = "public struct App: View {\n  @State private var camera = CameraController()\n  public var body: some View {\n    CameraPreview(camera: camera)\n  }\n}\n";
+const SOCKET: &str = "public struct App: View {\n  public var body: some View {\n    Text(\"x\").task {\n      let socket = WebSocket.connect(\"wss://example.com\", onOpen: {}, onMessage: { text in }, onBinary: { bytes in }, onClose: { code, reason in }, onError: { message in })\n      let _ = socket.send(\"hi\")\n    }\n  }\n}\n";
+const PERMISSIONS: &str = "public struct App: View {\n  public var body: some View {\n    Text(\"x\").task {\n      let answer = await Permissions.request(.notifications)\n      await Permissions.openSettings()\n    }\n  }\n}\n";
+const AUDIO: &str = "public struct App: View {\n  @State private var level = 0.0\n  public var body: some View {\n    Text(\"x\").task {\n      let recorder = AudioRecorder(onLevel: { l in level = l })\n      let started = await recorder.start()\n      let clip = await recorder.stop()\n    }\n  }\n}\n";
+const IMAGES: &str = "public struct App: View {\n  @State private var side = 0\n  public var body: some View {\n    Text(\"x\").task {\n      if let url = URL.parse(\"file:///photo.jpg\") {\n        let size = try? await ImageManipulator.size(of: url)\n        let image = try? await ImageManipulator.manipulate(url, [.crop(x: 0, y: 0, width: 10, height: 10), .resize(width: 512), .fit(maxSide: 256), .rotate(degrees: 90), .flip(.horizontal)], format: .webp, quality: 0.8)\n        side = image?.width ?? size?.width ?? 0\n        image?.release()\n      }\n    }\n  }\n}\n";
+const LOCATION: &str = "public struct App: View {\n  @State private var here = \"\"\n  public var body: some View {\n    Text(here).task {\n      do {\n        let fix = try await Geolocation.current(highAccuracy: true, timeout: 10)\n        here = \"\\(fix.latitude),\\(fix.longitude) ±\\(fix.accuracy)\"\n      } catch let failure as GeolocationError {\n        here = failure == .denied ? \"denied\" : \"none\"\n      } catch {\n        here = \"none\"\n      }\n    }\n  }\n}\n";
+const LIVE_AUDIO: &str = "public struct App: View {\n  @State private var speaking: [String] = []\n  public var body: some View {\n    Text(\"\\(speaking.count)\").task {\n      let room = LiveAudioRoom.join(\"wss://lk.example.com\", token: \"t\", cancellation: Task.signal, onState: { state in if state == .disconnected { speaking = [] } }, onSpeakers: { ids in speaking = ids })\n      let mic = await room.setMicrophone(true)\n      if mic == .blocked { await Permissions.openSettings() }\n      room.leave()\n    }\n  }\n}\n";
+const PLAIN: &str = "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n";
+
+#[test]
+fn an_app_that_uses_the_camera_declares_it_and_links_camerax() {
+    let p = project("camera", CAMERA, &["Camera"]);
+    assert_eq!(p.manifest.matches("android.permission.CAMERA").count(), 1, "{}", p.manifest);
+    assert!(
+        p.manifest
+            .contains("<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"),
+        "{}",
+        p.manifest
+    );
+    for artifact in ["camera-core", "camera-camera2", "camera-lifecycle", "camera-view", "camera-video"] {
+        assert!(p.gradle.contains(&format!("androidx.camera:{artifact}:")), "{artifact}\n{}", p.gradle);
+    }
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    assert!(p.files.iter().any(|f| f.ends_with("std/CameraExterns.kt")), "{:?}", p.files);
+    // A photo's `dataURL` reads the file through `FileData` (Documents.bloom): the camera links it.
+    assert!(p.files.iter().any(|f| f.ends_with("std/DocumentsExterns.kt")), "{:?}", p.files);
+    assert!(!p.gradle.contains("okhttp"), "{}", p.gradle);
+}
+
+#[test]
+fn an_app_that_asks_permissions_registers_them_and_declares_nothing_it_did_not_say() {
+    let p = project("permissions", PERMISSIONS, &["Permissions"]);
+    assert!(p.activity.contains("BloomResults.register(this)"), "{}", p.activity);
+    assert!(p.files.iter().any(|f| f.ends_with("std/PermissionsExterns.kt")), "{:?}", p.files);
+    assert!(
+        !p.manifest.contains("android.permission.CAMERA") && !p.gradle.contains("androidx.camera"),
+        "{}",
+        p.manifest
+    );
+}
+
+#[test]
+fn an_app_that_records_declares_the_microphone_and_links_it_only_then() {
+    let p = project("audio", AUDIO, &["Audio"]);
+    assert_eq!(p.manifest.matches("android.permission.RECORD_AUDIO").count(), 1, "{}", p.manifest);
+    assert!(
+        p.manifest.contains(
+            "<uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />"
+        ),
+        "{}",
+        p.manifest
+    );
+    assert!(!p.manifest.contains("android.permission.CAMERA"), "{}", p.manifest);
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    for file in ["std/AudioExterns.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(!p.gradle.contains("androidx.camera"), "{}", p.gradle);
+    // An app that does not record does not carry the permission.
+    let other = project("no-audio", PERMISSIONS, &["Permissions"]);
+    assert!(!other.manifest.contains("RECORD_AUDIO"), "{}", other.manifest);
+}
+
+#[test]
+fn an_app_that_reads_its_location_declares_both_location_permissions_and_links_its_externs() {
+    let p = project("location", LOCATION, &["Geolocation"]);
+    for name in ["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"] {
+        assert_eq!(p.manifest.matches(name).count(), 1, "{name}\n{}", p.manifest);
+    }
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    for file in ["std/GeolocationExterns.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.std.contains("locationCurrent("), "{}", p.std);
+    // An app that does not read it does not carry the permission.
+    let other = project("no-location", PERMISSIONS, &["Permissions"]);
+    assert!(!other.manifest.contains("LOCATION"), "{}", other.manifest);
+}
+
+#[test]
+fn an_app_that_opens_a_socket_links_okhttp_only_then() {
+    let p = project("socket", SOCKET, &["WebSocket"]);
+    assert!(p.gradle.contains("com.squareup.okhttp3:okhttp:"), "{}", p.gradle);
+    assert!(p.files.iter().any(|f| f.ends_with("std/WebSocketExterns.kt")), "{:?}", p.files);
+    assert!(!p.gradle.contains("androidx.camera") && !p.activity.contains("BloomResults"), "{}", p.gradle);
+}
+
+#[test]
+fn an_app_that_joins_a_live_audio_room_links_its_externs_and_permissions_only_then() {
+    let p = project("live-audio", LIVE_AUDIO, &["LiveAudio"]);
+    for file in ["std/LiveAudioExterns.kt", "std/PermissionsExterns.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    // LiveKit's Android SDK is linked, its audio routing read from JitPack for that group alone, and nothing the room does not use.
+    assert!(p.gradle.contains("implementation(\"io.livekit:livekit-android:"), "{}", p.gradle);
+    assert!(!p.gradle.contains("androidx.camera"), "{}", p.gradle);
+    assert!(
+        p.settings.contains("maven(\"https://jitpack.io\")")
+            && p.settings.contains("includeGroup(\"com.github.davidliu\")"),
+        "{}",
+        p.settings
+    );
+    // The microphone is declared (a listener never opens it); the SDK's camera and screen capture are taken out.
+    for line in [
+        "android.permission.RECORD_AUDIO\"",
+        "android.permission.MODIFY_AUDIO_SETTINGS\"",
+        "android.permission.CAMERA\" tools:node=\"remove\"",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION\" tools:node=\"remove\"",
+        "io.livekit.android.room.track.screencapture.ScreenCaptureService\" tools:node=\"remove\"",
+        "android.hardware.microphone\" android:required=\"false\"",
+    ] {
+        assert!(p.manifest.contains(line), "{line} in {}", p.manifest);
+    }
+    // R8 keeps the JNI glue WebRTC loads by name, or the release app aborts as it starts.
+    assert!(p.proguard.contains("-keep class livekit.org.jni_zero.** { *; }"), "{}", p.proguard);
+    // The class JniZero names and the AAR does not ship: R8 is told it is missing on purpose, or a shrunk build fails.
+    assert!(p.proguard.contains("-dontwarn livekit.org.jni_zero.JniZeroJni"), "{}", p.proguard);
+    assert!(p.std.contains("liveAudioOpen("), "{}", p.std);
+    let plain = project("no-live-audio", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.contains("LiveAudio")), "{:?}", plain.files);
+    assert!(
+        !plain.gradle.contains("livekit")
+            && !plain.settings.contains("jitpack")
+            && !plain.proguard.contains("livekit"),
+        "{}",
+        plain.settings
+    );
+    assert!(
+        !plain.manifest.contains("RECORD_AUDIO") && !plain.manifest.contains("tools:node"),
+        "{}",
+        plain.manifest
+    );
+}
+
+#[test]
+fn an_app_that_uses_none_carries_none() {
+    let p = project("plain", PLAIN, &[]);
+    for absent in ["okhttp", "androidx.camera", "exifinterface"] {
+        assert!(!p.gradle.contains(absent), "{absent}\n{}", p.gradle);
+    }
+    assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
+    assert!(
+        !p.manifest.contains("hardware.camera") && !p.manifest.contains("permission.CAMERA"),
+        "{}",
+        p.manifest
+    );
+    assert!(
+        !p.files
+            .iter()
+            .any(|f| f.contains("Camera") || f.contains("WebSocket") || f.contains("BloomResults")),
+        "{:?}",
+        p.files
+    );
+}
+
+const VALIDATING: &str = "public struct Signup: Codable, Validatable {\n  @MinLength(2) public let name: String\n  @Email public let email: String\n}\n\npublic struct App: View {\n  public var body: some View {\n    Text(Signup.validate(Signup(name: \"a\", email: \"b\")).isEmpty ? \"ok\" : \"bad\")\n  }\n}\n";
+
+#[test]
+fn an_app_that_validates_links_the_validation_module_and_what_it_reads() {
+    let p = project("validating", VALIDATING, &["JSON"]);
+    for declared in [
+        "class ValidationReport",
+        "fun <T> decodeValidating",
+        "data class Regex",
+        "fun jsonIsObject",
+        "fun String__localized",
+    ] {
+        assert!(p.std.contains(declared), "{declared} in the std Kotlin");
+    }
+    // No camera, socket or sockets library for a check of strings.
+    assert!(!p.gradle.contains("okhttp") && !p.gradle.contains("androidx.camera"), "{}", p.gradle);
+}
+
+#[test]
+fn an_app_that_changes_images_links_the_image_manipulator_only_then() {
+    let p = project("images", IMAGES, &["ImageManipulator"]);
+    for file in ["std/ImageManipulatorExterns.kt", "std/ImageGeometry.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    // The Bloom side flattens the actions for the externs it calls.
+    for call in ["imageManipulate(", "imageSize(", "imageRelease("] {
+        assert!(p.std.contains(call), "{call}");
+    }
+    // It asks for nothing: no permission, no results registered, no dependency.
+    assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
+    for permission in ["CAMERA", "RECORD_AUDIO", "READ_MEDIA_IMAGES", "READ_EXTERNAL_STORAGE"] {
+        assert!(!p.manifest.contains(permission), "{permission}\n{}", p.manifest);
+    }
+    let plain = project("no-images", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/ImageManipulatorExterns.kt")), "{:?}", plain.files);
+}
+
+const CAPTURE: &str = "public struct App: View {\n  @State var name: String = \"\"\n  public var body: some View {\n    Button(\"Camera\") { Task { name = (await PhotoPicker.pick(source: .camera)).first?.name ?? \"\" } }\n  }\n}\n";
+
+#[test]
+fn an_app_that_takes_a_photo_with_the_system_camera_shares_its_cache_with_it() {
+    let p = project("capture", CAPTURE, &["Media", "Documents"]);
+    for want in [
+        "android:name=\"androidx.core.content.FileProvider\"",
+        "android:authorities=\"${applicationId}.bloom-files\"",
+        "android:grantUriPermissions=\"true\"",
+        "android:resource=\"@xml/bloom_files\"",
+    ] {
+        assert!(p.manifest.contains(want), "{want}\n{}", p.manifest);
+    }
+    assert!(p.activity.contains("BloomResults.register(this)"), "{}", p.activity);
+    assert!(p.files.iter().any(|f| f.ends_with("std/MediaExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("mediaCapture("), "{}", p.std);
+    // An app that picks no media shares nothing.
+    let plain = project("capture-none", PLAIN, &[]);
+    assert!(!plain.manifest.contains("FileProvider"), "{}", plain.manifest);
+}
+
+const WEB: &str = "public struct App: View {\n  @State private var line = WebContentChannel()\n  @State private var height = 200.0\n  public var body: some View {\n    VStack {\n      if let url = URL.parse(\"https://js.provider.example/fields\") {\n        WebContent(url: url, channel: line, permissions: [.payment], title: \"Card\", onMessage: { message in height = message.data[\"height\"]?.number ?? height })\n          .frame(height: height)\n      }\n      Button(\"Pay\") { _ = line.post(message: jsonObject([\"type\": String.encode(\"confirm\")])) }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_hosts_a_page_links_the_web_view_and_nothing_else() {
+    let p = project("web-content", WEB, &["WebContent"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("webContentSurface("), "{}", p.std);
+    assert!(p.std.contains("webContentPost("), "{}", p.std);
+    // The platform's WebView only: no dependency, no permission beyond the network every app has, no JavaScript interface.
+    assert!(!p.gradle.contains("androidx.webkit"), "{}", p.gradle);
+    assert!(!p.activity.contains("BloomResults"), "{}", p.activity);
+    assert!(
+        !include_str!("../../../../runtime/android/so/oxy/bloom/std/WebContentExterns.kt")
+            .contains("addJavascriptInterface(")
+    );
+    let plain = project("web-content-none", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", plain.files);
+}
+
+const SESSION: &str = "public struct App: View {\n  @State private var seen = false\n  public var body: some View {\n    Text(\"x\").task {\n      let visit = SessionStore(name: \"checkout\")\n      visit.setBool(true, for: \"seen\")\n      seen = visit.bool(\"seen\") ?? false\n      if EmbeddingPage.isEmbedded, let url = URL.parse(\"https://merchant.example/done\") { _ = Browser.open(url, target: .sameTab) }\n    }\n  }\n}\n";
+
+#[test]
+fn a_session_store_and_the_browser_s_same_tab_compile_on_android() {
+    let p = project("session", SESSION, &["Storage", "Browser"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/StorageExterns.kt")), "{:?}", p.files);
+    assert!(p.files.iter().any(|f| f.ends_with("std/BrowserExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("\"session\""), "{}", p.std);
+    assert!(p.std.contains("browserNavigate("), "{}", p.std);
+}
+
+const BIG: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let total = (BigInt.parse(\"1999\") ?? BigInt.zero) * BigInt(3) + BigInt(500)\n      let rate = total.multiplied(byDecimal: \"0.0912\", rounding: .halfEven) ?? total\n      shown = \"\\(rate.formatted(scale: 2, locale: \"es-ES\")) \\(total.decimalText(scale: 2)) \\(total < rate)\"\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_counts_big_integers_links_big_integer_only_then() {
+    let p = project("big-int", BIG, &["BigInt"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/BigIntExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("bigMul("), "{}", p.std);
+    assert!(p.std.contains("bigFormat("), "{}", p.std);
+    let plain = project("big-int-none", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/BigIntExterns.kt")), "{:?}", plain.files);
+}
+
+const SOCKET_IO: &str = "public struct App: View {\n  @State private var status = \"\"\n  public var body: some View {\n    Text(status).task {\n      let socket = SocketIOClient(\"https://api.example.com\", path: \"/realtime/socket.io\")\n      socket.onConnect = { socket.emit(\"subscribe\", JSONValue.null, ack: { ack in status = \"ok\" }) }\n      socket.on(\"intent.updated\") { data in status = data[\"status\"]?.string ?? \"\" }\n      socket.connect()\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_speaks_socket_io_links_the_web_socket_under_it() {
+    let p = project("socket-io", SOCKET_IO, &["SocketIO"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/WebSocketExterns.kt")), "{:?}", p.files);
+    assert!(p.gradle.contains("okhttp"), "{}", p.gradle);
+    assert!(p.std.contains("class SocketIOClient"), "{}", p.std);
+    // Engine.IO's polling fallback rides along, over the HTTP client's externs.
+    assert!(p.std.contains("class EngineIOSession"), "{}", p.std);
+    assert!(p.files.iter().any(|f| f.ends_with("std/HttpExterns.kt")), "{:?}", p.files);
+}
+
+const DOWNLOAD: &str = "public struct App: View {\n  public var body: some View {\n    Button(\"PDF\") { Task { _ = try? await HTTPClient(baseURL: URL.parse(\"https://api.example\")!).download(\"q.pdf\", name: \"q.pdf\", type: \"application/pdf\") } }\n  }\n}\n";
+
+#[test]
+fn an_app_that_downloads_asks_where_to_save_through_the_activity() {
+    let p = project("download", DOWNLOAD, &["HTTP"]);
+    // `HTTPClient.download` saves through the activity's create-document launcher, registered as it is created.
+    assert!(p.activity.contains("so.oxy.bloom.std.BloomResults.register(this)"), "{}", p.activity);
+    for file in ["std/HttpExterns.kt", "std/BloomResults.kt", "std/Files.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    assert!(p.std.contains("requestDownload("), "requestDownload");
+}

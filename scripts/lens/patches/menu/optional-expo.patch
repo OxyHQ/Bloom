@@ -1,5 +1,0 @@
---- a/components/menu-trigger/native-menu.android.ts
-+++ b/components/menu-trigger/native-menu.android.ts
-@@ -1 +1 @@
--import { requireNativeView } from "expo";
-+import { requireNativeView } from "../../../expo";

@@ -1,0 +1,51 @@
+[workspace]
+resolver = "3"
+members = [
+  "compiler/crates/androidres",
+  "compiler/crates/bloomc",
+  "compiler/crates/compiler",
+  "compiler/crates/fmt",
+  "compiler/crates/ir",
+  "compiler/crates/lang",
+  "compiler/crates/migrate",
+  "compiler/crates/native",
+  "compiler/crates/node",
+]
+
+[workspace.package]
+edition = "2024"
+publish = false
+rust-version = "1.97"
+
+# Direct dependencies are pinned exactly. Every crate in Cargo.lock was
+# checked against the 7-day supply-chain quarantine (see compiler/STUDY.md, "Supply
+# chain"); bump them only with that check.
+[workspace.dependencies]
+oxc_allocator = "=0.158.0"
+oxc_ast = "=0.158.0"
+oxc_ast_visit = "=0.158.0"
+oxc_codegen = "=0.158.0"
+oxc_parser = "=0.158.0"
+oxc_semantic = "=0.158.0"
+oxc_sourcemap = "=9.0.0"
+oxc_span = "=0.158.0"
+oxc_syntax = "=0.158.0"
+napi = { version = "=3.16.1", default-features = false, features = ["napi6"] }
+napi-derive = "=3.7.0"
+napi-build = "=2.6.0"
+# The launcher icon's mipmaps (bloom_android_res).
+png = "=0.18.1"
+
+# The dev loop (`cargo build`, `cargo test` and the `bloom` a dev server runs) is optimized: the compiler's crates at
+# opt-level 2 and their dependencies at 3. Unoptimized, a cold `bloom check` of Gemies took 73 s and `bloom build web` of
+# Mention 55 s; optimized, 19 s and 14 s. A dependency is built once; an edit of the compiler relinks in about 3 s either
+# way, and a cold build takes 54 s instead of 27. The release (CI's binaries) adds LTO and one codegen unit.
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1

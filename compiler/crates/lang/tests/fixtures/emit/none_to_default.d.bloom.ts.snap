@@ -1,0 +1,30 @@
+export interface Action {
+  readonly kind: string;
+  readonly key: string | undefined;
+}
+export declare function action(kind: string, key?: string | undefined | null): Action;
+export declare function keyLeftOut(): string | undefined;
+export declare function keyNone(): string | undefined;
+export declare function keyGiven(): string | undefined;
+export declare function keyOf(given: string | undefined | null): string | undefined;
+export declare function nothing(kind: string, key?: string | undefined | null): string | undefined;
+export declare function nothingNone(): string | undefined;
+export interface Box<T> {
+  first: T;
+  second: T | undefined;
+}
+export declare const Box: new () => Box<T>;
+export declare function Box$$init<T>(first: T, second: T | undefined | null): Box<T>;
+export declare function boxed(n: number): number | undefined;
+export interface Greeter {
+  readonly name: string;
+}
+export declare function Greeter$greet(self: Greeter, suffix?: string | undefined | null): string;
+export declare function greetNone(): string;
+export declare function greetLeftOut(): string;
+export type Packet = { readonly kind: "open" } | { readonly kind: "ack"; readonly id: number };
+export interface Acks {
+  waiting: ReadonlyMap<number, string>;
+}
+export declare const Acks: new () => Acks;
+export declare function Acks$settle(self: Acks, packet: Packet): string | undefined;

@@ -1,0 +1,14 @@
+import { $r, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export type RowRenderer = (p0: string, p1: number, p2: string | undefined) => Node;
+
+export interface NestedProps {
+  readonly title: string;
+  readonly renderRow: (p0: string, p1: number, p2: string | undefined) => Node;
+}
+export function Nested(props: NestedProps): Node {
+const $view = VStack($r(() => props.renderRow(props.title, 1, undefined)));
+return $view;
+}
+

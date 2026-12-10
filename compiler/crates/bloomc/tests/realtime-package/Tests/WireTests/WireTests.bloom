@@ -1,0 +1,395 @@
+import Wire
+
+/// A frame with its namespace as one line, so a test compares it whole.
+func frameLine(_ text: String) -> String {
+  let frame = decodeSocketIOFrame(text)
+  switch frame.packet {
+  case .open(let interval, let timeout): return "\(frame.namespace) open \(interval) \(timeout)"
+  case .ping: return "\(frame.namespace) ping"
+  case .close: return "\(frame.namespace) close"
+  case .connect: return "\(frame.namespace) connect"
+  case .connectError(let message): return "\(frame.namespace) refused \(message)"
+  case .disconnect: return "\(frame.namespace) disconnect"
+  case .event(let name, let data, let ack): return "\(frame.namespace) event \(name) \(JSON.stringify(data)) \(ack ?? -1)"
+  case .ack(let id, let data): return "\(frame.namespace) ack \(id) \(JSON.stringify(data))"
+  case .other: return "\(frame.namespace) other"
+  }
+}
+
+func isOther(_ packet: SocketIOPacket) -> Bool {
+  switch packet {
+  case .other: return true
+  default: return false
+  }
+}
+
+/// Lets the client's tasks run (an `auth` asked for, a backoff of zero, a settle).
+func settle(_ ms: Int = 5) async {
+  try? await sleep(for: .milliseconds(ms))
+}
+
+test("a frame of another namespace is read with its namespace") {
+  #expect(frameLine("40/rooms,{\"sid\":\"x\"}") == "/rooms connect")
+  #expect(frameLine("42/rooms,[\"room:ended\",{\"roomId\":\"r1\"}]") == "/rooms event room:ended {\"roomId\":\"r1\"} -1")
+  #expect(frameLine("43/rooms,7[{\"success\":true}]") == "/rooms ack 7 {\"success\":true}")
+  #expect(frameLine("44/notifications,{\"message\":\"Token expired\"}") == "/notifications refused Token expired")
+  #expect(frameLine("41/rooms,") == "/rooms disconnect")
+  #expect(frameLine("42[\"post:liked\",{\"postId\":\"p\"}]") == "/ event post:liked {\"postId\":\"p\"} -1")
+  #expect(frameLine("2") == "/ ping")
+  // The default namespace's reader still says another namespace's frame is not its own.
+  #expect(isOther(decodeSocketIOPacket("42/rooms,[\"x\"]")))
+}
+
+test("connect, disconnect and event frames name their namespace") {
+  #expect(encodeSocketIOConnect() == "40")
+  #expect(encodeSocketIOConnect(namespace: "/rooms", auth: jsonObject(["token": String.encode("t")])) == "40/rooms,{\"token\":\"t\"}")
+  #expect(encodeSocketIODisconnect(namespace: "/rooms") == "41/rooms,")
+  #expect(encodeSocketIOEvent("room:join", jsonObject(["roomId": String.encode("r")]), ack: 3, namespace: "/rooms") == "42/rooms,3[\"room:join\",{\"roomId\":\"r\"}]")
+  #expect(encodeSocketIOEvent("joinPost", String.encode("p1")) == "42[\"joinPost\",\"p1\"]")
+}
+
+test("namespaces share one connection, each connected with a fresh auth") {
+  let server = TestServer()
+  let client = testClient(server)
+  var asked = 0
+  client.auth = {
+    asked += 1
+    return jsonObject(["token": String.encode("t\(asked)")])
+  }
+  var liked: [String] = []
+  var notified: [String] = []
+  let stopLiked = client.on("post:liked") { data in liked.append(data["postId"]?.string ?? "") }
+  let stopNotified = client.on("notification", namespace: "/notifications") { data in notified.append(data["_id"]?.string ?? "") }
+  #expect(server.opened == ["wss://api.example.com/socket.io/?EIO=4&transport=websocket"])
+  #expect(client.state == SocketIOState.connecting)
+  server.handshake()
+  await settle()
+  #expect(server.sent.contains("40{\"token\":\"t1\"}") || server.sent.contains("40{\"token\":\"t2\"}"))
+  #expect(server.sent.contains { $0.hasPrefix("40/notifications,{\"token\":") })
+  #expect(asked == 2)
+  server.say("40{\"sid\":\"a\"}")
+  server.say("40/notifications,{\"sid\":\"b\"}")
+  #expect(client.state == SocketIOState.connected)
+  #expect(client.isConnected && client.connected("/notifications"))
+  server.say("42[\"post:liked\",{\"postId\":\"p1\"}]")
+  server.say("42/notifications,[\"notification\",{\"_id\":\"n1\"}]")
+  // An event of another namespace, or with no listener, reaches nobody.
+  server.say("42/notifications,[\"post:liked\",{\"postId\":\"p2\"}]")
+  #expect(liked == ["p1"])
+  #expect(notified == ["n1"])
+  server.say("2")
+  #expect(server.sent.last == "3")
+  // One connection for both.
+  #expect(server.opened.count == 1)
+  stopLiked()
+  server.say("42[\"post:liked\",{\"postId\":\"p3\"}]")
+  #expect(liked == ["p1"])
+  stopNotified()
+  // Nothing uses it: it closes after its grace.
+  await settle(80)
+  #expect(client.state == SocketIOState.idle)
+  #expect(server.closedByClient == 1)
+}
+
+test("a room is joined once for every view that wants it, left with the last, joined again after a drop") {
+  let server = TestServer()
+  let client = testClient(server)
+  var connections: [Bool] = []
+  let stopHook = client.onConnection(connected: { resumed in connections.append(resumed) })
+  let room = SocketIORoom(key: "post:p1", join: "joinPost", leave: "leavePost", payload: String.encode("p1"))
+  let first = client.subscribe(room)
+  let second = client.subscribe(room)
+  server.handshake()
+  server.say("40")
+  let joins = server.sent.filter { $0 == "42[\"joinPost\",\"p1\"]" }
+  #expect(joins.count == 1)
+  #expect(client.joinedRooms() == ["post:p1"])
+  #expect(connections == [false])
+  first()
+  first()
+  #expect(!server.sent.contains("42[\"leavePost\",\"p1\"]"))
+  // The connection drops: it comes back after its backoff, and the room is joined again on it.
+  let before = server.sent.count
+  server.drop()
+  #expect(client.state == SocketIOState.waiting)
+  await settle()
+  #expect(server.opened.count == 2)
+  server.handshake()
+  server.say("40")
+  #expect(server.since(before).contains("42[\"joinPost\",\"p1\"]"))
+  #expect(connections == [false, true])
+  second()
+  #expect(server.sent.last == "42[\"leavePost\",\"p1\"]")
+  #expect(client.joinedRooms().isEmpty)
+  stopHook()
+}
+
+test("a room wanted for less than its settle is never joined; past the limit the oldest is left") {
+  let server = TestServer()
+  let client = testClient(server)
+  client.roomLimit = 2
+  let keep = client.onConnection(connected: { _ in })
+  server.handshake()
+  server.say("40")
+  let passing = client.subscribe(SocketIORoom(key: "post:skip", join: "joinPost", payload: String.encode("skip")), settle: 0.05)
+  passing()
+  await settle(80)
+  #expect(!server.sent.contains("42[\"joinPost\",\"skip\"]"))
+  let a = client.subscribe(SocketIORoom(key: "post:a", join: "joinPost", leave: "leavePost", payload: String.encode("a")))
+  await settle(2)
+  let b = client.subscribe(SocketIORoom(key: "post:b", join: "joinPost", leave: "leavePost", payload: String.encode("b")))
+  await settle(2)
+  let c = client.subscribe(SocketIORoom(key: "post:c", join: "joinPost", leave: "leavePost", payload: String.encode("c")))
+  #expect(server.sent.contains("42[\"leavePost\",\"a\"]"))
+  #expect(client.joinedRooms() == ["post:b", "post:c"])
+  // A newer one goes: the oldest still wanted is joined again.
+  c()
+  #expect(server.sent.last == "42[\"joinPost\",\"a\"]")
+  a()
+  b()
+  keep()
+}
+
+test("emits wait for their namespace, and an ack answers its emit") {
+  let server = TestServer()
+  let client = testClient(server)
+  var answer = ""
+  client.emit("room:join", jsonObject(["roomId": String.encode("r1")]), namespace: "/rooms", ack: { data in answer = JSON.stringify(data) })
+  server.handshake()
+  #expect(server.sent.contains("40/rooms,"))
+  #expect(!server.sent.contains { $0.hasPrefix("42/rooms,") })
+  server.say("40/rooms,{\"sid\":\"x\"}")
+  let frame = server.sent.last ?? ""
+  #expect(frame.hasPrefix("42/rooms,") && frame.hasSuffix("[\"room:join\",{\"roomId\":\"r1\"}]"))
+  let id = frame.dropFirst(9).components(separatedBy: "[").first ?? ""
+  server.say("43/rooms,\(id)[{\"success\":true}]")
+  #expect(answer == "{\"success\":true}")
+  client.close()
+  #expect(client.state == SocketIOState.closed)
+}
+
+test("a refused namespace is asked again with a fresh auth; a pause leaves and a resume comes back resumed") {
+  let server = TestServer()
+  let client = testClient(server)
+  var asked = 0
+  client.auth = {
+    asked += 1
+    return jsonObject(["token": String.encode("t\(asked)")])
+  }
+  var resumes: [Bool] = []
+  let stop = client.onConnection(namespace: "/notifications", connected: { resumed in resumes.append(resumed) })
+  server.handshake()
+  await settle()
+  #expect(server.sent == ["40/notifications,{\"token\":\"t1\"}"])
+  server.say("44/notifications,{\"message\":\"Token expired\"}")
+  await settle()
+  #expect(server.sent.last == "40/notifications,{\"token\":\"t2\"}")
+  server.say("40/notifications,{\"sid\":\"y\"}")
+  #expect(resumes == [false])
+  client.pause()
+  #expect(client.state == SocketIOState.paused)
+  #expect(server.closedByClient == 1)
+  client.resume()
+  #expect(server.opened.count == 2)
+  server.handshake()
+  await settle()
+  server.say("40/notifications,{\"sid\":\"z\"}")
+  #expect(resumes == [false, true])
+  #expect(server.sent.last == "40/notifications,{\"token\":\"t3\"}")
+  stop()
+  client.close()
+}
+
+test("the shared client is one per server") {
+  let a = SocketIOClient.shared("https://api.example.com")
+  let b = SocketIOClient.shared("https://api.example.com")
+  let c = SocketIOClient.shared("https://other.example.com")
+  #expect(a === b)
+  #expect(a !== c)
+}
+
+test("counters: the newest version wins, a hidden counter is left alone, a newer snapshot replaces the event's") {
+  let counters = LiveCounters()
+  #expect(counters.count("p1", "likes", shown: 3) == 3)
+  #expect(counters.set("p1", "likes", 5, version: 10.0))
+  #expect(counters.count("p1", "likes", shown: 3) == 5)
+  // An older event, late: dropped.
+  #expect(!counters.set("p1", "likes", 4, version: 9.0))
+  #expect(counters.count("p1", "likes", shown: 3) == 5)
+  // The same event twice: once.
+  #expect(!counters.set("p1", "likes", 5, version: 10.0))
+  // A counter the event leaves out.
+  #expect(!counters.set("p1", "saves", none, version: 11.0))
+  #expect(counters.count("p1", "saves", shown: 2) == 2)
+  #expect(counters.set("p1", "likes", 6, version: 12.0))
+  #expect(counters.count("p1", "likes", shown: 3) == 6)
+  // The row read the post again (7): the read wins over what the events said.
+  #expect(counters.count("p1", "likes", shown: 7) == 7)
+  counters.forget("p1")
+  #expect(counters.values.isEmpty)
+}
+
+struct Message: Equatable {
+  let id: String
+  let text: String
+  let at: Double
+}
+
+test("a live list merges its snapshot with the events, once each, in order") {
+  let list: LiveList<Message> = LiveList(key: { $0.id }, order: { a, b in a.at < b.at })
+  // Events before the snapshot wait for it: m3 is newer than it, m1's edit older.
+  #expect(!list.upsert(Message(id: "m3", text: "three", at: 3.0), version: 30.0))
+  #expect(!list.upsert(Message(id: "m1", text: "old edit", at: 1.0), version: 5.0))
+  list.load([Message(id: "m1", text: "one", at: 1.0), Message(id: "m2", text: "two", at: 2.0), Message(id: "m2", text: "two", at: 2.0)], version: 20.0)
+  #expect(list.items.map { $0.id } == ["m1", "m2", "m3"])
+  #expect(list.item("m1")?.text == "one")
+  // The same message again (the sender's own copy and the server's): replaced, not doubled.
+  #expect(list.upsert(Message(id: "m3", text: "three!", at: 3.0), version: 31.0))
+  #expect(list.items.count == 3 && list.item("m3")?.text == "three!")
+  #expect(!list.upsert(Message(id: "m3", text: "stale", at: 3.0), version: 30.5))
+  #expect(list.remove("m2", version: 40.0))
+  #expect(!list.upsert(Message(id: "m2", text: "two", at: 2.0), version: 39.0))
+  #expect(list.items.map { $0.id } == ["m1", "m3"])
+  let feed: LiveList<Message> = LiveList(key: { $0.id })
+  feed.load([Message(id: "a", text: "", at: 1.0)], version: 1.0)
+  #expect(feed.upsert(Message(id: "b", text: "", at: 2.0), version: 2.0))
+  #expect(feed.items.map { $0.id } == ["b", "a"])
+}
+
+test("presence forgets who is not said again in time") {
+  let typing = LivePresence()
+  typing.mark("ana", for: 0.03)
+  typing.mark("ben", for: 0.2)
+  #expect(typing.present == ["ana", "ben"])
+  await settle(60)
+  #expect(typing.present == ["ben"])
+  typing.clear("ben")
+  #expect(!typing.contains("ben"))
+  typing.mark("ana")
+  typing.clearAll()
+  #expect(typing.present.isEmpty)
+}
+
+test("an event's version is the server's time or number") {
+  #expect(liveVersion(String.encode("2026-12-10T08:00:00.000Z")) == 1796889600000.0)
+  #expect(liveVersion(Int.encode(42)) == 42.0)
+  #expect(liveVersion(none) > 0.0)
+}
+
+test("the polling URL is the WebSocket's on HTTP, with the session and a stamp") {
+  let ws = "wss://api.example.com/socket.io/?EIO=4&transport=websocket"
+  #expect(engineIOPollingURL(ws) == "https://api.example.com/socket.io/?EIO=4&transport=polling")
+  #expect(engineIOPollingURL("ws://localhost:4110/socket.io/?EIO=4&transport=websocket", sid: "s1", stamp: "7")
+    == "http://localhost:4110/socket.io/?EIO=4&transport=polling&sid=s1&t=7")
+  #expect(engineIOFrames("2\u{1E}42[\"a\",1]") == ["2", "42[\"a\",1]"])
+  #expect(engineIOFrames("") == [])
+}
+
+/// A client on the engine transport of `server`, as `testClient` sets one up.
+func engineClient(_ server: EngineServer) -> SocketIOClient {
+  let client = SocketIOClient(
+    "http://localhost:4110",
+    backoff: WebSocketBackoff(base: 0.0, factor: 2.0, ceiling: 0.0, jitter: 0.0),
+  )
+  client.transport = server.transport()
+  client.idleGrace = 0.05
+  client.backgroundPause = none
+  return client
+}
+
+test("a server with a WebSocket is spoken to over it alone") {
+  let server = EngineServer()
+  let client = engineClient(server)
+  var liked: [String] = []
+  let stop = client.on("post:liked") { data in liked.append(data["postId"]?.string ?? "") }
+  #expect(server.sockets == ["ws://localhost:4110/socket.io/?EIO=4&transport=websocket"])
+  server.socketOpens()
+  server.socketSay("0{\"sid\":\"w\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}")
+  await settle()
+  #expect(server.socketSent == ["40"])
+  server.socketSay("40{\"sid\":\"a\"}")
+  #expect(client.isConnected)
+  server.socketSay("42[\"post:liked\",{\"postId\":\"p1\"}]")
+  #expect(liked == ["p1"])
+  #expect(server.polls.isEmpty)
+  stop()
+  client.close()
+}
+
+test("where the WebSocket cannot open, the client polls, then moves to the WebSocket the server offers") {
+  let server = EngineServer()
+  let client = engineClient(server)
+  var liked: [String] = []
+  let stop = client.on("post:liked") { data in liked.append(data["postId"]?.string ?? "") }
+  // The local server has no upgrade: the WebSocket closes before it says anything.
+  server.socketClose()
+  await settle()
+  #expect(server.polls.count == 1)
+  #expect(server.polls[0].hasPrefix("http://localhost:4110/socket.io/?EIO=4&transport=polling&t="))
+  server.reply(["0{\"sid\":\"s1\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000}"])
+  await settle()
+  // The namespace is asked for in a post on the session, and the next poll waits on it.
+  #expect(server.posts == ["40"])
+  #expect(server.polls.count == 2)
+  #expect(server.polls[1].contains("&sid=s1&t="))
+  // The server's frames come in a poll's body, the accepted namespace and an event together.
+  server.reply(["40{\"sid\":\"a\"}", "42[\"post:liked\",{\"postId\":\"p1\"}]"])
+  await settle()
+  #expect(client.isConnected)
+  #expect(liked == ["p1"])
+  // A ping in a poll is answered in a post.
+  server.reply(["2"])
+  await settle()
+  #expect(server.posts.last == "3")
+  // The probe: a WebSocket on the session, `2probe` once it opens.
+  #expect(server.sockets.count == 2)
+  #expect(server.sockets[1] == "ws://localhost:4110/socket.io/?EIO=4&transport=websocket&sid=s1")
+  server.socketOpens()
+  #expect(server.socketSent == ["2probe"])
+  server.socketSay("3probe")
+  // An emit while the poll in flight is flushed waits for the move.
+  client.emit("hello", String.encode("x"))
+  #expect(server.socketSent == ["2probe"])
+  server.reply(["6"])
+  await settle()
+  // The move (`5`), then what waited, over the WebSocket; polling stops.
+  #expect(server.socketSent == ["2probe", "5", "42[\"hello\",\"x\"]"])
+  let polled = server.polls.count
+  server.socketSay("42[\"post:liked\",{\"postId\":\"p2\"}]")
+  #expect(liked == ["p1", "p2"])
+  await settle()
+  #expect(server.polls.count == polled)
+  client.emit("again", String.encode("y"))
+  #expect(server.socketSent.last == "42[\"again\",\"y\"]")
+  stop()
+  client.close()
+}
+
+test("a probe that fails leaves the client polling, and the transport polls first next time") {
+  let server = EngineServer()
+  let transport = server.transport()
+  let client = engineClient(server)
+  client.transport = transport
+  let stop = client.on("post:liked") { _ in }
+  server.socketClose()
+  await settle()
+  server.reply(["0{\"sid\":\"s1\",\"upgrades\":[\"websocket\"],\"pingInterval\":25000,\"pingTimeout\":20000}"])
+  await settle()
+  // The probe never opens.
+  server.socketClose()
+  server.reply(["40"])
+  await settle()
+  #expect(client.isConnected)
+  #expect(server.polling)
+  client.emit("hello", String.encode("x"))
+  await settle()
+  #expect(server.posts.last == "42[\"hello\",\"x\"]")
+  // The connection drops (the server closes the session): the next one starts with polling, no WebSocket first.
+  let sockets = server.sockets.count
+  server.reply(["1"])
+  await settle(20)
+  #expect(server.polls.last?.contains("sid=") == false)
+  #expect(server.sockets.count == sockets)
+  stop()
+  client.close()
+}

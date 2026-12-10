@@ -1,0 +1,20 @@
+import CoverHeader
+
+test("the content starts the band's height less its 45 of overlap: 125 of 170") {
+  #expect(coverHeaderInset(height: COVER_HEADER_HEIGHT, overlap: COVER_HEADER_OVERLAP) == 125.0)
+}
+
+test("the overlap is clamped to the band") {
+  #expect(coverHeaderInset(height: 100.0, overlap: 300.0) == 0.0)
+  #expect(coverHeaderInset(height: 100.0, overlap: -20.0) == 100.0)
+}
+
+test("a cutout is the avatar's box alone unless it says where it starts and how it collapses") {
+  let hole = CoverCutout(diameter: 90.0)
+  #expect(hole.leading == 0.0)
+  #expect(hole.collapse == 0.0)
+  #expect(hole.scale == 1.0)
+  #expect(hole.drop == 0.0)
+  let profile = CoverCutout(diameter: 90.0, leading: 16.0, collapse: 120.0, scale: 0.45, drop: 16.0)
+  #expect(profile.leading == 16.0 && profile.scale == 0.45)
+}

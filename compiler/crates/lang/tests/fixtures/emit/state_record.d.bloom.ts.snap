@@ -1,0 +1,3 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Draft())` in Bloom, `mount(Draft, element, props)` from TS). */
+export declare const Draft: () => Node;

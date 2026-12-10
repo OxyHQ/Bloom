@@ -1,0 +1,16 @@
+// A letter spacing as a token of the text's size, as points written out, and as points computed.
+
+public struct Spaced: View {
+  let spread: Double
+  let steps: Int
+
+  public var body: some View {
+    VStack {
+      Text("wide").tracking(.wide)
+      Text("half").tracking(0.5)
+      Text("tight").tracking(-1)
+      Text("spread").tracking(spread)
+      Text("steps").tracking(steps)
+    }
+  }
+}

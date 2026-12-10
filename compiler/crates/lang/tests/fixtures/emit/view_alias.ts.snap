@@ -1,0 +1,24 @@
+import { $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface RowContentProps {
+  readonly title: string;
+  readonly dense?: boolean | undefined;
+}
+export function RowContent(props: RowContentProps): Node {
+const $view = Text($r(() => props.title));
+return $view;
+}
+
+export const Row = RowContent;
+
+interface CardContentProps {
+  readonly label: string;
+}
+function CardContent(props: CardContentProps): Node {
+const $view = Text($r(() => props.label));
+return $view;
+}
+
+export const Card = CardContent;
+

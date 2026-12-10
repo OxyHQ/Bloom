@@ -1,0 +1,159 @@
+// Bloom (UI): a third party's web page inside the app, and the messages it and the app send each other. A payment
+// provider's card fields, a hosted widget or a consent page are someone else's page: the app places it, sizes it and talks
+// to it, and never reaches into it.
+//
+//     @State private var fields = WebContentChannel()
+//     @State private var height = 220.0
+//     ...
+//     WebContent(
+//       url: providerFieldsURL,
+//       channel: fields,
+//       permissions: [.payment],
+//       title: "Card details",
+//       onMessage: { message in
+//         if message.data["type"]?.string == "resize" { height = message.data["height"]?.number ?? height }
+//       },
+//     )
+//     .frame(height: height)
+//     ...
+//     _ = fields.post(message: jsonObject(["type": String.encode("confirm")]))
+//
+// The web draws a sandboxed `<iframe>`: scripts, forms and popups run, the page keeps its own origin (its cookies and
+// storage) only when that origin is not the app's (or the app says the page is its own, `appPage`), it never navigates the app's page (`.topNavigation` asks for that
+// after a press), and the browser features it may use are the `permissions` (`allow="payment"`). Nothing inline is
+// written (no `srcdoc`, no inline script or style), so a page whose Content Security Policy lists the provider in
+// `frame-src` hosts it. Android draws a `WebView`: JavaScript on (a third party's page needs it), no JavaScript
+// interface, no file or content access, no mixed content, and a link to an origin it was not given opens in the
+// browser instead. iOS is not written yet.
+//
+// Messages are JSON both ways and are origin-checked both ways. `post(message:)` reaches the page as a `message` event
+// whose origin is the app's, sent only to the page's own origin (never `*`); one posted before the page loaded waits
+// for it. What the page sends reaches `onMessage` only from the frame itself and only from an allowed origin (the URL's
+// own by default, `allowedOrigins` otherwise). The channel back is off until `onMessage` is given: with none, nothing
+// the page posts is read. On the web the page posts to `window.parent`; on Android it has no parent window, so after
+// each load the app posts it the text `{"bloom":"connect"}` with a `MessagePort` (`event.ports[0]`) to post through, which the
+// web hands over too, so a page written for the port works on both. Android's channel carries text only: the app's
+// message reaches the page as its JSON text, and a page posts `JSON.stringify(m)` (a string holding a JSON object or
+// array reaches `onMessage` as that JSON on every platform):
+//
+//     let reply = (m) => window.parent.postMessage(JSON.stringify(m), appOrigin);
+//     addEventListener("message", (e) => { if (e.data === '{"bloom":"connect"}' && e.ports[0]) reply = (m) => e.ports[0].postMessage(JSON.stringify(m)); });
+
+extern module "./web-content" {
+  private func webContentChannel() -> WebContentHandle
+  private func webContentSurface(
+    _ channel: WebContentHandle,
+    _ url: String,
+    _ origins: [String],
+    _ permissions: [String],
+    _ title: String,
+    _ listens: Bool,
+    _ appPage: Bool,
+    _ onMessage: (String, String) -> Void,
+    _ onLoad: () -> Void,
+  ) -> View
+  /// Posts `json` to the page at its origin, now or once it has loaded: false when there is no page to post to.
+  private func webContentPost(_ channel: WebContentHandle, _ json: String) -> Bool
+}
+
+/// The runtime's side of a channel: the frame or the `WebView` it reaches, and what waits for it to load.
+public typealias WebContentHandle = Foreign<"any">
+
+/// A browser feature a page inside the app may use, beyond running its scripts and forms.
+public enum WebContentPermission: String {
+  /// The Payment Request API: a wallet's pay sheet (Apple Pay, Google Pay) from inside the frame.
+  case payment = "payment"
+  /// A passkey or security key (WebAuthn's `get`), for a provider's sign-in.
+  case publicKeyCredentials = "publickey-credentials-get"
+  /// Writing to the clipboard (a "copy" button of the page).
+  case clipboardWrite = "clipboard-write"
+  /// Going full screen.
+  case fullscreen = "fullscreen"
+  /// Sending the app's page to another address after a press in the frame (a bank's page a payment hands over to).
+  /// Off by default: a page inside the app never navigates it otherwise.
+  case topNavigation = "top-navigation"
+}
+
+/// One message a page inside the app posted.
+public struct WebContentMessage {
+  /// The origin of the page that posted it (`https://js.provider.com`), already one the view allows.
+  public let origin: String
+  /// The message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+  public let data: JSONValue
+}
+
+/// The app's end of the line to a `WebContent`: what it posts the page, and whether the page has loaded. Hold it in a
+/// `@State`; give it to one `WebContent`.
+@Observable
+public final class WebContentChannel {
+  /// Whether the page has loaded (each new page of the frame loads again).
+  public var loaded: Bool = false
+  /// The runtime's side of the channel.
+  public let handle: WebContentHandle
+
+  public init() {
+    self.handle = webContentChannel()
+  }
+
+  /// Posts `message` to the page, at the page's own origin only: now when it has loaded, else once it does. False when
+  /// no `WebContent` holds this channel.
+  public func post(message: JSONValue) -> Bool { webContentPost(self.handle, JSON.encode(JSONValue.self, message)) }
+}
+
+/// A third party's page, drawn in the app's layout: it fills the width it is given and is as tall as its frame
+/// (`.frame(height:)`; a page that says how tall it is sends a message the app sizes it from).
+public struct WebContent: View {
+  /// The page: `https:` (`http:` for `localhost` only, in development).
+  public let url: URL
+  /// The line to post the page through; none when the app only shows it.
+  public var channel: WebContentChannel? = none
+  /// The origins whose messages are read: the URL's own when empty. A provider whose fields are served from another
+  /// origin than the page names it here.
+  public var allowedOrigins: [String] = []
+  /// The browser features the page may use (`[.payment]` for a wallet's pay sheet).
+  public var permissions: [WebContentPermission] = []
+  /// What the page is, for a screen reader (the frame's `title`).
+  public var title: String = ""
+  /// Each message the page posts, from an allowed origin. With none, the page's messages are not read at all.
+  public var onMessage: ((WebContentMessage) -> Void)? = none
+  /// Each time a page of the frame has loaded.
+  public var onLoad: (() -> Void)? = none
+  /// The page is one this app serves itself, from its own origin (`Browser.origin`), such as the small page that mounts a
+  /// payment provider's fields: it keeps that origin instead of an opaque one, so it can talk to the app (an opaque page's
+  /// messages never reach `onMessage`), keep its storage, and run what needs the top page's origin (a wallet's pay sheet
+  /// inside the provider's fields). It is trusted as the app is, since a page of the app's origin running scripts can lift
+  /// its own sandbox. Off by default: a page of the app's origin is otherwise opaque. The web only (Android has no app origin).
+  public var appPage: Bool = false
+
+  public var body: some View {
+    let line = channel ?? WebContentChannel()
+    webContentSurface(
+      line.handle,
+      url.absoluteString,
+      allowedOrigins,
+      permissions.map { $0.rawValue },
+      title,
+      onMessage != none,
+      appPage,
+      { origin, text in
+        if let handler = onMessage {
+          handler(WebContentMessage(origin: origin, data: webMessageData(text)))
+        }
+      },
+      {
+        line.loaded = true
+        if let handler = onLoad { handler() }
+      },
+    )
+  }
+}
+
+/// A message's JSON: a string that holds a JSON object or array (a page that posts `JSON.stringify(m)`, as Android's channel
+/// needs) is read as that JSON; text JSON cannot read is `JSONValue.null`.
+private func webMessageData(_ text: String) -> JSONValue {
+  let data = (try? JSON.decode(JSONValue.self, from: text)) ?? JSONValue.null
+  if let inner = data.string, inner.hasPrefix("{") || inner.hasPrefix("[") {
+    return (try? JSON.decode(JSONValue.self, from: inner)) ?? data
+  }
+  return data
+}

@@ -1,0 +1,45 @@
+import { $env, $r, $switch, $v, Button, Text, VStack, defineEnvironment, environmentValues, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node, Value } from "@oxy.so/bloom-language/dom";
+
+function row(action: () => void, label: () => string): string {
+return label();
+}
+
+const $fn0 = () => {
+};
+const $fn2 = () => "Go";
+export interface PaneProps {
+  readonly onTap: () => Promise<void>;
+}
+export function Pane(props: PaneProps): Node {
+const disabled = $env(environmentValues.disabled);
+const $view = VStack(Text($r(() => row($fn0, $fn2))), m$onPress(Button(Text($r(() => disabled() ? "Off" : "On"))), () => void (async () => {
+await (props.onTap());
+})()));
+return $view;
+}
+
+export type Session = "signedOut" | "signedIn";
+
+export const session = (defineEnvironment("session", "signedOut") as import("@oxy.so/bloom-language/dom").EnvironmentKey<Session>);
+
+const $env_session = session;
+export function Account(props: Record<string, never> = {}): Node {
+const session = $env($env_session);
+const $view = $switch(() => (session() === "signedOut") ? 0 : (session() === "signedIn") ? 1 : 2, [() => Text("Sign in"), () => Text("Welcome")]);
+return $view;
+}
+
+export interface SectionProps {
+  readonly title: string;
+  readonly rows: () => Node;
+}
+export function Section(props: SectionProps): Node {
+const $view = VStack(Text($r(() => props.title)), $r(() => props.rows()));
+return $view;
+}
+
+function names(xs: Value<readonly string[]>): Node {
+return Section({ title: "Names", rows: (): Node => [Text("First"), $v(xs).map((x) => Text(x))] });
+}
+

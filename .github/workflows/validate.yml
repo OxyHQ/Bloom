@@ -7,22 +7,24 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
+  # `bloom` is pushed to directly (no pull request, no merge queue): every push
+  # runs build and language (the Rust workspace, the compiler's gates with the
+  # standard library's tsc, the DOM runtime's Jest), so a red suite on it is
+  # seen on the push that made it, not inherited by the next agent as "already
+  # failing on origin". Android stays on pull requests and main (the pre-push
+  # hook compiles the apps' Kotlin where the toolchain is installed).
   push:
-    branches: [main]
+    branches: [main, bloom]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  # Must match scripts/native-check/build.gradle (React Native 0.88's own NDK).
-  ANDROID_NDK_VERSION: 27.1.12297006
-  ANDROID_CMAKE_VERSION: 3.30.5
-  # The SDK packages the Android gates compile against, cached by name.
+  # The SDK packages the Android gate compiles against, cached by name.
   # build-tools;36.0.0 is Android Gradle Plugin 9.2's default, which it
   # otherwise downloads itself in the middle of the build.
   ANDROID_SDK_CURRENT: platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0
-  ANDROID_SDK_MINIMUM: platforms;android-34 build-tools;33.0.1 build-tools;34.0.0
 
 # A new push to a pull request cancels its stale run. Never a push to main
 # (each is its own release candidate) or a merge group (each has its own ref,
@@ -36,6 +38,8 @@ env:
 # reusing that payload).
 concurrency:
   group: bloom-validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
+  # Never a push to `bloom`: it is pushed more often than language takes, so cancelling would leave no push with a verdict. The
+  # group runs one at a time; a newer push waiting replaces the one waiting before it, and the running one finishes.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -80,13 +84,11 @@ jobs:
 
   # Fewer tests on each pull request (owner, 2026-12-01: "Menos pruebas en cada
   # PR"): a pull request runs only the job families its paths can affect
-  # (.github/scripts/validate-scope.sh). A compiler change (its Rust crates,
-  # the Kotlin backend included, its stdlib and tests) runs build, language and
-  # Android default (the Kotlin goldens and JVM programs), not the React/DOM
-  # parity, the web bundle, the jest shards or the RN-only Android variants; a
-  # language/DOM TypeScript change runs build, language, bundle and parity, not
-  # jest or Android; docs and changes/ run build (Biome, the changelog check,
-  # types). Anything else, or a diff it cannot read, runs everything. The merge
+  # (.github/scripts/validate-scope.sh). The compiler, the stdlib, BloomUI and the
+  # Android runtime run build, language and Android (the Kotlin goldens and JVM
+  # programs); the web runtime and the tools run build and language; docs and
+  # changes/ run build (Biome, the changelog check). Anything else, or a diff it
+  # cannot read, runs everything. The merge
   # group never asks: it runs every family on the tree that lands, so nothing
   # reaches main less tested than before. Pull requests only; skipped elsewhere.
   scope:
@@ -125,7 +127,7 @@ jobs:
           echo "$out"
   # Seldon-first routing (OxyHQ/oxy docs/engineering/build-and-deploy.md,
   # "Seldon-first routing"; the router is OxyHQ/oxy-infra runbook 70). The
-  # heavy jobs (build, language, language-parity, tests, android) run on the
+  # heavy jobs (build, language, android) run on the
   # self-hosted seldon-ci pool only while the org variable SELDON_CI_ROUTE
   # reads `seldon-ci`, and only on the first attempt of a same-repository pull
   # request or of a merge group (phase 2). Anything else runs hosted: the
@@ -151,8 +153,7 @@ jobs:
     # provenance positively answered verified.
     if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',build,')) }}
     # The jobs on this lane peak at 5.2-9.8 GB on Seldon (measured 2026-11-29/30;
-    # Android legacy at 2.1 GB, kept with its matrix because Gradle sizes its
-    # JVMs from RAM), so they ask for `seldon-ci-heavy` as well: a heavy 10 GiB
+    # Gradle sizes its JVMs from RAM), so they ask for `seldon-ci-heavy` as well: a heavy 10 GiB
     # VM, never a 6 GiB medium one, which registers `seldon-ci` only. The
     # router reads both as class seldon-ci (oxy-infra runbook 69, "Slot classes
     # and memory"). The compiler builds in language-compiler-binaries.yml peak
@@ -196,24 +197,6 @@ jobs:
       # Call the installed binary by path: a bare `bunx biome` that misses the
       # local install fetches npm's unrelated `biome` package, which lints nothing.
       - run: ./node_modules/.bin/biome ci .
-      # Includes prebuild generation and postbuild tarball/freshness checks.
-      - run: bun run build
-      - name: Verify packed chart card consumer entries
-        run: node scripts/verify-chart-card-entries.mjs
-      - run: bun run typescript
-      # The separately published workspace packages build, typecheck and test
-      # in dependency order (the root jest config ignores packages/). This
-      # gates their release; the release itself runs no tests. The language
-      # packages have their own job (`language`).
-      - name: Workspace package builds, typecheck and test
-        run: |
-          for package in packages/bloom-text packages/bloom-editor; do
-            (cd "$package" && bun run build && bun run typescript && bun run test)
-          done
-      # The built `@oxy.so/bloom/color-engine` subpath, as a server loads it:
-      # Bun, Node ESM, Node CommonJS and a node16 typecheck, pulling no React.
-      - name: Colour engine subpath
-        run: node --test scripts/test-color-engine-subpath.mjs
       # bunfig.toml exempts every first-party package from the install
       # quarantine by exact name (see scripts/check-release-age-excludes.mjs).
       - name: First-party packages are exempt from the install quarantine
@@ -229,26 +212,6 @@ jobs:
         run: |
           node --test scripts/test-check-dependency-audit.mjs
           node scripts/check-dependency-audit.mjs
-      - name: Offline avatar extraction source units
-        run: |
-          mkdir -p .local
-          node --test --test-concurrency=2 \
-            scripts/test-avatar-async-pixels.mjs \
-            scripts/test-avatar-controller.mjs \
-            scripts/test-avatar-index-buffer.mjs \
-            scripts/test-avatar-joint-uniform.mjs \
-            scripts/test-avatar-motion-transport.mjs \
-            scripts/test-avatar-pose-sharing.mjs \
-            scripts/test-avatar-surface-transport.mjs \
-            scripts/test-avatar-webgpu-presenter.mjs \
-            scripts/test-procedural-avatar-shapes.mjs
-      # Packed vector assets are lossless and content-addressed; the manifest, the package
-      # gate and the byte budgets keep the catalog from growing back (docs/agent-avatar.mdx).
-      - name: Avatar vector packing and bundle budgets
-        run: |
-          node --test scripts/test-avatar-vector-pack.mjs \
-            scripts/test-avatar-vector-compaction.mjs scripts/test-avatar-vector-package.mjs
-          node scripts/verify-avatar-bundle-size.mjs
       - name: Generated sources are committed
         run: |
           git diff --exit-code
@@ -265,14 +228,8 @@ jobs:
     outputs: *lane-outputs
     steps: *build-steps
 
-  # The language packages: the language (its unit suite; its parity suite runs
-  # in `language-parity`), the compiler (Rust, its adapters and its own parity
-  # suite), Bloom data and the className codemod (its transform, and its sample
-  # app's corpus proven before and after, native and web). Their suites outgrow
-  # the build job's budget, so they run beside it.
-  # The language's web weight is its own job below (`language-bundle`): it bundles
-  # 107 family entries one after another (~18 of this job's ~32 minutes) and needs
-  # only the built Bloom and language, so it runs beside this one.
+  # The language: the compiler (its Rust crates, formatted and linted, and their tests), the web
+  # runtime's suite, the editor model, the codemod, and the editor and highlighter grammars.
   language:
     name: Language packages
     needs: [provenance, scope]
@@ -294,8 +251,6 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile --ignore-scripts
-      # The language builds and typechecks against Bloom's built package.
-      - run: bun run build
       # The language compiler is Rust (Oxc needs 1.97+). Pinned, so a new
       # stable never changes what CI builds; rustup ships with the runner
       # (hosted and seldon-ci both).
@@ -306,31 +261,27 @@ jobs:
       # Cargo has no stable minimum-release-age, so the lockfile is audited
       # against the same 7-day quarantine bunfig.toml applies to npm.
       - name: Language compiler crates are past the quarantine
-        run: cd packages/bloom-language-compiler && bun run audit:crates
+        run: cd compiler && bun run audit:crates
       - name: Language compiler Rust format and lint
-        run: cd packages/bloom-language-compiler && bun run lint:rust
-      # The language packages build, typecheck and test in dependency order.
-      # This gates their release; the release itself runs no tests. The compiler's
-      # test runs its Rust tests, its adapters and the parity suite (every
-      # fixture rendered interpreted and compiled, native and web); the
-      # language's checks that the spec's generated outputs are current.
-      # The compiler's tests load the addon built from this checkout
-      # (`build:addon`); it has no `build`, so the release builds no Rust and
-      # ships the addons of its platform packages instead.
-      - name: Language package builds, typecheck and test
+        run: cd compiler && bun run lint:rust
+      # The compiler's Rust tests and its JS gates (`bun run test`, over the addon `build:addon`
+      # builds from this checkout), then each package's suite.
+      # Every committed *.generated.* file a generator with a --check writes is what its sources
+      # generate (scripts/check-generated.mjs; the pre-push hook runs the ones a push touches).
+      - name: Generated files match their sources
+        run: node scripts/check-generated.mjs --all
+      - name: Compiler, web runtime, editor model and codemod
         run: |
-          (cd packages/bloom-language-compiler && bun run build:addon)
-          node scripts/generate-chat-composer.mjs --check
-          node scripts/generate-typing-wave.mjs --check
-          (cd packages/bloom-language && bun run build && bun run typescript && bun run test:unit)
-          for package in packages/bloom-language-compiler packages/bloom-data packages/bloom-language-codemod; do
-            (cd "$package" && bun run --if-present build && bun run typescript && bun run test)
+          (cd compiler && bun run build:addon && bun run typescript && bun run test)
+          (cd runtime/web && bun run generate:dom --check && bun run test)
+          for package in runtime/editor-model tools/codemod; do
+            (cd "$package" && bun run typescript && bun run test)
           done
       # The VS Code extension's .bloom grammar against its scope fixtures, run
       # through vscode-textmate, the engine VS Code uses; and its snippets,
       # expanded, through the compiler's addon built above.
       - name: Bloom VS Code grammar and snippets
-        run: cd packages/bloom-vscode && bun run test
+        run: cd tools/vscode && bun run test
       # The tree-sitter grammar: the committed parser is what grammar.js generates (the
       # "Generated sources are committed" step below fails otherwise), its corpus and
       # highlight assertions pass, and every .bloom file in the repository parses with no
@@ -354,42 +305,28 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
       - name: Bloom tree-sitter grammar
-        run: cd packages/tree-sitter-bloom && bun run generate && bun run test
+        run: cd tools/tree-sitter-bloom && bun run generate && bun run test
       # The same grammar for the web's highlighters, each in its real engine: the Shiki
       # registration (generated from the extension's grammar, checked fresh), the highlight.js
       # grammar and its dist/ builds, and the Prism component.
       - name: Bloom grammar for Shiki
-        run: cd packages/bloom-tmlanguage && bun run test
+        run: cd tools/tmlanguage && bun run test
       - name: Bloom grammar for highlight.js
-        run: cd packages/highlightjs-bloom && bun run test
+        run: cd tools/highlightjs && bun run test
       - name: Bloom grammar for Prism
-        run: cd packages/prism-bloom && bun run test
+        run: cd tools/prism && bun run test
       # The extension as an installable .vsix, kept as this run's artifact
       # (Extensions: Install from VSIX...). vscode-extension-release.yml publishes
       # it once its version is new on main.
       - name: Package the Bloom VS Code extension
-        run: cd packages/bloom-vscode && bun run package
+        run: cd tools/vscode && bun run package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bloom-vscode-vsix
-          path: packages/bloom-vscode/bloom-vscode.vsix
+          path: tools/vscode/bloom-vscode.vsix
           if-no-files-found: error
           # A hosted rescue of this job uploads it again under the same name.
           overwrite: true
-      # The codemod as an app installs it: packed as the release packs it, with
-      # the language, installed outside the repository, run on Node.
-      - name: Codemod CLI runs from its packed tarball
-        run: packages/bloom-language-codemod/scripts/verify-packed-cli.sh
-      # The codemod's corpus is what its CLI writes for its sample app: rewritten
-      # here, so a transform change that alters it fails the step below.
-      - name: Codemod corpus is current
-        run: cd packages/bloom-language-codemod && bun run corpus
-      # The language guides' `check` examples (getting started, the tour, from
-      # JSX, the agents' cheat sheet) through the compiler's addon built above and
-      # TypeScript, so a guide never teaches code that does not build. The
-      # generated reference's freshness is the language's own test above.
-      - name: Language guide examples compile
-        run: cd packages/bloom-language && bun run check:docs
       - name: Generated sources are committed
         run: |
           git diff --exit-code
@@ -406,154 +343,9 @@ jobs:
     outputs: *lane-outputs
     steps: *language-steps
 
-  # The language's web weight (`verify:bundle`, formerly the 11th step of
-  # `language`): the root reaches no family of nodes, and stays within its
-  # budget; each family is an entry an app pays for by importing it. It bundles
-  # the BUILT Bloom and language (`lib/module`) and needs nothing else of the
-  # job above (no Rust addon, no tests), so it runs beside it: measured over 14
-  # runs, 18 minutes of one serial bundle per family (107 of them), which was
-  # more than half of `language`'s 32. Same routing, rescue and gate as every
-  # heavy job.
-  language-bundle:
-    name: Language bundle weight
-    needs: [provenance, scope]
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language-bundle,')) }}
-    runs-on: *seldon-lane
-    timeout-minutes: 35
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    steps: &language-bundle-steps
-      - *lane-step
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24.21.0'
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile --ignore-scripts
-      # The bundle check reads the built Bloom and the built language.
-      - run: bun run build
-      - name: Build the language
-        run: cd packages/bloom-language && bun run build
-      - name: Language bundle weight
-        run: cd packages/bloom-language && bun run verify:bundle
-      # What `language` ends with: the check must leave the tree as it found it.
-      - name: Generated sources are committed
-        run: |
-          git diff --exit-code
-          test -z "$(git ls-files --others --exclude-standard)"
-
-  # language-bundle's rescue: reruns it hosted when it failed on Seldon.
-  language-bundle-rescue:
-    name: Language bundle weight
-    needs: [provenance, language-bundle]
-    if: ${{ !cancelled() && needs.language-bundle.result == 'failure' && (needs.language-bundle.outputs.lane == 'seldon' || (needs.language-bundle.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    steps: *language-bundle-steps
-
-  # The language's parity suite: every family rendered as the language and as
-  # hand-written Bloom, native and web, light and dark. Alone it takes about
-  # half an hour, so it runs in two shards beside the other language packages.
-  # The shard list and the `/2` denominator (name + --shard) must agree, or
-  # jest silently runs only part of the suite.
-  language-parity:
-    name: Language parity (${{ matrix.shard }}/2)
-    needs: [provenance, scope]
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language-parity,')) }}
-    runs-on: *seldon-lane
-    timeout-minutes: 35
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    strategy: &language-parity-strategy
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    steps: &language-parity-steps
-      - *lane-step
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24.21.0'
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile --ignore-scripts
-      # The suite renders Bloom from its source, beside the outputs its build generates.
-      - run: bun run build
-      - name: Language parity suite
-        run: cd packages/bloom-language && bun run test:parity --shard=${{ matrix.shard }}/2
-
-  # language-parity's rescue: reruns it hosted when it failed on Seldon.
-  language-parity-rescue:
-    name: Language parity (${{ matrix.shard }}/2) · hosted rescue
-    needs: [provenance, language-parity]
-    if: ${{ !cancelled() && needs.language-parity.result == 'failure' && (needs.language-parity.outputs.lane == 'seldon' || (needs.language-parity.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    strategy: *language-parity-strategy
-    steps: *language-parity-steps
-
-  # The shard list and the `/5` denominator (name + --shard) must agree, or
-  # jest silently runs only part of the suite.
-  tests:
-    name: Tests (${{ matrix.shard }}/5)
-    needs: [provenance, scope]
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',tests,')) }}
-    runs-on: *seldon-lane
-    timeout-minutes: 20
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    strategy: &tests-strategy
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5]
-    steps: &tests-steps
-      - *lane-step
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '24.21.0'
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile --ignore-scripts
-      # Keep the runtime/Intl data aligned with the build. --no-opt mitigates
-      # the documented V8 contextify crashes; it cannot go in NODE_OPTIONS.
-      # Five shards x four workers (the runner's 4 vCPU) keeps suites per
-      # worker at or below the old nine x two: the crash grows with files per
-      # worker and with FEWER workers, not with memory (AGENTS.md).
-      - run: node --no-opt node_modules/jest/bin/jest.js --watchman=false --maxWorkers=4 --shard=${{ matrix.shard }}/5
-
-  # tests's rescue: reruns it hosted when it failed on Seldon.
-  tests-rescue:
-    name: Tests (${{ matrix.shard }}/5) · hosted rescue
-    needs: [provenance, tests]
-    if: ${{ !cancelled() && needs.tests.result == 'failure' && (needs.tests.outputs.lane == 'seldon' || (needs.tests.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions: *lane-permissions
-    outputs: *lane-outputs
-    strategy: *tests-strategy
-    steps: *tests-steps
-
-  # The Android gates, one variant each, routed like the other heavy jobs (no
-  # emulator: Gradle compiles and Robolectric unit tests, so no KVM). On Seldon
-  # they restore the same Actions cache entries (SDK, NDK, Robolectric, Gradle
+  # The Android gate: the Kotlin backend's goldens compiled with kotlinc in one Compose module
+  # and the TypeScript tests' programs run on the JVM, routed like the other heavy jobs (no
+  # emulator, so no KVM). On Seldon it restores the same Actions cache entries (SDK, Gradle
   # modules) and Gradle resolves through the host's Maven cache. Their steps are the local action
   # .github/actions/android-native-check, which gradle-dependency-cache below
   # runs too. Gradle's dependency cache (~/.gradle/caches/modules-2) is restored
@@ -566,10 +358,9 @@ jobs:
   android:
     name: Android (${{ matrix.variant }})
     needs: [provenance, scope]
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
-    # Measured on Seldon 2026-11-28 (two runs, PR 1075): legacy 6 min, default
-    # 5 min, predictive 12 min, against 1, 3 and 8 to 9 hosted. Slower, so the
-    # router sends them here only while Seldon is the sooner start.
+    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/bloom') && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
+    # Measured on Seldon 2026-11-28 (two runs, PR 1075): 5 min, against 3 hosted. Slower, so
+    # the router sends it here only while Seldon is the sooner start.
     runs-on: *seldon-lane
     timeout-minutes: 60
     permissions: *lane-permissions
@@ -578,7 +369,7 @@ jobs:
       fail-fast: false
       matrix:
         # A Kotlin-backend-only pull request runs `default` alone (scope).
-        variant: ${{ fromJSON(github.event_name == 'pull_request' && needs.scope.result == 'success' && needs.scope.outputs.android != '[]' && needs.scope.outputs.android || '["legacy","default","predictive"]') }}
+        variant: [default]
     steps: &android-steps
       - *lane-step
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -613,19 +404,19 @@ jobs:
     steps: *android-steps
 
   # Keeps each Android variant's Gradle dependency cache in main's Actions
-  # cache, as Warm Android caches below does for the SDK, NDK and Robolectric:
+  # cache, as Warm Android caches below does for the SDK:
   # when main has no entry under the variant's current key, it runs that
   # variant's gate (a real resolution of every artifact the gate needs) from an
   # empty cache and saves what Gradle downloaded. A cache warmer, not a gate.
   gradle-dependency-cache:
     name: Warm Gradle caches (${{ matrix.variant }})
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        variant: [legacy, default, predictive]
+        variant: [default]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -662,22 +453,21 @@ jobs:
           key: ${{ steps.gradle-cache.outputs.key }}
 
   # Keeps what the android job downloads in main's Actions cache, the one scope
-  # every pull request and merge-queue run can restore from: the predictive
-  # gate's NDK and CMake, each variant's SDK packages and Robolectric's
-  # runtimes. The android job itself never runs on a queue-verified push, so
+  # every pull request and merge-queue run can restore from: the gate's SDK
+  # packages and the verified Kotlin and tree-sitter tools. The android job itself never runs on a queue-verified push, so
   # without this nothing would ever save them there and every run would
-  # re-download them (~700 MB of NDK alone), from hosts that time out and
+  # re-download them, from hosts that time out and
   # rate-limit shared runners. A cache warmer, not a gate: a miss downstream
   # installs or fetches directly, with retries.
   native-toolchain-cache:
     name: Warm Android caches
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        cache: [native, sdk-current, sdk-minimum, robolectric, kotlin, tree-sitter]
+        cache: [sdk-current, kotlin, tree-sitter]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -701,17 +491,7 @@ jobs:
           CACHE: ${{ matrix.cache }}
         run: |
           case "$CACHE" in
-            native) bash .github/scripts/android-sdk-cache.sh "ndk;${ANDROID_NDK_VERSION} cmake;${ANDROID_CMAKE_VERSION}" ;;
             sdk-current) bash .github/scripts/android-sdk-cache.sh "${ANDROID_SDK_CURRENT}" ;;
-            sdk-minimum) bash .github/scripts/android-sdk-cache.sh "${ANDROID_SDK_MINIMUM}" ;;
-            robolectric)
-              echo "key=$(python3 .github/scripts/verified-android-downloads.py robolectric-key --directory .)"
-              # The same literal as the restore in android-native-check: the cache
-              # version hashes the path as written, so `$HOME/...` saved an
-              # entry `~/...` never restored and every job downloaded ~420 MB
-              # from Maven Central, which then rate-limited the runners.
-              echo 'paths=~/.m2/repository/org/robolectric/android-all-instrumented'
-              ;;
             tree-sitter)
               # The tree-sitter CLI Language packages restores (the same literal path).
               echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)"
@@ -732,14 +512,11 @@ jobs:
           key: ${{ steps.entry.outputs.key }}
           lookup-only: true
       - name: Install the SDK packages
-        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric' && matrix.cache != 'kotlin' && matrix.cache != 'tree-sitter'
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'kotlin' && matrix.cache != 'tree-sitter'
         env:
           PACKAGES: ${{ steps.entry.outputs.packages }}
         # Word splitting is the package list.
         run: bash .github/scripts/install-android-sdk-packages.sh $PACKAGES
-      - name: Fetch the verified Robolectric runtimes
-        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'robolectric'
-        run: python3 .github/scripts/verified-android-downloads.py robolectric --directory ~/.m2/repository
       - name: Fetch the verified tree-sitter CLI
         if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'tree-sitter'
         env:
@@ -800,36 +577,6 @@ jobs:
       actions: write
     steps: *fail-fast-steps
 
-  language-bundle-fail-fast:
-    name: Language bundle weight · fail fast
-    needs: [language-bundle, language-bundle-rescue]
-    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.language-bundle.result == 'failure' && needs.language-bundle.outputs.lane == 'hosted') || needs.language-bundle-rescue.result == 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: write
-    steps: *fail-fast-steps
-
-  language-parity-fail-fast:
-    name: Language parity · fail fast
-    needs: [language-parity, language-parity-rescue]
-    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.language-parity.result == 'failure' && needs.language-parity.outputs.lane == 'hosted') || needs.language-parity-rescue.result == 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: write
-    steps: *fail-fast-steps
-
-  tests-fail-fast:
-    name: Tests · fail fast
-    needs: [tests, tests-rescue]
-    if: ${{ !cancelled() && github.event_name == 'merge_group' && ((needs.tests.result == 'failure' && needs.tests.outputs.lane == 'hosted') || needs.tests-rescue.result == 'failure') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      actions: write
-    steps: *fail-fast-steps
-
   android-fail-fast:
     name: Android · fail fast
     needs: [android, android-rescue]
@@ -852,22 +599,7 @@ jobs:
     name: CI complete
     if: always()
     needs:
-      [
-        provenance,
-        scope,
-        build,
-        build-rescue,
-        language,
-        language-rescue,
-        language-bundle,
-        language-bundle-rescue,
-        language-parity,
-        language-parity-rescue,
-        tests,
-        tests-rescue,
-        android,
-        android-rescue,
-      ]
+      [provenance, scope, build, build-rescue, language, language-rescue, android, android-rescue]
     # A jq script over `needs`, on a light Seldon VM while SELDON_CI_LIGHT_ROUTE
     # reads seldon-ci-light: the light class's own health, whatever the heavy
     # pool's load (oxy-infra runbook 70, "The light route"), so the gate does not
@@ -889,6 +621,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
           IS_DRAFT: ${{ github.event.pull_request.draft == true }}
+          BLOOM_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/bloom' }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           SCOPE_FAMILIES: ${{ needs.scope.outputs.families }}
         run: |
@@ -899,7 +632,7 @@ jobs:
           # runners; the gate never passes it. Marking it ready for review
           # starts a full run, and the merge group always runs everything.
           if [ "$IS_DRAFT" = true ]; then
-            echo "::error::Draft pull request: build, language, parity, tests and Android are skipped. Mark it ready for review to run them. If it is ready already, this run was created while it was a draft, and a re-run keeps that: look for the run started by ready_for_review, or push a commit."
+            echo "::error::Draft pull request: build, language and Android are skipped. Mark it ready for review to run them. If it is ready already, this run was created while it was a draft, and a re-run keeps that: look for the run started by ready_for_review, or push a commit."
             exit 1
           fi
 
@@ -927,11 +660,11 @@ jobs:
             failures+=("scope ran on $EVENT_NAME: $SCOPE_RESULT")
           fi
 
-          for job in build language language-bundle language-parity tests android; do
+          for job in build language android; do
             case "$job" in
               # The family {job, job-rescue} stands on the route verdict:
               # passed or rescued is a pass, skipped is a skip.
-              build | language | language-bundle | language-parity | tests | android)
+              build | language | android)
                 case "$(jq -r --arg job "$job" '.[$job] // "missing"' <<<"$FAMILIES")" in
                   passed | rescued) result=success ;;
                   skipped) result=skipped ;;
@@ -943,6 +676,12 @@ jobs:
                 exit 1
                 ;;
             esac
+            # A push to `bloom` runs build and language; Android is left to pull requests and main.
+            if [ "$BLOOM_PUSH" = true ] && [ "$job" = android ]; then
+              [ "$result" = skipped ] || [ "$result" = success ] || failures+=("android did not pass on a push to bloom: $result")
+              echo "android: not run on a push to bloom"
+              continue
+            fi
             if [ -n "$scoped" ] && [[ "$scoped" != *",$job,"* ]]; then
               [ "$result" = skipped ] || failures+=("$job ran outside this pull request's scope: $result")
               echo "$job: not in this pull request's scope ($scoped), skipped"

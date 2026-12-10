@@ -1,0 +1,41 @@
+# One glass material
+
+Bloom draws every glass thing with one material: the bottom bar's capsule, a top toolbar's islands, a `ButtonGroup`'s island, a glass
+button alone, `.glass()`, `.blur()`, a search's plate, the video player's controls, menus, popovers, sheets and dialogs. The decision is
+[ADR 0015](adr/0015-one-surface-one-glass.md); it replaces [ADR 0014](adr/0014-one-glass.md)'s WebGL glass.
+
+## What it is
+
+Android's glass from before 2026-12-10 (`GlassRecipe`, `bloomGlass`, restored in Bloom `3f961a48e`), its numbers in `spec.glass` and read
+by every runtime. There is no clear glass: every glass is tinted and blurred.
+
+| Layer | What it draws | Web (`.bl-glass`, `nodes.css`) | Android (`GlassRenderer`, `GlassShaders.kt`) |
+| --- | --- | --- | --- |
+| Body | what is behind, blurred 5 dp, saturated (1.2 light, 1.3 dark), its levels lifted (black 0.4 light; 0.125 and a roll-off of highlights dark) | `::before`, `backdrop-filter: var(--glass-body)`: blur, then `saturate` `contrast` `brightness` (the levels as a line) | the recorded backdrop through `createBlurEffect` and the face shader (`face`) |
+| Veil | the theme's background over the body, 20 % light, 12 % dark; a floating panel's (menu, popover, hover card, select, date picker, dialog, sheet: `overlay`) 50 % light, 40 % dark; a tinted glass: its own colour, 72 % | `::before`'s background, `--glass-veil` of `--glass-tint` or `--background` (`--glass-overlay-veil` on `[data-bl-glass=overlay]`) | `faceFill` |
+| Rim | a line 1 dp inside the edge, the glass under it passed through vibrance (gain 0.9117 × saturation 1.29, + 0.1471); full above and below, 0.55 on the sides in light | `::after`, `backdrop-filter: var(--glass-rim)` masked to the ring and the light's direction | `glassVibrant`, `rimAlpha` |
+| Shadow | none, nor an inner band (the owner's call: no shadow he did not ask for) | none | none |
+
+The scrim, behind every modal: `spec.glass.scrim`, `#0f0f0f` at 73 % over the page blurred 16 px and saturated 1.8 (web `--scrim-color`,
+`--scrim-filter`; Android `OverlayBackdrop`; iOS the same numbers).
+
+## How the web draws it
+
+- The island reads no backdrop itself: its two pseudo-elements do, siblings under its content in its stacking context (`isolation`). The
+  compositor draws both from the page's real pixels on every frame, a scroll's included: no picture of the page, no canvas, no WebGL, no
+  observer, no frame asked for, no storage.
+- Nothing may make the island a backdrop root while it shows: no opacity, filter, mask or blend on it. A panel fades in by its layers and its
+  content, never by its own opacity (`floating.css`, `dialog.css`); `glass.test.ts` fails on a glass host that fades or blurs itself.
+- A group's buttons draw none of it: the group is the island.
+- Less transparency, more contrast or forced colours: the opaque body (`--glass-solid`) and a hairline.
+
+## Measured (Pixel 10 Pro, Chrome, 412 × 915, Mention's Home with 60 coloured tiles, 3000 px touch scroll, 2026-12-10)
+
+| | Frames over 20 ms per scroll (mean of runs) | Over 33 ms | p95 | Glass JS at rest | Canvas memory |
+| --- | --- | --- | --- | --- | --- |
+| No glass | 6 | 0.8 | 16.8 ms (25 when the feed loads) | — | 0 |
+| This glass | 8 | 0.8 | 16.8 ms (25 when the feed loads) | 0 | 0 |
+| ADR 0014's WebGL glass | 12.5 | 4.8 | 33.3 ms | 13–73 rAF in 3 s | 13–15 MB (Gemies 4.5) |
+
+A rim that also read 8 px of the page around the island (a ring layer reaching past it, blurred) cost about as many slow frames as the WebGL
+glass and was left out: the rim takes the colour of the glass under it, as Android's does.

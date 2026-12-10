@@ -1,0 +1,68 @@
+import { $r, $state, $switch, $task, Button, ErrorBoundary, Text, VStack, m$fallback, m$foreground, m$id, m$onError, m$onPress, m$resetKey } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+interface PostErrorFallbackProps {
+  readonly onRetry: () => void;
+}
+function PostErrorFallback(props: PostErrorFallbackProps): Node {
+const $view = VStack(m$foreground(Text("This post could not be displayed."), "muted"), m$onPress(Button(Text("Tap to retry")), props.onRetry));
+return $view;
+}
+
+const $fn0 = (_: string) => {
+};
+export interface PostErrorBoundaryProps {
+  readonly children: Node;
+  readonly postId?: string | undefined;
+  readonly onCrash?: (p0: string) => void;
+}
+export function PostErrorBoundary(props: PostErrorBoundaryProps): Node {
+const $view = m$fallback(m$onError(m$resetKey(ErrorBoundary(() => [$r(() => props.children)] as const), $r(() => props.postId)), (error, info) => (props.onCrash ?? $fn0)(`[PostErrorBoundary] Post ${props.postId ?? "unknown"} crashed: ${error.message}`)), (context) => PostErrorFallback({ onRetry: (context.retry satisfies () => void) }));
+return $view;
+}
+
+export function Counted(props: Record<string, never> = {}): Node {
+const [count, setCount] = $state<number>("count:number", 0);
+const $view = m$onPress(Button(Text($r(() => `${count()}`))), () => {
+setCount(count() + (1));
+});
+return $view;
+}
+
+export interface LoadedProps {
+  readonly id: string;
+}
+export function Loaded(props: LoadedProps): Node {
+const $view = Text($r(() => props.id));
+$task(async ($signal: AbortSignal) => {
+}, () => [props.id]);
+return $view;
+}
+
+export interface KeyedProps {
+  readonly id: string;
+}
+export function Keyed(props: KeyedProps): Node {
+const $view = m$id(Text($r(() => props.id)), $r(() => props.id));
+return $view;
+}
+
+export interface ChosenProps {
+  readonly on: boolean;
+}
+export function Chosen(props: ChosenProps): Node {
+const $view = $switch(() => (props.on) ? 0 : 1, [() => Text("on"), () => Text("off")]);
+return $view;
+}
+
+export interface HelpedProps {
+  readonly name: string;
+}
+export function Helped(props: HelpedProps): Node {
+const shout: () => string = (): string => {
+return props.name.toUpperCase();
+};
+const $view = Text($r(() => shout()));
+return $view;
+}
+

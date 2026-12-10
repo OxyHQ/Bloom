@@ -1,0 +1,56 @@
+import { $each, $r, HStack, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export function total(n: number): number {
+let sum = 0;
+for (let i = 0; i < n; i++) {
+sum = sum + (i);
+}
+for (let i = 1; i <= n; i++) {
+sum = sum + (i);
+}
+for (let $t0 = 0; $t0 < 3; $t0++) {
+sum = sum + (1);
+}
+return sum;
+}
+
+export function squares(n: number): readonly number[] {
+return Array.from({ length: n }, ($_, i: number) => i * i);
+}
+
+export function indices(n: number): readonly number[] {
+return Array.from({ length: n }, ($_, i) => i);
+}
+
+export function window(xs: readonly number[], from: number): readonly number[] {
+const span = { lowerBound: from, upperBound: xs.length };
+return Array.from({ length: span.upperBound - span.lowerBound }, ($_, i) => span.lowerBound + i).filter(($0: number) => ($0 % 2) === 0);
+}
+
+export function countdown(n: number): number {
+let left = n;
+let turns = 0;
+for (let $t1 = 0, $t2 = left; $t1 < $t2; $t1++) {
+left = left - (1);
+turns = turns + (1);
+}
+return turns;
+}
+
+export interface DotsProps {
+  readonly count: number;
+}
+export function Dots(props: DotsProps): Node {
+const $view = HStack($each(() => Array.from({ length: props.count }, ($_, i) => i), (i, $index) => Text($r(() => `${i()}`))));
+return $view;
+}
+
+export interface StarsProps {
+  readonly rating: number;
+}
+export function Stars(props: StarsProps): Node {
+const $view = HStack($each(() => Array.from({ length: props.rating }, ($_, i) => 1 + i), ($item, $index) => Text("*")));
+return $view;
+}
+

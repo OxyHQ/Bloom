@@ -1,0 +1,9 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface RepostBubbleProps {
+  readonly label: string;
+  readonly tail: string;
+  readonly accent: string;
+  readonly shade: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(RepostBubble())` in Bloom, `mount(RepostBubble, element, props)` from TS). */
+export declare const RepostBubble: (props: RepostBubbleProps) => Node;

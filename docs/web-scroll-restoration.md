@@ -15,6 +15,10 @@ The key names the scroller within its screen (two scrollers of one screen take t
 
 ## The web
 
+A stack keeps the screens under the one in front (`docs/panel-navigation.md`, "Screens kept under the one in front"): a screen shown again by Back is the same nodes,
+and its places (the document's offset and each box's, read when it was left) are written back synchronously, before the page is painted. A screen that is drawn again
+(Forward, a reload) waits for its content as below. The rest of this section is the per-scroller `restorationKey` design that came before.
+
 The document's own scroll is the browser's: `history.scrollRestoration` stays `auto`, which puts the window back on Back, Forward and reload. (The main panel's move to document scroll, in another branch, therefore needs nothing from this.) What the browser cannot know is a scroller inside the page, which is drawn again with its screen. `src/dom/scroll-restoration.ts` keeps those, by key, with the history entry the screen is drawn under:
 
 | When | What |
@@ -37,6 +41,6 @@ What is not covered: a scroller that is a *window* (the browser's own restoratio
 
 ## Tests
 
-- `packages/bloom-language/src/dom/__tests__/scroll-restoration.test.ts` (jsdom, with the layout stubbed): the entry id, what is written and when, a restore that waits for the content, gives up, yields to the person, a reload through `sessionStorage` and its fallback to the state, Back and Forward.
+- `runtime/web/src/__tests__/scroll-restoration.test.ts` (jsdom, with the layout stubbed): the entry id, what is written and when, a restore that waits for the content, gives up, yields to the person, a reload through `sessionStorage` and its fallback to the state, Back and Forward.
 - `crates/bloomc/scripts/scroll-restoration-chrome.mjs` (Chromium, over `crates/native/tests/scroll-restoration`): the measured case (a scroller at 300, to `/profile/pepe`, Back, again at 300), Forward and Back twice, a later place (640), a reload on the next screen, a reload on the screen itself, a `VirtualList` whose rows come a tick later, the deck open at its stop, a wheel after the restore, and no history write while scrolling.
 - `crates/native/scripts/scroll-restoration-device.mjs` (an emulator): the same fixture on Android.

@@ -1,0 +1,265 @@
+// A story editor's canvas, as plain functions an app's editor calls from its gestures (tested on their own): a layer moved by a
+// drag (kept on the frame, snapped to the middle with its guide), pinched and turned by two fingers (snapped square), dropped on
+// the trash at the frame's foot; and a drawing's strokes, as paths (`StoryDrawingView` draws them the same in the editor and the
+// viewer). Places are fractions of the 9:16 frame; a stroke's width is a share of the frame's width.
+
+/// How near the middle a layer's centre snaps to it, as a share of the frame: 0.015.
+public let STORY_CANVAS_SNAP = 0.015
+/// How near a square turn (0°, 90°, 180°, 270°) a layer's turn snaps to it, in degrees: 4.
+public let STORY_CANVAS_TURN_SNAP = 4.0
+/// The smallest and largest a layer is drawn, over its natural size.
+public let STORY_CANVAS_MIN_SCALE = 0.2
+public let STORY_CANVAS_MAX_SCALE = 5.0
+
+/// Where a layer sits: its centre (fractions of the frame), its size over its natural one and its turn in degrees (0 to 360).
+public struct StoryCanvasPlacement: Equatable {
+  public var x: Double = 0.5
+  public var y: Double = 0.5
+  public var scale: Double = 1.0
+  public var rotation: Double = 0.0
+}
+
+/// A layer moved: where it is now, and whether it snapped to the middle across (`guideX`, the upright guide) and down (`guideY`).
+public struct StoryCanvasMove: Equatable {
+  public let placement: StoryCanvasPlacement
+  public let guideX: Bool
+  public let guideY: Bool
+}
+
+/// `from` moved by a drag of `dx`, `dy` points over a frame `width` × `height`, kept on the frame and snapped to its middle.
+public func storyCanvasMoved(
+  _ from: StoryCanvasPlacement,
+  dx: Double,
+  dy: Double,
+  width: Double,
+  height: Double,
+) -> StoryCanvasMove {
+  if width <= 0.0 || height <= 0.0 { return StoryCanvasMove(placement: from, guideX: false, guideY: false) }
+  var x = min(1.0, max(0.0, from.x + dx / width))
+  var y = min(1.0, max(0.0, from.y + dy / height))
+  let snapX = abs(x - 0.5) <= STORY_CANVAS_SNAP
+  let snapY = abs(y - 0.5) <= STORY_CANVAS_SNAP
+  if snapX { x = 0.5 }
+  if snapY { y = 0.5 }
+  var moved = from
+  moved.x = x
+  moved.y = y
+  return StoryCanvasMove(placement: moved, guideX: snapX, guideY: snapY)
+}
+
+/// A turn in degrees, from 0 up to 360.
+public func storyCanvasTurn(_ degrees: Double) -> Double {
+  let turned = degrees.truncatingRemainder(dividingBy: 360.0)
+  return turned < 0.0 ? turned + 360.0 : turned
+}
+
+/// `from` pinched to `scale` times its size and turned `rotation` degrees more (the gesture's own values since it began): its size
+/// kept from `STORY_CANVAS_MIN_SCALE` to `STORY_CANVAS_MAX_SCALE`, its turn snapped to a square one within `STORY_CANVAS_TURN_SNAP`.
+public func storyCanvasPinched(_ from: StoryCanvasPlacement, scale: Double, rotation: Double) -> StoryCanvasPlacement {
+  var pinched = from
+  pinched.scale = min(STORY_CANVAS_MAX_SCALE, max(STORY_CANVAS_MIN_SCALE, from.scale * (scale > 0.0 ? scale : 1.0)))
+  var turn = storyCanvasTurn(from.rotation + rotation)
+  for square in [0.0, 90.0, 180.0, 270.0, 360.0] {
+    if abs(turn - square) <= STORY_CANVAS_TURN_SNAP { turn = square == 360.0 ? 0.0 : square }
+  }
+  pinched.rotation = turn
+  return pinched
+}
+
+/// Whether a finger at `fingerX`, `fingerY` (fractions of the frame) is over the trash at the frame's foot, centred: a layer let go
+/// there is deleted.
+public func storyCanvasOverTrash(fingerX: Double, fingerY: Double) -> Bool {
+  fingerY >= 0.86 && abs(fingerX - 0.5) <= 0.14
+}
+
+/// A number as a path writes it: to a tenth.
+func storyPathNumber(_ value: Double) -> String {
+  let tenths = Int((value * 10.0).rounded())
+  let sign = tenths < 0 ? "-" : ""
+  let whole = abs(tenths)
+  return whole % 10 == 0 ? "\(sign)\(whole / 10)" : "\(sign)\(whole / 10).\(whole % 10)"
+}
+
+/// A stroke's points (x, y fractions) as SVG path data over a frame `width` × `height`: through the midpoints between points, each
+/// point a control (a smooth line, not a polyline); one point is a dot.
+public func storyStrokePath(_ points: [Double], width: Double, height: Double) -> String {
+  let count = points.count / 2
+  if count == 0 { return "" }
+  func px(_ i: Int) -> Double { points[i * 2] * width }
+  func py(_ i: Int) -> Double { points[i * 2 + 1] * height }
+  var d = "M\(storyPathNumber(px(0))) \(storyPathNumber(py(0)))"
+  if count == 1 { return d + "L\(storyPathNumber(px(0) + 0.1)) \(storyPathNumber(py(0)))" }
+  if count == 2 { return d + "L\(storyPathNumber(px(1))) \(storyPathNumber(py(1)))" }
+  var i = 1
+  while i < count - 1 {
+    let mx = (px(i) + px(i + 1)) / 2.0
+    let my = (py(i) + py(i + 1)) / 2.0
+    d += "Q\(storyPathNumber(px(i))) \(storyPathNumber(py(i))) \(storyPathNumber(mx)) \(storyPathNumber(my))"
+    i += 1
+  }
+  return d + "L\(storyPathNumber(px(count - 1))) \(storyPathNumber(py(count - 1)))"
+}
+
+/// A stroke's round ends as filled circles (a path's own ends are cut square): a circle of `radius` points at its first and last
+/// point.
+public func storyStrokeCaps(_ points: [Double], width: Double, height: Double, radius: Double) -> String {
+  let count = points.count / 2
+  if count == 0 || radius <= 0.0 { return "" }
+  func circle(_ i: Int) -> String {
+    let x = points[i * 2] * width
+    let y = points[i * 2 + 1] * height
+    let r = storyPathNumber(radius)
+    let across = storyPathNumber(radius * 2.0)
+    return "M\(storyPathNumber(x - radius)) \(storyPathNumber(y))a\(r) \(r) 0 1 0 \(across) 0a\(r) \(r) 0 1 0 -\(across) 0Z"
+  }
+  return count == 1 ? circle(0) : circle(0) + circle(count - 1)
+}
+
+/// `points` with the finger's next point (`x`, `y`) added, unless it is nearer the last than `minStep` (a share of the frame).
+public func storyStrokeAppending(_ points: [Double], x: Double, y: Double, minStep: Double) -> [Double] {
+  let count = points.count / 2
+  if count > 0 {
+    let dx = x - points[(count - 1) * 2]
+    let dy = y - points[(count - 1) * 2 + 1]
+    if (dx * dx + dy * dy).squareRoot() < minStep { return points }
+  }
+  return points + [x, y]
+}
+
+/// The distance from (px, py) to the segment (ax, ay)–(bx, by), a frame's height counted in its widths (9:16).
+func storySegmentDistance(_ px: Double, _ py: Double, _ ax: Double, _ ay: Double, _ bx: Double, _ by: Double) -> Double {
+  let k = 1.0 / STORY_RATIO
+  let vx = bx - ax
+  let vy = (by - ay) * k
+  let wx = px - ax
+  let wy = (py - ay) * k
+  let length = vx * vx + vy * vy
+  let t = length <= 0.0 ? 0.0 : min(1.0, max(0.0, (wx * vx + wy * vy) / length))
+  let dx = wx - t * vx
+  let dy = wy - t * vy
+  return (dx * dx + dy * dy).squareRoot()
+}
+
+/// `strokes` less every one the eraser's `points` passed within `radius` of (a share of the frame's width, plus the stroke's own
+/// half width).
+public func storyStrokesErased(_ strokes: [StoryStroke], at points: [Double], radius: Double) -> [StoryStroke] {
+  let erasing = points.count / 2
+  if erasing == 0 { return strokes }
+  return strokes.filter { stroke in
+    let count = stroke.points.count / 2
+    let reach = radius + stroke.width / 2.0
+    var hit = false
+    var e = 0
+    while e < erasing && !hit {
+      let ex = points[e * 2]
+      let ey = points[e * 2 + 1]
+      if count == 1 {
+        hit = storySegmentDistance(ex, ey, stroke.points[0], stroke.points[1], stroke.points[0], stroke.points[1]) <= reach
+      }
+      var i = 0
+      while i + 1 < count && !hit {
+        hit = storySegmentDistance(
+          ex,
+          ey,
+          stroke.points[i * 2],
+          stroke.points[i * 2 + 1],
+          stroke.points[(i + 1) * 2],
+          stroke.points[(i + 1) * 2 + 1],
+        ) <= reach
+        i += 1
+      }
+      e += 1
+    }
+    return !hit
+  }
+}
+
+/// A stroke's line and its round ends in `color` at `width` points, as an illustration's nodes.
+func storyStrokeNodes(_ stroke: StoryStroke, color: String, width: Double, frameWidth: Double, frameHeight: Double) -> [IllustrationNode] {
+  let paint = IllustrationPaint.solid(IllustrationColor(hex: color))
+  return [
+    .path(IllustrationPath(d: storyStrokePath(stroke.points, width: frameWidth, height: frameHeight), stroke: IllustrationStroke(paint: paint, width: width))),
+    .path(IllustrationPath(d: storyStrokeCaps(stroke.points, width: frameWidth, height: frameHeight, radius: width / 2.0), fill: paint)),
+  ]
+}
+
+/// A frame of strokes as one picture: `brushes` of them, each line at its own width.
+func storyStrokesArt(_ strokes: [StoryStroke], brushes: [StoryBrush], glow: Bool, width: Double, height: Double) -> Illustration {
+  var nodes: [IllustrationNode] = []
+  for stroke in strokes {
+    if brushes.contains(stroke.brush) {
+      let side = stroke.width * width
+      if stroke.brush == .neon {
+        nodes = nodes + (glow ? storyStrokeNodes(stroke, color: stroke.color, width: side * 1.8, frameWidth: width, frameHeight: height) : storyStrokeNodes(stroke, color: "#FFFFFF", width: side * 0.45, frameWidth: width, frameHeight: height))
+      } else {
+        nodes = nodes + storyStrokeNodes(stroke, color: stroke.color, width: side, frameWidth: width, frameHeight: height)
+      }
+    }
+  }
+  // A square as wide as the frame's longer side, the frame in its top-leading corner at one point to one point: the illustration is
+  // fitted into a square (`IllustrationView`), so a frame-shaped art would sit centred in it, shifted off the frame.
+  let side = max(width, height)
+  return Illustration(width: side, height: side, nodes: nodes)
+}
+
+/// Strokes drawn one after another with one kind of brush: pens and markers (opaque), highlighters (see-through) or neon.
+public struct StoryStrokeRun: Equatable, Identifiable {
+  /// Its place in the drawing's order.
+  public let id: String
+  /// `.pen` for pens and markers, `.highlighter` or `.neon`.
+  public let brush: StoryBrush
+  public let strokes: [StoryStroke]
+}
+
+/// A drawing's strokes cut into runs in the order they were drawn: each run is drawn over every run before it, so a stroke always lies
+/// over the strokes drawn before it whatever its brush; a run of highlighters is one see-through layer (their crossings do not darken).
+public func storyStrokeRuns(_ strokes: [StoryStroke]) -> [StoryStrokeRun] {
+  var runs: [StoryStrokeRun] = []
+  var current: [StoryStroke] = []
+  var brush: StoryBrush = .pen
+  for stroke in strokes {
+    let kind = stroke.brush == .marker ? StoryBrush.pen : stroke.brush
+    if !current.isEmpty && kind != brush {
+      runs.append(StoryStrokeRun(id: "\(runs.count)", brush: brush, strokes: current))
+      current = []
+    }
+    brush = kind
+    current.append(stroke)
+  }
+  if !current.isEmpty { runs.append(StoryStrokeRun(id: "\(runs.count)", brush: brush, strokes: current)) }
+  return runs
+}
+
+/// A drawing over the whole frame, `width` × `height` points, each stroke over the ones drawn before it: pens and markers opaque,
+/// highlighters see-through, a neon stroke a white core in a soft glow of its colour.
+public struct StoryDrawingView: View {
+  public let strokes: [StoryStroke]
+  public let width: Double
+  public let height: Double
+
+  func layer(_ art: Illustration) -> View {
+    ZStack { IllustrationView(art, size: max(width, height)) }.alignment(.topLeading).frame(width: width, height: height).clipped()
+  }
+
+  public var body: some View {
+    ZStack {
+      for run in storyStrokeRuns(strokes) {
+        if run.brush == .highlighter {
+          layer(storyStrokesArt(run.strokes, brushes: [.highlighter], glow: false, width: width, height: height)).opacity("half").id(run.id)
+        } else if run.brush == .neon {
+          ZStack {
+            layer(storyStrokesArt(run.strokes, brushes: [.neon], glow: true, width: width, height: height)).opacity("60").blur(6.0)
+            layer(storyStrokesArt(run.strokes, brushes: [.neon], glow: false, width: width, height: height))
+          }
+          .frame(width: width, height: height)
+          .id(run.id)
+        } else {
+          layer(storyStrokesArt(run.strokes, brushes: [.pen, .marker], glow: false, width: width, height: height)).id(run.id)
+        }
+      }
+    }
+    .frame(width: width, height: height)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}

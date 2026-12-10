@@ -1511,6 +1511,9 @@ a module holds no shared mutable state (shared state lives in bloom-data stores)
 file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
 and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`,
+`isInButtonGroup`, whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment: the group sets it on
+every target, the DOM's compiler around the group's content and Kotlin's `ButtonGroup`, so a button of the app's own drops the
+fill or glass the group already paints; SwiftUI draws no group yet and reads `false`),
 `safeAreaInsets`, the device's safe-area insets as the standard library's `EdgeInsets`, `top`,
 `leading`, `bottom` and `trailing` in points, drawn again when they change; `contentInsets`, the
 same type, the room a full-bleed view keeps clear: the safe area plus the chrome the screen draws
@@ -1631,7 +1634,7 @@ A token is written by its Swift name, an implicit member of the parameter's toke
 opacity `.foreground(.primary.opacity(0.1))`. Each compiles to today's token string (`"md"`, `"2xl"`,
 `"caption-1"`, `"muted"`, `"primary/10"`), so the cost is the string literal's. The names come from
 a table GENERATED over `spec/language.json`'s token sets
-(`packages/bloom-language-compiler/scripts/generate-swift-tokens.mjs`, output
+(`compiler/scripts/generate-swift-tokens.mjs`, output
 `crates/lang/src/swift_tokens.generated.rs`, checked by the package's `test`): `Nxl`/`Nxs` become
 N `x`s (`2xl` → `.xxl`), kebab-case becomes camelCase (`caption-1` → `.caption1`,
 `top-leading` → `.topLeading`), and a token with no Swift name (a number, a CSS value) stays a
@@ -1666,6 +1669,14 @@ over Compose `Color`s (sRGB, each channel weighted by its alpha as CSS does, not
 `lerp`); SwiftUI `BloomColor(mix:with:by:)`, resolved by the palette that paints it. The React
 renderer's colour tokens are one value in both schemes, with no theme to resolve a role in, so it
 does not draw a mix (B0960).
+
+**Light and dark.** `Color(light: a, dark: b)` is `a` in the light scheme and `b` in the dark one, for a
+colour that is not a role but has a value for each scheme (`Color(hex:)` is the same in both). `a` and `b` are any
+colour (a role, `Color(hex:)`, a mix) and it is a `Color` too, so it goes wherever a colour goes. The DOM renderer
+writes CSS `light-dark(a, b)` through the runtime's `colorPair`, answered by the page's `color-scheme` (Bloom's
+themes set it, and a colour scope that forces a scheme sets it for its subtree); Kotlin chooses by the scheme in
+scope (`bloomColorPair`, `LocalDark`); SwiftUI `BloomColor(light:dark:)`, by the palette that paints it. The React
+renderer's colour tokens are one value in both schemes, so it does not draw a pair (B0960); other labels are B0207.
 
 **Turns.** `.rotation(_:)` takes a rotation token (`.none`, `"45"`, `.quarter`, `.half`) or degrees
 computed as the view renders (a `Double`, as a frame's points are; a number written out is a token).
@@ -1916,7 +1927,9 @@ and its presses go through the navigator they are drawn under. A press with no n
 tree a TSX app draws with `toElement`) goes as the place's own call does.
 `Redirect(to: "/login")` is a view that draws nothing and, when it appears, replaces the route on
 screen with the path (expo-router's `<Redirect href>`, the language router's, a deck panel's own
-on the web; on Kotlin the runtime navigator's `replace`). It takes one `to:`, a `String`; anything
+on the web; on the DOM the stack it is drawn in, else the browser's location; on Kotlin the runtime
+navigator's `replace`). In a routes folder a screen that only draws one is a redirect
+([file routes](bloom-toolchain.mdx#file-routes)). It takes one `to:`, a `String`; anything
 else is B0207. A `Redirect` the file declares or imports is that one, never the built-in.
 `Slot()` is where a layout draws the route below it, with no navigator of its own (expo-router's
 `<Slot />`, the language router's, a deck panel's own on the web; on Kotlin the runtime's
@@ -1925,8 +1938,11 @@ arguments; any is B0207. A `Slot` the file declares or imports is that one, neve
 `push(href: "/post/42")` and `replace(href: "/login")` move an app of expo-router's file routes
 to a path, pushed over the screen in front or in its place: the language router's `push` and
 `replace` (through the outermost `layout()`'s panel-aware router; an `http(s)://` URL opens
-outside the app), on Kotlin the runtime navigator's (`Environment.navigator`, read where the view
-draws, a web URL through `\.openURL`'s opener). The label tells them from the standard library's
+outside the app), on the DOM the runtime's `navigationAddress` (the route the path names, pushed or in
+place, from a view or a free function; a URL with a scheme or a path no route names opens outside the app),
+on Kotlin the runtime's `navigationAddress` too (the stack a bare `push(route)` goes to, from a view or any function; a
+value of the case the path does not hold comes from the address's query; a URL with a scheme opens outside the app, a path no
+route names opens nothing). The label tells them from the standard library's
 `push(route)` and `replace(route)` of a `Routable` enum, and a function of the file's own that
 takes an `href:` is that one.
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
@@ -1998,8 +2014,9 @@ so a wrong path is a compile error.
   TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the
   sibling's is not imported there), and every other file of the module reads the sibling's.
   `bloom migrate` writes a TS file's non-exported declarations `private`.
-- **Bloom standard modules:** `import { … } from "bloom/data"` (bloom-data),
-  `"bloom/router"`, `"bloom/motion"`; they compile to the matching `@oxy.so/*` import.
+- **Bloom standard modules:** `import { … } from "bloom/router"`, `"bloom/motion"`; they
+  compile to the matching `@oxy.so/*` import. The data layer is the standard library's
+  (`Data.bloom`), seen with no import.
 - **TS/npm modules:** `import { useAuth } from "@oxy.so/services/ui/client"`; typed from its
   `.d.ts` (4.7); a module that writes `export = N` (`@types/react`) exports namespace `N`'s
   members (`import { type ComponentType, lazy, memo } from "react"`).
@@ -2189,7 +2206,7 @@ and video.
 | `Option`/`Result` | as in 4.5 |
 | url (`Bloom.URL`) | Foundation's shape. `URL(string: s) -> URL?` (Swift's failable initializer: `none` where `s` is not an absolute URL, where JS's `new URL(s)` throws), `URL.parse(_:)` the same, `URL.resolve(_:against:)`; `absoluteString`, `scheme`, `host`, `port`, `path` (JS's `pathname`), `query`, `fragment`, `queryItems`, `queryValue(_:)`, `appending(path:)`, `appendingQuery(_:)`; `percentEncoded(_:)`, `percentDecoded(_:)`. A view opens one with `@Environment(\.openURL)` |
 | math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |
-| video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
+| video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)` (`automatic` is Bloom's player over the picture, the same on every platform: play and pause, ten seconds back and forward, the scrubber with its buffered part, the times, mute, the speed, picture in picture where the platform has it and full screen; `.labels({ … })` words it), `.onTimeUpdate { seconds in }` and `.onEnded { }`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). With no height of its own it takes the media's shape. The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
 | glyphs (`Bloom.Core`) | `Glyph`, an icon of Bloom's set as a value: a field `let icon: Glyph` is filled with the icon's name where a `Glyph` is expected (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes; one outside the set is B0502), through a ternary's branches, a list's elements, a record's fields and a dictionary's values too (`leadingIcon: c ? .close : .menu`); a TS icon component type (`BloomIconComponent`, an app's `IconComponent`) is a `Glyph` and drawn with `Icon(tip.icon)`. Each name compiles to its glyph component, imported one per file (`@oxy.so/bloom/icons/RiTeamLine`), so an app carries only the glyphs it names; a TS icon component fits one too. It replaces a stored `React.ComponentType` drawn as an icon |
 | documents (`Bloom.Documents`) | UIKit's document picker, Bloom's own on every platform (no Expo module): `try await DocumentPicker.pick([.pdf, .image], allowsMultiple: false) -> [PickedDocument]` (`url`, `name`, `size: Int?`, `mimeType: String?`; none when the person cancels), the types as `UTType`s (`.item`, `.data`, `.image`, `.movie`, `.video`, `.audio`, `.text`, `.plainText`, `.pdf`, `.json`, `.commaSeparatedText`, `.zip`, `UTType(mimeType:)`). Android opens the Storage Access Framework's `ACTION_OPEN_DOCUMENT` (a `content:` URL, its read grant kept), iOS `UIDocumentPickerViewController` (a `file:` URL of the app's copy), the web a hidden `<input type="file">` (a `blob:` URL). During a port only, React Native without Bloom's native layer calls the app's own picker, given with `DocumentPicker.install(picker)` |
 | illustrations (`Bloom.Illustration`) | SVG art as a typed tree: `Illustration(width:height:nodes:)` of `IllustrationNode`s, each a `.path(IllustrationPath(d:fill:stroke:transform:))` or a `.group(IllustrationGroup(transform:clip:children:))`; a paint is `.solid(IllustrationColor)` or `.linear(x1:y1:x2:y2:stops:)` (user space); a colour is `hex` with an optional `role` (`.surface`, `.vivid`, `.secondary`) and `strength` (0 to 100), drawn `hex * (1 - w) + role * w` per RGB channel in the theme (`primaryLight`, `vivid ?? tint`, `secondary`). `IllustrationView(art, size:)` draws it in a square, fitted (`xMidYMid meet`), hidden from assistive technology; react-native-svg on TS (B0960 on the DOM renderer), the runtime's Canvas in Kotlin. `bloom gen illustrations` writes one view per SVG, each its own module |
@@ -2254,6 +2271,18 @@ useLocalization()`) and passes to each lookup (`locale:`). The strings are then 
 locale, so `Locale.prefer` re-draws a mounted view in the new language. A plural lookup with
 a count of exactly 0 takes the catalog's `zero` form where it has one, in every language (as
 i18next's `_zero`), before the CLDR category.
+
+On the web the language is one signal the DOM runtime owns (`runtime/web/src/locale.ts`), which
+the standard library's `localize`, `preferredLocale` and formats read (`locale-signal.web.ts`):
+every binding that made a localized string or a formatted date, in a view or in a helper it
+called, runs again in the flush after `Locale.prefer`, where it is, and nothing is mounted again.
+A value a view places that a Bloom function, method or computed property makes as a `String`
+(a helper that localizes, `date.formatted()`) is a getter for that reason, though it reads
+nothing else that changes. A locale whose catalog the page has not loaded changes once the
+catalog arrives, so the strings never pass through the fallback's. The page's `<html lang>` and
+`dir` follow it. A format given no locale (`""`) is written in the preferred locale, on every
+platform. On Android the preferred locale is Compose state, read by the lookups and the
+formats, and the root provides the layout direction and the configuration's locale from it.
 
 ## 13. Diagnostics
 

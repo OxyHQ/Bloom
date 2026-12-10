@@ -1,0 +1,75 @@
+// `stdlib/Bloom/Browser.bloom`'s externs for the kotlin-compose backend: a URL opens in a Custom Tab
+// (the `ACTION_VIEW` intent with the Custom Tabs session extra, which a browser that has them honours
+// and any other treats as a plain view, with no androidx.browser dependency); there is no page, so
+// `Browser.origin` is `none`; and there are no popups: `PopupWindow.open` is `none`, so the popup
+// externs below are never reached.
+package so.oxy.bloom.std
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+
+internal fun browserOpen(url: String): Boolean {
+  val uri = Uri.parse(url)
+  if (uri.scheme == null) return false
+  // The in-app browser (`Links.kt`'s Custom Tab, warmed up as the app starts), else the default browser.
+  return so.oxy.bloom.ui.BloomLinks.openInBrowser(BloomPlatform.context, uri)
+}
+
+/**
+ * `share(url:title:text:)`: an `ACTION_SEND` of plain text in the system's chooser, [text] before the link on its own line (Android's
+ * sheet takes only text), [title] as the subject, started from the activity in front when there is one. Where nothing can take it, the
+ * text and the link go to the clipboard (`copied`). The chooser does not say whether the person then picked an app: `shared`.
+ */
+internal suspend fun shareOut(url: String, title: String, text: String): String {
+  val body = if (text.isEmpty()) url else "$text\n\n$url"
+  val send = Intent(Intent.ACTION_SEND).apply {
+    type = "text/plain"
+    putExtra(Intent.EXTRA_TEXT, body)
+    if (title.isNotEmpty()) putExtra(Intent.EXTRA_SUBJECT, title)
+  }
+  val chooser = Intent.createChooser(send, title.ifEmpty { null }).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  val shared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+    runCatching { BloomPlatform.context.startActivity(chooser) }.isSuccess
+  }
+  if (shared) return "shared"
+  return runCatching {
+    val clipboard = BloomPlatform.context.getSystemService(android.content.ClipboardManager::class.java) ?: error("no clipboard")
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(null, body))
+  }.fold(onSuccess = { "copied" }, onFailure = { "failed" })
+}
+
+/** There is no page on Android: `Browser.origin` is `none`. */
+internal fun pageOrigin(): String? = null
+
+/** There is no page address on Android: `Browser.fragment` is `none`. */
+internal fun pageFragment(): String? = null
+
+@Suppress("UNUSED_PARAMETER")
+internal fun popupOpen(name: String, width: Long, height: Long): Long = -1L
+
+@Suppress("UNUSED_PARAMETER")
+internal fun popupNavigate(id: Long, url: String): Boolean = false
+
+@Suppress("UNUSED_PARAMETER")
+internal fun popupClose(id: Long) {}
+
+@Suppress("UNUSED_PARAMETER")
+internal fun popupIsClosed(id: Long): Boolean = true
+
+@Suppress("UNUSED_PARAMETER")
+internal suspend fun popupNext(id: Long, signal: TaskSignal?): String = "{\"kind\":\"closed\"}"
+
+/** Android has no tab of the app's to leave: `Browser.open(_:target: .sameTab)` opens a Custom Tab, as `.newTab` does. */
+@Suppress("UNUSED_PARAMETER")
+internal fun browserNavigate(url: String): Boolean = false
+
+/** An app is never inside another page's frame on Android: `EmbeddingPage.isEmbedded` is false. */
+internal fun pageIsFramed(): Boolean = false
+
+@Suppress("UNUSED_PARAMETER")
+internal fun embedderPost(json: String, origin: String): Boolean = false
+
+@Suppress("UNUSED_PARAMETER")
+internal suspend fun embedderNext(origins: List<String>, signal: TaskSignal?): String = ""

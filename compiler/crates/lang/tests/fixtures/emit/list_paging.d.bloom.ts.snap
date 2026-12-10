@@ -1,0 +1,11 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface Reel {
+  readonly id: string;
+  title: string;
+}
+export interface ReelsProps {
+  readonly reels: readonly Reel[];
+  readonly onPage: (p0: string) => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Reels())` in Bloom, `mount(Reels, element, props)` from TS). */
+export declare const Reels: (props: ReelsProps) => Node;

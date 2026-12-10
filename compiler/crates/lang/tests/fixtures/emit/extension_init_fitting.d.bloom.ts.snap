@@ -1,0 +1,8 @@
+export interface Spec {
+  readonly a: number;
+  readonly enabled: boolean;
+  readonly f: () => number;
+}
+export declare function Spec$$init$a$enabled$_(a: number, enabled: boolean | undefined, f: () => number): Spec;
+export declare function trailing(): Spec;
+export declare function memberwise(): Spec;

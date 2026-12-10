@@ -1,0 +1,2 @@
+/// Whether this platform vibrates (the kit's `Platform.OS !== 'web'`): Android and iOS do.
+let hapticsAvailable = true

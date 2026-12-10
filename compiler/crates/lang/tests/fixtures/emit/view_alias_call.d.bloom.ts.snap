@@ -1,0 +1,13 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface RowProps {
+  readonly title: string;
+  readonly onOpen?: (() => void) | undefined | null;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Row())` in Bloom, `mount(Row, element, props)` from TS). */
+export declare const Row: (props: RowProps) => Node;
+export declare const RowAlias: typeof Row;
+export interface ListProps {
+  readonly titles: readonly string[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(List())` in Bloom, `mount(List, element, props)` from TS). */
+export declare const List: (props: ListProps) => Node;

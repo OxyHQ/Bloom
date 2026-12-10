@@ -1,0 +1,7 @@
+import type { InstallmentPrefs } from "@/payments/prefs";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface SettingsProps {
+  readonly value: InstallmentPrefs;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Settings())` in Bloom, `mount(Settings, element, props)` from TS). */
+export declare const Settings: (props: SettingsProps) => Node;

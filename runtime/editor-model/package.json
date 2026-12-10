@@ -1,0 +1,29 @@
+{
+  "name": "@oxy.so/bloom-editor",
+  "version": "0.9.1",
+  "private": true,
+  "description": "Bloom's block editor model, headless: the document, its commands, undo, Markdown and paste, the rich-text model of each block, and the Yjs binding. TypeScript until it is ported to Bloom; no UI.",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "runtime/editor-model"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model/index.ts",
+    "./yjs": "./src/yjs/index.ts",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "typescript": "tsc --noEmit -p .",
+    "test": "jest"
+  },
+  "peerDependencies": {
+    "yjs": ">=13.6.0 <14.0.0"
+  },
+  "devDependencies": {
+    "yjs": "13.6.33"
+  }
+}

@@ -1,0 +1,23 @@
+import { $r, $state, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface IslandProps {
+  readonly name: string;
+  readonly props: string;
+}
+export function Island($props: IslandProps): Node {
+const $view = Text($r(() => $props.name + $props.props));
+return $view;
+}
+
+export interface CountedProps {
+  readonly props: number;
+}
+export function Counted($props: CountedProps): Node {
+const [taps, setTaps] = $state<number>("taps:number", 0);
+const $view = m$onPress(Button(Text($r(() => `${$props.props + taps()}`))), () => {
+setTaps(taps() + (1));
+});
+return $view;
+}
+

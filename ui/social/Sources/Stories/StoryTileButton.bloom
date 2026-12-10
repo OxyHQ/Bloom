@@ -1,0 +1,61 @@
+// A story's card as a button that opens it: what an app draws for one story among others (an "Add yours" prompt's answers, a
+// search result), pressed to watch it full screen, unfolding from the card and folding back into it, as the ring and the tray open
+// theirs (`StoryPresentation`). The app hands it the person with the stories it opens (often the one), and draws the card itself.
+
+/// `content` opening `user`'s stories, from its first unseen, when pressed.
+///
+///     StoryTileButton(user: StoryUser(id: story.id, name: name, items: [item]), content: StoryThumbnail(item: item), label: name)
+public struct StoryTileButton: View {
+  public let user: StoryUser
+  /// The card, the view the viewer unfolds from.
+  public let content: View
+  /// What a screen reader says for the card.
+  public let label: String
+  public var reactions: [String] = STORY_REACTIONS
+  public var onSeen: ((String, String) -> Void)? = none
+  public var onReply: ((String, String, String) -> Void)? = none
+  public var onReact: ((String, String, String) -> Void)? = none
+  public var onLike: ((String, String) -> Void)? = none
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+  @State private var open: Bool = false
+  /// The person as they were when the viewer opened.
+  @State private var shown: [StoryUser] = []
+
+  func close() {
+    open = false
+    onClose?.()
+  }
+
+  public var body: some View {
+    StoryPresentation(
+      source: content
+        .glassID(user.id, scope)
+        .role(.button)
+        .label(label)
+        .onPress {
+          if user.items.isEmpty { return }
+          shown = [user]
+          open = true
+        },
+      isPresented: open,
+      front: user.id,
+      scope: scope,
+      label: String(localized: "stories.viewer", defaultValue: "Stories"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: shown,
+        start: user.id,
+        reactions: reactions,
+        onClose: { close() },
+        onSeen: onSeen,
+        onReply: onReply,
+        onReact: onReact,
+        onLike: onLike,
+        onOverlay: onOverlay,
+      ),
+    )
+  }
+}

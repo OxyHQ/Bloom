@@ -1,0 +1,1522 @@
+//! Views: `struct X: View` as SwiftUI's, its builders, and node chains.
+
+use std::fmt::Write as _;
+
+use bloom_lang::ast::*;
+
+use super::nodes;
+use super::{Emitter, Mode, kw, label, pad};
+
+pub(crate) use crate::view_chain::{constructor, unwind};
+
+impl Emitter<'_> {
+    pub(crate) fn view_decl(&mut self, vis: &str, v: &ViewDecl) -> String {
+        match v.surface.as_deref() {
+            Some(surface) => self.struct_view(vis, v, surface),
+            None => self.classic_view(vis, v),
+        }
+    }
+
+    /// `struct PostRow: View { … }`: its members as written, with an `init` of its props.
+    fn struct_view(&mut self, vis: &str, v: &ViewDecl, surface: &TypeBody) -> String {
+        let conforms = self.conformances(&surface.conformances);
+        let mut out = String::new();
+        // `let content: View`: children, a type parameter of the view (`Content: View`) its
+        // `init` takes as a `@ViewBuilder` closure.
+        let mut children: Vec<(String, String, bool)> = Vec::new();
+        let mut builders: Vec<(String, String, String)> = Vec::new();
+        let saved = self.enter_type(&v.name.name, vis == "public ", &conforms);
+        let was_in_view = std::mem::replace(&mut self.in_view, true);
+        let mut props: Vec<Param> = Vec::new();
+        let mut hooks_of_view: Vec<(String, String)> = Vec::new();
+        let has_init = surface
+            .members
+            .iter()
+            .any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"));
+        // The view's props by name: a `@State` whose first value reads one (`@State var player = VideoPlayer(url: url)`) is made in
+        // the `init`, after the props (a property's initializer runs before `self` exists).
+        let prop_names: Vec<String> = surface
+            .members
+            .iter()
+            .filter(|m| m.modifiers.attrs.is_empty())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name, .. } => Some(name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        for m in &surface.members {
+            let mvis = Self::visibility(m.visibility);
+            let attr = m.modifiers.attrs.first();
+            match &m.kind {
+                TypeMemberKind::Stored { mutable, name, ty, value, observers } => {
+                    if let Some(o) = observers {
+                        self.unsupported(o.span, "a view property with observers");
+                    }
+                    let ty_text = ty.as_ref().map(|t| self.ty(t));
+                    let annotated = ty_text.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
+                    match attr.map(|a| a.name.name.as_str()) {
+                        Some("State")
+                            if !has_init
+                                && value.as_ref().is_some_and(|v| {
+                                    let text = self.source_of(v.span);
+                                    prop_names.iter().any(|p| mentions_word(text, p))
+                                }) =>
+                        {
+                            let v = value.as_ref().expect("a value");
+                            let rt = ty_text
+                                .clone()
+                                .or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)))
+                                .or_else(|| self.type_at(v.span).map(|t| self.swift_type_text(t)));
+                            let made = self.expr_value(v, 2);
+                            match rt {
+                                Some(rt) => {
+                                    let _ = writeln!(out, "  @State {mvis}var {}: {rt}", kw(&name.name));
+                                    hooks_of_view
+                                        .push((name.name.clone(), format!("State(initialValue: {made})")));
+                                }
+                                None => {
+                                    self.unsupported(
+                                        name.span,
+                                        "a `@State` made from a prop whose type is unknown",
+                                    );
+                                }
+                            }
+                        }
+                        Some("State") => {
+                            let value = value.as_ref().map(|v| self.expr_value(v, 1)).unwrap_or_default();
+                            let _ =
+                                writeln!(out, "  @State {mvis}var {}{annotated} = {value}", kw(&name.name));
+                        }
+                        Some("Namespace") => {
+                            let _ = writeln!(out, "  @SwiftUI.Namespace {mvis}var {}", kw(&name.name));
+                        }
+                        Some("Binding") => {
+                            let _ = writeln!(out, "  @Binding {mvis}var {}{annotated}", kw(&name.name));
+                            if let Some(t) = ty {
+                                props.push(prop(name, binding_of(t), None, true));
+                            }
+                        }
+                        Some(attr_name @ ("Environment" | "Query")) => {
+                            let a = attr.expect("an attribute");
+                            // Bloom's built-in environment values are BloomUI's (`\.disabled` is
+                            // `\.bloomDisabled`: SwiftUI's own `controlSize` is another type).
+                            let mut a = a.clone();
+                            for arg in &mut a.args {
+                                if let ExprKind::KeyPath { root: None, path, .. } = &mut arg.value.kind
+                                    && let [only] = path.as_mut_slice()
+                                    && matches!(
+                                        only.name.as_str(),
+                                        "disabled" | "controlSize" | "buttonStyle"
+                                    )
+                                {
+                                    only.name = format!("bloom{}", crate::upper_first(&only.name));
+                                }
+                            }
+                            let a = &a;
+                            let args = self.args(&Call {
+                                callee: Box::new(Expr { id: ExprId(0), kind: ExprKind::Unit, span: a.span }),
+                                args: a.args.clone(),
+                                parens: true,
+                                trailing: None,
+                                optional: false,
+                            });
+                            let _ = writeln!(
+                                out,
+                                "  @{attr_name}({args}) {mvis}var {}{annotated}",
+                                kw(&name.name)
+                            );
+                        }
+                        Some(other) => {
+                            self.unsupported(a_span(attr), format!("`@{other}` on a view's property"));
+                        }
+                        // `let counter = useCounter(start)`: the hook's state, stored, read as its value.
+                        None if !*mutable
+                            && value.as_ref().is_some_and(|v| {
+                                self.hooks.is_some_and(|h| super::hooks::hook_call(v, h).is_some())
+                            }) =>
+                        {
+                            let hooks = self.hooks.cloned().unwrap_or_default();
+                            let call = super::hooks::hook_call(value.as_ref().expect("a value"), &hooks)
+                                .expect("a hook call");
+                            let ExprKind::Name(callee) = &call.callee.kind else { unreachable!() };
+                            let hook = super::hooks::hook_type(callee);
+                            let construction = self.hook_construction(call);
+                            let rt =
+                                ty_text.or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)));
+                            let _ = writeln!(out, "  private let _{}: {hook}", name.name);
+                            match rt {
+                                Some(rt) => {
+                                    let _ = writeln!(
+                                        out,
+                                        "  {mvis}var {}: {rt} {{ _{}.value }}",
+                                        kw(&name.name),
+                                        name.name
+                                    );
+                                }
+                                None => {
+                                    self.unsupported(name.span, "a view's hook `let` whose type is unknown");
+                                }
+                            }
+                            hooks_of_view.push((name.name.clone(), construction));
+                        }
+                        // `let x = v`: computed each render, so a computed property.
+                        None if !*mutable && value.is_some() => {
+                            let value = self.expr_value(value.as_ref().expect("a value"), 2);
+                            let rt =
+                                ty_text.or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)));
+                            match rt {
+                                Some(rt) => {
+                                    let _ =
+                                        writeln!(out, "  {mvis}var {}: {rt} {{ {value} }}", kw(&name.name));
+                                }
+                                None => {
+                                    self.unsupported(name.span, "a view's `let` whose type is unknown");
+                                }
+                            }
+                        }
+                        // Children: a view-typed prop.
+                        None if ty.as_ref().and_then(view_prop).is_some() => {
+                            let optional = ty.as_ref().and_then(view_prop).unwrap_or(false);
+                            let mut param = crate::upper_first(&name.name);
+                            if param == v.name.name {
+                                param.push_str("Content");
+                            }
+                            let q = if optional { "?" } else { "" };
+                            let _ = writeln!(out, "  {mvis}let {}: {param}{q}", kw(&name.name));
+                            children.push((name.name.clone(), param, optional));
+                        }
+                        // `let rows: (Post) -> View`: a view builder the view calls, generic too.
+                        None if matches!(ty.as_ref().map(|t| &t.kind), Some(TypeKind::Fn { ret, .. }) if view_prop(ret) == Some(false)) =>
+                        {
+                            let Some(TypeKind::Fn { params, is_async, .. }) = ty.as_ref().map(|t| &t.kind)
+                            else {
+                                unreachable!()
+                            };
+                            let mut param = crate::upper_first(&name.name);
+                            if param == v.name.name {
+                                param.push_str("Content");
+                            }
+                            let args: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                            let a = if *is_async { " async" } else { "" };
+                            let fn_ty = format!("({}){a} -> {param}", args.join(", "));
+                            let _ = writeln!(out, "  {mvis}let {}: {fn_ty}", kw(&name.name));
+                            builders.push((name.name.clone(), param, fn_ty));
+                        }
+                        // A prop.
+                        None => {
+                            let word = if *mutable { "var" } else { "let" };
+                            let _ = writeln!(out, "  {mvis}{word} {}{annotated}", kw(&name.name));
+                            if let Some(t) = ty {
+                                props.push(prop(name, t.clone(), value.clone(), false));
+                            }
+                        }
+                    }
+                }
+                TypeMemberKind::Computed { name, body, .. } if name.name == "body" => {
+                    let mvis = self.member_visibility(m.visibility, "body");
+                    let drawn = self.view_block(&body.stmts, 2);
+                    let builder = if body.stmts.len() > 1 { "@ViewBuilder " } else { "" };
+                    let _ = write!(out, "\n  {builder}{mvis}var body: some View {{\n{drawn}  }}\n");
+                }
+                _ => out.push_str(&self.type_member(m, 1, false)),
+            }
+        }
+        if !has_init
+            && (!props.is_empty()
+                || !vis.is_empty()
+                || !children.is_empty()
+                || !builders.is_empty()
+                || !hooks_of_view.is_empty())
+        {
+            self.view_builders = builders.clone();
+            self.view_hooks = hooks_of_view;
+            out.push_str(&self.view_init(vis, &props, &children, None));
+            for (i, (_, param, optional)) in children.iter().enumerate() {
+                if *optional {
+                    out.push_str(&self.view_init(vis, &props, &children, Some((i, param))));
+                }
+            }
+        }
+        // `View, Equatable` without its own `==`: equal when the props that are values are (a
+        // closure prop has no equality; a new one each render is the same view, as Mention's rows
+        // write by hand).
+        let declares_eq =
+            surface.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "=="));
+        if conforms.iter().any(|c| c == "Equatable")
+            && !declares_eq
+            && props.iter().any(|p| {
+                matches!(p.ty.kind, TypeKind::Fn { .. })
+                    || matches!(&p.ty.kind, TypeKind::Optional(i) if matches!(i.kind, TypeKind::Fn { .. }))
+            })
+        {
+            let compared: Vec<String> = props
+                .iter()
+                .filter(|p| !p.rest)
+                .filter(|p| {
+                    !matches!(p.ty.kind, TypeKind::Fn { .. })
+                        && !matches!(&p.ty.kind, TypeKind::Optional(i) if matches!(i.kind, TypeKind::Fn { .. }))
+                })
+                .map(|p| format!("a.{n} == b.{n}", n = kw(&p.name.name)))
+                .collect();
+            let body = if compared.is_empty() { "true".to_string() } else { compared.join(" && ") };
+            let mvis = if vis == "public " { "public " } else { "" };
+            let _ = write!(
+                out,
+                "\n  {mvis}nonisolated static func == (a: Self, b: Self) -> Bool {{\n    {body}\n  }}\n"
+            );
+        }
+        out.push_str("}\n");
+        self.witness_names = saved;
+        self.in_view = was_in_view;
+        let mut generics = self.generics(&v.generics, &v.constraints);
+        self.view_builders.clear();
+        self.view_hooks.clear();
+        if !children.is_empty() || !builders.is_empty() {
+            let own: Vec<String> = children
+                .iter()
+                .map(|(_, p, _)| format!("{p}: View"))
+                .chain(builders.iter().map(|(_, p, _)| format!("{p}: View")))
+                .collect();
+            generics = if generics.is_empty() {
+                format!("<{}>", own.join(", "))
+            } else {
+                format!("{}, {}>", generics.trim_end_matches('>'), own.join(", "))
+            };
+        }
+        format!("{vis}struct {}{generics}: {} {{\n{out}", kw(&v.name.name), conforms.join(", "))
+    }
+
+    /// The view's `init`: each prop labelled by its name, a `@Binding`'s through `_name`, its
+    /// children last as `@ViewBuilder` closures. `without`: the `init` that leaves out the
+    /// optional children `i` (`where Children == EmptyView`).
+    fn view_init(
+        &mut self,
+        vis: &str,
+        props: &[Param],
+        children: &[(String, String, bool)],
+        without: Option<(usize, &String)>,
+    ) -> String {
+        let vis = if vis == "public " && props.iter().any(|p| self.names_internal(&p.ty)) { "" } else { vis };
+        let mut params: Vec<String> = props
+            .iter()
+            .map(|p| {
+                let ty = self.param_type(&p.ty);
+                let default =
+                    p.default.as_ref().map(|d| format!(" = {}", self.expr_value(d, 2))).unwrap_or_default();
+                format!("{}: {ty}{default}", kw(&p.name.name))
+            })
+            .collect();
+        for (i, (name, param, optional)) in children.iter().enumerate() {
+            if without.is_some_and(|(w, _)| w == i) {
+                continue;
+            }
+            let suffix = if *optional { "?" } else { "" };
+            params.push(format!("@ViewBuilder {}: () -> {param}{suffix}", kw(name)));
+        }
+        for (name, _, fn_ty) in self.view_builders.clone() {
+            params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));
+        }
+        let clause = without.map(|(_, p)| format!(" where {p} == EmptyView")).unwrap_or_default();
+        let vis = Self::synthesized_visibility(vis);
+        let mut out = format!("\n  {vis}init({}){clause} {{\n", params.join(", "));
+        for (name, _, _) in self.view_builders.clone() {
+            let _ = writeln!(out, "    self.{n} = {n}", n = kw(&name));
+        }
+        for (i, (name, _, _)) in children.iter().enumerate() {
+            let n = kw(name);
+            if without.is_some_and(|(w, _)| w == i) {
+                let _ = writeln!(out, "    self.{n} = nil");
+            } else {
+                let _ = writeln!(out, "    self.{n} = {n}()");
+            }
+        }
+        for p in props {
+            let n = kw(&p.name.name);
+            if p.rest {
+                let _ = writeln!(out, "    self._{} = {n}", p.name.name);
+            } else {
+                let _ = writeln!(out, "    self.{n} = {n}");
+            }
+        }
+        // The hooks last: their arguments read the props (the `init`'s parameters).
+        for (name, construction) in self.view_hooks.clone() {
+            let _ = writeln!(out, "    self._{name} = {construction}");
+        }
+        out.push_str("  }\n");
+        out
+    }
+
+    /// A 0.x `view X(props) { @state …; body }`: a struct of its props, its states, and
+    /// its effects on the body.
+    fn classic_view(&mut self, vis: &str, v: &ViewDecl) -> String {
+        let generics = self.generics(&v.generics, &v.constraints);
+        let mut out = format!("{vis}struct {}{generics}: View {{\n", kw(&v.name.name));
+        let props: Vec<Param> = v.params.clone().unwrap_or_default();
+        for p in &props {
+            let ty = self.ty(&p.ty);
+            let _ = writeln!(out, "  let {}: {ty}", kw(&p.name.name));
+        }
+        let mut effects = Vec::new();
+        for m in &v.members {
+            match m {
+                Member::State(s) if s.attr == StateAttr::Namespace => {
+                    let _ = writeln!(out, "  @SwiftUI.Namespace private var {}", kw(&s.name.name));
+                }
+                Member::State(s) if s.attr == StateAttr::State => {
+                    let ty = s.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                    let value = self.expr_value(&s.value, 1);
+                    let _ = writeln!(out, "  @State private var {}{ty} = {value}", kw(&s.name.name));
+                }
+                Member::State(s) => {
+                    self.unsupported(s.span, format!("`@{}`", s.attr.word()));
+                }
+                Member::Let(l) => {
+                    if let PatternKind::Bind(n) = &l.pattern.kind {
+                        let rt =
+                            l.ty.as_ref()
+                                .map(|t| self.ty(t))
+                                .or_else(|| self.type_at(n.span).map(|t| self.swift_type_text(t)));
+                        let value = self.expr_value(&l.value, 2);
+                        match rt {
+                            Some(rt) => {
+                                let _ = writeln!(out, "  private var {}: {rt} {{ {value} }}", kw(&n.name));
+                            }
+                            None => {
+                                self.unsupported(l.span, "a view's `let` whose type is unknown");
+                            }
+                        }
+                    } else {
+                        self.unsupported(l.span, "a destructuring `let` in a view");
+                    }
+                }
+                Member::Fn(f) => out.push_str(&format!("\n{}", self.func("", f, false, 1, None))),
+                Member::Effect(e) => effects.push(e.clone()),
+                Member::Equal(e) => {
+                    let body = self.block(&e.body.stmts, 2, Mode::Value);
+                    let _ = write!(
+                        out,
+                        "\n  static func == ({}: Self, {}: Self) -> Bool {{\n{body}  }}\n",
+                        kw(&e.old.name),
+                        kw(&e.new.name)
+                    );
+                }
+            }
+        }
+        let drawn = self.view_block(&v.body.stmts, 3);
+        let mut body = format!("    Group {{\n{drawn}    }}");
+        for e in &effects {
+            let was = std::mem::replace(&mut self.in_task, true);
+            let inner = self.block(&e.body.stmts, 3, Mode::Unit);
+            self.in_task = was;
+            match &e.id {
+                Some(id) if !matches!(id.kind, ExprKind::Unit) => {
+                    let _ =
+                        write!(body, "\n    .task(id: {}) {{ @MainActor in\n{inner}    }}", self.expr(id));
+                }
+                _ => {
+                    let _ = write!(body, "\n    .task {{ @MainActor in\n{inner}    }}");
+                }
+            }
+        }
+        let body_vis = if vis == "public " { "public " } else { "" };
+        let _ = write!(out, "\n  {body_vis}var body: some View {{\n{body}\n  }}\n");
+        if !props.is_empty() || !vis.is_empty() {
+            out.push_str(&self.view_init(vis, &props, &[], None));
+        }
+        out.push_str("}\n");
+        out
+    }
+
+    /// A view builder's statements, drawn.
+    pub(crate) fn view_block(&mut self, stmts: &[Stmt], indent: usize) -> String {
+        let mut out = String::new();
+        for stmt in stmts {
+            match &stmt.kind {
+                StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent)),
+                StmtKind::For(f) => out.push_str(&self.for_each(f, indent)),
+                _ => out.push_str(&self.stmt(stmt, indent, Mode::Unit)),
+            }
+        }
+        if out.trim().is_empty() {
+            out = format!("{}EmptyView()\n", pad(indent));
+        }
+        out
+    }
+
+    /// A view loop keeps its explicit row identity, falling back to position for unkeyed rows.
+    fn for_each(&mut self, f: &ForStmt, indent: usize) -> String {
+        let p = pad(indent);
+        // `for (i, x) in xs.enumerated()`: the positions are the pairs' own.
+        if let PatternKind::Tuple(items) = &f.pattern.kind
+            && let [a, b] = items.as_slice()
+            && let Some(base) = enumerated_base(&f.iter)
+        {
+            let base = self.postfix_base(base);
+            let names: Vec<String> = [a, b]
+                .iter()
+                .map(|x| match &x.kind {
+                    PatternKind::Bind(n) => kw(&n.name),
+                    _ => "_".into(),
+                })
+                .collect();
+            let body = self.view_block(&f.body.stmts, indent + 1);
+            return format!(
+                "{p}ForEach(Array({base}.enumerated()), id: \\.offset) {{ {}, {} in\n{body}{p}}}\n",
+                names[0], names[1]
+            );
+        }
+        let iter = self.postfix_base(&f.iter);
+        let name = match &f.pattern.kind {
+            PatternKind::Bind(n) => kw(&n.name),
+            PatternKind::Wildcard => "_".into(),
+            _ => self.unsupported(f.pattern.span, "this pattern in a builder's `for`"),
+        };
+        let body = self.view_block(&f.body.stmts, indent + 1);
+        if let PatternKind::Bind(var) = &f.pattern.kind
+            && let Some(field) = row_identity(f, &var.name)
+        {
+            return format!("{p}ForEach({iter}, id: \\.{field}) {{ {name} in\n{body}{p}}}\n");
+        }
+        format!("{p}ForEach(Array({iter}.enumerated()), id: \\.offset) {{ _, {name} in\n{body}{p}}}\n")
+    }
+
+    pub(crate) fn view_stmt(&mut self, e: &Expr, indent: usize) -> String {
+        let saved = std::mem::replace(&mut self.indent, indent);
+        let text = self.view_stmt_at(e, indent);
+        self.indent = saved;
+        text
+    }
+
+    fn view_stmt_at(&mut self, e: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        match &e.kind {
+            ExprKind::None => format!("{p}EmptyView()\n"),
+            ExprKind::If(i) => self.if_stmt(i, indent, Mode::View),
+            ExprKind::Match(m) => self.switch_stmt(m, indent, Mode::View),
+            ExprKind::Paren(inner) => self.view_stmt(inner, indent),
+            _ => format!("{p}{}\n", self.view_expr(e, indent)),
+        }
+    }
+
+    /// A view expression: its base, then its own modifiers (the node's methods), then the
+    /// universal ones, each group in source order. A builder closure is drawn as a builder.
+    pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
+        let chain = self.view_chain(e);
+        // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
+        // view whatever it is (`any View` does not conform to `View`), then its modifiers.
+        if chain.mods.is_empty() && self.holds_view(chain.base) {
+            return format!("AnyView({})", self.expr(chain.base));
+        }
+        if self.holds_view(chain.base) {
+            let mut out = format!("AnyView({})", self.expr(chain.base));
+            for (name, call, span) in &chain.mods {
+                out.push_str(&self.modifier(name, call, *span, indent, false));
+            }
+            return out;
+        }
+        let ctor = constructor(chain.base).map(str::to_string);
+        if ctor.as_deref() == Some("Composer")
+            && !self.decls.views.contains_key("Composer")
+            && !self.program_witnesses.is_some_and(|w| w.public_types.contains("Composer"))
+        {
+            return match bloom_lang::portable_composer::native_call_with(e, true) {
+                Ok(view) => self.view_expr(&view, indent),
+                Err(reason) => self.unsupported(e.span, reason),
+            };
+        }
+        // A SwiftUI view cannot throw while it draws (Swift's errors are values, handled where they are made), so there is nothing for
+        // a boundary to catch: B0960 rather than a call to a view the runtime does not have (its `.resetKey` and `.fallback` would be
+        // taken for what they are not).
+        if ctor.as_deref() == Some("ErrorBoundary") && !self.decls.views.contains_key("ErrorBoundary") {
+            return self.unsupported(e.span, "`ErrorBoundary` (a SwiftUI view cannot fail while it draws)");
+        }
+        // `HoverCard(trigger) { card }`: a touch screen has no hover, so the card is never presented here (the DOM's, `hover-card.ts`), and
+        // the trigger is drawn alone, as the app draws it without the card. The card's view is never emitted, and the node's own modifiers
+        // (when it opens, where, whether it is bound) say nothing on a screen that never shows it.
+        if ctor.as_deref() == Some("HoverCard")
+            && !self.decls.views.contains_key("HoverCard")
+            && let ExprKind::Call(call) = &chain.base.kind
+            && let Some(trigger) = call.args.first()
+        {
+            let mut out = self.view_arg(&trigger.value, indent);
+            for (name, call, span) in &chain.mods {
+                if nodes::is_own("HoverCard", &name.name)
+                    || matches!(name.name.as_str(), "label" | "testID" | "id")
+                {
+                    continue;
+                }
+                out.push_str(&self.modifier(name, call, *span, indent, false));
+            }
+            return out;
+        }
+        let base = self.view_base(chain.base, ctor.as_deref(), indent);
+        let (mut own, mut rest) = (Vec::new(), Vec::new());
+        // A Bloom border and adjacent corner describe one shape. SwiftUI propagates
+        // the corner radius inward, so the border must be inside that corner.
+        let mut mods = chain.mods;
+        for i in 1..mods.len() {
+            if mods[i - 1].0.name == "corner" && matches!(mods[i].0.name.as_str(), "border" | "glass") {
+                mods.swap(i - 1, i);
+            }
+        }
+        // The colour modifiers (`.colorPreset`, `.seed`, `.secondarySeed`, `.tertiarySeed`, `.colorVariant`, `.contrast`, `.colorScope`) are one recipe and one
+        // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
+        let mut colour: Vec<(usize, String)> = Vec::new();
+        let mut colour_at: Option<usize> = None;
+        for (name, call, span) in &mods {
+            let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name))
+                || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"));
+            if !is_own && let Some(param) = colour_param(&name.name) {
+                if let [argument] = call.args.as_slice() {
+                    colour.push((param.0, format!("{}: {}", param.1, self.expr(&argument.value))));
+                    if colour_at.is_none() {
+                        colour_at = Some(rest.len());
+                        rest.push(String::new());
+                    }
+                } else {
+                    rest.push(self.unsupported(*span, format!("`.{}` without its one value", name.name)));
+                }
+                continue;
+            }
+            let text = self.modifier(name, call, *span, indent, is_own);
+            if is_own { own.push(text) } else { rest.push(text) }
+        }
+        if let Some(at) = colour_at {
+            // Swift reads labelled arguments in the order the function declares them.
+            colour.sort_by_key(|(rank, _)| *rank);
+            let arguments: Vec<&str> = colour.iter().map(|(_, text)| text.as_str()).collect();
+            rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
+        }
+        let mut out = base;
+        for m in own.into_iter().chain(rest) {
+            out.push_str(&m);
+        }
+        out
+    }
+
+    /// A view expression unwound as [`unwind`] does, stopping at a receiver that is not a view (`item.icon(…)` of a struct is the
+    /// struct's function, never a modifier `icon` on `item`).
+    pub(crate) fn view_chain<'e>(&self, expr: &'e Expr) -> crate::view_chain::Chain<'e> {
+        let mut mods = Vec::new();
+        let mut at = expr;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(inner, name) = &call.callee.kind
+            && !matches!(inner.kind, ExprKind::Name(ref n) if n.chars().next().is_some_and(char::is_uppercase))
+            && !self.is_value(inner)
+        {
+            mods.push((name, call, at.span));
+            at = inner;
+        }
+        mods.reverse();
+        crate::view_chain::Chain { base: at, mods }
+    }
+
+    /// Whether the checker typed `e` as something other than a view (a struct, a list, a string…).
+    fn is_value(&self, e: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        match self.file.checked.types.get(&e.id) {
+            Some(Ty::View(_)) | None => false,
+            Some(
+                Ty::Adt(..)
+                | Ty::List(_)
+                | Ty::Str
+                | Ty::Int
+                | Ty::Float
+                | Ty::Bool
+                | Ty::Map(_)
+                | Ty::Dict(..)
+                | Ty::Option(_),
+            ) => true,
+            Some(_) => false,
+        }
+    }
+
+    /// Whether `base` is a view held by a value rather than drawn by a constructor or a function: a name or field of view type
+    /// (a stored view, a view parameter), or the call of a function-typed value (`item.icon(selected, size)`, `row(item)` of a
+    /// closure parameter).
+    fn holds_view(&self, base: &Expr) -> bool {
+        use bloom_lang::backend::Ty;
+        let is_view = matches!(self.file.checked.types.get(&base.id), Some(Ty::View(_)));
+        if !is_view {
+            return false;
+        }
+        match &base.kind {
+            ExprKind::Field(object, _) => self.is_value(object),
+            ExprKind::Call(call) => match &call.callee.kind {
+                ExprKind::Field(object, _) => self.is_value(object),
+                // A closure the view holds (`footer(true)` of a `footer: (Bool) -> View` prop, a row builder's parameter): not a
+                // function, view or node the program declares.
+                ExprKind::Name(n) => {
+                    n.chars().next().is_some_and(char::is_lowercase)
+                        && !self.decls.funcs.contains_key(n.as_str())
+                        && !self.decls.views.contains_key(n.as_str())
+                        && !nodes::is_node(n)
+                        && matches!(self.file.checked.types.get(&call.callee.id), Some(Ty::Fn(_)))
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn modifier(&mut self, name: &Ident, call: &Call, span: Span, indent: usize, own: bool) -> String {
+        // The document's head is the web's (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`, `.documentStructuredData`):
+        // SwiftUI has no document, so they draw nothing.
+        if !own
+            && matches!(
+                name.name.as_str(),
+                "documentTitle"
+                    | "documentMeta"
+                    | "documentLink"
+                    | "documentLanguage"
+                    | "documentStructuredData"
+            )
+        {
+            return String::new();
+        }
+        // `.when(.hovered) { v in v.background(.popover) }`, `.when(isOn) { v in v.opacity(1) }`: the variant's modifiers while the
+        // condition holds (BloomUI's `bloomWhen`: a breakpoint is the window's width, `.dark` the scheme, `.hovered` a pointer over the
+        // view, `.disabled` the environment's; a platform is known here).
+        // `.environment(storyMarks, value)`, `.environment(\.storyMarks, value)`: what `@Environment(\.storyMarks)` reads inside, an
+        // app's `EnvironmentKey` (SwiftUI's own modifier, its key path).
+        if name.name == "environment"
+            && !own
+            && let [key, value] = call.args.as_slice()
+        {
+            let path = match &key.value.kind {
+                ExprKind::Name(n) => format!("\\.{}", kw(n)),
+                _ => self.expr(&key.value),
+            };
+            let value = self.expr(&value.value);
+            return format!("\n{}.environment({path}, {value})", pad(indent));
+        }
+        if name.name == "when" && !own {
+            return self.when_modifier(call, span, indent);
+        }
+        if name.name == "bottomToolbar" && !own && call.args.len() < 2 {
+            let bar = if let Some(content) = &call.trailing {
+                self.view_closure(content, indent)
+            } else if let Some(content) = call.args.first() {
+                format!("{{ {} }}", self.view_arg(&content.value, indent))
+            } else {
+                return self.unsupported(span, "a screen bottom toolbar without content");
+            };
+            return format!(
+                "\n{}.bloomScreenBottomToolbar(placement: .inset, keyboard: .hide) {bar}",
+                pad(indent)
+            );
+        }
+        if name.name == "bottomToolbar" && !own && call.args.len() == 2 {
+            let ExprKind::Record(options) = &call.args[1].value.kind else {
+                return self.unsupported(span, "computed screen bottom toolbar options");
+            };
+            let mut placement = "inset";
+            let mut keyboard = "hide";
+            let mut scroll_edge = "";
+            for option in options {
+                let RecordEntry::Field { key, value } = option else {
+                    return self.unsupported(span, "spread screen bottom toolbar options");
+                };
+                // `scope: panel` (a phone's panel is its screen) and `role: bar` (the web shell's reservation) change nothing here,
+                // whatever they are computed from.
+                if matches!(key.name.as_str(), "scope" | "role") {
+                    continue;
+                }
+                let choice = match &value.kind {
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(text)] => text.as_str(),
+                        _ => {
+                            return self
+                                .unsupported(value.span, "interpolated screen bottom toolbar options");
+                        }
+                    },
+                    ExprKind::ImplicitMember(member) => &member.name,
+                    _ => return self.unsupported(value.span, "computed screen bottom toolbar options"),
+                };
+                match (key.name.as_str(), choice) {
+                    ("placement", "inset" | "overlay") => placement = choice,
+                    // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (as on Android and the DOM).
+                    ("placement", "inline") => placement = "inset",
+                    // `foot: bleed`: the bar runs under the home indicator, its own room padded: a SwiftUI bar's background already
+                    // reaches the screen's edge while its content keeps the safe area, as `inset` is.
+                    ("foot", "bleed" | "inset") => {}
+                    ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
+                    ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
+                    ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
+                    _ => {
+                        return self.unsupported(
+                            value.span,
+                            format!("screen bottom toolbar option `{}: {choice}`", key.name),
+                        );
+                    }
+                }
+            }
+            let bottom_toolbar = self.view_arg(&call.args[0].value, indent + 1);
+            return format!(
+                "\n{}.bloomScreenBottomToolbar(placement: .{placement}, keyboard: .{keyboard}{scroll_edge}) {{\n{}{bottom_toolbar}\n{}}}",
+                pad(indent),
+                pad(indent + 1),
+                pad(indent)
+            );
+        }
+        if name.name == "sheet" && call.args.first().is_some_and(|arg| arg.label.is_none()) {
+            return self.sheet_presentation(call, span, indent);
+        }
+        // `.labels({ play: "Reproducir", … })`: a node's own wording, its fields as the node's labelled arguments
+        // (`.labels(play: "Reproducir")`; a word left out keeps the node's own).
+        if name.name == "labels"
+            && own
+            && let [arg] = call.args.as_slice()
+            && let ExprKind::Record(entries) = &arg.value.kind
+        {
+            let mut fields = Vec::new();
+            for entry in entries {
+                match entry {
+                    RecordEntry::Field { key, value } => {
+                        fields.push(format!("{}: {}", key.name, self.expr(value)))
+                    }
+                    RecordEntry::Spread(value) => return self.unsupported(value.span, "a spread `.labels`"),
+                }
+            }
+            return format!("\n{}.labels({})", pad(indent), fields.join(", "));
+        }
+        let args: Vec<String> = call
+            .args
+            .iter()
+            .enumerate()
+            .map(|(index, a)| {
+                let length = if name.name == "border" && index == 1 { "borderWidth" } else { &name.name };
+                // A conditional toolbar slot is a ViewBuilder: a missing branch draws no control.
+                let value = if matches!(name.name.as_str(), "toolbarLeading" | "toolbar" | "action")
+                    && matches!(a.value.kind, ExprKind::If(_) | ExprKind::Match(_))
+                {
+                    let body = self.view_stmt(&a.value, indent + 1);
+                    format!("Group {{\n{body}{}}}", pad(indent))
+                } else {
+                    self.options_at = Some(a.value.span);
+                    numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent))
+                };
+                match &a.label {
+                    Some(l) => format!("{}: {value}", label(&l.name)),
+                    None => value,
+                }
+            })
+            .collect();
+        // A Bloom frame can set fixed and flexible dimensions together. SwiftUI has
+        // separate overloads for these. Keep the full-width layout value on the outer view.
+        if name.name == "frame" {
+            let (fixed, bounds): (Vec<_>, Vec<_>) = call.args.iter().zip(&args).partition(|(a, _)| {
+                a.label.as_ref().is_some_and(|l| matches!(l.name.as_str(), "width" | "height"))
+            });
+            if !fixed.is_empty() && !bounds.is_empty() {
+                let group = |values: Vec<(&Arg, &String)>| {
+                    values.into_iter().map(|(_, value)| value.as_str()).collect::<Vec<_>>().join(", ")
+                };
+                let prefix = pad(indent);
+                return format!(
+                    "\n{prefix}.bloomFrame({})\n{prefix}.bloomFrame({})",
+                    group(bounds),
+                    group(fixed)
+                );
+            }
+        }
+        if name.name == "role" {
+            let [arg] = call.args.as_slice() else {
+                return self.unsupported(span, "a role without a value");
+            };
+            let role = match &arg.value.kind {
+                ExprKind::ImplicitMember(role) => role.name.as_str(),
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(role)] => role,
+                    _ => return format!("\n{}.bloomRole({})", pad(indent), self.expr(&arg.value)),
+                },
+                // A role chosen as the view draws (`.role(row.openable ? .button : .none)`): the runtime's table.
+                _ => return format!("\n{}.bloomRole({})", pad(indent), self.role_text(&arg.value)),
+            };
+            let modifier = match role {
+                // Traits and labels applied to a SwiftUI container propagate to each child.
+                // An interactive Bloom role instead describes a single activation target.
+                "button" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)",
+                "imagebutton" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits([.isImage, .isButton])"
+                }
+                "link" => "accessibilityElement(children: .combine).accessibilityAddTraits(.isLink)",
+                "header" => "accessibilityAddTraits(.isHeader)",
+                "image" => "accessibilityAddTraits(.isImage)",
+                "text" => "accessibilityAddTraits(.isStaticText)",
+                "summary" => "accessibilityAddTraits(.isSummaryElement)",
+                "list" | "listbox" | "radiogroup" | "region" | "group" | "menu" => {
+                    "accessibilityElement(children: .contain)"
+                }
+                // VoiceOver has no alert, tab, radio or option of its own (`BloomRole` in the runtime says the same):
+                // an alert is read as one element, a tab, radio, option or menu item is a button whose selection is
+                // its state's, a checkbox or switch a toggle, a tab list a tab bar, a progress bar a value that changes.
+                "alert" => "accessibilityElement(children: .combine)",
+                "tab" | "radio" | "option" | "menuitem" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)"
+                }
+                "checkbox" | "switch" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle)"
+                }
+                "tablist" => "accessibilityElement(children: .contain).accessibilityAddTraits(.isTabBar)",
+                "progressbar" => {
+                    "accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)"
+                }
+                "none" => return String::new(),
+                _ => return self.unsupported(span, format!("the '{role}' accessibility role")),
+            };
+            return format!("\n{}.{modifier}", pad(indent));
+        }
+        let trailing = match call.trailing.as_deref() {
+            Some(c)
+                if matches!(
+                    name.name.as_str(),
+                    "overlay"
+                        | "background"
+                        | "trailing"
+                        | "leadingView"
+                        | "safeAreaInset"
+                        | "toolbar"
+                        | "sheet"
+                        | "contextMenu"
+                ) =>
+            {
+                format!(" {}", self.view_closure(c, indent))
+            }
+            // A view's task runs on the main actor, as the view's code does (SwiftUI's `.task`
+            // closure is `@isolated(any)`: written `@MainActor`, whatever the SDK infers).
+            Some(c) if name.name == "task" => {
+                let was = std::mem::replace(&mut self.in_task, true);
+                let text = main_actor(&self.closure(c, c.span.to(span), indent));
+                self.in_task = was;
+                format!(" {text}")
+            }
+            Some(c) => format!(" {}", self.closure(c, c.span.to(span), indent)),
+            None => String::new(),
+        };
+        let parens = if args.is_empty() && call.trailing.is_some() && !call.parens {
+            String::new()
+        } else {
+            format!("({})", args.join(", "))
+        };
+        format!("\n{}.{}{parens}{trailing}", pad(indent), swift_modifier(&name.name, own))
+    }
+
+    fn when_modifier(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let Some(first) = call.args.first() else {
+            return self.unsupported(span, "a `.when` without its condition");
+        };
+        let token = match &first.value.kind {
+            ExprKind::ImplicitMember(n) => Some(n.name.clone()),
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let condition = match token.as_deref() {
+            Some("sm") => "Viewport.shared.fits(640)".to_string(),
+            Some("md") => "Viewport.shared.fits(768)".to_string(),
+            Some("lg") => "Viewport.shared.fits(1024)".to_string(),
+            Some("xl") => "Viewport.shared.fits(1280)".to_string(),
+            Some("2xl" | "xxl") => "Viewport.shared.fits(1536)".to_string(),
+            Some("web" | "android") => "false".to_string(),
+            Some("native" | "ios") => "true".to_string(),
+            Some(state @ ("dark" | "light" | "hovered" | "focused" | "pressed" | "disabled")) => {
+                format!("BloomWhen.{state}")
+            }
+            Some(other) => return self.unsupported(span, format!("`.when(.{other})`")),
+            None => self.expr(&first.value),
+        };
+        let Some(variant) =
+            call.trailing.as_deref().or_else(|| match call.args.get(1).map(|a| &a.value.kind) {
+                Some(ExprKind::Closure(c)) => Some(c),
+                _ => None,
+            })
+        else {
+            return self.unsupported(span, "a `.when` without its variant");
+        };
+        let ([param], [Stmt { kind: StmtKind::Expr(body), .. }]) =
+            (variant.params.as_slice(), variant.body.as_slice())
+        else {
+            return self.unsupported(span, "a `.when` whose variant is not one chain on its parameter");
+        };
+        let p = kw(&param.name.name);
+        // The variant's chain on its parameter, innermost first.
+        let mut mods = Vec::new();
+        let mut at = body;
+        while let ExprKind::Call(c) = &at.kind
+            && let ExprKind::Field(inner, m) = &c.callee.kind
+        {
+            mods.push((m, c, at.span));
+            at = inner;
+        }
+        if !matches!(&at.kind, ExprKind::Name(n) if *n == param.name.name) {
+            return self.unsupported(span, "a `.when` whose variant is not one chain on its parameter");
+        }
+        mods.reverse();
+        let mut chain = String::new();
+        for (m, c, s) in mods {
+            chain.push_str(&self.modifier(m, c, s, indent + 1, false));
+        }
+        format!("\n{}.bloomWhen({condition}) {{ {p} in {p}{chain} }}", pad(indent))
+    }
+
+    /// The positional Bloom presentation drives a single native sheet. Its closure builds
+    /// the content each time SwiftUI needs it, and only a user dismissal writes to the owner.
+    fn sheet_presentation(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let sheet = match crate::sheet::Presentation::parse(call) {
+            Ok(sheet) => sheet,
+            Err(reason) => return self.unsupported(span, reason),
+        };
+        let level = pad(indent);
+        let inner = pad(indent + 1);
+        let is_open = self.expr(sheet.open);
+        let binding = if let Some(handler) = sheet.on_dismiss {
+            let body = match &handler.kind {
+                ExprKind::Closure(c) => self.block(&c.body, indent + 1, Mode::Unit),
+                _ => format!("{inner}({})()\n", self.expr(handler)),
+            };
+            format!(
+                "Binding(get: {{ {is_open} }}, set: {{\n{inner}guard !$0 else {{ return }}\n{body}{level}}})"
+            )
+        } else if let ExprKind::Name(name) = &sheet.open.kind
+            && let Some(bloom_lang::backend::NameRes::Local(id)) = self.file.checked.names.get(&sheet.open.id)
+            && matches!(
+                self.file.checked.locals[*id].kind,
+                bloom_lang::backend::LocalKind::State | bloom_lang::backend::LocalKind::Bound
+            )
+        {
+            format!("${name}")
+        } else {
+            format!("Binding(get: {{ {is_open} }}, set: {{ _ in }})")
+        };
+        let detached = match sheet.detached {
+            None => "false".into(),
+            Some(None) => "true".into(),
+            Some(Some(value)) => self.expr(value),
+        };
+        let material = sheet.material.unwrap_or("surface");
+        let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
+        let mut glass = String::new();
+        if let Some((id, namespace)) = sheet.glass_id {
+            let _ = write!(
+                glass,
+                ", glassIdentity: BloomSheetGlassIdentity({}, in: {})",
+                self.expr(id),
+                self.expr(namespace)
+            );
+        }
+        if let Some(transition) = sheet.glass_transition {
+            let _ = write!(glass, ", glassTransition: .{transition}");
+        }
+        // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover).
+        if sheet.full_screen {
+            glass.push_str(", fullScreen: true");
+        }
+        let mut body = String::new();
+        for child in &sheet.views {
+            let _ = writeln!(body, "{inner}{}", self.view_arg(child, indent + 1));
+        }
+        if let Some(block) = sheet.block {
+            body.push_str(&self.view_block(block, indent + 1));
+        }
+        format!(
+            "\n{level}.bloomDetachedSheet(isPresented: {binding}, maxWidth: BloomSheetMetrics.panelMaxWidth, material: .{material}, detached: {detached}, showDragIndicator: {}, label: {label}{glass}) {{\n{body}{level}}}",
+            sheet.show_drag_indicator,
+        )
+    }
+
+    /// A role written as an expression, as the string the runtime's `bloomRole` reads: a written role (`.button`,
+    /// `"tab"`) is its name, a ternary of them each branch's.
+    fn role_text(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::ImplicitMember(role) => format!("{:?}", role.name),
+            ExprKind::Ternary(cond, a, b) => {
+                let cond = self.expr(cond);
+                format!("({cond} ? {} : {})", self.role_text(a), self.role_text(b))
+            }
+            ExprKind::Paren(inner) => self.role_text(inner),
+            _ => self.expr(e),
+        }
+    }
+
+    /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.
+    fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
+        let chain = self.view_chain(e);
+        // A view a value holds or makes, passed to a node (`Button(mode.icon("17"))`): erased, as where it is drawn.
+        if self.holds_view(chain.base) {
+            return self.view_expr(e, indent + 1);
+        }
+        let chain = unwind(e);
+        match constructor(chain.base) {
+            Some(c) if nodes::is_node(c) || self.decls.views.contains_key(c) => self.view_expr(e, indent + 1),
+            _ => match &e.kind {
+                ExprKind::Closure(c) => self.closure(c, e.span, indent + 1),
+                _ => self.expr(e),
+            },
+        }
+    }
+
+    fn view_base(&mut self, base: &Expr, ctor: Option<&str>, indent: usize) -> String {
+        let ExprKind::Call(call) = &base.kind else { return self.expr(base) };
+        let Some(name) = ctor else { return self.expr(base) };
+        // These product controls are hosted by Bloom on React. Forwarding their names
+        // as Swift initializers would report success and leave the linker an unknown view.
+        if matches!(name, "Composer" | "ChatComposer" | "ComposerPill" | "ComposerPanel")
+            && !self.decls.views.contains_key(name)
+            && !self.program_witnesses.is_some_and(|w| w.public_types.contains(name))
+        {
+            return self.unsupported(base.span, format!("the `{name}` node"));
+        }
+        if name == "AiChatShell" && !self.decls.views.contains_key(name) {
+            return self.chat_shell(call, base.span, indent);
+        }
+        // `ForEach(keys) { key in … }` over values that need not be `Identifiable` (an enum's cases): keyed as a `for`
+        // in a builder is, by the row's `.id(…)` when it has one, else by position.
+        if name == "ForEach"
+            && !self.decls.views.contains_key(name)
+            && let [items] = call.args.as_slice()
+            && items.label.is_none()
+            && let Some(rows) = call.trailing.as_deref()
+            && rows.params.len() == 1
+        {
+            let p = pad(indent);
+            let iter = self.postfix_base(&items.value);
+            let row = kw(&rows.params[0].name.name);
+            let body = self.view_block(&rows.body, indent + 1);
+            return match rows_identity(&rows.body, &rows.params[0].name.name) {
+                Some(field) => format!("ForEach({iter}, id: \\.{field}) {{ {row} in\n{body}{p}}}"),
+                None => {
+                    format!("ForEach(Array({iter}.enumerated()), id: \\.offset) {{ _, {row} in\n{body}{p}}}")
+                }
+            };
+        }
+        if name == "Menu" {
+            let Some((trigger, rows)) = call.args.split_first() else {
+                return self.unsupported(base.span, "a menu without its trigger");
+            };
+            let trigger = self.view_arg(&trigger.value, indent);
+            let mut contents = String::new();
+            for row in rows {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&row.value, indent + 1));
+            }
+            if let Some(rows) = &call.trailing {
+                contents.push_str(&self.view_block(&rows.body, indent + 1));
+            }
+            return format!("BloomPlatformMenu({trigger}) {{\n{contents}{}}}", pad(indent));
+        }
+        if name == "FAB" {
+            // The leading glyph stays when an extended FAB collapses; the rest is its label.
+            let mut arguments = call.args.iter();
+            let leading = arguments
+                .next()
+                .map(|a| self.view_arg(&a.value, indent + 1))
+                .unwrap_or_else(|| "EmptyView()".to_string());
+            let mut contents = String::new();
+            for child in arguments {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&child.value, indent + 1));
+            }
+            if let Some(children) = &call.trailing {
+                contents.push_str(&self.view_block(&children.body, indent + 1));
+            }
+            if contents.is_empty() {
+                return format!("BloomUI.FAB({leading})");
+            }
+            return format!("BloomUI.FAB({leading}) {{\n{contents}{}}}", pad(indent));
+        }
+        if matches!(name, "BottomToolbar" | "ToolbarGroup") {
+            let mut contents = String::new();
+            for child in &call.args {
+                let _ = writeln!(contents, "{}{}", pad(indent + 1), self.view_arg(&child.value, indent + 1));
+            }
+            if let Some(children) = &call.trailing {
+                contents.push_str(&self.view_block(&children.body, indent + 1));
+            }
+            return format!("BloomUI.{name} {{\n{contents}{}}}", pad(indent));
+        }
+        if name == "PowerSelector" {
+            let labels = ["level", "labels", "title", "onCommit"];
+            let args = call
+                .args
+                .iter()
+                .zip(labels)
+                .map(|(arg, label)| format!("{label}: {}", self.expr(&arg.value)))
+                .collect::<Vec<_>>();
+            return format!("PortablePowerSelector({})", args.join(", "));
+        }
+        // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials, the runtime's own parameters.
+        if name == "Avatar"
+            && !self.decls.views.contains_key(name)
+            && let [source, options] = call.args.as_slice()
+            && source.label.is_none()
+            && options.label.is_none()
+            && let ExprKind::Record(entries) = &options.value.kind
+        {
+            let (mut person, mut initials) = (None, None);
+            for entry in entries {
+                match entry {
+                    RecordEntry::Field { key, value } if key.name == "name" => {
+                        person = Some(self.expr(value))
+                    }
+                    RecordEntry::Field { key, value } if key.name == "initials" => {
+                        initials = Some(self.expr(value))
+                    }
+                    RecordEntry::Field { key, .. } => {
+                        return self.unsupported(key.span, format!("the avatar option `{}`", key.name));
+                    }
+                    RecordEntry::Spread(value) => {
+                        return self.unsupported(value.span, "a spread avatar option");
+                    }
+                }
+            }
+            let source = self.expr(&source.value);
+            let person = person.unwrap_or_else(|| "nil".into());
+            let initials = initials.map(|i| format!(", initials: {i}")).unwrap_or_default();
+            return format!("Avatar({source}, {person}{initials})");
+        }
+        if name == "Item" {
+            return format!("BloomMenuItem({})", self.args(call));
+        }
+        if name == "Spacer" && call.args.is_empty() && call.trailing.is_none() {
+            return "Spacer(minLength: 0).bloomGrow()".into();
+        }
+        let builder = match name {
+            // `Button("Open") { … }` is an action; `Button { Icon(…) }` draws its children.
+            "Button" => call.args.iter().all(|a| a.label.as_ref().is_some_and(|l| l.name == "action")),
+            other => nodes::takes_children(other) || self.view_has_children(other),
+        };
+        // Synthesised Swift initializers place their @ViewBuilder slots after the ordinary
+        // props. Move only the slot closures; the remaining arguments keep evaluation order.
+        let slots = self.program_witnesses.and_then(|w| w.builder_slots.get(name));
+        let mut arguments: Vec<_> = call.args.iter().collect();
+        if let Some(slots) = slots {
+            arguments.sort_by_key(|a| {
+                a.label
+                    .as_ref()
+                    .and_then(|label| slots.iter().position(|slot| slot == &label.name))
+                    .map(|i| i + 1)
+                    .unwrap_or(0)
+            });
+        }
+        let mut args: Vec<String> = arguments
+            .into_iter()
+            .map(|a| {
+                let value = match &a.value.kind {
+                    // `VirtualList(posts, { row in PostRow(…) })`: a row builder.
+                    ExprKind::Closure(c)
+                        if matches!(name, "VirtualList" | "List" | "ForEach" | "NavigationStack")
+                            || a.label
+                                .as_ref()
+                                .is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) =>
+                    {
+                        self.view_closure(c, indent)
+                    }
+                    // A view passed to a slot of a view's synthesised `init` (`emptyAction: emptyAction`, a view-typed
+                    // prop of the caller) is the slot's `@ViewBuilder` closure's content, never the view itself: Swift
+                    // finds no overload for a value where the closure goes.
+                    // A builder the caller holds (`content: content` of its own `content: () -> View` prop) is passed as it is.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))
+                        && matches!(
+                            self.file.checked.types.get(&a.value.id),
+                            Some(bloom_lang::backend::Ty::Fn(_))
+                        ) =>
+                    {
+                        self.expr(&a.value)
+                    }
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
+                        format!("{{ {} }}", self.view_arg(&a.value, indent))
+                    }
+                    _ if name == "VStack" || name == "HStack" => a
+                        .label
+                        .as_ref()
+                        .and_then(|label| numeric_modifier_arg(&label.name, &a.value))
+                        .unwrap_or_else(|| self.view_arg(&a.value, indent)),
+                    _ => {
+                        self.options_at = Some(a.value.span);
+                        self.view_arg(&a.value, indent)
+                    }
+                };
+                match &a.label {
+                    Some(l) => format!("{}: {value}", label(&l.name)),
+                    None => value,
+                }
+            })
+            .collect();
+        if name == "SettingsSelect" && args.len() == 3 {
+            // Bloom choices are structural records. Pass typed key paths rather than
+            // boxing every item or requiring app-owned structs to conform to a protocol.
+            args.push(r"value: \.value".into());
+            args.push(r"label: \.label".into());
+        }
+        // Bloom's `Shape` is BloomUI's `BloomShape`: SwiftUI's own `Shape` is a protocol.
+        let callee = if name == "Shape" { "BloomShape".to_string() } else { self.expr(&call.callee) };
+        let trailing = match call.trailing.as_deref() {
+            Some(c) if builder => format!(" {}", self.view_closure(c, indent)),
+            Some(c) => format!(" {}", self.closure(c, c.span, indent)),
+            None => String::new(),
+        };
+        if args.is_empty() && call.trailing.is_some() && !call.parens {
+            format!("{callee}{trailing}")
+        } else {
+            format!("{callee}({}){trailing}", args.join(", "))
+        }
+    }
+
+    /// Whether a view of the program takes children (a `content` prop of a builder type).
+    /// A chat shell owns views in its options. Lower those slots as views rather than
+    /// materializing a dictionary that erases their modifiers and their binding.
+    fn chat_shell(&mut self, call: &Call, span: Span, indent: usize) -> String {
+        let [content, options] = call.args.as_slice() else {
+            return self.unsupported(span, "AiChatShell needs content and named sidebar options");
+        };
+        let ExprKind::Record(fields) = &options.value.kind else {
+            return self.unsupported(options.value.span, "computed native AiChatShell options");
+        };
+        let mut args = vec![self.view_arg(&content.value, indent)];
+        let mut options = std::collections::BTreeMap::new();
+        for field in fields {
+            let RecordEntry::Field { key, value } = field else {
+                return self.unsupported(span, "spread options on AiChatShell");
+            };
+            let argument = match key.name.as_str() {
+                "sidebar" | "mobileSidebar" | "rail" => {
+                    format!("{{ AnyView({}) }}", self.view_arg(value, indent))
+                }
+                "sidebarWidth"
+                | "sidebarCollapsed"
+                | "collapsedSidebarWidth"
+                | "railWidth"
+                | "pageMaxWidth"
+                | "paneGap" => self.expr(value),
+                "labels" => {
+                    let ExprKind::Record(labels) = &value.kind else {
+                        return self.unsupported(value.span, "computed native AiChatShell labels");
+                    };
+                    for field in labels {
+                        if let RecordEntry::Field { key, value } = field
+                            && key.name == "closeNavigation"
+                        {
+                            options.insert("closeLabel", self.expr(value));
+                        }
+                    }
+                    continue;
+                }
+                name => {
+                    return self.unsupported(value.span, format!("the native AiChatShell option `{name}`"));
+                }
+            };
+            options.insert(key.name.as_str(), argument);
+        }
+        for key in [
+            "sidebar",
+            "mobileSidebar",
+            "sidebarWidth",
+            "sidebarCollapsed",
+            "collapsedSidebarWidth",
+            "closeLabel",
+            "rail",
+            "railWidth",
+            "pageMaxWidth",
+            "paneGap",
+        ] {
+            if let Some(value) = options.get(key) {
+                args.push(format!("{key}: {value}"));
+            }
+        }
+        format!("BloomUI.AiChatShell({})", args.join(", "))
+    }
+
+    fn view_has_children(&self, name: &str) -> bool {
+        self.decls
+            .views
+            .get(name)
+            .is_some_and(|props| props.iter().any(|p| p.name == "content" || p.name == "children"))
+            || self.takes_view_children(name)
+    }
+
+    /// `{ route in switch route { … } }`: a closure that draws.
+    pub(crate) fn view_closure(&mut self, c: &Closure, indent: usize) -> String {
+        let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+        let shorthand = !c.has_in && c.params.iter().all(|q| q.name.name.starts_with('$'));
+        let head =
+            if params.is_empty() || shorthand { String::new() } else { format!(" {} in", params.join(", ")) };
+        let body = self.view_block(&c.body, indent + 1);
+        format!("{{{head}\n{body}{}}}", pad(indent))
+    }
+}
+
+/// The parameter of `.bloomColorScope(…)` a colour modifier is, with its place among them: the recipe's parts and the scheme.
+fn colour_param(modifier: &str) -> Option<(usize, &'static str)> {
+    Some(match modifier {
+        "colorPreset" => (0, "preset"),
+        "seed" => (1, "seed"),
+        "secondarySeed" => (2, "secondarySeed"),
+        "tertiarySeed" => (3, "tertiarySeed"),
+        "colorVariant" => (4, "variant"),
+        "contrast" => (5, "contrast"),
+        "colorScope" => (6, "scheme"),
+        _ => return None,
+    })
+}
+
+/// A modifier's Swift name: SwiftUI's for an effect, `bloom<Name>` for a universal modifier
+/// (kept out of SwiftUI's overloads of `padding`, `frame`, `font`…), whether or not the node
+/// gives it its own meaning (then it is the node's method of that name: `GroupedSection`'s
+/// `bloomTitle`), and the spec's name for a node's own modifier (its method in BloomUI).
+fn swift_modifier(name: &str, own: bool) -> String {
+    if matches!(name, "id" | "accessibilityHidden") || nodes::is_effect(name) {
+        return name.to_string();
+    }
+    let spec = nodes::spec_name(name);
+    let _ = own;
+    if nodes::is_universal(name) { format!("bloom{}", crate::upper_first(spec)) } else { kw(spec) }
+}
+
+/// Point-valued tokens become native numbers. Keep arbitrary text and named scale keys
+/// (including opacity "70" and "5") as strings for their component's Swift type.
+fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
+    if !matches!(
+        modifier,
+        "font"
+            | "tracking"
+            | "leading"
+            | "spacing"
+            | "padding"
+            | "margin"
+            | "corner"
+            | "borderWidth"
+            | "frame"
+            | "offset"
+            | "inset"
+            | "size"
+            | "aspectRatio"
+            | "rotation"
+    ) {
+        return None;
+    }
+    let ExprKind::Str { parts, .. } = &e.kind else { return None };
+    let [StrPart::Text(text)] = parts.as_slice() else { return None };
+    if modifier == "tracking" {
+        let (number, unit) = text
+            .strip_suffix("em")
+            .map(|n| (n, "em"))
+            .or_else(|| text.strip_suffix("px").map(|n| (n, "points")))?;
+        let n: f64 = number.parse().ok()?;
+        return n.is_finite().then(|| format!(".{unit}({n:?})"));
+    }
+    // `.frame(width: "55%")`: a share of the parent's room.
+    if modifier == "frame"
+        && let Some(share) = text.strip_suffix('%').and_then(|n| n.parse::<f64>().ok())
+    {
+        return share.is_finite().then(|| format!("BloomFraction({:?})", share / 100.0));
+    }
+    // `"4/5"`: the same share written as a fraction.
+    if modifier == "frame"
+        && let Some((a, b)) = text.split_once('/')
+        && let (Ok(a), Ok(b)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>())
+        && b != 0.0
+    {
+        return Some(format!("BloomFraction({:?})", a / b));
+    }
+    let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
+    let n: f64 = text.parse().ok()?;
+    n.is_finite().then(|| format!("{n:?}"))
+}
+
+/// Key path for one explicitly keyed row, e.g. `.id(item.key)` or `.id(item)`.
+fn row_identity<'a>(f: &'a ForStmt, variable: &str) -> Option<&'a str> {
+    rows_identity(&f.body.stmts, variable)
+}
+
+/// The same, of a row builder's statements (`ForEach(xs) { x in Row(x).id(x.id) }`).
+fn rows_identity<'a>(stmts: &'a [Stmt], variable: &str) -> Option<&'a str> {
+    let [stmt] = stmts else { return None };
+    let StmtKind::Expr(expr) = &stmt.kind else { return None };
+    let chain = unwind(expr);
+    let (_, call, _) = chain.mods.iter().rev().find(|(modifier, _, _)| modifier.name == "id")?;
+    let [arg] = call.args.as_slice() else { return None };
+    match &arg.value.kind {
+        ExprKind::Name(n) if n == variable => Some("self"),
+        ExprKind::Field(base, field) if matches!(&base.kind, ExprKind::Name(n) if n == variable) => {
+            Some(field.name.as_str())
+        }
+        _ => None,
+    }
+}
+
+/// `xs` of `xs.enumerated()`.
+pub(crate) fn enumerated_base(e: &Expr) -> Option<&Expr> {
+    let ExprKind::Call(call) = &e.kind else { return None };
+    let ExprKind::Field(base, m) = &call.callee.kind else { return None };
+    (m.name == "enumerated" && call.args.is_empty() && call.trailing.is_none()).then_some(&**base)
+}
+
+/// A closure with no parameters, isolated to the main actor (`{ @MainActor in … }`).
+fn main_actor(closure: &str) -> String {
+    match closure.strip_prefix('{') {
+        Some(rest)
+            if !rest.trim_start().starts_with('@') && !rest.lines().next().unwrap_or("").contains(" in") =>
+        {
+            format!("{{ @MainActor in{rest}")
+        }
+        _ => closure.to_string(),
+    }
+}
+
+/// Whether a prop's type is a view (`View`), and whether it is optional (`View?`).
+fn view_prop(t: &TypeExpr) -> Option<bool> {
+    match &t.kind {
+        TypeKind::Named { name, args, .. } if name.name == "View" && args.is_empty() => Some(false),
+        TypeKind::Optional(inner) => view_prop(inner).filter(|o| !o).map(|_| true),
+        _ => None,
+    }
+}
+
+fn a_span(attr: Option<&Attr>) -> Span {
+    attr.map(|a| a.span).unwrap_or_default()
+}
+
+/// A view's prop as its `init` takes it (`rest` marks a `@Binding`, set through `_name`).
+fn prop(name: &Ident, ty: TypeExpr, default: Option<Expr>, binding: bool) -> Param {
+    Param {
+        label: None,
+        name: name.clone(),
+        rest: binding,
+        spread: false,
+        inout: false,
+        whole: None,
+        ty,
+        default,
+        span: name.span,
+    }
+}
+
+fn binding_of(t: &TypeExpr) -> TypeExpr {
+    TypeExpr {
+        kind: TypeKind::Named {
+            name: Ident { name: "Binding".into(), span: t.span },
+            args: vec![t.clone()],
+            split: Vec::new(),
+        },
+        span: Span::default(),
+    }
+}
+
+/// Whether `text` names `word` as a whole identifier.
+fn mentions_word(text: &str, word: &str) -> bool {
+    let bytes = text.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut from = 0;
+    while let Some(at) = text[from..].find(word) {
+        let start = from + at;
+        let end = start + word.len();
+        let before = start == 0 || !is_ident(bytes[start - 1]) && bytes[start - 1] != b'.';
+        let after = end >= bytes.len() || !is_ident(bytes[end]);
+        if before && after {
+            return true;
+        }
+        from = end;
+    }
+    false
+}

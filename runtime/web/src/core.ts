@@ -1,0 +1,486 @@
+// Bloom's DOM runtime (ADR 0004): what a view's body is made of. A node is a DOM element built
+// once; a region is a place in its parent whose children a computation builds again (a branch,
+// a list); a child is either, a text, or a list of children.
+
+import {
+  $signal,
+  $v,
+  type Context,
+  context,
+  effect,
+  type Getter,
+  isGetter,
+  onCleanup,
+  root,
+  untrack,
+  type Value,
+} from './reactive';
+import { releasePrepaint } from './theme-prepaint';
+import { childrenChanged } from './marks';
+
+/** A region: children between two markers, built again by its computation. */
+export interface Region {
+  readonly $region: (parent: globalThis.Node, before: globalThis.Node | null) => void;
+}
+
+/** What a view's body draws: an element, a region, a text, or a list of them. */
+export type Node =
+  | globalThis.Node
+  | Region
+  | string
+  | number
+  | false
+  | null
+  | undefined
+  | readonly Node[];
+
+/** A child slot: a node, a getter of one, or a list of children. */
+export type Child = Value<Node> | readonly Child[];
+
+export const doc = (): Document => globalThis.document;
+
+/** An element with Bloom's classes. */
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+): HTMLElementTagNameMap[K] {
+  const e = doc().createElement(tag);
+  if (cls) e.className = cls;
+  return e;
+}
+
+/** `value` now, or bound: `apply` runs again when a getter's reads change. */
+export function bind<T>(value: Value<T>, apply: (v: T) => void): void {
+  if (isGetter(value)) effect(() => apply(value()));
+  else apply(value);
+}
+
+/** A class from a token (`p-` and `md` is `p-md`), swapped when a getter's value changes. */
+export function bindClass(
+  e: Element,
+  prefix: string,
+  value: Value<string | null | undefined>,
+): void {
+  let current: string | null = null;
+  bind(value, (v) => {
+    if (current) e.classList.remove(current);
+    current = v == null ? null : `${prefix}${v}`;
+    if (current) e.classList.add(current);
+  });
+}
+
+/**
+ * One class of a family (`bl-badge-` + a style), swapped as the value changes: its default is set now, so a
+ * node's own chain replaces it rather than adding to it.
+ */
+export function variant(
+  e: Element,
+  prefix: string,
+  initial: string,
+): (v: Value<string | null | undefined>) => void {
+  let current = `${prefix}${initial}`;
+  e.classList.add(current);
+  return (value) =>
+    bind(value, (v) => {
+      e.classList.remove(current);
+      current = `${prefix}${v ?? initial}`;
+      e.classList.add(current);
+    });
+}
+
+function isRegion(child: unknown): child is Region {
+  return typeof child === 'object' && child !== null && '$region' in child;
+}
+
+// A view that takes all the width it is offered (`.frame(width: .full)`, `.frame(maxWidth: .full)`: `bl-fill-w`) makes every stack around
+// it as wide as it is offered too (`bl-wide`), as SwiftUI's and Compose's stacks are: a stack is as wide as its widest child, and that child
+// takes all there is. A stack with a width of its own (`bl-w`) stops it. Without it the web's `.leading` stack hugs its children and a full
+// child is only as wide as its siblings' text. A list is greedy too (SwiftUI's List): it is the width it is offered, never its rows' (a feed's skeleton
+// is narrower than its posts), and so are the stacks around it.
+const STACKS = ['bl-v', 'bl-h', 'bl-z'];
+const isWide = (n: globalThis.Node): boolean =>
+  n instanceof HTMLElement &&
+  (n.classList.contains('bl-fill-w') ||
+    n.classList.contains('bl-wide') ||
+    n.classList.contains('bl-vlist'));
+
+/** Marks the stacks around a view that fills the width as wide, up to one with a width of its own. */
+export function widen(parent: globalThis.Node | null): void {
+  for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    // A button's label around it takes the button's free room (the kit's content span, `flexGrow: 1`); the button keeps its own size.
+    if (p.classList.contains('bl-button-label')) {
+      p.classList.add('bl-wide');
+      return;
+    }
+    // A Group is its parent's layout (`display: contents`): it passes the width on, marked so the stack above it sees through it (`nodes.css`).
+    if (p.classList.contains('bl-group-contents')) {
+      p.classList.add('bl-wide');
+      continue;
+    }
+    if (!STACKS.some((c) => p.classList.contains(c))) return;
+    if (p.classList.contains('bl-w') || p.classList.contains('bl-wide')) return;
+    p.classList.add('bl-wide');
+  }
+}
+
+// The same for the height: a view that takes all the height it is offered (`.frame(height: .full)`, `.frame(maxHeight: .full)`:
+// `bl-fill-h`) makes every stack around it as tall as it is offered (`bl-tall`), up to one with a height of its own (`bl-own-h`). A screen whose
+// content fills the height is then the height its host gives it (the window, a pane) and the scroller in it scrolls by itself (`nodes.css`).
+const isTall = (n: globalThis.Node): boolean =>
+  n instanceof HTMLElement &&
+  (n.classList.contains('bl-fill-h') || n.classList.contains('bl-tall'));
+
+/** Marks the stacks around a view that fills the height as tall, up to one with a height of its own. */
+export function heighten(parent: globalThis.Node | null): void {
+  for (let p = parent; p instanceof HTMLElement; p = p.parentElement) {
+    // A Group passes the height on as it does the width (`widen`).
+    if (p.classList.contains('bl-group-contents')) {
+      p.classList.add('bl-tall');
+      continue;
+    }
+    if (!STACKS.some((c) => p.classList.contains(c))) return;
+    if (p.classList.contains('bl-own-h') || p.classList.contains('bl-tall')) return;
+    p.classList.add('bl-tall');
+  }
+}
+
+/** Appends `child` to `parent` (before `before`). */
+export function insert(
+  parent: globalThis.Node,
+  child: Child,
+  before: globalThis.Node | null = null,
+): void {
+  if (child == null || child === false) return;
+  if (isGetter(child as Value<Node>)) {
+    const getter = child as Getter<Node>;
+    dynamic(parent, before, () => getter());
+    return;
+  }
+  if (Array.isArray(child)) {
+    for (const c of child as readonly Child[]) insert(parent, c, before);
+    return;
+  }
+  if (isRegion(child)) {
+    child.$region(parent, before);
+    return;
+  }
+  const node = child instanceof globalThis.Node ? child : doc().createTextNode(String(child));
+  parent.insertBefore(node, before);
+  if (node.nodeType !== 1) return;
+  if (isWide(node)) widen(parent);
+  if (isTall(node)) heighten(parent);
+  childrenChanged(parent);
+  // Its own children are all there now, including those a modifier put in it directly (a padding's wrapper around a painted view).
+  childrenChanged(node);
+}
+
+/**
+ * A spread of a list a view reads (`Text(..runs.map { … })`, a row's `..items`): the nodes the getter gives, built again when what it reads
+ * changes. The compiler writes it where a static list is spread (`...list`): a getter cannot be.
+ */
+export function $nodes(list: Getter<Node>): Region {
+  return { $region: (parent, before) => insert(parent, list, before) };
+}
+
+/**
+ * A container whose branches' elements appear and leave with a motion (a toolbar's items, `top-toolbar.ts`): `enter` plays on an element a change
+ * of branch brings, `leave` on one it takes, which stays where it was, out of the branch, until `done`. Only a change plays: a first build is
+ * drawn as it is, so a screen's toolbar does not play its items in as the screen comes.
+ */
+export interface Presence {
+  enter(node: Element): void;
+  leave(node: Element, done: () => void): void;
+}
+const presences = new WeakMap<globalThis.Node, Presence>();
+
+/** The motion the branches drawn directly in `container` play as they change (see `Presence`). */
+export function presence(container: globalThis.Node, motion: Presence): void {
+  presences.set(container, motion);
+}
+
+/** The empty texts that bound the regions (a branch, a list, a row): a region whose children follow another's end needs no start of its own. */
+const markers = new WeakSet<globalThis.Node>();
+function marker(): Text {
+  const t = doc().createTextNode('');
+  markers.add(t);
+  return t;
+}
+
+/**
+ * Where a region's children start, exclusive: the end of the region before it when that is what precedes it (it stays where it is for as long
+ * as both live, and nothing else is ever put between them), else a start of its own. A feed's branches follow one another, so most share it.
+ */
+function startOf(
+  parent: globalThis.Node,
+  before: globalThis.Node | null,
+): readonly [start: globalThis.Node, own: boolean] {
+  const previous = before ? before.previousSibling : parent.lastChild;
+  if (previous && markers.has(previous)) return [previous, false];
+  const start = marker();
+  parent.insertBefore(start, before);
+  return [start, true];
+}
+
+/** The elements between two markers. */
+function elementsBetween(start: globalThis.Node, end: globalThis.Node): Element[] {
+  const out: Element[] = [];
+  for (let n = start.nextSibling; n && n !== end; n = n.nextSibling)
+    if (n.nodeType === 1) out.push(n as Element);
+  return out;
+}
+
+/** The nodes between two markers, removed. */
+function clear(start: globalThis.Node, end: globalThis.Node): void {
+  const parent = end.parentNode;
+  if (!parent) return;
+  let n = start.nextSibling;
+  let elements = false;
+  while (n && n !== end) {
+    const next = n.nextSibling;
+    if (n.nodeType === 1) elements = true;
+    parent.removeChild(n);
+    n = next;
+  }
+  if (elements) childrenChanged(parent);
+}
+
+/** A region `build` fills, again when its reads change (each build owns what it creates). */
+function dynamic(parent: globalThis.Node, before: globalThis.Node | null, build: () => Node): void {
+  const [start] = startOf(parent, before);
+  const end = marker();
+  parent.insertBefore(end, before);
+  effect(() => {
+    const children = build();
+    // The same node again (a view that keeps what it drew, `TabContent(of: value)`): it stays where it is, not taken out and put back, which would
+    // lay all of it out again and lose the place the page was scrolled to.
+    if (
+      children instanceof globalThis.Node &&
+      children.parentNode === end.parentNode &&
+      start.nextSibling === children &&
+      children.nextSibling === end
+    )
+      return;
+    clear(start, end);
+    const at = end.parentNode;
+    if (at) untrack(() => insert(at, children, end));
+  });
+}
+
+/**
+ * A branch (`if`, `switch`): `index` picks an arm, which is built, and built again only when
+ * the index changes (not on every read the index makes). Each arm's computations are disposed
+ * with it.
+ */
+export function $switch(index: number | (() => number), arms: readonly (() => Child)[]): Node {
+  // An arm is a child: the compiler's `$r(() => …)` (a getter the runtime binds) is one, and `insert` draws it. A settled
+  // branch is handed on as a child too (its parent inserts it).
+  if (typeof index === 'number') return untrack(() => arms[index]?.() ?? null) as Node;
+  return {
+    $region(parent, before) {
+      let [start, ownStart] = startOf(parent, before);
+      const end = marker();
+      parent.insertBefore(end, before);
+      let current: number | undefined;
+      let release: (() => void) | undefined;
+      onCleanup(() => release?.());
+      effect(() => {
+        const next = index();
+        if (next === current) return;
+        // A change (not the first build) in a container with a motion: what the old arm drew leaves, what the new one draws enters.
+        const motion =
+          current !== undefined && end.parentNode ? presences.get(end.parentNode) : undefined;
+        current = next;
+        release?.();
+        // What leaves stays before the branch: before a start of the branch's own, never inside the region before it.
+        if (motion && !ownStart) {
+          const own = marker();
+          end.parentNode?.insertBefore(own, start.nextSibling);
+          start = own;
+          ownStart = true;
+        }
+        const leaving = motion ? elementsBetween(start, end) : [];
+        clear(start, end);
+        const target = end.parentNode;
+        if (!target) return;
+        // Dispose a departing arm in the same computation that changes the branch.
+        // Its bound children may also be queued and can no longer read a narrowed value.
+        release = root((dispose) => {
+          insert(target, arms[next]?.() ?? null, end);
+          return dispose;
+        }, true);
+        if (!motion) return;
+        for (const node of elementsBetween(start, end)) motion.enter(node);
+        // The departing elements (their arm is disposed: they are still pictures) stay where they were, before the branch, until they have left.
+        for (const node of leaving) {
+          target.insertBefore(node, start);
+          motion.leave(node, () => node.remove());
+        }
+      });
+    },
+  };
+}
+
+interface Row {
+  /** The row's markers: everything between them is the row, whatever its regions draw. A row that is one element (a list's row in its box) is
+   * that element, both its start and its end, with no marker. */
+  readonly start: globalThis.Node;
+  readonly end: globalThis.Node;
+  readonly dispose: () => void;
+  readonly setItem: (v: unknown) => void;
+  readonly setIndex: (i: number) => void;
+}
+
+/** Moves a row's nodes (its markers and all between) before `before`. */
+function moveRow(r: Row, parent: globalThis.Node, before: globalThis.Node): void {
+  let n: globalThis.Node | null = r.start;
+  while (n) {
+    const next: globalThis.Node | null = n === r.end ? null : n.nextSibling;
+    parent.insertBefore(n, before);
+    n = next;
+  }
+}
+
+function removeRow(r: Row): void {
+  r.dispose();
+  const parent = r.start.parentNode;
+  if (r.start !== r.end) {
+    clear(r.start, r.end);
+    r.end.parentNode?.removeChild(r.end);
+  }
+  parent?.removeChild(r.start);
+  if (r.start === r.end) childrenChanged(parent);
+}
+
+/**
+ * `for x in xs { row }`: one row per item, kept by its key (the row's `.id()`, else the item):
+ * a kept row stays (moved only when out of place) and reads its item's new value; a new one is
+ * built; a gone one is disposed.
+ */
+export function $each<T>(
+  list: () => readonly T[],
+  row: (item: Getter<T>, index: Getter<number>) => Node,
+  key?: (item: Getter<T>, index: Getter<number>) => unknown,
+): Node {
+  return {
+    $region(parent, before) {
+      const [start] = startOf(parent, before);
+      const end = marker();
+      parent.insertBefore(end, before);
+      let rows = new Map<unknown, Row>();
+      onCleanup(() => {
+        for (const r of rows.values()) r.dispose();
+      });
+      effect(() => {
+        const items = list();
+        untrack(() => {
+          const p = end.parentNode;
+          if (!p) return;
+          const next = new Map<unknown, Row>();
+          const order: Row[] = [];
+          items.forEach((item, i) => {
+            const k = key ? key(constant(item), constant(i)) : item;
+            let r = next.has(k) ? undefined : rows.get(k);
+            if (r) {
+              r.setItem(item);
+              r.setIndex(i);
+            } else {
+              r = buildRow(row, item, i);
+            }
+            if (!next.has(k)) next.set(k, r);
+            order.push(r);
+          });
+          for (const [k, r] of rows) if (next.get(k) !== r) removeRow(r);
+          // Walk the rows in their new order; move only those out of place.
+          let cursor: globalThis.Node | null = start.nextSibling;
+          let moved = false;
+          for (const r of order) {
+            if (r.start === cursor) {
+              cursor = r.end.nextSibling;
+            } else {
+              moveRow(r, p, cursor ?? end);
+              moved = true;
+            }
+          }
+          rows = next;
+          // The rows are put in place directly, not through `insert`: the stack they are in reads its marks again.
+          if (moved) childrenChanged(p);
+        });
+      });
+    },
+  };
+}
+
+function constant<T>(value: T): Getter<T> {
+  const g = (() => value) as Getter<T>;
+  (g as { $r?: true }).$r = true;
+  return g;
+}
+
+function buildRow<T>(
+  row: (item: Getter<T>, index: Getter<number>) => Node,
+  item: T,
+  i: number,
+): Row {
+  return root((dispose) => {
+    const [getItem, setItem] = $signal(item);
+    const [getIndex, setIndex] = $signal(i);
+    const frag = doc().createDocumentFragment();
+    const start = marker();
+    const end = marker();
+    frag.appendChild(start);
+    frag.appendChild(end);
+    insert(frag, row(getItem, getIndex), end);
+    // A row that drew one element and no region of its own is that element: it needs no markers.
+    const only = start.nextSibling;
+    if (only && only.nextSibling === end && only.nodeType === 1) {
+      frag.removeChild(start);
+      frag.removeChild(end);
+      return {
+        start: only,
+        end: only,
+        dispose,
+        setItem: setItem as (v: unknown) => void,
+        setIndex,
+      };
+    }
+    return { start, end, dispose, setItem: setItem as (v: unknown) => void, setIndex };
+  }, true);
+}
+
+/**
+ * Mounts a view into `parent`: `view(props)` is called once, its nodes appended. The returned
+ * function removes them and disposes every computation the view made. `given` reaches every node
+ * under it (the React host, for TS components).
+ */
+export function mount<P>(
+  view: (props: P) => Node,
+  parent: Element,
+  props?: P,
+  given?: Context,
+): () => void {
+  return root(
+    (dispose) => {
+      const start = doc().createTextNode('');
+      const end = doc().createTextNode('');
+      parent.appendChild(start);
+      parent.appendChild(end);
+      insert(
+        parent,
+        untrack(() => view((props ?? {}) as P)),
+        end,
+      );
+      // After the colour the app names for the page (`scopeTo`'s microtask, queued while the view was built).
+      queueMicrotask(releasePrepaint);
+      return () => {
+        dispose();
+        clear(start, end);
+        start.remove();
+        end.remove();
+      };
+    },
+    true,
+    given ?? null,
+  );
+}
+
+export { $v };

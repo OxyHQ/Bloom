@@ -1,0 +1,259 @@
+// bloom:colour-data a text story's background is the colour its author chose: content, not chrome
+import Bloom
+import Stories
+
+/// A picture of the sample set, 720 by 1280.
+func photo(_ id: Int) -> String { "https://picsum.photos/id/\(id)/720/1280" }
+
+/// A face of the sample set.
+func face(_ id: Int) -> String { "https://i.pravatar.cc/150?img=\(id)" }
+
+/// Posted `hours` ago, in seconds since 1970.
+func ago(_ hours: Double) -> Double { Date.now.timeIntervalSince1970 - hours * 3600.0 }
+
+/// The sample people: one with unseen pictures and a link, one shared with close friends, one live (who takes no replies), one whose
+/// stories are all seen, one with a video and a text story, one with no picture.
+func samplePeople() -> [StoryUser] {
+  [
+    StoryUser(
+      id: "lena",
+      name: "Lena Ortiz",
+      avatar: face(47),
+      items: [
+        StoryItem(
+          id: "lena-1",
+          url: photo(1015),
+          createdAt: ago(5.0),
+          alt: "A river between mountains",
+        ),
+        StoryItem(
+          id: "lena-2",
+          url: photo(1043),
+          createdAt: ago(3.0),
+          overlays: [
+            StoryOverlay(
+              id: "link",
+              kind: .link,
+              x: 0.5,
+              y: 0.78,
+              text: "bloom.so",
+              url: "https://bloom.so",
+            ),
+            StoryOverlay(
+              id: "words",
+              kind: .text,
+              x: 0.15,
+              y: 0.2,
+              text: "Sunday ☀️",
+              rotation: -8.0,
+            ),
+          ],
+        ),
+        StoryItem(
+          id: "lena-3",
+          url: "https://picsum.photos/id/1069/1600/900",
+          createdAt: ago(1.0),
+          overlays: [
+            StoryOverlay(
+              id: "song",
+              kind: .music,
+              x: 0.08,
+              y: 0.14,
+              text: "The Joy of Being a Woman",
+              image: face(20),
+              subtitle: "Sandy Posey",
+            ),
+            StoryOverlay(
+              id: "reply",
+              kind: .reply,
+              x: 0.0,
+              y: 0.9,
+              text: "Where is this? 😍",
+              image: face(32),
+              subtitle: "Kai",
+            ),
+          ],
+          music: StoryMusic(title: "The Joy of Being a Woman", artist: "Sandy Posey"),
+          aspect: 1.7778,
+        ),
+      ],
+    ),
+    StoryUser(
+      id: "kai",
+      name: "Kai",
+      avatar: face(12),
+      items: [
+        StoryItem(
+          id: "kai-1",
+          url: photo(1025),
+          createdAt: ago(8.0),
+          overlays: [
+            StoryOverlay(
+              id: "caption",
+              kind: .text,
+              x: 0.0,
+              y: 0.86,
+              text: "Studio session with friends, before the light went. More on Sunday.",
+            ),
+          ],
+        ),
+        StoryItem(
+          id: "kai-2",
+          url: photo(1062),
+          createdAt: ago(6.0),
+          overlays: [
+            StoryOverlay(id: "mention", kind: .mention, x: 0.8, y: 0.3, text: "@lena", url: "lena"),
+          ],
+        ),
+      ],
+      closeFriends: true,
+    ),
+    StoryUser(
+      id: "mo",
+      name: "Mo Haddad",
+      avatar: face(33),
+      items: [StoryItem(id: "mo-1", url: photo(1035), createdAt: ago(0.2))],
+      live: true,
+      replies: false,
+    ),
+    StoryUser(
+      id: "ines",
+      name: "Inés",
+      avatar: face(5),
+      items: [
+        StoryItem(
+          id: "ines-1",
+          kind: .video,
+          url: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+          poster: photo(152),
+          createdAt: ago(2.0),
+        ),
+        StoryItem(
+          id: "ines-shared",
+          kind: .shared,
+          createdAt: ago(1.8),
+          shared: StoryShared(
+            id: "clip-1",
+            author: "lena.ortiz",
+            authorId: "lena",
+            authorAvatar: face(47),
+            image: photo(152),
+            video: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+            aspect: 0.5625,
+            duration: 41.0,
+            x: 0.42,
+            y: 0.48,
+            scale: 0.75,
+          ),
+        ),
+        StoryItem(
+          id: "ines-gone",
+          kind: .shared,
+          createdAt: ago(1.7),
+          background: Color(hex: "#5b2a86"),
+          shared: StoryShared(id: "clip-2", available: false),
+        ),
+        StoryItem(
+          id: "ines-2",
+          kind: .text,
+          createdAt: ago(1.5),
+          text: "Pages turn like a cube. Hold to pause.",
+          background: Color(hex: "#6d28d9"),
+        ),
+      ],
+    ),
+    StoryUser(
+      id: "theo",
+      name: "Theo",
+      avatar: face(59),
+      items: [
+        StoryItem(id: "theo-1", url: photo(1018), createdAt: ago(20.0), seen: true),
+        StoryItem(id: "theo-2", url: photo(1011), createdAt: ago(19.0), seen: true),
+      ],
+    ),
+    StoryUser(
+      id: "ana",
+      name: "Ana Silva",
+      items: [StoryItem(id: "ana-1", url: photo(1050), createdAt: ago(4.0))],
+    ),
+  ]
+}
+
+/// The reader's own: one story, seen by twelve.
+func sampleOwn() -> StoryUser {
+  StoryUser(
+    id: "me",
+    name: "You",
+    avatar: face(68),
+    items: [StoryItem(id: "me-1", url: photo(1039), createdAt: ago(7.0))],
+    isOwn: true,
+    viewers: 12,
+  )
+}
+
+/// `users` with `item` of `user` marked seen.
+func marking(_ users: [StoryUser], _ user: String, _ item: String) -> [StoryUser] {
+  var out: [StoryUser] = []
+  for person in users {
+    if person.id != user {
+      out.append(person)
+      continue
+    }
+    var copy = person
+    var items: [StoryItem] = []
+    for story in person.items {
+      var next = story
+      if story.id == item { next.seen = true }
+      items.append(next)
+    }
+    copy.items = items
+    out.append(copy)
+  }
+  return out
+}
+
+public struct App: View {
+  @State private var users: [StoryUser] = samplePeople()
+  @State private var loading: Bool = true
+  @State private var last: String = ""
+
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) {
+        StoriesTray(
+          users: users,
+          own: sampleOwn(),
+          loading: loading,
+          menu: [
+            StoryMenuAction(id: "mute", label: "Mute"),
+            StoryMenuAction(id: "report", label: "Report", destructive: true),
+          ],
+          onAdd: { last = "Add a story" },
+          onSeen: { user, item in users = marking(users, user, item) },
+          onReply: { user, item, words in last = "Reply to \(user): \(words)" },
+          onReact: { user, item, emoji in last = "\(emoji) to \(user)" },
+          onLike: { user, item in last = "Liked \(item)" },
+          onShare: { user, item in last = "Share \(item)" },
+          onMenu: { user, item, action in last = "\(action) \(user)" },
+          onViewers: { user, item in last = "Seen by, \(item)" },
+          onOverlay: { user, item, overlay in last = "Open \(overlay)" },
+        )
+        VStack(alignment: .leading, spacing: .sm) {
+          Text("Stories").font(.title2).weight(.bold)
+          Text(
+            "Tap a ring. Tap the right side to go on, the left to go back; hold to pause; swipe sideways for the next person; drag down to close.",
+          )
+          .foregroundStyle(.muted)
+          if !last.isEmpty { Text(last).font(.sm).foregroundStyle(.primary) }
+        }
+        .padding(.horizontal, .lg)
+      }
+      .padding(.vertical, .md)
+    }
+    .task {
+      // The tray's skeleton for a moment, as while a feed loads.
+      try? await sleep(for: .milliseconds(900))
+      loading = false
+    }
+  }
+}

@@ -1,0 +1,17 @@
+import { $derive, $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface CounterProps {
+  readonly step?: number;
+}
+export function Counter(props: CounterProps = {}): Node {
+const [count, setCount] = $state<number>("count:number", 0);
+const label = $derive(() => `Count ${count()}`);
+const long = $derive(() => `${count()} of ${(props.step ?? 1)} by ${count() + (props.step ?? 1)}`);
+const banner = () => Text($r(() => label()));
+const $view = VStack(banner(), Text($r(() => long())), m$onPress(Button(Text("Add")), () => {
+setCount(count() + ((props.step ?? 1)));
+}));
+return $view;
+}
+

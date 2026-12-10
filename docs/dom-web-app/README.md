@@ -1,8 +1,8 @@
-# The DOM renderer draws Gemies' web app (branch `claude/web-app4`, 2026-12)
+# The DOM renderer draws Gemies' web app (branch `claude/web-app6`, 2026-12)
 
-`claude/web-app4` is `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
-Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the web from the same `.bloom` sources as Android, with
-`bloom build web --renderer dom`. This is what it changed in the DOM renderer (`packages/bloom-language/src/dom`, `crates/lang/src/emit/dom.rs`,
+`claude/web-app6` is `origin/main` with `claude/avatars`, `claude/frame-fraction` and `claude/chrome-match` merged, this branch's own commits on them and the two commits of `claude/route-override`; before the rebase it was `claude/web-app5`, which was `claude/web-app3` merged with `claude/chrome-match`, `claude/avatars`, `claude/composer-islands` and `claude/frame-fraction`. It builds
+Gemies (`claude/gemies-native-next`, checked at v79, v84, v87 and v90 `9cd24dd9c`) for the web from the same `.bloom` sources as Android, with
+`bloom build web --renderer dom`. This is what it changed in the DOM renderer (`runtime/web/src`, `crates/lang/src/emit/dom.rs`,
 `crates/bloomc`), the app patches the web still needs, and the Chrome checks that pin it.
 
 ## DOM changes
@@ -10,6 +10,7 @@ Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the
 | Area | Change | Where |
 | --- | --- | --- |
 | Top toolbar | A centred title is centred over the toolbar, not between its sides (three equal `1fr` columns, nothing measured); the controls hang from the first 56 px line. | `top-toolbar.ts`, `nodes.css` |
+| Top toolbar | `.subtitle(…)` is the title's second line in the same capsule (a handle, a conversation's state): small, muted, plain. | `top-toolbar.ts`, `nodes.css` |
 | Top toolbar | The overlay placement set on the content holds when `.underlay` wrapped it first; the list runs under the toolbar from the panel's top. | `top-toolbar.ts` |
 | Title action | A title that is a button takes the pointer back from the toolbar strip (`pointer-events`), and a computed label (`$r(...)`, a function) is the button's name, not its action. | `nodes.css`, `top-toolbar.ts` |
 | Scroll edge | `.scrollEdge(.softToolbar)`: the 17-stop smoothstep over the 56 px above a toolbar's foot (top) or top (bottom), any pointer; a toolbar with it floats over its list whatever the placement says, and the list starts below the toolbar's real height. | `nodes.css` |
@@ -20,20 +21,21 @@ Gemies (`claude/gemies-native-next`, checked at v79 and v84 `fb33b4a6b`) for the
 | Deck | The opening is the browser's own smooth scroll to the stage's snap point (instant under reduced motion), nothing measured or scripted per frame. | `app-nodes.ts` |
 | Typing bubble | A pill inside its node, so the node's `.padding` is room around it. | `chat.ts`, `nodes.css` |
 | Lists | A `VirtualList` built inside a reactive child no longer rebuilds itself for ever; a flush that runs 200000 computations throws instead of freezing the tab. | `list.ts`, `reactive.ts` |
-| Sections | A settings section fills its column. | `nodes.css` |
+| Sections | A settings section fills its column; a ZStack that holds screens, and a page with an underlay, fill the cell they are in like a screen does (a chat or a gemie's page was drawn in its column's width, or as tall as its content). | `nodes.css` |
 | `defineTokens` | The DOM resolves `@oxy.so/bloom-language/core` to `app-tokens.ts` (a table of values). | `app-tokens.ts`, `dom_runtime.rs`, `bloomc/src/dom.rs` |
 | Tabs | `Tab(…).badge(…)` is still the table's tab, so its glyph is imported. | `bloomc/src/navigation.rs` |
-| Route addresses | **Provisional**: a `/// path: /@[username]` line above a route case is its address on the DOM (drawn, found, `%40`, push/back/reload). `claude/route-override` replaces this with the first-class mechanism and takes this branch's DOM side and `gatroute.mjs` as its base. | `navigator.ts`, `bloomc/src/navigation.rs` |
+| One screen, one chrome | A screen is one panel with one top toolbar and one bottom toolbar: of two toolbars declared in nested views one stays and the other, its box and its wrappers draw nothing (`data-toolbar`, `display: contents`); Back is given to the toolbar that is drawn (`navigationBack` in the environment), not looked for in the screen's root. See `screen-and-chrome.md`. | `nodes.css`, `top-toolbar.ts`, `navigator.ts`, `environment.ts` |
+| Scroll | Document flow is the default for a screen the navigator draws: the document scrolls it, the card is a fixed frame (a fill and a veil with a hole) behind the content, the toolbar and the composer are sticky, the edge is the bar's own blur under a mask. A root that fills the height is bounded panels: each its own scroller, its mask on the box that holds it. The place of every scroller, the document's included, is kept by entry and written back on Back, Forward and reload (`scroll-restoration.ts`, `history.state`). See `screen-and-chrome.md`. | `nodes.css`, `navigator.ts`, `scroll-restoration.ts`, `list.ts`, `app-nodes.ts` |
+| Route addresses | A route case has an address of its own with `@route("/@:handle")` (`claude/route-override`): drawn, found by it (a `%40` link too), push, back, forward and reload follow it. `harness/atroute-App.bloom` and `chrome-checks/gatroute.mjs` pin it. | `navigator.ts`, `route-pattern.ts`, `bloomc/src/navigation.rs` |
 
 See `layout-audit.md` for everything that still measures and what replaces it, with the reads per interaction before and after (`gperf.mjs`).
 
 ## Chrome checks (`chrome-checks/`)
 
-Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links; the routes of v83 are listed as pending until the
-app serves them), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades);
-harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
+Playwright scripts (bun, `playwright-core`) against the served app on :4317, or a harness app: `gdeep` (deep links: `/@pepe`, `/@pepe/details`, `/@zzz` says "This gemie is not here", `/c/preview-alia`), `gaudit` (control sizes), `gtoolbar`, `gtitle`, `gcollapse`, `ghover`, `gcomposer`, `gdeck`, `gtyping`, `gtab`, `gdrsoft` (the real drawer's fades), `gv87` (56 buttons, the composer's circle), `gpage` (the gemie's page: four 56 circles with a 24 glyph, evenly spaced and centred, and the logo goes to `/`);
+`gfill` (every route at three sizes, with the drawer open: one chrome, the composer's place), `gscroll` (document flow: `scrollY`, the fixed frame, sticky bars, the blur edge), `gpanels` (harness `Panels`: bounded panels, one split in two), `gcolumn` (harness `Column`), `grestore` (the page's place on back, forward and reload), `gab` (A/B numbers), `ginset`; harness apps `softedge-App.bloom` (`gsoft`), `mdedge-App.bloom` (`gmd4`), `harness/atroute-App.bloom` (`gatroute`).
 
-## App patch (`gemies-web-check7.patch`, against `fb33b4a6b`)
+## App patch (`gemies-web-check9.patch`, against v90 `9cd24dd9c`)
 
 Web-only changes the app still needs (applied only in the scratch copy): the docked drawer's glyph calls `MenuState.shared.collapse()`; `MenuButton.web` draws the
 menu button when docked and folded (read `MenuState` from a member: a direct read of the shared model is not observed); `App.bloom` passes `sidebarCollapsed`

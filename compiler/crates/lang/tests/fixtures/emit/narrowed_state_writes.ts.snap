@@ -1,0 +1,25 @@
+import { $r, $state, $switch, Button, Text, TextEditor, VStack, m$disabled, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export function ReportBox(props: Record<string, never> = {}): Node {
+const [report, setReport] = $state<string | undefined>("report:string | undefined", undefined);
+const $view = VStack(m$onPress(Button(Text("Report")), () => {
+setReport("");
+}), $switch(() => (report() != null) ? 0 : 1, [() => [TextEditor([report, setReport] as const), m$onPress(m$disabled(Button(Text("Send")), $r(() => ((report() as string).trim().length === 0))), () => {
+setReport(undefined);
+})]]));
+return $view;
+}
+
+export function Steps(props: Record<string, never> = {}): Node {
+const [step, setStep] = $state<"edit" | "review">("step:\"edit\" | \"review\"", "edit");
+const $view = m$onPress(Text($r(() => step())), () => {
+if (step() === "review") {
+setStep("edit");
+} else {
+setStep("review");
+}
+});
+return $view;
+}
+

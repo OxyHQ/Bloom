@@ -1,0 +1,12 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+interface Post {
+  readonly id: string;
+  readonly likes: number;
+}
+export interface PostRowProps {
+  readonly post: Post;
+  readonly seen: number;
+  readonly compact?: boolean;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(PostRow())` in Bloom, `mount(PostRow, element, props)` from TS). */
+export declare const PostRow: (props: PostRowProps) => Node;

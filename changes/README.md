@@ -14,8 +14,8 @@ section: Added
   viewer) is drawn as it is, with no Bloom `Screen` around it.
 ```
 
-- `package`: `@oxy.so/bloom` or a published package under `packages/` (the compiler's platform
-  packages follow the compiler and take none).
+- `package`: a published workspace package (`@oxy.so/bloom-language-compiler`, `@oxy.so/bloom-language`,
+  `@oxy.so/bloom-language-codemod`; the compiler's platform packages follow the compiler and take none).
 - `bump`: what the change asks of the package's next version. `patch` is a fix, `minor` a feature
   or a removal no app uses (with a `Breaking` entry), `major` a breaking change an app feels.
 - `section`: the heading it goes under: `Compatibility`, `Breaking`, `Added`, `Changed`,

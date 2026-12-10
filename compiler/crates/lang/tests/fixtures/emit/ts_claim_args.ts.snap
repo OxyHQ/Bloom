@@ -1,0 +1,23 @@
+import { $derive, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type ClaimPost, permalink } from "@/types/claims";
+
+export function link(post: ClaimPost): string {
+const id = post?.id;
+return permalink(id);
+}
+
+export function direct(post: ClaimPost): string {
+return permalink(post?.user.name);
+}
+
+export interface ShareProps {
+  readonly post: ClaimPost;
+}
+export function Share(props: ShareProps): Node {
+const id = $derive(() => props.post?.id);
+const url = $derive(() => permalink(id()));
+const $view = Text($r(() => url()));
+return $view;
+}
+

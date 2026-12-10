@@ -1,0 +1,1451 @@
+// BloomUI's navigation on Compose (stdlib/Bloom/Navigation.bloom; ADR 0004's native host): the
+// app's `NavigationStack(root:tabs:sheets:) { route in … }` as a stack of routes the runtime owns,
+// with no React Native and no Navigation library in between.
+//
+// - `push(route)` slides the route's screen in over the one in front (a `sheets:` route rises as a
+//   sheet instead); `dismiss()` and the platform's Back (predictive on Android 14+) take it away;
+//   `replace(route)` swaps the screen in front.
+// - With `tabs:`, the root is the tab bar's pages; a tab's route pushed selects it.
+// - A screen under another stays composed, so its `@State`, its lists' scroll and its loaded data
+//   are there when it is back in front (SwiftUI's `NavigationStack` keeps them too), but it is
+//   neither measured nor drawn while a screen covers it.
+//
+// - Each `NavigationPanel` gives the stacks in it a history of their own (Back, Forward, go(delta), a serializable history): the panels of a window navigate apart,
+//   the system's Back goes to the active panel, and a bare `push(route)` goes to the panel the person last touched (`docs/panel-navigation.mdx`).
+//
+// SwiftUI's side (the Mac lane) maps one to one: `NavigationStack(path:)` over the same routes,
+// `.sheet(item:)` for `sheets:`, `TabView` for `tabs:`.
+package so.oxy.bloom.ui
+
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * An enum of the app's screens (`Routable`): the path of each case, as the router's table writes
+ * it (`case post(id: String)` is `["post", "42"]`, `/post/42`). The backend writes it for every
+ * enum that conforms.
+ */
+interface Routable {
+  val routeSegments: List<String>
+
+  /** Its enum's table, the way back from a path to a route (a deep link). */
+  val routeTable: RouteTable? get() = null
+
+  /**
+   * `@tab("/@:handle")`: the address of the screen whose tab the case is, its values filled in (`/@pepe`); null for a case that is no tab. The stack
+   * moving between two routes with the same one keeps the screen and changes its tab ([TabContent]).
+   */
+  val routeTabOf: String? get() = null
+
+  /**
+   * `@reuse`: the case's screen stays for every address of the case. A push of another address of it over the screen in front is a new step Back returns
+   * from, drawn by the same screen with the new values (Compose passes them to the same composables: nothing is composed again).
+   */
+  val routeReuses: Boolean get() = false
+}
+
+/** The screen [route] is a tab of (`@tab`), or null. */
+internal fun tabScreenOf(route: Any?): String? = (route as? Routable)?.routeTabOf
+
+/** Whether two routes are the same case of the routes enum (`watch(id: "a")` and `watch(id: "b")`), whatever their values. */
+internal fun sameCase(a: Any, b: Any): Boolean = a.javaClass == b.javaClass
+
+/** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
+fun routeSegment(name: String): String =
+  buildString {
+    for (c in name) {
+      if (c.isUpperCase()) {
+        if (isNotEmpty()) append('-')
+        append(c.lowercaseChar())
+      } else {
+        append(c)
+      }
+    }
+  }
+
+/** A `Routable` enum's table: the route a path's segments name (`["post", "42"]`), or null. */
+fun interface RouteTable {
+  fun route(segments: List<String>): Any?
+
+  /** The route a path's `segments` and its query name: a case's value the path does not hold comes from the query (`/search?q=x`). */
+  fun route(segments: List<String>, query: Map<String, String>): Any? = route(segments)
+}
+
+/**
+ * A tab of a `NavigationStack`: its route, title and icon name. `out T`: a tab of one case (`Route.Notifications`, a subtype of the sealed `Route` an enum
+ * with associated values becomes) is a tab of the route type, so `Tab(route: Route.notifications, …).badge(.dot)` fits the stack's `[Tab<Route>]` beside the others.
+ */
+class Tab<out T>(
+  val route: T,
+  val title: String,
+  val icon: String,
+  val marker: TabBadge? = null,
+  val action: (() -> Unit)? = null,
+  val picture: DestinationAvatar? = null,
+) {
+  /** `Tab(...).badge(.dot)`: the tab with a badge on it (`null` takes it off). */
+  fun badge(badge: TabBadge?): Tab<T> = Tab(route, title, icon, badge, action, picture)
+
+  /** `Tab(...).onSelect { }`: a press runs [action] instead of selecting the tab (a signed-out reader's Profile opens the sign-in in place). */
+  fun onSelect(action: () -> Unit): Tab<T> = Tab(route, title, icon, marker, action, picture)
+
+  /** `Tab(...).avatar(DestinationAvatar(url:name:))`: a person's picture in the glyph's place (`null` gives the glyph back). */
+  fun avatar(picture: DestinationAvatar?): Tab<T> = Tab(route, title, icon, marker, action, picture)
+}
+
+/**
+ * A person's picture in a destination's glyph place (the standard library's `DestinationAvatar`: an app's Profile, the reader's own avatar), a tab's or a
+ * sidebar row's: Bloom's [Avatar], round, as big as the glyph. [url] is the picture; without one the initial of [name]; with neither Bloom's default avatar.
+ * [loading] while the person is still being read: a skeleton disc.
+ */
+data class DestinationAvatar(val url: String?, val name: String? = null, val loading: Boolean = false)
+
+/** A [DestinationAvatar] filling the glyph's box it is drawn in (a tab of the bar): the skeleton disc while it loads, else Bloom's avatar. */
+@Composable
+fun DestinationAvatarGlyph(avatar: DestinationAvatar, modifier: Modifier = Modifier) {
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val side = minOf(maxWidth, maxHeight)
+    if (avatar.loading) Skeleton("circle", modifier = Modifier.size(side))
+    else Avatar(avatar.url, side, name = avatar.name)
+  }
+}
+
+/** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
+@Stable
+internal class RouteEntry(route: Any, val key: Long, val sheet: Boolean, shown: Boolean, val historyKey: String? = null) {
+  /**
+   * The route it draws: another tab of its screen (`@tab`), another address of its case pushed (`@reuse`) or replaced takes its place, the screen staying
+   * and drawing the new values.
+   */
+  var route by mutableStateOf(route)
+
+  /** The routes it showed before the one in front (tabs of its screen, addresses of a `@reuse` case), the latest last: Back returns to them before it takes the screen away. */
+  val routesBefore = mutableStateListOf<Any>()
+
+  /** 0: in front, at rest. 1: out (to the right for a pushed screen, below for a sheet). */
+  val out = Animatable(if (shown) 0f else 1f)
+
+  /** Going away: no longer the screen Back or `dismiss()` takes. */
+  var leaving by mutableStateOf(false)
+
+  /** Opened with [present]: what its awaiter is answered with, `null` when it goes any way but [complete]. */
+  internal var presented: kotlinx.coroutines.CompletableDeferred<Any?>? = null
+}
+
+/**
+ * One screen of a history: its [key] is unique in the history (a screen's saved state is kept by it) and its [path] is the address the app's routes name (`/post/42`),
+ * so a history is plain data a host can save and give back.
+ */
+@Immutable
+data class HistoryEntry(val key: String, val path: String)
+
+/** The history of one stack: its entries, oldest first, and the place of the screen in front. Back moves the place down, Forward up; a push throws away what is ahead. */
+@Immutable
+data class NavigationHistory(val entries: List<HistoryEntry>, val index: Long)
+
+/** What a [NavigationPanel] tells the stacks drawn in it: its name, whether it is the active one, where it starts, and how the host keeps and opens histories. */
+@Stable
+class PanelHost internal constructor(val id: String) {
+  internal var active: () -> Boolean = { true }
+  internal var source: String? = null
+  internal var state: (() -> NavigationHistory?)? = null
+  internal var onChange: ((NavigationHistory) -> Unit)? = null
+  internal var openPanel: ((String) -> Unit)? = null
+  /** The scroll places a host keeps (`NavigationPanel`'s `scroll:` and `onScroll:`); a stack here keeps each screen's saved state by entry, so neither is read yet. */
+  internal var scroll: (() -> Map<String, List<Long>>?)? = null
+  internal var onScroll: ((Map<String, List<Long>>) -> Unit)? = null
+}
+
+/** A screen Back left, which Forward brings back. */
+internal class Ahead(val route: Any, val historyKey: String, val sheet: Boolean)
+
+/** The navigation a `NavigationStack` draws: the tab in front, and the screens pushed over it. */
+@Stable
+class Navigator internal constructor(
+  internal val root: Any,
+  tabs: List<Tab<*>>,
+  internal val sheetRoutes: List<Any>,
+  internal val panel: PanelHost? = null,
+) {
+  /** The tabs as the app last drew them: a tab's route may carry values and change (the reader's own profile once the session says who it is). */
+  internal var tabs by mutableStateOf(tabs)
+  internal var selected by mutableStateOf<Any>(tabs.firstOrNull()?.route ?: root)
+
+  /**
+   * The tabs the stack is drawn with now: a tab whose route changed in its place is that route, and stays selected if it was (`Tab(route:
+   * Route.profile(handle: me))` once `me` is known).
+   */
+  internal fun updateTabs(now: List<Tab<*>>) {
+    val before = tabs
+    if (before.map { it.route } == now.map { it.route }) {
+      tabs = now
+      return
+    }
+    val at = before.indexOfFirst { it.route == selected }
+    tabs = now
+    if (at >= 0 && at < now.size) selected = now[at].route!!
+  }
+
+  /** The screen at the foot of the stack: the root, or (a panel that starts from a `source`) the route that path names. */
+  internal var base by mutableStateOf<Any>(root)
+
+  /** A screen at the foot (the base, a tab's page) showing another of its tabs (`@tab`): the tab it shows, by the route it is drawn for. */
+  internal val footTabs = mutableStateMapOf<Any, Any>()
+
+  /** The tabs the screen at the foot showed before the one in front, the latest last: what Back returns to there. */
+  internal val footTabsBefore = mutableStateListOf<Any>()
+
+  /** The foot's route: the base, or the tab bar's page in front. */
+  private val foot: Any get() = if (tabs.isEmpty()) base else selected
+
+  /** The route the screen at [route]'s place shows: another of its tabs, or itself. */
+  internal fun shown(route: Any): Any = footTabs[route] ?: route
+
+  /**
+   * Whether `route` is shown by the screen in front, which stays: another tab of it (`@tab`), or another address of its case when the case reuses its screen
+   * (`@reuse`, the screen pushed over the foot).
+   */
+  private fun showInPlace(route: Any): Boolean {
+    val top = top()
+    if (top != null && !top.sheet && (route as? Routable)?.routeReuses == true && sameCase(top.route, route)) {
+      if (top.route != route) {
+        top.routesBefore.add(top.route)
+        top.route = route
+      }
+      return true
+    }
+    val screen = tabScreenOf(route) ?: return false
+    if (top != null) {
+      if (top.sheet || tabScreenOf(top.route) != screen) return false
+      if (top.route != route) {
+        top.routesBefore.add(top.route)
+        top.route = route
+      }
+      return true
+    }
+    val now = shown(foot)
+    if (tabScreenOf(now) != screen) return false
+    if (now != route) {
+      footTabsBefore.add(now)
+      if (route == foot) footTabs.remove(foot) else footTabs[foot] = route
+    }
+    return true
+  }
+
+  /** Back to the route the screen in front showed before (a tab of it, an address of its `@reuse` case), when it showed one. */
+  private fun tabBack(): Boolean {
+    val top = top()
+    if (top != null) {
+      val before = top.routesBefore.removeLastOrNull() ?: return false
+      top.route = before
+      return true
+    }
+    val before = footTabsBefore.removeLastOrNull() ?: return false
+    if (before == foot) footTabs.remove(foot) else footTabs[foot] = before
+    return true
+  }
+
+  /** Whether Back goes to a route before in the screen in front (a tab, an address of its `@reuse` case), rather than taking a screen away. */
+  internal val backIsTab: Boolean get() = top()?.routesBefore?.isNotEmpty() ?: footTabsBefore.isNotEmpty()
+  internal val entries = mutableStateListOf<RouteEntry>()
+  internal val ahead = mutableStateListOf<Ahead>()
+  internal var scope: CoroutineScope? = null
+
+  /** Whether the stack is drawn now (a panel or page that was taken away is not a target of anything). */
+  internal var attached = false
+  private var nextKey = 1L
+
+  /** The history's name for what it holds: scopes the keys of a panel's entries. */
+  private val scopeId get() = panel?.id ?: "page"
+
+  private fun keyOf(entry: RouteEntry) = entry.historyKey ?: "$scopeId-${entry.key}"
+
+  /** Whether Back and the platform's gesture are this stack's: a panel's while it is the active one, the page's while no panel is. */
+  internal fun ownsBack(): Boolean = if (panel != null) panel.active() else Navigation.panels.none { it.panel?.active?.invoke() == true }
+
+  /** Whether Forward has somewhere to go: Back left a screen ahead of the one in front. */
+  val canGoForward: Boolean get() = ahead.isNotEmpty()
+
+  /** The address of the screen in front. */
+  fun frontPath(): String = href(top()?.route ?: shown(if (tabs.isEmpty()) base else selected))
+
+  /** The history as it stands: the base screen, those pushed over it, and those Back left ahead; the place is the front one. */
+  fun snapshot(): NavigationHistory {
+    val live = entries.filter { !it.leaving }
+    val first = if (tabs.isEmpty()) base else selected
+    // The foot's route as it shows now (another of its tabs, `@tab`), read before the list is built: inside `buildList`, `this` is the list.
+    val footShown = shown(first)
+    val all = buildList {
+      add(HistoryEntry("$scopeId-0", href(footShown)))
+      live.forEach { add(HistoryEntry(keyOf(it), href(it.route))) }
+      ahead.forEach { add(HistoryEntry(it.historyKey, href(it.route))) }
+    }
+    return NavigationHistory(all, live.size.toLong())
+  }
+
+  private fun changed() {
+    panel?.onChange?.invoke(snapshot())
+  }
+
+  /** The route an address names: the root for `/`, else the one the `Routable` enum's table finds; null for an address that names none. */
+  internal fun routeOfPath(path: String): Any? {
+    val segments = path.substringBefore('?').substringBefore('#').split('/').filter { it.isNotEmpty() }.map { java.net.URLDecoder.decode(it, "UTF-8") }
+    if (segments.isEmpty()) return tabs.firstOrNull()?.route ?: root
+    return (root as? Routable)?.routeTable?.route(segments)
+  }
+
+  /**
+   * Draws `history` instead of what is there, with no animation: its first entry is the base, those up to the place are the screens over it, the rest is ahead.
+   * An entry whose address names no route is left out. `notify` tells the panel's host (a history it handed over is not news to it).
+   */
+  fun restore(history: NavigationHistory, notify: Boolean = false) {
+    val routes = history.entries.mapIndexedNotNull { i, e -> routeOfPath(e.path)?.let { Triple(i, e.key, it) } }
+    if (routes.isEmpty()) return
+    entries.clear()
+    ahead.clear()
+    val (_, _, first) = routes.first()
+    // A page's history whose first screen is not the stack's root (a page opened by its address): the root at the foot, that screen over it with its Back.
+    val footed = awayFromRoot(first)
+    if (footed) putRootAtFoot() else if (tabs.isEmpty()) base = first else selected = first
+    for ((i, key, route) in if (footed) routes else routes.drop(1)) {
+      if (i <= history.index.toInt()) entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true, historyKey = key))
+      else ahead.add(Ahead(route, key, isSheet(route)))
+    }
+    if (notify) changed()
+  }
+
+  /** The screen Back takes away, if any. */
+  internal fun top(): RouteEntry? = entries.lastOrNull { !it.leaving }
+
+  /**
+   * Whether `route` at the foot of the page's stack would be away from its root: not the root, not a tab's page. Such a screen never sits at the foot: it
+   * goes over the root, so it has Back, and Back (with nothing else under it) brings the root, as the original's Back did on a page opened by its address
+   * and as a cold start's deep link already opens. A panel's foot is its source, which is its own root.
+   */
+  private fun awayFromRoot(route: Any): Boolean = panel == null && route != root && tabs.none { it.route == route }
+
+  /** The stack's root at its foot: the first tab, or the root. */
+  private fun putRootAtFoot() {
+    if (tabs.isEmpty()) base = root else selected = tabs.first().route!!
+  }
+
+  /** Whether Back has somewhere to go in this stack: a screen pushed, or a tab other than the first. */
+  val canGoBack: Boolean
+    get() = top() != null || footTabsBefore.isNotEmpty() || (tabs.isNotEmpty() && selected != tabs.first().route)
+
+  /** A `sheets:` route: one of the listed values, or a case of one listed (`.compose(replyTo:)`). */
+  private fun isSheet(route: Any): Boolean =
+    sheetRoutes.any { it == route || (it !is Enum<*> && it.javaClass == route.javaClass) }
+
+  fun push(route: Any) {
+    ahead.clear()
+    // Another tab of the screen in front, or another address of its `@reuse` case: shown there, the screen staying (a history step Back returns from).
+    if (showInPlace(route)) {
+      changed()
+      return
+    }
+    if (tabs.any { it.route == route }) {
+      selected = route
+      popAll()
+      changed()
+      return
+    }
+    if (tabs.isEmpty() && route == root) {
+      base = root
+      popAll()
+      changed()
+      return
+    }
+    val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
+    entries.add(entry)
+    scope?.launch { entry.out.animateTo(0f, ENTER) }
+    changed()
+  }
+
+  /** Forward: the screen Back left comes in again, and what is ahead of it stays ahead. */
+  fun forward(): Boolean {
+    val next = ahead.firstOrNull() ?: return false
+    ahead.removeAt(0)
+    val entry = RouteEntry(next.route, nextKey++, next.sheet, shown = scope == null, historyKey = next.historyKey)
+    entries.add(entry)
+    scope?.launch { entry.out.animateTo(0f, ENTER) }
+    changed()
+    return true
+  }
+
+  /** `delta` screens along the history (negative is back, `go(-2)` back twice); the ends of the history stop it. */
+  fun go(delta: Int) {
+    if (delta < 0) repeat(-delta) { if (top() != null) leave(top()!!) }
+    else repeat(delta) { if (!forward()) return }
+  }
+
+  /**
+   * Opens the route `segments` name (a deep link's path, `/post/42`): the root or a tab selected
+   * with nothing over it, any other route pushed over the screen in front. False when no route
+   * has that path.
+   */
+  fun open(segments: List<String>, query: Map<String, String> = emptyMap()): Boolean {
+    push(routeOf(segments, query) ?: return false)
+    return true
+  }
+
+  /** The route `segments` name (a path's, `["post", "42"]`): the root, or the first tab, for none; null when no route has that path. */
+  fun routeOf(segments: List<String>, query: Map<String, String> = emptyMap()): Any? {
+    val first = tabs.firstOrNull()?.route ?: root
+    if (segments.isEmpty()) return first
+    val route = (root as? Routable)?.routeTable?.route(segments, query) ?: return null
+    return if (route == root) first else route
+  }
+
+  fun replace(route: Any) {
+    val top = top()
+    if (top == null) {
+      ahead.clear()
+      val tab = TabAddresses.tabOf(tabs.map { it.route }, route)
+      if (tab >= 0) {
+        // Another address of a tab's page (Clips following the reel in front, `/clips/<postId>`): that page shows it in place, the same
+        // screen drawing the new values, still a page of the pager with the bar under it; the tab in front stays the one it was. It
+        // pushed a screen of its own over the root (the reel's first swipe left the pager for a Clips with Back and no bar).
+        footTabs[tabs[tab].route!!] = route
+        changed()
+        return
+      }
+      if (awayFromRoot(route)) {
+        // In place of the foot: the root under it and the screen over it at once (no slide), so it has Back to the root.
+        putRootAtFoot()
+        entries.add(RouteEntry(route, nextKey++, isSheet(route), shown = true))
+      } else if (tabs.any { it.route == route }) {
+        // The tab at its own address again (Clips back at `/clips`).
+        footTabs.remove(route)
+        selected = route
+      } else if (tabs.isEmpty()) base = route
+      changed()
+      return
+    }
+    ahead.clear()
+    // Another address of the case in front: the same screen at its new address, drawing the new values (Clips following the reel in front); nothing
+    // is composed again and its saved state stays.
+    if (!top.sheet && sameCase(top.route, route)) {
+      top.route = route
+      changed()
+      return
+    }
+    val index = entries.indexOf(top)
+    top.presented?.complete(null)
+    entries[index] = RouteEntry(route, nextKey++, isSheet(route), shown = true)
+    changed()
+  }
+
+  /** Back: the tab before of the screen in front, else the screen in front away, or the first tab. False when there is nowhere to go. */
+  fun back(): Boolean {
+    if (tabBack()) {
+      changed()
+      return true
+    }
+    val top = top()
+    if (top == null) {
+      if (tabs.isNotEmpty() && selected != tabs.first().route) {
+        selected = tabs.first().route!!
+        footTabsBefore.clear()
+        return true
+      }
+      return false
+    }
+    leave(top)
+    return true
+  }
+
+  internal fun leave(entry: RouteEntry, remember: Boolean = true) {
+    entry.leaving = true
+    // A presented screen that goes any way but `complete` answers its `present` with none.
+    entry.presented?.complete(null)
+    if (remember) ahead.add(0, Ahead(entry.route, keyOf(entry), entry.sheet))
+    changed()
+    val scope = scope
+    if (scope == null) {
+      entries.remove(entry)
+      return
+    }
+    scope.launch {
+      entry.out.animateTo(1f, EXIT)
+      entries.remove(entry)
+    }
+  }
+
+  private fun popAll() {
+    for (entry in entries.toList()) if (!entry.leaving) leave(entry, remember = false)
+  }
+
+  /** Opens `path` in a new panel when the host has a way to; false when it has none. */
+  fun openPanel(path: String): Boolean {
+    val open = panel?.openPanel ?: return false
+    open(path)
+    return true
+  }
+
+  /** `href(route)`: `/` for the root, else the route's path (`/post/42`). */
+  fun href(route: Any): String {
+    if (route == root || (tabs.isNotEmpty() && route == tabs.first().route)) return "/"
+    val segments = (route as? Routable)?.routeSegments ?: listOf(route.toString())
+    // An `@` is the address's own (`/@pepe`, a case's `@route("/@:handle")`), not an escape: `@` stays what it is.
+    return segments.joinToString("/", prefix = "/") { java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20").replace("%40", "@") }
+  }
+
+  internal companion object {
+    val ENTER = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+    val EXIT = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+  }
+}
+
+/** The navigation in scope: the innermost `NavigationStack` drawn. */
+object Navigation {
+  @Volatile
+  internal var current: Navigator? = null
+
+  /** The stacks drawn in a `NavigationPanel`, in the order they were drawn. */
+  internal val panels = mutableListOf<Navigator>()
+
+  /** The stack the person last touched or typed in: where a bare `push(route)` of a handler goes. */
+  @Volatile
+  internal var used: Navigator? = null
+
+  /** The stack a call that names none belongs to: the one last used, else the active panel's, else the page's. */
+  internal fun target(): Navigator? =
+    used?.takeIf { it.attached }
+      ?: panels.lastOrNull { it.panel?.active?.invoke() == true }
+      ?: current
+      ?: panels.lastOrNull()
+
+  /** The navigator `push`, `replace` and `dismiss` act on (the host's, for a deep link or a test). */
+  val navigator: Navigator? get() = target()
+
+  /** A link that came before any `NavigationStack` was drawn, its path's segments and its query: the first one drawn opens it. */
+  @Volatile
+  internal var pending: Pair<List<String>, Map<String, String>>? = null
+
+  /**
+   * Opens a deep link (the activity's `ACTION_VIEW` data): `https://mention.org/post/42` or
+   * `mention://post/42` opens the route whose path is `/post/42`, with the link's query
+   * (`mention://videos?postId=42` gives the route its `postId`, and its redirect the post). Before
+   * the app's stack is drawn (a cold start), the stack opens it, query and all, as it starts.
+   * False when the stack has no such route.
+   */
+  fun open(uri: android.net.Uri): Boolean {
+    val segments = segments(uri)
+    val query = query(uri)
+    val nav = panels.lastOrNull { it.panel?.active?.invoke() == true } ?: current
+    if (nav == null) {
+      pending = segments to query
+      return true
+    }
+    return nav.open(segments, query)
+  }
+
+  /** A link's query, each name with its first value decoded (`?postId=42&mediaIndex=1`); none for an opaque URI (`mailto:`), which has no query. */
+  fun query(uri: android.net.Uri): Map<String, String> =
+    if (uri.isOpaque) emptyMap() else uri.queryParameterNames.associateWith { uri.getQueryParameter(it).orEmpty() }
+
+  /**
+   * A link's path, its segments decoded; a custom scheme's authority is its first (`mention://post/42`, `gemies://@pepe`: the authority is
+   * `@pepe`, which `Uri.getHost()` would read as the user info's empty name and the host `pepe`, losing the `@`).
+   */
+  fun segments(uri: android.net.Uri): List<String> {
+    val path = uri.pathSegments.orEmpty()
+    val scheme = uri.scheme?.lowercase()
+    val authority = uri.authority
+    return if (scheme != "https" && scheme != "http" && !authority.isNullOrEmpty()) listOf(authority) + path else path
+  }
+}
+
+/** Whether the screen this is drawn in is the one in front (a covered screen is not). */
+val LocalRouteInFront = staticCompositionLocalOf { true }
+
+/**
+ * Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is accepted and Android plays its own push for every
+ * one: a `.sweep` is drawn on the web alone (`runtime/web/src/sweep.ts`, docs/sweep-transition.md).
+ */
+fun push(route: Any, @Suppress("UNUSED_PARAMETER") transition: NavigationTransition = NavigationTransition__automatic) {
+  Navigation.target()?.push(route)
+}
+
+/** Goes to `route` in place of the screen in front, with `transition` as [push] takes it. */
+fun replace(route: Any, @Suppress("UNUSED_PARAMETER") transition: NavigationTransition = NavigationTransition__automatic) {
+  Navigation.target()?.replace(route)
+}
+
+/** How a navigation's screen change is drawn (`NavigationTransition.kind`): Bloom's own, or a sweep. */
+enum class NavigationTransitionKind { automatic, sweep }
+
+/** Where a sweep comes from: a side of the screen (`leading`/`trailing` follow the writing), or a ring out of the pressed control. */
+enum class SweepEdge { top, bottom, leading, trailing, center }
+
+/** How the screen changes on one navigation (`push(route, transition:)`); the standard library's `NavigationTransition`. */
+data class NavigationTransition(
+  val kind: NavigationTransitionKind = NavigationTransitionKind.automatic,
+  val from: SweepEdge = SweepEdge.top,
+)
+
+/** `NavigationTransition.automatic`: the standard library's static members are top-level here, named `Type__member` (as `TabBadge__dot`). */
+val NavigationTransition__automatic: NavigationTransition get() = NavigationTransition()
+
+/** `NavigationTransition.sweep(from: .bottom)`. */
+fun NavigationTransition__sweep(from: SweepEdge = SweepEdge.top): NavigationTransition =
+  NavigationTransition(NavigationTransitionKind.sweep, from)
+
+/**
+ * `push(href: "/p/42")`, `replace(href:)`: goes to an address as expo-router's router does, from a view or from any function. A path the app has a route
+ * for opens that route in the stack a bare `push(route)` goes to, pushed over the screen in front (or in its place); a URL with a scheme or `//host`
+ * opens outside the app, as `@Environment(\.openURL)` does. A path no route names opens nothing (the DOM opens it as a page of its own site).
+ */
+fun navigationAddress(href: String, replacing: Boolean = false) {
+  if (href.isEmpty()) return
+  if (isExternalPath(href)) {
+    // Another site in the in-app browser, the app's own addresses at their route, other schemes in the system's apps (`Links.kt`).
+    BloomLinks.open(so.oxy.bloom.std.BloomPlatform.context, href)
+    return
+  }
+  val nav = Navigation.target() ?: return
+  val address = href.substringBefore('#')
+  val decode = { text: String -> runCatching { java.net.URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") }.getOrDefault(text) }
+  val segments = address.substringBefore('?').split('/').filter { it.isNotEmpty() && !(it.startsWith("(") && it.endsWith(")")) }.map(decode)
+  val query = address.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { pair ->
+    decode(pair.substringBefore('=').replace("+", " ")) to decode(pair.substringAfter('=', "").replace("+", " "))
+  }
+  val route = nav.routeOf(segments, query) ?: return
+  if (replacing) nav.replace(route) else nav.push(route)
+}
+
+/** Back to the screen under this one (or closes the sheet in front). */
+fun dismiss() {
+  Navigation.target()?.back()
+}
+
+/** The screens opened with [present] and not answered yet, each with its stack, the latest last. */
+private val presentedEntries = mutableListOf<Pair<Navigator, RouteEntry>>()
+
+/**
+ * `present(route)`: opens `route` as [push] does (its sheet when the stack lists it in `sheets:`) and returns the value its screen completes with ([complete]),
+ * or null once the screen goes another way (Back, a drag, the scrim, `dismiss()`, a replace). The value's type is the one the call is given
+ * (`val files: List<FileRef>? = present(Route.FilePicker)`). A route the stack shows without opening a screen over the one in front (a tab chosen, the root) returns null at once.
+ */
+suspend fun <R, T> present(route: R): T? {
+  val nav = Navigation.target() ?: return null
+  val before = nav.top()
+  nav.push(route as Any)
+  val entry = nav.top()
+  if (entry == null || entry === before) return null
+  val done = kotlinx.coroutines.CompletableDeferred<Any?>()
+  entry.presented = done
+  presentedEntries.add(nav to entry)
+  return try {
+    @Suppress("UNCHECKED_CAST")
+    (done.await() as T?)
+  } finally {
+    presentedEntries.removeAll { it.second === entry }
+  }
+}
+
+/** Inside a screen opened with [present]: closes it (and anything over it), back to the screen under it, and its `present` returns [value]. With none open, [dismiss]. */
+fun <T> complete(value: T) {
+  val (nav, entry) = presentedEntries.lastOrNull { !it.second.leaving } ?: return dismiss()
+  presentedEntries.removeAll { it.second === entry }
+  entry.presented?.complete(value)
+  entry.presented = null
+  while (true) {
+    val top = nav.top() ?: break
+    nav.leave(top)
+    if (top === entry) break
+  }
+}
+
+/** Forward to the screen Back left, in the stack this is called from; nothing when there is none. */
+fun goForward() {
+  Navigation.target()?.forward()
+}
+
+/** `delta` screens along the stack's history: `go(-2)` is back twice, `go(1)` forward once. */
+fun go(delta: Long) {
+  Navigation.target()?.go(delta.toInt())
+}
+
+/** Whether [goForward] has somewhere to go. */
+fun canGoForward(): Boolean = Navigation.target()?.canGoForward ?: false
+
+/** The history of the stack this is called from, as plain data to save. */
+fun navigationHistory(): NavigationHistory = Navigation.target()?.snapshot() ?: NavigationHistory(listOf(HistoryEntry("page-0", "/")), 0L)
+
+/** Opens `route` in a new panel of the host (a Deck's); false, and nothing opened, when the stack has no host that can. */
+fun openInNewPanel(route: Any): Boolean {
+  val nav = Navigation.target() ?: return false
+  return nav.openPanel(nav.href(route))
+}
+
+/** The address of `route` (`"/post/42"`). */
+fun href(route: Any): String = Navigation.target()?.href(route) ?: "/"
+
+/** The stack a view is drawn in: what its `NavigationLink`s and its Back belong to, whichever stack the person touched last. */
+internal val LocalStackNavigator = staticCompositionLocalOf<Navigator?> { null }
+
+/** The panel a view is drawn in (`NavigationPanel`), null outside any: the stacks inside keep a history of their own. */
+internal val LocalPanelHost = staticCompositionLocalOf<PanelHost?> { null }
+
+/**
+ * `NavigationPanel(id:, active:, …) { content }`: every `NavigationStack` drawn in [content] keeps a history of its own (its screens, Back, Forward, go, saved
+ * state), so the panels of a window navigate apart; without a panel a stack is the page's own. The [active] panel is the one the system's Back goes to. [state] is a
+ * history the host owns (the stack draws what it holds, [onChange] asks it to change); without it the panel keeps its own and [onChange] still tells the host. [source]
+ * is the path the stack starts from when it has no history; [openPanel] opens a path in a new panel (`NavigationLink(…, newPanel: true)`, `openInNewPanel`).
+ * [scroll] and [onScroll] are the DOM's scroll places a host keeps by entry; a stack here holds each screen's saved state by entry and reads neither yet.
+ */
+@Composable
+fun NavigationPanel(
+  id: String,
+  active: (() -> Boolean)? = null,
+  source: String? = null,
+  state: (() -> NavigationHistory?)? = null,
+  onChange: ((NavigationHistory) -> Unit)? = null,
+  openPanel: ((String) -> Unit)? = null,
+  scroll: (() -> Map<String, List<Long>>?)? = null,
+  onScroll: ((Map<String, List<Long>>) -> Unit)? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val host = remember(id) { PanelHost(id) }
+  host.active = active ?: { true }
+  host.source = source
+  host.state = state
+  host.onChange = onChange
+  host.openPanel = openPanel
+  host.scroll = scroll
+  host.onScroll = onScroll
+  CompositionLocalProvider(LocalPanelHost provides host) { Box(modifier) { content() } }
+}
+
+/**
+ * `NavigationLink(route) { content }`: [content] that goes to [route] when it is pressed (`push(route)`: pushed, or presented when the route is one of
+ * the stack's `sheets:`), on the stack the link is drawn in. With [newPanel] it opens in a new panel of the host instead (a `NavigationPanel`'s `openPanel`), and
+ * pushes here when the host has none. It is a pressable with the look of a toolbar button's press (a small scale and dimming while it is held, drawn in the layer),
+ * and one node to a screen reader, announced as a button, and as the current page while its route is the screen in front. [route] is any route: a view that is
+ * generic over it knows no `Routable` of the app's.
+ */
+@Composable
+fun NavigationLink(route: Any, modifier: Modifier = Modifier, newPanel: Boolean = false, content: @Composable () -> Unit) {
+  val source = remember { MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  val own = LocalStackNavigator.current
+  val current = own != null && own.href(route) == own.frontPath()
+  Box(
+    modifier
+      .pressedLook { pressed }
+      .semantics { if (current) stateDescription = "Current page" }
+      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button) {
+        val nav = own ?: Navigation.target()
+        if (!(newPanel && nav?.openPanel(nav.href(route)) == true)) nav?.push(route)
+      },
+  ) { content() }
+}
+
+/**
+ * `NavigationStack(root:tabs:sheets:) { route in … }`: `root` (or, with `tabs:`, the tab in front
+ * over a bottom bar), each route pushed over it drawn by `content`, Back and `dismiss()` taking
+ * them away.
+ */
+@Composable
+fun <T : Any> NavigationStack(
+  root: T,
+  tabs: List<Tab<T>> = emptyList(),
+  sheets: List<T> = emptyList(),
+  action: Tab<T>? = null,
+  tabBarStyle: BottomBarStyle = BottomBarStyle.glass,
+  modifier: Modifier = Modifier,
+  // The page before the first tab (`leading:`, a camera before Home) and whether it is settled open (`leadingOpen:`).
+  leading: (@Composable () -> Unit)? = null,
+  leadingOpen: so.oxy.bloom.std.Binding<Boolean>? = null,
+  content: @Composable (T) -> Unit,
+) {
+  val scope = rememberCoroutineScope()
+  val host = LocalPanelHost.current
+  val nav = remember {
+    Navigator(root, tabs, sheets, host).also { created ->
+      if (host == null) {
+        // A cold start's deep link, opened before the first frame (no animation in).
+        Navigation.pending?.let { (segments, query) ->
+          Navigation.pending = null
+          created.open(segments, query)
+        }
+      } else {
+        // A panel starts from the history its host holds, else from its source, else from the root.
+        val held = host.state?.invoke()
+        if (held != null) created.restore(held)
+        else host.source?.let { path -> created.routeOfPath(path)?.let { route -> if (route != root) created.base = route } }
+      }
+    }
+  }
+  nav.scope = scope
+  // The tabs as drawn now: a tab's route that changed (the reader's own profile once known) replaces the one the stack started with.
+  SideEffect { nav.updateTabs(tabs) }
+  DisposableEffect(nav) {
+    nav.attached = true
+    if (host == null) {
+      val outer = Navigation.current
+      Navigation.current = nav
+      onDispose {
+        nav.attached = false
+        if (Navigation.used === nav) Navigation.used = null
+        if (Navigation.current === nav) Navigation.current = outer
+      }
+    } else {
+      Navigation.panels.add(nav)
+      onDispose {
+        nav.attached = false
+        Navigation.panels.remove(nav)
+        if (Navigation.used === nav) Navigation.used = null
+      }
+    }
+  }
+  // A history the host owns is drawn as it changes it (no news to the host).
+  val held = host?.state?.invoke()
+  LaunchedEffect(nav, held) {
+    if (held != null && held != nav.snapshot()) nav.restore(held)
+  }
+  // The platform's Back. A pushed screen or a sheet follows the predictive gesture; let go, it
+  // leaves; cancelled, it slides back in.
+  PredictiveBackHandler(enabled = nav.canGoBack && nav.ownsBack()) { progress ->
+    val top = nav.top()
+    // Back to a tab before of the screen in front: the screen stays, its tab changes once the gesture is let go.
+    if (top == null || nav.backIsTab) {
+      progress.collect {}
+      nav.back()
+      return@PredictiveBackHandler
+    }
+    try {
+      progress.collect { event -> top.out.snapTo(event.progress * 0.9f) }
+      nav.leave(top)
+    } catch (e: CancellationException) {
+      scope.launch { top.out.animateTo(0f, Navigator.ENTER) }
+      throw e
+    }
+  }
+  // The stack the person touches or types in is the one a bare `push(…)` reaches; each stack is a group of its own to a screen reader.
+  val touched = Modifier
+    .pointerInput(nav) {
+      awaitPointerEventScope {
+        while (true) {
+          val event = awaitPointerEvent(PointerEventPass.Initial)
+          if (event.type == PointerEventType.Press) Navigation.used = nav
+        }
+      }
+    }
+    .onPreviewKeyEvent {
+      Navigation.used = nav
+      false
+    }
+  val holder = rememberSaveableStateHolder()
+  // The same `draw` and `saved` across the stack's recompositions (a push, a tab chosen, the app's root drawn again): the tab pages and
+  // the pushed screens they reach then skip, where a new lambda at each recomposition drew every kept page again (40 ms a push on
+  // Mention: Home's feed, Clips and the profile recomposed for a change none of them read). The app's `content` is read through its
+  // latest value, so a new one still draws.
+  val latestContent by rememberUpdatedState(content)
+  @Suppress("UNCHECKED_CAST")
+  val draw: @Composable (Any) -> Unit = remember { { route -> latestContent(route as T) } }
+  val saved: @Composable (Any, @Composable () -> Unit) -> Unit = remember(holder) { { key, inner -> holder.SaveableStateProvider(key, inner) } }
+  // The layer that hides everything under it: the top pushed screen at rest.
+  val cover by remember(nav) {
+    derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
+  }
+  CompositionLocalProvider(LocalStackNavigator provides nav) {
+  Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
+    // The base: the root, or the tab bar's pages.
+    Layer(shown = { cover < 0 }) {
+      // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
+      // pushed over it, and back once none is.
+      val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
+      CompositionLocalProvider(
+        LocalRouteInFront provides (nav.entries.isEmpty()),
+        LocalBackInFront provides (nav.top() == null),
+        LocalLayerVisible provides baseVisible,
+      ) {
+        if (tabs.isEmpty()) {
+          holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
+        } else {
+          TabPages(nav, tabs, action, tabBarStyle, saved, draw, leading, leadingOpen)
+        }
+      }
+    }
+    for ((index, entry) in nav.entries.withIndex()) {
+      key(entry.key) {
+        Layer(shown = { cover <= index }) {
+          val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
+          val back = remember(nav, entry) { ScreenBack(nav, entry) }
+          CompositionLocalProvider(
+            LocalRouteInFront provides (index == nav.entries.lastIndex),
+            LocalBackInFront provides (nav.top() === entry),
+            LocalScreenBack provides back,
+            LocalLayerVisible provides visible,
+          ) {
+            holder.SaveableStateProvider(entry.key) {
+              if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
+            }
+          }
+        }
+      }
+    }
+  }
+  }
+}
+
+/**
+ * `TabContent(of: route) { tab in … }`: the tab in front of a tabs screen (`@tab`). The stack keeps the screen while it moves between its tabs (the
+ * entry's route, or the foot's tab, changes in place), so this is composed again with the route in front, and draws [content] for it. Each tab drawn
+ * stays composed, as a tab navigator keeps its tabs: another tab chosen takes it out of the layout (neither measured nor drawn, out of focus for
+ * `.onScreenFocus`), and choosing it again (its strip, Back) shows it as it was left: its state, what it read, its lists' scroll, nothing run again.
+ * The tab that comes fades in (Material's fade through, 300ms on the emphasized curve) over the one it replaces, which stays drawn under it until it
+ * is covered: a view both tabs draw alike (a profile's summary and strip at the head of each tab's list) does not move or dim.
+ */
+@Composable
+fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
+  val screen = tabScreenOf(of)
+  val front = tabKey(of)
+  // The tabs drawn so far, in the order they were first shown: each keeps its place in the composition (its key).
+  val visited = remember(screen) { mutableStateListOf<T>() }
+  val at = visited.indexOfFirst { tabKey(it) == front }
+  if (at < 0) visited.add(of) else if (visited[at] != of) visited[at] = of
+  // The tab before the one in front, drawn under it while it fades in; the fade of the one in front.
+  val last = remember(screen) { mutableStateOf(front) }
+  val under = remember(screen) { mutableStateOf<Any?>(null) }
+  if (last.value != front) {
+    under.value = last.value
+    last.value = front
+  }
+  val fade = remember(screen) { Animatable(1f) }
+  LaunchedEffect(front) {
+    if (under.value == null) return@LaunchedEffect
+    fade.snapTo(0f)
+    fade.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    under.value = null
+  }
+  val inFront = LocalBackInFront.current
+  val routeInFront = LocalRouteInFront.current
+  val layerVisible = LocalLayerVisible.current
+  val frontNow = androidx.compose.runtime.rememberUpdatedState(front)
+  Box {
+    for (tab in visited) {
+      val key = tabKey(tab)
+      key(key) {
+        val shown = key == front
+        val placed = shown || key == under.value
+        val visible = remember(layerVisible) { { layerVisible() && key == frontNow.value } }
+        Box(
+          Modifier
+            .layout { measurable, constraints ->
+              // A tab out of sight takes no room and is not placed: it is kept, not drawn. The one fading out stays under the one coming.
+              if (!placed) layout(0, 0) {}
+              else {
+                val placeable = measurable.measure(constraints)
+                layout(if (shown) placeable.width else 0, if (shown) placeable.height else 0) { placeable.place(0, 0) }
+              }
+            }
+            .graphicsLayer { alpha = if (shown) fade.value else 1f }
+            .zIndex(if (shown) 1f else 0f),
+        ) {
+          CompositionLocalProvider(
+            LocalBackInFront provides (inFront && shown),
+            LocalRouteInFront provides (routeInFront && shown),
+            LocalLayerVisible provides visible,
+          ) {
+            if (tabScreenOf(tab) == screen) content(tab)
+          }
+        }
+      }
+    }
+  }
+}
+
+/** What makes a tab another: its case and its values. */
+private fun tabKey(route: Any): Any = (route as? Routable)?.routeSegments ?: route
+
+/**
+ * The screen of a stack a view is drawn in, for its `.onBack`: the gesture moves this screen as the
+ * stack's own does ([follow]), and the screen's action decides what happens when it is let go.
+ */
+internal class ScreenBack(private val nav: Navigator, private val entry: RouteEntry) {
+  suspend fun follow(progress: kotlinx.coroutines.flow.Flow<androidx.activity.BackEventCompat>, action: () -> Unit) {
+    try {
+      progress.collect { event -> entry.out.snapTo(event.progress * 0.9f) }
+    } catch (e: CancellationException) {
+      nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+      throw e
+    }
+    action()
+    // The action may have taken the screen away: it leaves from where the finger let go. If it did
+    // not, the screen comes back.
+    if (!entry.leaving) nav.scope?.launch { entry.out.animateTo(0f, Navigator.ENTER) } ?: entry.out.snapTo(0f)
+  }
+}
+
+/** The screen of a stack in scope, null at the base (the root or a tab's page) and outside a stack. */
+internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
+
+/** A layer of the stack: composed always, measured and drawn only while [shown]. */
+@Composable
+private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
+  Box(
+    Modifier.layout { measurable, constraints ->
+      if (!shown()) {
+        layout(constraints.maxWidth, constraints.maxHeight) {}
+      } else {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+      }
+    },
+  ) { content() }
+}
+
+/**
+ * Whether the screen in a stack's `Screen` is a surface of its own (`.ownScreen()`, set by its
+ * [ScreenChrome]): the `Screen` then keeps no room for the status bar, and the surface runs under it.
+ */
+internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * Whether the screen in scope draws its content under the status bar, because its top toolbar floats over it:
+ * the stack's [Screen] then leaves the status bar's inset to [ScreenChrome], which keeps the first row clear of it.
+ */
+internal val LocalScreenEdge = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
+ * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
+ * the page is in front.
+ */
+internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
+ * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
+ * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
+ */
+@Composable
+private fun Screen(content: @Composable () -> Unit) {
+  val own = remember { mutableStateOf(false) }
+  val edge = remember { mutableStateOf(false) }
+  val top = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+  val sides = WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+  // The screen's underlay (`.underlay(…)`) is drawn across the whole window, under the system bars' room its content leaves clear.
+  val underlay = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
+  Box(Modifier.fillMaxSize()) {
+    underlay.value?.let { layer -> ScreenUnderlay(layer) }
+    Box(Modifier.fillMaxSize().then(if (own.value) Modifier else Modifier.windowInsetsPadding(if (edge.value) sides else top))) {
+      CompositionLocalProvider(LocalOwnScreen provides own, LocalScreenEdge provides edge, LocalScreenUnderlay provides underlay) { content() }
+    }
+  }
+}
+
+/** A pushed screen: slid in from the end, opaque. */
+@Composable
+private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+  Box(
+    Modifier
+      .fillMaxSize()
+      .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {
+          placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
+        }
+      }
+      .background(Colors.page),
+  ) {
+    // Edge to edge, as a tab's page is: the content runs under the system's navigation bar and a scroll keeps its
+    // last row clear of it ([LocalChromeInsets]); a screen's own bottom toolbar clears the bar itself.
+    val base = LocalChromeInsets.current
+    val bar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val insets = if (bar > base.bottom) base.copy(bottom = bar) else base
+    CompositionLocalProvider(LocalPushedScreen provides true, LocalChromeInsets provides insets) {
+      Screen { draw(entry.route) }
+    }
+  }
+}
+
+/** Whether the screen in scope was pushed over the stack's root (its top toolbar sits lower, [ChromeMetrics.pushedLift]). */
+internal val LocalPushedScreen = staticCompositionLocalOf { false }
+
+/** A sheet: risen from the bottom over Bloom's one backdrop, below the status bar; a tap on the backdrop closes it. */
+@Composable
+private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+  Box(Modifier.fillMaxSize()) {
+    Box(
+      Modifier
+        .fillMaxSize()
+        // Every overlay's backdrop (`bloomBackdrop`, the scrim), following the sheet's own way in and out.
+        .bloomBackdrop { 1f - entry.out.value }
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+          if (!entry.leaving) nav.leave(entry)
+        },
+    )
+    Box(
+      Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.statusBars)
+        .padding(top = 12.dp)
+        .layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) { translationY = entry.out.value * placeable.height }
+          }
+        }
+        .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+        .background(Colors.page)
+        .windowInsetsPadding(WindowInsets.navigationBars),
+    ) { draw(entry.route) }
+  }
+}
+
+/**
+ * The tab bar's pages (each visited one kept composed), edge to edge, under Bloom's floating
+ * bottom bar ([FloatingBottomBar]) and its action: a page's scroll runs under the bar, its last row
+ * resting clear of it ([LocalChromeInsets]).
+ */
+@Composable
+private fun <T : Any> TabPages(
+  nav: Navigator,
+  tabs: List<Tab<T>>,
+  action: Tab<T>?,
+  tabBarStyle: BottomBarStyle,
+  saved: @Composable (Any, @Composable () -> Unit) -> Unit,
+  draw: @Composable (Any) -> Unit,
+  leading: (@Composable () -> Unit)? = null,
+  leadingOpen: so.oxy.bloom.std.Binding<Boolean>? = null,
+) {
+  // Each page's `.replacesBottomBar()`, kept by route.
+  val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
+  val base = LocalChromeInsets.current
+  val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
+  // The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it.
+  val density = androidx.compose.ui.platform.LocalDensity.current.density
+  val fold = remember(density) { BarFold(density) }
+  LaunchedEffect(nav.selected) { fold.open() }
+  // The tabs are pages a horizontal swipe moves between, the content following the finger (a tab with an action of its own, the signed-out
+  // Profile's sign-in, is reached by its press only). Each page is composed the first time it is shown or comes beside the one in front, and is
+  // kept with its state and scroll from then on; a nested horizontal scroller (a carousel, a strip of chips, a gallery) moves first within
+  // its bounds, and a swipe the first page cannot take (towards the start) reaches the shell around it (the drawer's reveal), unless the
+  // stack has a leading page (`leading:`), which that swipe uncovers.
+  val paged = remember(tabs) { tabs.filter { it.action == null } }
+  // With a leading page (`leading:`) it is the pager's first page, before the tabs' ([LeadingPages]).
+  val lead = if (leading != null && paged.isNotEmpty()) 1 else 0
+  val pageOf = { route: Any -> LeadingPages.pageOfTab(paged.indexOfFirst { it.route == route }, lead) }
+  val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = pageOf(nav.selected).coerceAtLeast(0)) { paged.size + lead }
+  val wantsLeading = leadingOpen?.get?.invoke() == true
+  val pagerScope = rememberCoroutineScope()
+  // The values the pager's long-lived effects read as they are now: the tabs a page is (Profile becomes one once the session says who
+  // the reader is) and the leading page. Captured at their first run, a settle compared the pager with the tabs of the first frame, never
+  // matched again, and the tab chosen stayed Home whatever page the finger left in front (the bar's plate on Home over Notifications).
+  val latestPaged = rememberUpdatedState(paged)
+  val latestLead = rememberUpdatedState(lead)
+  val latestLeadingOpen = rememberUpdatedState(leadingOpen)
+  val tick = rememberUpdatedState(rememberSelectionTick())
+  // A tab chosen by its press (or by the app: a route of another tab) slides there; a page the finger settles on is the tab chosen.
+  LaunchedEffect(nav.selected) {
+    val target = pageOf(nav.selected)
+    if (target >= 0 && target != pager.currentPage && !pager.isScrollInProgress) {
+      if (wantsLeading) leadingOpen?.set?.invoke(false)
+      pager.animateScrollToPage(target)
+    }
+  }
+  // The pages changed under the pager (a tab became a page, the leading page came): it moves to the tab chosen at once, so the page in
+  // front is still the tab the bar says.
+  LaunchedEffect(paged.map { it.route }, lead) {
+    val target = pageOf(nav.selected)
+    if (target >= 0 && target != pager.currentPage && !pager.isScrollInProgress && !(lead > 0 && wantsLeading)) pager.scrollToPage(target)
+  }
+  // The app opens or closes the leading page (`leadingOpen` set): the pager slides there, or back to the tab chosen.
+  LaunchedEffect(wantsLeading, lead) {
+    if (lead == 0 || pager.isScrollInProgress) return@LaunchedEffect
+    val target = if (wantsLeading) 0 else pageOf(nav.selected).coerceAtLeast(lead)
+    if (pager.currentPage != target || pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(target)
+  }
+  LaunchedEffect(pager) {
+    // Whether a finger moved the pages since they last came to rest (a settle it made is felt; one a press or the app made is not).
+    var dragged = false
+    launch {
+      pager.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) dragged = true }
+    }
+    var before = pager.settledPage
+    androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { page ->
+      if (PagerSettle.ticks(before, page, dragged)) tick.value()
+      dragged = false
+      before = page
+      val paged = latestPaged.value
+      val lead = latestLead.value
+      val leadingOpen = latestLeadingOpen.value
+      // Settled on the leading page: it is open (never while it is only peeked at, so a camera there starts only now).
+      val open = LeadingPages.isOpen(page, lead)
+      if (lead > 0 && leadingOpen?.get?.invoke() != open) leadingOpen?.set?.invoke(open)
+      val route = paged.getOrNull(LeadingPages.tabOfPage(page, lead))?.route ?: return@collect
+      if (route != nav.selected && pager.pageCount == paged.size + lead) nav.push(route)
+    }
+  }
+  // Resting on the leading page (read where it changes, not at each frame of a swipe): Back there returns to the first tab, and no bar is
+  // drawn over it.
+  val restingOnLead by remember(pager, lead) { derivedStateOf { lead > 0 && pager.settledPage == 0 && !pager.isScrollInProgress } }
+  // The leading page settled open: the tabs' pages are not in front under it.
+  val leadOpen by remember(pager, lead) { derivedStateOf { LeadingPages.isOpen(pager.settledPage, lead) } }
+  // Back on the leading page returns to the first tab (the page the stack's own Back would not know).
+  androidx.activity.compose.BackHandler(enabled = nav.top() == null && restingOnLead) {
+    leadingOpen?.set?.invoke(false)
+    pagerScope.launch { pager.animateScrollToPage(pageOf(nav.selected).coerceAtLeast(lead)) }
+  }
+  DisposableEffect(lead) {
+    if (lead > 0) LeadingPages.inUse++
+    onDispose { if (lead > 0) LeadingPages.inUse-- }
+  }
+  // A swipe the leading page cannot take (towards the start, the pager at its first page) goes nowhere: it never reaches the shell's
+  // drawer, which its menu button opens.
+  val stopAtLead = remember(lead) {
+    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+      override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
+        if (lead > 0) androidx.compose.ui.geometry.Offset(available.x, 0f) else androidx.compose.ui.geometry.Offset.Zero
+      override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) =
+        if (lead > 0) androidx.compose.ui.unit.Velocity(available.x, 0f) else androidx.compose.ui.unit.Velocity.Zero
+    }
+  }
+  // A horizontal swipe over a page is the page's own scroller's when that moved first (a carousel, a strip of chips): its leftover at its
+  // end and its fling never page the tabs in the middle of it ([PageGestureOwner]); a swipe no scroller of the page can take pages them.
+  val gestures = remember { PageGestureOwner() }
+  val handoff = remember(gestures) {
+    object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+      override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource) =
+        androidx.compose.ui.geometry.Offset(gestures.afterScroll(consumed.x, available.x), 0f)
+      override suspend fun onPostFling(consumed: androidx.compose.ui.unit.Velocity, available: androidx.compose.ui.unit.Velocity) =
+        androidx.compose.ui.unit.Velocity(gestures.afterFling(available.x), 0f)
+    }
+  }
+  // Each finger down decides again (seen before any child, never consumed: a tap still reaches what it lands on).
+  val freshGesture = Modifier.pointerInput(gestures) {
+    awaitEachGesture {
+      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      gestures.down()
+    }
+  }
+  val composed = remember { mutableStateListOf<Any>() }
+  // A screen pushed over the tabs (a post) takes the swipe: the tabs page only while one of them is in front.
+  val paging = nav.top() == null
+  Box(Modifier.fillMaxSize().nestedScroll(fold).nestedScroll(stopAtLead).then(freshGesture)) {
+    androidx.compose.foundation.pager.HorizontalPager(
+      state = pager,
+      modifier = Modifier.fillMaxSize(),
+      beyondViewportPageCount = (paged.size + lead - 1).coerceAtLeast(0),
+      userScrollEnabled = paging && paged.size + lead > 1,
+      // A key the saved state can hold (a Bundle's): the route's own text, not the route.
+      key = { page -> if (page < lead) "leading" else "tab:${paged[page - lead].route}" },
+    ) { page ->
+      if (page < lead) {
+        // The leading page, edge to edge on black: what it draws starts anything costly on `leadingOpen`, not while peeked at. Settled
+        // open it is the page in front: its videos (a story's, a GIF's in a sheet over it) play, which a page not in front pauses.
+        val outer = LocalLayerVisible.current
+        val visible = remember(outer) { { outer() && LeadingPages.isOpen(pager.settledPage, lead) } }
+        val leadingInFront = LocalRouteInFront.current && leadOpen
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+          CompositionLocalProvider(
+            LocalRouteInFront provides leadingInFront,
+            LocalChromeInsets provides base,
+            LocalLayerVisible provides visible,
+          ) { leading?.invoke() }
+        }
+        return@HorizontalPager
+      }
+      val route = paged[page - lead].route!!
+      // Derived, so a page recomposes when it comes beside the one in front or leaves, never at each frame or page of a swipe.
+      val near by remember(pager, page) {
+        derivedStateOf { kotlin.math.abs(page - pager.currentPage) <= 1 && (pager.isScrollInProgress || page == pager.currentPage) }
+      }
+      val shown = route in composed || near || route == nav.selected
+      if (shown && route !in composed) androidx.compose.runtime.SideEffect { if (route !in composed) composed.add(route) }
+      if (shown) {
+        // A page kept but out of sight (not the one in front, nor beside it while a finger moves the pages) keeps its composition and
+        // state and is neither measured nor drawn: the pager would otherwise lay out and draw every kept page at each of its passes.
+        // Derived too: the page is measured again when it wakes or sleeps, not at each frame the pages move.
+        val awake by remember(pager, page) {
+          derivedStateOf {
+            kotlin.math.abs(page - (pager.currentPage + pager.currentPageOffsetFraction)) < 1.5f ||
+              pager.isScrollInProgress && kotlin.math.abs(page - pager.targetPage) <= 1
+          }
+        }
+        val asleep = Modifier.layout { measurable, constraints ->
+          if (awake) {
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+          } else {
+            layout(constraints.maxWidth, constraints.maxHeight) {}
+          }
+        }
+        val outer = LocalLayerVisible.current
+        // A tab is not in front while the leading page is open over it (its videos pause, as under a screen pushed over it).
+        val inFront = route == nav.selected && !leadOpen
+        val visible = remember(route, outer) { { outer() && nav.selected == route } }
+        val own = replaced.getOrPut(route) { mutableStateOf(false) }
+        CompositionLocalProvider(
+          LocalRouteInFront provides (LocalRouteInFront.current && inFront),
+          LocalChromeInsets provides (if (own.value) base else insets),
+          LocalLayerVisible provides visible,
+          LocalBarReplaced provides own,
+        ) {
+          Box(asleep.fillMaxSize().nestedScroll(handoff)) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
+        }
+      } else {
+        Box(Modifier.fillMaxSize())
+      }
+    }
+    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
+    val bar = remember(action) {
+      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
+    }
+    // Over the leading page no bar is drawn; while it is uncovered the bar fades with the first tab.
+    val barShown = !restingOnLead
+    if (replaced[nav.selected]?.value != true && barShown) {
+      FloatingBottomBar(
+        items = items,
+        selected = tabs.indexOfFirst { it.route == nav.selected },
+        onSelect = { index ->
+          val action = tabs[index].action
+          if (action != null) action() else nav.push(tabs[index].route)
+        },
+        action = bar,
+        appearance = tabBarStyle,
+        modifier = Modifier.align(Alignment.BottomCenter).then(
+          if (lead == 0) Modifier
+          else Modifier.graphicsLayer { alpha = LeadingPages.firstTabShown(pager.currentPage + pager.currentPageOffsetFraction, lead) },
+        ),
+        folded = fold.folded,
+        // While the pages move under a finger, the plate follows them (the bar's index of the page, and how far the next has come).
+        tracking = {
+          if (!pager.isScrollInProgress) null
+          else BarPlate.at(pager.currentPage + pager.currentPageOffsetFraction, lead, paged.size) { i -> tabs.indexOfFirst { it.route == paged[i].route } }
+        },
+      )
+    }
+  }
+}
+
+/**
+ * A tab's item: its glyph by name (its filled form when selected), or a person's picture in the glyph's place (`Tab(…).avatar(…)`:
+ * Mention's Profile, the reader's own avatar); the name `"avatar"` alone is Bloom's default avatar there.
+ */
+private fun barItem(title: String, icon: String, badge: TabBadge? = null, picture: DestinationAvatar? = null): BarItem {
+  val avatar = picture ?: if (icon == "avatar") DestinationAvatar(null) else null
+  if (avatar != null) {
+    return BarItem(title, null, null, badge = badge, glyph = { DestinationAvatarGlyph(avatar) })
+  }
+  val (line, fill) = Icons.named(icon)
+  return BarItem(title, line, fill, badge = badge)
+}
+
+/** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
+@Composable
+fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+  val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
+  if (items.isEmpty() && action == null) return
+  val selected = tabs.indexOfFirst { it.route == selection?.value }
+  val bare = appearance == BottomBarStyle.bare
+  val cellWidth = if (bare) ChromeMetrics.bareCellWidth else ChromeMetrics.maxItem
+  val width = cellWidth * tabs.size + ChromeMetrics.rowPad * 2
+  Row(
+    modifier.fillMaxWidth().padding(bottom = if (bare) ChromeMetrics.bareBottomGap else 0.dp),
+    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (items.isNotEmpty()) {
+      Box(Modifier.weight(1f, fill = false)) {
+        TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
+      }
+    }
+    action?.invoke()
+  }
+}
+
+/**
+ * A stack's leading page (`NavigationStack(leading:)`, a camera before Home): the pager's pages are it, when there is one (`lead` 1),
+ * then the tabs' pages in order.
+ */
+internal object LeadingPages {
+  /** How many stacks drawn now have a leading page: the reveal drawer's edge drag yields to them ([AiChatShell]). */
+  var inUse by androidx.compose.runtime.mutableIntStateOf(0)
+
+  /** The pager's page of the tab at `tab` (-1 for none). */
+  fun pageOfTab(tab: Int, lead: Int): Int = if (tab < 0) -1 else tab + lead
+
+  /** The tab at the pager's `page`; -1 is the leading page. */
+  fun tabOfPage(page: Int, lead: Int): Int = page - lead
+
+  /** Whether the leading page is open: there is one and the pager rests on it (a peek, the pager still moving, is not). */
+  fun isOpen(settledPage: Int, lead: Int): Boolean = lead > 0 && settledPage == 0
+
+  /** How much of the first tab is in sight at the pager's `position` (its page plus the offset): the tab bar's opacity, 1 without a leading page. */
+  fun firstTabShown(position: Float, lead: Int): Float = if (lead == 0) 1f else position.coerceIn(0f, 1f)
+}

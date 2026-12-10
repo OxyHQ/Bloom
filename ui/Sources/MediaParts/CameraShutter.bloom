@@ -1,0 +1,115 @@
+// MediaParts: a camera's shutter, as Instagram's and the system camera's: a white ring round a white disc. A tap takes a photo; held, it
+// records a video, the disc shrinking into a red square and the ring filling round it over the longest a clip may run, and letting go
+// stops it. The program owns the camera: the shutter only says what the finger did (`onPhoto`, `onRecordStart`, `onRecordEnd`) and
+// draws what it is told (`recording`, `elapsed`). The ring's fill is the program's `elapsed` (it updates it while recording, a few
+// times a second, and never at rest).
+//
+//     CameraShutter(recording: camera.isRecording, elapsed: seconds, limit: 15.0,
+//                   onPhoto: { shoot() }, onRecordStart: { record() }, onRecordEnd: { stop() })
+//
+// The caller places it (a camera's foot, centred).
+
+/// The shutter's outer diameter: 80; its disc at rest: 64; the square while recording: 30.
+public let CAMERA_SHUTTER_SIZE = 80.0
+public let CAMERA_SHUTTER_DISC = 64.0
+public let CAMERA_SHUTTER_SQUARE = 30.0
+
+/// The share of the ring filled `elapsed` seconds into a recording that may run `limit` seconds: 0 to 1.
+public func cameraShutterFill(elapsed: Double, limit: Double) -> Double {
+  if limit <= 0.0 { return 0.0 }
+  return min(1.0, max(0.0, elapsed / limit))
+}
+
+/// The zoom a slide up of `rise` points from the shutter asks for, from `1` at the shutter to `maxZoom` a `travel` above it.
+public func cameraShutterZoom(rise: Double, travel: Double = 320.0, maxZoom: Double = 8.0) -> Double {
+  if travel <= 0.0 { return 1.0 }
+  let share = min(1.0, max(0.0, rise / travel))
+  return 1.0 + share * share * (maxZoom - 1.0)
+}
+
+/// Whether a recording `elapsed` seconds long has reached its `limit` and stops by itself.
+public func cameraShutterDone(elapsed: Double, limit: Double) -> Bool { limit > 0.0 && elapsed >= limit }
+
+/// A camera's shutter: a tap is a photo, a press held a video.
+public struct CameraShutter: View {
+  /// A video is being recorded: the square and the filling ring.
+  public let recording: Bool
+  /// Seconds recorded so far.
+  public var elapsed: Double = 0.0
+  /// The longest a recording runs, in seconds; 0: the shutter takes photos only (a held press is a photo too).
+  public var limit: Double = 0.0
+  /// A photo is being taken: the disc dims and a tap waits.
+  public var busy: Bool = false
+  public let onPhoto: () -> Void
+  public var onRecordStart: (() -> Void)? = none
+  public var onRecordEnd: (() -> Void)? = none
+  /// While a video records, the finger slid up from the shutter by this many points (Instagram's zoom: up zooms in, back down out);
+  /// none: the shutter does not zoom.
+  public var onZoomDrag: ((Double) -> Void)? = none
+
+  /// The finger went down and the press became a hold (a recording asked for): its lift ends it, not a photo.
+  @State private var holding: Bool = false
+
+  func pressing(_ down: Bool) {
+    if down { return }
+    if holding {
+      holding = false
+      onRecordEnd?()
+    }
+  }
+
+  func held() {
+    guard let start = onRecordStart, limit > 0.0 else { return }
+    holding = true
+    start()
+  }
+
+  func tapped() {
+    if holding || recording || busy { return }
+    onPhoto()
+  }
+
+  public var body: some View {
+    ZStack {
+      if recording {
+        MeterRing(cameraShutterFill(elapsed: elapsed, limit: limit), 1.0)
+        .size("80")
+        .thickness(.xs)
+        .tint(.error)
+        .trackTint(.white)
+        .decorative()
+        .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
+        .layerAlignment(x: 0.5, y: 0.5)
+        ZStack {}
+        .frame(width: CAMERA_SHUTTER_SQUARE, height: CAMERA_SHUTTER_SQUARE)
+        .background(.error)
+        .corner(.sm)
+        .layerAlignment(x: 0.5, y: 0.5)
+      } else {
+        ZStack {}
+        .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
+        .border(.white, .thick)
+        .corner(.full)
+        .layerAlignment(x: 0.5, y: 0.5)
+        ZStack {}
+        .frame(width: CAMERA_SHUTTER_DISC, height: CAMERA_SHUTTER_DISC)
+        .background(.white)
+        .corner(.full)
+        .opacity(busy ? "60" : "opaque")
+        .layerAlignment(x: 0.5, y: 0.5)
+      }
+    }
+    .frame(width: CAMERA_SHUTTER_SIZE, height: CAMERA_SHUTTER_SIZE)
+    .role(.button)
+    .label(
+      recording ? String(localized: "camera.stopRecording", defaultValue: "Stop recording") : limit > 0.0 ? String(
+        localized: "camera.shutterVideo",
+        defaultValue: "Take photo, hold for video",
+      ) : String(localized: "camera.shutter", defaultValue: "Take photo"),
+    )
+    .onPress { tapped() }
+    .onLongPress { held() }
+    .onPressingChanged { down in pressing(down) }
+    .drag(.vertical) { d in if holding { onZoomDrag?(max(0.0, 0.0 - d.y)) } }
+  }
+}

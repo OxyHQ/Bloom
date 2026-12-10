@@ -1,0 +1,28 @@
+public enum Pref: Codable {
+  case likes
+  case mentions
+}
+
+public struct Item {
+  let id: String
+  let title: String
+}
+
+/// `ForEach(xs) { x in … }` over an enum's cases (no `Identifiable`: by position) and over rows keyed by `.id(…)`, and a
+/// `Label` with its glyph.
+public struct ForEachRows: View {
+  let prefs: [Pref]
+  let items: [Item]
+
+  public var body: some View {
+    VStack {
+      ForEach(prefs) { pref in
+        Text("pref")
+      }
+      ForEach(items) { item in
+        Text(item.title).id(item.id)
+      }
+      Label("12", icon: .like)
+    }
+  }
+}

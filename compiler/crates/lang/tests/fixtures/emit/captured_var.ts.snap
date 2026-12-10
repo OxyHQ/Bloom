@@ -1,0 +1,47 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
+}
+
+export interface Tagged {
+  readonly tags: readonly string[];
+  readonly actions: Readonly<Record<string, () => void>>;
+}
+
+export function tagged(tags: readonly string[], run: (p0: string) => void): Tagged {
+let handlers: Record<string, () => void> = {};
+const add = (tag: string) => {
+$put(handlers, tag, () => run(tag));
+return tag;
+};
+const rows = tags.map((t: string) => add(t));
+return { tags: rows, actions: ({ ...handlers }) };
+}
+
+export function total(tags: readonly string[]): number {
+let count = 0;
+tags.map((t: string) => {
+count = count + ($characterCount(t));
+});
+return count;
+}
+
+export interface CounterProps {
+  readonly tags: readonly string[];
+  readonly onCount: (p0: number) => void;
+}
+export function Counter(props: CounterProps): Node {
+const tap: () => void = (): void => {
+let seen = 0;
+props.tags.map((t: string) => {
+seen = seen + (1);
+});
+props.onCount(seen);
+};
+const $view = m$onPress(Button(Text("Count")), () => tap());
+return $view;
+}
+

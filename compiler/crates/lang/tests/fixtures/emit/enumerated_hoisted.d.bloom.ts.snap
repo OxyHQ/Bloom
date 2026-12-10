@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface NumberedProps {
+  readonly titles: readonly string[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Numbered())` in Bloom, `mount(Numbered, element, props)` from TS). */
+export declare const Numbered: (props: NumberedProps) => Node;

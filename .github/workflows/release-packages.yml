@@ -48,13 +48,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: packages/bloom-language-compiler/package.json
+          sparse-checkout: compiler/package.json
           sparse-checkout-cone-mode: false
       # Anonymous; a registry that cannot answer counts as unpublished, so
       # the addons are built rather than missed.
       - id: registry
         run: |
-          spec="$(jq -r '"\(.name)@\(.version)"' packages/bloom-language-compiler/package.json)"
+          spec="$(jq -r '"\(.name)@\(.version)"' compiler/package.json)"
           if npm view "$spec" version --userconfig /dev/null 2>/dev/null | grep -q .; then
             echo "$spec is on npm"
             echo unpublished=false >> "$GITHUB_OUTPUT"

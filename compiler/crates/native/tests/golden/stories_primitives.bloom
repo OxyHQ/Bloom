@@ -1,0 +1,29 @@
+// The generic pieces stories are built on: a pager turning its pages as a cube, a press told as it goes down and up, a layer placed by
+// a fraction of its stack, a bar that fills over a time and pauses in place, and a sheet that is the whole window.
+public struct StoriesPrimitives: View {
+  @State var page = 0
+  @State var held = false
+  @State var open = false
+  @Namespace var scope
+  var length: Double = 5000.0
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Pager($page) {
+        Text("One")
+        Text("Two")
+      }
+      .pageTransition(.cube)
+      ZStack {
+        Text("Hold")
+        .onPressingChanged { down in held = down }
+        Text("Sticker").layerAlignment(x: 0.25, y: 0.75)
+      }
+      ProgressBar(0.0, 1.0).timer(length).paused(held).onComplete { page += 1 }.tint(.white).decorative()
+      Button("Open").glassID("story", scope).onPress { open = true }
+    }
+    .sheet(open, {
+      BottomSheet(Text("Story")).sizing(.fullScreen).glassID("story", scope).glassTransition(.matchedGeometry)
+    }, { onDismiss: { open = false } })
+  }
+}

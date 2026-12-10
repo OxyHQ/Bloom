@@ -1,0 +1,43 @@
+// One story drawn as the viewer draws it, outside the viewer: the picture, the video (muted, looping on the platform's own
+// player) or the words on their colour, and its overlays at their places, in the 9:16 card. For an app's editor, which draws the
+// story being made under its own controls, and for a thumbnail.
+
+/// A story's card as the viewer would show it.
+///
+///     StoryPreview(item: draft, onOverlay: { id in remove(id) })
+public struct StoryPreview: View {
+  public let item: StoryItem
+  /// A video plays (muted).
+  public var playing: Bool = true
+  /// A link or a mention pressed, by the overlay's id (an editor removes or edits it); none: they take no press.
+  public var onOverlay: ((String) -> Void)? = none
+
+  /// The card's width, which sizes its stickers as their author saw them.
+  @State private var width: Double = 0.0
+
+  public var body: some View {
+    ZStack {
+      StoryMedia(
+        item: item,
+        next: none,
+        playing: playing,
+        muted: true,
+        onEnded: {},
+        onVideo: { _, _ in },
+      )
+      if item.kind == .shared, let post = item.shared {
+        StorySharedLayer(shared: post, playing: playing, muted: true, onOpen: {}, onAuthor: {})
+      }
+      for overlay in item.overlays {
+        StoryOverlayView(overlay: overlay, onPress: { onOverlay?.(overlay.id) }, itemId: item.id, frameWidth: width)
+        .layerAlignment(x: overlay.x, y: overlay.y)
+        .id("\(item.id):\(overlay.id)")
+      }
+    }
+    .aspectRatio(STORY_RATIO)
+    .background(.black)
+    .corner(.md)
+    .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
+  }
+}

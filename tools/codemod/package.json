@@ -1,0 +1,74 @@
+{
+  "name": "@oxy.so/bloom-language-codemod",
+  "version": "0.13.0",
+  "description": "Moves an app's NativeWind className JSX and Bloom JSX to Bloom's TypeScript language, only where the rendered result stays identical.",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "tools/codemod"
+  },
+  "homepage": "https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-codemod.mdx",
+  "keywords": [
+    "bloom",
+    "codemod",
+    "nativewind",
+    "tailwind",
+    "react-native"
+  ],
+  "bin": {
+    "bloom-language-codemod": "lib/cli.js"
+  },
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "language",
+    "scripts/presentational.mjs",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "rm -rf lib && tsc -p tsconfig.build.json && chmod +x lib/cli.js",
+    "codemod": "bun src/cli.ts",
+    "typescript": "tsc --noEmit -p .",
+    "test": "jest",
+    "pin": "node scripts/pin.mjs",
+    "presentational": "node scripts/presentational.mjs"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.11",
+    "@tailwindcss/node": "4.3.3",
+    "postcss": "8.5.30",
+    "recast": "0.23.11"
+  },
+  "peerDependencies": {
+    "@oxy.so/bloom-language": ">=2.8.0"
+  },
+  "packageManager": "bun@1.4.3",
+  "bloomPin": {
+    "language": "2.15.0",
+    "spec": "b47dfe62a5be43f8dd2120ad255ca0ab9de29612731b6308d5b1858ed9c7e7d4",
+    "legacy": [
+      {
+        "language": "2.14.0",
+        "spec": "6c962ba5625f4b0212b959b865ad00e6b65f00a4a94f3c7eeee7c5e97a081c5f"
+      },
+      {
+        "language": "2.15.0",
+        "spec": "66ad02d8d25c17f39cb5fb98ecac91f49011ca437a8967eec46900f9f0b186fd"
+      }
+    ]
+  }
+}

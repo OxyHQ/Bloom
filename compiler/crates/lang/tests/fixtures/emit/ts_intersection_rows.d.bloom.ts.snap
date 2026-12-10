@@ -1,0 +1,8 @@
+import type { Note } from "@/draft-intersection";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface NoteRowsProps {
+  readonly notes: readonly Note[];
+  readonly onPick: (p0: Note) => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(NoteRows())` in Bloom, `mount(NoteRows, element, props)` from TS). */
+export declare const NoteRows: (props: NoteRowsProps) => Node;

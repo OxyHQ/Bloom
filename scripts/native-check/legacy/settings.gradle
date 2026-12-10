@@ -1,4 +1,0 @@
-pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-rootProject.name = 'bloom-rn073-check'
-include ':bloom'
-project(':bloom').projectDir = file('../../../android')

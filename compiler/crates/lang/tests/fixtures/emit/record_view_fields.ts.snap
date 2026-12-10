@@ -1,0 +1,18 @@
+import { $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface Chrome {
+  readonly title: string;
+  readonly toolbarActions: Node | undefined;
+  readonly summary: Node;
+  readonly renderTab: (p0: string) => Node;
+}
+
+export interface ShellProps {
+  readonly chrome: Chrome;
+}
+export function Shell(props: ShellProps): Node {
+const $view = VStack(Text($r(() => props.chrome.title)), $r(() => props.chrome.summary), $r(() => props.chrome.renderTab("posts")));
+return $view;
+}
+

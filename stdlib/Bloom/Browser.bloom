@@ -1,0 +1,203 @@
+// Bloom (I/O): pages outside the app. `Browser.open` shows a URL in the browser; on the web a
+// `PopupWindow` is a small window this page opens from a press and hears back from, as a sign-in
+// bridge or an OAuth consent screen does: its `postMessage`s, and its closing.
+//
+//     Button("Sign in") {
+//       // Synchronously in the press: a browser blocks a window opened later.
+//       guard let popup = PopupWindow.open(name: "sign-in", width: 480, height: 640) else { return }
+//       _ = Task.run { signal in
+//         defer { popup.close() }
+//         _ = popup.navigate(to: try await signInURL())
+//         while true {
+//           switch try await popup.next(cancellation: signal) {
+//           case .message(let origin, let data):
+//             if origin == "https://auth.example.com" { return handle(data) }
+//           case .closed:
+//             return
+//           }
+//         }
+//       }
+//     }
+//
+// `Browser.origin` is the page's own origin on the web (`https://app.example.com`), for what must name
+// it: a sign-in bridge's redirect, a `postMessage` target. It is `none` off the web, where there is no
+// page, and for a page whose origin is opaque (a `file:` page).
+//
+// Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
+// the page's that posted them, to check against the one expected. A popup that closes is `.closed`
+// once the messages it posted before closing were read (a page posts and then closes). Android opens
+// a URL in a Custom Tab (the browser, where there is none) and has no popups: `PopupWindow.open` is
+// `none` there, as it is wherever a browser blocks it, so the caller takes another way. iOS is not
+// written yet.
+
+extern module "./browser-window" {
+  private func browserOpen(_ url: String) -> Bool
+  /// Sends this page to `url` (`location.assign`): false off the web, where `browserOpen` takes it.
+  private func browserNavigate(_ url: String) -> Bool
+  /// Whether the page runs inside another page's frame.
+  private func pageIsFramed() -> Bool
+  /// Posts `json` to the page around this one's frame, at exactly `origin`: false when there is none.
+  private func embedderPost(_ json: String, _ origin: String) -> Bool
+  /// The next message of the page around this one's frame from one of `origins` (any listed origin; none when empty) as
+  /// JSON (`{"origin":…,"data":…}`), or `""` when the page is not framed.
+  private func embedderNext(_ origins: [String], _ signal: TaskSignal?) async throws -> String
+  /// The page's `location.origin`; `none` off the web or when it is opaque.
+  private func pageOrigin() -> String?
+  /// The fragment of the page's address, without its `#`; `none` off the web or when it has none.
+  private func pageFragment() -> String?
+  private func popupOpen(_ name: String, _ width: Int, _ height: Int) -> Int
+  private func popupNavigate(_ id: Int, _ url: String) -> Bool
+  private func popupClose(_ id: Int)
+  private func popupIsClosed(_ id: Int) -> Bool
+  /// The next event as JSON: `{"kind":"message","origin":…,"data":…}` or `{"kind":"closed"}`.
+  private func popupNext(_ id: Int, _ signal: TaskSignal?) async throws -> String
+  /// The system's share sheet for a link, else the clipboard: a `ShareOutcome`'s raw value.
+  private func shareOut(_ url: String, _ title: String, _ text: String) async throws -> String
+}
+
+/// What became of a `share(url:title:text:)`.
+public enum ShareOutcome: String {
+  /// The system's share sheet took it (Android does not say whether the person then picked an app).
+  case shared
+  /// There was no share sheet, or it failed: the text and the link went to the clipboard instead. Say so ("Link copied").
+  case copied
+  /// The person closed the share sheet without sharing (the web says so; Android never does).
+  case dismissed
+  /// Neither the sheet nor the clipboard could take it.
+  case failed
+}
+
+/// Hands a link to the system's share sheet (SwiftUI's `ShareLink`, React Native's `Share.share`): the web's `navigator.share`, Android's
+/// `ACTION_SEND` in the system's chooser (`text` before the link, `title` as the subject). Where there is no sheet (a desktop browser
+/// without Web Share, a refused share), `text` and the link are copied instead and the answer is `.copied`, for the caller to say so.
+///
+///     if await share(url: permalink, title: "\(name) on Mention", text: message) == .copied { toast(linkCopied) }
+public func share(url: String, title: String? = none, text: String? = none) async -> ShareOutcome {
+  ShareOutcome(rawValue: (try? await shareOut(url, title ?? "", text ?? "")) ?? "failed") ?? .failed
+}
+
+/// Where `Browser.open` shows an address.
+public enum BrowserTarget {
+  /// A new tab on the web (with no way back to this page), a Custom Tab on Android: the app stays where it was.
+  case newTab
+  /// This tab on the web, which leaves the app for the address (a checkout handing the payer on to the merchant's
+  /// `success_url`); a Custom Tab on Android, where the app has no tab to leave.
+  case sameTab
+}
+
+/// The system's browser.
+public struct Browser {
+  /// Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the
+  /// browser) on Android. False when there is nothing to show it in.
+  ///
+  ///     if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
+  public static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool {
+    if target == .sameTab, browserNavigate(url.absoluteString) { return true }
+    return browserOpen(url.absoluteString)
+  }
+
+  /// The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that
+  /// is not the default), as a browser compares origins. `none` off the web, and for a page whose
+  /// origin is opaque (a `file:` page).
+  public static var origin: String? { pageOrigin() }
+
+  /// The fragment of the page's address, without its `#` (`cs=…` of `/c/cs_1#cs=…`), read as it is now. A page
+  /// handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the
+  /// fragment. `none` off the web, and when the address has none.
+  public static var fragment: String? { pageFragment() }
+}
+
+/// A message the page around this one's frame posted.
+public struct EmbedderMessage {
+  /// The posting page's origin, one of those `EmbeddingPage.next(from:)` was given.
+  public let origin: String
+  /// The message, read as JSON (a message JSON cannot hold is `JSONValue.null`).
+  public let data: JSONValue
+}
+
+/// The page around this one, when this one is drawn inside its frame (the web only): an embedded checkout or widget
+/// tells the merchant's page it is ready, how tall it is and how it ended, and hears the page's restyle.
+///
+///     if EmbeddingPage.isEmbedded {
+///       _ = EmbeddingPage.post(jsonObject(["type": String.encode("ready")]), to: hostOrigin)
+///     }
+///     ...
+///     .onLayout { size in _ = EmbeddingPage.post(jsonObject(["type": String.encode("resize"), "height": Double.encode(size.height)]), to: hostOrigin) }
+///     .task {
+///       while let message = try? await EmbeddingPage.next(from: [hostOrigin], cancellation: Task.signal) { restyle(message.data) }
+///     }
+///
+/// Every message is origin-bound both ways: `post` sends to exactly the origin given (never `*`, so the message is
+/// dropped by a page of any other origin), and `next` hears only the parent window itself, only from an origin it is
+/// given. Off the web, and for a page that is not framed, there is no such page: `isEmbedded` is false, `post` false and
+/// `next` `none`.
+public struct EmbeddingPage {
+  /// Whether this page is drawn inside another page's frame.
+  public static var isEmbedded: Bool { pageIsFramed() }
+
+  /// Posts `message` to the page around this one, only if that page's origin is exactly `origin`. False when there is
+  /// no such page (or `origin` is not an origin).
+  public static func post(_ message: JSONValue, to origin: String) -> Bool {
+    embedderPost(JSON.encode(JSONValue.self, message), origin)
+  }
+
+  /// The next message the page around this one posts from one of `origins` (messages it posted since this page first
+  /// asked, oldest first, then the next one). `none` when the page is not framed. Throws a cancellation when
+  /// `cancellation` fires first.
+  public static func next(from origins: [String], cancellation: TaskSignal? = none) async throws -> EmbedderMessage? {
+    let text = try await embedderNext(origins, cancellation)
+    if text.isEmpty { return none }
+    let event = try JSON.decode(JSONValue.self, from: text).object ?? [:]
+    return EmbedderMessage(origin: event["origin"]?.string ?? "", data: event["data"] ?? JSONValue.null)
+  }
+}
+
+/// What a popup did: posted this page a message, or closed.
+public enum PopupEvent {
+  /// A `postMessage` of the popup: the posting page's origin and the message, read as JSON (a
+  /// message JSON cannot hold is `JSONValue.null`).
+  case message(origin: String, data: JSONValue)
+  /// The popup closed (the person closed it, or its page did), after its last message.
+  case closed
+}
+
+/// A window this page opened (the web only).
+public final class PopupWindow {
+  let id: Int
+
+  init(id: Int) {
+    self.id = id
+  }
+
+  /// Opens an empty window named `name`, `width` by `height` and centred over the page, to
+  /// `navigate` once its URL is known. Call it synchronously from a press: a browser blocks a window
+  /// opened later, or with no press. `none` when it is blocked, or off the web. A window of the same
+  /// name already open is reused.
+  public static func open(name: String, width: Int, height: Int) -> PopupWindow? {
+    let id = popupOpen(name, width, height)
+    if id < 0 {
+      return none
+    }
+    return PopupWindow(id: id)
+  }
+
+  /// Sends the window to `url`; false when it is closed.
+  public func navigate(to url: URL) -> Bool { popupNavigate(self.id, url.absoluteString) }
+
+  /// Closes the window (nothing when it already is); `next` then answers `.closed`.
+  public func close() { popupClose(self.id) }
+
+  /// Whether the window is closed.
+  public var isClosed: Bool { popupIsClosed(self.id) }
+
+  /// The window's next event: a message it posted that was not read yet, else the next one it posts,
+  /// or `.closed`. Throws a cancellation when `cancellation` fires first (a `withTimeout`'s deadline).
+  public func next(cancellation: TaskSignal? = none) async throws -> PopupEvent {
+    let text = try await popupNext(self.id, cancellation)
+    let event = try JSON.decode(JSONValue.self, from: text).object ?? [:]
+    if event["kind"]?.string == "message" {
+      return .message(origin: event["origin"]?.string ?? "", data: event["data"] ?? JSONValue.null)
+    }
+    return .closed
+  }
+}

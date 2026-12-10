@@ -1,0 +1,13 @@
+import { $r, HStack, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { AccountBadge } from "@/elements/AccountBadge";
+
+export interface BylineProps {
+  readonly kind: string | undefined;
+}
+export function Byline(props: BylineProps): Node {
+const badge = () => $r(() => AccountBadge({ kind: props.kind }));
+const $view = HStack(Text("by"), badge());
+return $view;
+}
+

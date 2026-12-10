@@ -1,0 +1,33 @@
+public enum Route: Routable {
+  case home
+  case clips
+}
+
+public struct App: View {
+  @State private var cameraOpen = false
+
+  public var body: some View {
+    NavigationStack(
+      root: Route.home,
+      tabs: [
+        Tab(route: Route.home, title: "Home", icon: "home"),
+        Tab(route: Route.clips, title: "Clips", icon: "video"),
+      ],
+      // The camera before Home, as Instagram's: a swipe towards the start on Home uncovers it.
+      leading: Camera(open: cameraOpen),
+      leadingOpen: $cameraOpen,
+    ) { route in
+      switch route {
+      case .home: Text("Home page")
+      case .clips: Text("Clips page")
+      }
+    }
+  }
+}
+
+struct Camera: View {
+  let open: Bool
+  var body: some View {
+    Text(open ? "Camera on" : "Camera off")
+  }
+}

@@ -1,0 +1,32 @@
+// A case's own address (`@route`): `/@pepe` is `gemie(handle: "pepe")`, a literal first segment wins over a bare value, an enum with raw values is a value a
+// path holds, and an Optional last value may be left off. The table tries the cases by how fixed their first segment is.
+public enum Tier: String {
+  case free
+  case pro = "professional"
+}
+
+public enum Route: Routable {
+  case home
+  case settings
+  @route("/agents/new")
+  case agentNew
+  @route("/agents/:id")
+  case agent(id: Int)
+  @route("/@:handle")
+  case gemie(handle: String)
+  @route("/@:handle/details")
+  case gemieDetails(handle: String)
+  @route("/plans/:tier")
+  case plan(tier: Tier)
+  case search(query: String?)
+  // A label the path does not name is the address's query: a link's path carries none, so a Kotlin table opens a case whose query values are all Optional (`null`).
+  @route("/feeds/view")
+  case feedView(descriptor: String)
+  @route("/find")
+  case find(page: Int?)
+  // `@redirect` is the DOM's (an address that replaces its own entry): Kotlin has no address bar, so the case is drawn as its own screen.
+  @redirect("/")
+  case gone
+  @route("/:slug")
+  case anything(slug: String)
+}

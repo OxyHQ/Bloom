@@ -1,0 +1,17 @@
+// A toolbar's islands: a glass circle alone and a group of one beside it. The group only arranges: its Button is the same call as the one
+// alone, and the runtime draws both at the toolbar's control size (`ChromeButton`, `chromeControl`), the group's island exactly that high.
+
+public struct Islands: View {
+  let onSearch: () -> Void
+  let onBell: () -> Void
+
+  public var body: some View {
+    Text("Home")
+      .toolbar {
+        Button(Icon(.search)).shape(.circle).style(.glass).label("Search").onPress { onSearch() }
+        ButtonGroup {
+          Button(Icon(.notification3)).shape(.circle).style(.glass).label("Notifications").onPress { onBell() }
+        }
+      }
+  }
+}

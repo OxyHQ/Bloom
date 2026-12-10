@@ -1,0 +1,19 @@
+import Chat
+
+/// The app: one conversation, read over HTTP and kept live over the shared socket.
+public struct App: View {
+  @State private var store = ChatStore("general", me: "me", reload: { id in
+    guard let base = URL(string: chatServer) else { return none }
+    guard let body = try? await HTTPClient(baseURL: base).send(.get, "/conversations/\(id)/messages").json() else { return none }
+    let list = (body["messages"]?.array ?? []).compactMap { chatMessage($0) }
+    return ChatPage(messages: list, seq: body["seq"]?.number ?? 0.0)
+  })
+
+  var body: some View {
+    ChatScreen(store: store)
+    .task {
+      let socket = SocketIOClient.shared(chatServer)
+      socket.auth = { jsonObject(["token": String.encode("a token from the app's session")]) }
+    }
+  }
+}

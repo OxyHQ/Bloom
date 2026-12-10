@@ -1,0 +1,66 @@
+// An explicit `none` given to a parameter with a default is `none`, never the default (Bloom #1730): JS takes a default
+// parameter for `undefined`, so the call writes `null` and the function reads it as `none`.
+
+public struct Action {
+  public let kind: String
+  public let key: String?
+}
+
+public func action(_ kind: String, key: String? = "pk_test_abc") -> Action {
+  Action(kind: kind, key: key)
+}
+
+public func keyLeftOut() -> String? { action("client_secret").key }
+
+public func keyNone() -> String? { action("client_secret", key: none).key }
+
+public func keyGiven() -> String? { action("client_secret", key: "pk_live").key }
+
+public func keyOf(_ given: String?) -> String? { action("client_secret", key: given).key }
+
+/// The default is `none` already: the same either way.
+public func nothing(_ kind: String, key: String? = none) -> String? { key }
+
+public func nothingNone() -> String? { nothing("x", key: none) }
+
+/// A generic function's parameter of its type parameter: an explicit `none` is typed, so TS infers `T` from the others.
+public final class Box<T> {
+  public let first: T
+  public let second: T?
+
+  public init(first: T, second: T?) {
+    self.first = first
+    self.second = second
+  }
+}
+
+public func boxed(_ n: Int) -> Int? { Box(first: n, second: none).second }
+
+/// A method's defaulted parameter, as a function's.
+public struct Greeter {
+  public let name: String
+
+  public func greet(_ suffix: String? = "!") -> String { name + (suffix ?? "") }
+}
+
+public func greetNone() -> String { Greeter(name: "Ada").greet(none) }
+
+public func greetLeftOut() -> String { Greeter(name: "Ada").greet() }
+
+/// A dictionary's `removeValue(forKey:)` on a class's field: one copy changed once, its key read outside any closure, so a
+/// narrowed member stays narrowed.
+public enum Packet {
+  case open
+  case ack(id: Int)
+}
+
+public final class Acks {
+  var waiting: [Int: String] = [:]
+
+  public func settle(_ packet: Packet) -> String? {
+    if case .ack(let id) = packet {
+      return waiting.removeValue(forKey: id)
+    }
+    return none
+  }
+}

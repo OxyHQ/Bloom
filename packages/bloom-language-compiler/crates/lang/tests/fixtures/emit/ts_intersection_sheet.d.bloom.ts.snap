@@ -1,7 +1,0 @@
-import type { Note } from "@/draft-intersection";
-import type { ComposedView } from "@oxy.so/bloom-language";
-export interface NoteSheetProps {
-  readonly notes: readonly Note[];
-}
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(NoteSheet())`), or from TSX as `toElement(NoteSheet())`. */
-export declare const NoteSheet: (props: NoteSheetProps) => ComposedView;

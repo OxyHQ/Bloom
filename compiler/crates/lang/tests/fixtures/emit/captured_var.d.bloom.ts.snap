@@ -1,0 +1,13 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface Tagged {
+  readonly tags: readonly string[];
+  readonly actions: Readonly<Record<string, () => void>>;
+}
+export declare function tagged(tags: readonly string[], run: (p0: string) => void): Tagged;
+export declare function total(tags: readonly string[]): number;
+export interface CounterProps {
+  readonly tags: readonly string[];
+  readonly onCount: (p0: number) => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Counter())` in Bloom, `mount(Counter, element, props)` from TS). */
+export declare const Counter: (props: CounterProps) => Node;

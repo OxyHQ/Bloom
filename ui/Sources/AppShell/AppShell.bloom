@@ -1,0 +1,455 @@
+// AppShell: the one shell every Oxy app draws, on the DOM and on Android from this one source (docs/adr/0008).
+//
+// A base every app shares, a presentation each app chooses, and slots for the rest:
+//
+// - **Who scrolls** (`ShellScroll`, the model of docs/dom-web-app/screen-and-chrome.md). A shell of ONE main panel is `.document`, the
+//   default: the root has no height of its own, the browser scrolls the page (its own bar, restoration, the wheel anywhere), the
+//   sidebar and the context panel are `sticky` columns beside the main panel, and the bottom bar is sticky. A shell of SEVERAL main
+//   panels (a Deck, a split) asks for `.bounded`: the root fills the window's height and each column is a bounded cell holding a
+//   screen with its own scroller and soft edge, and the document has no vertical bar.
+// - **Behaviour** (the same in every style), by the window's size class. Compact (narrower than `lg`, 1024) is the main panel
+//   alone, the bottom bar and the sidebar as a drawer (`drawerOpen`). Regular and wide (`lg` and over) is the sidebar docked in
+//   flow, the main panel and the optional context panel, with NO bottom bar. One screen is one panel is one chrome. The
+//   conditions are `.when(.lg)` variants: CSS media queries on the web, the window's width on Android, nothing measured.
+// - **Style** (`ShellStyle`): only the presentation, where the columns sit and how wide they are. `.docked` keeps the
+//   navigation to the window's edge and the main panel flexible (Gemies); `.centered` groups the columns in the middle at
+//   their own widths, with no edge or side-pinned sidebar (Mention). The widths are the app's tokens (`navWidth`, `mainWidth`,
+//   `contextWidth`, `gap`). In `.centered` the screen draws its own column in a single-panel shell (`.frame(maxWidth: mainWidth)`
+//   on the content, the toolbar and the bottom toolbar).
+// - **Presentation** (`ShellPresentation`, the kit's `presentation`): `.flat` draws the panels as plain columns; `.framed` draws each
+//   panel (`main`, `context`, each panel of a Deck) as a CARD: the page's fill, 24 round, 12 from the window's edge, the sidebar
+//   outside the cards. In the document the card's frame stays put behind the content while the page scrolls over it (`Card.pinned()`);
+//   bounded, each card is a clipped box that holds its screen's scroller. The same card Gemies' shell draws (`--bl-panel-*`).
+// - **Capacity** (the old kit's `capacityCollapsed`, `shell-layout-css.ts`): from `lg`, a window narrower than the expanded sidebar, the main panel, the context panel and
+//   the gutter at each edge (`expandedNavWidth + mainWidth + contextWidth + 2 × compactGutter`: Mention's 260 + 620 + 350 + 16 = 1246) folds the sidebar to its `rail`
+//   (`railWidth`, its collapse control held), and the main and context panels share what is missing by their widths (`flex-shrink` on a `width` basis: 608.5 and 343.5 at
+//   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
+// - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
+//   screen, or a stack of screens.
+// - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
+//   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
+//   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
+// - **Deck** (`deck`: a builder of BloomUI's `Deck`, docs/adr/0009-deck.md): several different panels side by side. From `lg` (`Viewport.shared.wide`) the shell is bounded
+//   and the Deck takes the room beside the sidebar (which keeps its width): the page has no vertical bar, each panel is a card that holds its own screen, scroller and
+//   soft edge, and the Deck scrolls across when they do not fit. `main` is not drawn twice: it is the Deck's FIRST panel (its `footer` too), the one mount of the app's
+//   stack, which keeps the address bar. There is no context panel with a Deck. Below `lg` there is no Deck, and nothing of it is drawn: `main` is the screen, as the
+//   compact window always is. The builder is a closure so that a Deck is made only where it is drawn.
+
+import Deck
+
+/// How the shell is presented: where its columns sit. The behaviour is the same in each.
+public enum ShellStyle {
+  /// The navigation docked to the window's edge, the main panel taking the room that is left (Gemies).
+  case docked
+  /// The columns grouped in the middle at their own widths, with no pinned edge (Mention).
+  case centered
+}
+
+/// How the panels are drawn: the kit's `presentation`.
+public enum ShellPresentation {
+  /// Plain columns, no card.
+  case flat
+  /// Each panel a card: fill, radius and a gap to the window's edge; the sidebar outside the cards.
+  case framed
+}
+
+/// How the sidebar arrives in a window narrower than `lg`.
+public enum ShellDrawer {
+  /// Over the screen.
+  case overlay
+  /// The sidebar waits full height under the page, which slides toward the end to uncover it (Mention's and Gemies' drawer): the page stays the document (the window scrolls
+  /// it; open, it holds still), and what is left of it is a scrim that closes it.
+  case reveal
+}
+
+/// Who scrolls.
+public enum ShellScroll {
+  /// The page scrolls: the root has no height of its own, the sidebar and the context panel are sticky columns, the bottom bar is sticky.
+  case document
+  /// Every panel is a bounded viewport with its own scroller: the root fills the window's height.
+  case bounded
+}
+
+/// The main panel's content and its footer: the screen takes the room, the footer is the panel's bottom toolbar over its foot, ONE mechanism in every layout (the standard shell's
+/// document, a Deck's first panel, the compact window), as the original's panel `bottomBar` is (the route Screen's bottom bar). The parameters are the toolbar's own: `placement: "overlay"`
+/// (it reserves nothing over the screen: the screen fills the whole panel and its scroller ends clear of it), `role: "bar"` (what it reserves is the original slot's: the band, the 96 of
+/// fade above it and the page's 16 of clearance, so a state centred in the room sits where the original's does), `foot: "bleed"`
+/// (the banner pads its own foot by the safe area) and `scope: "panel"` (it belongs to the panel around the whole stack of screens, not to one screen). Where it is held is the page's
+/// own rule, in `nodes.css`, not this view's: bounded (a Deck panel, a compact pane) it is the panel's last grid row over the screen; in the document it is `sticky` at the window's foot.
+/// The footer has the bottom edge every overlay bottom toolbar has (no `scrollEdge`: `auto`): the content that runs under the banner is masked by it, in the document, a Deck's panel and the
+/// compact pane alike. It does not opt out (`scrollEdge: "none"` made the posts show through the banner's lower part, with nothing to fade them). `foot: "bleed"` and `scope: "panel"` are the
+/// options Mention's Android draws a screen's signed-out footer with.
+///
+/// A screen's primary action (`ScreenPrimaryAction`, PrimaryAction.bloom) is at the same foot where the shell has no bar to hold it: the FAB at the trailing end, floating
+/// over the content. Alone it draws no edge (`scrollEdge: "none"`: a FAB sits over the content, never above a band, as the original's action-only footer); with the footer it
+/// stands on it. `actionFrom`: where the app's bar is drawn (below `md` in the compact page, below `lg` beside the columns) its FAB holds the action, so the row shows only past it.
+struct ShellMain: View {
+  let main: View
+  var footer: View? = none
+  /// The footer is the panel's bottom bar (`AppShell.footerBar`): `role: "bar"`.
+  var footerBar: Bool = true
+  var action: ShellAction? = none
+  var actionFrom: ShellActionReach = .always
+
+  var body: some View {
+    if let footer, let action {
+      main.bottomToolbar(
+        VStack(spacing: .none) {
+          ShellActionRow(action: action, from: actionFrom)
+          footer
+        },
+        { placement: "overlay", foot: "bleed", scope: "panel", role: footerBar ? "bar" : "toolbar" },
+      )
+      .grow()
+    } else if let footer {
+      main.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel", role: footerBar ? "bar" : "toolbar" }).grow()
+    } else if let action {
+      main.bottomToolbar(
+        ShellActionRow(action: action, from: actionFrom),
+        { placement: "overlay", foot: "bleed", scope: "panel", scrollEdge: "none" },
+      )
+      .grow()
+    } else {
+      VStack(spacing: .none) { main.grow() }
+        // The body fills the panel, however little the screen has yet (a feed still loading), so the footer is at the panel's foot from the first frame.
+        .grow()
+    }
+  }
+}
+
+public struct AppShell: View {
+  public var style: ShellStyle = .docked
+  /// Plain columns, or each panel a card (Mention's `framed`).
+  public var presentation: ShellPresentation = .flat
+  /// `none` is `.document`: one main panel. A Deck or a split asks for `.bounded`.
+  public var scroll: ShellScroll? = none
+  /// The navigation, a screen: docked in flow from `lg`, a drawer below it; `none` for none.
+  public var sidebar: View? = none
+  /// The routed screen: the main panel.
+  public let main: View
+  /// A panel at the right of the main one from `lg` (trends, who to follow), a screen or a stack of them; `none` for none.
+  public var context: View? = none
+  /// Whether the context panel is a card of its own when the panels are `.framed`: by default it is not (a column on the page's own fill, as Mention's right rail is), `true` draws it as the main panel is.
+  public var contextFramed: Bool = false
+  /// A view at the foot of the main panel at every width, over its content (the sign-in invitation of a signed-out reader): in the document it is held at the bottom of the window,
+  /// in a bounded shell it is the foot of the panel; `none` for none. The compact tab bar is the shell's `bar`, below the panel.
+  public var footer: View? = none
+  /// The footer is the panel's bottom bar (the original kit's `bottomBar` slot, the sign-in band): it reserves its whole height, the edge above it and the page's
+  /// clearance included, as the content's bottom inset (the bottom toolbar's `role: "bar"`). `false` for a strip held at the foot that reserves only itself (a mini player).
+  public var footerBar: Bool = true
+  /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
+  public var bar: View? = none
+  /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
+  /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
+  public var deck: (() -> View)? = none
+  /// The sidebar the reveal drawer shows (a window narrower than 768), when it is not `sidebar`: the drawer's form of the panel.
+  public var mobileSidebar: View? = none
+  /// The sidebar docked between 768 and `lg` under the reveal drawer: its narrow form (a rail), in a column `railWidth` wide.
+  public var rail: View? = none
+  public var railWidth: Double = 64.0
+  /// How the sidebar arrives in a window narrower than `lg`.
+  public var drawer: ShellDrawer = .overlay
+  /// The room the docked page (768 and over, under `.reveal`) keeps from the window's edge and from the docked column, in points (the `gutter`, as a number: Mention's 8, Gemies' 12). The
+  /// reveal drawer itself takes no number: it is drawn the same in every app (the card slid by the sidebar's width, 12 above and below, 24 round).
+  public var compactGutter: Double = 12.0
+  /// Whether the compact drawer is open (the sidebar over the screen, or the page slid aside).
+  @Binding var drawerOpen: Bool
+  /// The sidebar's column, in points: what the sidebar is now (the expanded panel, or its collapsed one when the person folded it).
+  public var navWidth: Double = 260.0
+  /// The expanded sidebar's width (the kit's `metrics.expanded`): what a window from `lg` must fit beside the panels for the sidebar to open; narrower, it folds to `rail`.
+  public var expandedNavWidth: Double = 260.0
+  /// The main panel's widest in a centered shell, in points.
+  public var mainWidth: Double = 620.0
+  /// The context panel's width, in points.
+  public var contextWidth: Double = 350.0
+  /// The room between the columns of a centered shell (a space token).
+  public var gap: Space = .sm
+  /// The room between the window's edge and the panels (a space token): a framed panel keeps it from each edge. Mention's is 8 (`gutter={8}`), Bloom's own 12.
+  public var gutter: Space = .md
+
+  private let viewport = Viewport.shared
+  /// The action slot a screen's primary action claims (`ScreenPrimaryAction`): drawn at the main panel's foot where there is no bar to hold it.
+  private let slot = ShellActionSlot.shared
+  /// The line to the Deck, for the main screen: it is built once, outside any layout, so what it asks of a Deck goes through this.
+  private let channel = DeckChannel()
+  /// The main screen, built once when the shell is made: the layouts (standard, Deck, compact) only move it, so its stack, its state and its place are never rebuilt.
+  /// It grows in whatever holds it (the panel's viewport, the standard shell's cell), however little the screen has yet (a feed still loading): the screen fills the panel, as the original
+  /// Screen's content does (`flexGrow: 1`), and a footer over it is at the panel's foot from the first frame.
+  @State private var kept: View = VStack(spacing: .none) { main }.grow().environment(deckChannel, channel)
+
+  /// Whether the Deck is drawn: one is given and the window is `lg` wide or more. Below it `main` is the screen and the Deck is never made.
+  func decked() -> Bool { deck != none && viewport.wide }
+
+  /// Whether the compact window draws the sidebar as a reveal drawer: asked for, and narrower than `lg`.
+  func revealed() -> Bool { drawer == .reveal && !viewport.wide }
+
+  /// The context column's room in the row: its width when there is one.
+  func contextRoom() -> Double { context != none ? contextWidth : 0.0 }
+
+  /// Whether a window from `lg` holds the sidebar folded to its rail for want of room (the kit's `capacityCollapsed`): narrower than the expanded sidebar, the main panel
+  /// (its width), the context panel and a gutter at each edge. Only a shell that has a rail folds.
+  func folded() -> Bool {
+    rail != none && viewport.wide && !viewport.fits(expandedNavWidth + mainWidth + contextRoom() + compactGutter * 2.0)
+  }
+
+  /// The sidebar column's width from `lg`: the rail's while folded, else `navWidth`.
+  func sideWidth() -> Double { folded() ? railWidth : navWidth }
+
+  /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`). The compact window's reveal drawer is not: its page is the document,
+  /// as Gemies' is (the chat shell's own document mode), so the browser scrolls it and its address bar folds away.
+  func bounded() -> Bool {
+    if decked() { true } else if let scroll { scroll == .bounded } else { false }
+  }
+
+  /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
+  /// in the document, a sticky column at the top of the page beside the main panel.
+  func column(_ view: View, _ width: Double) -> View {
+    if bounded() {
+      VStack(spacing: .none) { view.grow() }
+        .frame(width: width)
+        .shrink(.never)
+        .id("app-shell-column")
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    } else {
+      VStack(spacing: .none) { view }
+        .frame(width: width)
+        // Its own width whatever the row gives up: the panels beside it are what shrink (the kit's `--bloom-nav-width`, `flex-shrink: 0`).
+        .shrink(.never)
+        .sticky()
+        .alignSelf(.top)
+        .id("app-shell-sticky-column")
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    }
+  }
+
+  // A panel drawn as a card (`.framed`) is written out in each branch, never through a helper function: a function that returns a
+  // view is a region on the DOM, and a modifier chained after it would act on the region's wrapper, not on the card.
+
+  /// The context column: out of the compact window, in flow from `lg`; a card when `.framed`. In the document the card's frame is
+  /// pinned behind the content; bounded, a clipped box that holds its screen's scroller.
+  func aside(_ view: View) -> View {
+    if presentation == .framed && contextFramed && bounded() {
+      Card {
+        view.grow()
+        MediaDockSlot()
+      }
+      .pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
+    } else if presentation == .framed && contextFramed {
+      Card {
+        view
+        MediaDockSlot()
+      }
+      .pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
+    } else if !bounded() {
+      // In the document the context column is a column of the page's flow, never a scroller of its own: as tall as what it holds, held at the
+      // window's top as the page scrolls (sticky), and, taller than the window, carried by the page until its foot shows and held there (the
+      // runtime's sticky lifts it by what it overflows; the old kit's aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`).
+      // Beside framed panels it keeps the gutter above and below, as they do. The wheel over it scrolls the page.
+      VStack(spacing: .none) {
+        VStack(spacing: .none) {
+          view
+          // The media dock (`MediaDock`): the column's last item, under the widgets, held at the window's foot while the column runs past it.
+          MediaDockSlot()
+        }
+        .padding(.vertical, presentation == .framed ? gutter : .none)
+      }
+        .frame(width: contextWidth)
+        // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
+        .shrink(.normal)
+        .sticky()
+        .alignSelf(.top)
+        .id("app-shell-context-column")
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    } else {
+      column(VStack(spacing: .none) {
+        view.grow()
+        MediaDockSlot()
+      }, contextWidth)
+    }
+  }
+
+  /// The main panel: the room that is left; in a centered shell its width, which it gives up with the context column, each by its width, when the row is narrower (the kit's
+  /// panels: `flex: 0 1 <width>`); and `footer` at its foot.
+  func panel(_ screen: View) -> View {
+    if presentation == .framed && bounded() && style == .centered {
+      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).frame(width: mainWidth).shrink(.normal)
+    } else if presentation == .framed && bounded() {
+      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned(false).clipped().elevation(.none).grow()
+    } else if presentation == .framed && style == .centered {
+      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).frame(width: mainWidth).shrink(.normal)
+    } else if presentation == .framed {
+      Card { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.pinned().elevation(.none).grow()
+    } else if style == .centered {
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.frame(width: mainWidth).shrink(.normal)
+    } else {
+      VStack(spacing: .none) { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) }.grow().shrink(.normal)
+    }
+  }
+
+  /// The Deck: the room that is left, the Deck scrolling across inside it. The main panel (the screen and its footer) is what the Deck draws first (`deckLeading`): it is
+  /// built there, once, and this is the only place it is drawn in a shell with a Deck.
+  func deckColumn(_ build: () -> View, _ screen: View) -> View {
+    VStack(spacing: .none) { build().grow() }
+      .grow()
+      .shrink(.never)
+      .id("app-shell-deck-column")
+      .environment(deckLeadingOn, true)
+      .environment(deckChannel, channel)
+      .environment(deckLeading, { ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromLg) })
+  }
+
+  /// The columns of a window from `lg`; in a compact one only the main panel shows. A shell of the main panel alone adds
+  /// no column: the screen draws its own.
+  func columns(_ screen: View) -> View {
+    if let build = deck, viewport.wide {
+      // From `lg`: the sidebar and the Deck, whose first panel is `main`. Below it this branch is not drawn (the Deck is never made), and `main` is `panel()`'s.
+      // The sidebar keeps its width beside a Deck (the kit's capacity reads the Deck's content width, which leaves the expanded sidebar room from `lg`).
+      HStack(spacing: .none) {
+        if viewport.wide, let sidebar { column(sidebar, navWidth) }
+        deckColumn(build, screen)
+      }
+      // As wide as the sidebar and the panels, at least the window: wider, the page scrolls across, the sidebar held at its start (the original's page deck).
+      .id("app-shell-deck")
+      .grow()
+    } else if sidebar == none && context == none && presentation == .framed {
+      HStack(spacing: .none) { panel(screen) }.frame(maxWidth: mainWidth + 24.0).alignSelf(.center).grow()
+    } else if sidebar == none && context == none {
+      VStack(spacing: .none) { screen.grow() }.frame(width: .full).grow()
+    } else if style == .centered {
+      // Framed, the row keeps the gutter after its last column, from the window's end (the old kit's `outerEnd`): the sidebar, the panels and
+      // that gutter are the centred group.
+      HStack(spacing: gap) {
+        if viewport.wide, let sidebar {
+          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        }
+        panel(screen)
+        if let context { aside(context) }
+      }
+      .padding(.trailing, presentation == .framed ? gutter : .none)
+      // As wide as the column the sidebar has now (its rail's while folded), so the group stays centred (the kit's alignment reads `--bloom-nav-width`).
+      .frame(maxWidth: sideWidth() + mainWidth + contextRoom() + (presentation == .framed ? compactGutter : 16.0))
+      .alignSelf(.center)
+      .grow()
+    } else {
+      HStack(spacing: .none) {
+        if viewport.wide, let sidebar {
+          if let rail, folded() { column(rail, railWidth) } else { column(sidebar, navWidth) }
+        }
+        panel(screen)
+        if let context { aside(context) }
+      }
+      .frame(width: .full)
+      .grow()
+    }
+  }
+
+  /// The columns and the compact bar under them.
+  func page(_ screen: View) -> View {
+    VStack(spacing: .none) {
+      columns(screen)
+      // The compact bar is sticky at the foot in every mode: in a bounded shell (as tall as the window) it is the last row and never leaves its place, in the document it is held at the window's foot.
+      if let bar { bar.frame(width: .full).sticky(.bottom).when(.lg) { v in v.hidden() } }
+    }
+    .frame(width: .full)
+    .panelGap(gutter)
+  }
+
+  // The overlay drawer is a layer of a ZStack over the page, drawn later and so over it, there only while it is open: closed, nothing lies over
+  // the columns (a layer that holds nothing would take the wheel from a scroller where it is hit). A reveal drawer's shell draws no ZStack.
+  func shell(_ screen: View) -> View {
+    if drawer == .overlay, let sidebar {
+      ZStack {
+        // A bounded shell's page is as tall as the stack (the window), as it is where no ZStack holds it; in the document it is its own height.
+        if bounded() { page(screen).frame(maxHeight: .full) } else { page(screen) }
+        if drawerOpen {
+          // The compact drawer: the sidebar over the screen, a press on the rest closes it. Never in a window from `lg`.
+          Spacer()
+            .frame(width: .full, height: .full)
+            .background(.black.opacity(0.4))
+            .onPress { drawerOpen = false }
+            .label("Close menu")
+            .when(.lg) { v in v.hidden() }
+          VStack(spacing: .none) { sidebar.grow() }
+            .frame(width: navWidth, height: .full)
+            .background(.background)
+            .layerAlignment(x: 0.0, y: 0.0)
+            .when(.lg) { v in v.hidden() }
+        }
+      }
+      .frame(width: .full)
+    } else {
+      page(screen)
+    }
+  }
+
+  /// The compact page (a window narrower than `lg`): the screen with its footer, and the compact tab bar under it (the docked sidebar is the navigation from 768: no bar).
+  /// The bar is the column's last row, sticky at the window's foot: the page passes under it and ends above it.
+  func compactPage(_ screen: View) -> View {
+    VStack(spacing: .none) {
+      // Below `md` the bar's FAB holds a screen's action; from `md` (the docked rail, no bar) the page's foot draws it.
+      ShellMain(main: screen, footer: footer, footerBar: footerBar, action: slot.current(), actionFrom: bar == none ? .always : .fromMd).grow()
+      if let bar { bar.frame(width: .full).sticky(.bottom).when(.md) { v in v.hidden() } }
+    }
+    // The page fills the pane the chat shell gives it: the footer is at the pane's foot, and the screen's list is as tall as the pane.
+    .grow()
+  }
+
+  /// The compact window with one sidebar for the drawer and the docked column (no rail).
+  func dockedShell(_ screen: View) -> View {
+    if let side = sidebar {
+      AiChatShell(
+        compactPage(screen),
+        {
+          sidebar: VStack { side.grow() }.spacing(.none).frame(height: .full),
+          pageMaxWidth: mainWidth + compactGutter,
+          paneGap: compactGutter,
+        },
+      )
+      .navOpen($drawerOpen)
+    } else {
+      shell(screen)
+    }
+  }
+
+  /// The compact window, drawn by the base the chat shell is (`AiChatShell`, one implementation for every app): the sidebar under the page, which slides aside by its width
+  /// (the card Gemies draws, 200 ms, ease-out) to uncover it, what is left of the page a scrim that closes it (Escape too), focus going into the sidebar and back; from 768 the sidebar is docked,
+  /// as the `rail` when the app gives one (`railWidth` wide). The drawer shows `mobileSidebar`, else `sidebar`.
+  func compactShell(_ screen: View) -> View {
+    if let rail {
+      if let drawerView = mobileSidebar {
+        AiChatShell(
+          compactPage(screen),
+          {
+            sidebar: rail,
+            mobileSidebar: VStack { drawerView.grow() }.spacing(.none).frame(height: .full),
+            rail: VStack { rail.grow() }.spacing(.none).frame(height: .full),
+            railWidth: railWidth,
+            pageMaxWidth: mainWidth + compactGutter,
+            paneGap: compactGutter,
+          },
+        )
+        .navOpen($drawerOpen)
+      } else {
+        dockedShell(screen)
+      }
+    } else {
+      dockedShell(screen)
+    }
+  }
+
+  public var body: some View {
+    // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
+    let screen = kept
+    if revealed() {
+      compactShell(screen)
+    } else if bounded() {
+      // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
+      shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
+    } else {
+      shell(screen)
+    }
+  }
+}

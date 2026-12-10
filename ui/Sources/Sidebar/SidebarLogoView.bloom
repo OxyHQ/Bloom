@@ -1,0 +1,41 @@
+// `SidebarLogoView` (kit `src/sidebar/SidebarLogoView.tsx`, 24.4.0): the brand at the top of the sidebar.
+//
+//   mark      centred in a 36 × 36 box (`SIDEBAR_LOGO_SIZE`) as wide as the lane: the expanded lane (the row's square and its inset) or the collapsed one, so it stays put while the
+//             rail morphs; sized by the caller (a 24–28px glyph reads right)
+//   link      with a press a button, its focus ring the sidebar's (a 2px `primary` ring, radius 10); without one it is decoration
+//
+//   wordmark  the kit's `logo.wordmark` (Gemies' name): `headline-semibold`, 8 after the mark's box, in a collapse slot, so collapsing leaves the mark alone
+
+/// The mark's box height: the top row's height (`SIDEBAR_LOGO_SIZE`).
+public let SIDEBAR_LOGO_SIZE: Double = 36.0
+
+public struct SidebarLogoView: View {
+  public let logo: SidebarLogo
+  public let collapsed: Bool
+  public let geometry: SidebarGeometry
+  /// Whether the button takes the row's whole width (the docked panel's, where the mark sits at its start) or only its mark's box (the drawer's header).
+  public var stretch: Bool = true
+
+  public var body: some View {
+    let mark = HStack(alignment: .center, spacing: .sm) {
+      ZStack { logo.icon() }
+        .frame(width: collapsed ? geometry.collapsedLane : geometry.expandedLane, height: SIDEBAR_LOGO_SIZE)
+        .shrink(.never)
+      if let wordmark = logo.wordmark {
+        SidebarLabel(collapsed: collapsed) { Text(wordmark).font(.headline).weight(.semibold).lines(1) }
+      }
+    }
+    .when(collapsed) { v in v.spacing(.none) }
+    .frame(width: stretch ? .full : .fit)
+    .corner("10")
+    .when(.focused) { v in v.ring(.primary, .thick) }
+    .id("sidebar-logo")
+    .onPress(logo.onPress)
+    // With an address the mark is a link, as a destination is (`SidebarLogo.href`).
+    if let href = logo.href {
+      mark.label(logo.label).link(href)
+    } else {
+      mark.role(.button).label(logo.label)
+    }
+  }
+}

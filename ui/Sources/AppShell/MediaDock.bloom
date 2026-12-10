@@ -1,0 +1,203 @@
+// The shell's media dock: a video that keeps playing as the reader moves through the app, in the context column under its widgets (the
+// original Mention's Watch dock, `components/videos/WatchPlayerSurface.web.tsx`'s `WatchPlaybackProvider`, `WatchBrowseRail` and `WatchDock`).
+//
+// - **What it keeps.** A page that plays a video it lets go on (Mention's watch page, a public video with no warning: the original's
+//   `canContinue`) hands its player to the dock (`keep`) as it starts; the dock holds that one `VideoPlayer` for the app, not the page. The
+//   player is kept alive (`VideoPlayer.keepAlive`): the pool never gives its decoder away and a covered screen does not pause it.
+// - **When it docks.** Once the video has played (the original's `started`), and the window has the shell's context column (from `lg`,
+//   outside a Deck: the original's rail is `hideBelow: 990`): when its page is no longer in front (the reader went elsewhere, the original's
+//   `browsing`), or when the page is in front but has scrolled the picture away (the original's `dockable` page, its picture past the
+//   toolbar). The dock is the last item of the column's flow, held at the window's foot while the column runs past it (sticky: the
+//   original's rail `bottomBar`), so it sits under the widgets.
+// - **One player, moved.** The dock draws the same player (`Video(player:)`): the web moves the page's `<video>` element into the dock in one
+//   step (the same decoder, position and buffer, playing on), Android hands the same media3 player to the dock's surface. The picture
+//   moves from where it was to the dock as one shared element. Back on its page (the dock's expand, Back, a link), the page draws it again,
+//   from where it is: nothing restarts or seeks.
+// - **What it shows.** The picture with the player's own controls (play and pause, the time, the bar), then its title and author with
+//   expand (back to its page, where it is now) and close.
+// - **When it goes.** Closed; another video kept in its place (a page of another video); another video starting with its sound while it is
+//   docked (the original's `dismissWhenAnotherVideoPlays`; a muted loop does not); the page saying it may not go on (Clips). A narrow
+//   window has no dock: the original's player left the page and stopped, so the dock pauses it there, keeping it (a window widened again
+//   shows it in the dock, paused).
+
+/// The app's media dock: the player kept and what the dock says of it. One per app (`shared`); a page writes it through its methods.
+@Observable
+public final class MediaDock {
+  public static let shared = MediaDock()
+
+  /// The player kept, and which video it is (the page's key: Mention's `<postId>:<mediaIndex>`).
+  public private(set) var player: VideoPlayer? = none
+  public private(set) var key: String = ""
+  /// Its title and author, and its poster's address.
+  public private(set) var title: String = ""
+  public private(set) var subtitle: String = ""
+  public private(set) var poster: String? = none
+  /// Its page's address: where expand goes.
+  public private(set) var address: String = ""
+  /// Whether its page is in front, and whether that page shows its picture (scrolled away, it docks).
+  public private(set) var onPage: Bool = false
+  public private(set) var inSight: Bool = true
+  /// Whether the shell draws a context column now (the dock's room): set by the column's slot (`MediaDockSlot`).
+  public private(set) var room: Bool = false
+  /// Whether it was playing when its page let it go (covered, or scrolled away): only a video that played docks (the original's `started`).
+  public private(set) var played: Bool = false
+
+  public init() {}
+
+  /// The player kept for `key`, to draw again (the page coming back to the video it handed over), else none.
+  public func kept(_ key: String) -> VideoPlayer? { key == self.key ? player : none }
+
+  /// The page of `key` hands its player over as it plays it: in front, its picture in sight. Another video kept before goes.
+  public func keep(
+    _ player: VideoPlayer,
+    key: String,
+    title: String,
+    subtitle: String = "",
+    poster: String? = none,
+    address: String,
+  ) {
+    if let before = self.player, self.key != key {
+      before.pause()
+      before.keepAlive(false)
+    }
+    if self.key != key { played = false }
+    self.player = player
+    self.key = key
+    self.title = title
+    self.subtitle = subtitle
+    self.poster = poster
+    self.address = address
+    onPage = true
+    inSight = true
+    player.keepAlive(true, onSuperseded: { MediaDock.shared.superseded(key) })
+  }
+
+  /// The page of `key` is in front again.
+  public func arrive(_ key: String) { if key == self.key { onPage = true } }
+
+  /// The page of `key` is covered or gone: the dock takes the video where there is room for it, else it pauses.
+  public func leave(_ key: String) {
+    if key != self.key { return }
+    if player?.isPlaying ?? false { played = true }
+    onPage = false
+    if !room { player?.pause() }
+  }
+
+  /// Whether the page of `key` shows its picture (`.onVisible`): scrolled away, the dock takes it.
+  public func sight(_ key: String, _ shown: Bool) {
+    if key != self.key { return }
+    if !shown && (player?.isPlaying ?? false) { played = true }
+    inSight = shown
+  }
+
+  /// The page of `key` may not let its video go on (a warning shown, a private video, Clips): the dock lets it go.
+  public func drop(_ key: String) { if key == self.key { close() } }
+
+  /// Whether the shell draws a context column for the dock: without one, a video away from its page pauses.
+  public func setRoom(_ on: Bool) {
+    if room == on { return }
+    room = on
+    if !on && !onPage { player?.pause() }
+  }
+
+  /// Another video started with its sound: a docked video goes (on its own page both may play, as the original's).
+  public func superseded(_ key: String) { if key == self.key && !onPage { close() } }
+
+  /// Close: paused, let go, the dock empty.
+  public func close() {
+    if let shown = player {
+      shown.pause()
+      shown.keepAlive(false)
+    }
+    player = none
+    key = ""
+    title = ""
+    subtitle = ""
+    poster = none
+    address = ""
+    onPage = false
+    inSight = true
+    played = false
+  }
+
+  /// Expand: back to the video's page, where the page draws the same player from where it is.
+  public func expand() { if !onPage && !address.isEmpty { push(href: address) } }
+
+  /// Whether the dock shows the video: kept and played, with room, and away from its page or scrolled out of its sight there.
+  public func docked() -> Bool {
+    guard let shown = player else { return false }
+    return room && (played || shown.isPlaying) && (!onPage || !inSight)
+  }
+}
+
+/// The dock's place in the shell's context column: its last item, held at the window's foot while the column runs past it (sticky), and
+/// empty (no room taken) while nothing is docked. It says whether the column is drawn, which is the dock's room.
+struct MediaDockSlot: View {
+  private let dock = MediaDock.shared
+  private let viewport = Viewport.shared
+
+  var body: some View {
+    VStack(spacing: .none) {
+      if dock.docked(), let player = dock.player { MediaDockView(dock: dock, player: player) }
+    }
+    .frame(width: .full)
+    .sticky(.bottom)
+    .id("app-shell-media-dock")
+    // The column is drawn (and the window wide enough to show it): the dock has room; gone, it has none.
+    .task(id: viewport.wide) { dock.setRoom(viewport.wide) }
+    .onDisappear { dock.setRoom(false) }
+  }
+}
+
+/// The docked video: the picture (16:9, round, on black) with the player's controls, then its title and author with expand and close.
+/// On the page's own fill, so what the column carries under it does not show through.
+struct MediaDockView: View {
+  let dock: MediaDock
+  let player: VideoPlayer
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      // The same player the page drew: its element moves here, playing on.
+      Video(player: player)
+      .poster(dock.poster.flatMap { URL.parse($0) })
+      .contentFit(.contain)
+      .controls(.automatic)
+      .frame(width: .full)
+      .aspectRatio(16.0 / 9.0)
+      .background(.black)
+      .corner(.md)
+      .clipped()
+      .testID("media-dock-video")
+      HStack(alignment: .center, spacing: .xs) {
+        VStack(alignment: .leading, spacing: .none) {
+          Text(dock.title).font(.sm).weight(.bold).foregroundStyle(.foreground).lineLimit(1)
+          if !dock.subtitle.isEmpty {
+            Text(dock.subtitle).font(.xs).foregroundStyle(.muted).lineLimit(1)
+          }
+        }
+        .grow()
+        .shrink(.normal)
+        // On its page (scrolled away) the page is already there: only away from it is there a page to go back to.
+        if !dock.onPage {
+          Button(Icon(.expandDiagonalS))
+          .shape(.circle)
+          .style(.subtle)
+          .tint(.neutral)
+          .label("Expand")
+          .onPress { dock.expand() }
+        }
+        Button(Icon(.close))
+        .shape(.circle)
+        .style(.subtle)
+        .tint(.neutral)
+        .label("Close")
+        .onPress { dock.close() }
+      }
+    }
+    .padding(.horizontal, .lg)
+    .padding(.top, .sm)
+    .padding(.bottom, .md)
+    .background(.background)
+    .testID("media-dock")
+  }
+}

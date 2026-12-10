@@ -1,0 +1,7 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface TickerProps {
+  readonly label: string;
+  readonly step?: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Ticker())` in Bloom, `mount(Ticker, element, props)` from TS). */
+export declare const Ticker: (props: TickerProps) => Node;

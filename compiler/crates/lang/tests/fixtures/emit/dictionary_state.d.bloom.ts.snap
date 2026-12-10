@@ -1,0 +1,3 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Tally())` in Bloom, `mount(Tally, element, props)` from TS). */
+export declare const Tally: () => Node;

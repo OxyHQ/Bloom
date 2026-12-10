@@ -1,6 +1,0 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
-export interface LazyPanelProps {
-  readonly title: string;
-}
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(LazyPanel())`), or from TSX as `toElement(LazyPanel())`. */
-export declare const LazyPanel: (props: LazyPanelProps) => ComposedView;

@@ -1,0 +1,143 @@
+// A conversation kept live: its messages (`LiveList`, merged by id over the first read), who is typing (`LivePresence`) and how far
+// each person has read, fed by the app's one connection to the chat server (`SocketIOClient.shared`).
+//
+// The server's contract, namespace `/chat`, `auth: { token }`:
+//   client → `conversation:join` / `conversation:leave` `{ conversationId }`, `typing { conversationId }`,
+//            `message:send { conversationId, id, text }` (ack: the stored message), `read { conversationId, messageId }`
+//   server → `message { conversationId, id, authorId, text, at, seq }`, `typing { conversationId, userId }`,
+//            `read { conversationId, userId, messageId }`
+// A message's id is the one its sender drew, so the sender's own copy is replaced by the server's, never doubled.
+
+/// One message.
+public struct ChatMessage: Equatable {
+  public let id: String
+  public let authorId: String
+  public let text: String
+  /// When it was written, in milliseconds: the order the conversation shows.
+  public let at: Double
+  /// Sent, not yet stored by the server (drawn faded).
+  public var pending: Bool = false
+}
+
+/// A message as the server sends it; none when it is not one.
+public func chatMessage(_ data: JSONValue) -> ChatMessage? {
+  guard let id = data["id"]?.string, let author = data["authorId"]?.string else { return none }
+  return ChatMessage(id: id, authorId: author, text: data["text"]?.string ?? "", at: data["at"]?.number ?? 0.0)
+}
+
+/// A conversation as the server reads it: its messages and the sequence they were read at.
+public struct ChatPage {
+  public let messages: [ChatMessage]
+  public let seq: Double
+}
+
+/// The chat server.
+public let chatServer = "https://chat.example.com"
+let chatNamespace = "/chat"
+
+@Observable
+public final class ChatStore {
+  /// The conversation's messages, oldest first.
+  public let messages: LiveList<ChatMessage> = LiveList(key: { $0.id }, order: { a, b in a.at < b.at })
+  /// Who is typing now (forgotten 6 s after they last said so).
+  public let typing = LivePresence()
+  /// The last message each person has read, by person.
+  public private(set) var readUpTo: [String: String] = [:]
+  public let conversationId: String
+  public let me: String
+  @ObservationIgnored private let socket: SocketIOClient
+  @ObservationIgnored private let reload: (String) async -> ChatPage?
+  @ObservationIgnored private var lastTyping = 0.0
+
+  /// `reload` reads the conversation over HTTP: its messages and the server's sequence they were read at.
+  public init(
+    _ conversationId: String,
+    me: String,
+    socket: SocketIOClient = SocketIOClient.shared(chatServer),
+    reload: (String) async -> ChatPage?,
+  ) {
+    self.conversationId = conversationId
+    self.me = me
+    self.socket = socket
+    self.reload = reload
+  }
+
+  /// Follows the conversation until the call it returns: its room, its events, and a read again on every connection after a
+  /// drop or a pause (what the events missed while it was away).
+  public func follow() -> () -> Void {
+    let id = conversationId
+    let room = socket.subscribe(
+      SocketIORoom(
+        key: "conversation:\(id)",
+        namespace: chatNamespace,
+        join: "conversation:join",
+        leave: "conversation:leave",
+        payload: jsonObject(["conversationId": String.encode(id)]),
+      ),
+    )
+    let stopMessages = socket.on("message", namespace: chatNamespace) { data in self.received(data) }
+    let stopTyping = socket.on("typing", namespace: chatNamespace) { data in
+      if data["conversationId"]?.string == id, let who = data["userId"]?.string, who != self.me { self.typing.mark(who) }
+    }
+    let stopRead = socket.on("read", namespace: chatNamespace) { data in
+      if data["conversationId"]?.string == id, let who = data["userId"]?.string, let message = data["messageId"]?.string {
+        self.readUpTo = self.readUpTo.setting(who, message)
+      }
+    }
+    let stopConnection = socket.onConnection(
+      namespace: chatNamespace,
+      connected: { _ in Task { await self.catchUp() } },
+      disconnected: { self.typing.clearAll() },
+    )
+    return {
+      room()
+      stopMessages()
+      stopTyping()
+      stopRead()
+      stopConnection()
+    }
+  }
+
+  /// The conversation read again; the events that crossed the read are kept by their sequence.
+  public func catchUp() async {
+    guard let page = await reload(conversationId) else { return }
+    messages.load(page.messages, version: page.seq)
+  }
+
+  /// A message event: this conversation's is merged by id, its author no longer typing.
+  public func received(_ data: JSONValue) {
+    if data["conversationId"]?.string != conversationId { return }
+    guard let message = chatMessage(data) else { return }
+    typing.clear(message.authorId)
+    _ = messages.upsert(message, version: liveVersion(data["seq"]))
+  }
+
+  /// Sends `text`: drawn at once under the id the server will store it as, replaced by the server's copy.
+  public func send(_ text: String, id: String, at: Double) {
+    let body = text.trimmed()
+    if body.isEmpty { return }
+    messages.put(ChatMessage(id: id, authorId: me, text: body, at: at, pending: true))
+    socket.emit(
+      "message:send",
+      jsonObject(["conversationId": String.encode(conversationId), "id": String.encode(id), "text": String.encode(body)]),
+      namespace: chatNamespace,
+      ack: { stored in self.received(stored) },
+    )
+  }
+
+  /// The reader is typing: said at most every 3 s, which the others' 6 s presence outlasts.
+  public func typed(at now: Double) {
+    if now - lastTyping < 3000.0 { return }
+    lastTyping = now
+    socket.emit("typing", jsonObject(["conversationId": String.encode(conversationId)]), namespace: chatNamespace)
+  }
+
+  /// The reader saw up to `messageId` (the receipt the others draw).
+  public func markRead(_ messageId: String) {
+    socket.emit(
+      "read",
+      jsonObject(["conversationId": String.encode(conversationId), "messageId": String.encode(messageId)]),
+      namespace: chatNamespace,
+    )
+  }
+}

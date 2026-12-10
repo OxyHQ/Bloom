@@ -1,0 +1,23 @@
+import { $r, $state, $switch, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+function f(s: string): string {
+return s;
+}
+
+export interface FoldersProps {
+  readonly onSubmit: (p0: number) => void;
+}
+export function Folders(props: FoldersProps): Node {
+const [selected, setSelected] = $state<string | undefined>("selected:string | undefined", undefined);
+const [rating, setRating] = $state<number | undefined>("rating:number | undefined", undefined);
+const $view = VStack(Text($r(() => (selected() == null) ? "All" : f((selected() as string)))), $switch(() => (selected() != null) ? 0 : 1, [() => Text($r(() => f((selected() as string))))]), m$onPress(Button(Text("Rate")), () => {
+if (rating() != null) {
+props.onSubmit((rating() as number));
+}
+}), m$onPress(Button(Text("Pick")), () => {
+setSelected("a");
+}));
+return $view;
+}
+

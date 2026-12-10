@@ -1,0 +1,16 @@
+import StepFlow
+
+test("the progress fills the steps done and the current one") {
+  #expect(stepProgressFills(count: 3, current: 0) == [1.0, 0.0, 0.0])
+  #expect(stepProgressFills(count: 3, current: 1) == [1.0, 1.0, 0.0])
+  #expect(stepProgressFills(count: 3, current: 5) == [1.0, 1.0, 1.0])
+  #expect(stepProgressFills(count: 0, current: 0) == [])
+}
+
+test("a step arrives from the side the person is going, and fades in") {
+  #expect(stepArrival(forward: true).from == STEP_ARRIVAL_DISTANCE)
+  #expect(stepArrival(forward: false).from == -STEP_ARRIVAL_DISTANCE)
+  #expect(stepArrival(forward: true).keyframes.last?.value == 0.0)
+  #expect(STEP_ARRIVAL_FADE.from == 0.0)
+  #expect(STEP_ARRIVAL_FADE.keyframes.last?.value == 1.0)
+}

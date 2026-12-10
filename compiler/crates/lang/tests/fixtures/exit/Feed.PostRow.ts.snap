@@ -1,0 +1,35 @@
+import { RiHeartFill, RiHeartLine, RiVerifiedBadgeLine } from "@oxy.so/bloom-language/dom/glyphs";
+import { $each, $observed, $r, $state, $switch, Avatar, Button, HStack, Icon, ScrollView, Spacer, Text, VStack, m$align, m$foreground, m$lines, m$onPress, m$padding, m$refreshable, m$size, m$spacing, m$style, m$tint, m$weight } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type Task, refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
+import { Date$formatted, DateFormat$$get$relative } from "../../.bloom/std/Bloom/Time.bloom";
+import { type MentionAPI, MentionAPI$$live } from "../API/MentionAPI.bloom";
+import { type Post, type FeedModel, FeedModel$$init, FeedModel$like, FeedModel$refresh } from "./FeedModel.bloom";
+
+export interface PostRowProps {
+  readonly post: Post;
+  readonly onLike: () => Promise<void>;
+}
+export function PostRow(props: PostRowProps): Node {
+const $view = m$padding(m$spacing(m$align(HStack(m$size(Avatar($r(() => props.post.author.avatar)), "md"), m$spacing(m$align(VStack(m$spacing(HStack(m$lines(m$weight(Text($r(() => props.post.author.name)), "semibold"), 1), $switch(() => (props.post.author.isVerified) ? 0 : 1, [() => m$foreground(Icon(RiVerifiedBadgeLine), "primary")]), Spacer(), m$foreground(Text($r(() => Date$formatted(props.post.createdAt, DateFormat$$get$relative()))), "muted")), "xs"), Text($r(() => props.post.text)), m$tint(m$onPress(m$size(m$style(Button(Icon($r(() => props.post.isLiked ? RiHeartFill : RiHeartLine)), Text($r(() => `${props.post.likes}`))), "plain"), "sm"), () => void (async () => {
+await (props.onLike());
+})()), $r(() => props.post.isLiked ? ("danger") : ("neutral")))), "start"), "xs")), "start"), "sm"), "md");
+return $view;
+}
+
+export function FeedScreen(props: Record<string, never> = {}): Node {
+const [model, setModel] = $state<FeedModel>("model:FeedModel", FeedModel$$init(MentionAPI$$live()));
+const model$observed = $observed(() => model(), ["posts"]);
+const [__refreshing0, set__refreshing0] = $state<boolean>("__refreshing0:boolean", false);
+const $view = m$refreshable(ScrollView(VStack($each(() => model$observed().posts, (post, $index) => PostRow({ get post() {
+return post();
+}, onLike: async () => await (FeedModel$like(model$observed(), post())) })))), refreshAction([__refreshing0, set__refreshing0] as const, async () => (await (async () => {
+try {
+return await (FeedModel$refresh(model$observed()));
+} catch {
+return undefined;
+}
+})())));
+return $view;
+}
+

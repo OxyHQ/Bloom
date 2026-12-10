@@ -1,0 +1,24 @@
+import type { Node, Value } from "@oxy.so/bloom-language/dom";
+export interface Post {
+  readonly id: string;
+  readonly text: string;
+  likes: number;
+  isLiked: boolean;
+}
+export interface PostRowProps {
+  readonly post: Post;
+  readonly dense?: boolean;
+  readonly onLike: () => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(PostRow())` in Bloom, `mount(PostRow, element, props)` from TS). */
+export declare const PostRow: (props: PostRowProps) => Node;
+export interface ComposerProps {
+  readonly isOn: readonly [Value<boolean>, (value: boolean) => void];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Composer())` in Bloom, `mount(Composer, element, props)` from TS). */
+export declare const Composer: (props: ComposerProps) => Node;
+export interface Feed {
+  count: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FeedScreen())` in Bloom, `mount(FeedScreen, element, props)` from TS). */
+export declare const FeedScreen: () => Node;

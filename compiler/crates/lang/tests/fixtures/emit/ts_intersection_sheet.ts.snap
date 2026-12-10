@@ -1,0 +1,23 @@
+import { $state, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { NoteRows } from "./ts_intersection_rows.bloom";
+import { type Note } from "@/draft-intersection";
+
+export interface NoteSheetProps {
+  readonly notes: readonly Note[];
+}
+export function NoteSheet(props: NoteSheetProps): Node {
+const [picked, setPicked] = $state<Note | undefined>("picked:Note | undefined", undefined);
+const open: (note: Note) => void = (note: Note): void => {
+setPicked(note);
+};
+const $view = VStack(NoteRows({ get notes() {
+return props.notes;
+}, onPick: (note: Note) => open(note) }), NoteRows({ get notes() {
+return props.notes;
+}, get onPick() {
+return open;
+} }));
+return $view;
+}
+

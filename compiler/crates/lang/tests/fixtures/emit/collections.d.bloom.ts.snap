@@ -1,0 +1,10 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+interface Seen {
+  readonly ids: ReadonlySet<string>;
+  readonly counts: ReadonlyMap<number, string>;
+}
+export interface TagsProps {
+  readonly seen: Seen;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Tags())` in Bloom, `mount(Tags, element, props)` from TS). */
+export declare const Tags: (props: TagsProps) => Node;

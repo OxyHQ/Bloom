@@ -1,0 +1,143 @@
+// `TextField($draft, "Write")`: a single-line field, body text in `text` over the input fill.
+// The field's chrome (focus ring, clear button, the input group) is a follow-up.
+#if canImport(SwiftUI)
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
+
+public struct TextField: View {
+  @Binding var text: String
+  let placeholder: String
+  private var prompt: String?
+  private var capitalization: Tokens.Autocapitalize?
+  private var correction: Bool?
+  private var fieldShape: Tokens.FieldShape = .rounded
+  private var floating = false
+  private var isDisabled = false
+  private var isInvalid = false
+  private var content: Tokens.ContentType?
+  private var submit: Tokens.SubmitLabel?
+  private var onSubmitAction: (@MainActor () -> Void)?
+  private var focusOnAppear = false
+  private var limit: Int?
+  private var keyboardType: Tokens.Keyboard?
+  private var lines: Int?
+  private var readOnly = false
+  /// `.focused($typing)`: the field's focus, both ways (the app's Bool, SwiftUI's focus state kept equal to it).
+  private var focusBinding: Binding<Bool>?
+  @FocusState private var focused: Bool
+  @Environment(\.bloomPalette) private var palette
+
+  public init(_ text: Binding<String>, _ placeholder: String = "") {
+    self._text = text
+    self.placeholder = placeholder
+  }
+
+  public var body: some View {
+    let limit = self.limit
+    let bound = Binding(get: { text }, set: { text = BloomInputText.limited($0, to: limit) })
+    let label = prompt ?? placeholder
+    // `.floatingLabel()`: the label still names the field, its prompt is empty: the label is drawn in the field instead (`FloatingFieldLabel`).
+    let shown = floating ? SwiftUI.Text(verbatim: "") : nil
+    Group {
+      if let lines, lines > 1 {
+        SwiftUI.TextField(label, text: bound, prompt: shown, axis: .vertical).lineLimit(1...lines)
+      } else {
+        SwiftUI.TextField(label, text: bound, prompt: shown)
+      }
+    }
+    .font(BloomTextStyle.step(.body).font)
+    .foregroundStyle(palette.color(.foreground))
+    .focused($focused)
+    .submitLabel(bloomSubmitLabel(submit))
+    .onSubmit { onSubmitAction?() }
+    .modifier(BloomSecureTraits(capitalization: capitalization, correction: correction, content: content))
+    .modifier(KeyboardKind(kind: keyboardType))
+    .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !text.isEmpty))
+    .disabled(readOnly)
+    .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled))
+    .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
+    .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
+    .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
+  }
+
+  public func placeholder(_ value: String) -> Self { var f = self; f.prompt = value; return f }
+  public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var f = self; f.capitalization = value; return f }
+  public func shape(_ value: Tokens.FieldShape) -> Self { var f = self; f.fieldShape = value; return f }
+  public func autocorrect(_ enabled: Bool) -> Self { var f = self; f.correction = enabled; return f }
+  /// `.floatingLabel()`: the label sits in the field where the text starts and floats up as a caption while the field has focus or text.
+  public func floatingLabel(_ value: Bool = true) -> Self { var f = self; f.floating = value; return f }
+  public func bloomDisabled(_ value: Bool = true) -> Self { var f = self; f.isDisabled = value; return f }
+  public func invalid(_ value: Bool = true) -> Self { var f = self; f.isInvalid = value; return f }
+  public func contentType(_ value: Tokens.ContentType) -> Self { var f = self; f.content = value; return f }
+  public func textContentType(_ value: Tokens.ContentType) -> Self { contentType(value) }
+  public func submitLabel(_ value: Tokens.SubmitLabel) -> Self { var f = self; f.submit = value; return f }
+  public func onSubmit(_ action: @escaping @MainActor () -> Void) -> Self { var f = self; f.onSubmitAction = action; return f }
+  public func autoFocus(_ value: Bool = true) -> Self { var f = self; f.focusOnAppear = value; return f }
+  public func maxLength(_ value: Int) -> Self { var f = self; f.limit = value; return f }
+  public func maxLength(_ value: Double) -> Self { maxLength(Int(value)) }
+  public func keyboard(_ value: Tokens.Keyboard) -> Self { var f = self; f.keyboardType = value; return f }
+  public func focused(_ binding: Binding<Bool>) -> Self { var f = self; f.focusBinding = binding; return f }
+  /// `.multiline(4)`: grows to that many lines.
+  public func multiline(_ lines: Int = 4) -> Self { var f = self; f.lines = lines; return f }
+  public func editable(_ value: Bool = true) -> Self { var f = self; f.readOnly = !value; return f }
+  /// `.size(…)`: the shell keeps the field's 36 (Kotlin's field is one size on a phone).
+  public func size(_ value: Tokens.ControlSize) -> Self { self }
+}
+
+/// `.keyboard(.emailAddress)`: the system keyboard for the field's text.
+private struct KeyboardKind: ViewModifier {
+  let kind: Tokens.Keyboard?
+  func body(content: Content) -> some View {
+    #if canImport(UIKit)
+    let type: UIKeyboardType = switch kind {
+    case .emailAddress?: .emailAddress
+    case .numeric?: .numbersAndPunctuation
+    case .numberPad?: .numberPad
+    case .decimalPad?: .decimalPad
+    case .phonePad?: .phonePad
+    case .url?: .URL
+    case .webSearch?: .webSearch
+    default: .default
+    }
+    content.keyboardType(type)
+    #else
+    content
+    #endif
+  }
+}
+
+/// A text field's floating label (`.floatingLabel()`, the old kit's `FloatingLabelInput`): the field is taller to hold the caption (25 above the
+/// text, 7 under it) and the label is drawn over it 6 in from the shell's edge: the body's 14 in the muted colour 16 down at rest, a 12 caption
+/// 5 from the top while the field has focus or text, over the kit's fast 150 ms (none with reduced motion). It is hidden from VoiceOver: the field
+/// is named by it.
+struct FloatingFieldLabel: ViewModifier {
+  let label: String
+  let on: Bool
+  let floated: Bool
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    if on {
+      content
+        .padding(.top, 25)
+        .padding(.bottom, 7)
+        .overlay(alignment: .topLeading) {
+          SwiftUI.Text(verbatim: label)
+            .font(.system(size: floated ? 12 : 14, weight: .medium))
+            .foregroundStyle(palette.color(.muted))
+            .lineLimit(1)
+            .padding(.top, floated ? 5 : 16)
+            .offset(x: -6)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: floated)
+        }
+    } else {
+      content
+    }
+  }
+}
+#endif

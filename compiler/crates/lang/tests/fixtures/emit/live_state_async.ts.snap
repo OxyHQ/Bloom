@@ -1,0 +1,58 @@
+import { $onChange, $r, $state, $task, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+interface Account {
+  readonly id: string;
+}
+
+async function fetchAccount(): Promise<Account | undefined> {
+return { id: "a" };
+}
+
+async function fetchPosts(id: string): Promise<readonly string[]> {
+return [id];
+}
+
+function ProfileScreen(props: Record<string, never> = {}): Node {
+const [user, setUser] = $state<Account | undefined>("user:Account | undefined", undefined);
+const [posts, setPosts] = $state<readonly string[]>("posts:readonly string[]", []);
+const [chosen, setChosen] = $state<string>("chosen:string", "posts");
+const [count, setCount] = $state<number>("count:number", 0);
+const readPosts: (fresh: boolean) => Promise<void> = async (fresh: boolean): Promise<void> => {
+const $t0 = user();
+if (!($t0 != null)) {
+return;
+}
+const got = await (fetchPosts($t0.id + chosen()));
+setPosts(fresh ? got : ([...posts(), ...got]));
+setCount(count() + (1));
+};
+const readProfile: () => Promise<void> = async (): Promise<void> => {
+const found = await (fetchAccount());
+setUser(found);
+await (readPosts(true));
+};
+const select: (key: string) => void = (key: string): void => {
+setChosen(key);
+void (async () => {
+await (readPosts(true));
+})();
+};
+const $view = VStack(Text($r(() => `${posts().length}`)), m$onPress(Text("x"), () => select("media")));
+$task(async ($signal: AbortSignal) => {
+await (readProfile());
+});
+$task(async ($signal: AbortSignal) => {
+const $t1 = user();
+if ($t1 != null) {
+setPosts(await (fetchPosts($t1.id)));
+}
+}, () => [chosen()]);
+$onChange<number>(() => count(), ($a: number, $b: number) => $a === $b, ($old: number, $new: number) => {
+void (async () => {
+setPosts(await (fetchPosts(chosen())));
+})();
+});
+return $view;
+}
+

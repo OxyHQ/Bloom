@@ -1,6 +1,6 @@
 # The web scrollbar (DOM runtime)
 
-Every scroller the DOM runtime draws (`ScrollArea`, `VirtualList`, the chat thread, the sidebar, menus, sheets, text fields, code blocks) has one thin scrollbar in the theme's colour. It is CSS only, in `packages/bloom-language/src/dom/page.css`: no script measures, no overlay is drawn, and the browser keeps its own scrolling (wheel, touch, keyboard, drag, rubber-band).
+Every scroller the DOM runtime draws (`ScrollArea`, `VirtualList`, the chat thread, the sidebar, menus, sheets, text fields, code blocks) has one thin scrollbar in the theme's colour. It is CSS only, in `runtime/web/src/page.css`: no script measures, no overlay is drawn, and the browser keeps its own scrolling (wheel, touch, keyboard, drag, rubber-band).
 
 ## What the React kit did (the oracle)
 

@@ -1,7 +1,7 @@
 # Layout audit of the DOM renderer: what measures, and what replaces it
 
 The owner's principle: Bloom is fast and efficient and does nothing tricky; layouts only distribute; nothing is measured or calculated that the browser's layout
-can do. This is an inventory of every use of measuring or script-driven layout in `packages/bloom-language/src/dom` on `claude/web-app4`
+can do. This is an inventory of every use of measuring or script-driven layout in `runtime/web/src` on `claude/web-app4`
 (`getBoundingClientRect`, `offsetWidth/Height`, `clientWidth/Height`, `scrollHeight`, `getComputedStyle`, `ResizeObserver`, per-frame `requestAnimationFrame`, CSS
 variables that script fills in to place something), with its declarative substitute and what became of it. `claude/perf-declarative` audits the runtime of the DOM and of Kotlin:
 its rows below say "perf-declarative" and are not duplicated here. (That branch had no commit of its own yet when this was written; `claude/chrome-match` had not touched

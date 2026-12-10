@@ -1,0 +1,16 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface PaneProps {
+  readonly onTap: () => Promise<void>;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Pane())` in Bloom, `mount(Pane, element, props)` from TS). */
+export declare const Pane: (props: PaneProps) => Node;
+export type Session = "signedOut" | "signedIn";
+export declare const session: import("@oxy.so/bloom-language").EnvironmentKey<Session>;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Account())` in Bloom, `mount(Account, element, props)` from TS). */
+export declare const Account: () => Node;
+export interface SectionProps {
+  readonly title: string;
+  readonly rows: () => Node;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Section())` in Bloom, `mount(Section, element, props)` from TS). */
+export declare const Section: (props: SectionProps) => Node;

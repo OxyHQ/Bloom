@@ -1,0 +1,26 @@
+import type { Node, Observable } from "@oxy.so/bloom-language/dom";
+export interface Post {
+  readonly id: string;
+  likes: number;
+  isLiked: boolean;
+}
+export interface FeedModel extends Observable {
+  posts: readonly Post[];
+  isLoading: boolean;
+  filter: string;
+  cursor: string | undefined;
+  source: string;
+}
+export declare const FeedModel: new () => FeedModel;
+export declare function FeedModel$$init(source: string): FeedModel;
+export declare function FeedModel$isEmpty(self: FeedModel): boolean;
+export declare function FeedModel$load(self: FeedModel): void;
+export declare function FeedModel$like(self: FeedModel, post: Post): void;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FeedScreen())` in Bloom, `mount(FeedScreen, element, props)` from TS). */
+export declare const FeedScreen: () => Node;
+export interface FilterBarProps {
+  readonly model: FeedModel;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FilterBar())` in Bloom, `mount(FilterBar, element, props)` from TS). */
+export declare const FilterBar: (props: FilterBarProps) => Node;
+export declare function tally(): number;

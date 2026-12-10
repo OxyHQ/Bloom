@@ -1,0 +1,11 @@
+/// Around the screens of the group, inside the root layout. The group adds no segment.
+struct ShopLayout: View {
+  let content: View
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text("Shop")
+      content
+    }
+  }
+}

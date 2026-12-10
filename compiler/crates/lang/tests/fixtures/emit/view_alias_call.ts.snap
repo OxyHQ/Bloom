@@ -1,0 +1,24 @@
+import { $each, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface RowProps {
+  readonly title: string;
+  readonly onOpen?: (() => void) | undefined;
+}
+export function Row(props: RowProps): Node {
+const $view = Text($r(() => props.title));
+return $view;
+}
+
+export const RowAlias = Row;
+
+export interface ListProps {
+  readonly titles: readonly string[];
+}
+export function List(props: ListProps): Node {
+const $view = VStack($each(() => props.titles, (t, $index) => RowAlias({ get title() {
+return t();
+}, onOpen: undefined })));
+return $view;
+}
+

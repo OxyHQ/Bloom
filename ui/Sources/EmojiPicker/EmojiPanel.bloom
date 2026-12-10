@@ -1,0 +1,239 @@
+// An emoji picker (Mention's `EmojiPickerSheet`, its curated set from `utils/emojiData.ts`): a row of category tabs, then each
+// category under its heading as a grid eight across, the recently used first. A tab scrolls its category to the top; a press
+// chooses the emoji, remembers it among the recent (32 at most, newest first, in the app's own store) and hands it to the caller,
+// who inserts it and closes whatever presented the picker.
+//
+//     BottomSheet { EmojiPanel(onSelect: { emoji in insert(emoji); open = false }) }
+//
+// The categories' names are the set's own (English), as Mention's are. Pure flow: a scroller of rows, no measuring.
+
+/// One category of the set.
+public struct EmojiCategory: Equatable {
+  public let id: String
+  public let name: String
+  public let icon: String
+  public let emojis: [String]
+}
+
+/// How many recent emojis are kept (`MAX_RECENT_EMOJIS`).
+public let EMOJI_RECENT_MAX = 32
+/// The grid's columns (`NUM_COLUMNS`).
+public let EMOJI_COLUMNS = 8
+/// The recent category's id, name and tab.
+public let EMOJI_RECENT_ID = "recent"
+
+/// The curated set, in its order (`EMOJI_CATEGORIES` without the recent, which is the reader's).
+public let EMOJI_CATEGORIES: [EmojiCategory] = [
+  EmojiCategory(
+    id: "smileys",
+    name: "Smileys & People",
+    icon: "😀",
+    emojis: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣", "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
+      "😘", "😗", "😙", "😚", "😋", "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "🤐", "🤨",
+      "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "🤥", "😎", "🤩", "🥳", "🥸", "🥴", "😞", "😟", "😠",
+      "😡", "😢", "😭", "😤", "😖", "😣", "😥", "😰", "😨", "😱", "😳", "🤯", "😦", "😧", "😮", "😲",
+      "😴", "😪", "🤤", "😵", "🤐", "🥴", "🤢", "🤮", "🤧", "🥵", "🥶", "😷", "🤒", "🤕", "👻", "💩",
+      "🤡", "👾", "👽", "🤖", "🎃", "🙈", "🙉", "🙊",
+    ],
+  ),
+  EmojiCategory(
+    id: "gestures",
+    name: "Hands & Gestures",
+    icon: "👍",
+    emojis: [
+      "👏", "👍", "👎", "👊", "✊", "🤛", "🤜", "🤞", "✌️", "🤟", "🤘", "👌", "🤏", "👈", "👉", "👆",
+      "👇", "☝️", "✋", "🤚", "🖐️", "🖖", "👋", "🤙", "💪", "🦾", "🙏", "🤝", "✍️", "💅", "🤳", "💪",
+    ],
+  ),
+  EmojiCategory(
+    id: "hearts",
+    name: "Hearts & Love",
+    icon: "❤️",
+    emojis: [
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💘", "💝", "💖", "💗", "💓", "💞", "💕",
+      "💌", "💋", "💍", "💐", "🌹", "🌺", "🌻", "🌷",
+    ],
+  ),
+  EmojiCategory(
+    id: "nature",
+    name: "Animals & Nature",
+    icon: "🐶",
+    emojis: [
+      "🐶", "🐱", "🐭", "🐹", "🐰", "🐻", "🐼", "🐨", "🐯", "🦁", "🐮", "🐷", "🐸", "🐵", "🐒", "🐔",
+      "🐧", "🐦", "🦅", "🦋", "🐛", "🐝", "🐢", "🐍", "🐳", "🐠", "🐙", "🐚", "🦀", "🦐", "🦄", "🦎",
+      "🌲", "🌳", "🌴", "🌵", "🌿", "🍀", "🍁", "🍂",
+    ],
+  ),
+  EmojiCategory(
+    id: "food",
+    name: "Food & Drink",
+    icon: "🍔",
+    emojis: [
+      "🍎", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🍒", "🍑", "🍍", "🥑", "🥭", "🥔", "🥕", "🌽", "🌶️",
+      "🍔", "🍕", "🌮", "🌯", "🍿", "🥪", "🍳", "🍰", "🎂", "🍭", "🍫", "🍩", "🍦", "🍷", "🍺", "☕",
+    ],
+  ),
+  EmojiCategory(
+    id: "activities",
+    name: "Activities",
+    icon: "⚽",
+    emojis: [
+      "⚽", "🏀", "🏈", "⚾", "🎾", "🏐", "🎱", "🏓", "🎸", "🎵", "🎶", "🎤", "🎬", "🎨", "🎮", "🎲",
+      "🏆", "🏅", "🥇", "🥈", "🥉", "🎯", "🧩", "🎭",
+    ],
+  ),
+  EmojiCategory(
+    id: "objects",
+    name: "Objects",
+    icon: "💡",
+    emojis: [
+      "💡", "📱", "💻", "📷", "📹", "📺", "📣", "🔔", "📧", "📝", "📖", "📚", "💰", "💎", "🔮", "🔭",
+      "💣", "🔪", "🛡️", "🔑", "🔒", "📦", "🎁", "🎈", "🎉", "🎊", "🏁", "🚩", "🏳️", "🏴", "✉️", "📌",
+    ],
+  ),
+  EmojiCategory(
+    id: "symbols",
+    name: "Symbols",
+    icon: "✨",
+    emojis: [
+      "✨", "🌟", "💫", "🔥", "💥", "💯", "❗", "❓", "✅", "❌", "🚫", "💤", "💨", "💦", "🎵", "🎶",
+      "♻️", "⚛️", "🔯", "☮️", "☢️", "☣️", "📴", "🔈", "⭐", "🌠", "⚡", "🌈", "☀️", "🌤️", "⛅", "🌧️",
+    ],
+  ),
+]
+
+/// `recent` with `emoji` in front, each once, at most `EMOJI_RECENT_MAX` (`saveRecentEmoji`).
+public func emojiRecentAdding(_ recent: [String], _ emoji: String) -> [String] {
+  Array(([emoji] + recent.filter { $0 != emoji }).prefix(EMOJI_RECENT_MAX))
+}
+
+/// The categories shown: the recent first while there are any, then the set (`categories`, empty ones left out).
+public func emojiCategoriesShown(_ recent: [String]) -> [EmojiCategory] {
+  let head = recent.isEmpty ? [] : [EmojiCategory(id: EMOJI_RECENT_ID, name: "Recently Used", icon: "\u{1F552}", emojis: recent)]
+  return head + EMOJI_CATEGORIES.filter { !$0.emojis.isEmpty }
+}
+
+/// One row of the picker's list: a category's heading or eight of its emojis.
+public struct EmojiRow: Equatable, Identifiable {
+  public let id: String
+  public let heading: String?
+  public let emojis: [String]
+}
+
+/// The list's rows (`chunk(cat.emojis, NUM_COLUMNS)` under each heading): a heading's id is its category's.
+public func emojiRows(_ categories: [EmojiCategory]) -> [EmojiRow] {
+  var rows: [EmojiRow] = []
+  for category in categories {
+    rows.append(EmojiRow(id: category.id, heading: category.name, emojis: []))
+    var at = 0
+    var index = 0
+    while at < category.emojis.count {
+      rows.append(EmojiRow(id: "\(category.id)-\(index)", heading: none, emojis: Array(category.emojis.dropFirst(at).prefix(EMOJI_COLUMNS))))
+      at += EMOJI_COLUMNS
+      index += 1
+    }
+  }
+  return rows
+}
+
+/// The picker.
+public struct EmojiPanel: View {
+  /// The emoji chosen.
+  let onSelect: (String) -> Void
+  /// The store the recent emojis are kept in, and its key (the app's own: Mention keeps `recent_emojis`).
+  var store: String = "bloom.emoji"
+  var key: String = "recent"
+  /// The list's height (the original's sheet: 350 at least).
+  var height: Double = 360.0
+
+  @State private var active: String = "smileys"
+  @State private var recent: [String] = []
+  @State private var started: Bool = false
+  @State private var target: String? = none
+
+  func choose(_ emoji: String) {
+    let next = emojiRecentAdding(recent, emoji)
+    recent = next
+    KeyValueStore(name: store).set(JSON.stringify(Array.encode(next, { String.encode($0) })), for: key)
+    onSelect(emoji)
+  }
+
+  var body: some View {
+    let categories = emojiCategoriesShown(recent)
+    VStack(alignment: .leading, spacing: .none) {
+      ScrollArea {
+        HStack(alignment: .center, spacing: .xs) {
+          for category in categories {
+            Text(category.icon)
+              .font(.xl)
+              .leading("28px")
+              .padding(.all, "10")
+              .border(active == category.id ? .primary : .transparent, .thick, .bottom)
+              .role(.tab)
+              .label(category.name)
+              .pressFade()
+              .onPress {
+                active = category.id
+                target = category.id
+              }
+              .id(category.id)
+          }
+        }
+        .padding(.horizontal, .sm)
+      }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .border(.border, .thin, .bottom)
+      VirtualList(emojiRows(categories)) { row in
+        if let heading = row.heading {
+          Text(heading)
+            .font(.sm)
+            .weight(.semibold)
+            .textCase(.uppercase)
+            .tracking(.wide)
+            .foregroundStyle(.muted)
+            .padding(.horizontal, .lg)
+            .padding(.top, .md)
+            .padding(.bottom, "6")
+            .frame(width: .full)
+        } else {
+          HStack(alignment: .center, spacing: .none) {
+            for (column, emoji) in row.emojis.enumerated() {
+              Text(emoji)
+                .font("3xl")
+                .textAlign(.center)
+                .frame(width: .full)
+                .aspectRatio(1.0)
+                .flex("1")
+                .role(.button)
+                .label(emoji)
+                .pressFade("60")
+                .onPress { choose(emoji) }
+                .id(column)
+            }
+            // The last row's empty cells keep the grid's columns.
+            for pad in 0..<(EMOJI_COLUMNS - row.emojis.count) {
+              VStack(spacing: .none) {}.aspectRatio(1.0).flex("1").id("pad-\(pad)")
+            }
+          }
+          .padding(.horizontal, .sm)
+          .frame(width: .full)
+        }
+      }
+      .scrollPosition(id: $target)
+      .frame(height: height)
+    }
+    .frame(width: .full)
+    .task {
+      if !started {
+        started = true
+        if let saved = KeyValueStore(name: store).string(key) {
+          if let list = try? JSON.decode(JSONValue.self, from: saved) {
+            recent = (list.array ?? []).compactMap { $0.string }
+          }
+        }
+      }
+    }
+  }
+}

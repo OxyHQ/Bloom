@@ -1,0 +1,171 @@
+/* A menu (`dropdown-menu/DropdownMenu.web.tsx`), in its panel (`floating.css`), in bloom.css only
+   for a page that draws one (`needs:bl-menu`). Its geometry is the menu density's at `md`
+   (`use-menu-density.ts`: 28px rows 2px apart, 8px in, a 20px glyph 8px before the label, a 36px
+   gutter for a check or a dot; `floating/constants.ts`'s row recipe); its colours are the menu
+   palette's (`--bl-menu-*`). */
+
+/* `TriggerSlot`'s wrapper: its own box, at the start of its stack's cross axis. */
+.bl-menu-trigger {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  position: relative;
+}
+.bl-menu-list,
+.bl-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+}
+.bl-menu-list {
+  /* A list in a floating box keeps its scroll to itself: at its end the page behind does not move. */
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+.bl-menu-section {
+  position: relative;
+  flex: none;
+}
+.bl-menu-item {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 28px;
+  gap: 8px;
+  padding: 4px 8px;
+  user-select: none;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* A check or a radio row: its label starts at the gutter, the mark 8px from the start. */
+.bl-menu-item.bl-menu-gutter {
+  padding-left: 36px;
+}
+/* Hover, keyboard focus and a checked row share one highlight, a press a stronger one: layers of the menu's ink over the glass
+   (`floating.css`), rounded concentric inside the panel's padding (`nodes.css`); a disabled row takes none. */
+.bl-menu-item:not([aria-disabled="true"]):is(
+  :hover,
+  :focus-visible,
+  [aria-checked="true"],
+  .bl-menu-sub[aria-expanded="true"]
+) {
+  background-color: var(--bl-menu-row);
+}
+.bl-menu-item:not([aria-disabled="true"]):active {
+  background-color: var(--bl-menu-row-pressed);
+}
+.bl-menu-item[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.bl-menu-text {
+  flex: 1 1 0%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--bl-menu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-menu-destructive > .bl-menu-text {
+  color: var(--bl-menu-destructive);
+}
+.bl-menu-item[aria-disabled="true"] > .bl-menu-text {
+  color: var(--bl-menu-disabled);
+}
+.bl-menu-leading {
+  flex-shrink: 0;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* The mark's 20px box 8px from the row's start, centred on its height. */
+.bl-menu-indicator {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 8px;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bl-menu-text2);
+  pointer-events: none;
+}
+.bl-menu-item[aria-checked="false"] > .bl-menu-indicator {
+  visibility: hidden;
+}
+.bl-menu-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--bl-menu-dot);
+}
+/* A section's title (`DropdownMenuLabel`): `caption-1-medium` in the quiet ink. */
+.bl-menu-label {
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.15px;
+  font-weight: 500;
+  color: var(--bl-menu-text2);
+}
+/* A divider in a menu (`DropdownMenuSeparator`): the hairline, reaching the panel's edges. */
+.bl-menu-list .bl-divider {
+  height: 1px;
+  margin: 2px -6px;
+  background: var(--bl-menu-border);
+}
+/* A section is set apart from a row beside it that is not a divider (`setApart`): the same line,
+   drawn over the room it takes. */
+:is(.bl-menu-list, .bl-menu-section) > :not(.bl-divider) + .bl-menu-section,
+:is(.bl-menu-list, .bl-menu-section) > .bl-menu-section + :not(.bl-divider) {
+  margin-top: 7px;
+}
+:is(.bl-menu-list, .bl-menu-section) > :not(.bl-divider) + .bl-menu-section::before,
+:is(.bl-menu-list, .bl-menu-section) > .bl-menu-section + :not(.bl-divider)::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: -6px;
+  right: -6px;
+  height: 1px;
+  background: var(--bl-menu-border);
+  pointer-events: none;
+}
+/* A submenu (`Submenu`): its row's chevron at the end (its row highlighted while it is open), its rows a column as the menu's (in a panel
+   of their own beside the menu, or in place of its rows under a Back row: `menu.ts`). */
+.bl-menu-subrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bl-menu-sub > .bl-icon {
+  margin-inline-start: auto;
+  --bl-icon: 16px;
+  color: var(--bl-menu-text2);
+}
+.bl-menu-subrows[hidden],
+.bl-menu-item[hidden],
+.bl-menu-section[hidden] {
+  display: none;
+}
+.bl-menu-back > .bl-icon {
+  --bl-icon: 16px;
+  margin-inline-end: 4px;
+  color: var(--bl-menu-text2);
+}
+.bl-menu-back {
+  font-weight: 600;
+}
+.bl-menu-level > .bl-menu-back {
+  margin-bottom: 4px;
+}

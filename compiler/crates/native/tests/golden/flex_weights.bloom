@@ -1,0 +1,14 @@
+// Two columns sharing a row two to one, a third by a share the view computes, and a side that keeps its own width.
+
+public struct Columns: View {
+  let share: Double
+
+  public var body: some View {
+    HStack {
+      Text("main").flex(2)
+      Text("aside").flex(1)
+      Text("computed").flex(share)
+      Text("fixed").flex(.none)
+    }
+  }
+}

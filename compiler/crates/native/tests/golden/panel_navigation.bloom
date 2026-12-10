@@ -1,0 +1,37 @@
+// `NavigationPanel`: the stacks in a panel keep a history of their own. A link can open in a new panel, and Back, Forward and go(delta) act on the panel they are in.
+public enum Route: Routable {
+  case home
+  case post(id: String)
+}
+
+public struct Page: View {
+  public var body: some View {
+    VStack {
+      NavigationLink(Route.post(id: "42"), newPanel: true) { Text("Open beside") }
+      Button("Forward") { goForward() }
+      Button("Back 2") { go(-2) }
+      Button("Beside") { openInNewPanel(Route.post(id: "7")) }
+    }
+  }
+}
+
+public struct Panels: View {
+  @State private var active = "a"
+  @State private var saved: NavigationHistory? = none
+  @State private var places: [String: [Int]]? = none
+
+  public var body: some View {
+    NavigationPanel(
+      id: "a",
+      active: { active == "a" },
+      source: "/",
+      state: { saved },
+      onChange: { h in saved = h },
+      openPanel: { path in active = path },
+      scroll: { places },
+      onScroll: { p in places = p },
+    ) {
+      NavigationStack(root: Route.home) { route in Page() }
+    }
+  }
+}

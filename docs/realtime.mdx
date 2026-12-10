@@ -1,0 +1,88 @@
+---
+title: Realtime
+description: One Socket.IO connection per server for the whole app, namespaces and rooms multiplexed over it, and the live stores that events land in.
+---
+
+# Realtime
+
+A live screen (a trends widget, a chat, the likes under a post, a notifications badge) listens on **one connection per server**,
+held by the standard library and shared by every view of the app:
+
+```bloom
+let socket = SocketIOClient.shared("https://api.example.com")
+socket.auth = { await session.bearer().map { token in jsonObject(["token": String.encode(token)]) } }
+```
+
+## What the connection does by itself
+
+| Concern | How |
+| --- | --- |
+| Opening and closing | It opens when the first listener, room or emit arrives and closes `idleGrace` seconds (10) after the last one goes. |
+| Namespaces | Each namespace something uses is connected over the same connection (`40/rooms,{auth}`), and left when nothing uses it. |
+| Auth | `auth` is asked anew for every namespace's connection, so a bearer refreshed since is the one sent. A refused namespace (`connect_error`) is asked again after its own backoff, with a fresh `auth`. `reconnect()` starts again at once (another account). |
+| Reconnection | `WebSocketBackoff.realtime`: 1 s doubling to 30 s, ±50 %. The server's heartbeat is watched, so a link that died silently (a phone that changed networks) is replaced. |
+| Background | After `backgroundPause` seconds (10) in the background (a hidden tab, an app left), the connection pauses; coming back connects at once. |
+| Offline | No attempt while `NetworkStatus.isOnline` is false; the network coming back connects at once. |
+| Rooms | `subscribe(room, settle:)` joins a room once it has been wanted `settle` seconds, once for every view that wants its key, leaves it with the last, joins it again after every reconnection, and keeps at most `roomLimit` (18) per namespace, leaving the oldest. |
+| Catch-up | `onConnection(namespace:)` hears each connection with `resumed`: true after a drop or a pause, the moment to read again over HTTP what the events missed. |
+
+`state` (`idle`, `connecting`, `connected`, `waiting`, `paused`, `offline`, `closed`) is observable, for a screen that says it is
+reconnecting.
+
+## In a view
+
+Everything that listens returns the call that stops it, so a `.task` ties it to the view: its `defer` runs when the view goes or
+its `id:` changes.
+
+```bloom
+// A post's counters while its row is on screen (`.onVisible` sets `visible`):
+.task(id: visible ? post.id : "") {
+  if !visible { return }
+  let stop = socket.subscribe(SocketIORoom(key: "post:\(post.id)", join: "joinPost", leave: "leavePost",
+    payload: String.encode(post.id)), settle: 1.0)
+  defer { stop() }
+  await Task.cancellation
+}
+
+// A widget read again when the server says it changed:
+.task {
+  let stop = socket.on("trends:updated", namespace: "/public") { _ in generation += 1 }
+  defer { stop() }
+  await Task.cancellation
+}
+```
+
+## The live stores
+
+Events land in `@Observable` stores, so the views that read them draw again by themselves. Each write takes the server's order
+(`liveVersion(data["timestamp"])`: an ISO time or a sequence number), so a snapshot read over HTTP and the events that cross it
+never double count:
+
+- **`LiveCounters`**: numbers the server sends whole (`counters.set(postId, "likes", data["likesCount"]?.int, version:)`). A
+  counter the event leaves out is left alone; an older event arriving late is dropped; `count(id, field, shown:)` draws the
+  event's number while the view still draws the snapshot it arrived over, and the view's own once a newer read replaced it.
+- **`LiveList<Item>`**: records by id. `load(snapshot, version:)`, then `upsert` and `remove` from the events; changes that arrive
+  before the snapshot wait for it and are kept only when newer; `put` draws the app's own record before the server has it (the
+  sender's message), replaced by the server's copy under the same id.
+- **`LivePresence`**: who is typing or online, each forgotten when not said again in time (`mark(id, for: 6)`).
+
+## A chat
+
+[`examples/LiveChat`](../examples/LiveChat) is a conversation over the shared connection in two files: its room joined while the
+screen is open, messages merged by id over the first read, the sender's own message replaced by the server's, typing that expires,
+read receipts, and the conversation read again after a drop. Its test plays the server through a `SocketIOTransport`.
+
+## Testing
+
+A `SocketIOTransport` hands the client a link the test controls: what the client sent, and the frames the server says. The
+standard library's own tests are `compiler/crates/bloomc/tests/realtime-package` (run by `cargo test -p bloomc --test
+standalone_test`).
+
+## Platforms
+
+The web uses the platform's `WebSocket`, Android OkHttp (`WebSocketExterns.kt`). The client's transport is Engine.IO's as the
+standard client uses them (`SocketIOTransport.engine()`, `transports: ['websocket', 'polling']`): a WebSocket first and, when it
+closes before the server says anything (a server with no WebSocket upgrade, such as a local Bun dev server, or a network that
+blocks it), HTTP long-polling over `HTTPClient`, which probes a WebSocket on the same session and moves to it once the poll in
+flight has come back. After a WebSocket that failed, the transport's next connections start with polling. `.webSocket` is the
+WebSocket alone; `EngineIOSocket` and `EngineIOPolling` are a test's own.

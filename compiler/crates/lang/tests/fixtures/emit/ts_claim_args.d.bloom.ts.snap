@@ -1,0 +1,9 @@
+import type { ClaimPost } from "@/types/claims";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export declare function link(post: ClaimPost): string;
+export declare function direct(post: ClaimPost): string;
+export interface ShareProps {
+  readonly post: ClaimPost;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Share())` in Bloom, `mount(Share, element, props)` from TS). */
+export declare const Share: (props: ShareProps) => Node;

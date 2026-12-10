@@ -1,0 +1,76 @@
+// `SidebarModeSwitcher` (kit `src/sidebar/SidebarModeSwitcher.tsx`): the modes a sidebar switches between (Standard / Deck), each an icon and a label.
+//
+// Two presentations, as the kit has them:
+//   toggle      (`modesPresentation: 'toggle'` with two modes) one outline icon button, 28, the second mode's glyph, pressed while the second mode is on; pressing it switches to the other
+//               mode ("Switch to Deck" is its hint); aligned to the start, or centred collapsed
+//   segmented   a vertical segmented control: a `radiogroup` on a `backgroundTertiary` track (p4, radius 20), 32 tall rows 4 apart, the glyph 18 in a 32 box, a `body-2-medium` label;
+//               the selected row's pill is the `card` fill with a hairline shadow, text primary; the rest `textSecondary`
+//
+// The sliding thumb (200ms between rows) is not drawn: the selected row carries its own pill.
+
+/// The toggle's side (`size={28}`) and the segmented rows' (`ROW_HEIGHT`, `ROW_GAP`, `PADDING`).
+public let SIDEBAR_TOGGLE_SIZE: Double = 28.0
+let SIDEBAR_MODE_ROW: Double = 32.0
+
+public struct SidebarModeToggle: View {
+  public let modes: [SidebarMode]
+  public let value: String?
+  public let label: String
+  public let onChange: (String) -> Unit
+  /// Whether the toggle shows only from `lg` (the window the shell docks its sidebar in: Mention's Deck is not available below it).
+  public var fromLg: Bool = false
+  public var messages: SidebarMessages = SidebarMessages()
+
+  public var body: some View {
+    let second = modes[1]
+    let selected = value == second.id
+    let next = selected ? modes[0] : second
+    Button(second.icon("17"))
+      .shape(.circle)
+      .style(.outline)
+      .tint(.neutral)
+      .pressed(selected)
+      .frame(width: SIDEBAR_TOGGLE_SIZE, height: SIDEBAR_TOGGLE_SIZE)
+      .label(label)
+      .hint(messages.switchMode(next.label))
+      .hidden(fromLg)
+      .when(.lg) { v in v.hidden(false) }
+      .id("sidebar-modes")
+      .onPress { onChange(next.id) }
+  }
+}
+
+public struct SidebarSegmentedModes: View {
+  public let modes: [SidebarMode]
+  public let value: String?
+  public let label: String
+  public let collapsed: Bool
+  public let onChange: (String) -> Unit
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      for mode in modes {
+        HStack(alignment: .center, spacing: .none) {
+          mode.icon("18").frame(width: SIDEBAR_MODE_ROW, height: SIDEBAR_MODE_ROW)
+          if !collapsed {
+            Text(mode.label).font(.body2).weight(.medium).lines(1)
+          }
+        }
+        .foreground(mode.id == value ? .foreground : .muted)
+        .frame(width: .full, height: SIDEBAR_MODE_ROW)
+        .background(mode.id == value ? .card : .transparent)
+        .corner(.full)
+        .role(.radio)
+        .accessibilityState(checked: mode.id == value)
+        .label(mode.label)
+        .id(mode.id)
+        .onPress { onChange(mode.id) }
+      }
+    }
+    .padding(.all, .xs)
+    .background(.popover)
+    .corner("xl")
+    .role(.radiogroup)
+    .label(label)
+  }
+}

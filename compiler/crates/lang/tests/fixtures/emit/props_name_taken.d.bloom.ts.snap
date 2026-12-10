@@ -1,0 +1,11 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface MenuProps {
+  readonly profile: string | undefined;
+  readonly children: Node;
+}
+export interface MenuViewProps {
+  readonly profile: string | undefined | null;
+  readonly children: Node;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Menu())` in Bloom, `mount(Menu, element, props)` from TS). */
+export declare const Menu: (props: MenuViewProps) => Node;

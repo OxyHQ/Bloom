@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface RowsProps {
+  readonly ids: readonly string[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Rows())` in Bloom, `mount(Rows, element, props)` from TS). */
+export declare const Rows: (props: RowsProps) => Node;

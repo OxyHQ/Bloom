@@ -1,0 +1,20 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+export interface PeopleProps {
+  readonly people: readonly Person[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(People())` in Bloom, `mount(People, element, props)` from TS). */
+export declare const People: (props: PeopleProps) => Node;
+export interface NumberedPeopleProps {
+  readonly people: readonly Person[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(NumberedPeople())` in Bloom, `mount(NumberedPeople, element, props)` from TS). */
+export declare const NumberedPeople: (props: NumberedPeopleProps) => Node;
+export interface RowPeopleProps {
+  readonly people: readonly Person[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(RowPeople())` in Bloom, `mount(RowPeople, element, props)` from TS). */
+export declare const RowPeople: (props: RowPeopleProps) => Node;

@@ -1,0 +1,47 @@
+{
+  "name": "@oxy.so/bloom-language-compiler-wasm32-wasi",
+  "version": "2.0.0",
+  "cpu": [
+    "wasm32"
+  ],
+  "main": "bloom-language-compiler.wasi.cjs",
+  "files": [
+    "bloom-language-compiler.wasm32-wasi.wasm",
+    "bloom-language-compiler.wasi.cjs",
+    "bloom-language-compiler.wasi.d.cts",
+    "bloom-language-compiler.wasi-browser.js",
+    "wasi-worker.mjs",
+    "wasi-worker-browser.mjs",
+    "bloomc.wasm32-wasi.wasm"
+  ],
+  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM).",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "compiler",
+    "jetpack-compose",
+    "dom",
+    "oxy"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=23.5.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "compiler"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "types": "bloom-language-compiler.wasi.d.cts",
+  "browser": "bloom-language-compiler.wasi-browser.js",
+  "type": "module",
+  "dependencies": {
+    "@napi-rs/wasm-runtime": "~1.2.7",
+    "@emnapi/core": "2.0.0-beta.3",
+    "@emnapi/runtime": "2.0.0-beta.3"
+  }
+}

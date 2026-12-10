@@ -1,0 +1,18 @@
+import { $observed, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type FeedModel } from "./surface_models.bloom";
+import { type Titled } from "./surface_protocols.bloom";
+
+export interface FeedCountProps {
+  readonly model: FeedModel;
+}
+export function FeedCount(props: FeedCountProps): Node {
+const model$observed = $observed(() => props.model, ["posts"]);
+const $view = Text($r(() => `${model$observed().posts.length}`));
+return $view;
+}
+
+function titleOf(item: Titled): string {
+return item.w.title(item.self);
+}
+

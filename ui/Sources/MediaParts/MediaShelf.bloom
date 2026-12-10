@@ -1,0 +1,61 @@
+// MediaParts: a shelf of media (YouTube's "Continue watching", "Subscriptions" and a Library's "History"; Mention's Clips shelf):
+// its heading (a glyph and the title, 18 on 28 bold in the text face, a level-2 heading) with an action at the far end ("View all", "Open clips"),
+// then its cards in one row that scrolls sideways inside the page, never widening it. The caller gives each card its width and its
+// id; the shelf keeps `inset` at its sides (the page's own room, less what a card keeps round itself). Pure flow.
+//
+//     MediaShelf(title: "Continue watching", icon: .history, action: MediaShelfAction(label: "View all", onPress: { open("/library") })) {
+//       for video in videos { VideoCard(video).frame(width: 240).id(video.id) }
+//     }
+
+/// The action at a shelf heading's far end: its words and what it does. A value, not a closure of the shelf's own, so the shelf's trailing
+/// builder is always its cards.
+public struct MediaShelfAction {
+  public let label: String
+  public let onPress: () -> Void
+}
+
+/// A shelf: the heading row, then the cards scrolling sideways.
+public struct MediaShelf: View {
+  public let title: String
+  public var icon: Glyph? = none
+  /// The action at the heading's far end; none: no action.
+  public var action: MediaShelfAction? = none
+  /// The room at the shelf's sides, for its heading and its first and last card.
+  public var inset: Double = 16.0
+  /// The cards' own room at the sides when they keep some round themselves (none: `inset`), so their edges line up with the heading.
+  public var cardInset: Double? = none
+  /// The room between two cards.
+  public var gap: Space = .xs
+  public let content: View
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .center, spacing: .md) {
+        HStack(alignment: .center, spacing: .sm) {
+          if let glyph = icon { Icon(glyph).size(.lg).foregroundStyle(.primary) }
+          Text(title).font("18").leading("28px").weight(.bold).foregroundStyle(.foreground).lineLimit(1)
+        }
+        // The row is the level-2 heading, its title in the text face (Mention's Clips shelf, a React Native `Text` header in Inter):
+        // a `Text` that is itself a heading takes Bloom's display face.
+        .headingLevel(2)
+        .grow()
+        .shrink(.normal)
+        if let act = action {
+          Button(act.label).size(.sm).style(.subtle).onPress { act.onPress() }
+        }
+      }
+      .frame(width: .full)
+      .padding(.horizontal, inset)
+      ScrollArea {
+        HStack(alignment: .top, spacing: gap) { content }
+          .padding(.horizontal, cardInset ?? inset)
+      }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .alignSelf(.stretch)
+      .label(title)
+    }
+    // The page's width: the cards scroll inside it, they never widen it.
+    .frame(width: .full)
+  }
+}

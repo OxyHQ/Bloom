@@ -1,0 +1,541 @@
+// The detached sheet: today's Bloom sheet on iOS (src/bottom-sheet/BottomSheetBase.tsx,
+// pan-dismiss.ts, src/dialog/SheetShell.tsx), which the system's `.sheet` cannot draw (it is
+// attached to the screen's edges). It floats 16 from the sides and the bottom, rounded all round,
+// on the one material, over `BloomBackdrop`; it rises with the sheet spring, follows a drag down
+// (a drag up gives a third), and closes past the dismiss rule, the backdrop fading with it. Menus
+// and selects present as this sheet on iOS, as today.
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// The sheet's numbers (today's), in points.
+public enum BloomSheetMetrics {
+  public static let gap = 16.0
+  /// SheetShell's (menus, selects, context menus); the raw BottomSheet's is 24, a Dialog's 28.
+  public static let radius = 20.0
+  public static let maxWidth = 500.0
+  /// The raw BottomSheet can hold a wider form than a menu or settings selector.
+  public static let panelMaxWidth = 800.0
+  public static let padding = 20.0
+  /// The grabber: 35 × 5, radius 3, 8 from the top of a 20 tall strip, the foreground at 0.5.
+  public static let grabber = (width: 35.0, height: 5.0, top: 8.0, strip: 20.0)
+  /// A drag above the rest moves the sheet a third as far.
+  public static let overdrag = 0.3
+  /// How far the sheet shrinks as it travels the screen's height (1 → 0.95).
+  public static let travelScale = 0.05
+
+  /// pan-dismiss.ts: close on a fling down, or past the distance unless flung back up.
+  public static func closes(distance: Double, velocity: Double, screenHeight: Double) -> Bool {
+    velocity > 900 || (distance > max(140, 0.25 * screenHeight) && velocity > -300)
+  }
+}
+
+// A nested presenter can be a button inside the rounded card. Its layer belongs to the
+// covering viewport, outside the parent card's clip, drag gesture and content padding.
+public struct BloomSheetGlassIdentity: Hashable, Sendable {
+  let id: String
+  let namespace: Namespace.ID
+
+  public init(_ id: String, in namespace: Namespace.ID) { self.id = id; self.namespace = namespace }
+}
+
+private struct NestedSheet: Identifiable {
+  let id: Namespace.ID
+  let glassIdentity: BloomSheetGlassIdentity?
+  let view: AnyView
+}
+
+private struct SheetRequests {
+  var layers: [NestedSheet] = []
+  var sources: [BloomSheetGlassIdentity: Anchor<CGRect>] = [:]
+}
+
+private struct NestedSheets: PreferenceKey {
+  static var defaultValue: SheetRequests { SheetRequests() }
+  static func reduce(value: inout SheetRequests, nextValue: () -> SheetRequests) {
+    let next = nextValue()
+    value.layers.append(contentsOf: next.layers)
+    value.sources.merge(next.sources) { _, rhs in rhs }
+  }
+}
+// The scene claims only the sources of its presented sheets. Stable identities leave the
+// original control, its layout and its state in place while its actual paint crosses into the card.
+private struct PresentedSheetSources: PreferenceKey, EnvironmentKey {
+  static var defaultValue: Set<BloomSheetGlassIdentity> { [] }
+  static func reduce(value: inout Set<BloomSheetGlassIdentity>, nextValue: () -> Set<BloomSheetGlassIdentity>) {
+    value.formUnion(nextValue())
+  }
+}
+private struct SourcePaintID: Hashable { let id: String }
+
+private struct SheetSourceAnchor: EnvironmentKey { static let defaultValue: Anchor<CGRect>? = nil }
+
+private struct SheetSceneInsets: EnvironmentKey { static let defaultValue: EdgeInsets? = nil }
+
+private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+  fileprivate var presentedSheetSources: Set<BloomSheetGlassIdentity> {
+    get { self[PresentedSheetSources.self] }
+    set { self[PresentedSheetSources.self] = newValue }
+  }
+  var sheetSourceAnchor: Anchor<CGRect>? {
+    get { self[SheetSourceAnchor.self] }
+    set { self[SheetSourceAnchor.self] = newValue }
+  }
+  fileprivate var sheetSceneInsets: EdgeInsets? {
+    get { self[SheetSceneInsets.self] }
+    set { self[SheetSceneInsets.self] = newValue }
+  }
+  fileprivate var inDetachedSheet: Bool {
+    get { self[InDetachedSheet.self] }
+    set { self[InDetachedSheet.self] = newValue }
+  }
+}
+
+private struct SheetPresentations: ViewModifier {
+  @Environment(\.presentedSheetSources) private var inherited
+  @State private var active: Set<BloomSheetGlassIdentity> = []
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.presentedSheetSources, inherited.union(active))
+      .onPreferenceChange(PresentedSheetSources.self) { active = $0 }
+      .transformPreference(PresentedSheetSources.self) { $0 = [] }
+      .overlayPreferenceValue(NestedSheets.self) { requests in
+        SwiftUI.ZStack {
+          ForEach(requests.layers) { layer in
+            layer.view.environment(\.sheetSourceAnchor, layer.glassIdentity.flatMap { requests.sources[$0] })
+          }
+        }
+      }
+      .transformPreference(NestedSheets.self) { $0 = SheetRequests() }
+  }
+}
+
+private struct SheetAccessibilityName: ViewModifier {
+  let label: String?
+  func body(content: Content) -> some View {
+    if let label { content.accessibilityLabel(SwiftUI.Text(verbatim: label)) } else { content }
+  }
+}
+
+private struct SheetShape: Shape {
+  var radius: CGFloat
+  var detached: Bool
+  func path(in rect: CGRect) -> Path {
+    var path = RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+    if !detached {
+      path.addRect(CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height / 2))
+    }
+    return path
+  }
+}
+
+private struct DetachedSheet<Body: View>: ViewModifier {
+  @Binding var isPresented: Bool
+  let radius: Double
+  let maxWidth: Double
+  let material: BloomMaterial
+  let detached: Bool
+  let showDragIndicator: Bool
+  let label: String?
+  let glassIdentity: BloomSheetGlassIdentity?
+  let glassTransition: Tokens.GlassTransition?
+  let sheet: () -> Body
+  @Environment(\.inDetachedSheet) private var nested
+  @Namespace private var identity
+
+  func body(content: Content) -> some View {
+    if nested {
+      register(content)
+    } else {
+      register(content.accessibilityHidden(isPresented)).modifier(SheetPresentations())
+    }
+  }
+
+  private var pair: BloomSheetGlassIdentity? {
+    glassIdentity ?? (glassTransition == .matchedGeometry ? BloomSheetGlassIdentity("sheet", in: identity) : nil)
+  }
+
+  private func register<V: View>(_ view: V) -> some View {
+    let key = pair
+    return view
+      .modifier(SheetSourcePaint(identity: glassIdentity == nil ? key : nil))
+      .transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
+        if glassIdentity == nil, let key { requests.sources[key] = anchor }
+        requests.layers.append(NestedSheet(id: identity, glassIdentity: key, view: AnyView(presentation)))
+      }
+      .transformPreference(PresentedSheetSources.self) { active in
+        if isPresented, glassTransition != .materialize, let key { active.insert(key) }
+      }
+  }
+
+  private var presentation: some View {
+    SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
+      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair, sheet: sheet)
+  }
+}
+
+private struct SheetLayer<Body: View>: View {
+  @Binding var isPresented: Bool
+  let radius: Double
+  let maxWidth: Double
+  let material: BloomMaterial
+  let detached: Bool
+  let showDragIndicator: Bool
+  let label: String?
+  let glassTransition: Tokens.GlassTransition?
+  let glassIdentity: BloomSheetGlassIdentity?
+  @Namespace private var movement
+  @Environment(\.sheetSourceAnchor) private var sourceAnchor
+  @Environment(\.sheetSceneInsets) private var sceneInsets
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  let sheet: () -> Body
+  @GestureState(resetTransaction: Transaction(animation: BloomMotion.sheet()))
+  private var pan = SheetPan()
+  @State private var panEnd = SheetPanEnd()
+  @State private var bodyAtTop = true
+  @State private var height = 1.0
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    GeometryReader { viewport in
+      let insets = sceneInsets ?? viewport.safeAreaInsets
+      GeometryReader { full in layer(full, safeArea: insets) }
+        .environment(\.sheetSceneInsets, insets)
+        .ignoresSafeArea(.container)
+    }
+    .allowsHitTesting(isPresented)
+    .accessibilityHidden(!isPresented)
+    .transaction { if reduceMotion { $0.animation = nil } }
+    .onChange(of: isPresented) { open in
+      panEnd.last = SheetPan()
+      if !open { bodyAtTop = true }
+    }
+  }
+
+  private func layer(_ proxy: GeometryProxy, safeArea: EdgeInsets) -> some View {
+    let offset = pan.offset(in: proxy.size)
+    let source = !reduceMotion && glassTransition != .materialize ? sourceAnchor.map { proxy[$0] } : nil
+    return SwiftUI.ZStack(alignment: .bottom) {
+      SwiftUI.ZStack {
+        if isPresented {
+          BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1))
+            .onTapGesture { isPresented = false }
+            .transition(.opacity)
+        }
+      }
+      .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: isPresented)
+      SwiftUI.ZStack(alignment: .bottom) {
+        if isPresented {
+          card(proxy, safeArea: safeArea, matched: source != nil)
+            .transition(source != nil || glassTransition == .materialize || reduceMotion ? .opacity : .move(edge: .bottom))
+        } else if let source, !source.isEmpty {
+          // Retain the source layout as the card’s return destination, without drawing or
+          // announcing another control.
+          SwiftUI.Color.clear
+            .matchedGeometryEffect(id: "card", in: movement)
+            .frame(width: source.width, height: source.height)
+            .position(x: source.midX, y: source.midY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .animation(reduceMotion ? nil : (isPresented ? BloomMotion.sheetEnter : BloomMotion.sheetLeave), value: isPresented)
+    }
+    .modifier(SheetPresentations())
+    .onChange(of: proxy.size) { _ in panEnd.last = SheetPan() }
+  }
+
+  private func card(_ proxy: GeometryProxy, safeArea: EdgeInsets, matched: Bool) -> some View {
+    let screen = Double(proxy.size.height)
+    let layout = SheetBounds(viewport: proxy.size, top: safeArea.top,
+      bottom: safeArea.bottom, maxWidth: maxWidth, detached: detached)
+    let bottom = layout.bottom
+    let offset = pan.offset(in: proxy.size)
+    let handleHeight = showDragIndicator ? BloomSheetMetrics.grabber.strip : 0
+    let shape = SheetShape(radius: CGFloat(radius), detached: detached)
+    return SwiftUI.VStack(spacing: 0) {
+      if showDragIndicator {
+        Capsule()
+        .fill(palette.color(BloomColor(.foreground, opacity: 0.5)))
+        .frame(width: CGFloat(BloomSheetMetrics.grabber.width), height: CGFloat(BloomSheetMetrics.grabber.height))
+        .padding(.top, CGFloat(BloomSheetMetrics.grabber.top))
+        .frame(height: CGFloat(BloomSheetMetrics.grabber.strip), alignment: .top)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture { isPresented = false }
+        .simultaneousGesture(drag(viewport: proxy.size, fromHandle: true))
+        .accessibilityLabel("Close")
+        .accessibilityAddTraits(.isButton)
+      }
+      SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {
+        SwiftUI.VStack(spacing: 0) { sheet() }
+          .environment(\.inDetachedSheet, true)
+          .padding(CGFloat(BloomSheetMetrics.padding))
+          .padding(.bottom, detached ? 0 : safeArea.bottom)
+      }
+      .onPreferenceChange(SheetScrolled.self) { bodyAtTop = !$0 }
+      .simultaneousGesture(drag(viewport: proxy.size, fromHandle: false))
+    }
+    .frame(maxWidth: .infinity)
+    .bloomMaterial(material, in: shape)
+    .clipShape(shape)
+    .modifier(SheetMatchedCard(enabled: matched, namespace: movement, identity: glassIdentity))
+    .background {
+      GeometryReader { sheet in
+        SwiftUI.Color.clear
+          .onAppear { height = Double(sheet.size.height) + bottom }
+          .onChange(of: sheet.size.height + bottom) { height = Double($0) }
+      }
+    }
+    .padding(.horizontal, layout.side)
+    .padding(.bottom, CGFloat(bottom))
+    .scaleEffect(CGFloat(1 - BloomSheetMetrics.travelScale * min(max(offset, 0) / max(screen, 1), 1)), anchor: .bottom)
+    .offset(y: CGFloat(offset))
+    .accessibilityElement(children: .contain)
+    .modifier(SheetAccessibilityName(label: label))
+    .accessibilityAddTraits(.isModal)
+    .accessibilityAction(.escape) { isPresented = false }
+  }
+
+  private func drag(viewport: CGSize, fromHandle: Bool) -> some Gesture {
+    DragGesture(minimumDistance: 8, coordinateSpace: .global)
+      .updating($pan) { value, state, transaction in
+        transaction.animation = nil
+        state.update(value.translation, viewport: viewport, fromHandle: fromHandle, bodyAtTop: bodyAtTop)
+        panEnd.last = state
+      }
+      .onEnded { value in
+        defer { panEnd.last = SheetPan() }
+        if panEnd.last.closes(value.translation.height, velocity: value.velocity.height, in: viewport) {
+          isPresented = false
+        }
+      }
+  }
+}
+
+/// SwiftUI resets GestureState before onEnded in AppKit. Keep the last decision separately
+/// for that callback. This plain reference never publishes drag frames or drives presentation.
+private final class SheetPanEnd { var last = SheetPan() }
+
+/// Ownership is decided once per drag. A child that reaches its top during a swipe keeps that
+/// swipe. GestureState discards the owner and its translation on cancellation or completion.
+struct SheetPan {
+  private enum Owner { case undecided, sheet(CGSize), content }
+  private var owner = Owner.undecided
+  private var distance: CGFloat = 0
+
+  mutating func update(_ translation: CGSize, viewport: CGSize, fromHandle: Bool, bodyAtTop: Bool) {
+    if case .undecided = owner {
+      let vertical = abs(translation.height) > abs(translation.width)
+      owner = vertical && (fromHandle || (bodyAtTop && translation.height > 0)) ? .sheet(viewport) : .content
+    }
+    if case .sheet(let startSize) = owner, startSize != viewport { owner = .content }
+    distance = translation.height
+  }
+
+  func offset(in viewport: CGSize) -> CGFloat {
+    guard case .sheet(let startSize) = owner, startSize == viewport else { return 0 }
+    return distance >= 0 ? distance : distance * BloomSheetMetrics.overdrag
+  }
+
+  func closes(_ distance: CGFloat, velocity: CGFloat, in viewport: CGSize) -> Bool {
+    guard case .sheet(let startSize) = owner, startSize == viewport, distance > 0 else { return false }
+    return BloomSheetMetrics.closes(distance: distance, velocity: velocity, screenHeight: viewport.height)
+  }
+}
+
+struct SheetBounds {
+  let side, bottom, height: CGFloat
+  init(viewport: CGSize, top: CGFloat, bottom: CGFloat, maxWidth: CGFloat, detached: Bool) {
+    let gap = detached ? BloomSheetMetrics.gap : 0
+    side = max(gap, (viewport.width - maxWidth) / 2)
+    self.bottom = detached ? bottom + gap : 0
+    let available = max(0, viewport.height - top - gap - self.bottom)
+    height = viewport.width >= BloomSheetMetrics.panelMaxWidth ? min(available, viewport.height * 0.85) : available
+  }
+}
+
+private struct SheetScrolled: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) { value = nextValue() || value }
+}
+
+/// Propose both the intrinsic and the available height. A paragraph keeps every line; an
+/// authored ScrollView or virtualized List gets a finite viewport and keeps its native scroll.
+private struct SheetBodyLayout: Layout {
+  var available: CGFloat
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let body = subviews.first else { return .zero }
+    let ideal = body.sizeThatFits(.init(width: proposal.width, height: nil))
+    let bounded = body.sizeThatFits(.init(width: proposal.width, height: available))
+    return CGSize(width: proposal.width ?? ideal.width, height: max(ideal.height, min(available, bounded.height)))
+  }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: .init(bounds.size))
+  }
+}
+
+private struct SheetBodyViewport<Content: View>: View {
+  let maxHeight: CGFloat
+  @ViewBuilder let content: () -> Content
+  @Namespace private var space
+  @State private var measured: CGFloat?
+
+  var body: some View {
+    if #available(macOS 13.3, iOS 16.4, *) {
+      scroll.scrollBounceBehavior(.basedOnSize, axes: .vertical)
+    } else {
+      scroll
+    }
+  }
+
+  private var scroll: some View {
+    SwiftUI.ScrollView(.vertical) {
+      SheetBodyLayout(available: maxHeight) { content() }
+        .background {
+          GeometryReader { proxy in
+            SwiftUI.Color.clear
+              .preference(key: SheetScrolled.self, value: proxy.frame(in: .named(space)).minY < -0.5)
+              .onAppear { measured = proxy.size.height }
+              .onChange(of: proxy.size.height) { measured = $0 }
+          }
+        }
+        .backgroundPreferenceValue(BloomScrollOffsetKey.self) { y in
+          SwiftUI.Color.clear.preference(key: SheetScrolled.self, value: y > 0.5)
+        }
+        .transformPreference(BloomScrollOffsetKey.self) { $0 = 0 }
+    }
+    .coordinateSpace(name: space)
+    .frame(height: min(measured ?? maxHeight, maxHeight))
+  }
+}
+
+private struct SheetMatchedCard: ViewModifier {
+  let enabled: Bool
+  let namespace: Namespace.ID
+  let identity: BloomSheetGlassIdentity?
+  @ViewBuilder func body(content: Content) -> some View {
+    if enabled, let identity {
+      content
+        .matchedGeometryEffect(id: SourcePaintID(id: identity.id), in: identity.namespace, properties: .position)
+        .matchedGeometryEffect(id: "card", in: namespace)
+    } else { content }
+  }
+}
+
+private struct SourceDecorationVisible: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+  var bloomSourceDecorationVisible: Bool {
+    get { self[SourceDecorationVisible.self] }
+    set { self[SourceDecorationVisible.self] = newValue }
+  }
+}
+
+// Keep the decoration alive through the native transfer. Once the source is fully
+// transparent its button can stop drawing effects without unmounting its label or state.
+private struct SheetPaintFade: AnimatableModifier {
+  nonisolated var opacity: Double
+  nonisolated var animatableData: Double {
+    get { opacity }
+    set { opacity = newValue }
+  }
+  func body(content: Content) -> some View {
+    content.opacity(opacity)
+      .transformEnvironment(\.bloomSourceDecorationVisible) { visible in visible = visible && opacity > 0 }
+  }
+}
+
+private struct SheetSourcePaint: ViewModifier {
+  let identity: BloomSheetGlassIdentity?
+  @Environment(\.presentedSheetSources) private var active
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @ViewBuilder func body(content: Content) -> some View {
+    if let identity {
+      let handedOff = active.contains(identity)
+      content
+        .modifier(SheetPaintFade(opacity: handedOff ? 0 : 1))
+        .matchedGeometryEffect(id: SourcePaintID(id: identity.id), in: identity.namespace,
+          properties: handedOff && !reduceMotion ? .position : [], isSource: false)
+        .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: handedOff)
+        .allowsHitTesting(!handedOff)
+        .accessibilityHidden(handedOff)
+    } else { content }
+  }
+}
+
+extension View {
+  /// Publishes the bounds of the authored control without adding a hit target or a second copy.
+  public func bloomGlassID(_ id: String, _ namespace: Namespace.ID) -> some View {
+    let identity = BloomSheetGlassIdentity(id, in: namespace)
+    return modifier(SheetSourcePaint(identity: identity))
+      .transformAnchorPreference(key: NestedSheets.self, value: .bounds) { requests, anchor in
+        requests.sources[identity] = anchor
+      }
+  }
+}
+
+extension View {
+  /// The standalone scene owns every sheet's viewport, including one requested by a tiny label.
+  /// Embedded islands that present from a native full-screen cover can use the modifier directly.
+  public func bloomSheetHost() -> some View {
+    environment(\.inDetachedSheet, true)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .modifier(SheetPresentations())
+  }
+
+  /// Presents `content` as Bloom's detached sheet while `isPresented` (a menu, a select, a
+  /// sheet route). Applied at the root of what it covers (the navigation does).
+  public func bloomDetachedSheet<Content: View>(
+    isPresented: Binding<Bool>, radius: Double = BloomSheetMetrics.radius, maxWidth: Double = BloomSheetMetrics.maxWidth,
+    material: Tokens.SheetMaterial = .surface, detached: Bool = true,
+    showDragIndicator: Bool = true, label: String? = nil,
+    glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
+    fullScreen: Bool = false,
+    @ViewBuilder content: @escaping () -> Content
+  ) -> some View {
+    BloomSheetChoice(
+      fullScreen: fullScreen, isPresented: isPresented, label: label, content: content,
+      detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
+        detached: detached, showDragIndicator: showDragIndicator, label: label,
+        glassIdentity: glassIdentity, glassTransition: glassTransition, sheet: content)),
+      base: self
+    )
+  }
+}
+
+/// `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover, with its own drag to dismiss where the platform has
+/// one); any other sizing is Bloom's detached sheet.
+private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View {
+  let fullScreen: Bool
+  @Binding var isPresented: Bool
+  let label: String?
+  let content: () -> Content
+  let detached: Detached
+  let base: Base
+
+  init(fullScreen: Bool, isPresented: Binding<Bool>, label: String?, content: @escaping () -> Content, detached: Detached, base: Base) {
+    self.fullScreen = fullScreen
+    _isPresented = isPresented
+    self.label = label
+    self.content = content
+    self.detached = detached
+    self.base = base
+  }
+
+  var body: some View {
+    if fullScreen {
+      #if os(iOS)
+      base.fullScreenCover(isPresented: $isPresented) {
+        content().ignoresSafeArea().accessibilityLabel(label ?? "")
+      }
+      #else
+      base.sheet(isPresented: $isPresented) { content().accessibilityLabel(label ?? "") }
+      #endif
+    } else {
+      detached
+    }
+  }
+}
+#endif

@@ -1,0 +1,24 @@
+import { $each, $effect, $r, $state, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export function Recent(props: Record<string, never> = {}): Node {
+const [items, setItems] = $state<readonly string[]>("items:readonly string[]", []);
+$effect(() => {
+const load = async () => {
+try {
+const got: readonly string[] = (await (Promise.resolve(["a"])) satisfies readonly string[]);
+setItems(got);
+} catch ($error) {
+const error = $error as Error;
+{
+}
+}
+};
+void (async () => {
+await (load());
+})();
+}, () => []);
+const $view = VStack($each(() => items(), (i, $index) => Text($r(() => i()))));
+return $view;
+}
+

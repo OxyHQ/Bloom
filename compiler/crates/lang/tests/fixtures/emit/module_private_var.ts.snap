@@ -1,0 +1,27 @@
+import { $effect, $state, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+let globalShowChannelInfo: (() => void) | undefined = undefined;
+
+export function showChannelInfo(): void {
+globalShowChannelInfo?.();
+}
+
+export function ChannelInfoHost(props: Record<string, never> = {}): Node {
+const [open, setOpen] = $state<boolean>("open:boolean", false);
+$effect(() => {
+globalShowChannelInfo = () => {
+setOpen(true);
+};
+}, () => []);
+$effect(() => {
+return () => {
+{
+globalShowChannelInfo = undefined;
+}
+};
+}, () => []);
+const $view = Text("Channels");
+return $view;
+}
+

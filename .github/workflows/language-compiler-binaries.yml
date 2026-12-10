@@ -4,7 +4,7 @@ name: Language compiler binaries
 # one of each per platform, and their WASI fallbacks; packs them as the
 # platform packages beside
 # @oxy.so/bloom-language-compiler (its optional dependencies, committed under
-# packages/bloom-language-compiler/npm); then installs the packs on each
+# compiler/npm); then installs the packs on each
 # platform with no Rust on PATH, compiles the fixtures through them and runs
 # bloomc through its npm shim. It publishes nothing. (js/native.js loads the
 # addons, js/bloomc.js runs bloomc, scripts/pack-prebuilt.mjs packs them,
@@ -19,7 +19,7 @@ name: Language compiler binaries
 # Otherwise (2026-12-01, owner-approved, to keep its five runners per run out of
 # the org's shared hosted line on every pull request push):
 # - a pull request runs it only when it changes the compiler's Rust crates
-#   (packages/bloom-language-compiler/crates/) or this workflow;
+#   (compiler/crates/) or this workflow;
 # - a push to main that touches the compiler (the crates, its JS, the DOM
 #   runtime it embeds, or this workflow) runs it on the merged tree.
 # It does not run in the merge queue (2026-12-02). It is not a required check,
@@ -36,14 +36,14 @@ on:
     # ready_for_review: a draft builds nothing (below); marking it ready does.
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - packages/bloom-language-compiler/crates/**
+      - compiler/crates/**
       - .github/workflows/language-compiler-binaries.yml
   push:
     branches: [main]
     paths:
-      - packages/bloom-language-compiler/**
+      - compiler/**
       # The DOM runtime the compiler embeds (`include_str!`), published by the language.
-      - packages/bloom-language/src/dom/**
+      - runtime/web/src/**
       - .github/workflows/language-compiler-binaries.yml
   workflow_dispatch:
   workflow_call:
@@ -114,26 +114,26 @@ jobs:
           # The WASI package's bloomc is built for wasm32-wasip1: Node's WASI has no threads.
           if [ "${{ matrix.target }}" = wasm32-wasip1-threads ]; then rustup target add wasm32-wasip1; fi
       - name: Build the addon
-        working-directory: packages/bloom-language-compiler
+        working-directory: compiler
         run: bun run build:prebuilt --target "${{ matrix.target }}" --output-dir dist
       - name: Build bloomc
-        working-directory: packages/bloom-language-compiler
+        working-directory: compiler
         run: ./scripts/build-cli.sh "${{ matrix.target }}" dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: addon-${{ matrix.target }}
           path: |
-            packages/bloom-language-compiler/dist/*.node
-            packages/bloom-language-compiler/dist/*.wasm
-            packages/bloom-language-compiler/dist/*.wasi.cjs
-            packages/bloom-language-compiler/dist/*.wasi.d.cts
-            packages/bloom-language-compiler/dist/*.wasi-browser.js
-            packages/bloom-language-compiler/dist/wasi-worker*.mjs
-            packages/bloom-language-compiler/dist/bloomc.*
+            compiler/dist/*.node
+            compiler/dist/*.wasm
+            compiler/dist/*.wasi.cjs
+            compiler/dist/*.wasi.d.cts
+            compiler/dist/*.wasi-browser.js
+            compiler/dist/wasi-worker*.mjs
+            compiler/dist/bloomc.*
           if-no-files-found: error
       - name: Stage the build in its platform package, for the release
         if: inputs.release
-        run: bun packages/bloom-language-compiler/scripts/stage-prebuilt.mjs packages/bloom-language-compiler/dist "$RUNNER_TEMP/prebuilt"
+        run: bun compiler/scripts/stage-prebuilt.mjs compiler/dist "$RUNNER_TEMP/prebuilt"
       # A directory keeps its tree: the release downloads it into its checkout's root.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.release
@@ -166,7 +166,7 @@ jobs:
           merge-multiple: true
       # Every target in package.json's napi.targets: a missing file fails here.
       - name: Pack the compiler and its platform packages
-        run: node packages/bloom-language-compiler/scripts/pack-prebuilt.mjs artifacts packed
+        run: node compiler/scripts/pack-prebuilt.mjs artifacts packed
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packed
@@ -194,7 +194,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: packages/bloom-language-compiler
+          sparse-checkout: compiler
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -216,13 +216,13 @@ jobs:
           # The WASI package's cpu is wasm32, so npm installs it only when asked.
           npm install --no-audit --no-fund --ignore-scripts --no-save --force \
             ../packed/oxy.so-bloom-language-compiler-wasm32-wasi-[0-9]*.tgz
-          cp ../packages/bloom-language-compiler/scripts/verify-prebuilt.cjs .
-          fixtures=../packages/bloom-language-compiler/fixtures
+          cp ../compiler/scripts/verify-prebuilt.cjs .
+          fixtures=../compiler/test/bloom
           # The prebuilt addon loads, and compiles every fixture as the WASI build does;
           # npx bloomc runs this platform's bloomc.
           node verify-prebuilt.cjs "$fixtures"
-          npx --no-install bloomc check ../packages/bloom-language-compiler/test/bloom
+          npx --no-install bloomc check ../compiler/test/bloom
           # Without it, the compiler and bloomc fall back to the WASI builds.
           rm -rf "node_modules/@oxy.so/bloom-language-compiler-${{ matrix.platform }}"
           node verify-prebuilt.cjs "$fixtures" --wasi
-          npx --no-install bloomc check ../packages/bloom-language-compiler/test/bloom
+          npx --no-install bloomc check ../compiler/test/bloom

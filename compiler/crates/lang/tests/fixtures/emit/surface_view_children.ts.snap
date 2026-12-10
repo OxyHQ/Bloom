@@ -1,0 +1,35 @@
+import { $derive, $each, $r, $switch, $unwrapped, HStack, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface CardProps {
+  readonly title: string;
+  readonly children?: Node | undefined;
+}
+export function Card(props: CardProps): Node {
+const $t0 = $derive(() => props.children);
+const $t0$ = $unwrapped($t0);
+const $view = VStack(Text($r(() => props.title)), $switch(() => (($t0() != null)) ? 0 : 1, [() => $r(() => $t0$())]));
+return $view;
+}
+
+export interface PanelProps {
+  readonly content: Node;
+}
+export function Panel(props: PanelProps): Node {
+const $view = HStack($r(() => props.content));
+return $view;
+}
+
+export interface PageProps {
+  readonly signedIn: boolean;
+  readonly names: readonly string[];
+}
+export function Page(props: PageProps): Node {
+const $view = VStack(Card({ title: "Hi", get children() {
+return Text("inside");
+} }), Card({ title: "Empty" }), Panel({ get content() {
+return [Text("Names"), $switch(() => (props.signedIn) ? 0 : 1, [() => Text("Welcome")]), $each(() => props.names, (name, $index) => Text($r(() => name())))];
+} }));
+return $view;
+}
+

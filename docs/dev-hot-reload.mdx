@@ -1,6 +1,6 @@
 ---
 title: 'Development: hot reload and inspector'
-description: 'bloom dev web saves into the browser in tens of milliseconds with the state kept, shows compiler errors over the page and inspects every node back to its line; bloom dev android rebuilds and comes back at the same screen (ADR 0006).'
+description: 'bloom dev web saves into the browser in tens of milliseconds with the state kept, lists compiler and page errors in a corner panel that leaves the app usable and inspects every node back to its line; bloom dev android rebuilds and comes back at the same screen (ADR 0006).'
 ---
 
 # Development: hot reload and inspector
@@ -28,7 +28,7 @@ What a save does:
 | a view's body: text, a modifier, a new line | the view is built again in place; the other views keep their `@State`, the scroll and the focus; the route stays |
 | a new `.bloom` file, used by a view you also save | it is compiled with the rest and drawn |
 | a function, a type or a constant another file imports | the files that import it are compiled again if what they see of it changed (its interface), and the views among them are built again in place |
-| a mistake | nothing changes; the **error overlay** shows `file:line:column`, the code, the message and the compiler's frame over the last good page, and closes by itself on the next save that compiles |
+| a mistake | nothing changes: the page keeps its last good build and the **problems panel** counts the error in its corner; it leaves by itself on the next save that compiles |
 | `Package.bloom`, a font, a picture or a string catalog | the page reloads, back at its route, scroll and typed text |
 
 A view is built again by the same function with its old props, under the same parent, and finds its
@@ -58,6 +58,57 @@ and keeps nothing of the page. The compiler's caches are warmed when the server 
 fast as the rest. While idle the server uses 0.1% of a core and about 50 MB. `test/dev-web.browser.mjs
 --report` prints the rows.
 
+### The problems panel
+
+The page's problems sit in a corner and never cover the app, as Expo's LogBox does: a **pill** at the
+bottom right (above a tab bar, a composer or a floating button at the bottom of the window, and the
+safe area) with the count of errors in red and of warnings in yellow, and nothing else: the messages are
+in the list it opens, never over the app. It steps aside while the app shows a menu, a popover, a sheet or
+a dialog, and a save's `Updated 2 views` line is said to a screen reader, not drawn. The app stays usable.
+
+- **A click on the pill, or `Alt+Shift+E`**, opens the list: a sheet at the bottom on a phone (under
+  640 px), a card in the corner on a wider window. **`Esc`**, the minimize button or the same keys put
+  it away.
+- **What it lists.** The compiler's errors and warnings: the code (`B0202`), the message,
+  `file:line:column`, the source with its caret, the `help:` and a link to the docs. The page's
+  uncaught errors and unhandled rejections, with their stack read back to the `.bloom` lines (below),
+  what an `ErrorBoundary` caught, each `console.error` and `console.warn`, and an update that could not
+  be applied.
+- **The same message again is one entry with a count** (`×1000`): a loop never floods the list, and
+  the terminal prints it once and again at 10, 100 and 1000 repeats.
+- **Per entry**: its time, a repeat count, open in the editor (as the inspector's click does), copy
+  (Markdown: the message, the place, the code frame and the stack, ready for an issue or a chat) and
+  dismiss; its stack opens and closes, with Bloom's runtime frames hidden until asked for, and each
+  frame that is the project's opens in the editor.
+- **The panel**: the last build at the top (when, the app's modules, the milliseconds, the errors),
+  **Copy all** (every entry as Markdown), filters with their counts (**All**, **Errors**,
+  **Warnings**, **Logs**, the last being `console.log`, `info` and `debug` as well, never counted on the
+  pill), a search, **Reload**, **Pause logs** (the console is not listed while paused; errors still
+  are), **Framework frames**, **Clear** (every entry of the page's, logs too) and **Dismiss all** (the
+  entries shown). On a phone those actions are behind **More** (`⋯`), the filters scroll sideways, a
+  code frame scrolls inside itself and every control is at least 44 px. The panel stays open or closed,
+  on its filter and paused or not across a reload (`sessionStorage`).
+- **The keyboard**: `↓` and `↑` move between entries (from the search too), `Enter` opens an entry's
+  stack, `c` copies it, `Esc` minimizes. Every shortcut is labelled as the system writes it: `⌥⇧E` and
+  `⌥-click` on a Mac, `Alt+Shift+E` and `Alt+click` on Windows and Linux, in the page
+  (`navigator.userAgentData.platform`, else `navigator.platform`) and in the terminal (the host's).
+- The compiler's entries leave when the file is fixed and the next save compiles; the page's errors
+  when that save is applied, since the code that made them was replaced. Logs stay until Clear.
+- **A build that cannot start at all** (an error from the first compile) opens the list by itself,
+  since there is nothing else to see. A save that fails later leaves the page running its last good
+  build, and so does a dev server that restarts with a failing build: the page reloads once a build
+  compiles.
+- **A stack read back to its source.** The page runs JavaScript, and a thrown error's stack names its
+  lines. `GET /@dev/origin?m=<module>&l=<line>&c=<column>` compiles that module again (never on the
+  save's path) and reads the line back through the type strip's map and the compiler's to the `.bloom`
+  line and column, with the source around it. A line the compiler wrote on its own (a helper such as
+  `$unwrap`) has no source line and is shown as generated; the runtime's lines are shown, not read back.
+- **Its own UI.** A shadow root with its own styles, so the app's CSS cannot reach it, in the browser's
+  top layer (a manual popover); light or dark as the page is (`data-bloom-scheme`, else the system's).
+  Only the dev server serves it (`dom/dev/logbox.ts`).
+
+Every error still goes to the terminal too, beside the compile problems (`/@dev/log`).
+
 ### The inspector
 
 `Alt+Shift+I` turns it on (`Esc` or the same keys turn it off); a page that has been drawn has it
@@ -86,8 +137,12 @@ makes (compared on two apps: the same 131 and 278 files).
 ### What there is not
 
 - A phone on the LAN: the server listens on the loopback only.
-- Source maps from the served JavaScript to the `.bloom` line (the origins on the nodes cover
-  *what drew this*; a thrown error's stack names the generated line).
+- Source maps served to the browser's own tools: the problems panel reads a stack back to the
+  `.bloom` line (`/@dev/origin`), and the origins on the nodes cover *what drew this*, but the browser's
+  console still names the generated line.
+- An error panel on Android: `bloom dev android` prints a failing save's diagnostics in the terminal and
+  leaves the last good app on the device, and BloomGO's phone app does not exist yet (its loader is told
+  of the error by the poll).
 - Hot reload of a native or React-hosted app; this is the DOM renderer's.
 
 ## Android: `bloom dev android`
@@ -117,9 +172,10 @@ hot swap of our own are in [ADR 0006](./adr/0006-hot-reload-and-inspector.md).
 - `crates/bloomc/src/devweb.rs`: the server (`std::net`, no new crate), the modules, the incremental
   compile, the watcher (it looks at the stamps of the files a page was built from every 25 ms; a
   burst of saves is one), the live channel (`/@dev/events`, server-sent events: `hello`, `update`,
-  `reload`, `error`).
+  `reload`, `error`; `hello`, `update` and `error` carry the compiler's warnings) and `/@dev/origin`
+  (a stack line back to its source).
 - `crates/bloomc/src/dom/dev/`: what the page runs in development: `dev.ts` (instances, state cells,
   the swap), `place.ts` (scroll, focus, typed text, kept by what an element is), `client.ts` (the
-  channel, the overlay, the reload), `inspector.ts`, `info.ts` (the editor link).
+  channel, the reload), `logbox.ts` (the problems panel), `inspector.ts`, `info.ts` (the editor link).
 - `crates/lang/src/emit/dom.rs`: `$devAt`, `$devView` and `$devState`, emitted only under
   `Options::devtools`.

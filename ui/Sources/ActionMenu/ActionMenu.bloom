@@ -1,0 +1,98 @@
+// The app's action menu (Mention's `ActionMenu.bloom`, `showActionMenu`): related actions as cards of rows, each row its words and
+// its glyph at the trailing edge, no chevron, a destructive one in the negative colour. One menu for the whole app, presented on
+// demand: a feed of a thousand posts holds no menu until one is asked for. A bottom sheet on a phone, Bloom's sheet a centred card
+// on a wide window; the backdrop, Escape and back close it without an action, and a row closes it before its action runs.
+//
+//     // Once, at the app's root:
+//     .sheet(ActionMenuCenter.shared.open, { BottomSheet { ActionMenuContent(center: ActionMenuCenter.shared) } }, { onDismiss: { ActionMenuCenter.shared.close() } })
+//     // Anywhere:
+//     showActionMenu(
+//       label: "Repost options",
+//       groups: [[ActionMenuItem(id: "repost", label: "Repost", icon: .repeat2), ActionMenuItem(id: "quote", label: "Quote", icon: .doubleQuotesL)]],
+//       onSelect: { id in … },
+//     )
+//
+// Pure flow: a column of grouped sections, 16 in and 8 apart.
+
+/// One action of a menu: what it says, its glyph, whether it destroys.
+public struct ActionMenuItem: Equatable, Identifiable {
+  public let id: String
+  public let label: String
+  public var icon: Glyph? = none
+  public var destructive: Bool = false
+}
+
+/// The menu on screen, if any: its name, its groups (an empty group is dropped) and what a row does.
+@Observable
+@MainActor
+public final class ActionMenuCenter {
+  public static let shared = ActionMenuCenter()
+  public private(set) var label: String = ""
+  public private(set) var groups: [[ActionMenuItem]] = []
+  public private(set) var open: Bool = false
+  private var onSelect: (String) -> Void = { _ in }
+
+  public init() {}
+
+  /// Opens the menu, replacing one already open (`activeMenu?.dismiss()`).
+  public func show(label: String, groups: [[ActionMenuItem]], onSelect: (String) -> Void) {
+    self.label = label
+    self.groups = groups.filter { !$0.isEmpty }
+    self.onSelect = onSelect
+    open = !self.groups.isEmpty
+  }
+
+  /// A row pressed: the menu closes, then its action runs.
+  public func choose(_ id: String) {
+    let act = onSelect
+    close()
+    act(id)
+  }
+
+  /// Closes the menu without an action (`hideActionMenu`).
+  public func close() {
+    open = false
+    onSelect = { _ in }
+  }
+}
+
+/// Opens the app's action menu (`showActionMenu`): `onSelect` receives the pressed row's id, never called when it is dismissed.
+@MainActor
+public func showActionMenu(label: String, groups: [[ActionMenuItem]], onSelect: (String) -> Void) {
+  ActionMenuCenter.shared.show(label: label, groups: groups, onSelect: onSelect)
+}
+
+/// Closes the app's action menu without running an action (`hideActionMenu`).
+@MainActor
+public func hideActionMenu() { ActionMenuCenter.shared.close() }
+
+/// The menu's cards (`ActionMenuGroup`): one grouped section per group, each row its words over its glyph, named by the menu's label.
+public struct ActionMenuContent: View {
+  public let center: ActionMenuCenter
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      for (index, group) in center.groups.enumerated() {
+        GroupedSection {
+          for item in group {
+            if let glyph = item.icon {
+              if item.destructive {
+                GroupedSectionItem(item.label).lines(0).trailing(Icon(glyph).size(.md).foregroundStyle(.destructive)).chevron(false).destructive().label(item.label).onPress { center.choose(item.id) }.id(item.id)
+              } else {
+                GroupedSectionItem(item.label).lines(0).trailing(Icon(glyph).size(.md)).chevron(false).label(item.label).onPress { center.choose(item.id) }.id(item.id)
+              }
+            } else if item.destructive {
+              GroupedSectionItem(item.label).lines(0).chevron(false).destructive().label(item.label).onPress { center.choose(item.id) }.id(item.id)
+            } else {
+              GroupedSectionItem(item.label).lines(0).chevron(false).label(item.label).onPress { center.choose(item.id) }.id(item.id)
+            }
+          }
+        }
+        .id(index)
+      }
+    }
+    .padding(.all, .lg)
+    .frame(width: .full)
+    .label(center.label)
+  }
+}

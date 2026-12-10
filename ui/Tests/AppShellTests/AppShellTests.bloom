@@ -1,0 +1,38 @@
+import AppShell
+
+test("nobody claims the slot: the bar keeps its own action") {
+  let slot = ShellActionSlot()
+  #expect(!slot.claimed())
+  #expect(slot.label("New Post") == "New Post")
+  var pressed = ""
+  slot.press { pressed = "compose" }
+  #expect(pressed == "compose")
+}
+
+test("a screen's claim takes the slot, and its release gives it back") {
+  let slot = ShellActionSlot()
+  let saved = slot.nextOwner()
+  var pressed = ""
+  slot.claim(saved, ShellAction(icon: .add, label: "New folder", onPress: { pressed = "folder" }))
+  #expect(slot.claimed())
+  #expect(slot.holds(saved))
+  #expect(slot.label("New Post") == "New folder")
+  slot.press { pressed = "compose" }
+  #expect(pressed == "folder")
+  slot.release(saved)
+  #expect(!slot.claimed())
+  #expect(slot.label("New Post") == "New Post")
+}
+
+test("the latest claim wins: an earlier screen's release does not take it away") {
+  let slot = ShellActionSlot()
+  let first = slot.nextOwner()
+  let second = slot.nextOwner()
+  #expect(first != second)
+  slot.claim(first, ShellAction(icon: .add, label: "First", onPress: {}))
+  slot.claim(second, ShellAction(icon: .add, label: "Second", onPress: {}))
+  slot.release(first)
+  #expect(slot.label("") == "Second")
+  slot.release(second)
+  #expect(!slot.claimed())
+}

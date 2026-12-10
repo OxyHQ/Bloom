@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface FoldersProps {
+  readonly onSubmit: (p0: number) => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Folders())` in Bloom, `mount(Folders, element, props)` from TS). */
+export declare const Folders: (props: FoldersProps) => Node;

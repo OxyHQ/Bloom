@@ -1,0 +1,10 @@
+import { VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { Row } from "@/rows/row.bloom";
+import { Row as Again } from "@/rows";
+
+export function Rows(props: Record<string, never> = {}): Node {
+const $view = VStack(Row({ title: "One" }), Again({ title: "Two" }));
+return $view;
+}
+

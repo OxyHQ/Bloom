@@ -1,0 +1,34 @@
+import { $derive, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export function f(x: number | undefined = undefined): number {
+const x$1 = x ?? 0;
+return x$1;
+}
+
+export function g(items: readonly number[], limit: number): readonly number[] {
+let limit$1 = limit;
+if (limit$1 > items.length) {
+limit$1 = items.length;
+}
+return items.map((item: number) => {
+const item$1 = item * 2;
+return item$1;
+}).slice(0, limit$1);
+}
+
+export function pair(point: (readonly [number, number]) | undefined): number {
+const point$1 = point ?? ([0, 0] as const);
+const [x, y] = point$1;
+return x + y;
+}
+
+export interface RowProps {
+  readonly isNested?: boolean | undefined;
+}
+export function Row(props: RowProps = {}): Node {
+const isNested$1 = $derive(() => props.isNested ?? false);
+const $view = Text($r(() => isNested$1() ? "nested" : "top"));
+return $view;
+}
+

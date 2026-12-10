@@ -1,0 +1,99 @@
+// `SettingsSkeleton` (the kit's settings placeholder, Mention's `SettingsSkeleton`): what a settings page draws while its values are read, never a spinner.
+// `FormSkeleton` and `ListSkeleton` are the kit's other two (`ContentSkeleton`): a form's fields, a list's rows.
+//
+//   rows     `count` of them (5 by default), 12 apart, each a bordered card (corner 16, 16 in) holding the title line (half the row, 15 tall) over the description
+//            line (four fifths, 12 tall), 8 apart, and at its end the control's pill (40×24), 16 from the text.
+//
+// Pure flow: a column of rows, each a row of the text column (it grows) and the pill.
+
+let SETTINGS_SKELETON_TITLE = 15.0
+let SETTINGS_SKELETON_LINE = 12.0
+let SETTINGS_SKELETON_PILL_WIDTH = 40.0
+let SETTINGS_SKELETON_PILL_HEIGHT = 24.0
+
+/// A settings page's skeleton: `count` rows shaped like a titled row with a description and a toggle.
+public struct SettingsSkeleton: View {
+  var count: Int = 5
+
+  var body: some View {
+    SkeletonGroup {
+      VStack(spacing: .md) {
+        for index in 0..<count {
+          HStack(spacing: .lg) {
+            VStack(alignment: .leading, spacing: .sm) {
+              Skeleton("box").frame(width: "1/2", height: SETTINGS_SKELETON_TITLE).corner("6")
+              Skeleton("box").frame(width: "4/5", height: SETTINGS_SKELETON_LINE).corner("6")
+            }
+            .grow()
+            Skeleton("box").frame(width: SETTINGS_SKELETON_PILL_WIDTH, height: SETTINGS_SKELETON_PILL_HEIGHT).corner(.full)
+          }
+          .padding(.lg)
+          .border(.border, .thin)
+          .corner(.lg)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}
+
+let FORM_SKELETON_LABEL = 14.0
+let FORM_SKELETON_FIELD = 44.0
+let FORM_SKELETON_AREA = 96.0
+
+/// A settings form's skeleton (the kit's `FormSkeleton`): `count` fields (4 by default), 20 apart, 16 in, each a label line (a third of the row, 14 tall)
+/// 8 over its field (44 tall, the second one an area 96 tall), corner 12.
+public struct FormSkeleton: View {
+  var count: Int = 4
+
+  var body: some View {
+    SkeletonGroup {
+      VStack(alignment: .leading, spacing: .xl) {
+        for index in 0..<count {
+          VStack(alignment: .leading, spacing: .sm) {
+            Skeleton("box").frame(width: "1/3", height: FORM_SKELETON_LABEL).corner("6")
+            Skeleton("box").frame(width: .full, height: index == 1 ? FORM_SKELETON_AREA : FORM_SKELETON_FIELD).corner(.md)
+          }
+          .frame(width: .full)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+      .padding(.lg)
+    }
+  }
+}
+
+let LIST_SKELETON_DISC = 40.0
+let LIST_SKELETON_TITLE = 16.0
+let LIST_SKELETON_LINE = 12.0
+
+/// A list's skeleton (the kit's `ListSkeleton`): `count` rows (5 by default), each 16 in with a hairline under it, a 40 disc 12 from two lines
+/// (55% of the text column 16 tall over 80% 12 tall, 8 apart, corner 6), centred on the disc. What a list of people or apps draws while it is read,
+/// and two of them in its foot while its next page is.
+public struct ListSkeleton: View {
+  var count: Int = 5
+
+  var body: some View {
+    SkeletonGroup {
+      VStack(spacing: .none) {
+        for index in 0..<count {
+          HStack(spacing: .md) {
+            Skeleton("circle").frame(width: LIST_SKELETON_DISC, height: LIST_SKELETON_DISC)
+            VStack(alignment: .leading, spacing: .sm) {
+              Skeleton("box").frame(width: "55%", height: LIST_SKELETON_TITLE).corner("6")
+              Skeleton("box").frame(width: "4/5", height: LIST_SKELETON_LINE).corner("6")
+            }
+            .grow()
+          }
+          .align(.center)
+          .padding(.all, .lg)
+          .border(.border, "0.5", .bottom)
+          .id(index)
+        }
+      }
+      .frame(width: .full)
+    }
+  }
+}

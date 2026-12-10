@@ -319,7 +319,7 @@ def tree_sitter_cache_key():
 
 
 def prepare_tree_sitter(directory, transport=download, machine=platform.machine):
-    """The tree-sitter CLI that packages/tree-sitter-bloom runs, verified, at
+    """The tree-sitter CLI that tools/tree-sitter-bloom runs, verified, at
     `directory/tree-sitter`: from the restored Actions cache with no network, or
     downloaded (primary, then the GitHub API fallback, each with backoff) and
     pinned. tree-sitter-cli's npm install script fetches the same release asset

@@ -1,0 +1,15 @@
+// A picture pressed opens the media viewer, which grows out of it and shrinks back into it: the view is drawn in the scope of
+// its pictures (`GallerySourceScope`), and the viewer (`GalleryCover`) is handed them.
+public struct PhotoThumb: View {
+  let thumb: String
+  let full: String
+  @State var open = false
+
+  public var body: some View {
+    Image(thumb)
+    .contentFit(.cover)
+    .corner("15")
+    .onPress { open = true }
+    .fullScreenCover($open, Gallery([GalleryMedia(uri: full, previewUri: thumb, aspectRatio: 1.5)]).mediaCorner("15"))
+  }
+}

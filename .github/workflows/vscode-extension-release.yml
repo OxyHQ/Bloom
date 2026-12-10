@@ -1,6 +1,6 @@
 name: Release the VS Code extension
 
-# Publishes the Bloom VS Code extension (packages/bloom-vscode, `oxy.bloom-vscode`)
+# Publishes the Bloom VS Code extension (tools/vscode, `oxy.bloom-vscode`)
 # to the Visual Studio Marketplace and Open VSX when its version is not on them
 # yet, once Validate Bloom has passed on that exact commit: as for Bloom's npm
 # packages, merging a version bump to main is the release. docs/releasing.mdx,
@@ -26,7 +26,7 @@ on:
   push:
     branches: [main]
     paths:
-      - packages/bloom-vscode/**
+      - tools/vscode/**
       - .github/workflows/vscode-extension-release.yml
   # main's current head, without a new push: after the tokens are first set, or
   # to retry a registry that was down.
@@ -42,7 +42,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  EXTENSION: packages/bloom-vscode
+  EXTENSION: tools/vscode
 
 jobs:
   plan:

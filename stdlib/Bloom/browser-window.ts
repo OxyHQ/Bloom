@@ -1,0 +1,350 @@
+// `Browser.bloom`'s externs (`extern module "./browser-window"`): the page's origin, the web's `window.open`
+// and the `message` events of a window this page opened. Off the web (a test, Node, React Native) there is no
+// window: nothing opens.
+
+type Win = {
+  closed: boolean;
+  close(): void;
+  location: { href: string };
+};
+type HostWindow = {
+  open?: (url: string, target: string, features: string) => Win | null;
+  addEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void;
+  removeEventListener?: (type: 'message', listener: (event: MessageEvent) => void) => void;
+  screenX?: number;
+  screenY?: number;
+  outerWidth?: number;
+  outerHeight?: number;
+};
+
+/** How often a popup's `closed` is read (a cross-origin window fires nothing when it closes). */
+const CLOSE_POLL_MS = 250;
+/** How long a closed popup's last messages may take to arrive: a page posts, then closes. */
+const CLOSE_GRACE_MS = 300;
+
+type Popup = {
+  win: Win;
+  queue: string[];
+  wake: (() => void) | undefined;
+  listener: (event: MessageEvent) => void;
+};
+
+const popups = new Map<number, Popup>();
+let nextId = 1;
+
+function host(): HostWindow | undefined {
+  const win = (globalThis as { window?: HostWindow }).window;
+  return win && typeof win.open === 'function' ? win : undefined;
+}
+
+/** A message as `popupNext` hands it over; data JSON cannot hold is `null`. */
+function messageText(origin: string, data: unknown): string {
+  let json: unknown = null;
+  try {
+    json = data === undefined ? null : JSON.parse(JSON.stringify(data));
+  } catch {
+    json = null;
+  }
+  return JSON.stringify({ kind: 'message', origin, data: json });
+}
+
+/** Shows `url` in a new tab, with no way back to this page (`noopener`). */
+export function browserOpen(url: string): boolean {
+  const win = host();
+  if (!win?.open) return false;
+  try {
+    win.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Sends this page to `url` (`location.assign`), leaving the app; false off the web or for an address it refuses. */
+export function browserNavigate(url: string): boolean {
+  const location = (globalThis as { location?: { assign?: (url: string) => void; href?: string } })
+    .location;
+  if (typeof location?.assign !== 'function') return false;
+  try {
+    const href = new URL(url, location.href).toString();
+    // Never a script: only a web address or a mail or phone link leaves the page.
+    if (!/^(https?|mailto|tel):/i.test(href)) return false;
+    location.assign(href);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+type ParentWindow = { postMessage(message: unknown, targetOrigin: string): void };
+
+/** The window around this page's frame; undefined off the web and for a page that is not framed. */
+function parentWindow(): ParentWindow | undefined {
+  const win = (globalThis as { window?: { parent?: unknown; self?: unknown } }).window;
+  if (!win) return undefined;
+  try {
+    return win.parent && win.parent !== win.self ? (win.parent as ParentWindow) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pageIsFramed(): boolean {
+  return parentWindow() !== undefined;
+}
+
+/** An origin as a browser compares it, or undefined for anything else (`*` included). */
+function originOf(text: string): string | undefined {
+  try {
+    const origin = new URL(text).origin;
+    return origin === 'null' ? undefined : origin;
+  } catch {
+    return undefined;
+  }
+}
+
+export function embedderPost(json: string, origin: string): boolean {
+  const parent = parentWindow();
+  const target = originOf(origin);
+  if (!parent || !target) return false;
+  try {
+    parent.postMessage(JSON.parse(json), target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How many of the embedding page's messages wait to be read at most: older ones are dropped. */
+const EMBEDDER_QUEUE = 100;
+
+type Embedder = { queue: { origin: string; data: unknown }[]; wake: (() => void) | undefined };
+let embedder: Embedder | undefined;
+
+/** The parent window's messages, heard from the first ask on: only that window's, whatever their origin (read filters). */
+function hearEmbedder(): Embedder {
+  if (embedder) return embedder;
+  const state: Embedder = { queue: [], wake: undefined };
+  embedder = state;
+  const parent = parentWindow();
+  host()?.addEventListener?.('message', (event) => {
+    if (!parent || event.source !== (parent as unknown)) return;
+    state.queue.push({ origin: event.origin, data: event.data });
+    if (state.queue.length > EMBEDDER_QUEUE) state.queue.shift();
+    state.wake?.();
+  });
+  return state;
+}
+
+export function embedderNext(
+  origins: readonly string[],
+  signal: AbortSignal | undefined,
+): Promise<string> {
+  if (!parentWindow()) return Promise.resolve('');
+  const state = hearEmbedder();
+  const allowed = new Set(
+    origins.map((o) => originOf(o)).filter((o): o is string => o !== undefined),
+  );
+  const take = (): string | undefined => {
+    while (state.queue.length > 0) {
+      const next = state.queue.shift();
+      if (next && allowed.has(next.origin)) {
+        const text = messageText(next.origin, next.data);
+        return text.replace('{"kind":"message",', '{');
+      }
+    }
+    return undefined;
+  };
+  const ready = take();
+  if (ready !== undefined) return Promise.resolve(ready);
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(cancellation());
+      return;
+    }
+    const onAbort = () => {
+      state.wake = undefined;
+      reject(cancellation());
+    };
+    state.wake = () => {
+      const next = take();
+      if (next === undefined) return;
+      state.wake = undefined;
+      signal?.removeEventListener('abort', onAbort);
+      resolve(next);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * `share(url:title:text:)`: the browser's share sheet (`navigator.share`) where it has one and takes the link, else `text` and the link
+ * copied (`navigator.clipboard`). `dismissed` when the person closes the sheet; a sheet that fails otherwise (no press around the call, a
+ * refused permission) falls back to the clipboard.
+ */
+export async function shareOut(url: string, title: string, text: string): Promise<string> {
+  const nav = (globalThis as { navigator?: Navigator }).navigator;
+  const data: ShareData = { url, ...(title ? { title } : {}), ...(text ? { text } : {}) };
+  if (
+    typeof nav?.share === 'function' &&
+    (typeof nav.canShare !== 'function' || nav.canShare(data))
+  ) {
+    try {
+      await nav.share(data);
+      return 'shared';
+    } catch (error) {
+      if ((error as { name?: string } | undefined)?.name === 'AbortError') return 'dismissed';
+    }
+  }
+  try {
+    await nav?.clipboard?.writeText(text ? `${text}\n\n${url}` : url);
+    return nav?.clipboard ? 'copied' : 'failed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
+ * The page's origin (`location.origin`); `undefined` off the web (no `location`) and for an opaque
+ * origin, which a browser spells `"null"` (a `file:` page, a sandboxed frame).
+ */
+export function pageOrigin(): string | undefined {
+  const origin = (globalThis as { location?: { origin?: unknown } }).location?.origin;
+  return typeof origin === 'string' && origin !== '' && origin !== 'null' ? origin : undefined;
+}
+
+/**
+ * The fragment of the page's address without its `#` (`location.hash`); `undefined` off the web and
+ * when the address has none (an empty `#` included).
+ */
+export function pageFragment(): string | undefined {
+  const hash = (globalThis as { location?: { hash?: unknown } }).location?.hash;
+  if (typeof hash !== 'string') return undefined;
+  const fragment = hash.startsWith('#') ? hash.slice(1) : hash;
+  return fragment === '' ? undefined : fragment;
+}
+
+/** Opens an empty popup named `name`, centred over the page: its handle, or -1 when blocked. */
+export function popupOpen(name: string, width: number, height: number): number {
+  const win = host();
+  if (!win?.open) return -1;
+  const left = Math.round((win.screenX ?? 0) + ((win.outerWidth ?? 0) - width) / 2);
+  const top = Math.round((win.screenY ?? 0) + ((win.outerHeight ?? 0) - height) / 2);
+  const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,location=no,status=no`;
+  let opened: Win | null = null;
+  try {
+    opened = win.open('', name, features);
+  } catch {
+    opened = null;
+  }
+  if (!opened) return -1;
+  const id = nextId++;
+  const popup: Popup = {
+    win: opened,
+    queue: [],
+    wake: undefined,
+    // Only the window this page opened: another window's message is not this popup's.
+    listener: (event) => {
+      if (event.source !== (opened as unknown)) return;
+      popup.queue.push(messageText(event.origin, event.data));
+      popup.wake?.();
+    },
+  };
+  win.addEventListener?.('message', popup.listener);
+  popups.set(id, popup);
+  return id;
+}
+
+export function popupNavigate(id: number, url: string): boolean {
+  const popup = popups.get(id);
+  if (!popup || popup.win.closed) return false;
+  try {
+    popup.win.location.href = url;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function popupClose(id: number): void {
+  const popup = popups.get(id);
+  if (!popup) return;
+  try {
+    if (!popup.win.closed) popup.win.close();
+  } catch {}
+  popup.wake?.();
+}
+
+export function popupIsClosed(id: number): boolean {
+  const popup = popups.get(id);
+  if (!popup) return true;
+  try {
+    return popup.win.closed;
+  } catch {
+    return true;
+  }
+}
+
+function forget(id: number): void {
+  const popup = popups.get(id);
+  if (!popup) return;
+  host()?.removeEventListener?.('message', popup.listener);
+  popups.delete(id);
+}
+
+function cancellation(): Error {
+  const error = new Error('The task was cancelled');
+  error.name = 'CancellationError';
+  return error;
+}
+
+const CLOSED = JSON.stringify({ kind: 'closed' });
+
+/** The popup's next event: a message not read yet, the next one, or `closed` after the grace. */
+export function popupNext(id: number, signal: AbortSignal | undefined): Promise<string> {
+  const popup = popups.get(id);
+  if (!popup) return Promise.resolve(CLOSED);
+  const queued = popup.queue.shift();
+  if (queued !== undefined) return Promise.resolve(queued);
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(cancellation());
+      return;
+    }
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      clearInterval(poll);
+      if (grace !== undefined) clearTimeout(grace);
+      signal?.removeEventListener('abort', onAbort);
+      popup.wake = undefined;
+    };
+    const check = () => {
+      const next = popup.queue.shift();
+      if (next !== undefined) {
+        done();
+        resolve(next);
+        return;
+      }
+      if (grace === undefined && popupIsClosed(id)) {
+        grace = setTimeout(() => {
+          const late = popup.queue.shift();
+          done();
+          if (late !== undefined) {
+            resolve(late);
+            return;
+          }
+          forget(id);
+          resolve(CLOSED);
+        }, CLOSE_GRACE_MS);
+      }
+    };
+    const onAbort = () => {
+      done();
+      reject(cancellation());
+    };
+    const poll = setInterval(check, CLOSE_POLL_MS);
+    popup.wake = check;
+    signal?.addEventListener('abort', onAbort, { once: true });
+    check();
+  });
+}

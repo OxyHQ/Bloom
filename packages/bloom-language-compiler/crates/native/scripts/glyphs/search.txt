@@ -1,1 +1,0 @@
-The app's chrome (Mention's native host): the header's controls, the bar's tabs, the compose action, the post's header and the translate action.

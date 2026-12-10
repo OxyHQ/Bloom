@@ -1,32 +1,26 @@
 #!/usr/bin/env bash
 # Which Validate Bloom job families a pull request needs, from the paths it changes
 # (one per line on stdin). Prints two GITHUB_OUTPUT lines:
-#   families=,build,language,...,   (comma-wrapped so `contains(…, ',language,')` is exact)
-#   android=["legacy","default","predictive"]   (the android matrix)
+#   families=,build,language,android,   (comma-wrapped so `contains(…, ',language,')` is exact)
+#   android=["default"]   (the android matrix)
 #
 # Pull requests only: a merge group, a push and a dispatch never ask, and run
 # everything (that is the safety net). Anything not positively classified below
 # means the full suite, and so does an empty list (an unreadable diff).
 #
-#   docs      docs/, changes/, any *.md or *.mdx       -> build (Biome, changelog, types)
-#   compiler  the language compiler (Rust crates incl. the Kotlin backend crates/native,
-#             its stdlib, tests, npm platform packages)
-#                                                       -> build, language (cargo, clippy, the
-#                                                          compiled-vs-interpreted parity), android
-#                                                          default only (the Kotlin goldens compile
-#                                                          with kotlinc, their programs and the
-#                                                          stdlib's native modules run on the JVM)
-#             Not the React/DOM parity (its jest config ignores the compiler), the web
-#             bundle, the jest shards (ts-jest over src/) or the RN-only Android variants.
-#   language  the language's TypeScript and DOM, Bloom data, the codemod and the
-#             grammars
-#                                                       -> build, language, language-bundle,
-#                                                          language-parity
-#   anything else (src/, android/, ios/, scripts/, .github/, a lockfile, …) -> everything
+#   docs      docs/, changes/, any *.md or *.mdx        -> build (Biome, the changelog check)
+#   native    the compiler, the standard library, BloomUI, the Android runtime, the examples
+#                                                        -> build, language, android (the Kotlin
+#                                                           goldens and the example apps compile
+#                                                           with kotlinc, the goldens' programs run
+#                                                           on the JVM)
+#   language  the web runtime, the editor model, the theme engine and the tools
+#                                                        -> build, language
+#   anything else (.github/, scripts/, a lockfile, …)    -> everything
 set -euo pipefail
 
-all_families=',build,language,language-bundle,language-parity,tests,android,'
-all_android='["legacy","default","predictive"]'
+all_families=',build,language,android,'
+all_android='["default"]'
 
 docs=0 native=0 language=0 full=0 count=0
 while IFS= read -r path || [ -n "$path" ]; do
@@ -34,12 +28,8 @@ while IFS= read -r path || [ -n "$path" ]; do
   count=$((count + 1))
   case "$path" in
     docs/* | changes/* | *.md | *.mdx) docs=1 ;;
-    packages/bloom-language-compiler/*) native=1 ;;
-    packages/bloom-language/* | packages/bloom-data/* | packages/bloom-language-codemod/* | \
-      packages/tree-sitter-bloom/* | packages/bloom-tmlanguage/* | packages/highlightjs-bloom/* | \
-      packages/prism-bloom/* | packages/bloom-vscode/*)
-      language=1
-      ;;
+    compiler/* | stdlib/* | ui/* | runtime/android/* | runtime/assets/* | examples/*) native=1 ;;
+    runtime/web/* | runtime/editor-model/* | runtime/theme-engine/* | runtime/ios/* | tools/*) language=1 ;;
     *) full=1 ;;
   esac
 done
@@ -53,7 +43,6 @@ fi
 families=',build,'
 android='[]'
 if [ "$native" = 1 ] || [ "$language" = 1 ]; then families+='language,'; fi
-if [ "$language" = 1 ]; then families+='language-bundle,language-parity,'; fi
 if [ "$native" = 1 ]; then
   families+='android,'
   android='["default"]'

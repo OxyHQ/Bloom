@@ -1,0 +1,150 @@
+import Stories
+
+test("a layer dragged follows the finger as a share of the frame and stays on it") {
+  let from = StoryCanvasPlacement(x: 0.2, y: 0.3)
+  let moved = storyCanvasMoved(from, dx: 36.0, dy: 64.0, width: 360.0, height: 640.0)
+  #expect(abs(moved.placement.x - 0.3) < 0.000001)
+  #expect(abs(moved.placement.y - 0.4) < 0.000001)
+  #expect(!moved.guideX && !moved.guideY)
+  let off = storyCanvasMoved(from, dx: -500.0, dy: 2000.0, width: 360.0, height: 640.0)
+  #expect(off.placement.x == 0.0)
+  #expect(off.placement.y == 1.0)
+  let flat = storyCanvasMoved(from, dx: 10.0, dy: 10.0, width: 0.0, height: 640.0)
+  #expect(flat.placement == from)
+}
+
+test("a layer near the middle snaps to it and shows its guide") {
+  let from = StoryCanvasPlacement(x: 0.4, y: 0.4)
+  let moved = storyCanvasMoved(from, dx: 34.0, dy: 61.0, width: 360.0, height: 640.0)
+  #expect(moved.placement.x == 0.5)
+  #expect(moved.placement.y == 0.5)
+  #expect(moved.guideX && moved.guideY)
+  let far = storyCanvasMoved(from, dx: 30.0, dy: 0.0, width: 360.0, height: 640.0)
+  #expect(!far.guideX)
+}
+
+test("a pinch sizes a layer within its bounds and turns it, snapping square turns") {
+  let from = StoryCanvasPlacement(x: 0.5, y: 0.5, scale: 1.0, rotation: 10.0)
+  let bigger = storyCanvasPinched(from, scale: 2.0, rotation: 20.0)
+  #expect(bigger.scale == 2.0)
+  #expect(bigger.rotation == 30.0)
+  #expect(storyCanvasPinched(from, scale: 100.0, rotation: 0.0).scale == STORY_CANVAS_MAX_SCALE)
+  #expect(storyCanvasPinched(from, scale: 0.01, rotation: 0.0).scale == STORY_CANVAS_MIN_SCALE)
+  #expect(storyCanvasPinched(from, scale: 1.0, rotation: -8.0).rotation == 0.0)
+  #expect(storyCanvasPinched(from, scale: 1.0, rotation: 77.0).rotation == 90.0)
+  #expect(storyCanvasPinched(from, scale: 1.0, rotation: -15.0).rotation == 355.0)
+  #expect(storyCanvasTurn(-90.0) == 270.0)
+  #expect(storyCanvasTurn(725.0) == 5.0)
+}
+
+test("the trash is at the frame's foot, centred") {
+  #expect(storyCanvasOverTrash(fingerX: 0.5, fingerY: 0.95))
+  #expect(storyCanvasOverTrash(fingerX: 0.6, fingerY: 0.9))
+  #expect(!storyCanvasOverTrash(fingerX: 0.5, fingerY: 0.7))
+  #expect(!storyCanvasOverTrash(fingerX: 0.9, fingerY: 0.95))
+}
+
+test("a stroke is a smooth path through its points, in the frame's points") {
+  #expect(storyStrokePath([], width: 100.0, height: 200.0) == "")
+  #expect(storyStrokePath([0.5, 0.5], width: 100.0, height: 200.0) == "M50 100L50.1 100")
+  #expect(storyStrokePath([0.0, 0.0, 1.0, 1.0], width: 100.0, height: 200.0) == "M0 0L100 200")
+  #expect(
+    storyStrokePath([0.0, 0.0, 0.5, 0.5, 1.0, 0.0], width: 100.0, height: 100.0) == "M0 0Q50 50 75 25L100 0",
+  )
+  #expect(storyStrokeCaps([0.5, 0.5], width: 100.0, height: 100.0, radius: 2.0) == "M48 50a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z")
+}
+
+test("a finger's points closer than the step are dropped") {
+  let one = storyStrokeAppending([], x: 0.1, y: 0.1, minStep: 0.01)
+  #expect(one == [0.1, 0.1])
+  #expect(storyStrokeAppending(one, x: 0.101, y: 0.101, minStep: 0.01) == one)
+  #expect(storyStrokeAppending(one, x: 0.2, y: 0.1, minStep: 0.01) == [0.1, 0.1, 0.2, 0.1])
+}
+
+test("the eraser takes away the strokes it passes over, and only those") {
+  let across = StoryStroke(brush: .pen, color: "#FFFFFF", width: 0.01, points: [0.1, 0.5, 0.9, 0.5])
+  let high = StoryStroke(brush: .marker, color: "#000000", width: 0.02, points: [0.1, 0.1, 0.9, 0.1])
+  let left = storyStrokesErased([across, high], at: [0.5, 0.505], radius: 0.02)
+  #expect(left == [high])
+  #expect(storyStrokesErased([across, high], at: [], radius: 0.02).count == 2)
+  #expect(storyStrokesErased([across, high], at: [0.5, 0.3], radius: 0.02).count == 2)
+}
+
+test("a poll's shares are whole percentages that add up to 100") {
+  #expect(storyPollPercents([1, 1, 1]) == [34, 33, 33])
+  #expect(storyPollPercents([3, 1]) == [75, 25])
+  #expect(storyPollPercents([0, 0]) == [0, 0])
+  #expect(storyPollPercents([2, 0, 1]) == [67, 0, 33])
+}
+
+test("a countdown says the days, hours and minutes left, rounded up to the minute, then that it ended") {
+  let now = 1000000.0
+  let parts = storyCountdownParts(endsAt: now + 2.0 * 86400.0 + 3.0 * 3600.0 + 4.0 * 60.0 + 1.0, now: now)
+  #expect(parts == StoryCountdownParts(days: 2, hours: 3, minutes: 5, ended: false))
+  #expect(storyCountdownParts(endsAt: now + 60.0, now: now) == StoryCountdownParts(days: 0, hours: 0, minutes: 1, ended: false))
+  #expect(storyCountdownParts(endsAt: now - 1.0, now: now).ended)
+}
+
+test("a sticker is drawn at its scale times the frame's width over 360, its natural size with no frame") {
+  var layer = StoryOverlay(id: "a", kind: .poll)
+  layer.scale = 2.0
+  #expect(storyStickerScale(layer, frameWidth: 0.0) == 2.0)
+  #expect(storyStickerScale(layer, frameWidth: 180.0) == 1.0)
+  layer.scale = 50.0
+  #expect(storyStickerScale(layer, frameWidth: 0.0) == 5.0)
+}
+
+test("the responses shown are the app's, with what the reader just did over them") {
+  let stored = StoryStickerState(counts: [1, 0])
+  let local = StoryStickerState(voted: 1)
+  #expect(storyStickerShown(stored, live: none, local: local).voted == 1)
+  #expect(storyStickerShown(stored, live: none, local: local).counts == [1, 0])
+  let live = StoryStickerState(counts: [1, 1], voted: 1)
+  #expect(storyStickerShown(stored, live: live, local: StoryStickerState()).counts == [1, 1])
+}
+
+test("a light colour takes black words, a dark one white") {
+  #expect(storyColourIsLight("#FFFFFF"))
+  #expect(storyColourIsLight("#FACC15"))
+  #expect(!storyColourIsLight("#000000"))
+  #expect(!storyColourIsLight("#3B82F6"))
+}
+
+test("a story plays its song's snippet, and so has a sound") {
+  var item = StoryItem(id: "s", kind: .text, text: "hi")
+  #expect(storyMusicPreview(item) == none)
+  #expect(!storyHasSound(item))
+  var song = StoryOverlay(id: "m", kind: .music, text: "Song")
+  song.sticker.previewUrl = "https://example.com/p.mp3"
+  item.overlays = [song]
+  #expect(storyMusicPreview(item) == "https://example.com/p.mp3")
+  #expect(storyHasSound(item))
+  item.music = StoryMusic(title: "Other", previewUrl: "https://example.com/o.mp3")
+  #expect(storyMusicPreview(item) == "https://example.com/o.mp3")
+}
+
+test("the stickers a reader acts on take the press, the rest let it through") {
+  #expect(storyStickerTakesPress(.poll))
+  #expect(storyStickerTakesPress(.hashtag))
+  #expect(!storyStickerTakesPress(.text))
+  #expect(!storyStickerTakesPress(.drawing))
+}
+
+test("a drawing's strokes are drawn in the order they were drawn, whatever their brush") {
+  let a = StoryStroke(brush: .pen, color: "#EF4444", points: [0.1, 0.1, 0.2, 0.2])
+  let b = StoryStroke(brush: .marker, color: "#3B82F6", points: [0.1, 0.2, 0.2, 0.1])
+  let c = StoryStroke(brush: .pen, color: "#FFFFFF", points: [0.15, 0.1, 0.15, 0.2])
+  // Pens and markers are one opaque run: one layer, drawn in order (C over B over A).
+  let opaque = storyStrokeRuns([a, b, c])
+  #expect(opaque.count == 1)
+  #expect(opaque[0].strokes == [a, b, c])
+  // A highlighter or a neon stroke between them is its own run, between the runs before and after it: the pen after it is over it.
+  let h = StoryStroke(brush: .highlighter, color: "#FACC15", width: 0.05, points: [0.1, 0.15, 0.2, 0.15])
+  let n = StoryStroke(brush: .neon, color: "#22C55E", points: [0.12, 0.1, 0.12, 0.2])
+  let runs = storyStrokeRuns([a, h, n, b, c])
+  #expect(runs.map { $0.brush } == [StoryBrush.pen, StoryBrush.highlighter, StoryBrush.neon, StoryBrush.pen])
+  #expect(runs[0].strokes == [a])
+  #expect(runs[3].strokes == [b, c])
+  #expect(runs.map { $0.id } == ["0", "1", "2", "3"])
+  #expect(storyStrokeRuns([]).isEmpty)
+}

@@ -1,0 +1,129 @@
+// The sidebar's numbers: what the kit's `src/sidebar/metrics.ts`, `geometry.ts`, `arrangement.ts` and `messages.ts` say, as `.bloom` (the kit's code, read at @oxy.so/bloom 24.4.0: the
+// version Mention is built on). A converted file keeps the kit's names and its comments' facts; what TypeScript computes at render (`resolveSidebarGeometry`) is a function here.
+//
+// `bloom migrate` converts embedded-language modules (a `.tsx` that imports `@oxy.so/bloom-language`); the kit's sidebar is plain React Native with Reanimated, which it skips,
+// so every file of this module is a converted file written by hand against its original, line by line (the manifest is in the commit message).
+
+/// The three row sizes (`SidebarSize`): `md` balances compact controls with readable labels.
+public enum SidebarSize {
+  case sm
+  case md
+  case lg
+}
+
+/// Where the logo and the primary action sit (`arrangement.ts`): `start` pins the logo with the controls at the top and the action above the bottom; `center` (the preset
+/// `contentAlignment: 'center'`) groups both with the destinations, one block centred in the room between the pinned top and bottom.
+public enum SidebarAlignment {
+  case start
+  case center
+}
+
+/// How the sidebar's modes are drawn (`modesPresentation`): the segmented control, or one icon button that toggles between two.
+public enum SidebarModesPresentation {
+  case segmented
+  case toggle
+}
+
+/// Every measurement a `size` changes, in one table (`SidebarMetrics`).
+public struct SidebarMetrics {
+  /// The expanded panel's width.
+  public let expanded: Double
+  /// The panel's inset while expanded.
+  public let padding: Double
+  /// The panel's horizontal inset while collapsed.
+  public let collapsedPaddingX: Double
+  /// The row's horizontal inset; also determines its collapsed square.
+  public let rowPadding: Double
+  /// The expanded row's vertical inset.
+  public let rowPaddingVertical: Double
+  /// The expanded row's minimum content height, independent of its collapsed square.
+  public let rowMinHeight: Double
+  /// Between the glyph and the label.
+  public let rowGap: Double
+  /// The glyph's box, in points and as the token that draws it.
+  public let rowIcon: Double
+  public let rowIconSize: IconSize
+  /// A person's picture in the glyph's place (`SidebarNavItem.avatar`): the glyph's box, as the avatar's size.
+  public let rowAvatarSize: AvatarSize
+  /// The collapsed row: a square of exactly this side.
+  public let rowSquare: Double
+  /// The row's label step (`label`: `headline-medium` is 16/22, 500).
+  public let rowLabel: Font
+  public let rowLabelLineHeight: Double
+}
+
+/// A row's glyph box in each size (18, 22, 24) as an avatar's size: a person's picture in the glyph's place is as big (`SidebarNavItem.avatar`).
+public let sidebarAvatarSizes = defineTokens({ avatarSize: { sm: 18, md: 22, lg: 24 } })
+
+/// The row sizes' table (`SIDEBAR_METRICS`): `md` is 260 expanded, a 40px square, a 22px glyph and a `headline-medium` label.
+public func sidebarMetrics(_ size: SidebarSize) -> SidebarMetrics {
+  switch size {
+  case .sm:
+    // `size(232, 6, 18, 'body-2-medium', tree, 4)`: square 18 + 2 × 6, minHeight max(18, 18) + 2 × 4.
+    SidebarMetrics(
+      expanded: 232.0, padding: 12.0, collapsedPaddingX: 7.0, rowPadding: 6.0, rowPaddingVertical: 4.0, rowMinHeight: 26.0, rowGap: 8.0,
+      rowIcon: 18.0, rowIconSize: "18", rowAvatarSize: sidebarAvatarSizes.avatarSize.sm, rowSquare: 30.0, rowLabel: .body2, rowLabelLineHeight: 18.0,
+    )
+  case .md:
+    // `size(260, 9, 22, 'headline-medium', tree)`: square 22 + 2 × 9, minHeight max(22, 22) + 2 × 9.
+    SidebarMetrics(
+      expanded: 260.0, padding: 12.0, collapsedPaddingX: 7.0, rowPadding: 9.0, rowPaddingVertical: 9.0, rowMinHeight: 40.0, rowGap: 8.0,
+      rowIcon: 22.0, rowIconSize: "22", rowAvatarSize: sidebarAvatarSizes.avatarSize.md, rowSquare: 40.0, rowLabel: .headline, rowLabelLineHeight: 22.0,
+    )
+  case .lg:
+    // `size(300, 10, 24, 'title-3-medium', tree)`: square 24 + 2 × 10, minHeight max(24, 26) + 2 × 10.
+    SidebarMetrics(
+      expanded: 300.0, padding: 12.0, collapsedPaddingX: 7.0, rowPadding: 10.0, rowPaddingVertical: 10.0, rowMinHeight: 46.0, rowGap: 8.0,
+      rowIcon: 24.0, rowIconSize: "lg", rowAvatarSize: sidebarAvatarSizes.avatarSize.lg, rowSquare: 44.0, rowLabel: .title3, rowLabelLineHeight: 26.0,
+    )
+  }
+}
+
+/// A `Fab` of size `md` (`FAB_METRICS.md.diameter`): the diameter a collapsed lane makes room for when the sidebar has a primary action.
+public let SIDEBAR_ACTION_DIAMETER: Double = 50.0
+
+/// What `resolveSidebarGeometry` returns: the lanes the controls share, expanded and collapsed.
+public struct SidebarGeometry {
+  /// The nav list's inset while expanded (2 with no tree: the rows sit 2 in from the panel's content).
+  public let expandedInset: Double
+  /// The mark's box while expanded: the row's square plus its inset on both sides.
+  public let expandedLane: Double
+  /// The lane every collapsed control shares, independently of row height.
+  public let collapsedLane: Double
+  /// The collapsed panel's width: the lane plus the panel's inset on both sides (no border: a `plain` surface).
+  public let collapsedWidth: Double
+}
+
+/// The lane is shared by every collapsed control, independently of row height (`resolveSidebarGeometry`, for a `plain` surface: no border).
+public func sidebarGeometry(_ metrics: SidebarMetrics, hasAction: Bool, hasTree: Bool = false) -> SidebarGeometry {
+  let inset: Double = hasTree ? 0.0 : 2.0
+  let lane = max(metrics.rowSquare, hasAction ? SIDEBAR_ACTION_DIAMETER : 0.0)
+  return SidebarGeometry(
+    expandedInset: inset,
+    expandedLane: metrics.rowSquare + inset * 2.0,
+    collapsedLane: lane,
+    collapsedWidth: lane + metrics.collapsedPaddingX * 2.0,
+  )
+}
+
+/// The width the shell gives the sidebar's column (`--bloom-nav-width`): the size's own expanded width, or what the collapsed panel needs.
+/// `hasAction` is whether the shell's sidebar declares a primary action (the shell reads `sidebar.primaryAction` for the lane, as `shell-layout-css.ts` does).
+public func sidebarWidth(_ size: SidebarSize, collapsed: Bool, hasAction: Bool = true) -> Double {
+  let metrics = sidebarMetrics(size)
+  return collapsed ? sidebarGeometry(metrics, hasAction: hasAction).collapsedWidth : metrics.expanded
+}
+
+/// The collapse control's side (`width: 20, height: 20`, the glyph's box) and its radius.
+public let SIDEBAR_CONTROL: Double = 20.0
+
+/// The fixed strings the sidebar draws or announces (`SIDEBAR_MESSAGES`, in English; a caller's own labels win over each).
+public struct SidebarMessages {
+  public var sidebar: String = "Sidebar"
+  public var collapse: String = "Collapse sidebar"
+  public var expand: String = "Expand sidebar"
+  public var close: String = "Close sidebar"
+  public var mode: String = "Mode"
+
+  /// `switchMode(label)`: "Switch to Deck".
+  public func switchMode(_ label: String) -> String { "Switch to \(label)" }
+}

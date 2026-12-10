@@ -167,7 +167,7 @@ extern module "@sentry/react-native" {
 #### Measured (phase C, 2026-11-26)
 
 These are medians. The harness, the scripts and the raw runs are in the phase C PR (#1000),
-under `packages/bloom-language-compiler/bench/`.
+under `compiler/bench/`.
 
 **Static Hermes against bytecode Hermes.**
 - Setup:

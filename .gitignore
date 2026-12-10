@@ -2,41 +2,13 @@ node_modules
 lib/
 .DS_Store
 *.tsbuildinfo
-storybook-static/
 
-# Local reference harnesses and measurements are not package source.
+# Cargo's build output (the workspace is the repository root).
+/target/
+
+# Local reference harnesses and measurements are not source.
 .local/
 
-# Native build output and local compilation harness.
-android/build/
-android/.gradle/
-.native-check/
-scripts/native-check/.gradle/
-scripts/native-check/build/
-scripts/native-check/legacy/.gradle/
-scripts/native-check/legacy/build/
-scripts/native-check/app/build/
-scripts/native-check/.kotlin/
-
-# The language guides' examples, written by packages/bloom-language/scripts/check-doc-examples.mjs.
-packages/bloom-language/.doc-examples/
-
-# Bloom’s local standard-library cache for the shipped UI modules.
-packages/bloom-ui/.bloom/
-
-# The std copies a test package writes when it loads (the fixtures that are tracked predate this).
-packages/bloom-language-compiler/crates/native/tests/menu-style/.bloom/
-packages/bloom-language-compiler/crates/native/tests/menu-submenu/.bloom/
-packages/bloom-language-compiler/crates/native/tests/chat-sidebar-option/.bloom/
-packages/bloom-language-compiler/crates/native/tests/menu-device/.bloom/
-packages/bloom-language-compiler/crates/native/tests/edge-pushed/.bloom/
-packages/bloom-language-compiler/crates/native/tests/tab-bar-style/.bloom/
-packages/bloom-language-compiler/crates/native/tests/drawer-toolbars/.bloom/
-packages/bloom-language-compiler/crates/native/tests/circle-buttons/.bloom/
-packages/bloom-language-compiler/crates/native/tests/composer-islands/.bloom/
-packages/bloom-language-compiler/crates/native/tests/route-override/.bloom/
-packages/bloom-language-compiler/crates/native/tests/host-nodes/.bloom/
-packages/bloom-language-compiler/crates/native/tests/menu-composer/.bloom/
-packages/bloom-language-compiler/crates/native/tests/page-color/.bloom/
-packages/bloom-language-compiler/crates/native/tests/top-toolbar-search/.bloom/
-packages/bloom-language-compiler/crates/lang/tests/fixtures/chrome/fab/.bloom/
+# The standard library a package writes beside itself when it loads (`.bloom/std/`), the builds of
+# the examples and the test packages, and every other `bloom` output.
+.bloom/

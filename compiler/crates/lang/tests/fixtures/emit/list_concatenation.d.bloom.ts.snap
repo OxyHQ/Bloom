@@ -1,0 +1,7 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export declare function both(a: readonly number[], b: readonly number[]): readonly number[];
+export declare function around(a: readonly string[]): readonly string[];
+export declare function appended(a: readonly number[]): readonly number[];
+export declare function fromEmpty(a: readonly number[]): readonly number[];
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Tags())` in Bloom, `mount(Tags, element, props)` from TS). */
+export declare const Tags: () => Node;

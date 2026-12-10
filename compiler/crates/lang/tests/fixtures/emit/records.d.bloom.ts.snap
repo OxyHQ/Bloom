@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface PreviewProps {
+  readonly title: string;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Preview())` in Bloom, `mount(Preview, element, props)` from TS). */
+export declare const Preview: (props: PreviewProps) => Node;

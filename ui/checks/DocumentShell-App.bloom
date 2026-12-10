@@ -1,0 +1,23 @@
+import Bloom
+import AppShell
+
+/// One main panel as a card, in document mode, with a sidebar outside the cards and a context panel card.
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      presentation: .framed,
+      sidebar: VStack(spacing: .sm) { Text("Nav one"); Text("Nav two") }.padding(.md),
+      main: VStack(alignment: .leading, spacing: .none) {
+        for i in 0..<80 {
+          Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
+        }
+      },
+      context: VStack(spacing: .sm) { Text("Ctx one") }.padding(.md),
+      footer: Text("Sign in footer").padding(.md).background(.surface),
+      bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
+      drawerOpen: $open
+    )
+  }
+}

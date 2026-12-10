@@ -1,0 +1,5 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface WelcomeScreenProps {
+  readonly name: string;
+}
+export declare const WelcomeScreen: (props: WelcomeScreenProps) => Node;

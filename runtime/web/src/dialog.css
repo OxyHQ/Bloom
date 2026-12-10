@@ -1,0 +1,591 @@
+/* A dialog's rules, in bloom.css only for a page that draws one (`needs:bl-dialog`). They come
+   before nodes.css's: a rule that `.bl-glass` also sets is written with two classes. */
+/* Dialog (`dialog/Dialog.web.tsx`, `CenteredCard`, `DialogHeader`): in the flow nothing; open, a
+   layer at the end of the body (its z-index set by `overlay.ts`). */
+.bl-dialog-anchor {
+  display: none;
+}
+.bl-dialog-root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bl-dialog-gutter, 20px);
+  box-sizing: border-box;
+  font-family: var(--bloom-font-sans);
+}
+/* The fade in and out: never on the root or the panel (an opacity makes a backdrop root, and the scrim and the panel's glass would read
+   nothing of the page while it plays). The scrim fades itself; the panel scales, its glass's two layers and its content fade. */
+.bl-dialog-root > .bl-dialog-backdrop,
+.bl-dialog-root > .bl-dialog::before,
+.bl-dialog-root > .bl-dialog::after,
+.bl-dialog-root > .bl-dialog > * {
+  animation: bl-dialog-fade 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+}
+/* The backdrop is Bloom's one (`.bl-backdrop`, `nodes.css`), over the root: it fades with it. */
+.bl-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+}
+/* The panel: Bloom's glass (`.bl-glass`: its body and its rim are its edge; glass casts no shadow). */
+.bl-dialog {
+  --bl-fill: var(--bl-dialog-fill);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: var(--bl-dialog-width, 100%);
+  max-width: min(100%, var(--bl-dialog-max-width, 480px));
+  max-height: var(--bl-dialog-max-height, 90vh);
+  border-radius: 28px;
+  color: var(--foreground);
+  outline: none;
+  overflow: hidden;
+  animation: bl-dialog-zoom 280ms cubic-bezier(0.33, 1, 0.68, 1) backwards;
+}
+/* A card with no gutter (`.sideGutter(.none)`) is the window's: as wide as it and as tall as its ratio lets it (`.maxHeightRatio(1)`: the whole window, a full-screen
+   sheet), with no corners, rim or shadow (a card 0 in from the window's square edge has the edge's radius, none). Its body is a column the card's height, so a view in
+   it that fills the height (`.frame(height: .full)`, `.grow()`) has the room. */
+.bl-dialog-root[data-edge] > .bl-dialog {
+  width: 100%;
+  max-width: 100%;
+  height: var(--bl-dialog-max-height, 90vh);
+  border-radius: 0;
+}
+.bl-dialog-root[data-edge] > .bl-dialog > .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.bl-dialog-root[data-edge] > .bl-dialog > .bl-dialog-body > .bl-dialog-content {
+  flex: 1 0 auto;
+}
+.bl-dialog-root.bl-leaving {
+  pointer-events: none;
+}
+.bl-dialog-root.bl-leaving > .bl-dialog-backdrop,
+.bl-dialog-root.bl-leaving > .bl-dialog::before,
+.bl-dialog-root.bl-leaving > .bl-dialog::after,
+.bl-dialog-root.bl-leaving > .bl-dialog > * {
+  animation: bl-dialog-out 150ms ease-out both;
+}
+@keyframes bl-dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes bl-dialog-zoom {
+  from {
+    transform: scale(0.96);
+  }
+}
+@keyframes bl-dialog-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-dialog-root,
+  .bl-dialog,
+  .bl-dialog-root > .bl-dialog-backdrop,
+  .bl-dialog-root > .bl-dialog::before,
+  .bl-dialog-root > .bl-dialog::after,
+  .bl-dialog-root > .bl-dialog > * {
+    animation-duration: 1ms;
+  }
+}
+/* The bar: the close button at its end, its title faded in as the large one scrolls under it. */
+.bl-dialog-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 56px;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.bl-dialog-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--background);
+  opacity: var(--bl-dialog-collapse, 0);
+}
+/* The scroll edge (`top-toolbar`'s scrim): the page's colour from the top, eased out over 68px. */
+.bl-dialog-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 68px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    color-mix(in srgb, var(--background) 100.00%, transparent) 0.00%,
+    color-mix(in srgb, var(--background) 98.88%, transparent) 6.25%,
+    color-mix(in srgb, var(--background) 95.70%, transparent) 12.50%,
+    color-mix(in srgb, var(--background) 90.77%, transparent) 18.75%,
+    color-mix(in srgb, var(--background) 84.38%, transparent) 25.00%,
+    color-mix(in srgb, var(--background) 76.81%, transparent) 31.25%,
+    color-mix(in srgb, var(--background) 68.36%, transparent) 37.50%,
+    color-mix(in srgb, var(--background) 59.33%, transparent) 43.75%,
+    color-mix(in srgb, var(--background) 50.00%, transparent) 50.00%,
+    color-mix(in srgb, var(--background) 40.67%, transparent) 56.25%,
+    color-mix(in srgb, var(--background) 31.64%, transparent) 62.50%,
+    color-mix(in srgb, var(--background) 23.19%, transparent) 68.75%,
+    color-mix(in srgb, var(--background) 15.62%, transparent) 75.00%,
+    color-mix(in srgb, var(--background) 9.23%, transparent) 81.25%,
+    color-mix(in srgb, var(--background) 4.30%, transparent) 87.50%,
+    color-mix(in srgb, var(--background) 1.12%, transparent) 93.75%,
+    color-mix(in srgb, var(--background) 0.00%, transparent) 100.00%
+  );
+}
+.bl-dialog-bar-title {
+  position: relative;
+  font-family: var(--bloom-font-display);
+  margin: 0;
+  max-width: calc(100% - 96px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  opacity: var(--bl-dialog-collapse, 0);
+}
+.bl-dialog-bar > .bl-dialog-actions {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+.bl-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bl-dialog-headed > .bl-dialog-body {
+  padding-top: 76px;
+}
+/* With a header the body is the screen's own: its content pads itself (`DialogHeader`). */
+.bl-dialog-headed .bl-dialog-content {
+  padding: var(--bl-dialog-padding, 0);
+}
+.bl-dialog-headed > .bl-dialog-body {
+  padding-bottom: 20px;
+}
+.bl-dialog-title-block {
+  padding: 0 20px 4px;
+}
+.bl-dialog-title-block[hidden] {
+  display: none;
+}
+.bl-dialog-title {
+  margin: 0;
+  font-family: var(--bloom-font-display);
+  font-size: 32px;
+  line-height: 38px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.bl-dialog-content {
+  display: flex;
+  flex-direction: column;
+  padding: var(--bl-dialog-padding, 20px);
+}
+/* The declarative chrome (`DialogContent`): the title and the message over the content (Bloom's
+   `Text`, in the body face), the action row under it, each action a full-width `lg` button. */
+.bl-dialog-chrome-title {
+  margin: 0;
+  padding-bottom: 16px;
+  font-size: 22px;
+  line-height: 30px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.bl-dialog-chrome-title.bl-dialog-title-over-message {
+  padding-bottom: 4px;
+}
+.bl-dialog-message {
+  margin: 0;
+  padding-bottom: 16px;
+  font-size: 16px;
+  line-height: 22px;
+  color: var(--muted-foreground);
+}
+.bl-dialog-chrome-title[hidden],
+.bl-dialog-message[hidden],
+.bl-dialog-actions-row[hidden] {
+  display: none;
+}
+.bl-dialog-actions-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  gap: 8px;
+}
+.bl-dialog-actions-row > .bl-dialog-action {
+  width: 100%;
+}
+
+/* A screen's top toolbar in a dialog or a sheet is the dialog's nav row (the old kit's `DIALOG_NAV_BAR_HEIGHT`): 56, its controls centred in it, with a title
+   or Back as without, not the floating toolbar's 68 under a finger. The selector is one class more specific than the floating rule it replaces (its Back
+   branch), which comes later. */
+.bl-dialog
+  > .bl-dialog-body
+  .bl-top-toolbar-screen:has(
+    > .bl-top-toolbar > .bl-top-toolbar-row > .bl-top-toolbar-leading > .bl-top-toolbar-back,
+    > .bl-top-toolbar
+  ) {
+  --bl-top-toolbar-row: 56px;
+}
+
+/* The screen's sheet shares the dialog material. An explicit BottomSheet stays at the
+   bottom on every viewport; other sheet content centres from Bloom's md breakpoint. */
+.bl-bottom-sheet-root {
+  align-items: end;
+  padding: max(16px, env(safe-area-inset-top)) 0 0;
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 28px 28px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@media (max-width: 767px) {
+  .bl-sheet-root {
+    align-items: end;
+    padding: max(16px, env(safe-area-inset-top)) 0 0;
+  }
+  .bl-sheet-root > .bl-dialog {
+    max-width: 100%;
+    max-height: 100%;
+    border-radius: 28px 28px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.bl-sheet-root > .bl-dialog:not(.bl-glass) {
+  background-color: var(--bl-surface, var(--background));
+}
+.bl-sheet-detached {
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.bl-sheet-detached > .bl-dialog {
+  border-radius: 28px;
+}
+.bl-sheet-fill > .bl-dialog {
+  height: 100%;
+}
+/* `.sizing(.fullScreen)`: the sheet is the window, edge to edge, on every width (SwiftUI's full-screen cover): no gap above it, no corner,
+   rim, shadow or grip, and its content pads the safe area itself. A downward drag still closes it (`sheet-drag.ts`), and it still unfolds from
+   its glass source. */
+.bl-sheet-root.bl-sheet-full {
+  padding: 0;
+  align-items: stretch;
+}
+.bl-sheet-root.bl-sheet-full > .bl-dialog {
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  padding-bottom: 0;
+}
+.bl-sheet-root.bl-sheet-full .bl-sheet-grip {
+  display: none;
+}
+.bl-sheet-root.bl-sheet-full .bl-dialog-content {
+  padding: 0;
+}
+/* A sheet that owns its scroll (`.scrollable(false)`) gives its room to its content: the body, the content and the sheet's view are a column the panel's
+   height, each able to be less than its rows, and a view that fills the height (`.frame(height: .full)`, `.grow()`) takes what is left, so a conversation's
+   thread scrolls in its own scroller and its composer stays at the panel's foot. Without `.sizing(.fill)` the panel is as tall as the content and the
+   column changes nothing until the window bounds it. */
+.bl-sheet-own-scroll .bl-dialog-body {
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-own-scroll .bl-dialog-body > .bl-dialog-content,
+.bl-sheet-own-scroll .bl-sheet-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.bl-sheet-own-scroll .bl-sheet-content {
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-own-scroll .bl-sheet-content > * {
+  flex-shrink: 1;
+  min-height: 0;
+}
+.bl-sheet-own-scroll .bl-sheet-content > :is(.bl-fill-h, .bl-tall) {
+  flex-grow: 1;
+}
+/* A sheet that holds a screen (a view that declares its top or bottom toolbar: Ask Alia's conversation) is that screen's host, as a Deck's part is
+   (`docs/dom-web-app/screen-and-chrome.md` §2): its body is what scrolls the screen, the frame's gap is 0, the sheet pads nothing of its own (the screen
+   declares its own padding, as it does in a column of the page), and the screen is at least the body's height, so its top toolbar sits under the grip and
+   its bottom toolbar at the sheet's foot, both sticky in the flow while the content scrolls between them. The screen is drawn as it is anywhere else.
+   No tab bar is under a sheet's screen, so its composer holds no room over one (`--bl-tab-bar`, `nodes.css`). */
+.bl-sheet-root {
+  --bl-frame-top: 0px;
+  --bl-frame-bottom: 0px;
+  --bl-tab-bar: 0px;
+}
+.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen))
+  .bl-dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen))
+  .bl-dialog-body
+  > .bl-dialog-content {
+  flex: 1 0 auto;
+  padding: 0;
+}
+.bl-sheet-content:has(:is(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bl-sheet-content
+  > :is(
+    .bl-top-toolbar-screen,
+    .bl-bottom-toolbar-screen,
+    :has(.bl-top-toolbar-screen, .bl-bottom-toolbar-screen)
+  ) {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+/* The sheet already keeps the device's bottom inset under its panel: a screen's bottom toolbar in it keeps only its own 12 of clearance, not the
+   inset a second time (a page's bar pads the inset itself, `nodes.css`). */
+.bl-sheet-root .bl-screen-bottom-toolbar {
+  padding-bottom: 12px;
+}
+/* A welcome deck in a sheet scrolls with the screen it is in, as on the page: the sheet's body is its scroller, its timeline and its snap, and
+   the room it opens in is the body's (a sheet that fills its room is a size container for it). */
+.bl-sheet-root .bl-suggestion-deck {
+  container-type: normal;
+  scroll-timeline: none;
+  overflow-x: clip;
+}
+.bl-sheet-fill .bl-dialog-body:has(.bl-suggestion-deck) {
+  container-type: size;
+}
+.bl-sheet-root .bl-dialog-body:has(.bl-suggestion-deck[data-has-items]) {
+  scroll-timeline: --bloom-deck block;
+  scroll-snap-type: y mandatory;
+  scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
+}
+.bl-sheet-root .bl-sheet-grip {
+  flex: 0 0 36px;
+  width: 100%;
+  touch-action: none;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+}
+.bl-sheet-root .bl-sheet-grip::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.3;
+}
+.bl-sheet-root .bl-sheet-grip[hidden] {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    max-width: min(800px, 100%);
+    max-height: 85%;
+  }
+}
+.bl-bottom-sheet-root > .bl-dialog {
+  animation-name: bl-sheet-enter;
+  transition: translate 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-bottom-sheet-root > .bl-dialog[data-dragging] {
+  transition: none;
+  user-select: none;
+}
+.bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
+  translate: 0 calc(100% + 16px);
+  transition-duration: 150ms;
+}
+.bl-bottom-sheet-root .bl-sheet-grip + .bl-dialog-body .bl-dialog-content {
+  padding-top: 0;
+}
+@keyframes bl-sheet-enter {
+  from {
+    transform: translateY(calc(100% + 16px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-bottom-sheet-root > .bl-dialog {
+    animation: none;
+    transition: none;
+  }
+  .bl-bottom-sheet-root.bl-leaving:not(.bl-sheet-glass-matched) > .bl-dialog {
+    translate: none;
+  }
+}
+/* `.presentationBackground(.clear)`: no panel at all, the content on Bloom's one backdrop (a story's card); matched, only the content unfolds from
+   the control, never a panel or the control's fill. */
+/* Written past `.bl-sheet-root > .bl-dialog:not(.bl-material)` (the theme's background a flat sheet takes), which a clear sheet must
+   not paint either. */
+.bl-sheet-root.bl-sheet-clear > .bl-dialog,
+.bl-sheet-root.bl-sheet-clear > .bl-dialog:not(.bl-material) {
+  background: transparent;
+}
+.bl-sheet-clear > .bl-dialog::before,
+.bl-sheet-clear > .bl-dialog::after,
+.bl-sheet-clear .bl-sheet-morph-tint {
+  display: none;
+}
+/* Matching uses the real sheet. The trigger stays mounted for keyboard focus and return. */
+.bl-sheet-glass-origin {
+  opacity: 0;
+}
+.bl-button-decoration[popover] {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: var(--bl-handoff-width);
+  height: var(--bl-handoff-height);
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  transform-origin: top left;
+}
+.bl-button-decoration[popover]::backdrop {
+  display: none;
+}
+.bl-dialog-root.bl-sheet-glass-matched {
+  animation: none;
+}
+.bl-sheet-glass-matched > .bl-dialog {
+  animation: none;
+  transform-origin: top left;
+}
+/* The matched morph (`glass-presentation.ts`, Bloom's outlined `OriginSheetCard`): the backdrop and every layer follow
+   one progress, so the dialog's own fade out is none. The panel travels by `transform`; its material is a rounded
+   rectangle inset to the live outline (`--bl-morph-inset`, `--bl-morph-radii`) over the control's fill (the tint), its
+   content scales and fades inside it, and its own edge and shadow wait for the sheet. */
+.bl-dialog-root.bl-sheet-glass-matched.bl-leaving {
+  animation: none;
+}
+.bl-dialog.bl-sheet-morph {
+  overflow: visible;
+}
+/* While it morphs, the glass (its body and rim, `.bl-glass`) is inset to the live outline and faded in with the material
+   (`--glass-presence`); once the sheet is there the panel is the glass as it is. */
+.bl-dialog.bl-sheet-morph.bl-glass::before,
+.bl-dialog.bl-sheet-morph.bl-glass::after {
+  opacity: var(--glass-presence, 1);
+}
+.bl-dialog.bl-sheet-morph::before,
+.bl-dialog.bl-sheet-morph::after {
+  inset: var(--bl-morph-inset, 0);
+  border-radius: var(--bl-morph-radii);
+}
+.bl-sheet-morph > :not(.bl-sheet-morph-tint) {
+  scale: var(--bl-morph-scale, 1);
+  opacity: var(--bl-morph-content, 1);
+}
+.bl-sheet-morph-tint {
+  position: absolute;
+  inset: var(--bl-morph-inset, 0);
+  z-index: -1;
+  border-radius: var(--bl-morph-radii);
+  background-color: var(--bl-morph-tint-color, transparent);
+  opacity: var(--bl-morph-tint, 0);
+  pointer-events: none;
+}
+/* Above the sheet, where the live outline is: the control's face and its light, which reaches past the edge. */
+.bl-sheet-morph-outline {
+  position: fixed;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* A sheet's own corner (`.presentationCornerRadius`) and a bleeding one (`.bleed()`): content to the panel's edges, under the safe area. */
+.bl-sheet-root[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius) var(--bl-sheet-radius) 0 0;
+}
+.bl-sheet-root.bl-sheet-detached[style*="--bl-sheet-radius"] > .bl-dialog {
+  border-radius: var(--bl-sheet-radius);
+}
+/* `.maxHeightRatio(r)`: at most that share of the window's height; `.maxWidth(w)`: at most that wide (800 by default from md), centred. */
+.bl-sheet-root[style*="--bl-sheet-max-height"] > .bl-dialog {
+  max-height: min(100%, var(--bl-sheet-max-height));
+}
+.bl-sheet-root[style*="--bl-sheet-max-width"] > .bl-dialog {
+  max-width: min(100%, var(--bl-sheet-max-width));
+}
+.bl-sheet-bleed > .bl-dialog {
+  padding-bottom: 0;
+  overflow: hidden;
+}
+.bl-sheet-bleed .bl-dialog-content {
+  padding: 0;
+}
+/* A bleeding sheet at the window's foot still ends its content above the device's bottom inset: the room is the scroll's last (the kit's
+   `SafeAreaSpacer` inside the scroll content), so the rows scroll under the inset and the last one rests above it. A screen in it too. */
+.bl-sheet-root.bl-sheet-bleed:not(.bl-sheet-detached) .bl-dialog-body > .bl-dialog-content {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* The keyboard pushes a bottom sheet (`sheet.ts`, `--bl-sheet-keyboard`): its root's foot is the keyboard's top, as a page's composer is. */
+.bl-bottom-sheet-root:not(.bl-sheet-detached) {
+  padding-bottom: var(--bl-sheet-keyboard, 0px);
+}
+.bl-bottom-sheet-root.bl-sheet-detached {
+  padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + var(--bl-sheet-keyboard, 0px));
+}
+/* `.presentationDetents([.medium, .large])` (`sheet-detents.ts`): the panel is as tall as its tallest rest (`--bl-sheet-track`) and rests lower by
+   `--bl-sheet-y`, which a drag writes each frame (registered and not inherited, so the frame restyles the panel alone and lays out nothing). Its content's
+   room is what is on screen: the foot pads what is below the window (`--bl-sheet-hidden`), written when a rest is chosen, so a list's composer stays at
+   the window's foot at every rest. */
+@property --bl-sheet-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.bl-sheet-root.bl-sheet-detents > .bl-dialog {
+  height: var(--bl-sheet-track);
+  max-height: none;
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--bl-sheet-hidden, 0px));
+  translate: 0 var(--bl-sheet-y);
+  transition: translate 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bl-sheet-root.bl-sheet-detents.bl-sheet-bleed > .bl-dialog {
+  padding-bottom: var(--bl-sheet-hidden, 0px);
+}
+.bl-sheet-root.bl-sheet-detents > .bl-dialog:is([data-dragging], [data-instant]) {
+  transition: none;
+}
+/* Below the tallest rest the content does not pan vertically: a vertical drag anywhere is the sheet's (`sheet-drag.ts`); a row of chips still pans. */
+.bl-sheet-below-top > .bl-dialog,
+.bl-sheet-below-top > .bl-dialog :not(.bl-sheet-grip) {
+  touch-action: pan-x;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-sheet-root.bl-sheet-detents > .bl-dialog {
+    transition: none;
+  }
+}

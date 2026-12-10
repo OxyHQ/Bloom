@@ -1,0 +1,20 @@
+import { $derive, $r, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { useCallback, useMemo } from "react";
+
+export interface RowProps {
+  readonly title: string;
+  readonly count: number;
+  readonly onOpen: (p0: string) => void;
+}
+export function Row(props: RowProps): Node {
+const label = $derive(() => `${props.title} (${props.count})`);
+const total = $derive(() => (() => {
+const doubled = props.count * 2;
+return doubled + 1;
+})());
+const open = () => props.onOpen(props.title);
+const $view = VStack(m$onPress(Button(Text($r(() => label()))), open), Text($r(() => `${total()}`)));
+return $view;
+}
+

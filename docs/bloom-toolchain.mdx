@@ -1,6 +1,6 @@
 ---
 title: The Bloom toolchain
-description: Modules, Package.bloom, Package.resolved, the bloom command, binding modules and bloom test (ADR 0002, phase A).
+description: bloom.json and modules by folder, Package.bloom, Package.resolved, the bloom command, binding modules and bloom test (ADR 0002, ADR 0012).
 ---
 
 # The Bloom toolchain
@@ -10,6 +10,95 @@ spirit of Swift packages and Cargo ([ADR 0002](./adr/0002-swift-grade-language-a
 Standalone packages build for the browser DOM, Jetpack Compose and SwiftUI. An app with `adopt: Expo(…)` keeps its existing host while its screens migrate.
 
 ## A package
+
+`bloom new Demo` lays a package out as an Expo app is ([ADR 0012](./adr/0012-bloom-json-and-folder-modules.md)):
+
+```text
+Demo/
+  bloom.json             the manifest: the app and its external dependencies
+  app/                   the file routes: _layout.bloom, index.bloom, p/[id].bloom…
+  components/Feed/       module Feed (each folder of a source root is a module)
+  lib/greeting/          module Greeting, and Greeting.test.bloom beside it (GreetingTests)
+  state/                 module State (a source root's loose files)
+  assets/                fonts and pictures the app packs
+  locales/en.json        the strings, read as Bloom's catalogs
+  public/                files the web build serves as they are
+  .bloom/                generated, git-ignored: the routes, build/, cache/, dist/
+```
+
+The form below, `Package.bloom` with `Sources/`, keeps working; a package has one manifest or the other.
+
+## bloom.json
+
+The manifest holds only what the folders cannot say. It is JSON with `//` and `/* */` comments and trailing commas, and its JSON Schema
+(`$schema`, published with the compiler as `schema/bloom.schema.json`; the VS Code extension maps every `bloom.json` to it) gives an editor
+validation and completion.
+
+```jsonc
+{
+  "$schema": "https://unpkg.com/@oxy.so/bloom-language-compiler/schema/bloom.schema.json",
+  "name": "Mention",
+  "app": {
+    "id": "org.mention.app",
+    "version": "2.2.0",
+    "build": 2002000,
+    "displayName": "Mention",
+    "schemes": ["mention"],
+    "icon": "assets/images/mention-icon.png",
+    "adaptiveIcon": { "foreground": "assets/images/fg.png", "background": "#0B0B0F" },
+    "splash": "#0B0B0F",
+    "permissions": ["camera", "microphone", "android.permission.SYSTEM_ALERT_WINDOW"],
+    "queries": [{ "provider": "so.oxy.commons.identity" }],
+    "platforms": { "android": 26, "ios": 17, "web": true },
+  },
+  "dependencies": {
+    "Bloom": "24.5.0",
+    "BloomUI": { "path": "../../../Bloom/ui" },
+    "OxyCore": { "path": "../../../oxy/packages/core/bloom" },
+  },
+  "bindings": { "Sentry": "@sentry/react-native@6.2.0" },
+}
+```
+
+`app.widgets` declares the app's home-screen widgets, their views and data functions in the `widgets/` module: see
+[home-screen widgets](home-screen-widgets.mdx).
+
+| Key | Holds |
+|---|---|
+| `name` | the package's name (required), which its app target takes |
+| `platforms` | the platforms the package builds for, as `app.platforms` takes them (all three when unsaid): a library says them here and stays a library (`"platforms": ["android", "web"]`); an app says them here or in `app`, not both. `bloom build <platform>` refuses a platform a `path:` dependency does not list, and `--lib` one the library does not |
+| `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
+| `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }`; a `path` is relative to the package's real directory (symlinks followed), as Node and Cargo read it |
+| `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
+| `modules` | what a folder cannot say of its module, by name: `{ "FeedIsland": { "native": "island" } }` is `Package.bloom`'s `native: .island` (also compiled to the platform's own UI, hosted as a native island); a name no folder gives is B0816 |
+| `web` | the web app at the edge ([ADR 0013](./adr/0013-edge-documents.md)): `documents` (`{ "origin": "https://api.example.com", "host": "example.com" }`, the server asked for each page's head, status and first frame) and `redirects` (`{ "/post/[id]": "/p/[id]" }`, 301). `bloom build web` writes the Worker that uses them, `.bloom/dist/web-worker/index.js` |
+
+The values are checked by `Package.bloom`'s own evaluator, and each error points at its JSON value. Everything else is found:
+
+- **Modules are folders.** Every top-level folder that holds `.bloom` files is a source root (`components/`, `lib/`, `state/`, any other), except
+  `app/`, `assets/`, `locales/`, `public/`, `bindings/`, `node_modules/`, `android/`, `ios/` and dot folders. Each immediate subfolder of a source root
+  is a module named after it in PascalCase (`components/Feed` is `Feed`, `lib/post-card` is `PostCard`), its own subfolders included; a source root's
+  loose files are the module named after the root (`state/*.bloom` is `State`). Two folders that give one name are B0813.
+- **The app** is the package's root: `app/` and any loose file beside `bloom.json`. A package with no `app` and no `app/` is a library, its loose files
+  the module `name`.
+- **Dependencies are imports.** A target depends on what its files import (`import Feed`; `import OxyDeviceSession` is a dependency on the package
+  `OxyCore` that has it). A cycle is B0805, each step with the file whose import makes it.
+- **Routes are `app/`** ([file routes](#file-routes)): the `Route` enum is written into the module `Routes` (`import Routes` in any module that
+  navigates), and `RouteScreen` with the root view `App` into the app, both under `.bloom/routes/`. A top `app/_layout.bloom` without `let content:
+  View` is the app's root view: it draws the shell and `NavigationStack(…) { route in RouteScreen(route: route) }` itself, and `App` draws it.
+- **Platform files** are `X.web.bloom`, `X.native.bloom`, `X.android.bloom`, `X.ios.bloom` (they replace `nativeExclude:`).
+- **Tests** are `*.test.bloom` beside the code: the test target `<Module>Tests` shares the module's folder and takes them; the module leaves them out.
+- **Native modules** are `modules/<Name>/` folders with `android/` or `ios/` beside their `extern native` interface.
+- **Assets** are `assets/`: its `.ttf`/`.otf` are `fonts:` and its `.png`/`.jpg`/`.webp` `resources:` (the icon and splash aside) unless `app` names them.
+  An app packs no fonts for Bloom's own faces: Inter (the text) and BlomusModernus (the titles: the ramp's title steps and a
+  heading) are every app's, on the web and Android. A file it packs under one of their names (`InterVariable.ttf` or `Inter.ttf`,
+  `BlomusModernus-Regular.ttf`, `BlomusModernus-Bold.ttf`) is its face in their place; a view never names a face (B0510).
+- **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), read as the package's catalogs
+  (B0840, the web's and Android's registered strings). A `Resources/Localizable/` folder is read instead when it is there.
+
+`bloom add` and `bloom bind` print the line to add to `bloom.json`.
+
+## Package.bloom with Sources/
 
 ```text
 Demo/
@@ -24,7 +113,7 @@ Demo/
 ```
 
 `bloom new Demo` creates one (`--template module` for a library package).
-[`packages/bloom-language-compiler/examples/Demo`](../packages/bloom-language-compiler/examples/Demo)
+[`examples/Demo`](../examples/Demo)
 is ADR 0002's three examples as a package, built for the web and Android with
 `bloom build`; its stand-ins for what phase B brings are marked in the sources.
 
@@ -35,9 +124,9 @@ module `Posts`. Its files share one namespace, so a name declared in one file is
 in scope in the others with no import.
 
 - **Imports name modules**: `import Posts`, or qualified by the package,
-  `import Mention.Posts`. `import Bloom` (the core, implicit) and `import BloomData`
-  name the toolchain's packages, which map to today's runtime packages
-  (`@oxy.so/bloom`, `@oxy.so/bloom-data`).
+  `import Mention.Posts`. `import Bloom` (the core, implicit) and `import BloomRouter`
+  name the toolchain's packages, which map to today's runtime packages. The data
+  layer (`@Model`, `@Query`, keyed queries) is the core's own (`Data.bloom`).
 - **Visibility**: `public` (the modules that import this one), `internal` (the
   default, written or not: the whole module) and `private` (the file).
 - **Dependencies are declared**: a module imports only the targets its manifest
@@ -70,6 +159,26 @@ its `public` ones for other modules. So an edit inside a function body, a commen
 a private item rechecks that file only; a changed `internal` signature also rechecks
 its module's other files, and a changed `public` one the importing modules' files too.
 
+### Each platform's check
+
+A file that type-checks may still use what a platform cannot draw. Once the modules check,
+`bloom check` holds the package to every platform its manifest lists (an app's `platforms`, a
+library's, all three when it lists none), or to those `--platform web,android,ios` names (a
+platform the manifest does not list is an error):
+
+- **web**: every file as the DOM build compiles it (its `.web.bloom` alternative where it has one)
+  under the web's conditions, so B0960 (what the DOM renderer does not draw yet) and B0961 (what
+  needs React) come out here, not first in `bloom test`, `bloom build web` or `bloom dev web`.
+  Each file's result is cached under its check key; a failed file is compiled again each time.
+- **android**, **ios**: the program `bloom build android|ios` emits (the `.app` target's modules, a
+  library's every module) through the Compose or SwiftUI backend, without Gradle or Xcode; each
+  construct the backend does not cover is reported. The result is cached under the compiler and
+  the text of every `.bloom` file and manifest of the package and its `path:` dependencies.
+
+The platforms run at the same time and report in the order web, android, ios, each with a line
+(`bloom: web: compiled 3 of 120 files for the DOM renderer (117 unchanged since the last check) (0
+errors) in 412 ms`, `bloom: android: the Compose backend draws the package in 15210 ms`).
+
 ## Package.bloom
 
 The manifest is a declarative subset of Bloom: literals, arrays and calls of
@@ -82,7 +191,6 @@ let package = Package(
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
     .package("Bloom", from: "23.9.1"),
-    .package("BloomData", from: "0.1.2"),
   ],
   targets: [
     .app("Mention", dependencies: ["Feed", "Posts", "Sentry"]),
@@ -106,6 +214,7 @@ let package = Package(
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
 | `.modules(in: "Sources")` (in `targets:`) | the modules declared beside their files: every `Sources/<Name>/Module.bloom` ([below](#modulebloom)) |
 | `dependencies: .everyModule` (on `.app`) | the app depends on every `.module`, `.native` and `.bindings` target of the package, wherever it is declared |
+| `routes: "app"` (on `.app` and `.module`, and `Module(…)`) | the folder, inside the target's directory, whose files are the target's routes ([file routes](#file-routes)) |
 | `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
 
 An npm package can ship a Bloom module for apps to import: `.package("OxyCore", npm:
@@ -119,15 +228,21 @@ native build does not read it yet.
 
 A package on disk is a dependency the same way: `.package("OxyCore", path: "../core/bloom")` makes
 every `.module` of that package importable by the targets that list `"OxyCore"` in their
-`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). The dependency's own manifest is read
+`dependencies:` (`import OxyCore`, `import OxyDeviceSession`). A `path:` is resolved as Node and
+Cargo resolve one: from the real directory of the package that names it (its symlinks followed), so
+a package reached through a symlink (`.worktrees/oxy -> ~/OxyHQ/oxy`) resolves its own relative
+dependencies from where it really is, and the same package reached two ways (directly and through
+another package, or through two links) is one package. The dependency's own manifest is read
 for its modules, each file is checked against its own package, and its `public` names are the
 module's exports. The native build (`bloom-native`, `bloom build android`) compiles the modules
 the app imports, and the ones they import in turn, into the app's program under the app's Kotlin
 package, and `bloom build android` also copies the Kotlin of the `.native` targets of every package it
 depends on. Two packages with a module of one name are B0807, and a module of the app with the
-name of a dependency's is the same error. The TypeScript library build (`--lib`) cannot place a
-module outside its package: a dependency that is also an npm package (`npm:`) is imported from
-that package's `bloom` entry instead.
+name of a dependency's is the same error. The TypeScript library build (`--lib`) compiles the
+dependency's modules it reaches into `<out>/deps/<package name>/`, at their paths in that package;
+a dependency that is also an npm package (`.package("OxyCore", path: "../core/bloom", npm:
+"@oxy.so/core")`) is imported from that package's `bloom` entry instead (`@oxy.so/core/bloom`), and
+nothing of it is compiled in.
 
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
@@ -177,6 +292,92 @@ let module = Module(dependencies: ["MentionCore"], native: .island)
 
 A package without `.modules(in:)` reads exactly as before.
 
+## File routes
+
+A target with `routes: "app"` takes its routes from the files of `Sources/<Name>/app/`, as Expo Router takes them from `app/`
+([ADR 0010](adr/0010-file-routes.md)). `bloom new` starts an app this way.
+
+```text
+Sources/Shop/
+  App.bloom                  NavigationStack(root: Route.home) { route in RouteScreen(route: route) }
+  Routes.generated.bloom     written by bloom: `enum Route` and `RouteScreen`
+  app/
+    _layout.bloom            the view around every screen (`let content: View`)
+    index.bloom              /               HomeScreen      Route.home
+    settings.bloom           /settings       SettingsScreen  Route.settings
+    p/[id].bloom             /p/:id          PScreen         Route.p(id:)
+    @[handle].bloom          /@:handle       ProfileScreen   Route.profile(handle:)
+    docs/[...rest].bloom     /docs/*rest     DocsScreen      Route.docs(rest: [String])
+    search/[[query]].bloom   /search/:query  SearchScreen    Route.search(query: String?), /search too
+    (shop)/_layout.bloom     around the group's screens, inside the root layout
+    (shop)/cart.bloom        /cart (a group adds no segment)
+    @[username]/(tabs)/_tabs.bloom    the profile around its tabs, kept while the tab changes
+    @[username]/(tabs)/index.bloom    /@:username         a tab: Route.profilePosts(username:)
+    @[username]/(tabs)/media.bloom    /@:username/media   another tab of the same screen
+    @[username]/followers.bloom       /@:username/followers   beside the tabs: a screen of its own
+    search.web.bloom         the web's `search`: one route, a file per platform
+    +not-found.bloom         any other address
+```
+
+- A route file declares one view that is not `private`: its screen. The screen names the case (its name without `Screen`, first letter
+  lowercased), and its stored properties without a default are the case's values: every `[name]` of the path is one of them, the others
+  are the address's query.
+- A screen that only draws `Redirect(to: "/")` is a redirect (`@redirect("/")` on its case).
+- The toolchain writes `Routes.generated.bloom` beside the folder whenever it reads the package (`bloom check`, `build`, `dev`, the native
+  build, the language server), only when it changed. It is ordinary Bloom: `push(Route.p(id: "1"))`, `href`, deep links and the DOM's and
+  Kotlin's route tables are the hand-written enum's. `bloom new` git-ignores it.
+- The navigator stays the app's: tabs, sheets and the action are `NavigationStack`'s arguments, its destination `RouteScreen(route:)`.
+
+### Tabs that are routes: `_tabs.bloom`
+
+A screen whose tabs are addresses (a profile's `/@ada`, `/@ada/media`, `/@ada/replies`; Explore's `/explore/trending`) puts its tabs in a
+folder with a `_tabs.bloom`: the view around them, which stays while the tab changes. It is a layout (`let content: View`, drawn where the tab
+in front goes) that may also take its folder's address values:
+
+```swift
+// app/@[username]/(tabs)/_tabs.bloom: a person's profile around its tabs
+struct ProfileTabs: View {
+  let username: String      // the folder's [username]
+  let content: View         // the tab in front
+  @Environment(\.pathname) private var pathname
+
+  var body: some View {
+    VStack {
+      ProfileSummary(username: username)
+      Tabs(Binding(get: tabOf(pathname), set: { tab in push(href: "/@\(username)/\(tab)") })) {
+        TabItem("posts", "Posts")
+        TabItem("media", "Media")
+      }
+      content
+    }
+  }
+}
+
+// app/@[username]/(tabs)/media.bloom: one tab, an ordinary screen
+struct ProfileMedia: View {
+  let username: String
+  var body: some View { MediaGrid(username: username) }
+}
+```
+
+- **Every screen of the folder (and of the folders under it) is a tab.** Each is a route of its own: its case gets `@tab("/@:username")`, the
+  folder's address. A link, a reload and a deep link to `/@ada/media` open the profile on Media.
+- **Moving between two tabs keeps the screen.** The stack still pushes an entry per tab (the address changes, Back returns to the tab before,
+  as `RouterTabs` pushed), but the screen in front stays: the view around the tabs is neither drawn again nor read again (its state, its
+  fetches, its scroll), and only `content` changes. On the web no transformation of the toolbars runs (the screen is the same one); the tab
+  that comes in slides 24px from the side of the strip's move (from the end for a push, the start for Back when no strip moved) and fades in,
+  240ms on the compositor, a fade alone under reduced motion; a view the screen hands to every tab (a summary, a strip at the head of each tab's
+  list: the same node, moved) stays still, and so does what holds it. On Android the entry's route changes in place and the tab fades in over the
+  one before (a header both draw alike does not move); Back (and its gesture) returns to the tab before without taking the screen away.
+- **The strip is the app's**: `Tabs` with a binding read from `@Environment(\.pathname)` and a press that pushes the tab's address, as the
+  original's layouts did. The strip is part of the kept view, so its indicator moves from the tab before.
+- A tabs view's other values have defaults; a folder has a `_layout.bloom` or a `_tabs.bloom`, not both; tabs do not nest (B0853). A
+  `+not-found` or a redirect in the folder is no tab.
+- The generated `RouteScreen` draws the tabs' cases in one arm: the layouts above the folder around the tabs view around `TabContent(of:
+  route) { tab in … }`, which draws the tab in front (the layouts under the folder are inside it). By hand, write the same: `@tab` on each
+  case, one arm for them, and `TabContent` where the tab goes.
+- Declaring `Route` or `RouteScreen` by hand in the same target is B0807: a project uses one form.
+
 ## Package.resolved
 
 `bloom add` and the first `bloom build` write `Package.resolved` beside the
@@ -203,9 +404,19 @@ library, as `@oxy.so/core` is (ADR 0004):
 - A `package.json` with `"type": "module"` is written when the output has none. One already
   there must declare `"type": "module"`, or the build stops before writing anything.
 - A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
-  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`,
+  which the build then leaves out. A platform the package's `platforms` do not list is refused.
+- Tests are not the library's: a `bloom.json` package's `*.test.bloom` files and a test target's
+  files stay out of the output.
+- A package's `extern native` module (`modules/<Name>/`, an Android or iOS module) has no React
+  Native to link it in a TypeScript library: its bridge (`Native<Name>Bridge.js`) is a stub whose
+  `isAvailable()` is false and whose functions throw, or reject, naming the module. So a package
+  that holds one builds whole, and only code that calls it on the device needs the platform (a
+  platform file, `X.android.bloom`, keeps it out of the web build).
 - The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
   library's own runtime, so `String(localized:)` finds them.
+- A module of a package it depends on by `path:` is compiled into `<dir>/deps/<package name>/`, or,
+  when that dependency names its npm package (`npm:`), imported from `<npm package>/bloom`.
 
 Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
 (`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
@@ -215,12 +426,12 @@ so build a library of view-free modules.
 
 | Command | Does |
 |---|---|
-| `bloom new <Name> [--template app\|module]` | a package with `Package.bloom`, `Sources/`, `Tests/` and a `.gitignore` |
+| `bloom new <Name> [--template app\|module]` | a package with `bloom.json`, `app/`, `lib/` (a test beside its module) and a `.gitignore` |
 | `bloom init --adopt` | an existing Expo app becomes a package: `Package.bloom` and its native config's override layer (below) |
-| `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
+| `bloom check [--platform web,android,ios] [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module, then what each platform it builds for draws ([each platform's check](#each-platforms-check)); with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
-| `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. |
+| `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. `bloom build android --check-only` writes the Android project and compiles its Kotlin, no APK: `bloom check --platform android` runs no kotlinc, so this is what a CI job or a pre-push hook runs to know the app builds on Android. |
 | `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android\|ios` | Builds and runs a standalone app. On web, the command prints a loopback URL. Set `PORT` to choose its port. |
 | `bloom run go [--lan] [--port N] [--platform android\|ios] [--no-interactive]` | Serves the project to the BloomGO app ([BloomGO](bloomgo.mdx)): the QR code and link, a status line of the connected phones, one log line per rebuild and, on a terminal, the keys `a` `r` `c` `?` `q`. `bloom ir --go --out <dir>` writes the bundle. |
@@ -248,7 +459,7 @@ modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json
 |---|---|
 | `BLOOM_STORE` | the content-addressed store |
 | `BLOOM_BUN` | the bun binary |
-| `BLOOM_ANDROID_ABIS` | Gradle's `reactNativeArchitectures` (default `x86_64`) |
+| `BLOOM_ANDROID_ABIS` | the native Android build's ABIs (default: all four for `--store`, else the device's or arm64-v8a); a React host's `reactNativeArchitectures` (default `x86_64`) |
 | `BLOOM_LINK` | `name=path,…`: first-party packages from a checkout, for working on Bloom itself. A `.tgz` is installed as is; a directory as it packs (its `pack:local` script when it has one, as the compiler's carries the addon the checkout built, else `bun pm pack`), never copied, so the checkout's examples and their `.bloom/build/` stay out. A rebuilt checkout is installed again on the next build. |
 | `BLOOM_KEYSTORES` | where the signing keystores live (default `~/.bloom/keystores/`) |
 | `BLOOM_ANDROID_KEYSTORE`, `…_PASSWORD`, `BLOOM_ANDROID_KEY_ALIAS` | a release keystore of your own (CI) |
@@ -283,7 +494,40 @@ inside a view every expression is too.
   scheme opens in a tab of its own. The compiler applies it after the rest of the chain, so every
   other modifier reaches the view, whichever side of `.link` it is written. The view's own
   `.onPress` takes a plain click in place of the opening (an app's own route push) and the
-  browser keeps the rest; `none` is no link. A `Button` or a list row is B0960 for now.
+  browser keeps the rest; `none` is no link, and the view is then the button its `.onPress` made it
+  (its tab stop and role come back). What a linked view says of itself to assistive technology
+  (`.label`, `.hint`, `.accessibilityState`) describes the link, so the compiler applies those to the
+  anchor too, and a selected link is `aria-current="page"` (`aria-selected` is not a link's state).
+  A `Button` is the anchor itself (an anchor may not hold a `<button>`): its chain builds `LinkButton`,
+  the same button on an `<a>`, which takes the address where `.link` is written; with `none` it is a
+  button to the keyboard and assistive technology. A plain one (`.style(.plain)`) is Bloom's link action,
+  as `.linkTone(.primary | .secondary | .text)` makes a plain button: no container (the label's own line,
+  no side padding, its views 4 apart, a 4 corner only the focus ring shows), the tone's ink, never a fill
+  under a pointer or a press, and the label underlined 3 below the text under a pointer. A list row is
+  B0960 for now. BloomUI's sidebar uses it: `SidebarNavItem(href:)` and
+  `SidebarLogo(href:)` draw the row or the mark as an anchor (docked, drawer and rail), the row's
+  press still the app's own navigation.
+- **A phone number** (`PhoneInput($number, title)`) is the text field with the country-code select in its leading slot
+  (`.country($iso)`, `US` until one is chosen; `.countries([…])`, every country Bloom carries by default): the select's
+  list is 220 wide, each row the country's flag, name and calling code; the flags are SVG drawn from one table the Android
+  runtime shares.
+- **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
+  `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
+  while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's
+  boundary does not take an event handler's or a task's errors either). The compiler gives the
+  content to the runtime as one function, so the boundary builds it and a retry builds it again:
+  `context.retry()` is a remount (the content's state and effects are thrown away and drawn anew),
+  `context.retryCount` counts the retries, and a changed `.resetKey` retries a failed boundary and
+  leaves a healthy one alone. The fallback is a view or a closure of `context.error`; with none it is
+  a centred title, message and retry button. A failure in the fallback goes to the boundary around.
+  The boundary is a column (a `VStack`, taking its box modifiers). On Android the content is drawn
+  as it is, since Compose cannot catch what a subtree throws while it composes (`.resetKey` draws it
+  anew; `.onError` and `.fallback` are kept for the API). SwiftUI is B0960: a Swift view cannot fail
+  while it draws.
+- **The document's head** (`.documentTitle`, `.documentMeta`, `.documentLink`, `.documentLanguage`,
+  `.documentStructuredData`) is claimed by the view while it is drawn and let go with it: the page shows
+  the newest claim, then the one under it, then the head `App(...)` wrote. Android sets the activity's
+  title and nothing else; SwiftUI drops them. See [the document's head](document-head.md).
 - **Motion** (`.animation(motion)`, `.animatesColors()`, `.delay()`) is browser transitions, so the
   box's own changes (opacity, offset, rotation) run on the compositor and a theme switch or
   `prefers-reduced-motion` is at once. `.animation` is a scope in CSS custom properties: the
@@ -338,6 +582,64 @@ and End jump, Enter and Space choose. Choosing closes it unless the row keeps it
 Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
 `.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
+**A form, a table and a trail** are drawn as BloomUI's web kit drew them. `Field(label, control)` sets its label above
+the control, then the error (an alert, said when it appears) or `.description`; the control takes the label as its name
+(an input's `<label for>`, any other control `aria-labelledby`), the hint as its description, `.error` as its invalid
+state and `.required()` as `aria-required`; `.multiple()` names a group of controls instead, and `Label(text)` is the
+label alone (`.size`, `.required`). `Picker($value, Option(v, label)…)` is the select's pill with the chosen label, else
+`.placeholder`, at four heights (`.size`: 28, 32, 36, 44), its list the select's (an `Option(…).disabled()` row is faded
+and chooses nothing), `.presented($open)` both ways. `RadioGroup($value, Option(…)…)` is one tab stop moved by the arrows
+(Home and End jump, disabled options skipped), each option a radio row with its `.description`, or by `.style` a card, a
+chip or a swatch of the option's `.tint`. `Table(TableHeader(TableColumn(…)…), TableBody(TableRow(TableCell(…)…)…))` is
+one CSS grid of the header's column tracks (a fixed `.width`, `.width(.fit)`, else its `.share` at least its `.minWidth`)
+with every row a subgrid of it, so a cell lines up with its column however the rows are built; a column's `.align`
+reaches its cells, `.sort(direction) { … }` makes its header a sort button (`aria-sort`), `TableBody(…).emptyState(…)`
+fills a 160 band while it has no rows, `TableRow(…).selected(…)` paints and announces it, and `Table(…).minWidth(…)`
+keeps the table at least that wide, its frame scrolling it sideways in a narrower container. `Breadcrumb(BreadcrumbItem(…)…)`
+is a `nav` around an `ol`, a chevron before each item but the first; an item is an anchor with `.link`, a button with
+`.onPress` (with both, a plain click runs the press in place of the opening), the current page with `.active(true)`;
+the trail scrolls sideways when it is too long, and with `.collapses()` folds its earliest ancestors into a `…` button
+that lists them. `BreadcrumbItem(…).hoverMenu { Item(…) … }` is a menu of related pages (Bloom's menu, its rows and keys)
+that opens while the pointer rests on the item (400 ms, closing 150 ms after it leaves the item and the menu, ArrowDown
+moving into it) without taking the item's press; a touch opens nothing. `Fill { … }` lays its children over one another
+as large as the view it is in, and `ListItem(…).link(href)` is wrapped in the anchor a stack or a text is. Android draws
+`Table`, `Breadcrumb` and `Picker` too (`Table.kt`, `Breadcrumb.kt`, `Picker.kt`): the same tracks, `fr` shares and
+`fit` columns, the same trail and its fold, and the picker's pill and list are the select family's (`SettingsSelect`'s);
+a long press opens a breadcrumb item's `.hoverMenu`. It draws the command palette and key caps too (`Command.kt`, `Kbd.kt`): `Command` in
+Bloom's dialog (a phone's sheet) with its search field over the commands, filtered as the DOM filters them (the same default
+match, `.filter`, `.query`), the group titles and the empty line decided in the first frame, a press closing the palette before
+its action runs and the keyboard's search key running the first command shown; `Kbd` a pill for each chord, written as a
+platform that is not Apple's writes it (`Ctrl+K`).
+
+**What a whole app needs** (Mention's web, `docs/bloom-gaps/g15-dom-web.md` in Mention): the same `.bloom` that
+builds for Android builds for the web with no patch, so a piece Kotlin draws is drawn here with the same model.
+
+- `@Environment(\.locale)` is the standard library's `Locale` of the language strings are shown in (`Locale.prefer`,
+  else the device's), observed as `String(localized:)` is, so a change of language draws the places that read it.
+- An `@Observable` model is subscribed for the fields the view reads of it, wherever the view binds it: a member or a
+  prop, a body `let`, an `if let`, a `for` row's item. A model only a handler or a method reads is read when it runs.
+- A text's `.underline()`, `.strikethrough()` (both together draw both) and `.italic()`, its `.textShadow`; a wrapping
+  stack's `.horizontalSpacing` and `.verticalSpacing` (CSS `column-gap` and `row-gap`; `.spacing` is both);
+  `.position({ top:, leading: … })`, out of the flow and measured from the parent stack (a stack is positioned);
+  `.cursor`; `.pressFade(n)`, the view's own press at that opacity while pressed (`:active`, no script);
+  `.inverted()` on a button (the text colour as fill, the background as label); `.onDoubleTap`, which holds a
+  `.onPress` on the same view back for the double-tap window (300 ms) so the two are one gesture.
+- `.scrollLinked(over:scale:x:y:opacity:anchor:)` is a CSS scroll-driven animation (`animation-timeline:
+  scroll(nearest)`): the browser runs it off the main thread and nothing reads a scroll position. A browser without
+  scroll timelines leaves the view at the identity, as Android does with no enclosing scroll.
+- `.when(.lg) { v in v.hidden() }` is the width condition, the same on both backends: a media query on the web
+  (`bl-v-lg-width`: the variant's values as custom properties and one `!important` rule per breakpoint and property),
+  the window's width in dp on Android (`Environment.windowWidthDp`). The app's own boolean and `.web` hold as the view
+  renders. A scheme or a state (`.dark`, `.hovered`) is B0960. This is what BloomUI's `AppShell` is made of: one shell
+  (`.docked`, `.centered`; [ADR 0008](adr/0008-app-shell.md)) whose bottom bar exists only below `lg`.
+- `IconCircle`, `ButtonGroup` and `ListItem` (`.prefix`, `.content`, `.supporting`, `.trailing`, `.density`…) are drawn as
+  Kotlin draws them (`rows.ts`); the `"avatar"` tab icon is a disc the bar draws; `defineTokens` bundles.
+- Still B0960 or a failed bundle, for Mention's whole web: `AvatarGroup` (drawn in `claude/avatars`, PR #1698, with the agent
+  avatars it builds on), `VideoPlayer` and `Video` (the std's player pool, `@oxy.so/bloom-language/video-view`), the post row's
+  `ActionBar`/`Action`/`.countFormat`, `Text(..runs)`, `.autoplay`, `.screenBackground`, the islands, and a session (OxyHost is Android's).
+- The CSS of a piece is in the page only when it draws the piece (`/*needs:bl-…*/`): `.pressFade`, `.inverted` and
+  `.scrollLinked` ship nothing to a page that does not use them.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is
@@ -349,8 +651,9 @@ and turns each new prop into a signal write.
 on any row).
 
 **The page's head and files.** The build writes `index.html`'s head and a `manifest.webmanifest` from
-`App(displayName:title:description:lang:themeColor:themeColorDark:splash:url:icon:adaptiveIcon:socialImage:socialImageAlt:)`:
-`theme-color` for each colour scheme (by default the theme's page background), the name a home screen shows,
+`App(displayName:title:description:lang:themeColor:themeColorDark:colorPreset:splash:url:icon:adaptiveIcon:socialImage:socialImageAlt:)`:
+`theme-color` for each colour scheme (by default the theme's page background, or the page of `colorPreset:`, the app's own colour, which the page
+also paints on a first visit before any script runs), the name a home screen shows,
 the favicon set scaled from `icon:` (`favicon.ico`, 32, 192 and 512 pixels, the 180-pixel touch icon and, with an
 `adaptiveIcon:` background, a maskable icon), the canonical address and Open Graph and Twitter's basics with the
 link preview's picture. `bloom dev web` serves the same files. A `public/` folder at the package's root is copied as it is,
@@ -376,6 +679,18 @@ withBloomLanguage(config, { dom: ['components/settings/pages/privacy/online-stat
   win over the stylesheet's defaults, and its mode (the root's `dark` class) picks the paints.
 - The app must resolve the `@oxy.so/bloom-language` release the compiler emits for (its pin, the
   one `bloom new` writes); another release fails the transform.
+
+### Linking the served modules
+
+A browser links a module graph before it runs any of it: a named import the target does not export is a `SyntaxError` that stops the whole page
+(a blank screen and one line in the console), and no test that reads the generated text sees it. `bloom dev web` serves the modules as they are, so
+`crates/bloomc/tests/dev_web_links.rs` is the browser's link step run on them: it loads the page of a small app that calls what the DOM runtime must
+provide (`toast`, `navigate`, a node drawn by a function that returns a view), follows every static import, `export … from` and `export *`, and
+fails with the importer, the name and the target of each import that would not link. The check reads the parser's module record (requested modules, import,
+export and re-export entries), so a declaration that binds several names, `export * as`, a default and a star that does not carry the default are
+the spec's, not a pattern's. A page too large to build in a test is checked the same way against its running server:
+`BLOOM_DEV_PORT=4350 cargo test -p bloomc --test dev_web_links -- --ignored`. A module that does not parse is an error of its own. Dynamic `import()` is not linked (it fails
+when it runs, not when the page loads).
 
 ### Android without Expo
 
@@ -627,12 +942,18 @@ target is an error (B0823).
 | B0802 | a module (or the package that holds it) not in the target's dependencies, or an app or test target imported |
 | B0803 | a name `internal` to another module |
 | B0804 | a name `private` to another file |
-| B0805 | a dependency cycle |
+| B0805 | a dependency cycle (of a `bloom.json` package: imports that go round, each step with its file) |
 | B0806 | a string-path import (or an `extern module`) in an app module |
 | B0807 | one name declared twice in a module (a `private` one is its file's own), or offered by two imports |
 | B0810, B0811, B0812 | a manifest that does not evaluate: syntax, an unknown or mistyped argument, a missing one |
-| B0813, B0814, B0815, B0816 | a manifest name (two targets of one name, or a module declared in Package.bloom and in a Module.bloom), version, unknown package or unknown target |
+| B0813, B0814, B0815, B0816 | a manifest name (two targets of one name, a module declared in Package.bloom and in a Module.bloom, two folders that give one module name), version, unknown package or unknown target |
+| B0817 | a package with both a `bloom.json` and a `Package.bloom` |
 | B0820, B0821 | an extern function with a body; an async extern function not declared `throws` |
 | B0822 | `Foreign<"…">` in an app module |
 | B0823 | a test outside a `.tests` target |
 | B0824 | a type, constant or value inside `extern native` (it declares functions) |
+| B0850 | a file of a routes folder that is no route (an unknown `_`/`+` name, a bad segment, no screen or two, platform files with different screens), or a missing folder |
+| B0851 | two route files at one address, or two screens that name one case |
+| B0852 | a path value the screen does not take, a catch-all that is not `[String]`, a `[[name]]` value that is not Optional, values at `/`, or a prop no address carries |
+| B0853 | a `_layout.bloom` without `let content: View`; a `_tabs.bloom` without it, taking a value its folder's address does not hold, beside a `_layout.bloom` or inside another's folder |
+| B0854 | no route at `/` |

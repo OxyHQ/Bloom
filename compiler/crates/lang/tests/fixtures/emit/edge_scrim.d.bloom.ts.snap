@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface SignInFadeProps {
+  readonly top: boolean;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(SignInFade())` in Bloom, `mount(SignInFade, element, props)` from TS). */
+export declare const SignInFade: (props: SignInFadeProps) => Node;

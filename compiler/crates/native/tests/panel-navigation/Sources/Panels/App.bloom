@@ -1,0 +1,70 @@
+// Navigation by panel (`scripts/panel-navigation-web.mjs`, `panel-navigation-device.mjs`): two panels side by side, each a `NavigationStack` with a history of its
+// own. The buttons above choose the active panel; a link opens a path in a new panel (`openPanel`). The stack, Back, Forward and go(-2) act on the panel they are in.
+public enum Route: Routable {
+  case home
+  case c(id: String)
+  case page(n: Int)
+}
+
+struct PanelDef: Equatable {
+  let id: String
+  let source: String
+}
+
+struct Page: View {
+  let route: Route
+
+  func title() -> String {
+    switch route {
+    case .home: "home"
+    case .c(let id): "chat \(id)"
+    case .page(let n): "page \(n)"
+    }
+  }
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text(title()).label("page")
+      NavigationLink(Route.c(id: "next")) { Text("Open chat").label("link-chat") }
+      NavigationLink(Route.c(id: "beside"), newPanel: true) { Text("Open beside").label("link-beside") }
+      Button("Push page") { push(Route.page(n: 3)) }.label("push")
+      Button("Back") { dismiss() }.label("back")
+      Button("Forward") { goForward() }.label("forward")
+      Button("Back 2") { go(-2) }.label("back2")
+    }
+    .padding(.top, .md)
+    .title(title())
+  }
+}
+
+public struct App: View {
+  @State private var active = "left"
+  @State private var panels = [PanelDef(id: "left", source: "/"), PanelDef(id: "right", source: "/")]
+
+  public var body: some View {
+    VStack(spacing: .md) {
+      HStack(spacing: .md) {
+        Button("Activate left") { active = "left" }.label("activate-left")
+        Button("Activate right") { active = "right" }.label("activate-right")
+        Text("active \(active) of \(panels.count)").label("status")
+      }
+      HStack(spacing: .md) {
+        for panel in panels {
+          VStack(spacing: .none) {
+            NavigationPanel(
+              id: panel.id,
+              active: { active == panel.id },
+              source: panel.source,
+              openPanel: { path in panels = panels + [PanelDef(id: "p\(panels.count)", source: path)] },
+            ) {
+              NavigationStack(root: Route.home) { route in Page(route: route) }
+            }
+          }
+          .grow()
+        }
+      }
+      .grow()
+    }
+    .padding(.top, .xl)
+  }
+}

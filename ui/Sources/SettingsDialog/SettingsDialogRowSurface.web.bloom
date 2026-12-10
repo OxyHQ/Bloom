@@ -1,0 +1,23 @@
+// A row's paint on the web: its corner, the selected fill, the hover wash (the selected fill at 60%, lighter than a selected row) and the keyboard's focus ring.
+// `SettingsDialogRowSurface.bloom` is the native hosts', which have no hover.
+
+/// The row's box (corner 10, the selected fill, the hover wash, the focus ring) and its press: a button named by its page, selected when its page is shown.
+struct SettingsDialogRowSurface: View {
+  let selected: Bool
+  let label: String
+  let onPress: () -> Unit
+  let content: View
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .none) { content }
+    .frame(width: .full)
+    .corner("10")
+    .background(selected ? .popover : .transparent)
+    .when(.hovered) { v in v.background(selected ? .popover : "popover/60") }
+    .when(.focused) { v in v.ring(.primary, .thick) }
+    .role(.button)
+    .label(label)
+    .accessibilityState(selected: selected)
+    .onPress { onPress() }
+  }
+}

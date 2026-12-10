@@ -1,0 +1,98 @@
+// `Segmented($value, Option(a, "A"), Option(b, "B"))` on Android, as the DOM's `segmented.ts`: a ButtonGroup of Buttons (ADR 0015), one
+// Button an option, the chosen one `pressed` (it stands on the group's selected fill). `plain` draws no island. Each option is a radio for
+// TalkBack. Its sizes are the group's control size.
+package so.oxy.bloom.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import so.oxy.bloom.std.Binding
+
+enum class SegmentedStyle { solid, plain }
+
+private class SegmentedScope(val selection: Binding<Any?>)
+
+private val LocalSegmented = staticCompositionLocalOf<SegmentedScope?> { null }
+
+/**
+ * The control: its options in a ButtonGroup, the one whose value [selection] holds chosen. The options are its arguments
+ * (`Segmented($x, Option(…), Option(…))`) or its trailing builder's views ([content], `Segmented($x) { Option(…) … }`), in order.
+ */
+@Suppress("UNCHECKED_CAST", "UNUSED_PARAMETER")
+@Composable
+fun <T> Segmented(
+  selection: Binding<T>,
+  vararg options: @Composable () -> Unit,
+  size: ControlSize = ControlSize.md,
+  style: SegmentedStyle = SegmentedStyle.solid,
+  modifier: Modifier = Modifier,
+  content: (@Composable () -> Unit)? = null,
+) {
+  CompositionLocalProvider(LocalSegmented provides SegmentedScope(selection as Binding<Any?>)) {
+    val segments: @Composable () -> Unit = {
+      options.forEach { it() }
+      content?.invoke()
+    }
+    if (style == SegmentedStyle.plain) {
+      CompositionLocalProvider(LocalButtonGroup provides true) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) { segments() }
+      }
+    } else {
+      ButtonGroup(modifier) { segments() }
+    }
+  }
+}
+
+/**
+ * One choice of the control it is in: its [label], chosen while the selection holds [value], a Button of the group. [leadingView] is drawn
+ * before the label (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
+ * A [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here.
+ */
+@Composable
+fun <T> Option(
+  value: T,
+  label: String,
+  modifier: Modifier = Modifier,
+  leadingView: (@Composable () -> Unit)? = null,
+  iconOnly: Boolean = false,
+  disabled: Boolean = false,
+) {
+  val picker = LocalPickerCollector.current
+  if (picker != null) {
+    LocalPickerPass.current
+    picker.options.add(PickerOption(value, label, disabled))
+    return
+  }
+  val scope = LocalSegmented.current ?: return
+  val chosen = scope.selection.get() == value
+  val alone = iconOnly && leadingView != null
+  Button(
+    content = {
+      ButtonRow {
+        leadingView?.invoke()
+        if (!alone) Text(label, lines = 1)
+      }
+    },
+    onPress = if (disabled) null else { { scope.selection.set(value) } },
+    style = ButtonStyle.plain,
+    pressed = chosen,
+    label = if (alone) label else null,
+    iconOnly = alone,
+    modifier = modifier
+      .semantics {
+        role = Role.RadioButton
+        selected = chosen
+      }
+      .then(if (disabled) Modifier.alpha(0.5f) else Modifier),
+  )
+}

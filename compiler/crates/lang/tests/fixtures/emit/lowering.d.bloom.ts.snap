@@ -1,0 +1,8 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+type Load = { readonly kind: "idle" } | { readonly kind: "ready"; readonly count: number };
+export interface CounterProps {
+  readonly load: Load;
+  readonly label: string | undefined | null;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Counter())` in Bloom, `mount(Counter, element, props)` from TS). */
+export declare const Counter: (props: CounterProps) => Node;

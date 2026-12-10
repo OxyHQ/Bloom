@@ -1,0 +1,386 @@
+/** @jest-environment jsdom */
+// The display and chat nodes on the DOM: what each draws (a golden of its markup, so a change to a node's
+// structure is a change to a file a reviewer reads), and how it answers its own modifiers and its state.
+
+import { inflateRawSync } from 'node:zlib';
+import { setBavInflater } from '../agent-avatar-bav';
+
+import {
+  $signal,
+  AgentAvatar,
+  Avatar,
+  Badge,
+  Card,
+  Chip,
+  EmptyState,
+  Image,
+  InlineMarkdown,
+  m$axis,
+  m$dot,
+  m$frame,
+  m$groupPosition,
+  m$icon,
+  m$max,
+  m$onLoad,
+  m$onClose,
+  m$onLinkPress,
+  m$presence,
+  m$size,
+  m$streaming,
+  m$style,
+  m$tint,
+  m$toggle,
+  m$verified,
+  Markdown,
+  MessageBubble,
+  mount,
+  Skeleton,
+  SkeletonGroup,
+  Text,
+  TypingBubble,
+  VStack,
+} from '../index';
+import { avatarInitial, avatarTintForName } from '../display';
+import { RiChat3Line } from '../glyphs.generated';
+
+/** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
+function drawn(build: () => unknown): string {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const dispose = mount(build as never, host);
+  const html = host.innerHTML
+    .replace(/ style="animation-delay: [^"]*"/g, '')
+    .replace(/ bl-ap\d+-/g, ' ');
+  dispose();
+  host.remove();
+  return html;
+}
+
+describe('Skeleton', () => {
+  it('draws its shape, decorative, inside a group announced once', () => {
+    // The pulse's phase is read from the clock: held at 0 so the drawing is the same on every run.
+    const now = jest.spyOn(performance, 'now').mockReturnValue(0);
+    expect(drawn(() => SkeletonGroup(Skeleton('circle'), Skeleton('text')))).toMatchSnapshot();
+    now.mockRestore();
+  });
+});
+
+describe('Badge', () => {
+  it('draws a count, a tone and a style, and swaps them without keeping the old ones', () => {
+    const host = drawn(() => m$style(m$tint(m$size(Badge('3'), 'lg'), 'success'), 'outlined'));
+    expect(host).toMatchSnapshot();
+    expect(host).not.toContain('bl-badge-solid');
+    expect(host).not.toContain('bl-tone-accent');
+  });
+
+  it('caps a count at its max and draws a dot with no content', () => {
+    expect(drawn(() => m$max(Badge(120), 99))).toContain('99+');
+    expect(drawn(() => m$max(Badge(9), 99))).toContain('>9<');
+    expect(drawn(() => Badge())).toContain('bl-badge-dot');
+    expect(drawn(() => m$dot(Badge('1')))).toContain('bl-badge-dot');
+  });
+
+  it('follows a signal', async () => {
+    const [count, setCount] = $signal<number>(1);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => Badge(count)) as never, host);
+    expect(host.textContent).toBe('1');
+    setCount(7);
+    await Promise.resolve();
+    expect(host.textContent).toBe('7');
+    dispose();
+    host.remove();
+  });
+});
+
+describe('Chip', () => {
+  it('is Bloom’s Button, a compact pill, solid once on; its close is a second Button; a toggle through its binding', async () => {
+    const [on, setOn] = $signal(false);
+    const closed = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => m$onClose(m$toggle(Chip('Swift'), [on, setOn]), closed)) as never,
+      host,
+    );
+    const chip = host.querySelector('.bl-chip') as HTMLElement;
+    const button = chip.querySelector(':scope > .bl-button') as HTMLButtonElement;
+    expect(button.classList.contains('bl-button-compact')).toBe(true);
+    expect(button.classList.contains('bl-shape-pill')).toBe(true);
+    expect(button.classList.contains('bl-button-subtle')).toBe(true);
+    expect(button.getAttribute('role')).toBe('checkbox');
+    expect(button.getAttribute('aria-checked')).toBe('false');
+    button.click();
+    await Promise.resolve();
+    expect(on()).toBe(true);
+    expect(button.getAttribute('aria-checked')).toBe('true');
+    expect(button.classList.contains('bl-button-solid')).toBe(true);
+    const close = host.querySelector('.bl-chip-close') as HTMLElement;
+    expect(close.classList.contains('bl-button')).toBe(true);
+    close.click();
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(on()).toBe(true);
+    dispose();
+    host.remove();
+  });
+});
+
+describe('EmptyState', () => {
+  it('draws the glyph, title, description, content and actions in order', () => {
+    expect(
+      drawn(() =>
+        m$icon(m$icon(EmptyState('No messages', Text('Between')), RiChat3Line), RiChat3Line),
+      ),
+    ).toMatchSnapshot();
+  });
+
+  it('takes a view first as content, not a title', () => {
+    const html = drawn(() => EmptyState(Text('Only content')));
+    expect(html).toContain('Only content');
+    expect(html).toContain('class="bl-empty-title" hidden');
+  });
+});
+
+describe('Avatar', () => {
+  it('draws the initials disc of a name, tinted by the name unless initials were given', () => {
+    expect(drawn(() => Avatar('', { name: 'Nate' }))).toMatchSnapshot();
+    expect(drawn(() => Avatar('', { name: 'Nate', initials: 'NX' }))).toContain(
+      'bl-avatar-neutral',
+    );
+    expect(drawn(() => Avatar('', { name: 'Nate', initials: 'NX' }))).toContain('>NX<');
+  });
+
+  it('draws a picture when it has an address, and the plain fill with nothing', () => {
+    expect(drawn(() => Avatar('https://example.com/a.png'))).toContain('<img');
+    expect(drawn(() => Avatar(''))).toContain('bl-avatar-empty');
+  });
+
+  it('takes a rung or a diameter, the tick and a presence dot', () => {
+    const html = drawn(() =>
+      m$presence(m$verified(m$size(Avatar('', { name: 'A' }), 'xl')), 'online'),
+    );
+    expect(html).toContain('--bl-avatar: 40px');
+    expect(html).toContain('bl-avatar-verified');
+    expect(html).toContain('bl-avatar-presence-online');
+  });
+
+  it('hashes a name to a tint as the React avatar does', () => {
+    expect(['blue', 'lime', 'pink', 'neutral']).toContain(avatarTintForName('Nate'));
+    expect(avatarTintForName('')).toBe('blue');
+    expect(avatarInitial('  zed')).toBe('Z');
+    expect(avatarInitial('   ')).toBe('?');
+  });
+});
+
+describe('AgentAvatar', () => {
+  beforeAll(() => setBavInflater((bytes) => new Uint8Array(inflateRawSync(bytes))));
+  // The portrait arrives from the preset's baked file (a lazy chunk), so it is drawn a moment after the node.
+  // Its looks, motion and halo are `agent-avatar.test.ts`'s.
+  it('draws the portrait of its preset as clipped, filled paths', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => AgentAvatar({ preset: 'blue_beret' })) as never, host);
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    const html = host.innerHTML;
+    dispose();
+    host.remove();
+    expect(html).toContain('<svg');
+    expect(html).toContain('clip-path="url(#');
+    expect(html.length).toBeGreaterThan(5000);
+  });
+
+  it('draws an empty box for a preset it has no portrait for', () => {
+    const html = drawn(() => AgentAvatar({ preset: 'nobody' }));
+    expect(html).toContain('class="bl-agent-avatar" role="img"');
+    expect(html).not.toContain('<path');
+  });
+});
+
+describe('Card and Image', () => {
+  it('draws a card as a column and lays a row out along the other axis', () => {
+    expect(drawn(() => Card(Text('x')))).toMatchSnapshot();
+    expect(drawn(() => m$axis(Card(Text('x')), 'horizontal'))).toContain('bl-card-row');
+    expect(drawn(() => m$axis(VStack(Text('x')), 'horizontal'))).toContain('class="bl-h"');
+  });
+
+  it('draws an image named for assistive technology only when it has an alt', () => {
+    expect(drawn(() => Image('data:image/png;base64,AAAA', 'Mark'))).toMatchSnapshot();
+    expect(drawn(() => Image('data:image/png;base64,AAAA', ''))).not.toContain('role="img"');
+  });
+
+  describe('onLoad', () => {
+    /** Mounts an image, lets it "load" at `natural` pixels and returns what its handler heard. */
+    function loadedAt(natural: [number, number], source = 'data:image/png;base64,AAAA') {
+      const heard: unknown[] = [];
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount(
+        (() => m$onLoad(Image(source, 'Photo'), (size: unknown) => heard.push(size))) as never,
+        host,
+      );
+      const img = host.querySelector('img') as HTMLImageElement;
+      Object.defineProperty(img, 'naturalWidth', { value: natural[0], configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: natural[1], configurable: true });
+      img.dispatchEvent(new Event('load'));
+      return { heard, img, dispose: () => (dispose(), host.remove()) };
+    }
+
+    it("delivers the picture's natural size from the load event", () => {
+      const { heard, dispose } = loadedAt([1600, 900]);
+      expect(heard).toEqual([{ width: 1600, height: 900 }]);
+      dispose();
+    });
+
+    it('delivers again for the next picture the source loads', () => {
+      const { heard, img, dispose } = loadedAt([400, 300]);
+      Object.defineProperty(img, 'naturalWidth', { value: 300, configurable: true });
+      Object.defineProperty(img, 'naturalHeight', { value: 600, configurable: true });
+      img.dispatchEvent(new Event('load'));
+      expect(heard).toEqual([
+        { width: 400, height: 300 },
+        { width: 300, height: 600 },
+      ]);
+      dispose();
+    });
+
+    it('reports nothing for a picture that has no size of its own, and takes no handler', () => {
+      const { heard, img, dispose } = loadedAt([0, 0]);
+      expect(heard).toEqual([]);
+      expect(() => m$onLoad(Image('x'), undefined)).not.toThrow();
+      expect(img.dispatchEvent(new Event('load'))).toBe(true);
+      dispose();
+    });
+  });
+});
+
+describe('MessageBubble and TypingBubble', () => {
+  it('draws a text with its web address a link, on the side of its direction and its place in a run', () => {
+    expect(
+      drawn(() => m$groupPosition(MessageBubble('incoming', 'See https://gemies.ai now.'), 'last')),
+    ).toMatchSnapshot();
+    const html = drawn(() => m$groupPosition(MessageBubble('outgoing', 'Hi'), 'first'));
+    expect(html).toContain('bl-msg-outgoing');
+    expect(html).toContain('bl-msg-first');
+    expect(html).not.toContain('bl-msg-single');
+  });
+
+  it('draws a view as the bubble content', () => {
+    expect(drawn(() => MessageBubble('incoming', Text('view')))).toContain('class="bl-text"');
+  });
+
+  it('draws three dots, announced as typing', () => {
+    expect(drawn(() => TypingBubble('Escribiendo'))).toMatchSnapshot();
+  });
+});
+
+describe('Markdown', () => {
+  const source =
+    '# Title\n\nA **strong** word, `code` and [a link](https://gemies.ai).\n\n- one\n- two\n\n1. first\n\n> quoted\n\n---\n\n```swift\nlet x = 1\n```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n- [ ] todo';
+
+  it('draws every block of a document', () => {
+    expect(drawn(() => Markdown(source))).toMatchSnapshot();
+  });
+
+  it('hands a link press to the app', () => {
+    const open = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => m$onLinkPress(Markdown('[a](https://gemies.ai)'), open)) as never,
+      host,
+    );
+    (host.querySelector('a') as HTMLElement).click();
+    expect(open).toHaveBeenCalledWith('https://gemies.ai');
+    dispose();
+    host.remove();
+  });
+
+  it("copies a code block's code, says so for a moment and offers the copy again", async () => {
+    jest.useFakeTimers();
+    const writeText = jest.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() => Markdown('```swift\nlet x = 1\n```\n\n```\nplain\n```')) as never,
+      host,
+    );
+    const buttons = host.querySelectorAll<HTMLButtonElement>('.bl-md-copy');
+    // One button a block, a block with no language included.
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copy');
+    buttons[0]?.click();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith('let x = 1');
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copied');
+    expect(buttons[0]?.hasAttribute('data-copied')).toBe(true);
+    jest.advanceTimersByTime(1500);
+    expect(buttons[0]?.getAttribute('aria-label')).toBe('Copy');
+    expect(buttons[0]?.hasAttribute('data-copied')).toBe(false);
+    dispose();
+    host.remove();
+    jest.useRealTimers();
+  });
+
+  it('closes what a streaming text left open and keeps the blocks that did not change', async () => {
+    const [text, setText] = $signal('First paragraph.\n\nSecond **bol');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => m$streaming(Markdown(text))) as never, host);
+    expect(host.querySelector('strong')?.textContent).toBe('bol');
+    const first = host.querySelector('p');
+    setText('First paragraph.\n\nSecond **bold** word');
+    await Promise.resolve();
+    expect(host.querySelector('strong')?.textContent).toBe('bold');
+    expect(host.querySelector('p')).toBe(first);
+    dispose();
+    host.remove();
+  });
+
+  it('never follows an unsafe address', () => {
+    expect(drawn(() => Markdown('[x](javascript:alert(1))'))).not.toContain('javascript:');
+  });
+});
+
+describe('InlineMarkdown', () => {
+  it("draws the source's spans as runs of the text it is in", () => {
+    const html = drawn(() =>
+      Text('Meet ', InlineMarkdown('**Deck**, *a* ~~b~~ `c` [d](https://gemies.ai).')),
+    );
+    expect(html).toContain('<strong>Deck</strong>');
+    expect(html).toContain('<em>a</em>');
+    expect(html).toContain('<del>b</del>');
+    expect(html).toContain('<code class="bl-md-code">c</code>');
+    expect(html).toContain('href="https://gemies.ai"');
+    expect(html).not.toContain('**');
+  });
+
+  it('hands a link press to the app and closes what a streaming text left open', () => {
+    const open = jest.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount(
+      (() =>
+        Text(
+          m$streaming(m$onLinkPress(InlineMarkdown('[a](https://gemies.ai) **bol'), open)),
+        )) as never,
+      host,
+    );
+    (host.querySelector('a') as HTMLElement).click();
+    expect(open).toHaveBeenCalledWith('https://gemies.ai');
+    expect(host.querySelector('strong')?.textContent).toBe('bol');
+    dispose();
+    host.remove();
+  });
+});
+
+describe('a flexible frame', () => {
+  it('is centred in the column it fills up to its maximum, unless it names a width', () => {
+    expect(drawn(() => m$frame(VStack(Text('x')), { maxWidth: '640' }))).toContain('bl-max-w');
+    expect(
+      drawn(() => m$frame(VStack(Text('x')), { width: '200', maxWidth: '640' })),
+    ).not.toContain('bl-max-w');
+    expect(drawn(() => m$frame(VStack(Text('x')), { height: '200' }))).not.toContain('bl-max-w');
+  });
+});

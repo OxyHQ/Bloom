@@ -1,0 +1,14 @@
+// A TS function (no annotation) that returns a DOM node, or `null`, is called, as TS calls it,
+// and its result drawn where it is placed (Mention's AccountBadge).
+import { AccountBadge } from "@/elements/AccountBadge"
+
+public struct Byline: View {
+  let kind: String?
+  var body: some View {
+    let badge = AccountBadge(kind: kind)
+    HStack {
+      Text("by")
+      badge
+    }
+  }
+}

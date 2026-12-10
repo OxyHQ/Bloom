@@ -1,0 +1,10 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface BadgeProps {
+  readonly c: boolean;
+  readonly d: boolean;
+  readonly page: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Badge())` in Bloom, `mount(Badge, element, props)` from TS). */
+export declare const Badge: (props: BadgeProps) => Node;
+export declare function salary(a: number | undefined | null, b: number | undefined | null): string;
+export declare function parts(location: string | undefined | null, title: string): readonly string[];

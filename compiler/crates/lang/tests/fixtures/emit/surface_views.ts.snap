@@ -1,0 +1,57 @@
+import { $effect, $r, $state, $task, $v, Button, HStack, Text, TextField, Toggle, VStack, m$onPress, m$spacing } from "@oxy.so/bloom-language/dom";
+import type { Node, Value } from "@oxy.so/bloom-language/dom";
+
+export interface Post {
+  readonly id: string;
+  readonly text: string;
+  likes: number;
+  isLiked: boolean;
+}
+
+export interface PostRowProps {
+  readonly post: Post;
+  readonly dense?: boolean;
+  readonly onLike: () => void;
+}
+export function PostRow(props: PostRowProps): Node {
+const $view = m$spacing(HStack(Text($r(() => props.post.text)), m$onPress(Button(Text($r(() => `${props.post.likes}`))), () => props.onLike())), $r(() => (props.dense ?? false) ? "xs" : "sm"));
+return $view;
+}
+
+export interface ComposerProps {
+  readonly isOn: readonly [Value<boolean>, (value: boolean) => void];
+}
+export function Composer(props: ComposerProps): Node {
+const [draft, setDraft] = $state<string>("draft:string", "");
+const [sent, setSent] = $state<number>("sent:number", 0);
+const title = "Compose";
+const send: () => void = (): void => {
+setSent(sent() + (1));
+setDraft("");
+props.isOn[1](false);
+};
+$effect(() => {
+setSent(0);
+}, () => []);
+const $view = VStack(Text($r(() => `${title}: ${sent()}`)), TextField([draft, setDraft] as const, "Write"), Toggle(props.isOn), Text($r(() => $v(props.isOn[0]) ? "On" : "Off")), m$onPress(Button(Text("Send")), () => send()));
+return $view;
+}
+
+export interface Feed {
+  count: number;
+}
+
+async function refresh(feed: Feed): Promise<Feed> {
+return { count: feed.count + 1 };
+}
+
+export function FeedScreen(props: Record<string, never> = {}): Node {
+const [feed, setFeed] = $state<Feed>("feed:Feed", { count: 0 });
+const $view = Text($r(() => `${feed().count}`));
+$task(async ($signal: AbortSignal) => {
+const $t0 = await (refresh(feed()));
+setFeed($t0);
+});
+return $view;
+}
+

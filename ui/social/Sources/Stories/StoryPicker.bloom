@@ -1,0 +1,134 @@
+// A person's stories as a grid of small 9:16 cards, for picking some of them (a highlight's stories from an archive): each card the
+// story's picture, its video's still or its words on their colour, with the day it was posted at its top; a press chooses it (a
+// check at its foot) or lets it go. The grid reads nothing: the app hands it the stories and keeps the choice (`selected`, by id, in the order
+// pressed). While the first stories load it is its skeleton; while more follow, a skeleton row closes it and asks for them
+// (`onMore`) as it comes into view.
+
+/// Cards in a row of the grid.
+let STORY_PICKER_COLUMNS = 3
+/// The check's disc at a card's corner: 22.
+let STORY_PICKER_CHECK = 22.0
+/// Skeleton cards while the first stories load: three rows.
+let STORY_PICKER_SKELETON = 9
+
+/// One story as a small card: its picture, its video's still, or its words on their colour; nothing plays.
+///
+///     StoryThumbnail(item: story)
+public struct StoryThumbnail: View {
+  public let item: StoryItem
+
+  public var body: some View {
+    ZStack {
+      if item.kind == .text {
+        ZStack {
+          Text(item.text ?? "")
+          .font(.xs)
+          .weight(.bold)
+          .foregroundStyle(.white)
+          .textAlign(.center)
+          .lineLimit(4)
+          .padding(.all, .sm)
+        }
+        .frame(width: .full, height: .full)
+        .background(item.background ?? .vivid)
+      } else if let still = item.kind == .video ? item.poster : item.url {
+        Image(still).contentFit(.cover).frame(width: .full, height: .full).label(item.alt ?? "")
+      } else {
+        ZStack { Icon(.video).size(.lg).foregroundStyle(.white) }.frame(width: .full, height: .full)
+      }
+    }
+    .aspectRatio(STORY_RATIO)
+    .background(.black)
+    .clipped()
+  }
+}
+
+/// The day `seconds` (since 1970) fell on, short, in the reader's language ("9 Dec").
+public func storyDay(_ seconds: Double) -> String {
+  Date(timeIntervalSince1970: seconds).formatted(.dateTime.day().month(.abbreviated))
+}
+
+/// `selected` with `id` chosen, or let go when it was; a new choice past `limit` is refused (none: no limit).
+public func storyToggled(_ selected: [String], _ id: String, limit: Int? = none) -> [String] {
+  if selected.contains(id) { return selected.filter { $0 != id } }
+  if let most = limit, selected.count >= most { return selected }
+  return selected + [id]
+}
+
+/// Stories to choose from, as a grid of cards.
+///
+///     StoryPicker(items: archive, selected: $chosen, more: hasMore, onMore: { loadMore() })
+public struct StoryPicker: View {
+  public let items: [StoryItem]
+  /// The chosen stories' ids, in the order pressed.
+  @Binding var selected: [String]
+  /// While the first stories load: the skeleton.
+  public var loading: Bool = false
+  /// More stories follow: a skeleton row closes the grid and asks for them.
+  public var more: Bool = false
+  /// The most that may be chosen; none: no limit.
+  public var limit: Int? = none
+  /// The skeleton row came into view: read the next stories.
+  public var onMore: (() -> Void)? = none
+
+  func card(_ item: StoryItem) -> View {
+    let chosen = selected.contains(item.id)
+    ZStack {
+      StoryThumbnail(item: item)
+      // The day it was posted at the card's top-leading corner, the check at its bottom-trailing one (Instagram's archive).
+      if let posted = item.createdAt {
+        Text(storyDay(posted))
+        .font(.xs)
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+        .padding(.horizontal, .xs)
+        .padding(.vertical, .xxs)
+        .background(.black.opacity(0.45))
+        .corner(.xs)
+        .padding(.all, .xs)
+        .layerAlignment(x: 0.0, y: 0.0)
+      }
+      ZStack {
+        if chosen { Icon(.check).size("14").foregroundStyle(.white) }
+      }
+      .frame(width: STORY_PICKER_CHECK, height: STORY_PICKER_CHECK)
+      .background(chosen ? .info : .black.opacity(0.25))
+      .border(.white, .thin)
+      .corner(.full)
+      .padding(.all, .xs)
+      .layerAlignment(x: 1.0, y: 1.0)
+      .accessibilityHidden(true)
+    }
+    .corner(.xs)
+    .clipped()
+    .role(.button)
+    .accessibilityState(selected: chosen)
+    .label(item.createdAt.map { storyDay($0) } ?? String(localized: "stories.story", defaultValue: "Story"))
+    .onPress { selected = storyToggled(selected, item.id, limit: limit) }
+  }
+
+  public var body: some View {
+    Grid {
+      if loading {
+        for index in 0..<STORY_PICKER_SKELETON {
+          Skeleton("box").aspectRatio(STORY_RATIO).corner(.xs).id("skeleton-\(index)")
+        }
+      } else {
+        for item in items { card(item).id(item.id) }
+        if more {
+          for index in 0..<STORY_PICKER_COLUMNS {
+            Skeleton("box")
+            .aspectRatio(STORY_RATIO)
+            .corner(.xs)
+            .onVisible { seen in if seen && index == 0 { onMore?() } }
+            .id("more-\(index)")
+          }
+        }
+      }
+    }
+    .fixedColumns(STORY_PICKER_COLUMNS)
+    .spacing(.xxs)
+    .label(String(localized: "stories.pick", defaultValue: "Stories"))
+  }
+}

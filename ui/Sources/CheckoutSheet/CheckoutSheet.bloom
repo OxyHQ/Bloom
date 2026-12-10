@@ -1,0 +1,126 @@
+// A checkout's content, generic over who sells and how they are paid: the order (its lines and totals), the ways to pay, the
+// chosen way's own content (a provider's fields in a `WebContent`, a wallet's hand-off, a QR) and the pay button. The host
+// presents it (a `.sheet`, a `BottomSheet`, a page's column) and owns everything that is business: the quote, every amount
+// already formatted in its currency (a `BigInt`'s `formatted(scale:locale:)`), which methods are offered, the selection,
+// authorizing the payment and its outcome. It never holds a card number, never computes a price and never decides that a
+// payment succeeded.
+//
+//     CheckoutSheet(
+//       merchant: "Mention",
+//       items: [CheckoutItem(id: "plus", name: "Mention Plus", detail: "Monthly", quantity: 1, amount: "4,99 €")],
+//       totals: [CheckoutTotal(label: "Total", amount: "4,99 €", emphasized: true)],
+//       methods: [CheckoutMethod(id: "faircoin", label: "FairCoin", detail: "Peable wallet"),
+//                 CheckoutMethod(id: "card", label: "Card", detail: "Not available here", disabled: true)],
+//       selected: method,
+//       onSelect: { id in method = id },
+//       payLabel: "Pay 4,99 €",
+//       paying: paying,
+//       onPay: { authorize() },
+//       methodContent: method == "faircoin" ? PayHandoffView(…) : none,
+//     )
+
+/// One line of the order: its name, what it is, how many, and the line's total as the quote says it (quantity included),
+/// already formatted.
+public struct CheckoutItem: Equatable {
+  public let id: String
+  public let name: String
+  public var detail: String? = none
+  public var quantity: Int = 1
+  public let amount: String
+}
+
+/// One figure under the lines (subtotal, tax, shipping, total), already formatted. The emphasized one is what is paid.
+public struct CheckoutTotal: Equatable {
+  public let label: String
+  public let amount: String
+  public var emphasized: Bool = false
+}
+
+/// A way to pay, as it is shown. A disabled one stays visible with its `detail` saying why, and cannot be chosen.
+public struct CheckoutMethod: Equatable {
+  public let id: String
+  public let label: String
+  public var detail: String? = none
+  public var disabled: Bool = false
+}
+
+/// The checkout's content: the merchant, the order, the ways to pay, the chosen way's content and the pay button.
+public struct CheckoutSheet: View {
+  /// Who is paid, as the heading says it.
+  public let merchant: String
+  public let items: [CheckoutItem]
+  public let totals: [CheckoutTotal]
+  public let methods: [CheckoutMethod]
+  /// The chosen method's id (none until the person chooses, or when there is one way only and the host chose it).
+  public let selected: String?
+  /// The person chose a method (never a disabled one).
+  public let onSelect: (String) -> Void
+  /// The pay button's words (`Pay 4,99 €`).
+  public let payLabel: String
+  /// The payment is being authorized: the button shows it, and nothing can be chosen or pressed again.
+  public var paying: Bool = false
+  /// The host is not ready to take the payment (a field it needs is empty).
+  public var payDisabled: Bool = false
+  /// What the host says under the button (the terms the payment is made on).
+  public var notice: String? = none
+  /// The words of the methods' heading (`Pay with`), the host's language.
+  public var methodsTitle: String = ""
+  /// The person pressed the pay button.
+  public let onPay: () -> Void
+  /// The chosen method's own content (a provider's fields, a wallet's hand-off), drawn under the methods.
+  public var methodContent: View? = none
+
+  func choosable(_ method: CheckoutMethod) -> Bool { !method.disabled && !paying }
+
+  public var body: some View {
+    let chosen = methods.first { $0.id == selected && !$0.disabled }
+    VStack(alignment: .leading, spacing: .lg) {
+      Text(merchant).font(.title2).weight(.semibold).role(.header)
+      GroupedSection {
+        for item in items {
+          GroupedSectionItem(item.quantity > 1 ? "\(item.name) × \(item.quantity)" : item.name)
+            .description(item.detail ?? "")
+            .value(item.amount)
+            .chevron(false)
+            .lines(0)
+            .id(item.id)
+        }
+        for total in totals {
+          GroupedSectionItem(total.label)
+            .trailing(Text(total.amount).weight(total.emphasized ? .semibold : .regular).monospacedDigit())
+            .chevron(false)
+            .id("total:\(total.label)")
+        }
+      }
+      if methods.count > 1 || chosen == none {
+        GroupedSection {
+          for method in methods {
+            GroupedSectionItem(method.label)
+              .description(method.detail ?? "")
+              .leadingView(RadioIndicator(method.id == selected && !method.disabled).disabled(!choosable(method)))
+              .chevron(false)
+              .disabled(!choosable(method))
+              .role(.radio)
+              .onPress { if choosable(method) { onSelect(method.id) } }
+              .id("method:\(method.id)")
+          }
+        }
+        .title(methodsTitle)
+      }
+      if chosen != none, let content = methodContent {
+        content
+      }
+      Button(payLabel)
+        .style(.solid)
+        .size(.lg)
+        .frame(width: .full)
+        .loading(paying)
+        .disabled(chosen == none || payDisabled || paying)
+        .onPress { onPay() }
+      if let words = notice {
+        Text(words).font(.sm).foreground(.muted).textAlign(.center).frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+  }
+}

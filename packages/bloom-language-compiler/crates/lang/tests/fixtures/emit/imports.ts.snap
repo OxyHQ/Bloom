@@ -1,9 +1,0 @@
-import { VStack, inlineView } from "@oxy.so/bloom-language/core";
-import { Row } from "@/rows/row.bloom";
-import { Row as Again } from "@/rows";
-
-export const Rows = inlineView(function Rows() {
-"use no memo";
-return VStack(Row({ title: "One" }), Again({ title: "Two" }));
-});
-

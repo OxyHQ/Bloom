@@ -1,0 +1,536 @@
+// Stories' data, as an app hands it over, and the rules the tray and the viewer follow, as plain functions (tested on their own).
+//
+// The component reads nothing from the network: the app passes `[StoryUser]`, each with its items, and hears back through the
+// viewer's callbacks (an item seen, a reply, a reaction, a menu action, the viewer closed). Times are the item's own (`createdAt`),
+// read against the clock when drawn.
+
+/// What an item shows.
+public enum StoryKind: String {
+  /// A picture, five seconds unless it says otherwise.
+  case image
+  /// A video, as long as it plays.
+  case video
+  /// Words on a colour.
+  case text
+  /// A post or a clip shared from the app, drawn as its card (`StoryItem.shared`).
+  case shared
+}
+
+/// How a picture or a video meets the story's 9:16 frame.
+public enum StoryFit: String {
+  /// It fills the frame, cropped.
+  case cover
+  /// It is drawn whole, over a blurred copy of itself that fills the frame.
+  case contain
+}
+
+/// What an overlay is: words, a picture (a sticker), a link, a person named on the story, the song it plays or a reply it answers.
+public enum StoryOverlayKind: String {
+  /// Words over the story, a caption: large, white, lined up by their place (`storyOverlayAlignment`).
+  case text
+  case sticker
+  /// A link's sticker: its glyph and label on a white card.
+  case link
+  case mention
+  /// The song's sticker: its cover (`image`), title (`text`) and artist (`subtitle`) on a white card.
+  case music
+  /// A reply the story answers: its author's picture (`image`, `subtitle` their name) beside their words (`text`) in a bubble.
+  case reply
+  /// A tag (`text`, without its `#`): a pill a press opens (the app's `onOverlay`).
+  case hashtag
+  /// A place (`text` its name): a pill with a pin a press opens.
+  case location
+  /// A picture laid over the story (`image`), plain or as a print (`sticker.frame`).
+  case photo
+  /// A looping GIF (`video`, its still `image`).
+  case gif
+  /// One emoji in a bubble (`text`): a press sends it as the reader's reaction.
+  case emoji
+  /// The author's own picture (`image`) in a white ring.
+  case avatar
+  /// A poll (`text` its question, `sticker.options` 2 to 4 answers): a press votes.
+  case poll
+  /// A question (`text`) the reader answers; with `sticker.answer`, an answer shared by the author.
+  case question
+  /// An emoji slider (`text` its question, `sticker.emoji`): the reader drags the emoji.
+  case slider
+  /// A countdown (`text` its title, `sticker.endsAt`): a press asks to be reminded.
+  case countdown
+  /// A prompt (`text`) others answer with a story of their own (`sticker.variant`).
+  case addYours
+  /// The story stays blurred until the reader sends a message: its card (`text`, the author's prompt).
+  case reveal
+  /// Strokes drawn over the whole frame (`sticker.strokes`).
+  case drawing
+}
+
+/// A layer over an item (a sticker, a link, a mention, words), placed by a fraction of the story's frame: `x` 0 at the leading
+/// edge to 1 at the trailing, `y` 0 at the top to 1 at the bottom; the layer's own point at the same fractions meets it, so a
+/// layer never leaves the frame.
+public struct StoryOverlay: Identifiable, Equatable {
+  public let id: String
+  public var kind: StoryOverlayKind = .text
+  public var x: Double = 0.5
+  public var y: Double = 0.5
+  /// The words drawn (a text, a link's or a mention's label, a song's title, a reply's words).
+  public var text: String? = none
+  /// A sticker's picture, a song's cover, a reply's author's picture.
+  public var image: String? = none
+  /// The line under or beside the words: a song's artist, a reply's author's name.
+  public var subtitle: String? = none
+  /// Where a link or a mention leads: pressing it calls the viewer's `onOverlay`. A sticker's animation (a Lottie), played over `image`.
+  public var url: String? = none
+  /// Its turn, in degrees.
+  public var rotation: Double = 0.0
+  /// What a screen reader says for it (the words, when none).
+  public var label: String? = none
+  /// Its size over its natural one (0.2 to 5), as the author pinched it.
+  public var scale: Double = 1.0
+  /// A GIF's loop.
+  public var video: String? = none
+  /// A sticker's own settings: a text's style, a poll's answers, a countdown's end, the reader's results…
+  public var sticker: StorySticker = StorySticker()
+}
+
+/// The song a story plays: "artist · title" under the author's name, after the sound's glyph.
+public struct StoryMusic: Equatable {
+  public let title: String
+  public var artist: String? = none
+  /// The snippet the story plays while it is in front and its sound is on.
+  public var previewUrl: String? = none
+}
+
+/// A post or a clip a story shares (`StoryKind.shared`), drawn as its card over the story's colour, else over its own blurred,
+/// darkened picture. A clip plays inside its card (muted as the viewer is); the card and the line under the author's name ("Watch
+/// full clip") open it, its author's name opens them (`storySharedActions`).
+public struct StoryShared: Equatable {
+  /// The post's id, handed back to the app.
+  public let id: String
+  /// The reader may see it; false: the card says only that it is not available.
+  public var available: Bool = true
+  /// Its author as the card names them (a handle), and their id and picture.
+  public var author: String = ""
+  public var authorId: String? = none
+  public var authorAvatar: String? = none
+  /// Its picture, or a clip's still.
+  public var image: String? = none
+  /// A clip's address: it plays inside the card.
+  public var video: String? = none
+  /// The picture's or the clip's width over its height; none: 9:16.
+  public var aspect: Double? = none
+  /// A clip's length in seconds, at the card's top-trailing corner ("0:41").
+  public var duration: Double? = none
+  /// Its words: the card's body when it has no picture.
+  public var text: String? = none
+  /// The card's centre across the frame (0 the leading edge, 1 the trailing, by 5 %) and down it (0 the top, 1 the bottom), its
+  /// width as a share of the frame's (0.3 to 1, by 5 %), its turn in degrees.
+  public var x: Double = 0.5
+  public var y: Double = 0.5
+  public var scale: Double = 0.8
+  public var rotation: Double = 0.0
+}
+
+/// What the app does with a shared post (`storySharedActions`): open it, or its author, given the card's post. The viewer closes
+/// first.
+public struct StorySharedActions {
+  public var open: ((StoryShared) -> Void)? = none
+  public var author: ((StoryShared) -> Void)? = none
+
+  public init() {}
+
+  public init(open: (StoryShared) -> Void, author: (StoryShared) -> Void) {
+    self.open = open
+    self.author = author
+  }
+}
+
+/// The app's actions on a shared post's card (`.environment(storySharedActions, StorySharedActions(open: …, author: …))` around the
+/// tray, a profile's ring or the app); none: the card takes no press.
+public let storySharedActions = EnvironmentKey("storySharedActions", default: StorySharedActions())
+
+/// The shared card's width as a share of the frame, as `.frame(width:)` takes it: `scale` to the nearest 5 %, from 30 % to 100 %.
+public func storyCardWidth(_ scale: Double) -> Length {
+  let steps = Int((min(1.0, max(0.3, scale)) * 20.0).rounded())
+  if steps <= 6 { return "30%" }
+  if steps == 7 { return "35%" }
+  if steps == 8 { return "40%" }
+  if steps == 9 { return "45%" }
+  if steps == 10 { return "50%" }
+  if steps == 11 { return "55%" }
+  if steps == 12 { return "60%" }
+  if steps == 13 { return "65%" }
+  if steps == 14 { return "70%" }
+  if steps == 15 { return "75%" }
+  if steps == 16 { return "80%" }
+  if steps == 17 { return "85%" }
+  if steps == 18 { return "90%" }
+  if steps == 19 { return "95%" }
+  return "100%"
+}
+
+/// The room before the shared card across the frame, as `.frame(width:)` takes it: what puts its centre at `shared.x` (to 5 %),
+/// the card kept inside the frame.
+public func storyCardLead(_ shared: StoryShared) -> Length {
+  let width = Double(Int((min(1.0, max(0.3, shared.scale)) * 20.0).rounded())) / 20.0
+  let lead = min(1.0 - width, max(0.0, shared.x - width / 2.0))
+  let steps = Int((lead * 20.0).rounded())
+  if steps <= 0 { return "0%" }
+  if steps == 1 { return "5%" }
+  if steps == 2 { return "10%" }
+  if steps == 3 { return "15%" }
+  if steps == 4 { return "20%" }
+  if steps == 5 { return "25%" }
+  if steps == 6 { return "30%" }
+  if steps == 7 { return "35%" }
+  if steps == 8 { return "40%" }
+  if steps == 9 { return "45%" }
+  if steps == 10 { return "50%" }
+  if steps == 11 { return "55%" }
+  if steps == 12 { return "60%" }
+  if steps == 13 { return "65%" }
+  return "70%"
+}
+
+/// The shared card's shape, width over height: its picture's or clip's, held between 9:16 and 1:1 (a wider one is drawn whole
+/// over its blurred copy inside the card); 4:5 for words alone.
+public func storyCardAspect(_ shared: StoryShared) -> Double {
+  guard shared.available, shared.image != none || shared.video != none else { return 0.8 }
+  return min(1.0, max(STORY_RATIO, shared.aspect ?? STORY_RATIO))
+}
+
+/// The top of the frame a shared card keeps clear, as a share of its height: the author row and the progress over it (0.11).
+public let STORY_CARD_SAFE_TOP = 0.11
+
+/// Where `.layerAlignment(y:)` puts the shared card so its centre sits at `shared.y`: the card's height as a share of the 9:16
+/// frame is its width share × 9/16 over its own shape, and a layer's own point at the same fraction meets the frame's. Its top
+/// never rises into the author's row (`STORY_CARD_SAFE_TOP`).
+public func storyCardBias(_ shared: StoryShared) -> Double {
+  let width = Double(Int((min(1.0, max(0.3, shared.scale)) * 20.0).rounded())) / 20.0
+  let height = min(1.0, width * STORY_RATIO / storyCardAspect(shared))
+  if height >= 1.0 { return 0.5 }
+  let wanted = (shared.y - height / 2.0) / (1.0 - height)
+  let lowest = STORY_CARD_SAFE_TOP / (1.0 - height)
+  return min(1.0, max(lowest, max(0.0, wanted)))
+}
+
+/// A clip's length as its card shows it: "0:41", "12:05".
+public func storyClipLength(_ seconds: Double) -> String {
+  let whole = Int(max(0.0, seconds).rounded())
+  let rest = whole % 60
+  return "\(whole / 60):\(rest < 10 ? "0" : "")\(rest)"
+}
+
+/// One story of a person: a picture, a video or words on a colour, with its overlays.
+public struct StoryItem: Identifiable, Equatable {
+  public let id: String
+  public var kind: StoryKind = .image
+  /// The picture's or the video's address (none for words).
+  public var url: String = ""
+  /// A video's still, shown until it plays.
+  public var poster: String? = none
+  /// How long it shows, in seconds: a picture's or a text's five unless it says, a video's own length unless it says.
+  public var duration: Double? = none
+  /// When it was posted, in seconds since 1970: "2h" in the author's row.
+  public var createdAt: Double? = none
+  /// Whether the reader has seen it (the app's record; the viewer reports each one it shows through `onSeen`).
+  public var seen: Bool = false
+  public var overlays: [StoryOverlay] = []
+  /// A text story's words.
+  public var text: String? = none
+  /// A text story's colour, behind its words (the theme's vivid colour when none).
+  public var background: Color? = none
+  /// How a picture or a video meets the frame.
+  public var fit: StoryFit = .cover
+  /// What a screen reader says for the picture or the video.
+  public var alt: String? = none
+  /// The reader's heart is on it: the heart beside the reply field is filled (the app's record; `onLike` asks to change it).
+  public var liked: Bool = false
+  /// How many people have seen this item, on the reader's own story; none: the person's `viewers`.
+  public var viewers: Int? = none
+  /// The song it plays: the author row's second line.
+  public var music: StoryMusic? = none
+  /// The picture's or the video's width over its height, when known (`storyFitted`).
+  public var aspect: Double? = none
+  /// The post or the clip it shares (`StoryKind.shared`).
+  public var shared: StoryShared? = none
+  /// A text's or a shared post's colour at the foot: with one, the background is a gradient from `background` down to it.
+  public var backgroundEnd: Color? = none
+  /// False: a reveal story the reader has not opened yet, drawn blurred (from `blur`) until they send a message.
+  public var revealed: Bool = true
+  /// The small picture a story still blurred is drawn from.
+  public var blur: String? = none
+  /// The sticker the story is made with, as the app words it ("Frames by Mention"): the author row's second line.
+  public var attribution: String? = none
+}
+
+/// A person and their stories, in the order they posted them.
+public struct StoryUser: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public var avatar: String? = none
+  public var items: [StoryItem] = []
+  /// Shared with the reader's close friends: the green ring.
+  public var closeFriends: Bool = false
+  /// Live now: the "LIVE" badge under the ring.
+  public var live: Bool = false
+  /// The reader's own: "Your story" in the tray with its "+", and "Seen by" in the viewer in place of the reply field.
+  public var isOwn: Bool = false
+  /// How many people have seen the reader's own story.
+  public var viewers: Int = 0
+  /// The person takes replies: false draws no "Send message" field under their stories, only the heart and send.
+  public var replies: Bool = true
+}
+
+/// What an app draws after a person's name in the viewer's author row (its verified seal), given their id; none: nothing.
+public struct StoryNameMarks {
+  public var draw: ((String) -> View)? = none
+
+  public init() {}
+
+  public init(draw: (String) -> View) { self.draw = draw }
+}
+
+/// The app's marks after a name in the viewer (`.environment(storyNameMarks, StoryNameMarks(draw: { id in Seal(id) }))` around the
+/// tray, a profile's ring or the app).
+public let storyNameMarks = EnvironmentKey("storyNameMarks", default: StoryNameMarks())
+
+/// What holds the viewer still from outside it: a sheet the app opened over it (a question's answer field, the author's responses),
+/// whose keyboard and words the story must not run under. Read in the viewer's body, so the app's own observable state (a sheet's
+/// condition) pauses and resumes it where it changes.
+public struct StoryViewerHold {
+  public var held: (() -> Bool)? = none
+
+  public init() {}
+
+  public init(held: () -> Bool) { self.held = held }
+}
+
+/// The app's hold on the viewer (`.environment(storyViewerHold, StoryViewerHold(held: { sheets.open }))` around the tray, a
+/// profile's ring or the app); none: only the viewer's own reasons pause it.
+public let storyViewerHold = EnvironmentKey("storyViewerHold", default: StoryViewerHold())
+
+/// An action of the viewer's "…" menu: the app's (Report, Mute, Delete…), heard back through `onMenu`.
+public struct StoryMenuAction: Identifiable, Equatable {
+  public let id: String
+  public let label: String
+  public var destructive: Bool = false
+}
+
+/// A highlight: a titled set of a person's stories kept on their profile, as its row shows it (`StoryHighlights`).
+public struct StoryHighlight: Identifiable, Equatable {
+  public let id: String
+  public let title: String
+  /// The cover's picture; none: `background`, else the title's initials on the muted fill.
+  public var cover: String? = none
+  /// The cover's colour, when its story is words on a colour.
+  public var background: Color? = none
+  /// How many stories it holds that the reader may see; 0 (only ever the owner's, emptied as its stories were deleted): a press
+  /// asks the app to mend it (`onEmpty`) in place of opening the viewer.
+  public var count: Int = 1
+}
+
+/// Where the viewer is: a person (by their place in the list) and one of their items.
+public struct StoryPosition: Equatable {
+  public let user: Int
+  public let item: Int
+}
+
+/// The ring round a person's avatar.
+public enum StoryRing {
+  /// No stories: the avatar alone.
+  case bare
+  /// Something unseen: the colourful gradient.
+  case unseen
+  /// Everything seen: a thin grey ring.
+  case seen
+  /// Something unseen shared with close friends: the green gradient.
+  case closeFriends
+}
+
+/// A picture's or a text's time on screen when it names none: 5 s.
+public let STORY_DEFAULT_SECONDS = 5.0
+
+/// How far an item's shape may be from the card's 9:16 and still fill it, cropped.
+public let STORY_FILL_TOLERANCE = 0.08
+
+/// How an overlay's lines of words line up, by its place across the card (`x`), as `.textAlign` takes it: one in the leading third
+/// lines up at the leading edge ("start": a caption at the bottom-leading corner), one in the trailing third at the trailing edge
+/// ("end"), the rest in the middle ("center").
+public func storyOverlayAlignment(_ x: Double) -> TextAlign {
+  if x < 1.0 / 3.0 { return "start" }
+  if x > 2.0 / 3.0 { return "end" }
+  return "center"
+}
+
+/// What a screen reader says for `overlay`: its own label, else what it shows ("Song, artist", "Name: words").
+public func storyOverlayLabel(_ overlay: StoryOverlay) -> String {
+  if let said = overlay.label { return said }
+  let words = overlay.text ?? ""
+  guard let line = overlay.subtitle, !line.isEmpty else { return words }
+  if overlay.kind == .reply { return "\(line): \(words)" }
+  return words.isEmpty ? line : "\(words), \(line)"
+}
+
+/// How `item` meets the card: its own `fit`, but a picture or a video whose shape is far from 9:16 (a square, a landscape) is drawn
+/// whole over a blurred, darkened copy of itself filling the card, never cropped hard and never with bars.
+public func storyFitted(_ item: StoryItem) -> StoryFit {
+  if item.fit == .contain { return .contain }
+  if let shape = item.aspect, abs(shape - STORY_RATIO) > STORY_FILL_TOLERANCE { return .contain }
+  return .cover
+}
+
+/// What loads ahead for `item` while the one before it shows: a picture's address, a video's still (the video itself loads when its
+/// turn comes), nothing for words.
+public func storyPreload(_ item: StoryItem) -> String? {
+  if item.kind == .image { return item.url.isEmpty ? none : item.url }
+  if item.kind == .video { return item.poster }
+  if item.kind == .shared, let post = item.shared, post.available { return post.image }
+  return none
+}
+
+/// Whether `item` makes a sound the viewer's sound button turns on: a video, or a shared clip the reader may see.
+public func storyHasSound(_ item: StoryItem) -> Bool {
+  if item.kind == .video { return true }
+  if storyMusicPreview(item) != none { return true }
+  guard item.kind == .shared, let post = item.shared else { return false }
+  return post.available && post.video != none
+}
+
+/// "Seen by" under the reader's own `item` of `user`: the item's own count, else the person's.
+public func storyViewerCount(_ user: StoryUser, _ item: StoryItem) -> Int {
+  item.viewers ?? user.viewers
+}
+
+/// How long `item` shows, in milliseconds; 0 for a video that names none, whose length is the video's own once it is known.
+public func storyDurationMS(_ item: StoryItem) -> Double {
+  if let seconds = item.duration, seconds > 0.0 { return seconds * 1000.0 }
+  return item.kind == .video ? 0.0 : STORY_DEFAULT_SECONDS * 1000.0
+}
+
+/// Whether every one of `user`'s items has been seen.
+public func storyAllSeen(_ user: StoryUser) -> Bool {
+  for item in user.items { if !item.seen { return false } }
+  return true
+}
+
+/// The first item of `user` not seen yet, else the first: where their stories open.
+public func storyFirstUnseen(_ user: StoryUser) -> Int {
+  var index = 0
+  for item in user.items {
+    if !item.seen { return index }
+    index += 1
+  }
+  return 0
+}
+
+/// The ring `user`'s avatar takes in the tray.
+public func storyRing(_ user: StoryUser) -> StoryRing {
+  if user.items.isEmpty { return .bare }
+  if storyAllSeen(user) { return .seen }
+  return user.closeFriends ? .closeFriends : .unseen
+}
+
+/// Where the viewer opens for the person `userID` (their first unseen item); the first person when `userID` names none.
+public func storyStart(_ users: [StoryUser], userID: String?) -> StoryPosition {
+  var index = 0
+  for user in users {
+    if user.id == userID { return StoryPosition(user: index, item: storyFirstUnseen(user)) }
+    index += 1
+  }
+  return StoryPosition(user: 0, item: users.isEmpty ? 0 : storyFirstUnseen(users[0]))
+}
+
+/// The person after `at`'s with stories, at their first unseen item; none past the last (the viewer closes).
+public func storyNextUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  var index = at.user + 1
+  while index < users.count {
+    if !users[index].items.isEmpty {
+      return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
+    }
+    index += 1
+  }
+  return none
+}
+
+/// The person before `at`'s with stories, at their first unseen item; none before the first.
+public func storyPreviousUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  var index = at.user - 1
+  while index >= 0 {
+    if !users[index].items.isEmpty {
+      return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
+    }
+    index -= 1
+  }
+  return none
+}
+
+/// A tap on the trailing side, or an item's end: the person's next item, else the next person's first unseen; none past the
+/// last item of the last person (the viewer closes).
+public func storyNext(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+  if at.user < 0 || at.user >= users.count { return none }
+  if at.item + 1 < users[at.user].items.count {
+    return StoryPosition(user: at.user, item: at.item + 1)
+  }
+  return storyNextUser(users, at)
+}
+
+/// A tap on the leading side: the person's previous item, else the previous person's last; the first item of the first person
+/// stays where it is (it starts again).
+public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition {
+  if at.item > 0 { return StoryPosition(user: at.user, item: at.item - 1) }
+  var index = at.user - 1
+  while index >= 0 {
+    let count = users[index].items.count
+    if count > 0 { return StoryPosition(user: index, item: count - 1) }
+    index -= 1
+  }
+  return at
+}
+
+/// Whether `item` is liked in the viewer: the heart pressed there (`hearts`, by item id) over the item's own mark.
+public func storyLiked(_ item: StoryItem, _ hearts: [String: Bool]) -> Bool {
+  hearts[item.id] ?? item.liked
+}
+
+/// How full the segment `index` of the progress row is while `current` shows: a past one full, the rest empty (the current one
+/// fills over its own time).
+public func storySegmentFill(index: Int, current: Int) -> Double { index < current ? 1.0 : 0.0 }
+
+/// An item's age in the author's row, `seconds` after it was posted: `now` (the word, in the reader's language) under a minute,
+/// then minutes, hours, days and weeks ("5m", "2h", "3d", "1w").
+public func storyAge(_ seconds: Double, now: String = "now") -> String {
+  let s = max(0.0, seconds)
+  if s < 60.0 { return now }
+  if s < 3600.0 { return "\(Int(s / 60.0))m" }
+  if s < 86400.0 { return "\(Int(s / 3600.0))h" }
+  if s < 604800.0 { return "\(Int(s / 86400.0))d" }
+  return "\(Int(s / 604800.0))w"
+}
+
+/// A highlight's stories as the viewer turns through them: one person named by the highlight, its cover their picture, every item
+/// marked seen so it opens at the first and nothing reads as unseen (a highlight is watched from its start).
+public func storyHighlightReel(_ highlight: StoryHighlight, items: [StoryItem], own: Bool) -> StoryUser {
+  StoryUser(
+    id: highlight.id,
+    name: highlight.title,
+    avatar: highlight.cover,
+    items: items.map { item in
+      var watched = item
+      watched.seen = true
+      return watched
+    },
+    isOwn: own,
+  )
+}
+
+/// The chosen stories (`chosen`, by id) in the order a highlight shows them: oldest first, by each one's `createdAt` among `items`;
+/// one `items` does not hold, or with no time, keeps its place after them.
+public func storyChosenInOrder(_ items: [StoryItem], chosen: [String]) -> [String] {
+  var timed: [StoryItem] = []
+  var rest: [String] = []
+  for id in chosen {
+    if let item = items.first(where: { $0.id == id }), item.createdAt != none { timed.append(item) } else { rest.append(id) }
+  }
+  let sorted = timed.sorted { a, b in (a.createdAt ?? 0.0) < (b.createdAt ?? 0.0) }
+  return sorted.map { $0.id } + rest
+}

@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface ReelShadeProps {
+  readonly height: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(ReelShade())` in Bloom, `mount(ReelShade, element, props)` from TS). */
+export declare const ReelShade: (props: ReelShadeProps) => Node;

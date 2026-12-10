@@ -1,0 +1,20 @@
+// Bloom's Grid on Kotlin, its ResponsiveGrid (Mention's InsightsSkeleton): cells from a list in
+// equal columns, a narrowest cell, a gap, the cells' flow down columns, stretched rows, and fixed tracks.
+public struct Tiles: View {
+  let names: [String]
+
+  var body: some View {
+    VStack {
+      Grid(
+        [0, 1, 2, 3].map {
+          index in
+          VStack { Text("Tile \(index)") }.padding(.all, .xl).frame(width: .full).id(index)
+        },
+      )
+      .stretchItems()
+      Grid(Text("a"), Text("b"), Text("c")).columns(3).minCellWidth(.xxl).spacing(.sm)
+      Grid(names.map { name in Text(name).id(name) }).flow(.columns).columns(2)
+      Grid(Text("x")).fixedColumns(3).spacing(.xs)
+    }
+  }
+}

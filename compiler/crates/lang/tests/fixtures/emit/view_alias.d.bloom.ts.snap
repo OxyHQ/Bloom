@@ -1,0 +1,14 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface RowContentProps {
+  readonly title: string;
+  readonly dense?: boolean | undefined | null;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(RowContent())` in Bloom, `mount(RowContent, element, props)` from TS). */
+export declare const RowContent: (props: RowContentProps) => Node;
+export declare const Row: typeof RowContent;
+interface CardContentProps {
+  readonly label: string;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(CardContent())` in Bloom, `mount(CardContent, element, props)` from TS). */
+declare const CardContent: (props: CardContentProps) => Node;
+export declare const Card: typeof CardContent;

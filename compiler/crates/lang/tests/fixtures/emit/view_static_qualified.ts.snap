@@ -1,0 +1,26 @@
+import { $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export const Card$$fallback = "Untitled";
+
+const Plain$$spacing = 4;
+
+export interface CardProps {
+  readonly title: string | undefined;
+}
+export function Card(props: CardProps): Node {
+const fallback = Card$$fallback;
+const $view = Text($r(() => props.title ?? Card$$fallback));
+return $view;
+}
+
+export function cardLabel(title: string | undefined): string {
+return title ?? Card$$fallback;
+}
+
+export function Plain(props: Record<string, never> = {}): Node {
+const spacing = Plain$$spacing;
+const $view = Text(`${spacing}`);
+return $view;
+}
+

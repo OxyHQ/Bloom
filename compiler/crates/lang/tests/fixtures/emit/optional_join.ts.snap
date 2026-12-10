@@ -1,0 +1,23 @@
+import { $derive, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export function primary(c: boolean, name: string | undefined, handle: string | undefined): string {
+const p = c ? name : ((handle != null) ? `@${handle}` : undefined);
+return p ?? "";
+}
+
+export function chained(c: boolean, name: string | undefined, other: string | undefined): string | undefined {
+return c ? name : other;
+}
+
+export interface PrimaryProps {
+  readonly hasName: boolean;
+  readonly name?: string | undefined;
+  readonly handle?: string | undefined;
+}
+export function Primary(props: PrimaryProps): Node {
+const text = $derive(() => props.hasName ? props.name : ((props.handle != null) ? `@${(props.handle as string)}` : undefined));
+const $view = Text($r(() => text() ?? ""));
+return $view;
+}
+

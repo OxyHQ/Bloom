@@ -1,6 +1,0 @@
-let package = Package(
-  name: "ViewHandles",
-  targets: [
-    .app("App"),
-  ]
-)

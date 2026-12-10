@@ -1,0 +1,20 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+export interface Prefs {
+  hideLikes: boolean;
+  hideReplies: boolean;
+  name: string;
+}
+export declare function read(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean;
+export declare function toggled(p: Prefs, key: $KeyPath<Prefs, boolean>): Prefs;
+export declare function both(p: Prefs): Prefs;
+export declare function readWritable(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean;
+export interface Counts {
+  likes: number;
+  title: string;
+  readonly id: "";
+}
+export declare function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts;
+export declare function identity(c: Counts): string;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(PrivacyToggles())` in Bloom, `mount(PrivacyToggles, element, props)` from TS). */
+export declare const PrivacyToggles: () => Node;

@@ -1,0 +1,59 @@
+import SettingsDialog
+
+func sampleGroups() -> [SettingsDialogGroup] {
+  [
+    SettingsDialogGroup(
+      id: "personal",
+      title: "Settings",
+      pages: [
+        SettingsDialogPage(id: "account", title: "Account", icon: .user),
+        SettingsDialogPage(id: "privacy", title: "Privacy", icon: .eyeOff),
+      ],
+    ),
+    SettingsDialogGroup(
+      id: "preferences",
+      title: "Preferences",
+      pages: [SettingsDialogPage(id: "appearance", title: "Appearance", icon: .palette)],
+    ),
+  ]
+}
+
+test("a listed page is named by its row, another by the fallback, else by its id") {
+  let groups = sampleGroups()
+  #expect(settingsDialogTitle(groups, "privacy", none) == "Privacy")
+  #expect(
+    settingsDialogTitle(
+      groups,
+      "privacy/blocked",
+      { id in id == "privacy/blocked" ? "Blocked profiles" : none },
+    ) ==
+      "Blocked profiles",
+  )
+  #expect(settingsDialogTitle(groups, "unknown", { _ in none }) == "unknown")
+  #expect(settingsDialogTitle(groups, "unknown", none) == "unknown")
+}
+
+test("beside the rail the first listed page is shown until another is chosen") {
+  #expect(firstSettingsPage(sampleGroups()) == "account")
+  #expect(
+    firstSettingsPage(
+      [SettingsDialogGroup(id: "empty", title: "Empty", pages: [])] + sampleGroups(),
+    ) ==
+      "account",
+  )
+  #expect(firstSettingsPage([]) == none)
+}
+
+test("the search keeps the pages whose title holds it and drops the groups left empty") {
+  let groups = sampleGroups()
+  #expect(searchSettingsDialog(groups, "").count == 2)
+  #expect(searchSettingsDialog(groups, "   ").count == 2)
+  let found = searchSettingsDialog(groups, " APPEAR ")
+  #expect(found.count == 1)
+  #expect(found[0].id == "preferences")
+  #expect(found[0].pages[0].id == "appearance")
+  let both = searchSettingsDialog(groups, "ac")
+  #expect(both.count == 1)
+  #expect(both[0].pages.count == 2)
+  #expect(searchSettingsDialog(groups, "nothing").isEmpty)
+}

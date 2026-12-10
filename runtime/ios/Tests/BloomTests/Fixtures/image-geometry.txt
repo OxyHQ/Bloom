@@ -1,0 +1,31 @@
+# ImageManipulator's geometry, the same on every platform: what one action leaves an image at. The TS runtime's
+# `nextFrame` (stdlib/Bloom/image-manipulator.ts) is the reference; Kotlin's `nextImageFrame` (ImageGeometry.kt) and
+# Swift's `ImageGeometry.next` read these cases too.
+#
+# kind a b c d | width height | width height [crop x y width height], or `throws`
+# kind: 1 crop (x, y, width, height), 2 resize (width, height; -1 is not given), 3 fit (max side), 4 rotate (degrees
+# clockwise), 5 flip (1 horizontal, 2 vertical). Lengths round half up, as JS's Math.round does.
+1 10 20 100 50 | 400 300 | 100 50 10 20 100 50
+1 350 250 100 100 | 400 300 | 50 50 350 250 50 50
+1 -10 -10 50 50 | 400 300 | 40 40 0 0 40 40
+1 10.4 10.6 99.5 99.5 | 400 300 | 100 99 10 11 100 99
+1 500 0 10 10 | 400 300 | throws
+1 0 0 0 10 | 400 300 | throws
+2 512 512 -1 -1 | 400 300 | 512 512
+2 200 -1 -1 -1 | 400 300 | 200 150
+2 -1 100 -1 -1 | 400 300 | 133 100
+2 -1 -1 -1 -1 | 400 300 | 400 300
+2 -1 1 -1 -1 | 3 2 | 2 1
+3 200 -1 -1 -1 | 400 300 | 200 150
+3 1000 -1 -1 -1 | 400 300 | 400 300
+3 100 -1 -1 -1 | 300 400 | 75 100
+3 2048 -1 -1 -1 | 4000 3000 | 2048 1536
+4 90 -1 -1 -1 | 400 300 | 300 400
+4 -90 -1 -1 -1 | 400 300 | 300 400
+4 180 -1 -1 -1 | 400 300 | 400 300
+4 450 -1 -1 -1 | 400 300 | 300 400
+4 45 -1 -1 -1 | 100 100 | 141 141
+4 30 -1 -1 -1 | 400 300 | 496 460
+5 1 -1 -1 -1 | 400 300 | 400 300
+5 2 -1 -1 -1 | 400 300 | 400 300
+9 1 2 3 4 | 400 300 | 400 300

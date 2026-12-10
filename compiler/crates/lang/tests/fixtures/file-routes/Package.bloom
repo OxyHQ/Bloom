@@ -1,0 +1,7 @@
+// File routes (ADR 0010): `Sources/Shop/app/` is the app's routes; `Routes.generated.bloom` is what the toolchain writes from it.
+let package = Package(
+  name: "Shop",
+  platforms: [.android(26), .web],
+  app: App(id: "so.bloom.shop", version: "0.1.0", build: 1, displayName: "Shop", schemes: ["shop"]),
+  targets: [.app("Shop", routes: "app")]
+)

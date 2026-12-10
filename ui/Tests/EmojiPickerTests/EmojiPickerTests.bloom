@@ -1,0 +1,25 @@
+// The emoji picker's rows and its recent list, held to Mention's `EmojiPickerSheet`.
+
+import EmojiPicker
+
+test("the recent list keeps each emoji once, newest first, 32 at most") {
+  #expect(emojiRecentAdding(["a", "b"], "b") == ["b", "a"])
+  var many: [String] = []
+  for i in 0..<40 { many.append("e\(i)") }
+  let next = emojiRecentAdding(many, "new")
+  #expect(next.count == EMOJI_RECENT_MAX)
+  #expect(next.first == "new")
+}
+
+test("the recent category comes first only while there are any") {
+  #expect(emojiCategoriesShown([]).first?.id == "smileys")
+  #expect(emojiCategoriesShown(["x"]).first?.id == EMOJI_RECENT_ID)
+}
+
+test("each category is its heading then rows of eight") {
+  let rows = emojiRows([EmojiCategory(id: "c", name: "C", icon: "i", emojis: ["1", "2", "3", "4", "5", "6", "7", "8", "9"])])
+  #expect(rows.map { $0.id } == ["c", "c-0", "c-1"])
+  #expect(rows[0].heading == "C")
+  #expect(rows[1].emojis.count == EMOJI_COLUMNS)
+  #expect(rows[2].emojis == ["9"])
+}

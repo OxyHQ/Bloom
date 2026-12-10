@@ -1,0 +1,17 @@
+import { $r, Text, m$frame } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface CardProps {
+  readonly width?: (number | '100%') | undefined;
+  readonly height?: number;
+  readonly mode?: 'compact' | 'wide' | 'full';
+}
+export function Card(props: CardProps = {}): Node {
+const $view = m$frame(Text($r(() => ((props.mode ?? "wide") === "full") ? "full" : ((props.mode ?? "wide") as "compact" | "wide"))), $r(() => ({ width: (props.width === "100%") ? "full" : (props.width as number | undefined), height: (props.height ?? 260) })));
+return $view;
+}
+
+export function label(size: number | 'auto'): string {
+return (size === "auto") ? "auto" : `${size}px`;
+}
+

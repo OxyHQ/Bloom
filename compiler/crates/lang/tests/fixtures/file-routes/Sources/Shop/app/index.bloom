@@ -1,0 +1,10 @@
+/// `/`: the stack's root.
+struct HomeScreen: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Home")
+      Button("Post") { push(Route.p(id: "1", ref: none)) }
+      Text(href(Route.docs(rest: ["guides", "start"])))
+    }
+  }
+}

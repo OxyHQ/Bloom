@@ -1,0 +1,18 @@
+// A view value given as a view's content and pressed (BloomSocial's StoryTileButton: the app's card, opening the story): its
+// press, its role and its label on the box around it, read as one element, and `.glassID` making it the source a presentation
+// unfolds from.
+public struct Tile: View {
+  public let content: View
+  public let label: String
+  @Namespace private var scope
+  @State var opened: Int = 0
+  public var body: some View {
+    VStack {
+      content
+        .glassID("tile", scope)
+        .role(.button)
+        .label(label)
+        .onPress { opened = opened + 1 }
+    }
+  }
+}

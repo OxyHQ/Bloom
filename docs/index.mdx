@@ -1,6 +1,6 @@
 ---
 title: Bloom
-description: Bloom is a declarative programming language for apps: Android (Compose) and web (DOM) today. The React Native kit @oxy.so/bloom is a legacy runtime.
+description: Bloom is a declarative programming language for apps — Android (Compose) and the web (DOM) today, iOS and OxyOS later — and BloomUI is its UI framework.
 order: 0
 ---
 
@@ -12,67 +12,35 @@ BloomUI is its declarative UI framework. iOS and OxyOS come later.
 
 <Badge>Breathe License 1.0</Badge>
 
-## Start with the language
+## The toolchain
 
-- [The toolchain](/docs/bloom/main/bloom-toolchain): `Package.bloom`, modules and the `bloom` command (`new`, `check`, `build`, `run`, `test`).
+- [The toolchain](/docs/bloom/main/bloom-toolchain): `bloom.json` and `Package.bloom`, modules and the `bloom` command (`new`, `check`, `build`, `run`, `test`).
 - [Hot reload and the inspector](/docs/bloom/main/dev-hot-reload): `bloom dev web` saves into the browser with the state kept and inspects every node back to its line; `bloom dev android` comes back at the same screen.
-- [BloomGO](/docs/bloom/main/bloomgo): `bloom run go` serves a project to the BloomGO app on your phone: a QR code, a live status line and the keys of the terminal (`a` open on Android, `r` reload, `c` clear, `q` quit).
-- [Getting started](/docs/bloom/main/bloom-language-getting-started), [the language guide](/docs/bloom/main/bloom-language-guide) and [the specification](/docs/bloom/main/bloom-lang-spec).
-- [The standard library](/docs/bloom/main/bloom-stdlib), [modifiers](/docs/bloom/main/bloom-language-modifiers), [nodes](/docs/bloom/main/bloom-language-nodes) and [tokens](/docs/bloom/main/bloom-language-tokens).
-- [Building Android and iOS apps](/docs/bloom/main/bloom-build-ios). What the native build still lacks is in the repository's `docs/native-gaps-2026-12-04.md`.
-- [Writing Bloom as an agent](/docs/bloom/main/bloom-language-for-agents).
+- [BloomGO](/docs/bloom/main/bloomgo): `bloom run go` serves a project to the BloomGO app on your phone.
+- [Building Android and iOS apps](/docs/bloom/main/bloom-build-ios), and the [IR and patches](/docs/bloom/main/bloom-ir) behind Bloom Updates.
+- [Home-screen widgets](/docs/bloom/main/home-screen-widgets): `app.widgets` and the `widgets/` module, a subset of BloomUI drawn by Jetpack Glance on Android (WidgetKit later).
 
-## The rest of this site: the legacy React kit
+## The language
 
-Everything below documents the React Native UI kit published as `@oxy.so/bloom`. It is a **legacy
-runtime**: the parity oracle the compiler is checked against and the compatibility path for apps that
-still have a React host (Mention, Gemies RN). It is still published and maintained for them, and it
-goes when they leave the compiler's `react` target (the plan is in the repository, `docs/react-library-removal-plan-2026-12.md`).
-New apps start with the language above.
+- [The language guide](/docs/bloom/main/bloom-language-guide) and [the specification](/docs/bloom/main/bloom-lang-spec).
+- [The standard library](/docs/bloom/main/bloom-stdlib), generated from `stdlib/Bloom`.
+- [Realtime](/docs/bloom/main/realtime): one Socket.IO connection per server, rooms that follow the views, and the live stores events land in.
+- The reference: [nodes](/docs/bloom/main/bloom-language-nodes), [modifiers](/docs/bloom/main/bloom-language-modifiers), [tokens](/docs/bloom/main/bloom-language-tokens) and [the tour](/docs/bloom/main/bloom-language-tour), which the compiler's diagnostics link to.
+- [Data stores](/docs/bloom/main/bloom-data-stores): where an app's shared state lives.
 
-## Choose by task
+## The runtimes and BloomUI
 
-Start with [the task catalog](./task-catalog.mdx) for workspace, canvas, conversation, list/detail, discovery and dashboard compositions. The installed package includes its own versioned structured index and compilable examples.
+- [The native runtime API](/docs/bloom/main/native-runtime-api): what the Kotlin and Swift backends emit against.
+- [SettingsDialog](/docs/bloom/main/settings-dialog), [CoverHeader](/docs/bloom/main/cover-header), BloomSocial's [Stories](/docs/bloom/main/stories), and on the web: [the document head](document-head.md), [keyboard shortcuts and the command palette](keyboard-shortcuts-and-command-palette.md), [navigation by panel](panel-navigation.md), [scroll restoration](web-scroll-restoration.md), [the scrollbar](web-scrollbar.md), [the site files](web-site.md) and [toasts](web-toast.md).
 
-## Install
+## Tools
 
-```sh
-bun add @oxy.so/bloom
-```
+- [The codemod](/docs/bloom/main/bloom-language-codemod): moves NativeWind className JSX to Bloom's TypeScript language where the result renders the same.
 
-### Peer dependencies
+## Decisions and state
 
-Required:
-
-- `react >= 18`
-- `react-native >= 0.73`
-- `react-native-safe-area-context >= 5`
-
-Also required:
-
-- `react-native-reanimated >= 4.6` (`Dialog`, `BottomSheet`, `toast`, `Loading`, the motion engine's CSS animations) — on web too
-- `react-native-gesture-handler >= 3.3` (`Dialog`, `BottomSheet`, toast swipe-to-dismiss, the motion gesture layer's hooks) — native also needs the app root wrapped in `GestureHandlerRootView`
-- `react-native-svg >= 13` (Bloom icons, all non-circular Avatar shapes)
-
-## What's inside
-
-Bloom ships an app shell and navigation, overlays, form controls, data tables and dashboard charts, AI and agent interfaces, notifications, typography, theming and a Remix icon set, with shared native/web contracts and documented platform-specific rendering and interaction limits. Everything is exported under a sub-path (`@oxy.so/bloom/dialog`, `@oxy.so/bloom/button`, etc.) so tree-shaking stays effective.
-
-## Next steps
-
-- [UI architecture](/docs/bloom/main/ui-architecture) — shared component ownership and design requirements.
-- [Compose application layouts](/docs/bloom/main/compose-layouts) — the recommended shell, Screen, panel routing, scrolling and persistence API.
-
-- [Getting started](/docs/bloom/main/getting-started) — wire up `BloomProvider`, platform peers and styling (no NativeWind needed).
-- [Bloom without NativeWind](/docs/bloom/main/no-nativewind) — why Bloom styles through React Native styles and tokens alone, and what an app changes.
-- [Migrating to 19.0](/docs/bloom/main/migrating-to-19) — remove `richColors`; toast variants keep a neutral card, and descriptions/actions use the compact layout.
-- [Migrating to 15.0](/docs/bloom/main/migrating-to-15.0) — `TabBarItem.sfSymbol` and the `expo-symbols` peer are gone; the tab bar renders the item's Bloom icon on every platform.
-- [Migrating to 11.0](/docs/bloom/main/migrating-to-11.0) — routes are made of panels: `AppShell panels` with `AppShellPanel` / `AppShellPanels`; the shell `panel`, the `split` variant and `AppShellSplitPanes` are gone.
-- [Migrating to 10.0](/docs/bloom/main/migrating-to-10.0) — one flat avatar character: `AgentAvatar character={…}`, the 36-field `AvatarConfig` gone, and which animation plays decided from the data.
-- [Migrating to 9.0](/docs/bloom/main/migrating-to-9.0) — the blur-and-tint material, one size vocabulary, `open` / `onOpenChange` on AlertDialog and Command, and the new Alia components.
-- [Migrating to 2.0](/docs/bloom/main/migrating-to-2.0) — removed families, the Remix icon set, Inter, changed defaults and the Breathe License.
-- [Theme](/docs/bloom/main/theme) — color presets, modes, design tokens.
-- [Dialog](/docs/bloom/main/dialog) — the unified Dialog API.
-- [BottomSheet](/docs/bloom/main/bottom-sheet) — gesture-driven sheet primitive.
-- [Toast](/docs/bloom/main/toast) — passive notifications.
-- [alert()](/docs/bloom/main/alert) — imperative one-shot confirmations.
+- [Decision records](adr/), from Bloom's own language (0001) to `bloom.json` and folder modules (0012).
+- What the native build still lacks: [native gaps](native-gaps-2026-12-04.md) and [the port audit](native-port-audit-2026-12.md).
+- [Releasing](/docs/bloom/main/releasing): changelog fragments and how a release is cut.
+- [Toolbar naming](toolbar-naming.md): a bar at the top or bottom of a screen is a toolbar.
+- [Toolbars that coordinate](toolbar-contract.md): Back is the router's, a top button comes and goes with its context, the bottom island folds with the FAB, the toolbar and a docked strip are one bar.

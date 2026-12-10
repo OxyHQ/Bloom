@@ -1,0 +1,7 @@
+import type { Note } from "@/draft-intersection";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface NoteSheetProps {
+  readonly notes: readonly Note[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(NoteSheet())` in Bloom, `mount(NoteSheet, element, props)` from TS). */
+export declare const NoteSheet: (props: NoteSheetProps) => Node;

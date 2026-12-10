@@ -1,0 +1,183 @@
+/** @jest-environment jsdom */
+// The glass (`glass.ts`, ADR 0017): CSS alone, drawn by the compositor from the page's own pixels; nothing moves on it by itself; a press
+// shows no light; the stylesheet draws the body and the rim from the theme's tokens, and the solid body where less transparency is asked.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { GLASS_AWAKE_MS, glass, wakeOnInteraction } from '../glass';
+import { Button, ButtonGroup, Icon, m$shape, m$style } from '../index';
+import { STYLESHEET } from '../styles.generated';
+
+type Run = { keyframes: Keyframe[]; options: KeyframeAnimationOptions; finish: () => void };
+let runs: Run[];
+let reducedMotion = false;
+
+beforeEach(() => {
+  runs = [];
+  reducedMotion = false;
+  document.body.innerHTML = '';
+  document.documentElement.removeAttribute('data-bloom-transparency');
+  window.matchMedia = ((query: string) => ({
+    media: query,
+    matches: query.includes('prefers-reduced-motion') ? reducedMotion : false,
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
+  (Element.prototype as unknown as { animate: unknown }).animate = (
+    keyframes: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ) => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    runs.push({ keyframes, options, finish: () => finish() });
+    return { finished, cancel() {} };
+  };
+});
+
+const glassButton = () => m$shape(m$style(Button(Icon('')), 'glass'), 'circle');
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test('a press shows no light, no glare and no sweep: only the button’s own feedback', async () => {
+  const inner = glassButton();
+  const group = ButtonGroup(inner, glassButton());
+  document.body.append(group);
+  inner.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+  document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  await flush();
+  expect(runs).toHaveLength(0);
+  expect(document.querySelector('.bl-glass > [aria-hidden="true"]:not(.bl-icon)')).toBeNull();
+});
+
+test('a glass is a class: no canvas, no observer, no picture of the page, no storage', () => {
+  const e = document.body.appendChild(document.createElement('div'));
+  e.classList.add('bl-material');
+  glass(e);
+  expect(e.classList.contains('bl-glass')).toBe(true);
+  expect(e.classList.contains('bl-material')).toBe(false);
+  expect(e.children).toHaveLength(0);
+  glass(e, false);
+  expect(e.classList.contains('bl-glass')).toBe(false);
+  const source = readFileSync(join(__dirname, '..', 'glass.ts'), 'utf8');
+  for (const gone of [
+    'getContext',
+    'webgl',
+    'Observer',
+    'localStorage',
+    'requestAnimationFrame',
+    'drawDom',
+    'createElement',
+  ])
+    expect(source.includes(gone) ? gone : '').toBe('');
+});
+
+test('a light that wakes on interaction moves for one lap, then rests', () => {
+  jest.useFakeTimers();
+  try {
+    const host = document.body.appendChild(document.createElement('div'));
+    const log: string[] = [];
+    const { wake, stop } = wakeOnInteraction(
+      host,
+      () => log.push('wake'),
+      () => log.push('rest'),
+    );
+    wake();
+    jest.advanceTimersByTime(GLASS_AWAKE_MS);
+    host.dispatchEvent(new Event('focusin'));
+    jest.advanceTimersByTime(GLASS_AWAKE_MS);
+    stop();
+    host.dispatchEvent(new Event('pointerenter'));
+    expect(log).toEqual(['wake', 'rest', 'wake', 'rest']);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the stylesheet: the body and the rim are the glass’s two layers under its content, from the theme’s tokens; solid where less transparency is asked; no shadow', () => {
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8')
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s+\)/g, ')');
+  expect(css).toContain(
+    '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
+  );
+  expect(css).toContain(':root .bl-glass { box-shadow: none; background-color: transparent; }');
+  // The island reads no backdrop itself (no layer of it could read past it): its body and its rim do.
+  expect(css).not.toMatch(/\.bl-glass \{[^}]*backdrop-filter/);
+  expect(css).toMatch(/\.bl-glass::before \{[^}]*backdrop-filter: var\(--glass-body\)/);
+  expect(css).toMatch(/\.bl-glass::after \{[^}]*backdrop-filter: var\(--glass-rim\)/);
+  // Nothing in the glass's stacking context blends: a blend would make the island a backdrop root and its layers read nothing.
+  const glassRules = [...css.matchAll(/([^{}]*\.bl-glass[^{}]*)\{([^{}]*)\}/g)].map(
+    (m) => m[2] ?? '',
+  );
+  for (const body of glassRules) expect(body.includes('mix-blend-mode') ? body : '').toBe('');
+  expect(css).toContain('> :not([hidden]) ~ :not([hidden])::before');
+  // Every number is the theme's, per scheme: light, dark, and a view's own scheme.
+  const sheet = STYLESHEET.replace(/\s+/g, ' ');
+  for (const token of [
+    '--glass-body:',
+    '--glass-veil:',
+    '--glass-rim:',
+    '--glass-rim-alpha:',
+    '--scrim-color:',
+  ])
+    expect(sheet).toContain(token);
+  expect(sheet).toMatch(/\[data-bloom-scheme=dark\]\{--glass-body:/);
+});
+
+test('no glass fades or blurs itself: an opacity or a filter on a glass would make it a backdrop root, and its layers would read nothing', () => {
+  const css = ['nodes.css', 'dialog.css', 'floating.css', 'menu.css', 'listbox.css']
+    .map((f) => readFileSync(join(__dirname, '..', f), 'utf8'))
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ');
+  const fades = new Set<string>();
+  for (const m of css.matchAll(/@keyframes ([\w-]+) \{((?:[^{}]*\{[^{}]*\})*)[^{}]*\}/g))
+    if (/opacity|filter/.test(m[2] ?? '')) fades.add(m[1] ?? '');
+  const host =
+    /\.bl-(glass|dialog-root|dialog|floating-in|floating-out|button-group|bottom-tabs)(?![\w-])/;
+  const found: string[] = [];
+  for (const m of css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    const name = /animation(?:-name)?: ([\w-]+)/.exec(m[2] ?? '')?.[1];
+    if (!name || !fades.has(name)) continue;
+    for (const selector of (m[1] ?? '').split(',').map((s) => s.trim()))
+      if (host.test(selector) && !/(::before|::after|> \*|\.bl-dialog-backdrop)$/.test(selector))
+        found.push(`${selector}: ${name}`);
+  }
+  expect(found).toEqual([]);
+});
+
+test('a floating panel is the same glass under the overlay’s veil, more opaque than an island’s, per scheme', () => {
+  const panel = document.createElement('div');
+  glass(panel, true, 'overlay');
+  expect(panel.getAttribute('data-bl-glass')).toBe('overlay');
+  glass(panel, false);
+  expect(panel.hasAttribute('data-bl-glass')).toBe(false);
+  const sheet = STYLESHEET.replace(/\s+/g, ' ');
+  const island = (scheme: RegExp) => Number(scheme.exec(sheet)?.[1]);
+  const light = /:root\{[^}]*--glass-veil:([\d.]+)/;
+  const lightOverlay = /:root\{[^}]*--glass-overlay-veil:([\d.]+)/;
+  const dark = /\[data-bloom-scheme=dark\]\{[^}]*--glass-veil:([\d.]+)/;
+  const darkOverlay = /\[data-bloom-scheme=dark\]\{[^}]*--glass-overlay-veil:([\d.]+)/;
+  expect(island(lightOverlay)).toBeGreaterThan(island(light));
+  expect(island(darkOverlay)).toBeGreaterThan(island(dark));
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain(
+    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); }',
+  );
+  // Every floating panel asks for it.
+  for (const file of [
+    'menu.ts',
+    'popover.ts',
+    'listbox.ts',
+    'hover-card.ts',
+    'user-hover-card.ts',
+    'date-picker.ts',
+    'sheet.ts',
+    'nodes.ts',
+  ])
+    expect(
+      `${file}: ${readFileSync(join(__dirname, '..', file), 'utf8').includes("'overlay')")}`,
+    ).toBe(`${file}: true`);
+});

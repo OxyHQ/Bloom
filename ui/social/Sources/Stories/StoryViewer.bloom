@@ -1,0 +1,755 @@
+// The full-screen viewer: one person's stories at a time, the people side by side in a pager (a cube turning between them on a
+// touch screen, a slide on a wide window), each person's items one after another under the segmented progress row.
+//
+// On a phone the story fills the screen as a rounded card with the reply field under it. On a wide window it is a 9:16 card
+// centred on Bloom's one backdrop (the viewer draws none of its own: its sheet is clear) with an arrow at each side, and the keyboard drives it: ← and → step, Space pauses (Escape closes,
+// as every presentation does).
+//
+// Gestures: a tap on the trailing two thirds steps on, on the leading third steps back; a press held pauses (and, held long, hides
+// the chrome) until it is let go; a drag down closes it (the presentation's own drag, Bloom's full-screen sheet); a swipe sideways (or the end of a person's items) turns to the next or the
+// previous person. The current item fills its segment over its time (a picture's or a text's five seconds, a video's length) as a
+// compositor animation the runtime pauses in place: nothing runs per frame.
+//
+// The viewer holds where it is and nothing else: the app's data comes in as `[StoryUser]`, and each item shown, reply, reaction,
+// menu action and the close go back through the callbacks. The heart answers at once: the viewer keeps what was pressed
+// (`storyLiked`), so its people need not change while it is open (the tray and the ring button hand it the people as they were when
+// it opened).
+
+/// The quick reactions over the reply field.
+public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
+/// The author row's picture: 32.
+let STORY_AUTHOR_AVATAR = 32.0
+/// A sticker's side: 96.
+let STORY_STICKER = 96.0
+/// A story card's width over its height.
+public let STORY_RATIO = 0.5625
+/// A wide window's column, the card over its bar, width over height: a card near 9:16 over the bar at a window's usual heights.
+let STORY_COLUMN_RATIO = 0.52
+/// The shade under the chrome at the card's top: 120.
+let STORY_SCRIM = 120.0
+/// How long the chrome takes to fade away while a story is held, and back: 150 ms.
+let STORY_FADE_MS = 150.0
+
+/// Every person's stories, full screen, opening at `start`'s first unseen item.
+///
+///     StoryViewer(users: users, start: tapped, onClose: { open = false }, onSeen: { user, item in markSeen(user, item) })
+public struct StoryViewer: View {
+  public let users: [StoryUser]
+  /// The person it opens at; none: the first.
+  public var start: String? = none
+  /// The "…" menu's actions on other people's stories (the app's: Mute, Report…); none: no menu.
+  public var menu: [StoryMenuAction] = []
+  /// The "…" menu's actions on the reader's own stories (Delete…); none: no menu there.
+  public var ownMenu: [StoryMenuAction] = []
+  public var reactions: [String] = STORY_REACTIONS
+  /// The reply field, the reactions, the heart and send under the card ("Seen by" on the reader's own); false draws none (a
+  /// highlight's viewer, whose stories came down).
+  public var responses: Bool = true
+  /// Close (the ✕, a swipe down, the end of the last person's items, Escape).
+  public let onClose: () -> Void
+  /// An item was shown: the person's id and the item's.
+  public var onSeen: ((String, String) -> Void)? = none
+  /// A reply sent from the field: the person, the item and the words.
+  public var onReply: ((String, String, String) -> Void)? = none
+  /// A quick reaction: the person, the item and the emoji.
+  public var onReact: ((String, String, String) -> Void)? = none
+  /// The heart beside the field: the person and the item.
+  public var onLike: ((String, String) -> Void)? = none
+  /// Send (share) beside the field: the person and the item.
+  public var onShare: ((String, String) -> Void)? = none
+  /// A menu action: the person, the item and the action's id.
+  public var onMenu: ((String, String, String) -> Void)? = none
+  /// "Seen by" on the reader's own story: the person and the item.
+  public var onViewers: ((String, String) -> Void)? = none
+  /// A link or a mention pressed: the person, the item and the overlay's id.
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  /// The person in front changed: their id (the tray follows it, so the viewer closes into their avatar).
+  public var onUserChange: ((String) -> Void)? = none
+
+  private let viewport = Viewport.shared
+  @Environment(\.safeAreaInsets) private var insets
+  /// A sheet the app opened over the viewer holds it still (`storyViewerHold`).
+  @Environment(\.storyViewerHold) private var outsideHold
+  /// The person in front, by their place in `users` (the pager's selection).
+  @State private var page: Int = storyStart(users, userID: start).user
+  /// Each person's item in front, by their id (a person turned away from and back keeps theirs).
+  @State private var cursor: [String: Int] = [:]
+  /// A finger is down on the story.
+  @State private var held: Bool = false
+  /// Held long: the chrome fades away until the finger is lifted.
+  @State private var bare: Bool = false
+  /// Paused from the keyboard (Space).
+  @State private var stopped: Bool = false
+  @State private var muted: Bool = true
+  @State private var draft: String = ""
+  @State private var typing: Bool = false
+  @State private var reacting: Bool = false
+  /// Starts the item in front again (previous on the very first item).
+  @State private var restart: Int = 0
+  /// The hearts pressed while open, by item id (over each item's own `liked`).
+  @State private var hearts: [String: Bool] = [:]
+
+  /// The item in front of the person at `index`: where they were left, else where they open.
+  func itemOf(_ index: Int) -> Int {
+    if index < 0 || index >= users.count { return 0 }
+    let user = users[index]
+    if let at = cursor[user.id] { return min(at, max(0, user.items.count - 1)) }
+    let opening = storyStart(users, userID: start)
+    return index == opening.user ? opening.item : storyFirstUnseen(user)
+  }
+
+  func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
+
+  func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false) }
+
+  func go(_ to: StoryPosition?) {
+    guard let next = to else {
+      onClose()
+      return
+    }
+    if next == position() { restart += 1 }
+    cursor = cursor.setting(users[next.user].id, next.item)
+    page = next.user
+  }
+
+  func forward() { go(storyNext(users, position())) }
+
+  func back() { go(storyPrevious(users, position())) }
+
+  func hold(_ down: Bool) {
+    held = down
+    if !down { bare = false }
+  }
+
+  func send(_ user: StoryUser, _ item: StoryItem) {
+    let words = draft.trimmed()
+    if words.isEmpty { return }
+    onReply?.(user.id, item.id, words)
+    draft = ""
+    typing = false
+  }
+
+  func like(_ user: StoryUser, _ item: StoryItem) {
+    hearts = hearts.setting(item.id, !storyLiked(item, hearts))
+    onLike?.(user.id, item.id)
+  }
+
+  func react(_ user: StoryUser, _ item: StoryItem, _ emoji: String) {
+    onReact?.(user.id, item.id, emoji)
+    reacting = false
+  }
+
+  func storyPage(_ index: Int) -> View {
+    let user = users[index]
+    let active = index == page
+    StoryPage(
+      user: user,
+      item: itemOf(index),
+      active: active,
+      paused: !active || paused(),
+      bare: active && bare,
+      muted: muted,
+      liked: storyLiked(user.items[itemOf(index)], hearts),
+      wide: viewport.wide,
+      restart: restart,
+      menu: user.isOwn ? ownMenu : menu,
+      reactions: reactions,
+      responses: responses,
+      reacting: active && reacting,
+      draft: $draft,
+      typing: $typing,
+      insets: insets,
+      onForward: { forward() },
+      onBack: { back() },
+      onHold: { down in hold(down) },
+      onBare: { bare = true },
+      onMute: { muted = !muted },
+      onClose: { onClose() },
+      onSend: { send(user, user.items[itemOf(index)]) },
+      onReacting: { reacting = !reacting },
+      onReact: { emoji in react(user, user.items[itemOf(index)], emoji) },
+      onLike: { like(user, user.items[itemOf(index)]) },
+      onShare: { onShare?.(user.id, user.items[itemOf(index)].id) },
+      onMenu: { action in onMenu?.(user.id, user.items[itemOf(index)].id, action) },
+      onViewers: { onViewers?.(user.id, user.items[itemOf(index)].id) },
+      onOverlay: { overlay in onOverlay?.(user.id, user.items[itemOf(index)].id, overlay) },
+    )
+  }
+
+  public var body: some View {
+    let at = position()
+    let seenKey = users.isEmpty ||
+      users[at.user].items.isEmpty ? "" : "\(users[at.user].id):\(users[at.user].items[at.item].id)"
+    // The people side by side; only the one in front and its two neighbours are drawn (the neighbours' current item loads, so a
+    // turn shows it at once), the rest are empty pages.
+    Pager($page) {
+      for index in 0..<users.count {
+        if index >= page - 1 && index <= page + 1 && !users[index].items.isEmpty {
+          storyPage(index).id(users[index].id)
+        } else {
+          ZStack {}.frame(width: .full, height: .full).id(users[index].id)
+        }
+      }
+    }
+    .pageTransition(viewport.wide ? .slide : .cube)
+    .frame(width: .full, height: .full)
+    .colorScope(.dark)
+    .keyboardShortcut("Right") { forward() }
+    .keyboardShortcut("Left") { back() }
+    .keyboardShortcut("Space") { stopped = !stopped }
+    .label(String(localized: "stories.viewer", defaultValue: "Stories"))
+    .task(id: seenKey) {
+      if !seenKey.isEmpty { onSeen?.(users[at.user].id, users[at.user].items[at.item].id) }
+    }
+    .onChange(of: page) { _, now in
+      draft = ""
+      typing = false
+      reacting = false
+      stopped = false
+      if now >= 0 && now < users.count { onUserChange?.(users[now].id) }
+    }
+  }
+}
+
+/// One person's page: their current item in its card, the chrome over it, and the reply field (under the card on a phone, in it
+/// on a wide window, where the arrows sit at its sides).
+struct StoryPage: View {
+  let user: StoryUser
+  let item: Int
+  let active: Bool
+  let paused: Bool
+  let bare: Bool
+  let muted: Bool
+  /// The item in front is liked (its own mark, or the heart pressed here).
+  let liked: Bool
+  let wide: Bool
+  let restart: Int
+  let menu: [StoryMenuAction]
+  let reactions: [String]
+  let responses: Bool
+  let reacting: Bool
+  @Binding var draft: String
+  @Binding var typing: Bool
+  let insets: EdgeInsets
+  let onForward: () -> Void
+  let onBack: () -> Void
+  let onHold: (Bool) -> Void
+  let onBare: () -> Void
+  let onMute: () -> Void
+  let onClose: () -> Void
+  let onSend: () -> Void
+  let onReacting: () -> Void
+  let onReact: (String) -> Void
+  let onLike: () -> Void
+  let onShare: () -> Void
+  /// The card's id among the matched sheet's views (`placedCard`).
+  @Namespace private var cards
+  let onMenu: (String) -> Void
+  let onViewers: () -> Void
+  let onOverlay: (String) -> Void
+
+  /// The app's actions on a shared post's card (`storySharedActions`).
+  @Environment(\.storySharedActions) private var sharedActions
+
+  /// A shared post opened, or its author: the viewer closes, then the app goes there.
+  func openShared(_ post: StoryShared) {
+    onClose()
+    sharedActions.open?(post)
+  }
+
+  func openSharedAuthor(_ post: StoryShared) {
+    onClose()
+    sharedActions.author?(post)
+  }
+
+  /// The video in front: its length in milliseconds once known, and whether it is playing (its segment waits while it buffers).
+  /// The card's width, which sizes its stickers as their author saw them.
+  @State private var cardWidth: Double = 0.0
+  @State private var cardHeight: Double = 0.0
+  @State private var videoMS: Double = 0.0
+  @State private var playing: Bool = false
+
+  func current() -> StoryItem { user.items[min(item, user.items.count - 1)] }
+
+  func bottomBar() -> View {
+    StoryBottomBar(
+      own: user.isOwn,
+      viewers: storyViewerCount(user, current()),
+      liked: liked,
+      replies: user.replies,
+      reactions: reactions,
+      reacting: reacting,
+      draft: $draft,
+      typing: $typing,
+      onSend: onSend,
+      onReacting: onReacting,
+      onReact: onReact,
+      onLike: onLike,
+      onShare: onShare,
+      onViewers: onViewers,
+    )
+  }
+
+  func card() -> View {
+    let shown = current()
+    ZStack {
+      StoryMedia(
+        item: shown,
+        // Only the page in front loads its next item: a neighbour shows its current one, nothing ahead of it.
+        next: active && item + 1 < user.items.count ? user.items[item + 1] : none,
+        playing: active && !paused,
+        muted: muted,
+        onEnded: { if active { onForward() } },
+        onVideo: { ms, now in
+          videoMS = ms
+          playing = now
+        },
+      )
+      .id(shown.id)
+      // The shade under the chrome, so white glyphs read over a light picture.
+      EdgeScrim(.top)
+      .color(.black.opacity(0.4))
+      .frame(width: .full, height: STORY_SCRIM)
+      .allowsHitTesting(false)
+      .layerAlignment(x: 0.5, y: 0.0)
+      // The two tap zones: the leading third steps back, the rest steps on; held, the story pauses.
+      HStack(spacing: .none) {
+        StoryZone(
+          label: String(localized: "stories.previous", defaultValue: "Previous story"),
+          onTap: onBack,
+          onHold: onHold,
+          onBare: onBare,
+        )
+        .frame(width: "1/3", height: .full)
+        StoryZone(
+          label: String(localized: "stories.next", defaultValue: "Next story"),
+          onTap: onForward,
+          onHold: onHold,
+          onBare: onBare,
+        )
+        .grow()
+        .frame(height: .full)
+      }
+      .frame(width: .full, height: .full)
+      // A shared post's card, over the tap zones: a press on it opens the post, beside it the story steps as anywhere.
+      if shown.kind == .shared, let post = shown.shared {
+        StorySharedLayer(
+          shared: post,
+          playing: active && !paused,
+          muted: muted,
+          onOpen: { openShared(post) },
+          onAuthor: { openSharedAuthor(post) },
+        )
+        .id("\(shown.id):shared")
+      }
+      // The item's overlays, each a layer of the card at its place; only a link or a mention takes a press.
+      for overlay in shown.overlays {
+        StoryOverlayView(
+          overlay: overlay,
+          onPress: {
+            if overlay.kind == .reveal { typing = true } else { onOverlay(overlay.id) }
+          },
+          itemId: shown.id,
+          own: user.isOwn,
+          frameWidth: cardWidth,
+          frameHeight: cardHeight,
+          onReact: { emoji in onReact(emoji) },
+        )
+        .layerAlignment(x: overlay.x, y: overlay.y)
+        .id("\(shown.id):\(overlay.id)")
+      }
+      // The story's song, while it is in front, not held and its sound on.
+      if active, let song = storyMusicPreview(shown), let url = URL.parse(song) {
+        StoryMusicPlayer(url: url, playing: !paused && !muted).id("\(shown.id):music")
+      }
+      // The chrome over everything the story holds (a shared card or a sticker placed high never hides the author or the bar).
+      StoryChrome(
+        user: user,
+        item: item,
+        active: active,
+        paused: paused || (shown.kind == .video && !playing),
+        durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
+          shown,
+        ) : videoMS) : storyDurationMS(shown),
+        restart: restart,
+        menu: menu,
+        muted: muted,
+        // ✕ beside ⋯ on every screen, as Instagram's (a drag down closes a phone's too).
+        closes: true,
+        onEnd: { if shown.kind != .video { onForward() } },
+        onMute: onMute,
+        onClose: onClose,
+        onMenu: onMenu,
+        onShared: { if let post = shown.shared { openShared(post) } },
+      )
+      .opacity(bare ? "transparent" : "opaque")
+      .animation(Animation.easeOut(duration: STORY_FADE_MS), bare)
+      .layerAlignment(x: 0.5, y: 0.0)
+    }
+  }
+
+  /// The card, as wide as its column and the height the bar under it leaves. It is the view of the person's id the matched sheet
+  /// unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page fading in around it.
+  func placedCard() -> View {
+    card()
+    .frame(width: .full)
+    .background(.black)
+    .corner(.md)
+    .clipped()
+    .onLayout { e in
+      cardWidth = e.nativeEvent.layout.width
+      cardHeight = e.nativeEvent.layout.height
+    }
+    .matchedGeometry(user.id, cards)
+  }
+
+  /// The card with the bar under it, on the dark around it (never over the story): the page's width on a phone, under the status
+  /// bar; on a wide window a column as tall as the room, as wide as a 9:16 card over the bar is.
+  func column() -> View {
+    VStack(spacing: .none) {
+      placedCard().grow()
+      if responses { bottomBar() }
+    }
+  }
+
+  var body: some View {
+    if wide {
+      // The card and its bar at the window's height less its margins, the arrows at their sides.
+      HStack(alignment: .center, spacing: .lg) {
+        Button(Icon(.arrowLeftS))
+        .iconOnly()
+        .shape(.circle)
+        .style(.glass)
+        .tint(.neutral)
+        .label(String(localized: "stories.previous", defaultValue: "Previous story"))
+        .onPress { onBack() }
+        column().frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
+        Button(Icon(.arrowRightS))
+        .iconOnly()
+        .shape(.circle)
+        .style(.glass)
+        .tint(.neutral)
+        .label(String(localized: "stories.next", defaultValue: "Next story"))
+        .onPress { onForward() }
+      }
+      .justify(.center)
+      .padding(.vertical, .xl)
+      .frame(width: .full, height: .full)
+    } else {
+      column()
+      .padding(.top, insets.top)
+      .padding(.bottom, insets.bottom)
+      .frame(width: .full, height: .full)
+    }
+  }
+}
+
+/// A tap zone: a tap steps, a press held pauses until it is let go (and, held long, hides the chrome).
+struct StoryZone: View {
+  let label: String
+  let onTap: () -> Void
+  let onHold: (Bool) -> Void
+  let onBare: () -> Void
+
+  var body: some View {
+    ZStack {}
+    .frame(width: .full, height: .full)
+    .label(label)
+    .role(.button)
+    .onPress { onTap() }
+    .onLongPress { onBare() }
+    .onPressingChanged { down in onHold(down) }
+  }
+}
+
+/// The top of the card: the progress row, then the author (picture, name, age), the sound of a video, the menu and close.
+struct StoryChrome: View {
+  let user: StoryUser
+  let item: Int
+  let active: Bool
+  let paused: Bool
+  let durationMS: Double
+  let restart: Int
+  let menu: [StoryMenuAction]
+  let muted: Bool
+  /// Draws close (a wide window's; on a phone a drag down closes, as the presentation's own).
+  let closes: Bool
+  let onEnd: () -> Void
+  let onMute: () -> Void
+  let onClose: () -> Void
+  let onMenu: (String) -> Void
+  /// The line under the name of a shared post ("Watch full clip") pressed.
+  let onShared: () -> Void
+
+  @Environment(\.storyNameMarks) private var marks
+
+  var body: some View {
+    let shown = user.items[min(item, user.items.count - 1)]
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(spacing: .xxs) {
+        for index in 0..<user.items.count {
+          if index == item && active {
+            // The item in front fills over its time; the runtime pauses the fill in place, and starts it again for a new item.
+            ProgressBar(0.0, 1.0)
+            .timer(durationMS)
+            .paused(paused)
+            .onComplete { onEnd() }
+            .tint(.white)
+            .trackTint(.white.opacity(0.4))
+            .thickness(.xxs)
+            .decorative()
+            .grow()
+            .id("\(shown.id):\(restart)")
+          } else {
+            ProgressBar(storySegmentFill(index: index, current: item), 1.0)
+            .tint(.white)
+            .trackTint(.white.opacity(0.4))
+            .thickness(.xxs)
+            .decorative()
+            .grow()
+            .id("\(user.items[index].id):still")
+          }
+        }
+      }
+      .label(
+        String(
+          localized: "stories.position",
+          args: ["index": "\(item + 1)", "count": "\(user.items.count)"],
+          defaultValue: "Story {index} of {count}",
+        ),
+      )
+      HStack(alignment: .center, spacing: .sm) {
+        StoryPicture(name: user.name, image: user.avatar, size: STORY_AUTHOR_AVATAR)
+        // The name, the app's marks (its seal) and the item's age; under them the song it plays.
+        VStack(alignment: .leading, spacing: .none) {
+          HStack(alignment: .center, spacing: .xs) {
+            Text(user.name)
+            .font(.sm)
+            .weight(.semibold)
+            .foregroundStyle(.white)
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            .lineLimit(1)
+            .shrink(.normal)
+            if let draw = marks.draw { draw(user.id) }
+            if let posted = shown.createdAt {
+              Text(
+                storyAge(
+                  Date.now.timeIntervalSince1970 - posted,
+                  now: String(localized: "stories.now", defaultValue: "now"),
+                ),
+              )
+              .font(.sm)
+              .foregroundStyle(.white.opacity(0.7))
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            }
+          }
+          if shown.kind == .shared, let post = shown.shared, post.available {
+            // A shared clip's way to the whole of it, as Instagram's "Watch full reel"; a post's "View post".
+            HStack(alignment: .center, spacing: .xxs) {
+              Icon(post.video != none ? .playCircleLine : .fileTextLine).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+              Text(
+                post.video != none ? String(localized: "stories.watchFullClip", defaultValue: "Watch full clip") : String(
+                  localized: "stories.viewPost",
+                  defaultValue: "View post",
+                ),
+              )
+              .font(.xs)
+              .weight(.semibold)
+              .foregroundStyle(.white)
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+              .lineLimit(1)
+            }
+            .role(.link)
+            .onPress { onShared() }
+          } else if let said = shown.attribution {
+            // The sticker the story is made with: "Frames by Mention".
+            HStack(alignment: .center, spacing: .xxs) {
+              Icon(.stickyNote).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+              Text(said)
+              .font(.xs)
+              .weight(.semibold)
+              .foregroundStyle(.white)
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+              .lineLimit(1)
+              .shrink(.normal)
+            }
+          } else if let song = shown.music {
+            HStack(alignment: .center, spacing: .xxs) {
+              Icon(.music2).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+              Text(song.artist.map { "\($0) · \(song.title)" } ?? song.title)
+              .font(.xs)
+              .foregroundStyle(.white)
+              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+              .lineLimit(1)
+              .shrink(.normal)
+            }
+          }
+        }
+        // The name's column takes the row's room, so the sound, the menu and close sit at its trailing edge.
+        .grow()
+        .shrink(.normal)
+        if storyHasSound(shown) {
+          Button(Icon(muted ? .volumeMute : .volumeUp).foregroundStyle(.white))
+          .iconOnly()
+          .style(.plain)
+          .tint(.neutral)
+          .label(
+            muted ? String(localized: "stories.unmute", defaultValue: "Turn sound on") : String(
+              localized: "stories.mute",
+              defaultValue: "Turn sound off",
+            ),
+          )
+          .onPress { onMute() }
+        }
+        if !menu.isEmpty {
+          Menu(
+            Button(Icon(.moreVertical).foregroundStyle(.white))
+              .iconOnly()
+              .style(.plain)
+              .tint(.neutral)
+              .label(String(localized: "stories.more", defaultValue: "More")),
+          ) {
+            for action in menu {
+              if action.destructive {
+                Item(action.label).destructive().onPress { onMenu(action.id) }.id(action.id)
+              } else {
+                Item(action.label).onPress { onMenu(action.id) }.id(action.id)
+              }
+            }
+          }
+        }
+        if closes {
+          Button(Icon(.close).foregroundStyle(.white))
+          .iconOnly()
+          .style(.plain)
+          .tint(.neutral)
+          .label(String(localized: "stories.close", defaultValue: "Close"))
+          .onPress { onClose() }
+        }
+      }
+      .frame(width: .full)
+    }
+    .padding(.horizontal, .md)
+    .padding(.top, .sm)
+    .padding(.bottom, .xs)
+    .frame(width: .full)
+  }
+}
+
+/// Under the card, on the dark around it: the "Send message" pill, then the heart, the reactions and send (only the heart and send
+/// when the person takes no replies), the quick reactions over them while they are open; "Seen by" on the reader's own.
+struct StoryBottomBar: View {
+  let own: Bool
+  let viewers: Int
+  let liked: Bool
+  let replies: Bool
+  let reactions: [String]
+  let reacting: Bool
+  @Binding var draft: String
+  @Binding var typing: Bool
+  let onSend: () -> Void
+  let onReacting: () -> Void
+  let onReact: (String) -> Void
+  let onLike: () -> Void
+  let onShare: () -> Void
+  let onViewers: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      if reacting && !own && replies {
+        HStack(spacing: .sm) {
+          for emoji in reactions {
+            Button(Text(emoji).font("28"))
+            .style(.plain)
+            .label(emoji)
+            .onPress { onReact(emoji) }
+            .id(emoji)
+          }
+        }
+        .justify(.center)
+        .frame(width: .full)
+      }
+      if own {
+        HStack(alignment: .center, spacing: .sm) {
+          Button(
+            HStack(spacing: .xs) {
+              Icon(.eye).size(.md)
+              Text(
+                String(
+                  localized: "stories.seenBy",
+                  args: ["count": "\(viewers)"],
+                  defaultValue: "Seen by {count}",
+                ),
+              )
+              .font(.sm)
+              .weight(.semibold)
+            },
+          )
+          .style(.plain)
+          .tint(.neutral)
+          .onPress { onViewers() }
+          Spacer()
+        }
+      } else {
+        HStack(alignment: .center, spacing: .xs) {
+          if replies {
+            TextField($draft, String(localized: "stories.sendMessage", defaultValue: "Send message"))
+            .focused($typing)
+            .submitLabel(.send)
+            .onSubmit { onSend() }
+            .border(.white.opacity(0.4), .thin)
+            .corner(.full)
+            .grow()
+            // The field takes what the buttons leave, never pushing them out of the row.
+            .shrink(.normal)
+          } else {
+            Spacer()
+          }
+          if draft.isEmpty {
+            Button(
+              liked ? Icon(.heartFill).size(.lg).foregroundStyle(.error) : Icon(.heart).size(.lg).foregroundStyle(
+                .white,
+              ),
+            )
+            .iconOnly()
+            .style(.plain)
+            .tint(.neutral)
+            .pressed(liked)
+            .label(
+              liked ? String(localized: "stories.unlike", defaultValue: "Unlike") : String(
+                localized: "stories.like",
+                defaultValue: "Like",
+              ),
+            )
+            .onPress { onLike() }
+            if replies {
+              Button(Icon(.chatSmile2).size(.lg).foregroundStyle(.white))
+              .iconOnly()
+              .style(.plain)
+              .tint(.neutral)
+              .pressed(reacting)
+              .label(String(localized: "stories.react", defaultValue: "React"))
+              .onPress { onReacting() }
+            }
+            Button(Icon(.sendPlane).size(.lg).foregroundStyle(.white))
+            .iconOnly()
+            .style(.plain)
+            .tint(.neutral)
+            .label(String(localized: "stories.share", defaultValue: "Share"))
+            .onPress { onShare() }
+          } else {
+            Button(String(localized: "stories.send", defaultValue: "Send"))
+            .style(.plain)
+            .tint(.neutral)
+            .onPress { onSend() }
+          }
+        }
+        // As wide as the bar, so with no field the heart and send sit at its trailing end.
+        .frame(width: .full)
+      }
+    }
+    .padding(.horizontal, .sm)
+    .padding(.vertical, .sm)
+    .frame(width: .full)
+  }
+}

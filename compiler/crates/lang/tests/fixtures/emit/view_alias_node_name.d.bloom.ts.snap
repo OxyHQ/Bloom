@@ -1,0 +1,7 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface EmptyStateViewProps {
+  readonly title?: string | undefined | null;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(EmptyStateView())` in Bloom, `mount(EmptyStateView, element, props)` from TS). */
+export declare const EmptyStateView: (props?: EmptyStateViewProps) => Node;
+export declare const EmptyState: typeof EmptyStateView;

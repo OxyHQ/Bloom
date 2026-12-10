@@ -1,6 +1,6 @@
 # `toast(…)` on the web (DOM runtime)
 
-A toast is an event, not a view: `toast("Saved")` from a press, an effect or a function. On Android the runtime's toaster draws it (`ui/Toast.kt`); on the DOM build the runtime draws it with the same call and the same rules (`packages/bloom-language/src/dom/toast.ts`). Before this, a `.bloom` page that called `toast` did not build for the DOM at all (it imported the language's React entry).
+A toast is an event, not a view: `toast("Saved")` from a press, an effect or a function. On Android the runtime's toaster draws it (`ui/Toast.kt`); on the DOM build the runtime draws it with the same call and the same rules (`runtime/web/src/toast.ts`). Before this, a `.bloom` page that called `toast` did not build for the DOM at all (it imported the language's React entry).
 
 ## The call (one spelling for both platforms)
 
@@ -49,6 +49,6 @@ Button("Clear") { toast.dismiss() }                                   // toast.d
 
 ## Tests
 
-- `packages/bloom-language/src/dom/__tests__/toast.test.ts` (jsdom): region, roles, replacement, timers and pause, stack order, dismissal, the action, the stylesheet as a golden.
+- `runtime/web/src/__tests__/toast.test.ts` (jsdom): region, roles, replacement, timers and pause, stack order, dismissal, the action, the stylesheet as a golden.
 - `crates/bloomc/scripts/toast-chrome.mjs` (Chrome, not part of `cargo test`): the real stack heights, the 8px steps, the place above the composer, over a modal, Escape, reduced motion, dark, and that a page with no `toast` carries none of it.
 - `crates/lang/tests/dom_toast.rs`: the DOM emits the runtime's `$toast` and React the language's `toast`. `crates/native/tests/golden/toast_actions.kt`: the Kotlin of the same calls.

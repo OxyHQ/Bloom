@@ -1,0 +1,7 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface ProbeProps {
+  readonly compact: boolean;
+  readonly search: () => void;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Probe())` in Bloom, `mount(Probe, element, props)` from TS). */
+export declare const Probe: (props: ProbeProps) => Node;

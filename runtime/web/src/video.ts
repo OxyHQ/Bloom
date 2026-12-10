@@ -1,0 +1,1283 @@
+// Video on the DOM (Mention's G15): the players under the Bloom language's `VideoPlayer` (`Video.bloom`: `videoAttach`, `videoPlay`,
+// `videoPause`, `videoSeek`, which the standard library imports from `@oxy.so/bloom-language/video-view`) and `Video(url:poster:)` /
+// `Video(player:)`, the picture of one. The same model as the React path's pool (`controls/video-pool.ts`) and Kotlin's: a feed of videos
+// keeps `decoders` of them decoding (one by default); a player that starts takes a decoder, and when there is none free the one that played
+// least recently pauses and gives its source up (its position kept) until it plays again. The players are `<video>` elements here.
+// HLS (`.m3u8`, Oxy's `?variant=hls_master`) plays where the browser plays it itself (Safari, Chrome on Android) and through hls.js
+// elsewhere (`video-hls.ts`, loaded only then); a playlist that fails falls back to the original file given with `.fallback(…)`.
+
+import { bind, el } from './core';
+import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
+import type { BloomElement } from './nodes';
+import { Observable } from './observable';
+import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
+import {
+  claimSession,
+  holdsSession,
+  releaseSession,
+  type SessionHost,
+  syncSession,
+  type VideoNowPlaying,
+} from './video-session';
+import {
+  attachHls,
+  type HlsSession,
+  isHlsUrl,
+  playsHlsNatively,
+  type VideoLevel,
+} from './video-hls';
+import {
+  type AutoplayBinding,
+  type ChromeHost,
+  unavailableLayer,
+  VIDEO_WORDS,
+  type VideoChrome,
+  videoChrome,
+  type VideoChapter,
+  type VideoLabels,
+  type VideoUpNext,
+} from './video-controls';
+
+/** The slice of a player the pool drives (expo-video's, and a `<video>` element's under the same names). */
+interface PooledPlayer {
+  playing: boolean;
+  muted: boolean;
+  loop: boolean;
+  currentTime: number;
+  readonly duration: number;
+  readonly element: HTMLVideoElement;
+  /** The playlist's renditions when hls.js plays it (none where the browser plays the playlist or the file itself). */
+  readonly hls: HlsSession | null;
+  play(): Promise<void> | void;
+  pause(): void;
+  release(): void;
+  addListener(
+    event: string,
+    listener: (payload: Record<string, unknown>) => void,
+  ): { remove(): void };
+}
+
+/** What a player tells the pool: its source failed for good (the pool falls back, or says so), its renditions changed. */
+interface PlayerHooks {
+  fail(): void;
+  levels(): void;
+}
+
+/** A caption track of a video (`VideoCaption(url:lang:label:)`, `.captions([…])`): its WebVTT file, its language and its name. */
+export interface VideoCaption {
+  readonly url: string;
+  readonly lang: string;
+  readonly label?: string | null;
+}
+
+const captionSources = new Map<string, Promise<string>>();
+/**
+ * Where a `<track>` reads a caption file: a same-origin address as it is; another origin's fetched once and handed over as a blob, since a
+ * track from another origin needs the video itself to be fetched with CORS (`crossorigin`), which a video's own host may not allow.
+ */
+function captionSource(url: string): Promise<string> {
+  let source = captionSources.get(url);
+  if (!source) {
+    let same = true;
+    try {
+      same = new URL(url, location.href).origin === location.origin;
+    } catch {}
+    source =
+      same || typeof fetch !== 'function' || typeof URL.createObjectURL !== 'function'
+        ? Promise.resolve(url)
+        : fetch(url)
+            .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+            .then((blob) => URL.createObjectURL(new Blob([blob], { type: 'text/vtt' })))
+            .catch(() => url);
+    captionSources.set(url, source);
+  }
+  return source;
+}
+
+/** The words of the cues showing on `track`, one per line: their markup (`<i>`, `<c.x>`, a voice) and entities read as text. */
+export function cueText(track: TextTrack | null | undefined): string {
+  const cues = track?.activeCues;
+  if (!cues) return '';
+  const lines: string[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    const cue = cues[i] as
+      | (TextTrackCue & { text?: string; getCueAsHTML?: () => DocumentFragment })
+      | undefined;
+    if (!cue) continue;
+    const words =
+      typeof cue.getCueAsHTML === 'function'
+        ? (cue.getCueAsHTML().textContent ?? '')
+        : (cue.text ?? '').replace(/<[^>]*>/g, '');
+    if (words.trim()) lines.push(words.trim());
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Which of a video's caption languages (`langs`, BCP 47) a reader of `wanted` (theirs, the first preferred) reads: the same tag, else the
+ * same language ("es" for "es-419"), else the first; -1 when there is none.
+ */
+export function preferredCaption(langs: readonly string[], wanted: readonly string[]): number {
+  if (langs.length === 0) return -1;
+  const lower = langs.map((l) => l.toLowerCase());
+  for (const want of wanted) {
+    const w = want.toLowerCase();
+    const exact = lower.indexOf(w);
+    if (exact >= 0) return exact;
+    const base = w.split('-')[0] ?? w;
+    const same = lower.findIndex((l) => (l.split('-')[0] ?? l) === base);
+    if (same >= 0) return same;
+  }
+  return 0;
+}
+
+/** The reader's languages, the first preferred (the browser's). */
+function readerLanguages(): readonly string[] {
+  const nav = globalThis.navigator;
+  if (nav?.languages?.length) return nav.languages;
+  return nav?.language ? [nav.language] : [];
+}
+
+/** The event a view hears when its player's source failed with nothing to fall back to (the unavailable message). */
+export const VIDEO_FAILED = 'bl-video-failed';
+
+/** The `@Observable` model a player drives: the Bloom `VideoPlayer`'s fields. */
+export interface VideoModel {
+  readonly url: { readonly absoluteString: string } | string;
+  isMuted: boolean;
+  loops: boolean;
+  currentTime: number;
+  duration: number;
+  isPlaying: boolean;
+  $set(field: string, value: unknown): void;
+  $subscribe(fields: readonly string[], listener: () => void): () => void;
+}
+
+/**
+ * A `<video>` element as the pool's player, from `start` seconds: its events under the pool's names. An HLS playlist the browser does not
+ * play itself goes through hls.js. A position set before the media's length is known is kept and applied once it is (a seek, a start at
+ * `t`), so it is never lost to the load.
+ */
+function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer {
+  const element = document.createElement('video');
+  element.playsInline = true;
+  // No cast button of the browser's own over the picture: the controls are Bloom's (or none).
+  element.disableRemotePlayback = true;
+  element.preload = 'metadata';
+  let failed = false;
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    hooks.fail();
+  };
+  element.addEventListener('error', fail);
+  // Where to go once the length is known (a position set before it, or the start).
+  let pending: number | null = start > 0 ? start : null;
+  const hls =
+    isHlsUrl(url) && !playsHlsNatively(element)
+      ? attachHls(element, url, start, { fail, levels: hooks.levels })
+      : null;
+  if (!hls) element.src = url;
+  element.addEventListener('loadedmetadata', () => {
+    if (pending === null) return;
+    const to = pending;
+    pending = null;
+    if (Math.abs(element.currentTime - to) > 0.25) element.currentTime = to;
+  });
+  const events: Record<string, readonly string[]> = {
+    timeUpdate: ['timeupdate'],
+    playingChange: ['play', 'pause', 'ended'],
+    sourceLoad: ['loadedmetadata'],
+    statusChange: ['durationchange'],
+  };
+  return {
+    get playing() {
+      return !element.paused && !element.ended;
+    },
+    get muted() {
+      return element.muted;
+    },
+    set muted(value: boolean) {
+      element.muted = value;
+    },
+    get loop() {
+      return element.loop;
+    },
+    set loop(value: boolean) {
+      element.loop = value;
+    },
+    get currentTime() {
+      return pending ?? element.currentTime;
+    },
+    set currentTime(value: number) {
+      if (element.readyState < 1) pending = value;
+      else element.currentTime = value;
+    },
+    get duration() {
+      return Number.isFinite(element.duration) ? element.duration : 0;
+    },
+    element,
+    hls,
+    // hls.js gives the element its media source once it is loaded: an element with none refuses to play, so it plays after that.
+    play() {
+      if (hls && !element.currentSrc && !element.getAttribute('src'))
+        return hls.attached.then(() => (failed ? undefined : element.play()));
+      return element.play();
+    },
+    pause: () => element.pause(),
+    release() {
+      element.removeEventListener('error', fail);
+      hls?.destroy();
+      element.removeAttribute('src');
+      element.load();
+    },
+    addListener(event, listener) {
+      const names = events[event] ?? [];
+      const run = () =>
+        listener({
+          currentTime: element.currentTime,
+          duration: Number.isFinite(element.duration) ? element.duration : 0,
+          isPlaying: !element.paused && !element.ended,
+        });
+      for (const name of names) element.addEventListener(name, run);
+      return { remove: () => names.forEach((name) => element.removeEventListener(name, run)) };
+    },
+  };
+}
+
+interface Lease {
+  readonly model: VideoModel;
+  readonly url: string;
+  player: PooledPlayer | null;
+  /** The position to start from when it plays again (after giving its decoder up, or a seek). */
+  resume: number;
+  stops: (() => void)[];
+  /** The browser would not start it with sound: it plays muted instead, until the reader turns the sound on. */
+  policyMuted: boolean;
+  /** Who draws it: a view subscribed here draws again when its player comes or goes. */
+  readonly views: Set<() => void>;
+  /** Who shows its renditions: told when they or the one playing change (the quality menu). */
+  readonly levelViews: Set<() => void>;
+  /** The original file behind a playlist (`.fallback(…)`), played once the playlist fails. */
+  fallback: string | null;
+  /** Whether it plays the fallback now (its playlist failed). */
+  failedOver: boolean;
+  /** Whether it was asked to play (and not paused since): what a fallback resumes. */
+  wantsPlay: boolean;
+  /** How many views hold it warm (a paging list's page near the front, `videoWarm`): ready, buffering, paused. */
+  warm: number;
+  /**
+   * Kept alive (`VideoPlayer.keepAlive(true)`, the shell's media dock): it plays on as the reader moves through the app, so it is never the
+   * decoder another player takes, it does not count against the pool's bound, and a screen that is covered does not pause it.
+   */
+  kept: boolean;
+  /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
+  superseded: (() => unknown) | null;
+  /** Whether it was ever asked to play: a kept player paused since stays paused as its page shows it again. */
+  played: boolean;
+}
+
+const leases = new WeakMap<object, Lease>();
+/** The leases that hold a decoder, the least recently played first. */
+const decoding: Lease[] = [];
+/** The kept leases (`videoKeep`). */
+const keptLeases = new Set<Lease>();
+/** The attribute a kept player's element carries: a covered screen leaves it playing (`navigator.ts`'s `cover`). */
+export const VIDEO_KEPT = 'data-bl-kept';
+/** The event a covered screen sends a kept element before it hides it: its place on screen is noted for the hand-over's movement. */
+export const VIDEO_COVER = 'bl-video-cover';
+/** The decoders that count against the bound: a kept one does not. */
+const counted = (): number => decoding.reduce((n, l) => (l.kept ? n : n + 1), 0);
+let decoders = 1;
+/**
+ * While a paging list shows videos, this many decode at once: the front page's and the one on each side, as Android's pager keeps them
+ * (`VideoPool.PAGER_MAX`), so a swipe starts a video that is already loaded.
+ */
+export const VIDEO_PAGER_DECODERS = 3;
+/** The views in a paging list (`videoWarm`): while there is one the pool decodes up to `VIDEO_PAGER_DECODERS`. */
+let pagerViews = 0;
+/** Warm leases waiting for a free decoder, first come first (a warm lease never takes one from another). */
+const waiting = new Set<Lease>();
+const limit = () => (pagerViews > 0 ? Math.max(decoders, VIDEO_PAGER_DECODERS) : decoders);
+
+/** The lease a player that starts takes its decoder from: one neither playing nor warm, else one not playing, else the least recently played. */
+const victim = (): Lease | undefined =>
+  decoding.find((l) => !l.kept && !l.wantsPlay && l.warm === 0) ??
+  decoding.find((l) => !l.kept && !l.wantsPlay) ??
+  decoding.find((l) => !l.kept);
+
+/** Gives decoders up until the pool is within its bound (those that play last). */
+function trim(): void {
+  while (counted() > limit()) {
+    const lease = victim();
+    if (!lease) break;
+    detach(lease);
+  }
+}
+
+/** Lends the free decoders to the warm leases waiting for one. */
+function serve(): void {
+  for (const lease of [...waiting]) {
+    if (counted() >= limit()) return;
+    waiting.delete(lease);
+    if (lease.warm > 0 && !lease.player) acquire(lease, false);
+  }
+}
+
+/** How many players decode at once (1 by default; `VIDEO_PAGER_DECODERS` while a paging list shows videos). */
+export function setVideoDecoders(count: number): void {
+  decoders = Math.max(1, Math.floor(count));
+  trim();
+  serve();
+}
+
+/** A view came into a paging list (or left it): the pool's bound follows. */
+export function videoPager(on: boolean): void {
+  pagerViews = Math.max(0, pagerViews + (on ? 1 : -1));
+  trim();
+  serve();
+}
+
+/**
+ * Holds the model warm (a paging list's page near the front, `list.ts`'s `warmNearFront`) or lets it go: a warm player takes a free decoder
+ * (never another's) and loads its source paused (`preload="auto"`), so playing it starts at once; one let go while it is not playing gives
+ * its decoder up, keeping its position.
+ */
+export function videoWarm(model: VideoModel, on: boolean): void {
+  const lease = leaseOf(model);
+  lease.warm = Math.max(0, lease.warm + (on ? 1 : -1));
+  if (lease.warm > 0) {
+    if (lease.player) lease.player.element.preload = 'auto';
+    else if (counted() < limit()) acquire(lease, false);
+    else waiting.add(lease);
+    return;
+  }
+  waiting.delete(lease);
+  if (lease.player && !lease.wantsPlay) {
+    detach(lease);
+    serve();
+  }
+}
+
+const urlOf = (url: VideoModel['url']) => (typeof url === 'string' ? url : url.absoluteString);
+
+/** `VideoPlayer(url:)`'s model: registered with the pool, with no decoder yet. */
+export function videoAttach(model: VideoModel, url?: string): void {
+  if (leases.has(model)) return;
+  leases.set(model, {
+    model,
+    url: url ?? urlOf(model.url),
+    player: null,
+    resume: 0,
+    stops: [],
+    policyMuted: false,
+    views: new Set(),
+    levelViews: new Set(),
+    fallback: null,
+    failedOver: false,
+    wantsPlay: false,
+    warm: 0,
+    kept: false,
+    superseded: null,
+    played: false,
+  });
+}
+
+/**
+ * `VideoPlayer.keepAlive(on, onSuperseded:)`: the model plays on as the reader moves through the app (the shell's media dock holds its
+ * picture): never another player's victim, outside the pool's bound, left playing by a covered screen. `superseded` runs when another player
+ * starts with its sound while this one plays (the original Watch dock's `dismissWhenAnotherVideoPlays`: a muted loop, a feed's preview, does not).
+ * Let go, it is an ordinary player again, and the pool comes back within its bound.
+ */
+export function videoKeep(
+  model: VideoModel,
+  on: boolean,
+  superseded?: (() => unknown) | null,
+): void {
+  const lease = leaseOf(model);
+  lease.kept = on;
+  lease.superseded = on ? (superseded ?? null) : null;
+  if (on) keptLeases.add(lease);
+  else keptLeases.delete(lease);
+  lease.player?.element.toggleAttribute(VIDEO_KEPT, on);
+  if (!on) trim();
+}
+
+/**
+ * `.fallback(url)`: the original file behind the model's playlist, played from where the playlist was if it fails (its manifest, its
+ * segments, a browser that can play neither it nor hls.js), as Mention's `VideoPreview.fallbackSource` does for a rendition still
+ * transcoding. Without one a failed source says so (the unavailable message).
+ */
+export function videoFallback(model: VideoModel, url: string | null | undefined): void {
+  const lease = leaseOf(model);
+  const next = url || null;
+  if (next === lease.fallback) return;
+  lease.fallback = next;
+  lease.failedOver = false;
+}
+
+/** The source the lease plays now: its URL, or its fallback once the URL failed. */
+const sourceOf = (lease: Lease): string =>
+  lease.failedOver && lease.fallback ? lease.fallback : lease.url;
+
+/** The lease's source failed for good: it plays its fallback from where it was, or its views say it is unavailable. */
+function failed(lease: Lease, player: PooledPlayer): void {
+  if (lease.player !== player) return;
+  if (lease.fallback && !lease.failedOver && lease.fallback !== lease.url) {
+    const wants = lease.wantsPlay;
+    detach(lease);
+    lease.failedOver = true;
+    acquire(lease);
+    if (wants) videoPlay(lease.model);
+    return;
+  }
+  player.element.dispatchEvent(new Event(VIDEO_FAILED));
+}
+
+/** The renditions of the model's playlist and the one playing, where hls.js plays it (null elsewhere, or before they are read). */
+export interface VideoQuality {
+  readonly levels: readonly VideoLevel[];
+  /** The rendition playing now (-1 before one is). */
+  readonly current: number;
+  /** Whether the rendition follows the bandwidth (Auto). */
+  readonly auto: boolean;
+}
+
+export function videoQuality(model: VideoModel): VideoQuality | null {
+  const hls = leases.get(model)?.player?.hls;
+  if (!hls) return null;
+  const levels = hls.levels();
+  return levels.length > 0 ? { levels, current: hls.current(), auto: hls.auto() } : null;
+}
+
+/** Plays rendition `index` of the model's playlist from now on (-1: Auto). */
+export function videoChooseQuality(model: VideoModel, index: number): void {
+  leases.get(model)?.player?.hls?.choose(index);
+}
+
+function leaseOf(model: VideoModel): Lease {
+  let lease = leases.get(model);
+  if (!lease) {
+    videoAttach(model);
+    lease = leases.get(model) as Lease;
+  }
+  return lease;
+}
+
+function changed(lease: Lease): void {
+  for (const view of [...lease.views]) view();
+}
+
+/** Gives the lease's decoder up, keeping its position. */
+function detach(lease: Lease): void {
+  const player = lease.player;
+  if (!player) return;
+  lease.resume = player.currentTime;
+  for (const stop of lease.stops.splice(0)) stop();
+  player.pause();
+  player.release();
+  lease.player = null;
+  const at = decoding.indexOf(lease);
+  if (at >= 0) decoding.splice(at, 1);
+  lease.model.$set('isPlaying', false);
+  // Still warm: it waits for a decoder that comes free.
+  if (lease.warm > 0) waiting.add(lease);
+  changed(lease);
+}
+
+/**
+ * The lease's player, taking a decoder: a free one, or, for a player that starts (`playing`), the one `victim` gives up. A warm lease takes
+ * only a free one (`videoWarm`).
+ */
+function acquire(lease: Lease, playing = true): PooledPlayer {
+  if (lease.player) {
+    if (playing) {
+      decoding.splice(decoding.indexOf(lease), 1);
+      decoding.push(lease);
+    }
+    return lease.player;
+  }
+  waiting.delete(lease);
+  while (!lease.kept && counted() >= limit()) {
+    const from = victim();
+    if (!from) break;
+    detach(from);
+  }
+  const { model } = lease;
+  const player: PooledPlayer = domPlayer(sourceOf(lease), lease.resume, {
+    fail: () => failed(lease, player),
+    levels: () => {
+      for (const view of [...lease.levelViews]) view();
+    },
+  });
+  player.muted = model.isMuted;
+  player.loop = model.loops;
+  player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
+  // A covered screen tells a kept element before it hides it: where it was is where the hand-over to the dock starts.
+  const shown = player.element;
+  shown.addEventListener(VIDEO_COVER, () =>
+    coveredPlaces.set(shown, shown.getBoundingClientRect()),
+  );
+  // A player that plays or is warm loads its source; one only drawn reads its length.
+  player.element.preload = playing || lease.warm > 0 ? 'auto' : 'metadata';
+  const listen = (event: string, f: (payload: Record<string, unknown>) => void) => {
+    const subscription = player.addListener(event, f);
+    lease.stops.push(() => subscription.remove());
+  };
+  listen('timeUpdate', (p) =>
+    model.$set('currentTime', Number(p.currentTime ?? player.currentTime)),
+  );
+  listen('playingChange', (p) => model.$set('isPlaying', Boolean(p.isPlaying ?? player.playing)));
+  listen('sourceLoad', (p) => model.$set('duration', Number(p.duration ?? player.duration)));
+  listen('statusChange', () => {
+    if (player.duration > 0) model.$set('duration', player.duration);
+  });
+  lease.stops.push(
+    model.$subscribe(['isMuted', 'loops'], () => {
+      player.muted = model.isMuted;
+      player.loop = model.loops;
+    }),
+  );
+  lease.player = player;
+  decoding.push(lease);
+  changed(lease);
+  return player;
+}
+
+export function videoPlay(model: VideoModel): void {
+  const lease = leaseOf(model);
+  lease.wantsPlay = true;
+  lease.played = true;
+  // Another video with its sound supersedes the kept ones playing (a muted loop does not).
+  if (!lease.kept && !(model.isMuted && model.loops))
+    for (const other of [...keptLeases]) if (other.wantsPlay) void other.superseded?.();
+  const player = acquire(lease);
+  // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): it starts muted instead, and the controls
+  // offer the sound back; refused even muted, the player stays paused, and says so. A source that fails is the pool's (`failed`).
+  void Promise.resolve(player.play()).catch((error: unknown) => {
+    if (lease.player !== player || player.playing) return;
+    const refused = (error as { name?: string } | null)?.name === 'NotAllowedError';
+    if (refused && !player.muted) {
+      player.muted = true;
+      lease.policyMuted = true;
+      model.$set('isMuted', true);
+      changed(lease);
+      void Promise.resolve(player.play()).catch(() => {
+        if (lease.player === player && !player.playing) model.$set('isPlaying', false);
+      });
+      return;
+    }
+    model.$set('isPlaying', false);
+  });
+  model.$set('isPlaying', true);
+}
+
+export function videoPause(model: VideoModel): void {
+  const lease = leaseOf(model);
+  lease.wantsPlay = false;
+  lease.player?.pause();
+  model.$set('isPlaying', false);
+}
+
+export function videoSeek(model: VideoModel, seconds: number): void {
+  const lease = leaseOf(model);
+  if (lease.player) lease.player.currentTime = seconds;
+  else lease.resume = seconds;
+  model.$set('currentTime', seconds);
+}
+
+/** Frees the model's decoder (a `Video(url:)`'s own player, when its view goes). */
+export function videoRelease(model: VideoModel): void {
+  const lease = leases.get(model);
+  if (!lease) return;
+  lease.wantsPlay = false;
+  detach(lease);
+  serve();
+}
+
+/** A `Video(url:)`'s own player: the Bloom `VideoPlayer`'s fields, made by the view. */
+class OwnedPlayer extends Observable {
+  isMuted = false;
+  loops = false;
+  currentTime = 0;
+  duration = 0;
+  isPlaying = false;
+  readonly url: string;
+  constructor(url: string) {
+    super();
+    this.url = url;
+  }
+}
+
+type UrlLike = string | { readonly absoluteString: string } | null | undefined;
+const urlText = (url: UrlLike): string | undefined =>
+  url == null ? undefined : typeof url === 'string' ? url : url.absoluteString;
+
+const isModel = (value: unknown): value is VideoModel =>
+  typeof value === 'object' && value !== null && '$subscribe' in value && 'isPlaying' in value;
+
+const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
+
+/** The view that shows a player's element: the latest drawn of its views. */
+function holder(lease: Lease): (() => void) | undefined {
+  let last: (() => void) | undefined;
+  for (const view of lease.views) last = view;
+  return last;
+}
+
+/** Where a kept element was last seen on screen before its screen was covered (`VIDEO_COVER`). */
+const coveredPlaces = new WeakMap<HTMLVideoElement, DOMRect>();
+
+/** Where `element` is on screen: its box, or, hidden in a covered screen, where it was before; none when it has no size. */
+function placeOf(element: HTMLVideoElement): DOMRect | null {
+  const covered = coveredPlaces.get(element) ?? null;
+  coveredPlaces.delete(element);
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 ? box : covered;
+}
+
+/**
+ * The picture handed to another view moves there, as one shared element: the view that takes it starts at the place it left and settles in its
+ * own (a transform on the compositor, one animation per hand-over, nothing measured after it). Read once the new place is laid out.
+ */
+function handOver(view: HTMLElement, from: DOMRect): void {
+  if (typeof requestAnimationFrame !== 'function' || typeof view.animate !== 'function') return;
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(() => {
+    const to = view.getBoundingClientRect();
+    if (!view.isConnected || to.width <= 0 || to.height <= 0) return;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const sx = from.width / to.width;
+    const sy = from.height / to.height;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+    view.animate(
+      [
+        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+        { transformOrigin: '0 0', transform: 'none' },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+  });
+}
+
+/**
+ * `Video(url: u, poster: p)`, `Video(player: p)`: the picture of a player, drawn from the pool's decoders, with its poster until the video plays.
+ * The view builds and owns the player of a URL and frees it with the view. `.muted()` and `.loops()` are that player's, `.autoplay()` plays it while
+ * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit` and `.videoGravity` fit the picture.
+ *
+ * `.controls(.automatic)` draws Bloom's player over it (`video-controls.ts`: the progress bar, then a floating toolbar of glass islands: play,
+ * the sound, the time, the chapter, and autoplay, captions, settings, picture in picture and full screen), `.controls(.hidden)` none;
+ * `.chapters([…])` segments its bar and names the chapter, `.autoplayNext($on)` adds the autoplay switch; `.nativeControls(true)` is the browser's own instead. `.labels({ … })` words the
+ * controls. `.onTimeUpdate { seconds in … }` follows the position and `.onEnded { … }` runs when it plays to its end (never while it loops). A video
+ * that fails to load says so (with a retry under Bloom's controls).
+ *
+ * An HLS playlist plays where the browser plays HLS itself and through hls.js elsewhere (`video-hls.ts`); `.fallback(url)` is the original file
+ * played if the playlist fails.
+ *
+ * Its box is what its frame gives it; with no height of its own it takes the media's shape once the size is known (`.aspectRatio` wins).
+ * `.frame(maxHeight: h)` with no height (and no width, or `.full`) is the media's own width under that ceiling, as a post's video: as wide as
+ * `h` times its ratio, never wider than its parent (or its `maxWidth`), as tall as that width gives (a tall video narrow, not a wide box with
+ * black bars). The ratio is `.aspectRatio`'s from the first paint, else the media's once its size is known (16:9 until then): CSS, nothing measured.
+ *
+ * The source is a value like any node's argument: bloomc hands a `@State` player or a URL that is not a literal as a getter (`$r`), and the view
+ * draws the player the getter gives, following it when it gives another one.
+ */
+export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLike>): BloomElement {
+  const e: BloomElement = el('div', 'bl-video');
+  const image = el('img', 'bl-video-poster');
+  image.alt = '';
+  // As `Image`'s: decoded off the main thread, loaded once it is near the viewport.
+  image.decoding = 'async';
+  image.loading = 'lazy';
+  image.hidden = true;
+  image.draggable = false;
+  e.appendChild(image);
+  // The player drawn now: replaced when the source gives another one.
+  let model: VideoModel = new OwnedPlayer('');
+  let element: HTMLVideoElement | null = null;
+  let nativeControls = false;
+  let pip = true;
+  // What `.muted()` and `.loops()` asked for, given to each player the view draws.
+  let muted: boolean | undefined;
+  let loops: boolean | undefined;
+  // The reader paused it with the controls: autoplay does not start it again until they play it.
+  let held = false;
+  // `.autoplay()` and whether the observer last saw the video on screen: a source swapped in place (the next video, in full screen
+  // or not) plays at once when it is, as the one before did.
+  let autoplaying = false;
+  let onScreen = false;
+  // Whether a source was drawn before (the next one is a swap in place).
+  let swapped = false;
+  let failed = false;
+  let waiting = false;
+  let onTime: ((seconds: number) => unknown) | undefined;
+  let onEnd: (() => unknown) | undefined;
+  let chrome: VideoChrome | null = null;
+  let labels: VideoLabels | null | undefined;
+  let chapters: readonly VideoChapter[] | null | undefined;
+  let upNext: VideoUpNext | null | undefined;
+  let onNext: (() => unknown) | undefined;
+  let endScreen: readonly VideoUpNext[] | null | undefined;
+  let onEndScreen: ((index: number) => unknown) | undefined;
+  let ended = false;
+  let autoplayNext: AutoplayBinding | null | undefined;
+  let fallback: string | null = null;
+  // Whether a paging list holds this page near its front (`$warm`).
+  let near = false;
+  // Where the video starts (`.startAt`), given to each player drawn that has not played yet.
+  let startAt = 0;
+  // The caption tracks (`.captions`), given to each element drawn.
+  let captions: readonly VideoCaption[] = [];
+  // The language of the captions the reader turned on in this view: the next video drawn here (autoplay, a suggestion) shows its track of
+  // that language, as YouTube keeps captions on from one video to the next.
+  let captionLang: string | null = null;
+  // `.onCaption { text in … }`: the app draws the captions (Clips' words over the reel). The track of the language chosen (else the reader's,
+  // else the first) is followed hidden, and the words of its cues are handed over as they change ("" between them).
+  let onCaption: ((text: string) => unknown) | undefined;
+  let followed: TextTrack | null = null;
+  let cueShown = '';
+  const cueChanged = () => {
+    const text = cueText(followed);
+    if (text === cueShown) return;
+    cueShown = text;
+    void onCaption?.(text);
+  };
+  const followCaption = (next: TextTrack | null) => {
+    if (next === followed) return;
+    followed?.removeEventListener('cuechange', cueChanged);
+    followed = next;
+    if (next) {
+      next.mode = 'hidden';
+      next.addEventListener('cuechange', cueChanged);
+    }
+    cueChanged();
+  };
+  /** The caption the view shows on `video`: the app's (`.onCaption`), else the language the reader had on. */
+  const showCaption = (video: HTMLVideoElement) => {
+    const tracks = [...video.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    if (onCaption) {
+      const at = preferredCaption(
+        tracks.map((t) => t.srclang),
+        captionLang ? [captionLang] : readerLanguages(),
+      );
+      followCaption(tracks[at]?.track ?? null);
+      return;
+    }
+    followCaption(null);
+    if (!captionLang) return;
+    const t = tracks.find((t) => t.srclang === captionLang)?.track;
+    if (t && t.mode !== 'showing') t.mode = 'showing';
+  };
+  /** The reader turned captions on, changed them or turned them off (the controls): the language kept for the next video drawn here. */
+  const captionsChanged = () => {
+    if (onCaption || !element) return;
+    const tracks = [...element.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    if (tracks.length === 0) return;
+    captionLang = tracks.find((t) => t.track?.mode === 'showing')?.srclang ?? null;
+  };
+  /** `video`'s `<track>`s are the captions given now (none shown until the reader turns one on; the one showing kept when they stay). */
+  const giveCaptions = (video: HTMLVideoElement) => {
+    const have = [...video.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
+    const key = (c: VideoCaption) => `${c.url}|${c.lang}|${c.label ?? ''}`;
+    if (
+      have.length === captions.length &&
+      have.every((t, i) => t.dataset.blCaption === key(captions[i] as VideoCaption))
+    ) {
+      showCaption(video);
+      return;
+    }
+    for (const t of have) t.remove();
+    for (const c of captions) {
+      const track = document.createElement('track');
+      track.kind = 'subtitles';
+      track.srclang = c.lang;
+      track.label = c.label || c.lang;
+      track.dataset.blCaption = key(c);
+      video.appendChild(track);
+      void captionSource(c.url).then((src) => {
+        if (track.isConnected || track.parentElement === video) track.src = src;
+      });
+    }
+    showCaption(video);
+  };
+  const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
+  // Without controls an unavailable video still says so (no retry: nothing to press it with).
+  let bare: ReturnType<typeof unavailableLayer> | null = null;
+  // Whether the element drawn now has decoded a frame: from then on the picture is the video's, playing or paused (a pause keeps its
+  // frame). The poster is only what is shown before the first frame (the load, a player with no decoder yet or one given up) and under a
+  // failure's message.
+  let framed = false;
+  const showPoster = () => {
+    image.hidden = !image.getAttribute('src') || (element !== null && framed && !failed);
+  };
+  const frame = () => {
+    if (framed || !element || element.readyState < 2) return;
+    framed = true;
+    showPoster();
+  };
+  const setFailed = (on: boolean) => {
+    failed = on;
+    showPoster();
+    if (chrome) chrome.failed(on);
+    else {
+      if (on && !bare) {
+        bare = unavailableLayer(words, null);
+        bare.words();
+        e.appendChild(bare.layer);
+      }
+      if (bare) bare.layer.hidden = !on;
+    }
+  };
+  const setWaiting = (on: boolean) => {
+    waiting = on;
+    chrome?.waiting(on);
+  };
+  // The element's events the view follows: its size (the box's shape), a failure, waiting for data, the end.
+  const events: Record<string, (event: Event) => void> = {
+    // Its shape once, a number (`video.css` multiplies a ceiling by it); a ratio the app gave (`.aspectRatio`) still wins.
+    loadedmetadata: () => {
+      if (element && element.videoWidth > 0 && element.videoHeight > 0)
+        e.style.setProperty('--bl-video-ratio', String(element.videoWidth / element.videoHeight));
+    },
+    // The pool's word that the source failed with nothing to fall back to (`failed`): a playlist that fails with a `.fallback` plays it instead.
+    [VIDEO_FAILED]: () => {
+      setWaiting(false);
+      setFailed(true);
+    },
+    loadstart: () => setWaiting(true),
+    waiting: () => setWaiting(true),
+    seeking: () => {
+      setWaiting(true);
+      if (ended && element && element.currentTime < element.duration - 0.25) {
+        ended = false;
+        chrome?.sync();
+      }
+    },
+    loadeddata: frame,
+    playing: () => {
+      setWaiting(false);
+      frame();
+    },
+    canplay: () => {
+      setWaiting(false);
+      frame();
+    },
+    seeked: () => setWaiting(false),
+    pause: () => setWaiting(false),
+    ended: () => {
+      setWaiting(false);
+      ended = true;
+      chrome?.sync();
+      void onEnd?.();
+    },
+    play: () => {
+      if (ended) {
+        ended = false;
+        chrome?.sync();
+      }
+    },
+  };
+  const draw = () => {
+    const lease = leases.get(model);
+    // One element per player, so one view shows it: the latest drawn of the views of the player (the shell's dock over the page it came
+    // from); the others show its poster, and take it back as the latest goes.
+    const next = lease && holder(lease) === draw ? (lease.player?.element ?? null) : null;
+    if (next === element && (!element || element.parentElement === e)) return;
+    if (element) {
+      for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
+      element.textTracks?.removeEventListener?.('change', captionsChanged);
+      // The player's element another view takes stays where it is until that view moves it there (never out of the page between them).
+      if (element.parentElement === e && lease?.player?.element !== element) element.remove();
+    }
+    // Where the picture was on screen, when it comes from another view: the hand-over's movement starts there.
+    const from = next && next.parentElement && next.parentElement !== e ? placeOf(next) : null;
+    element = next;
+    framed = false;
+    if (element) {
+      element.className = 'bl-video-el';
+      element.controls = nativeControls;
+      element.disablePictureInPicture = !pip;
+      // Moved in one step (never left out of the page), so a playing element plays on: the same decoder, its position and its buffer.
+      e.insertBefore(element, image);
+      if (from) handOver(e, from);
+      giveCaptions(element);
+      element.textTracks?.addEventListener?.('change', captionsChanged);
+      for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
+      if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
+      frame();
+    }
+    showPoster();
+    chrome?.attach(element);
+  };
+  // The host the controls drive: always the player drawn now.
+  const host: ChromeHost = {
+    root: e,
+    isPlaying: () => model.isPlaying,
+    currentTime: () => model.currentTime,
+    duration: () => model.duration,
+    isMuted: () => model.isMuted,
+    setMuted: (on) => {
+      const lease = leases.get(model);
+      if (lease && !on) lease.policyMuted = false;
+      model.$set('isMuted', on);
+    },
+    element: () => element,
+    play: () => {
+      held = false;
+      videoPlay(model);
+    },
+    pause: () => {
+      held = true;
+      videoPause(model);
+    },
+    seek: (seconds) => videoSeek(model, seconds),
+    retry: () => {
+      setFailed(false);
+      videoRelease(model);
+      held = false;
+      videoPlay(model);
+    },
+    pictureInPicture: () => pip,
+    policyMuted: () => (leases.get(model)?.policyMuted ?? false) && model.isMuted,
+    ended: () => ended,
+    quality: () => videoQuality(model),
+    chooseQuality: (index) => videoChooseQuality(model, index),
+    loops: () => model.loops,
+    setLoops: (on) => model.$set('loops', on),
+  };
+  const levelsChanged = () => chrome?.levels();
+  // The system's media controls (`.nowPlaying`, `video-session.ts`): held while this video plays, driving the player drawn now.
+  let nowPlaying: VideoNowPlaying | null = null;
+  const sessionHost: SessionHost = {
+    play: () => host.play(),
+    pause: () => host.pause(),
+    seek: (seconds) => videoSeek(model, seconds),
+    currentTime: () => model.currentTime,
+    duration: () => model.duration,
+    rate: () => element?.playbackRate ?? 1,
+    next: () => (upNext && onNext ? () => void onNext?.() : null),
+  };
+  const followSession = () => {
+    if (nowPlaying && model.isPlaying && !holdsSession(sessionHost))
+      claimSession(sessionHost, nowPlaying);
+    syncSession(sessionHost, true, model.isPlaying);
+  };
+  onCleanup(() => releaseSession(sessionHost));
+  // The same player given again (the view around it drawn again) is no change: the view keeps it, and so its place among the player's views.
+  bind(isGetter(source) ? $derive(() => $v(source)) : source, (given) =>
+    untrack(() => {
+      const owned = !isModel(given);
+      const next: VideoModel = isModel(given) ? given : new OwnedPlayer(urlText(given) ?? '');
+      model = next;
+      videoAttach(next);
+      videoFallback(next, fallback);
+      if (startAt > 0 && next.currentTime === 0 && !next.isPlaying) videoSeek(next, startAt);
+      if (muted !== undefined && next.isMuted !== muted) next.$set('isMuted', muted);
+      if (loops !== undefined && next.loops !== loops) next.$set('loops', loops);
+      e.style.removeProperty('--bl-video-ratio');
+      ended = false;
+      setFailed(false);
+      const views = leaseOf(next).views;
+      views.add(draw);
+      // The latest view holds the element: the one that held it before lets it go.
+      for (const view of [...views]) if (view !== draw) view();
+      const levelViews = leaseOf(next).levelViews;
+      levelViews.add(levelsChanged);
+      // A page near a paging list's front holds the player drawn now warm, whichever it is.
+      if (near) videoWarm(next, true);
+      const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
+      const follow = next.$subscribe(['isPlaying', 'currentTime', 'duration', 'isMuted'], () =>
+        chrome?.sync(),
+      );
+      const time = next.$subscribe(['currentTime'], () => {
+        void onTime?.(next.currentTime);
+        syncSession(sessionHost);
+      });
+      const media = next.$subscribe(['isPlaying', 'duration'], followSession);
+      draw();
+      showPoster();
+      chrome?.sync();
+      // Another source in the same view (the next video): the view, its box and so its full screen stay; the reader's pause was the
+      // video before's, and an autoplaying video on screen plays the new one at once.
+      if (swapped) {
+        held = false;
+        if (autoplaying && onScreen) videoPlay(next);
+      }
+      swapped = true;
+      onCleanup(() => {
+        views.delete(draw);
+        if (element) {
+          for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
+          element.textTracks?.removeEventListener?.('change', captionsChanged);
+          // Shown by no other view, it leaves with this one.
+          if (views.size === 0 && element.parentElement === e) element.remove();
+          element = null;
+        }
+        // The view that held the element before this one takes it back, from where it is.
+        if (views.size > 0) changed(leaseOf(next));
+        levelViews.delete(levelsChanged);
+        unsubscribe();
+        follow();
+        time();
+        media();
+        if (near) videoWarm(next, false);
+        if (owned) videoRelease(next);
+      });
+    }),
+  );
+  const setPoster = (p: UrlLike) => {
+    const text = urlText(p);
+    if (text) image.src = text;
+    else image.removeAttribute('src');
+    showPoster();
+  };
+  if (poster !== undefined) bind(poster, setPoster);
+  // The controls are drawn with nothing around them following what they read (`untrack`): their state is their own. Read by a view's build
+  // (a branch around the video), every write of it (waiting, the time) would build the view again, with new controls that write again:
+  // the page would lock ("A reactive computation keeps scheduling itself").
+  const setControls = (on: boolean) => untrack(() => drawControls(on));
+  const drawControls = (on: boolean) => {
+    e.toggleAttribute('data-controls', on);
+    if (on && !chrome) {
+      chrome = videoChrome(host);
+      chrome.labels(labels);
+      chrome.chapters(chapters);
+      chrome.autoplayNext(autoplayNext);
+      chrome.upNext(upNext);
+      chrome.onAutoplayNext(onNext);
+      chrome.endScreen(endScreen);
+      chrome.onEndScreen(onEndScreen);
+      for (const layer of chrome.layers) e.appendChild(layer);
+      if (bare) {
+        bare.layer.remove();
+        bare = null;
+      }
+      chrome.attach(element);
+      chrome.failed(failed);
+      chrome.waiting(waiting);
+      chrome.sync();
+    } else if (!on && chrome) {
+      chrome.dispose();
+      for (const layer of chrome.layers) layer.remove();
+      chrome = null;
+      setFailed(failed);
+    }
+  };
+  onCleanup(() => chrome?.dispose());
+  // In a paging list (Clips' reels), the list says when this page is near its front (`list.ts`'s `warmNearFront`): the player loads, paused,
+  // so a swipe to it starts at once.
+  e.setAttribute('data-bl-warm', '');
+  let pager = false;
+  (e as BloomElement & { $warm?: (on: boolean) => void }).$warm = (on: boolean) => {
+    if (!pager) {
+      pager = true;
+      videoPager(true);
+    }
+    if (on === near) return;
+    near = on;
+    videoWarm(model, on);
+  };
+  // The player's own cleanup (the source's) lets a warm player go.
+  onCleanup(() => {
+    if (pager) videoPager(false);
+  });
+  let observer: IntersectionObserver | undefined;
+  e.$own = {
+    muted: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        muted = !!on;
+        if (model.isMuted !== muted) model.$set('isMuted', muted);
+      }),
+    loops: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        loops = !!on;
+        if (model.loops !== loops) model.$set('loops', loops);
+      }),
+    // Plays while it is on screen and pauses off it: the browser says when it is (an observer), nothing is measured.
+    autoplay: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        observer?.disconnect();
+        observer = undefined;
+        autoplaying = !!on;
+        if (!on || typeof IntersectionObserver === 'undefined') return;
+        observer = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              onScreen = entry.isIntersecting;
+              // Another view shows the player now (the shell's dock): this one's place on screen no longer says whether it plays.
+              const lease = leases.get(model);
+              if (lease && lease.views.size > 1 && holder(lease) !== draw) continue;
+              // A kept player plays on off screen (the reader scrolled its page on, the dock takes it), and one the reader paused since it
+              // started (in the dock, or as its page left a narrow window) stays paused as its page shows it again.
+              const kept = lease?.kept ?? false;
+              if (entry.isIntersecting) {
+                if (!held && !(kept && lease?.played && !lease.wantsPlay)) videoPlay(model);
+              } else if (!kept) videoPause(model);
+            }
+          },
+          { threshold: 0.6 },
+        );
+        observer.observe(e);
+        onCleanup(() => observer?.disconnect());
+      }),
+    contentFit: (v: Value<string>) => bind(v, (fit) => e.style.setProperty('--bl-video-fit', fit)),
+    videoGravity: (v: Value<string>) =>
+      bind(v, (gravity) => e.style.setProperty('--bl-video-fit', FIT[gravity] ?? 'contain')),
+    controls: (v: Value<string>) => bind(v, (mode) => setControls(mode === 'automatic')),
+    nativeControls: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        nativeControls = !!on;
+        if (on) setControls(false);
+        if (element) element.controls = nativeControls;
+      }),
+    allowsPictureInPicture: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        pip = !!on;
+        if (element) element.disablePictureInPicture = !pip;
+        untrack(() => chrome?.attach(element));
+      }),
+    poster: (v: Value<UrlLike>) => bind(v, setPoster),
+    // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
+    nowPlaying: (v: Value<VideoNowPlaying | null | undefined>) =>
+      bind(v, (now) => {
+        nowPlaying = now ?? null;
+        if (!nowPlaying) releaseSession(sessionHost);
+        else if (holdsSession(sessionHost) || model.isPlaying)
+          claimSession(sessionHost, nowPlaying);
+      }),
+    // `.startAt(seconds)`: where it starts; a new value (another timestamp opened) moves it there, playing or not.
+    startAt: (v: Value<number | null | undefined>) =>
+      bind(v, (t) => {
+        const next = typeof t === 'number' && Number.isFinite(t) && t > 0 ? t : 0;
+        if (next === startAt) return;
+        startAt = next;
+        if (next > 0) videoSeek(model, next);
+      }),
+    // `.captions([VideoCaption(url:lang:label:)])`: the caption tracks each element drawn is given (`giveCaptions`).
+    captions: (v: Value<readonly VideoCaption[] | null | undefined>) =>
+      bind(v, (list) => {
+        captions = list ?? [];
+        if (element) giveCaptions(element);
+      }),
+    // `.onCaption { text in … }`: the app draws the captions; the words of the cue showing are handed over (`followCaption`).
+    onCaption: (f: ((text: string) => unknown) | null | undefined) => {
+      onCaption = f ?? undefined;
+      cueShown = '';
+      if (element) showCaption(element);
+      else if (!onCaption) followCaption(null);
+    },
+    // `.fallback(url)`: the original file behind an HLS playlist, played if the playlist fails (`videoFallback`).
+    fallback: (v: Value<UrlLike>) =>
+      bind(v, (u) => {
+        fallback = urlText(u) ?? null;
+        videoFallback(model, fallback);
+      }),
+    labels: (v: Value<VideoLabels | null | undefined>) =>
+      bind(v, (l) => {
+        labels = l;
+        untrack(() => {
+          chrome?.labels(l);
+          bare?.words();
+        });
+      }),
+    // `.chapters([VideoChapter(title:start:), …])`: the bar's segments and the chapter pill (`video-controls-model.ts`).
+    chapters: (v: Value<readonly VideoChapter[] | null | undefined>) =>
+      bind(v, (list) => {
+        chapters = list;
+        untrack(() => chrome?.chapters(list));
+      }),
+    // `.autoplayNext($on)`: the controls' autoplay switch, the app's to follow (its next video when this one ends).
+    autoplayNext: (binding: AutoplayBinding | null | undefined) => {
+      autoplayNext = binding;
+      untrack(() => chrome?.autoplayNext(binding));
+    },
+    // `.upNext(VideoUpNext(title:poster:))`: the next video the app offers when this one ends with the autoplay switch on; `.onAutoplayNext`
+    // runs when its countdown ends or its play is pressed (the app goes there).
+    upNext: (v: Value<VideoUpNext | null | undefined>) =>
+      bind(v, (next) => {
+        upNext = next;
+        untrack(() => chrome?.upNext(next));
+      }),
+    onAutoplayNext: (f: (() => unknown) | null | undefined) => {
+      onNext = f ?? undefined;
+      untrack(() => chrome?.onAutoplayNext(onNext));
+    },
+    // `.endScreen([VideoUpNext(…)])` and `.onEndScreen { index in … }`: the suggestions the controls offer at the end when no next video
+    // counts down, and going to one.
+    endScreen: (v: Value<readonly VideoUpNext[] | null | undefined>) =>
+      bind(v, (list) => {
+        endScreen = list;
+        untrack(() => chrome?.endScreen(list));
+      }),
+    onEndScreen: (f: ((index: number) => unknown) | null | undefined) => {
+      onEndScreen = f ?? undefined;
+      untrack(() => chrome?.onEndScreen(onEndScreen));
+    },
+    onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
+      onTime = f ?? undefined;
+    },
+    onEnded: (f: (() => unknown) | null | undefined) => {
+      onEnd = f ?? undefined;
+    },
+    // `.aspectRatio(r)`: the box's shape, and the media's before it loads (`--bl-video-given`, what a ceiling multiplies: `video.css`).
+    aspectRatio: (v: Value<number>) => {
+      bind(v, (r) => {
+        if (Number.isFinite(r) && r > 0) e.style.setProperty('--bl-video-given', String(r));
+        else e.style.removeProperty('--bl-video-given');
+      });
+      generic('aspectRatio', () => m$aspectRatio(e, v));
+    },
+    // `.frame(maxHeight: h)` with no height and no width of its own (`.full` is the parent's): the media's width under that ceiling (`ceiling`).
+    // The width and the widest it may be are `video.css`'s, from the ratio: the frame keeps the rest (`uncapped`).
+    frame: (a: Value<Frame | string | number>, b?: Value<string | number>) => {
+      if (b !== undefined) {
+        generic('frame', () => m$frame(e, a, b));
+        return;
+      }
+      bind(a, (f) => {
+        const cap = ceiling(f);
+        e.toggleAttribute('data-bl-capped', cap !== undefined);
+        if (cap === undefined) {
+          e.style.removeProperty('--bl-video-cap');
+          e.style.removeProperty('--bl-video-most');
+          return;
+        }
+        e.style.setProperty('--bl-video-cap', cap);
+        const most = (f as Frame).maxWidth;
+        if (most !== undefined && String(most) !== 'full')
+          e.style.setProperty('--bl-video-most', `min(100%, ${length(most)})`);
+        else e.style.removeProperty('--bl-video-most');
+      });
+      generic('frame', () => m$frame(e, isGetter(a) ? $r(() => uncapped($v(a))) : uncapped(a)));
+    },
+  };
+  /** A modifier the view takes over drawn as any view's too (its own handler set aside while the generic one runs). */
+  const generic = (name: string, run: () => unknown) => {
+    const own = e.$own as Record<string, unknown>;
+    const handler = own[name];
+    delete own[name];
+    try {
+      run();
+    } finally {
+      own[name] = handler;
+    }
+  };
+  return e;
+}
+
+/** The ceiling of a frame that sizes a video from its ratio: a `maxHeight` (not `.full`), no height, and no width but `.full`. */
+function ceiling(f: Frame | string | number): string | undefined {
+  if (typeof f !== 'object' || f === null) return undefined;
+  if (f.maxHeight === undefined || String(f.maxHeight) === 'full' || f.height !== undefined)
+    return undefined;
+  if (f.width !== undefined && String(f.width) !== 'full') return undefined;
+  return length(f.maxHeight);
+}
+
+/** What the frame itself draws of a frame with a ceiling: all of it but the width and the widest (`video.css`'s, from the ratio). */
+function uncapped(f: Frame | string | number): Frame | string | number {
+  if (ceiling(f) === undefined) return f;
+  const { width: _width, maxWidth: _maxWidth, ...rest } = f as Frame;
+  return rest;
+}

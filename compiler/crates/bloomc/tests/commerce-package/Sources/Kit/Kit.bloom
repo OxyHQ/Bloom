@@ -1,0 +1,21 @@
+/// A price in base units times a quantity, plus a fee, shown in a currency of two decimals.
+public func orderTotal(_ unit: String, _ quantity: Int, _ fee: String) -> String {
+  guard let price = BigInt.parse(unit), let charge = BigInt.parse(fee) else { return "" }
+  return (price * BigInt(quantity) + charge).decimalText(scale: 2)
+}
+
+/// A session store round trip.
+public func sessionRoundTrip() -> String {
+  let visit = SessionStore(name: "checkout")
+  visit.set("cs_1", for: "link:l_1")
+  let read = visit.string("link:l_1") ?? "none"
+  visit.remove("link:l_1")
+  return "\(read) \(visit.string("link:l_1") ?? "none") \(visit.keys.count)"
+}
+
+public struct Amount: Codable, Equatable {
+  public let amount: BigInt
+  public let currency: String
+}
+
+public func pageIsEmbedded() -> Bool { EmbeddingPage.isEmbedded }

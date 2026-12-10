@@ -1,0 +1,58 @@
+import { $onChange, $r, $state, $task, Text, TextField, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { fetchCount } from "@/api";
+
+interface Draft {
+  readonly text: string;
+  readonly tags: readonly string[];
+}
+
+async function loadA(): Promise<number> {
+await (new Promise<void>((resolve) => setTimeout(resolve, 10)));
+return 1;
+}
+
+async function loadB(): Promise<number> {
+await (new Promise<void>((resolve) => setTimeout(resolve, 20)));
+return 2;
+}
+
+export function Search(props: Record<string, never> = {}): Node {
+const [query, setQuery] = $state<string>("query:string", "");
+const [draft, setDraft] = $state<Draft>("draft:Draft", { text: "", tags: [] });
+const [saved, setSaved] = $state<boolean>("saved:boolean", true);
+const [total, setTotal] = $state<number>("total:number", 0.0);
+const [first, setFirst] = $state<number>("first:number", 0);
+const $view = VStack(TextField([query, setQuery] as const, "Search"), Text($r(() => `${total()}`)));
+$onChange<string>(() => query(), ($a: string, $b: string) => $a === $b, (old: string, new_: string) => {
+if ((old.length === 0) && (!(new_.length === 0))) {
+setSaved(false);
+}
+});
+$onChange<Draft>(() => draft(), ($a: Draft, $b: Draft) => $a.text === $b.text && $a.tags.length === $b.tags.length && $a.tags.every(($x0, $i0) => $x0 === $b.tags[$i0]!), ($old: Draft, $new: Draft) => {
+setSaved(false);
+});
+$task(async ($signal: AbortSignal) => {
+const [a, b] = await (Promise.all([loadA(), loadB()]));
+if ($signal.aborted) return;
+if ($signal.aborted) {
+return;
+}
+setFirst(await (Promise.race([loadA(), loadB()])));
+if ($signal.aborted) return;
+let $t0!: readonly [number, number];
+let $t1: Error | undefined;
+try {
+$t0 = await Promise.all([fetchCount(query()), fetchCount("all")]);
+} catch ($error) {
+$t1 = $error instanceof Error ? $error : new Error(String($error));
+}
+if ($t1 === undefined) {
+setTotal(($t0[0] / $t0[1]) + (a + b));
+} else {
+setTotal(0.0);
+}
+}, () => [query()]);
+return $view;
+}
+

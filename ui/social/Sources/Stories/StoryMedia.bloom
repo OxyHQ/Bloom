@@ -1,0 +1,363 @@
+// An item's picture, video or words, filling the card, and its overlays. A picture or a video that is not the card's shape is
+// drawn whole over a blurred copy of itself (`fit: .contain`), or fills the card cropped (`.cover`). The next item's picture (a
+// video's still) is drawn under the current one, unseen, so it has loaded when its turn comes; nothing further ahead loads.
+//
+// The blurred copy is still: it never animates, so the platform blurs it once and keeps the result (the web paints it into the
+// card's tiles, Compose's layer caches its filtered picture); the progress bar's fill and the video are layers of their own over it.
+
+/// The blur of the copy behind a picture drawn whole: 40.
+let STORY_BACKDROP_BLUR = 40.0
+
+/// The item in front, with the next one loading under it.
+struct StoryMedia: View {
+  let item: StoryItem
+  /// The person's next item, loaded under this one; none on their last.
+  let next: StoryItem?
+  /// The card is in front and not paused: a video plays.
+  let playing: Bool
+  let muted: Bool
+  /// A video played to its end.
+  let onEnded: () -> Void
+  /// A video's length in milliseconds once known, and whether it is playing.
+  let onVideo: (Double, Bool) -> Void
+
+  var body: some View {
+    ZStack {
+      if let after = next, let early = storyPreload(after) {
+        Image(early)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .opacity(.transparent)
+        .accessibilityHidden(true)
+      }
+      if !item.revealed {
+        StoryRevealBackdrop(item: item)
+      } else if item.kind == .text {
+        StoryText(item: item)
+      } else if item.kind == .shared {
+        StorySharedBackdrop(item: item)
+      } else if item.kind == .video {
+        if let url = URL.parse(item.url) {
+          StoryVideo(
+            url: url,
+            item: item,
+            playing: playing,
+            muted: muted,
+            onEnded: onEnded,
+            onVideo: onVideo,
+          )
+        }
+      } else {
+        StoryPhoto(item: item)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .clipped()
+  }
+}
+
+/// A picture: filling the card, or whole over its blurred copy.
+struct StoryPhoto: View {
+  let item: StoryItem
+
+  var body: some View {
+    let label = item.alt ?? ""
+    ZStack {
+      if storyFitted(item) == .contain {
+        Image(item.url)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+        Image(item.url).contentFit(.contain).frame(width: .full, height: .full).label(label)
+      } else {
+        Image(item.url).contentFit(.cover).frame(width: .full, height: .full).label(label)
+      }
+    }
+    .frame(width: .full, height: .full)
+  }
+}
+
+/// Words on a colour, centred.
+struct StoryText: View {
+  let item: StoryItem
+
+  var body: some View {
+    ZStack {
+      if let end = item.backgroundEnd {
+        LinearGradient(colors: [item.background ?? .vivid, end], startPoint: .top, endPoint: .bottom)
+        .frame(width: .full, height: .full)
+      }
+      // A story made on the canvas carries its words as layers: no words of its own.
+      if let words = item.text, !words.isEmpty {
+        Text(words)
+        .font("28")
+        .weight(.bold)
+        .foregroundStyle(.white)
+        .textAlign(.center)
+        .padding(.all, .xxl)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .background(item.background ?? .vivid)
+  }
+}
+
+/// A video, without controls, playing while the card is in front and not paused; its end steps on.
+struct StoryVideo: View {
+  let url: URL
+  let item: StoryItem
+  let playing: Bool
+  let muted: Bool
+  let onEnded: () -> Void
+  let onVideo: (Double, Bool) -> Void
+
+  @State private var player = VideoPlayer(url: url)
+
+  func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
+
+  var body: some View {
+    ZStack {
+      // A video not the card's shape sits whole over its blurred, darkened still, as a picture does.
+      if storyFitted(item) == .contain, let still = item.poster {
+        Image(still)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+      }
+      Video(player: player)
+      .poster(item.poster.flatMap { URL.parse($0) })
+      .videoGravity(storyFitted(item) == .contain ? .fit : .fill)
+      .frame(width: .full, height: .full)
+      // Clear, so the blurred still shows round a video drawn whole (a video's box is the muted fill until its first frame).
+      .background(.transparent)
+      .label(item.alt ?? "")
+      .onEnded { onEnded() }
+    }
+    .frame(width: .full, height: .full)
+    .onChange(of: playing) { _, on in sync(on) }
+    .onChange(of: muted) { _, quiet in player.isMuted = quiet }
+    .onChange(of: player.duration) { _, seconds in onVideo(seconds * 1000.0, player.isPlaying) }
+    .onChange(of: player.isPlaying) { _, now in onVideo(player.duration * 1000.0, now) }
+    .onAppear {
+      player.isMuted = muted
+      player.loops = false
+      sync(playing)
+    }
+    .onDisappear { player.pause() }
+  }
+}
+
+/// Behind a shared post's card: the story's colour, else the post's own picture blurred and darkened (one still layer, as a picture's
+/// fill), else black.
+struct StorySharedBackdrop: View {
+  let item: StoryItem
+
+  var body: some View {
+    ZStack {
+      if let end = item.backgroundEnd {
+        LinearGradient(colors: [item.background ?? .black, end], startPoint: .top, endPoint: .bottom)
+        .frame(width: .full, height: .full)
+      }
+      if item.background == none, let post = item.shared, post.available, let still = post.image {
+        Image(still)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .background(item.background ?? .black)
+  }
+}
+
+/// The author's picture on a shared card: 24.
+let STORY_SHARED_AVATAR = 24.0
+
+/// A shared post's card, where its author placed it: its centre across and down the frame, its width a share of the frame's, turned.
+/// It takes a press (the app's `open`); its author's name takes its own (the app's `author`).
+struct StorySharedLayer: View {
+  let shared: StoryShared
+  let playing: Bool
+  let muted: Bool
+  let onOpen: () -> Void
+  let onAuthor: () -> Void
+
+  var body: some View {
+    // A row the frame's width: the room before the card (a share of the row, as the card's width is), then the card, lined up at
+    // its centre, not stretched (its height is its own shape's).
+    HStack(alignment: .center, spacing: .none) {
+      ZStack {}.frame(width: storyCardLead(shared)).accessibilityHidden(true)
+      StorySharedCard(shared: shared, playing: playing, muted: muted, onOpen: onOpen, onAuthor: onAuthor)
+      .frame(width: storyCardWidth(shared.scale))
+      .rotation(shared.rotation)
+    }
+    .frame(width: .full)
+    .layerAlignment(x: 0.5, y: storyCardBias(shared))
+  }
+}
+
+/// The card: the clip playing (muted as the viewer is), the picture, or the words, under its author and a clip's length; "This clip
+/// isn't available" once the reader may no longer see it.
+struct StorySharedCard: View {
+  let shared: StoryShared
+  let playing: Bool
+  let muted: Bool
+  let onOpen: () -> Void
+  let onAuthor: () -> Void
+
+  func unavailable() -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      Icon(.eyeOffLine).size(.lg).foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
+      Text(String(localized: "stories.sharedUnavailable", defaultValue: "This clip isn't available"))
+      .font(.sm)
+      .weight(.semibold)
+      .foregroundStyle(.white)
+      .textAlign(.center)
+    }
+    .justify(.center)
+    .padding(.all, .lg)
+    .frame(width: .full)
+    .aspectRatio(storyCardAspect(shared))
+  }
+
+  func words(_ said: String) -> View {
+    Text(said)
+    .font(.md)
+    .foregroundStyle(.white)
+    .lineLimit(8)
+    .padding(.all, .md)
+    .padding(.top, .xl)
+    .frame(width: .full)
+    .aspectRatio(storyCardAspect(shared))
+  }
+
+  func head() -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      HStack(alignment: .center, spacing: .xs) {
+        StoryPicture(name: shared.author, image: shared.authorAvatar, size: STORY_SHARED_AVATAR)
+        Text(shared.author)
+        .font(.sm)
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+        .lineLimit(1)
+        .shrink(.normal)
+      }
+      .role(.link)
+      .label(shared.author)
+      .onPress { onAuthor() }
+      .shrink(.normal)
+      Spacer()
+      if let seconds = shared.duration, shared.video != none {
+        Text(storyClipLength(seconds))
+        .font(.sm)
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+      }
+    }
+    .padding(.all, .sm)
+    .frame(width: .full)
+  }
+
+  var body: some View {
+    ZStack {
+      if !shared.available {
+        unavailable()
+      } else {
+        if let address = shared.video, let url = URL.parse(address) {
+          StorySharedVideo(url: url, poster: shared.image, playing: playing, muted: muted)
+          .frame(width: .full)
+          .aspectRatio(storyCardAspect(shared))
+        } else if let picture = shared.image {
+          Image(picture).contentFit(.cover).frame(width: .full).aspectRatio(storyCardAspect(shared)).label(shared.text ?? "")
+        } else {
+          words(shared.text ?? "")
+        }
+        EdgeScrim(.top).color(.black.opacity(0.4)).frame(width: .full, height: "56").allowsHitTesting(false).layerAlignment(
+          x: 0.5,
+          y: 0.0,
+        )
+        head().layerAlignment(x: 0.5, y: 0.0)
+      }
+    }
+    // Its height is its children's, each the card's own shape (a child as tall as its parent would make every stack round it fill).
+    .frame(width: .full)
+    .background(.black)
+    .corner(.lg)
+    .clipped()
+    .role(.link)
+    .label(
+      shared.available ? String(localized: "stories.openShared", defaultValue: "Open the clip") : String(
+        localized: "stories.sharedUnavailable",
+        defaultValue: "This clip isn't available",
+      ),
+    )
+    .onPress { if shared.available { onOpen() } }
+  }
+}
+
+/// A shared clip inside its card, filling it, looping while the story is in front and not held.
+struct StorySharedVideo: View {
+  let url: URL
+  let poster: String?
+  let playing: Bool
+  let muted: Bool
+
+  @State private var player = VideoPlayer(url: url)
+
+  func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
+
+  var body: some View {
+    Video(player: player)
+    .poster(poster.flatMap { URL.parse($0) })
+    .videoGravity(.fill)
+    .background(.transparent)
+    .onChange(of: playing) { _, on in sync(on) }
+    .onChange(of: muted) { _, quiet in player.isMuted = quiet }
+    .onAppear {
+      player.isMuted = muted
+      player.loops = true
+      sync(playing)
+    }
+    .onDisappear { player.pause() }
+  }
+}
+
+/// A reply's picture: 32.
+let STORY_OVERLAY_PICTURE = 32.0
+/// A song sticker's cover: 28.
+let STORY_SONG_COVER = 28.0
+
+/// An overlay, as the editor placed it: every kind drawn by `StoryOverlayContent` (the editor's too), here taking the reader's press.
+struct StoryOverlayView: View {
+  let overlay: StoryOverlay
+  let onPress: () -> Void
+  var itemId: String = ""
+  var own: Bool = false
+  var frameWidth: Double = 0.0
+  var frameHeight: Double = 0.0
+  var onReact: ((String) -> Void)? = none
+
+  var body: some View {
+    StoryOverlayContent(
+      overlay: overlay,
+      interactive: true,
+      own: own,
+      itemId: itemId,
+      frameWidth: frameWidth,
+      frameHeight: frameHeight,
+      onPress: onPress,
+      onReact: onReact,
+    )
+  }
+}

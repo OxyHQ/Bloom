@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["jest", "node"],
+    "paths": {
+      "@oxy.so/bloom-language/dom": ["../runtime/web/src/index.ts"]
+    }
+  },
+  "include": ["test"],
+  "exclude": ["node_modules"]
+}

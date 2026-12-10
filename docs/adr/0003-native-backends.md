@@ -165,7 +165,7 @@ the paths below are that branch's.
   inlined as `data:` URLs (`scripts/fixture_images.py --inline`), so no network is in the
   measurement; React Native decodes them with Fresco (through `BloomImageView`), Compose with the
   runtime's pipeline. Both decode at the drawn size.
-- **Per run** (`packages/bloom-language-compiler/bench/native/`: `rn-build.sh`, `compose-build.sh`,
+- **Per run** (`compiler/bench/native/`: `rn-build.sh`, `compose-build.sh`,
   `bench.sh`, `toggle.sh`, `sum.py`): after install, one warm-up launch,
   then `cmd package compile -m speed-profile -f` (what background dexopt does after install; it
   applies Compose's baseline profiles and React Native's observed profile alike). Then 5 runs:

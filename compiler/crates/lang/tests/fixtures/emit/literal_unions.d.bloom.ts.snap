@@ -1,0 +1,9 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export type Tone = "calm" | "loud";
+export declare function uses(): number;
+export interface InsetProps {
+  readonly card: boolean;
+  readonly gutter: "sm" | "md" | "lg";
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Inset())` in Bloom, `mount(Inset, element, props)` from TS). */
+export declare const Inset: (props: InsetProps) => Node;

@@ -1,0 +1,88 @@
+import { $effect, $observed, $r, $state, $switch, Button, HStack, Observable, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
+  const out = items.slice();
+  out[at] = item;
+  return out;
+}
+
+export interface Post {
+  readonly id: string;
+  likes: number;
+  isLiked: boolean;
+}
+
+export class FeedModel extends Observable {
+  posts: readonly Post[] = [];
+  isLoading: boolean = false;
+  filter: string = "";
+  cursor: string | undefined = undefined;
+  source!: string;
+}
+
+export function FeedModel$$init(source: string): FeedModel {
+const self: FeedModel = new FeedModel();
+self.source = source;
+return self;
+}
+
+export function FeedModel$isEmpty(self: FeedModel): boolean {
+return (self.$get("posts").length === 0);
+}
+
+export function FeedModel$load(self: FeedModel): void {
+self.$set("isLoading", true);
+self.$set("posts", [{ id: "1", likes: 0, isLiked: false }]);
+self.$set("cursor", self.source);
+self.$set("isLoading", false);
+}
+
+export function FeedModel$like(self: FeedModel, post: Post): void {
+for (const [i, p] of self.$get("posts").entries()) {
+if (p.id === post.id) {
+self.$set("posts", $at(self.posts, i, { ...self.posts[i]!, isLiked: true }));
+self.$set("posts", $at(self.posts, i, { ...self.posts[i]!, likes: self.posts[i]!.likes + (1) }));
+}
+}
+}
+
+class Counter {
+  count: number = 0;
+}
+
+function Counter$bump(self: Counter): void {
+self.count = self.count + (1);
+}
+
+export function FeedScreen(props: Record<string, never> = {}): Node {
+const [model, setModel] = $state<FeedModel>("model:FeedModel", FeedModel$$init("home"));
+const model$observed = $observed(() => model(), ["isLoading", "posts", "source"]);
+$effect(() => {
+FeedModel$load(model$observed());
+}, () => []);
+const $view = VStack($switch(() => (model$observed().isLoading) ? 0 : 1, [() => Text("Loading")]), Text($r(() => `${model$observed().posts.length} posts`)), m$onPress(Button(Text("Like")), () => {
+const $t0 = model$observed().posts[0];
+if ($t0 != null) {
+FeedModel$like(model$observed(), $t0);
+}
+}));
+return $view;
+}
+
+export interface FilterBarProps {
+  readonly model: FeedModel;
+}
+export function FilterBar(props: FilterBarProps): Node {
+const model$observed = $observed(() => props.model, ["filter", "posts"]);
+const $view = HStack(Text($r(() => model$observed().filter)), m$onPress(Button(Text("Clear")), () => {
+model$observed().$set("filter", "");
+}), $switch(() => (FeedModel$isEmpty(model$observed())) ? 0 : 1, [() => Text("Nothing yet")]));
+return $view;
+}
+
+export function tally(): number {
+const counter = new Counter();
+Counter$bump(counter);
+return counter.count;
+}
+

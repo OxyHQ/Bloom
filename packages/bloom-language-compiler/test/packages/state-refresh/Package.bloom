@@ -1,6 +1,0 @@
-let package = Package(
-  name: "StateRefresh",
-  targets: [
-    .app("App"),
-  ]
-)

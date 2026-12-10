@@ -1,0 +1,14 @@
+/// Roles VoiceOver has no word for (an alert, a tab, a progress bar) and a role chosen as the row draws.
+public struct DynamicAccessibilityRole: View {
+  let openable: Bool
+  let message: String
+
+  public var body: some View {
+    VStack {
+      Text(message).role(.alert)
+      Text("Inbox").role(.tab)
+      Text("50%").role(.progressbar)
+      Text("Open").role(openable ? .button : .none)
+    }
+  }
+}

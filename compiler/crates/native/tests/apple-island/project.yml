@@ -1,0 +1,49 @@
+name: IslandCheck
+options:
+  deploymentTarget:
+    iOS: '17.0'
+packages:
+  Fixture:
+    path: Generated
+  BloomRuntime:
+    path: Generated/BloomRuntime
+targets:
+  IslandCheck:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: so.oxy.bloom.test.island
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_VERSION: '6.0'
+    dependencies:
+      - package: Fixture
+        product: IslandKeyedSuggestions
+      - package: Fixture
+        product: NewSkill
+      - package: Fixture
+        product: ControlFace
+      - package: Fixture
+        product: SettingsChoiceCheck
+      - package: BloomRuntime
+        product: BloomUI
+  IslandCheckUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: so.oxy.bloom.test.island.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: IslandCheck
+    dependencies:
+      - target: IslandCheck
+schemes:
+  IslandCheck:
+    build:
+      targets:
+        IslandCheck: all
+    test:
+      targets: [IslandCheckUITests]

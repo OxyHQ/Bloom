@@ -1,0 +1,27 @@
+import { $r, Text, VirtualList } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+const $fn0 = (item: Person) => Text(item.name);
+export interface PeopleProps {
+  readonly people: readonly Person[];
+}
+export function People(props: PeopleProps): Node {
+const renderItem = $fn0;
+const $view = VirtualList($r(() => props.people), (({ item }) => (renderItem)(item)));
+return $view;
+}
+
+const $fn1 = ({ item: person, index: index }: { item: Person; index: number }) => Text(`${index}. ${person.name}`);
+export interface NumberedProps {
+  readonly people: readonly Person[];
+}
+export function Numbered(props: NumberedProps): Node {
+const $view = VirtualList($r(() => props.people), $fn1);
+return $view;
+}
+

@@ -1,0 +1,98 @@
+error[B0502]: `#12345` is no hex colour
+ --> check/color_init_args.bloom:8:39
+  |
+8 |       Text("a").foreground(Color(hex: "#12345"))
+  |                                       ^^^^^^^^ not `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`
+  |
+help: write the colour's hex, its alpha last: `"#8b5cf6"`, `"#8b5cf680"`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `8b5cf6` is no hex colour
+ --> check/color_init_args.bloom:9:39
+  |
+9 |       Text("b").foreground(Color(hex: "8b5cf6"))
+  |                                       ^^^^^^^^ not `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`
+  |
+help: write the colour's hex, its alpha last: `"#8b5cf6"`, `"#8b5cf680"`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `red:` is a fraction from 0 to 1, not 139
+  --> check/color_init_args.bloom:10:39
+   |
+10 |       Text("c").foreground(Color(red: 139, green: 92, blue: 246))
+   |                                       ^^^ outside 0 to 1
+   |
+help: a byte is the fraction 139 / 255, or write the colour as `Color(hex:)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `green:` is a fraction from 0 to 1, not 92
+  --> check/color_init_args.bloom:10:51
+   |
+10 |       Text("c").foreground(Color(red: 139, green: 92, blue: 246))
+   |                                                   ^^ outside 0 to 1
+   |
+help: a byte is the fraction 92 / 255, or write the colour as `Color(hex:)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `blue:` is a fraction from 0 to 1, not 246
+  --> check/color_init_args.bloom:10:61
+   |
+10 |       Text("c").foreground(Color(red: 139, green: 92, blue: 246))
+   |                                                             ^^^ outside 0 to 1
+   |
+help: a byte is the fraction 246 / 255, or write the colour as `Color(hex:)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, `mix:with:by:` or `light:dark:`
+  --> check/color_init_args.bloom:11:28
+   |
+11 |       Text("d").foreground(Color(white: 0.5))
+   |                            ^^^^^ no such initializer
+   |
+help: write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: "#8b5cf6")` `Color(mix: .muted, with: Color(hex: "#0095f6"), by: 0.5)` or `Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544"))`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `by:` is a fraction from 0 to 1, not 1.5
+  --> check/color_init_args.bloom:13:67
+   |
+13 |       Text("f").foreground(Color(mix: .muted, with: .primary, by: 1.5))
+   |                                                                   ^^^ outside 0 to 1
+   |
+help: write the share of the second colour, from 0 (the first colour) to 1 (the second)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `Color(mix:with:by:)` takes color tokens, and `.nope` is not one
+  --> check/color_init_args.bloom:14:54
+   |
+14 |       Text("g").foreground(Color(mix: .muted, with: .nope, by: 0.5))
+   |                                                      ^^^^ not a token of this set
+   |
+help: write one of the color tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, `mix:with:by:` or `light:dark:`
+  --> check/color_init_args.bloom:15:28
+   |
+15 |       Text("h").foreground(Color(mix: .muted, with: .primary))
+   |                            ^^^^^ no such initializer
+   |
+help: write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: "#8b5cf6")` `Color(mix: .muted, with: Color(hex: "#0095f6"), by: 0.5)` or `Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544"))`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0502]: `Color(light:dark:)` takes color tokens, and `.nope` is not one
+  --> check/color_init_args.bloom:16:42
+   |
+16 |       Text("i").foreground(Color(light: .nope, dark: .foreground))
+   |                                          ^^^^ not a token of this set
+   |
+help: write one of the color tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0207]: `Color(…)` takes `red:green:blue:` (and `opacity:`), `hex:`, `mix:with:by:` or `light:dark:`
+  --> check/color_init_args.bloom:17:28
+   |
+17 |       Text("j").foreground(Color(light: .foreground))
+   |                            ^^^^^ no such initializer
+   |
+help: write `Color(red: 0.55, green: 0.36, blue: 0.96)`, `Color(hex: "#8b5cf6")` `Color(mix: .muted, with: Color(hex: "#0095f6"), by: 0.5)` or `Color(light: Color(hex: "#9b6b00"), dark: Color(hex: "#e5b544"))`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color

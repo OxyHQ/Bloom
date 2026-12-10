@@ -1,0 +1,40 @@
+import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $appendAll<T>(items: T[], more: readonly T[]): void {
+  for (const item of more) items.push(item);
+}
+
+export function both(a: readonly number[], b: readonly number[]): readonly number[] {
+return [...a, ...b];
+}
+
+export function around(a: readonly string[]): readonly string[] {
+return ["first", ...a, "last"];
+}
+
+export function appended(a: readonly number[]): readonly number[] {
+let out: number[] = [...a];
+out.push(1, 2);
+$appendAll(out, a);
+return out;
+}
+
+export function fromEmpty(a: readonly number[]): readonly number[] {
+return [...a];
+}
+
+async function more(): Promise<readonly string[]> {
+return ["z"];
+}
+
+export function Tags(props: Record<string, never> = {}): Node {
+const [tags, setTags] = $state<readonly string[]>("tags:readonly string[]", []);
+const $view = VStack(m$onPress(Button(Text("Add")), () => {
+setTags([...tags(), "x"]);
+}), m$onPress(Button(Text("Load")), () => void (async () => {
+const $t0 = await (more());
+setTags([...tags(), ...$t0]);
+})()), Text($r(() => `${tags().length}`)));
+return $view;
+}
+

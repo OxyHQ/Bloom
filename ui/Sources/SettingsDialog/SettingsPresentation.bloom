@@ -1,0 +1,8 @@
+// How the settings open on a native host (Android, iOS): as screens of the app's navigation stack. Opening them pushes the app's settings route (the list, or a page), and
+// a row of the list pushes its page over it, so Back and the predictive gesture are the stack's own. `SettingsPresentation.web.bloom` is the web's: a dialog.
+
+/// Opens the settings at `page` (`none`: the list): the app's settings route, pushed.
+func presentSettings(_ state: SettingsDialogState, _ page: String?) { push(state.route(page)) }
+
+/// Goes to `page` from inside the settings: its screen, pushed over the one in front.
+func showSettingsPage(_ state: SettingsDialogState, _ page: String) { push(state.route(page)) }

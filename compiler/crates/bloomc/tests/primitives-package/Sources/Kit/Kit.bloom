@@ -1,0 +1,91 @@
+public func verifier() -> String { SecureRandom.string(length: 64) }
+public func token() -> String { SecureRandom.hex(byteCount: 32) }
+public func state() -> String { SecureRandom.base64URL(byteCount: 32) }
+public func bytes(_ n: Int) -> [Int] { SecureRandom.bytes(n) }
+public func encoded(_ b: [Int]) -> String { base64URLEncoded(b) }
+public func digits(_ n: Int) -> String { SecureRandom.string(length: n, alphabet: "0123456789") }
+
+public func rawRoundTrip() -> String {
+  RawLocalStorage.set("{\"a\":1}", for: "oxy.auth.v1")
+  let read = RawLocalStorage.string("oxy.auth.v1") ?? "none"
+  RawLocalStorage.remove("oxy.auth.v1")
+  let gone = RawLocalStorage.string("oxy.auth.v1") ?? "none"
+  return "\(read) \(gone)"
+}
+
+public func fast() async -> String {
+  do {
+    return try await withTimeout(.milliseconds(500)) { _ in "done" }
+  } catch {
+    return "timeout"
+  }
+}
+
+public func slow() async -> String {
+  do {
+    return try await withTimeout(.milliseconds(30)) { _ in
+      try await sleep(for: .seconds(5))
+      return "done"
+    }
+  } catch let e as TimeoutError {
+    return "timeout \(e.duration.milliseconds)"
+  } catch {
+    return "other"
+  }
+}
+
+public func ignoring() async -> String {
+  do {
+    return try await withTimeout(.milliseconds(30)) { _ in
+      var n = 0
+      while n < 3 { try? await sleep(for: .milliseconds(100)); n += 1 }
+      return "done"
+    }
+  } catch let _ as TimeoutError {
+    return "timeout"
+  } catch {
+    return "other"
+  }
+}
+
+public struct Failure: Error { public let code: Int }
+
+public func failing() async -> String {
+  do {
+    let value: String = try await withTimeout(.milliseconds(500)) { _ in
+      if true { throw Failure(code: 7) }
+      return "never"
+    }
+    return value
+  } catch let f as Failure {
+    return "failed \(f.code)"
+  } catch {
+    return "other"
+  }
+}
+
+public func qrSize(_ text: String) -> Int { QRCode.encode(text)?.size ?? 0 }
+
+public func foreground() -> Bool { AppLifecycle.isForeground }
+
+public func lifecycleStops() -> Bool {
+  let stop = AppLifecycle.onForeground { }
+  stop()
+  return true
+}
+
+public func noPopup() -> Bool {
+  if let opened = PopupWindow.open(name: "x", width: 1, height: 1) {
+    opened.close()
+    return false
+  }
+  return true
+}
+
+public func noBrowser() -> Bool { Browser.open(URL.parse("https://oxy.so")!) }
+
+public func noOrigin() -> Bool { Browser.origin == none }
+
+public func qrDark(_ text: String, _ row: Int, _ column: Int) -> Bool {
+  QRCode.encode(text, correction: .low)?.isDark(row: row, column: column) ?? false
+}

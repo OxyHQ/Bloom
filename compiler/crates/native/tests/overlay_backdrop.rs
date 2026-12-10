@@ -1,0 +1,55 @@
+//! Bloom has one backdrop on Android, as on the DOM (`backdrop.ts`): every overlay in a window of its own (a sheet, a dialog's
+//! card, the media viewer) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the scrim, spec.glass.scrim, over the window's blur), and
+//! no overlay paints a scrim of its own. A full-screen video's black stage is a player, not a backdrop.
+
+use std::path::Path;
+
+fn runtime() -> Vec<(String, String)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
+    let mut files: Vec<(String, String)> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "kt"))
+        .map(|p| {
+            (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn every_overlay_window_draws_the_one_backdrop() {
+    for (name, text) in runtime() {
+        let opens_a_window = text.lines().any(|l| l.trim_start().starts_with("Dialog("));
+        if !opens_a_window || name == "VideoControls.kt" {
+            continue;
+        }
+        assert!(
+            text.contains(".bloomBackdrop"),
+            "{name} opens an overlay window without Bloom's backdrop (`bloomBackdrop`)"
+        );
+    }
+}
+
+#[test]
+fn no_overlay_paints_a_scrim_of_its_own() {
+    for (name, text) in runtime() {
+        if name == "Material.kt" {
+            continue;
+        }
+        for (at, line) in text.lines().enumerate() {
+            let own_dim = line.contains(".background(Color.Black.copy(alpha =")
+                && (line.contains("0.4f") || line.contains("0.7f") || line.contains("0.92f"));
+            assert!(!own_dim, "{name}:{}: a scrim of its own: {line}", at + 1);
+            assert!(
+                !line.contains("0x9E191919"),
+                "{name}:{}: the backdrop's wash outside Material.kt: {line}",
+                at + 1
+            );
+        }
+    }
+    let navigation = runtime().into_iter().find(|(n, _)| n == "Navigation.kt").unwrap().1;
+    assert!(navigation.contains(".bloomBackdrop {"), "a navigation sheet's backdrop is Bloom's");
+}

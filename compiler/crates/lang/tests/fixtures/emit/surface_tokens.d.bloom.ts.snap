@@ -1,0 +1,12 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface BadgeProps {
+  readonly title: string;
+  readonly detail: string;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Badge())` in Bloom, `mount(Badge, element, props)` from TS). */
+export declare const Badge: (props: BadgeProps) => Node;
+export interface LikeButtonProps {
+  readonly liked: boolean;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(LikeButton())` in Bloom, `mount(LikeButton, element, props)` from TS). */
+export declare const LikeButton: (props: LikeButtonProps) => Node;

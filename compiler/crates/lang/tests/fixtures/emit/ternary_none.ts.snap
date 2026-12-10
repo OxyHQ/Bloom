@@ -1,0 +1,34 @@
+import { $derive, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $compact<T>(items: readonly (T | null | undefined)[]): readonly T[] {
+  return items.filter((item): item is T => item != null);
+}
+
+export interface BadgeProps {
+  readonly c: boolean;
+  readonly d: boolean;
+  readonly page: number;
+}
+export function Badge(props: BadgeProps): Node {
+const label = $derive(() => props.c ? "x" : (props.d ? "y" : undefined));
+const size = $derive(() => props.c ? 1 : (props.d ? 2.5 : undefined));
+const next = $derive(() => props.c ? undefined : (props.d ? (props.page + 1) : props.page));
+const named = $derive(() => props.c ? "a" : (props.d ? "b" : undefined));
+const $view = VStack(Text($r(() => label() ?? "")), Text($r(() => `${size() ?? 0} ${next() ?? 0} ${named() ?? ""}`)));
+return $view;
+}
+
+export function salary(a: number | undefined, b: number | undefined): string {
+const amount = ((a != null) && (b != null)) ? `${a}–${b}` : ((a != null) ? `${a}+` : ((b != null) ? `Up to ${b}` : undefined));
+return amount ?? "";
+}
+
+function place(s: string): string {
+return s.toUpperCase();
+}
+
+export function parts(location: string | undefined, title: string): readonly string[] {
+const items = [(location != null) ? place(location) : undefined, title];
+return $compact(items.map(($0: string | undefined) => $0));
+}
+

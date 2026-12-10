@@ -1,0 +1,102 @@
+/* An anchored surface (`floating/FloatingPanel.tsx`): a select's list and a menu open in it, in
+   bloom.css only for a page that opens one (`needs:bl-floating`). Its chrome is the menu
+   surfaces' (`MENU_PANEL_CHROME` and the menu density's 6px of padding at `md`); its colours are
+   the menu palette's (`menu-palette.ts`), baked per mode as `--bl-menu-*`. The part comes before
+   the nodes' rules, so the panel's own outrank the glass's (`.bl-glass`) by specificity. */
+.bl-floating.bl-glass {
+  --bl-fill: var(--bl-menu-surface);
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  /* A shape (`nodes.css`'s concentric rule): its items round by its corner less its padding and border. */
+  --bl-shape-radius: 16px;
+  --bl-shape-inset: 7px;
+  /* A highlighted row is a layer of the menu's ink over the glass, never an opaque fill (`spec.glass.state`): hover, focus and the chosen
+     row at `--state-hover`, a press at `--state-pressed`. */
+  --bl-menu-row: color-mix(
+    in srgb,
+    var(--bl-menu-text) calc(var(--state-hover) * 100%),
+    transparent
+  );
+  --bl-menu-row-pressed: color-mix(
+    in srgb,
+    var(--bl-menu-text) calc(var(--state-pressed) * 100%),
+    transparent
+  );
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--bl-shape-radius);
+  max-width: calc(100vw - 32px);
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  color: var(--bl-menu-text);
+  outline: none;
+}
+/* `MENU_MOTION`: 150ms ease-out from opacity 0, scale .95, blur 2px, and back. The panel only scales: its glass's two layers and its content
+   fade (and its content blurs), so nothing makes the panel a backdrop root while its glass reads the page (`.bl-glass`, `nodes.css`). */
+.bl-floating-in {
+  animation: bl-floating-scale-in 150ms cubic-bezier(0, 0, 0.2, 1);
+}
+.bl-floating-in::before,
+.bl-floating-in::after,
+.bl-floating-in > * {
+  animation: bl-floating-in 150ms cubic-bezier(0, 0, 0.2, 1);
+}
+.bl-floating-out {
+  animation: bl-floating-scale-out 150ms cubic-bezier(0, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+.bl-floating-out::before,
+.bl-floating-out::after,
+.bl-floating-out > * {
+  animation: bl-floating-out 150ms cubic-bezier(0, 0, 0.2, 1) forwards;
+}
+@keyframes bl-floating-scale-in {
+  from {
+    transform: scale(0.95);
+  }
+}
+@keyframes bl-floating-scale-out {
+  to {
+    transform: scale(0.95);
+  }
+}
+@keyframes bl-floating-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+@keyframes bl-floating-out {
+  to {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+/* A morphing panel is moved by its own animation (floating.ts): the fade is not played, and when it closes it holds its resting box under it. */
+:is(.bl-floating-morph.bl-floating-in, .bl-floating-morph.bl-floating-out),
+:is(.bl-floating-morph.bl-floating-in, .bl-floating-morph.bl-floating-out)::before,
+:is(.bl-floating-morph.bl-floating-in, .bl-floating-morph.bl-floating-out)::after,
+:is(.bl-floating-morph.bl-floating-in, .bl-floating-morph.bl-floating-out) > * {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.bl-floating-in, .bl-floating-out),
+  :is(.bl-floating-in, .bl-floating-out)::before,
+  :is(.bl-floating-in, .bl-floating-out)::after,
+  :is(.bl-floating-in, .bl-floating-out) > * {
+    animation-duration: 0s;
+  }
+}
+/* A popover (`popover.ts`, `.popover($open, Popover { … })`): its content in a column, which scrolls inside the panel when it is
+   taller than the room the viewport leaves it. */
+.bl-floating.bl-popover.bl-glass {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.bl-popover-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

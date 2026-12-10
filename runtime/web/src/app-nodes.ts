@@ -1,0 +1,865 @@
+// The nodes a whole app asks of the DOM beyond its display nodes (ADR 0004): `ScrollArea`, `LinearGradient`, `Tabs` and `TabItem`,
+// the AI chat's turns (`AiChatUserMessage`, `AiChatAssistantMessage`, `AiChatMessageLine`), each drawn as the Kotlin runtime draws it
+// (`ui/AiChatMessages.kt`, `Tabs.kt`) from the theme's variables. Their rules are `nodes.css`'s (`/*needs:bl-…*/`).
+
+import { bind, type Child, el, insert, variant } from './core';
+import { marksAncestors, pageFlag } from './marks';
+import { Button, type BloomElement } from './nodes';
+import { Menu } from './menu';
+import { choice } from './choice';
+import { colors } from './tokens.generated';
+import type { Value } from './reactive';
+import { $v, onCleanup } from './reactive';
+import { wakeOnInteraction } from './glass';
+
+function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
+  e.$own = { ...e.$own, ...handlers };
+  return e;
+}
+
+// ---- ScrollArea -----------------------------------------------------------------------------------
+
+/** A space token (`md`) or a number as CSS. */
+function length(v: string | number | null | undefined): string {
+  if (v == null) return '0px';
+  if (typeof v === 'number') return `${v}px`;
+  return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : `var(--space-${v}, ${v})`;
+}
+
+/**
+ * `ScrollArea { … }`: its children scroll in a column (or a row with `.axis(.horizontal)`) of the area's own box; `.scrollbar(.never)`
+ * hides the bar, `.spacing` is the gap between children and `.contentMargins` the padding the content scrolls inside.
+ */
+/**
+ * A horizontal strip a pointer can take hold of (the original's `PostAttachmentsRow` carousel on the web): where it overflows, a mouse press
+ * and drag scrolls it, the cursor is a hand (`grab`, `grabbing` while held), and a drag does not end as a tap on what the pointer let go over.
+ * A touch scrolls it natively; a keyboard click still goes through.
+ */
+function dragToScroll(element: HTMLElement): void {
+  const canDrag = () => element.scrollWidth > element.clientWidth;
+  const updateCursor = () => {
+    element.style.cursor = canDrag() ? 'grab' : '';
+  };
+  let dragging = false;
+  let suppressClick = false;
+  let startX = 0;
+  let startScroll = 0;
+  const stop = () => {
+    if (!dragging) return;
+    dragging = false;
+    window.removeEventListener('blur', cancel);
+    window.removeEventListener('mouseup', stop);
+    window.removeEventListener('mousemove', move);
+    element.style.removeProperty('user-select');
+    updateCursor();
+  };
+  // A release after the window lost focus can still dispatch a click: cancel that tap too.
+  const cancel = () => {
+    if (!dragging) return;
+    suppressClick = true;
+    stop();
+  };
+  const move = (event: MouseEvent) => {
+    if (!dragging) return;
+    event.preventDefault();
+    const walk = event.pageX - startX;
+    if (!suppressClick && Math.abs(walk) <= 5) return;
+    suppressClick = true;
+    element.scrollLeft = startScroll - walk;
+  };
+  element.addEventListener('pointerenter', updateCursor);
+  element.addEventListener('mousedown', (event) => {
+    if (event.button !== 0 || !canDrag()) return;
+    dragging = true;
+    suppressClick = false;
+    // No text selection, and no native image drag taking over the move; the click itself stays possible.
+    event.preventDefault();
+    startX = event.pageX;
+    startScroll = element.scrollLeft;
+    element.style.userSelect = 'none';
+    element.style.cursor = 'grabbing';
+    window.addEventListener('blur', cancel);
+    window.addEventListener('mouseup', stop);
+    window.addEventListener('mousemove', move);
+  });
+  element.addEventListener('dragstart', (event) => event.preventDefault());
+  // A dragged press is not a tap: stop it before the pressable under the pointer (and the post) sees it. Keyboard clicks have no detail.
+  element.addEventListener(
+    'click',
+    (event) => {
+      if (!suppressClick || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+    },
+    true,
+  );
+  updateCursor();
+}
+
+export function ScrollArea(...children: Child[]): BloomElement {
+  // The page's scroll region (`bl-scroll`, what the toolbars' chrome looks for) as a column that gaps and pads its content.
+  const e: BloomElement = el('div', 'bl-scroll bl-scroll-area');
+  insert(e, children);
+  marksAncestors(e);
+  return own(e, {
+    axis: (v: Value<string>) =>
+      bind(v, (axis) => {
+        const horizontal = axis === 'horizontal';
+        e.classList.toggle('bl-scroll-area-horizontal', horizontal);
+        if (horizontal && !e.dataset.drag) {
+          e.dataset.drag = '1';
+          dragToScroll(e);
+        }
+      }),
+    spacing: (v: Value<string | number>) => bind(v, (s) => e.style.setProperty('gap', length(s))),
+    contentMargins: (a: Value<string | number>, b?: Value<string | number>) => {
+      const edge = b === undefined ? 'all' : String($v(a));
+      const amount = length($v(b === undefined ? a : b));
+      const sides =
+        edge === 'horizontal'
+          ? ['left', 'right']
+          : edge === 'vertical'
+            ? ['top', 'bottom']
+            : edge === 'all'
+              ? ['top', 'right', 'bottom', 'left']
+              : [edge];
+      for (const side of sides) e.style.setProperty(`padding-${side}`, amount);
+    },
+    contentGrows: (v: Value<boolean> = true) =>
+      bind(v, (grows) => e.classList.toggle('bl-scroll-area-grows', !!grows)),
+    // `never` (or the older `hidden`), `hover` and `always`: the page's stylesheet draws the bar, or not, from this.
+    scrollbar: (v: Value<string>) =>
+      bind(v, (mode) => e.setAttribute('data-scrollbar', String(mode))),
+    scrollbarSide: () => {},
+    scrollDismissesKeyboard: () => {},
+    keyboardTaps: () => {},
+    safeAreaInset: () => {},
+    safeAreaBar: () => {},
+  });
+}
+
+// ---- LinearGradient -------------------------------------------------------------------------------
+
+/** A colour token as CSS: a role (`background`, `primary/60`), `clear`, `black`, `white`, or a colour as written. */
+export function cssColor(token: unknown): string {
+  const text = String(token);
+  if (text === 'clear' || text === 'transparent') return 'transparent';
+  if (text === 'black') return '#000';
+  if (text === 'white') return '#fff';
+  const [name, opacity] = text.split('/') as [string, string | undefined];
+  const base =
+    colors[name] ?? (name === 'surfaceFill' ? 'var(--bloom-surface, var(--bloom-page))' : name);
+  if (opacity === undefined) return base;
+  const percent = Number(opacity) <= 1 ? Number(opacity) * 100 : Number(opacity);
+  return `color-mix(in srgb, ${base} ${percent}%, transparent)`;
+}
+
+const ANCHORS: Readonly<Record<string, readonly [number, number]>> = {
+  top: [0.5, 0],
+  bottom: [0.5, 1],
+  leading: [0, 0.5],
+  trailing: [1, 0.5],
+  center: [0.5, 0.5],
+  topLeading: [0, 0],
+  topTrailing: [1, 0],
+  bottomLeading: [0, 1],
+  bottomTrailing: [1, 1],
+  'top-leading': [0, 0],
+  'top-trailing': [1, 0],
+  'bottom-leading': [0, 1],
+  'bottom-trailing': [1, 1],
+};
+
+/** `LinearGradient(colors: […], startPoint: .top, endPoint: .bottom)`: a layer of the colours from one anchor to the other. */
+export function LinearGradient(
+  stops: Value<readonly unknown[]>,
+  start: Value<string> = 'top',
+  end: Value<string> = 'bottom',
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-gradient');
+  e.setAttribute('aria-hidden', 'true');
+  const paint = () => {
+    const [x1, y1] = ANCHORS[String($v(start))] ?? [0.5, 0];
+    const [x2, y2] = ANCHORS[String($v(end))] ?? [0.5, 1];
+    // CSS angles run clockwise from "up": the gradient line from the start to the end anchor.
+    const angle = (Math.atan2(x2 - x1, -(y2 - y1)) * 180) / Math.PI;
+    // A colour evenly spaced, or a `Gradient.Stop(color:location:)` at its own location (`{ color, location }`).
+    const list = ($v(stops) ?? []).map((item) => {
+      if (item !== null && typeof item === 'object' && !Array.isArray(item) && 'color' in item) {
+        const { color, location } = item as { color: unknown; location?: number };
+        return typeof location === 'number'
+          ? `${cssColor(color)} ${location * 100}%`
+          : cssColor(color);
+      }
+      return cssColor(Array.isArray(item) ? item[0] : item);
+    });
+    e.style.backgroundImage = `linear-gradient(${Math.round(angle)}deg, ${list.join(', ')})`;
+  };
+  bind(stops, paint);
+  bind(start, paint);
+  bind(end, paint);
+  return e;
+}
+
+// ---- Tabs -----------------------------------------------------------------------------------------
+
+type Selection = readonly [Value<string>, (id: string) => unknown];
+
+/** `TabItem("all", "All").count(3)`: one tab of a `Tabs`: its label, and the count that rides beside it. */
+export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
+  const e: BloomElement = el('button', 'bl-tabitem');
+  (e as BloomElement & HTMLButtonElement).type = 'button';
+  e.setAttribute('role', 'tab');
+  // The glyph is in the tab only once it has one: an empty one would still take the label's 6 of gap (its CSS `display` outranks `hidden`), so every
+  // text tab would stand 6 wider than the kit's, its label 6 off its 10 of padding.
+  const icon = el('span', 'bl-tabitem-icon');
+  const text = el('span', 'bl-tabitem-label');
+  const count = el('span', 'bl-tabitem-count');
+  count.hidden = true;
+  const trailing = el('span', 'bl-tabitem-trailing');
+  trailing.hidden = true;
+  e.append(text, count, trailing);
+  bind(id, (v) => {
+    e.dataset.tabId = String(v);
+  });
+  bind(label, (v) => {
+    text.textContent = v ?? '';
+    e.setAttribute('aria-label', v ?? '');
+  });
+  return own(e, {
+    count: (v: Value<number | null | undefined>) =>
+      bind(v, (n) => {
+        count.textContent = n == null ? '' : String(n);
+        count.hidden = n == null || n === 0;
+      }),
+    icon: (path: Value<string>) => {
+      icon.replaceChildren();
+      if (!icon.isConnected || icon.parentNode !== e) e.prepend(icon);
+      bind(path, (d) => {
+        icon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+      });
+    },
+    iconOnly: (v: Value<boolean> = true) =>
+      bind(v, (only) => e.classList.toggle('bl-tabitem-icon-only', !!only)),
+    trailing: (view: Child) => {
+      insert(trailing, view);
+      trailing.hidden = false;
+    },
+    disabled: (v: Value<boolean> = true) =>
+      bind(v, (d) => {
+        (e as BloomElement & HTMLButtonElement).disabled = !!d;
+        e.classList.toggle('bl-disabled', !!d);
+      }),
+    reorderable: () => {},
+    onLongPress: () => {},
+  });
+}
+
+/**
+ * The indicator's glide (Material 3's tabs): the emphasised curve, 250ms for a neighbouring tab and longer the farther it goes (a millisecond for every 10
+ * pixels, 400ms at most), its leading edge a little ahead and its trailing edge a little behind, so it stretches as it leaves and settles as it lands.
+ */
+const INDICATOR_SHORT = 250;
+const INDICATOR_LONG = 400;
+/** How much of the glide the leading edge is ahead of the trailing one, as a share of it. */
+const INDICATOR_LEAD = 0.2;
+/** Keyframes a glide is sampled at: the two edges move on curves of their own, so the transform between them is written out. */
+const INDICATOR_FRAMES = 24;
+
+/** `cubic-bezier(x1, y1, x2, y2)` at progress `t`: the curve's y where its x is `t` (Newton's steps, then halving). */
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
+  const at = (a: number, b: number, u: number) =>
+    3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
+  const slope = (a: number, b: number, u: number) =>
+    3 * a * (1 - u) ** 2 + 6 * (b - a) * u * (1 - u) + 3 * (1 - b) * u * u;
+  return (t: number) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    let u = t;
+    for (let i = 0; i < 6; i++) {
+      const d = slope(x1, x2, u);
+      if (Math.abs(d) < 1e-6) break;
+      u -= (at(x1, x2, u) - t) / d;
+    }
+    if (u < 0 || u > 1 || Math.abs(at(x1, x2, u) - t) > 1e-4) {
+      let low = 0;
+      let high = 1;
+      u = t;
+      for (let i = 0; i < 30; i++) {
+        if (at(x1, x2, u) < t) low = u;
+        else high = u;
+        u = (low + high) / 2;
+      }
+    }
+    return at(y1, y2, u);
+  };
+}
+
+/** Material's emphasised curve. */
+const EMPHASIZED = cubicBezier(0.2, 0, 0, 1);
+
+/** Where an indicator is: its left edge in the row and its width. */
+interface Stand {
+  readonly x: number;
+  readonly width: number;
+}
+
+/**
+ * The keyframes of a glide from `from` to `to` (`width` is the indicator's own, which a frame's `scaleX` is a share of): the edge on the side it travels
+ * to moves on the curve's first part, the other on its last, so it stretches and settles; and its length.
+ */
+export function indicatorGlide(from: Stand, to: Stand): { frames: Keyframe[]; duration: number } {
+  const distance = Math.abs(to.x + to.width / 2 - (from.x + from.width / 2));
+  const duration = Math.min(INDICATOR_LONG, INDICATOR_SHORT + distance / 10);
+  const right = to.x + to.width >= from.x + from.width;
+  const lead = (t: number) => EMPHASIZED(Math.min(1, t / (1 - INDICATOR_LEAD)));
+  const trail = (t: number) => EMPHASIZED(Math.max(0, (t - INDICATOR_LEAD) / (1 - INDICATOR_LEAD)));
+  const frames: Keyframe[] = [];
+  for (let i = 0; i <= INDICATOR_FRAMES; i++) {
+    const t = i / INDICATOR_FRAMES;
+    const l = from.x + (to.x - from.x) * (right ? trail(t) : lead(t));
+    const r =
+      from.x + from.width + (to.x + to.width - from.x - from.width) * (right ? lead(t) : trail(t));
+    const scale = to.width > 0 ? Math.max(0, r - l) / to.width : 1;
+    frames.push({
+      transform: `translateX(${+l.toFixed(2)}px) scaleX(${+scale.toFixed(4)})`,
+      offset: t,
+    });
+  }
+  return { frames, duration };
+}
+
+/** Where the indicator stands under a tab: half the width of its label's area (the tab less its padding), centred under it, from the row's start. */
+function indicatorUnder(tab: HTMLElement): { readonly x: number; readonly width: number } {
+  const style = getComputedStyle(tab);
+  const start = Number.parseFloat(style.paddingLeft) || 0;
+  const end = Number.parseFloat(style.paddingRight) || 0;
+  const label = Math.max(0, tab.offsetWidth - start - end);
+  return { x: tab.offsetLeft + start, width: label };
+}
+
+/**
+ * `Tabs($selected) { TabItem(…) … }.style(.underline | .pill | .filled)`: a row of tabs, the chosen one the binding's. The underline style marks it with
+ * an indicator as wide as the tab's label, under it on the strip's baseline (the original app's underline), its top corners rounded, which slides to the tab chosen next
+ * and takes its width there (a transform on the compositor; at once under reduced motion). The tab is measured here, by the strip (a `ResizeObserver`
+ * puts the indicator back under it when the tab or the row changes size): an app never measures it. A press marks its tab and starts the glide in the
+ * frame after it, and the app is given the choice once that is painted (`choice.ts`): what the app does with it never holds the mark back.
+ */
+export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
+  // The strip (its fill and its baseline), the box that scrolls the tabs and fades at its ends (`nodes.css`), and in it, in one cell, the row of tabs and
+  // the indicator over its foot: both scroll with the tabs, and neither takes room from the other.
+  const e: BloomElement = el('div', 'bl-tabs');
+  const scroller = el('div', 'bl-tabs-scroll');
+  const row = el('div', 'bl-tabs-row');
+  row.setAttribute('role', 'tablist');
+  insert(row, items);
+  const indicator = el('div', 'bl-tabs-indicator');
+  indicator.setAttribute('aria-hidden', 'true');
+  scroller.append(row, indicator);
+  e.appendChild(scroller);
+  const setStyle = variant(e, 'bl-tabs-', 'underline');
+  // A press marks its tab (and moves the indicator) in the frame after it; the app has the choice once that is painted (`choice.ts`).
+  const pick = choice(selection);
+  let shown: string | undefined;
+  // Frames a detached strip waits to be put on the page before it gives up showing its tab.
+  let waits = 0;
+  // The tab the indicator is under, and where it stands (none before the first time it is placed).
+  let chosenTab: HTMLElement | undefined;
+  let standing: { readonly x: number; readonly width: number } | undefined;
+  // The tab the indicator stands under (its id): a choice of another, once that tab is laid out, glides there.
+  let standingUnder: string | undefined;
+  // The glide running, if one is: a choice made while it runs starts the next glide from where the indicator is drawn.
+  let gliding: Animation | undefined;
+  /** Where the indicator is drawn now: its place mid-glide (its transform's translation and scale of its width), else where it stands. */
+  const drawnAt = (): Stand | undefined => {
+    if (!standing) return undefined;
+    if (!gliding || gliding.playState !== 'running') return standing;
+    const matrix = getComputedStyle(indicator).transform;
+    const parts = /matrix\(([^)]+)\)/.exec(matrix)?.[1]?.split(',').map(Number);
+    if (!parts || parts.length < 6 || parts.some(Number.isNaN)) return standing;
+    return { x: parts[4]!, width: parts[0]! * standing.width };
+  };
+  /** Puts the indicator under the chosen tab: gliding there when the choice changed since it last stood, at once otherwise. */
+  const stand = () => {
+    const tab = chosenTab;
+    // A tab not laid out yet (a strip drawn before it is on the page) is stood under once it is: the observer says when.
+    if (!tab?.isConnected || tab.offsetWidth === 0 || !e.classList.contains('bl-tabs-underline'))
+      return;
+    const slide = standingUnder !== undefined && standingUnder !== tab.dataset.tabId;
+    standingUnder = tab.dataset.tabId;
+    const to = indicatorUnder(tab);
+    if (standing && to.x === standing.x && to.width === standing.width) return;
+    // A tab that changes size mid-glide (its label turning medium as it is chosen) retargets the glide from where it is, never a jump.
+    const from = slide || gliding?.playState === 'running' ? drawnAt() : undefined;
+    gliding?.cancel();
+    gliding = undefined;
+    standing = to;
+    indicator.style.width = `${to.width}px`;
+    indicator.style.transform = `translateX(${to.x}px)`;
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!from || still || from.width <= 0 || to.width <= 0) return;
+    if (typeof indicator.animate !== 'function') return;
+    // From where it is drawn (the tab before, or mid-way to it), its edges gliding to this tab's, on the compositor.
+    const { frames, duration } = indicatorGlide(from, to);
+    gliding = indicator.animate(frames, { duration, easing: 'linear' });
+  };
+  // The tab, or the row, changes size (its label is read again, a face loads, the strip is laid out anew): the indicator goes under it at once.
+  const sized =
+    typeof ResizeObserver === 'function' ? new ResizeObserver(() => stand()) : undefined;
+  sized?.observe(row);
+  onCleanup(() => sized?.disconnect());
+  const mark = () => {
+    const chosen = String(pick.shown());
+    let found: HTMLElement | undefined;
+    for (const tab of row.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+      const on = tab.dataset.tabId === chosen;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (on) found = tab;
+    }
+    if (found !== chosenTab) {
+      if (chosenTab) sized?.unobserve(chosenTab);
+      if (found) sized?.observe(found);
+    }
+    chosenTab = found;
+    stand();
+    // A row that scrolls shows the tab that was chosen: centred where it can be, along the row only (the page does not move). A strip built
+    // before it is on the page (a route opened on its third tab) shows it once it is: a detached tab has nowhere to scroll to.
+    if (found && shown !== chosen) {
+      if (!found.isConnected) {
+        if (typeof requestAnimationFrame !== 'undefined' && waits++ < 60)
+          requestAnimationFrame(mark);
+        return;
+      }
+      shown = chosen;
+      found.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    }
+  };
+  bind(pick.shown, mark);
+  // Tabs drawn later (a `for`, a branch) are marked as they arrive.
+  if (typeof MutationObserver !== 'undefined')
+    new MutationObserver(mark).observe(row, { childList: true, subtree: true });
+  e.addEventListener('click', (event) => {
+    const tab = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-tab-id]');
+    if (tab && !(tab as HTMLButtonElement).disabled) pick.choose(tab.dataset.tabId ?? '');
+  });
+  return own(e, {
+    style: (v: Value<string>) => {
+      setStyle(v);
+      // A strip that becomes `underline` puts its indicator under its tab.
+      queueMicrotask(stand);
+    },
+    fullWidth: (v: Value<boolean> = true) =>
+      bind(v, (full) => e.classList.toggle('bl-tabs-full', !!full)),
+    onReorder: () => {},
+    dragTranslation: () => {},
+    pressOpenTab: () => {},
+  });
+}
+
+// ---- the AI chat's turns --------------------------------------------------------------------------
+
+/** What a turn's options say: whether it fades in, and the buttons or the feedback row under it. */
+interface TurnOptions {
+  readonly animate?: boolean;
+  readonly actions?: Child;
+  readonly feedback?: Child;
+}
+
+/** `AiChatMessageLine("…")`, `AiChatMessageLine(Markdown(…))`: a paragraph of a turn, or any view as a block of it. */
+export function AiChatMessageLine(content: Value<unknown> | Child): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-line');
+  const place = (value: unknown) => {
+    if (typeof value === 'string') {
+      const text = el('span', 'bl-chat-line-text');
+      text.textContent = value;
+      e.replaceChildren(text);
+    } else {
+      e.replaceChildren();
+      insert(e, value as Child);
+    }
+  };
+  bind(content as Value<unknown>, place);
+  return own(e, {
+    tint: (v: Value<string>) =>
+      bind(v, (tone) => e.classList.toggle('bl-chat-line-secondary', tone === 'secondary')),
+    selectable: (v: Value<boolean> = true) =>
+      bind(v, (on) => e.classList.toggle('bl-chat-line-fixed', !on)),
+  });
+}
+
+/** `AiChatUserMessage(AiChatMessageLine("…"), { animate: false })`: what the person wrote, on a card at the end of the column. */
+export function AiChatUserMessage(
+  content: Child,
+  options?: Value<TurnOptions | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-turn bl-chat-user');
+  const card = el('div', 'bl-chat-user-card');
+  insert(card, content);
+  e.appendChild(card);
+  const given = options === undefined ? undefined : $v(options);
+  if (given?.actions !== undefined) {
+    const actions = el('div', 'bl-chat-actions');
+    insert(actions, given.actions);
+    e.appendChild(actions);
+  }
+  e.classList.toggle('bl-chat-reveal', given?.animate !== false);
+  return e;
+}
+
+/** `AiChatAssistantMessage(AiChatMessageLine(Markdown(…)), { animate: false })`: the agent's reply in the page's own text, full width. */
+export function AiChatAssistantMessage(
+  content: Child,
+  options?: Value<TurnOptions | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-chat-turn bl-chat-assistant');
+  insert(e, content);
+  const given = options === undefined ? undefined : $v(options);
+  if (given?.feedback !== undefined) {
+    const feedback = el('div', 'bl-chat-feedback');
+    insert(feedback, given.feedback);
+    e.appendChild(feedback);
+  }
+  e.classList.toggle('bl-chat-reveal', given?.animate !== false);
+  return e;
+}
+
+// ---- ContextMenu ----------------------------------------------------------------------------------
+
+/**
+ * `ContextMenu(view, Item(…)…)`: the view as it is, with a menu that opens from a press: a right click, or a long press on touch (the
+ * view's own presses and selection are kept). The menu is `Menu`'s, anchored where the press was.
+ */
+export function ContextMenu(view: Child, ...rows: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-context-menu');
+  insert(e, view);
+  const anchor = el('span', 'bl-context-anchor');
+  anchor.tabIndex = -1;
+  const menu = Menu(anchor, ...rows);
+  menu.classList.add('bl-context-trigger');
+  e.appendChild(menu);
+  const open = (x: number, y: number) => {
+    const box = e.getBoundingClientRect();
+    menu.style.left = `${x - box.left}px`;
+    menu.style.top = `${y - box.top}px`;
+    anchor.click();
+  };
+  e.addEventListener('contextmenu', (event) => {
+    if ((event.target as HTMLElement | null)?.closest('input, textarea, a[href]')) return;
+    event.preventDefault();
+    open(event.clientX, event.clientY);
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  e.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') return;
+    const { clientX, clientY } = event;
+    cancel();
+    timer = setTimeout(() => open(clientX, clientY), 450);
+  });
+  for (const name of ['pointerup', 'pointercancel', 'pointermove', 'scroll'] as const)
+    e.addEventListener(name, cancel, { passive: true });
+  return own(e, {
+    // `presentedAt` and `actions` are the native menu's; a disabled menu opens nothing.
+    presentedAt: () => {},
+    actions: () => {},
+    disabled: (v: Value<boolean> = true) =>
+      bind(v, (off) => e.classList.toggle('bl-context-disabled', !!off)),
+  });
+}
+
+// ---- AmbientField ---------------------------------------------------------------------------------
+
+/** How long the field drifts once it wakes: the blobs' rise (the last starts at 1.19 s and takes 2.4 s) and a little drift after it. */
+const AMBIENT_AWAKE_MS = 4400;
+
+/**
+ * `AmbientField({ intensity: 1 })`: the colour field behind the welcome and the chat; it fills its parent and takes no touch. Its blobs rise
+ * once, and drift only while it is awake (`data-awake`): for a while after it comes into view and after the person touches, presses or
+ * focuses the screen it is on (its parent), as Alia's light does (`wakeOnInteraction`); out of view or at rest it keeps its place and asks
+ * for no frame.
+ */
+export function AmbientField(
+  options?: Value<{ intensity?: number; paused?: boolean } | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-ambient');
+  e.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 3; i++) e.appendChild(el('span', 'bl-ambient-blob'));
+  bind(options, (given) => {
+    e.style.setProperty('--bl-ambient-opacity', String(given?.intensity ?? 1));
+    e.toggleAttribute('data-paused', !!given?.paused);
+  });
+  let visible = true;
+  let awake = false;
+  const show = () => e.toggleAttribute('data-awake', awake && visible);
+  let waker: { wake: () => void; stop: () => void } | undefined;
+  // The field takes no touch: the screen it fills is what the person touches, its parent once it is in the page, or the
+  // view it is drawn under when it is a background (`.bl-underlay` holds the field alone).
+  const listen = () => {
+    const screen = e.parentElement?.closest<HTMLElement>(':not(.bl-underlay)');
+    if (waker || !screen) return;
+    waker = wakeOnInteraction(
+      screen,
+      () => {
+        awake = true;
+        show();
+      },
+      () => {
+        awake = false;
+        show();
+      },
+      AMBIENT_AWAKE_MS,
+    );
+  };
+  const view =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+          const was = visible;
+          visible = entry?.isIntersecting ?? true;
+          listen();
+          if (visible && !was) waker?.wake();
+          else show();
+        })
+      : undefined;
+  if (view) {
+    visible = false;
+    view.observe(e);
+  } else
+    queueMicrotask(() => {
+      listen();
+      waker?.wake();
+    });
+  onCleanup(() => {
+    view?.disconnect();
+    waker?.stop();
+  });
+  return own(e, {
+    paused: (v: Value<boolean> = true) => bind(v, (on) => e.toggleAttribute('data-paused', !!on)),
+  });
+}
+
+// ---- SuggestionStack ------------------------------------------------------------------------------
+
+/** A card of the welcome deck (`WelcomeSuggestion`). */
+interface Suggestion {
+  readonly id: string;
+  readonly icon: string;
+  readonly title: string;
+  readonly body: string;
+  readonly actionLabel: string;
+}
+
+/** The deck's own words and what choosing a card does. */
+interface DeckOptions {
+  readonly greeting: string;
+  readonly subtitle?: string | null;
+  readonly onSelect: (id: string) => unknown;
+}
+
+/**
+ * Where a turn of the wheel takes the deck's opening (px from its top; `stop` is where it is open), or null when the page's own scroll
+ * should run: forward from anywhere short of the stop opens it, back from the stop (or from inside the opening) folds it, and nothing
+ * else (past the stop the cards scroll freely, at the top a turn back has nowhere to go). The direction decides, as a flick does on the
+ * native apps (`snapTarget` in `SuggestionStackMotion.kt`): a wheel has no speed worth reading, and the browser's own snap would send a
+ * single notch back to where it came from.
+ */
+export function deckWheelTarget(at: number, delta: number, stop: number): number | null {
+  if (stop <= 0 || delta === 0) return null;
+  if (delta > 0) return at < stop - 1 ? stop : null;
+  return at > 0.5 && at <= stop + 1 ? 0 : null;
+}
+
+/**
+ * `SuggestionStack(cards, { greeting, subtitle, onSelect })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
+ * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
+ * cover opening them; a card's action chooses it. It is the page's scroll region.
+ */
+export function SuggestionStack(
+  cards: Value<readonly Suggestion[]>,
+  options: Value<DeckOptions>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-scroll bl-suggestion-deck');
+  marksAncestors(e);
+  // A deck with cards on the page's own scroll (not a sheet's or a dialog's) snaps the page (`nodes.css`): the page says so, once the deck is in it.
+  let onPage = false;
+  const placeDeck = () =>
+    queueMicrotask(() =>
+      pageFlag('bl-page-deck', e, onPage && e.isConnected && !e.closest('.bl-dialog-root')),
+    );
+  onCleanup(() => {
+    onPage = false;
+    pageFlag('bl-page-deck', e, false);
+  });
+  const column = el('div', 'bl-suggestion-column');
+  const heading = el('header', 'bl-suggestion-heading');
+  const title = el('h1', '');
+  const subtitle = el('p', '');
+  heading.append(title, subtitle);
+  column.appendChild(heading);
+  // The top snap position of the opening (`nodes.css`): the page rests here or at the stop, never between.
+  const home = el('div', 'bl-suggestion-home');
+  home.setAttribute('aria-hidden', 'true');
+  const stage = el('div', 'bl-suggestion-stage');
+  const marker = el('div', 'bl-suggestion-marker');
+  marker.setAttribute('aria-hidden', 'true');
+  const stop = el('div', 'bl-suggestion-stop');
+  stop.setAttribute('aria-hidden', 'true');
+  const list = el('div', 'bl-suggestion-list');
+  stage.append(marker, stop, list);
+  column.appendChild(stage);
+  e.append(home, column);
+
+  // The deck scrolls with whatever scrolls its screen: the document where the panel is a column of the page (the default, `nodes.css`), a host's
+  // scroller where a host gives one (a sheet's body), and the deck itself in a box of its own (a bounded panel). The CSS snap is that scroller's.
+  const own = () => /auto|scroll/.test(getComputedStyle(e).overflowY);
+  const host = (): HTMLElement | null => {
+    for (let n = e.parentElement; n && n !== e.ownerDocument.body; n = n.parentElement)
+      if (/auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
+    return null;
+  };
+  const box = (): HTMLElement | null => (own() ? e : host());
+  const page = () =>
+    (box() ?? e.ownerDocument.scrollingElement ?? e.ownerDocument.documentElement) as HTMLElement;
+  const win = () => box() ?? e.ownerDocument.defaultView ?? globalThis;
+  const events = () => box() ?? e.ownerDocument;
+  // Where the CSS snap puts the stage: its top less its scroll margin and the scroller's scroll padding (a toolbar's room).
+  const stopTop = () => {
+    const scroller = box();
+    const edge =
+      (parseFloat(getComputedStyle(stage).scrollMarginTop) || 0) +
+      (parseFloat(getComputedStyle(scroller ?? e.ownerDocument.documentElement).scrollPaddingTop) ||
+        0);
+    return (
+      stage.getBoundingClientRect().top -
+      (scroller ? scroller.getBoundingClientRect().top : 0) +
+      page().scrollTop -
+      edge
+    );
+  };
+  // The opening is the browser's own smooth scroll: it runs off the main thread, ends on the CSS snap point (`nodes.css`) and takes no
+  // script per frame; under `prefers-reduced-motion` it is instant. `gliding` holds the turns of a wheel that follow the first (a notch's
+  // tail, a trackpad's momentum) until the scroll has ended.
+  let gliding = false;
+  const glide = (to: number | 'stop') => {
+    const reduced =
+      typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior = (reduced ? 'instant' : 'smooth') as ScrollBehavior;
+    if (!reduced) {
+      gliding = true;
+      const land = () => {
+        gliding = false;
+        clearTimeout(timer);
+        events().removeEventListener('scrollend', land);
+      };
+      const timer = setTimeout(land, 700);
+      events().addEventListener('scrollend', land);
+    }
+    // The stop is where the stage's own snap and scroll margin put it: the browser finds it, the script measures nothing.
+    if (to === 'stop') stop.scrollIntoView({ block: 'start', behavior });
+    else win().scrollTo({ top: to, behavior });
+  };
+  // The wheel: one turn takes the opening to its end in one glide, and the turns that follow it (a notch's tail, a trackpad's momentum)
+  // are held until it lands. Touch and the keyboard go through the CSS snap (`nodes.css`), which rests on the same two ends.
+  e.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || stage.hidden) return;
+      if (gliding) {
+        event.preventDefault();
+        return;
+      }
+      const to = deckWheelTarget(page().scrollTop, event.deltaY, stopTop());
+      if (to === null) return;
+      event.preventDefault();
+      glide(to);
+    },
+    { passive: false },
+  );
+  const choose = (id: string) => void $v(options).onSelect(id);
+  // A press on the first cover opens the deck the same way.
+  const open = () => glide('stop');
+  bind(options, (given) => {
+    title.textContent = given.greeting;
+    subtitle.textContent = given.subtitle ?? '';
+    subtitle.hidden = !given.subtitle;
+  });
+  bind(cards, (given) => {
+    const items = given ?? [];
+    list.replaceChildren();
+    stage.hidden = items.length === 0;
+    e.toggleAttribute('data-has-items', items.length > 0);
+    onPage = items.length > 0;
+    placeDeck();
+    items.forEach((item, index) => {
+      const row = el('div', 'bl-suggestion-item');
+      row.style.setProperty('--deck-depth', String(Math.min(index, 2)));
+      row.style.setProperty('--deck-row-end', String(index + 2));
+      row.style.zIndex = String(items.length - index);
+      const card = el('div', 'bl-suggestion-card');
+      card.setAttribute('data-bloom-surface', '');
+      card.setAttribute('role', 'article');
+      const shell = el('div', 'bl-suggestion-shell');
+      const crop = el('div', 'bl-suggestion-crop');
+      const detail = el('div', 'bl-suggestion-detail');
+      // The open card (the web's `alia-welcome`): the ornament over the title, the text, and the action as a small outline pill.
+      const ornament = el('span', 'bl-suggestion-ornament');
+      ornament.setAttribute('aria-hidden', 'true');
+      ornament.textContent = item.icon;
+      const head = el('div', 'bl-suggestion-title');
+      const h2 = el('h2', '');
+      h2.textContent = item.title;
+      head.append(h2);
+      const body = el('p', 'bl-suggestion-body');
+      body.textContent = item.body;
+      const action = el('div', 'bl-suggestion-action');
+      // The action is Bloom's Button (ADR 0015): outline in the accent, compact, its words and a chevron.
+      const chevron = el('span', 'bl-suggestion-chevron');
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.textContent = '›';
+      const button = Button(item.actionLabel, chevron);
+      button.$own!.style!('outline' as never);
+      button.$own!.size!('compact' as never);
+      button.$own!.tint!('accent' as never);
+      button.addEventListener('click', () => choose(item.id));
+      action.appendChild(button);
+      detail.append(ornament, head, body, action);
+      crop.appendChild(detail);
+      shell.appendChild(crop);
+      card.appendChild(shell);
+      const summary = el(index === 0 ? 'button' : 'div', 'bl-suggestion-summary');
+      const symbol = el('span', 'bl-suggestion-symbol');
+      symbol.setAttribute('aria-hidden', 'true');
+      symbol.textContent = item.icon;
+      const lines = el('span', 'bl-suggestion-lines');
+      const strong = el('strong', '');
+      strong.textContent = item.title;
+      const preview = el('span', 'bl-suggestion-preview');
+      preview.textContent = item.body;
+      lines.append(strong, preview);
+      summary.append(symbol, lines);
+      if (summary instanceof HTMLButtonElement) {
+        summary.type = 'button';
+        summary.setAttribute('aria-label', `${item.title}. ${item.body}`);
+        summary.addEventListener('click', () => (items.length === 1 ? choose(item.id) : open()));
+      } else summary.setAttribute('aria-hidden', 'true');
+      card.appendChild(summary);
+      row.appendChild(card);
+      list.appendChild(row);
+    });
+  });
+  return e;
+}
+
+// ---- EmptyView ------------------------------------------------------------------------------------
+
+/** `EmptyView()`: a view that draws nothing (a branch with nothing to show, a closure that must return a view). It takes no room, and no gap in its stack. */
+export function EmptyView(): BloomElement {
+  const e: BloomElement = el('div', 'bl-empty-view');
+  e.hidden = true;
+  e.setAttribute('aria-hidden', 'true');
+  return e;
+}

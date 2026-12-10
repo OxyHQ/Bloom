@@ -1,0 +1,2 @@
+/// Whether this platform vibrates: the web does not (the haptics row says "Available in the mobile app.").
+let hapticsAvailable = false

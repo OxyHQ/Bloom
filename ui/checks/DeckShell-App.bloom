@@ -1,0 +1,130 @@
+import Bloom
+import AppShell
+import Deck
+
+public enum Route: Routable {
+  case home
+  case list
+  case detail(id: String)
+}
+
+/// Whether the Deck is on, as a model the sidebar's button and the shell read.
+@Observable
+final class ShellState {
+  static let shared = ShellState()
+  var deckOn: Bool = true
+  var menuOpen: Bool = false
+}
+
+/// A screen of a panel: its own top toolbar, scroll and soft edge, and a way to go deeper.
+struct Page: View {
+  public let route: Route
+  @Environment(\.deckOpenSplit) private var openSplit
+  @Environment(\.deckHosted) private var hosted
+  @Environment(\.deckChannel) private var channel
+  private let model = ShellState.shared
+  /// What a screen holds in its own state: a counter the check reads back after the shell changes layout (the screen is drawn once, never again).
+  @State private var taps = 0
+
+  func title() -> String {
+    switch route {
+    case .home: "Home"
+    case .list: "List"
+    case let .detail(id): "Detail \(id)"
+    }
+  }
+
+  public var body: some View {
+    // A ZStack around the scroller, as a feed over its overlay is: it must be as bounded as the scroller is.
+    ZStack {
+      ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        Button("Tap \(taps)").onPress { taps = taps + 1 }
+        Button("Navigation menu").onPress { model.menuOpen = !model.menuOpen }
+        Button("Open detail").onPress { push(Route.detail(id: title())) }
+        // A column is built inside the Deck (its own split); the main screen is built once, outside it, and asks the shell's channel.
+        Button("Open split").onPress { if hosted { openSplit("/list") } else { _ = channel.split("/list") } }
+        NavigationLink(Route.detail(id: "beside"), newPanel: true) { Text("Open beside") }
+        for i in 0..<60 {
+          Text("\(title()) row \(i)").frame(width: .full, height: .xl).background(.primary)
+        }
+      }
+      }
+    }
+    .topToolbar(TopToolbar(title()).scrollEdge(.softToolbar))
+  }
+}
+
+/// A sidebar of plain rows, shorter than a window of 800 and taller than one of 500, as Mention's is, in a room of its own that scrolls them (BloomUI's `Sidebar`, the kit's
+/// `SidebarScrollArea`): the shell's column never scrolls. A press on its button is a press outside every panel: it goes to the main panel.
+struct Rows: View {
+  @Environment(\.pathname) private var pathname
+  private let model = ShellState.shared
+
+  public var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .none) {
+        Text("path:\(pathname)")
+        Button("Sidebar list").onPress { push(Route.list) }
+        Button("Toggle Deck").onPress { model.deckOn = !model.deckOn }
+        for i in 0..<9 {
+          Text("Row \(i)").frame(width: .full, height: "5xl").shrink(.never)
+        }
+      }
+    }
+    .frame(height: .full)
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  private let model = ShellState.shared
+  /// The saved columns: the main panel is the shell's own (the page's stack), the Deck's first panel, and is not one of them.
+  private let deck = DeckState(
+    key: "check.deck",
+    defaults: [
+      DeckPanelState(id: "deck-1", source: "/list"),
+      DeckPanelState(id: "deck-2", source: "/list"),
+      DeckPanelState(id: "deck-3", source: "/list"),
+    ],
+  )
+
+  /// What another device's snapshot says: one panel, 500 wide, fixed.
+  func remote() {
+    deck.apply(DeckSnapshot(panels: [DeckPanelRecord(id: "deck-1", source: "/list", width: 500.0, resizable: true, appearance: "solid", parts: [])], active: "deck-1", next: 9))
+  }
+
+  func shellInside() -> View {
+    AppShell(
+      presentation: .framed,
+      sidebar: Rows(),
+      main: NavigationStack(root: Route.home) { route in Page(route: route) },
+      deck: model.deckOn ? { Deck(
+        state: deck,
+        title: { panel in panel.id },
+        screen: { part in NavigationStack(root: Route.home) { route in Page(route: route) } },
+        add: VStack(spacing: .sm) {
+          Button("Add panel").onPress { deck.add("/list") }
+          Button("Apply remote").onPress { remote() }
+        }.frame(width: "120").padding(.top, .md),
+      ) } : none,
+      // A sign-in banner as Mention's: a soft scrim of 96 over the posts, then its words (the panel's bottom toolbar, over the panel's foot).
+      footer: VStack(spacing: .none) {
+        EdgeScrim(.bottom).color(.surfaceFill).frame(width: .full, height: "96")
+        Text("Footer banner").frame(width: .full).padding(.lg).background(.surfaceFill)
+      },
+      bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
+      drawer: .reveal,
+      drawerOpen: Binding(get: model.menuOpen, set: { on in model.menuOpen = on })
+    )
+  }
+
+  /// The shell as Mention holds it: inside views of the app's own (a function's stack, a wrapper), which give it no height.
+  func shell() -> View {
+    VStack(spacing: .none) { shellInside() }
+  }
+
+  public var body: some View {
+    VStack(spacing: .none) { shell() }
+  }
+}

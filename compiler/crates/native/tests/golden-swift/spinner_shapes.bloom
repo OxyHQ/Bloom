@@ -1,0 +1,17 @@
+/// Bloom's spinner (`ProgressView`, `Loading`, `SpinnerIcon`, a busy `Button`) and its silhouettes (`Avatar.shape`, `Shape`).
+public struct SpinnerShapes: View {
+  let busy: Bool
+
+  var body: some View {
+    VStack {
+      ProgressView()
+      Loading().size(.lg).tint(.danger)
+      SpinnerIcon().size(.xl).tint(.onPrimary)
+      Button("Save").loading(busy)
+      Avatar("https://example.com/ana.png").shape(.verySunny)
+      Avatar("https://example.com/bo.png").shape("4-sided-cookie")
+      Shape("heart").size(.xl).fill(.primary)
+      Shape("soft-burst").size(.xl).stroke(.primary, .thick)
+    }
+  }
+}

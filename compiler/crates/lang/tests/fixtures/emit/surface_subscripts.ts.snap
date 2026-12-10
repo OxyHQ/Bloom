@@ -1,0 +1,45 @@
+import { $r, $switch, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+export interface User {
+  readonly name: string;
+}
+
+export function first(xs: readonly string[]): string {
+return xs[0]!;
+}
+
+export function lastName(users: readonly User[]): string {
+if ((users.length === 0)) {
+return "";
+}
+return users[users.length - 1]!.name;
+}
+
+export function maybe(xs: readonly string[], i: number): string {
+return xs[i] ?? "none";
+}
+
+export function nested(grid: readonly (readonly number[])[]): number {
+return grid[0]![1]!;
+}
+
+export function holes(xs: readonly (number | undefined)[]): number {
+return xs[0] ?? (-1);
+}
+
+export function lookup(d: Readonly<Record<string, number>>, key: string): number {
+return $own(d, key) ?? 0;
+}
+
+export interface RowProps {
+  readonly users: readonly User[];
+}
+export function Row(props: RowProps): Node {
+const $view = $switch(() => (props.users.length > 0) ? 0 : 1, [() => Text($r(() => props.users[0]!.name))]);
+return $view;
+}
+

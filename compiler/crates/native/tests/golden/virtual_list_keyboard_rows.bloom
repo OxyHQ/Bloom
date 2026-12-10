@@ -1,0 +1,10 @@
+// A feed whose rows are one focus group for a keyboard or a D-pad (`.keyboardNavigation(.rows)`): j/k and ↓/↑ move row by row,
+// Enter or the D-pad's centre opens the row.
+public struct Feed: View {
+  let posts: [String]
+
+  var body: some View {
+    VirtualList(posts, { row in Text(row.item).onPress {} })
+      .keyboardNavigation(.rows)
+  }
+}

@@ -1,0 +1,78 @@
+---
+title: SettingsDialog
+description: BloomUI's settings, in Bloom's language — pages grouped in sections, a dialog on the web and the navigation stack's screens on Android and iOS.
+order: 98
+---
+
+# SettingsDialog
+
+`SettingsDialog` is an app's settings as one BloomUI component (`ui/Sources/SettingsDialog`, `import SettingsDialog`): the app declares its pages, grouped in sections, and gives each page's view; Bloom draws the list, frames the pages and decides where they open. It is the port of the kit's [`SettingsModal`](/docs/settings-modal) and `SettingsLayout` to the new Bloom.
+
+| Platform | How the settings open |
+| --- | --- |
+| Web | A modal dialog over the page (Bloom's `Dialog`: its backdrop, focus, Escape and the page made inert). In a window from `lg` (or from `md` with a fine pointer) the list is a rail beside the page, 274 wide (220 below `lg`), and a page is always shown, the first until another is chosen. In a narrower one the list comes first, each row going into its page, and the page has Back to the list. The panel is the kit's 871×614; the rail and the page each scroll in themselves. |
+| Android, iOS | Screens of the app's navigation stack: the list, then each page pushed over it, with the stack's Back and its predictive gesture. |
+
+The app never chooses between them: the same calls open a dialog on the web and push a screen on a native host.
+
+## Using it
+
+```swift
+import SettingsDialog
+
+public enum Route: Routable {
+  case home
+  case settings(page: String?)   // `/settings`, `/settings/<page>`
+}
+
+/// One state for the app's settings, beside the routes (so `Route.home` exists when it is made).
+let settings = SettingsDialogState(route: { page in Route.settings(page: page) }, home: Route.home)
+
+func settingsGroups() -> [SettingsDialogGroup] {
+  [
+    SettingsDialogGroup(id: "personal", title: "Settings", pages: [
+      SettingsDialogPage(id: "account", title: "Account", icon: .user),
+      SettingsDialogPage(id: "privacy", title: "Privacy", icon: .eyeOff),
+    ]),
+  ]
+}
+
+// The settings route: the list or a page on a native host; on the web the address opens the dialog and goes back.
+case let .settings(page):
+  SettingsDialogScreen(state: settings, page: page, title: "Settings", groups: settingsGroups(),
+                       content: { id in SettingsPageView(id: id) })
+
+// Once, in the app's shell: the dialog on the web; nothing on a native host.
+SettingsDialog(state: settings, title: "Settings", groups: settingsGroups(), page: { id in SettingsPageView(id: id) })
+
+// Anywhere: a sidebar row, a link, a page that opens another.
+Button("Settings").onPress { settings.open() }
+Button("Privacy").onPress { settings.open("privacy") }
+```
+
+- **A page is plain content**: its sections and rows, no scroll, title or Back of its own. The settings give it its scroll, its title (its row's, or `pageTitle(id)` for a page the list does not hold, one reached from another page) and its Back.
+- **`SettingsDialogState`** is the app's one state: `isPresented` and `page` (the web's dialog), `query` (the list's search), `route(page)` (the settings route the native stack pushes) and `home` (where the web goes when a settings address was opened with nothing under it). `open(page)` opens the settings at a page (the list for `none`), `show(page)` goes to a page from inside them, `leave(route)` goes to a place outside them (the dialog closes on the web; the route is pushed over the settings on a native host), `back()` and `close()` are the dialog's.
+- **`SettingsSkeleton(count:)`** is what a page draws while its values are read (never a spinner): `count` bordered rows (5 by default), each a title line over a description line and a toggle's pill.
+- **`BloomPreferences`** is the person's own preferences every app reads, kept on the device: `haptics` (what the root gives `.haptics(_:)`) and `videoAutoplay` (`always`, `wifi`, `never`; `autoplaysMedia` is what a video's `.autoplay(_:)` takes: on Wi-Fi only it holds back while `NetworkStatus.isMetered`, a cellular or metered network). `HapticsSettingRow` and `VideoAutoplaySettingRow` are its rows for an Accessibility page (the kit's `useHapticsSettingRow`, `useVideoAutoplaySettingRow`), their words `BloomPreferencesLabels` (English until the app gives its own); the haptics row is disabled on the web, where nothing vibrates.
+- **`FormSkeleton(count:)`** is a settings form's placeholder: `count` fields (4 by default), each a label line over its field, the second one an area.
+- **`ListSkeleton(count:)`** is a list's placeholder (the kit's `ListSkeleton`): `count` rows (5 by default), each 16 in with a hairline under it, a 40 disc beside a title line and a shorter one; two of them in a list's foot while its next page is read.
+- **Options** shared by `SettingsDialog` and `SettingsDialogScreen`: `pageTitle`, `header` (drawn above the list while its search is empty: an account card), `pageActions(id)` (a page's own actions, Save and Cancel, at the end of its bar: the kit's page actions) and `labels` (`SettingsDialogLabels`: `close`, `back`, `search`, `noResults`, English until the app gives its own; a `search` placeholder draws the list's search field, which keeps the pages whose title holds its text).
+
+## Anatomy
+
+The kit's rail, row for row:
+
+- **List**: 10 in from the rail's edges, with no bar of its own beside a page (the narrow dialog's list has one); groups 20 apart; each group 4 from its top, its heading (8 in, `body` medium, the secondary text) 6 above its rows, the rows 4 apart.
+- **Row**: 8 all round, corner 10; the glyph (20, the secondary icon) 8 from its title (`body` medium, one line). Selected (the page beside the rail): `background/tertiary`; hovered (the web): the same at 60%. A row that goes into its page has a chevron and its title in the text colour.
+- **Bar** (the web's panes): the kit's toolbar row, 12 from the pane's edges: Back (a page of the narrow dialog), the title (a heading, one line), the page's actions, the close button. The page is inset 32 (24 below `lg`, 16 in the narrow dialog), its first row 12 under the bar (16 in the narrow dialog).
+- **Screens** (native): the list and each page in a column of at most 640, inset 16 (12 above, 24 below), the title and the page's actions in the top toolbar, the list's search there too when it has one.
+
+It is pure flow (stacks, their spacing, padding and frames): the dialog is the language's own `Dialog`, and the screens are the stack's own, so there is no second dialog and no second navigation.
+
+## Platform files
+
+How each platform presents is the module's platform alternatives, which the compiler picks: `SettingsPresentation.bloom` (push the settings route) and `.web.bloom` (present the dialog), `SettingsDialogScreen.bloom` (the list or the page as a screen) and `.web.bloom` (open the dialog and leave the address), `SettingsDialog.bloom` (nothing) and `.web.bloom` (the dialog), `SettingsDialogRowSurface.bloom` and `.web.bloom` (the web adds the hover wash and the focus ring).
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.

@@ -130,6 +130,24 @@ section), never a token constant. Never edited by hand: the same rule as
 every other generated file in Bloom. Pixel parity is measured against today's Bloom on the device, not against the
 token file.
 
+### Glyphs
+
+Bloom's glyph set is `runtime/web/src/glyphs.generated.ts`: one export per component, its path in a 24-unit
+box (`RiHomeLine`, Bloom's own `LikeIcon`). The native runtimes' glyphs are generated from it by
+`compiler/crates/native/scripts/icons.py`: Android's `runtime/android/so/oxy/bloom/ui/Icons.kt` holds the
+glyphs named in `compiler/crates/native/scripts/glyphs/` (one `<name>.txt` per glyph, the name as the
+language spells it), iOS's `runtime/ios/Sources/BloomUI/Generated/Glyphs.generated.swift` (`--swift`) every
+glyph of the set. To add an icon:
+
+1. Add its path to `glyphs.generated.ts`: a Remix icon as `export const Ri<Name>Line = "<d>";` (and its
+   `Fill` form if a tab selects it), a glyph of Bloom's own as `<Name>Icon` with its name in the checker's
+   own icons (`bloomui.rs`). A glyph that is not a filled 24-unit box gets its box and stroke in
+   `icons.py`'s `OWN_BOXES`.
+2. For Android, add `compiler/crates/native/scripts/glyphs/<name>.txt` (one line on what draws it).
+3. Run `python3 compiler/crates/native/scripts/icons.py` and `python3 compiler/crates/native/scripts/icons.py --swift`,
+   and commit the outputs with the source. `--check` writes nothing and fails on a stale output;
+   `compiler/crates/native/tests/icons_fresh.rs` runs both checks.
+
 ## Theme: Bloom's theming carried over unchanged (owner's rule)
 
 Bloom's whole theming system is the native theme, with one source of truth and no hand-copied
@@ -279,7 +297,7 @@ its own blur, tint, rim, shadow, press, stretch or haptic.
 ### The primitive
 
 The language already has it: `.glass(_:)` with `GlassMaterial` (`regular`, `clear`) and its
-methods (`.tint(role, opacity)`, `.dimmed()`, `.interactive()`), `glassID` / `glassUnion` /
+methods (`.tint(role, opacity)`, `.interactive()`), `glassID` / `glassUnion` /
 `glassTransition`, and `Surface`. The native runtimes implement that surface once, as one type
 and one modifier:
 
@@ -532,7 +550,7 @@ On a Mac with Xcode, an installed iPhone simulator and XcodeGen, `crates/native/
 
 ## Conformance
 
-One suite, `packages/bloom-language-compiler/conformance/`: each case is a `.bloom` program and
+One suite, `compiler/conformance/`: each case is a `.bloom` program and
 its expected output (printed lines, JSON text, formatted strings). It runs on the TypeScript
 backend (Node), on Kotlin (JVM unit tests, plus a device lane through hangar) and on Swift (the
 Mac lane; the Foundation parts also on Linux, `swift test` against Node's expected output). Golden emit tests per construct live with each backend; the conformance suite is what

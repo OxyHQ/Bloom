@@ -1,0 +1,2324 @@
+// BloomUI's modifiers on the DOM (ADR 0004). `m$name(node, …args)` applies `.name(…)` to the node
+// a chain built and returns it (or the element that wraps it). An argument is a value or a getter
+// (bound with one computation). Token values come from `spec/language.json`'s scales
+// (`tokens.generated.ts`), written through the CSSOM, which a `style-src 'self'` CSP allows; a
+// colour role is its theme variable. A node's own modifier (`.size` on a button, `.title` on a
+// section) is that element's `$own` handler.
+
+import { glass } from './glass';
+import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
+import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
+import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
+import type { BloomElement } from './nodes';
+import type { ErrorBoundaryContext } from './error-boundary';
+import { disable, ownCall, stopInherited } from './environment';
+import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
+import * as tokens from './tokens.generated';
+import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
+import { mountAliaLight } from './alia-light';
+import { animate, type AnimationValue } from './timing';
+import {
+  documentLanguage,
+  documentLink,
+  documentMeta,
+  documentStructuredData,
+  documentTitle,
+} from './document-head';
+import { keyboardShortcut } from './shortcuts';
+import { drawConcentric, recordCorners, recordEdges } from './concentric';
+import { boundedHost, childrenChanged, styleChanged } from './marks';
+
+type Css = Partial<Record<string, string>>;
+
+/** The element a chain's node is (an SVG mark is one: its frame, colour and padding are its own); anything else (a view's nodes, a region) wrapped in one. */
+function element(node: Node): BloomElement {
+  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
+  const e: BloomElement = el('div', 'bl-v');
+  insert(e, node);
+  return e;
+}
+
+function style(e: HTMLElement, css: Css): void {
+  for (const [k, v] of Object.entries(css)) {
+    if (v !== undefined) e.style.setProperty(k, v);
+  }
+}
+
+function bindStyle<T>(e: HTMLElement, value: Value<T>, css: (v: T) => Css): void {
+  let last: Css = {};
+  bind(value, (v) => {
+    for (const k of Object.keys(last)) e.style.removeProperty(k);
+    last = css(v);
+    style(e, last);
+    // The stack it is in reads its children's inline style (a child that grows, one that is the column's width: `marks.ts`).
+    styleChanged(e);
+  });
+}
+
+export const px = (v: number | string): string => (typeof v === 'number' ? `${v}px` : v);
+
+/** A space token (`md`), a number (points), or a CSS length as written (`"20px"`). */
+export function space(v: string | number | null | undefined): string | undefined {
+  if (v == null) return undefined;
+  if (typeof v === 'number') return `${v}px`;
+  const t = tokens.space[v];
+  if (t !== undefined) return px(t);
+  return /^\d+(\.\d+)?$/.test(v) ? `${v}px` : v;
+}
+
+export function length(v: string | number | null | undefined): string | undefined {
+  if (v == null) return undefined;
+  if (typeof v === 'number') return `${v}px`;
+  const t = tokens.length[v];
+  if (t !== undefined) return String(t);
+  return space(v);
+}
+
+export function color(v: string | null | undefined): string | undefined {
+  if (v == null) return undefined;
+  const known = tokens.colors[v];
+  if (known !== undefined) return known;
+  // A role at an opacity (`"primary/10"`, `"foreground/50"`): the role's colour at that percent, over nothing (`color-mix`), as Android paints it (`.copy(alpha: 0.10)`).
+  const slash = v.indexOf('/');
+  if (slash > 0) {
+    const base = tokens.colors[v.slice(0, slash)];
+    const opacity = Number(v.slice(slash + 1));
+    if (base !== undefined && Number.isFinite(opacity) && opacity >= 0 && opacity <= 100)
+      return `color-mix(in srgb, ${base} ${opacity}%, transparent)`;
+  }
+  return v;
+}
+
+const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * `Color(hex: s)` of a `.bloom` file with a computed `s`: the hex itself, which CSS paints, or
+ * transparent when it is no hex (a colour read from data must not stop the view drawing). A
+ * literal is checked by bloomc and written as the string.
+ */
+export function colorHex(hex: string): string {
+  return HEX.test(hex) ? hex.toLowerCase() : 'transparent';
+}
+
+/** `Color(red:green:blue:opacity:)` of a `.bloom` file: each channel from 0 to 1, clamped, as a hex. */
+export function colorRGB(red: number, green: number, blue: number, opacity = 1): string {
+  const byte = (channel: number) =>
+    Math.round(Math.min(1, Math.max(0, Number.isNaN(channel) ? 0 : channel)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${byte(red)}${byte(green)}${byte(blue)}${opacity >= 1 ? '' : byte(opacity)}`;
+}
+
+/**
+ * `Color(mix: a, with: b, by: t)` of a `.bloom` file: `a` mixed toward `b` by the fraction `t`
+ * (0 is `a`, 1 is `b`, clamped), as CSS's `color-mix(in srgb, …)`. Either colour is a role (kept
+ * as its theme variable, so the mix follows the scheme and the preset) or any CSS colour, another
+ * mix included; the browser does the maths when it paints, nothing is measured here.
+ */
+export function colorMix(a: string, b: string, by: number): string {
+  const share = Number.isNaN(by) ? 0 : Math.min(1, Math.max(0, by));
+  // Two decimals of a percent are far below what a pixel shows, and keep float noise out of the CSS.
+  const keep = Number(((1 - share) * 100).toFixed(2));
+  return `color-mix(in srgb, ${color(a) ?? 'transparent'} ${keep}%, ${color(b) ?? 'transparent'})`;
+}
+
+/**
+ * `Color(light: a, dark: b)` of a `.bloom` file: `a` in the light scheme, `b` in the dark one, as
+ * CSS's `light-dark()`, which the page's `color-scheme` answers (Bloom's themes set it, so a view
+ * under a forced light or dark scope follows that scope). Either colour is a role (kept as its
+ * theme variable) or any CSS colour, a mix included.
+ */
+export function colorPair(light: string, dark: string): string {
+  return `light-dark(${color(light) ?? 'transparent'}, ${color(dark) ?? 'transparent'})`;
+}
+
+const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
+export const EDGES: Record<string, readonly string[]> = {
+  all: ['top', 'right', 'bottom', 'left'],
+  horizontal: ['inline-start', 'inline-end'],
+  vertical: ['top', 'bottom'],
+  top: ['top'],
+  bottom: ['bottom'],
+  leading: ['inline-start'],
+  trailing: ['inline-end'],
+  left: ['left'],
+  right: ['right'],
+};
+
+/** `.padding(.md)`, `.padding(.horizontal, .lg)`, `.padding(12)`. */
+function edged(
+  property: 'padding' | 'margin',
+  a: Value<unknown>,
+  b?: Value<unknown>,
+): (e: HTMLElement) => void {
+  return (e) => {
+    const edge = b === undefined ? 'all' : String($v(a));
+    const value = b === undefined ? a : b;
+    const sides = EDGES[edge] ?? ALL;
+    bindStyle(e, value, (v) => {
+      const len = space(v as string | number);
+      // The room a padding leaves is part of the shape a concentric view inside takes its corners from (`concentric.ts`).
+      if (property === 'padding') recordEdges(e, 'pad', sides, len);
+      return Object.fromEntries(sides.map((s) => [`${property}-${s}`, len]));
+    });
+  };
+}
+
+export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknown>): BloomElement {
+  let e = element(node);
+  // A node that pads its own content (a dialog's panel) takes it.
+  if (b === undefined && ownCall(e, 'padding', [a])) return e;
+  // A padding after a paint is outside it: the painted element is wrapped.
+  if (e.$painted) {
+    // ...as wide as the view it pads when that one fills the width (`bl-wide`, `core.ts`).
+    const outer: BloomElement = el(
+      'div',
+      e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide')
+        ? 'bl-v bl-wide'
+        : 'bl-v',
+    );
+    outer.appendChild(e);
+    childrenChanged(outer);
+    outer.$control = e.$control ?? e;
+    e = outer;
+  }
+  edged('padding', a, b)(e);
+  return e;
+}
+
+export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): BloomElement {
+  const e = element(node);
+  edged('margin', a, b)(e);
+  return e;
+}
+
+export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  // An avatar group's own: the gap of its row layout, not the CSS gap.
+  if (ownCall(e.$control ?? e, 'spacing', [v])) return e;
+  bindStyle(e, v, (s) => ({ gap: space(s) }));
+  // A stack that spaces its children owns the room between them: a grouped section in it keeps no room of its own (`nodes.css`).
+  bind(v, (s) => {
+    const gap = space(s);
+    e.classList.toggle('bl-gapped', gap != null && parseFloat(gap) > 0);
+  });
+  return e;
+}
+
+export const ALIGN: Record<string, string> = {
+  leading: 'flex-start',
+  trailing: 'flex-end',
+  top: 'flex-start',
+  bottom: 'flex-end',
+  firstTextBaseline: 'baseline',
+  lastTextBaseline: 'last baseline',
+};
+
+export function m$align(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  // A hover card's own: how it lines up with its trigger, not its children's cross axis.
+  if (ownCall(e, 'align', [v])) return e;
+  bindStyle(e, v, (a) => ({ 'align-items': ALIGN[a] ?? String(tokens.alignment[a] ?? a) }));
+  return e;
+}
+
+export const JUSTIFY: Record<string, string> = {
+  start: 'flex-start',
+  end: 'flex-end',
+  center: 'center',
+  between: 'space-between',
+  spaceBetween: 'space-between',
+  around: 'space-around',
+  spaceAround: 'space-around',
+  evenly: 'space-evenly',
+  spaceEvenly: 'space-evenly',
+};
+
+export function m$justify(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (j) => ({ 'justify-content': JUSTIFY[j] ?? j }));
+  return e;
+}
+
+export function m$alignSelf(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'align-self': ALIGN[a] ?? String(tokens.alignment[a] ?? a) }));
+  return e;
+}
+
+export type Frame = Partial<
+  Record<'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight', string | number>
+>;
+export const FRAME: Record<keyof Frame, string> = {
+  width: 'width',
+  height: 'height',
+  minWidth: 'min-width',
+  maxWidth: 'max-width',
+  minHeight: 'min-height',
+  maxHeight: 'max-height',
+};
+
+/** `.frame(width: .full)`, `.frame(maxWidth: "480")`, `.frame(.full)`. */
+export function m$frame(
+  node: Node,
+  a: Value<Frame | string | number>,
+  b?: Value<string | number>,
+): BloomElement {
+  const e = element(node);
+  // A node whose frame is its own panel's (a dialog's width and ceiling) takes it.
+  if (ownCall(e, 'frame', b === undefined ? [a] : [a, b])) return e;
+  // A view with a width of its own (`bl-w`) stops the stacks around a full child from filling past it; a full one fills them (`core.ts`'s `widen`).
+  const sized = (width: unknown) => {
+    const full = String(width) === 'full';
+    e.classList.toggle('bl-w', width !== undefined && !full);
+    if (width !== undefined && !full) e.classList.remove('bl-wide');
+    return full;
+  };
+  // The same for the height: `bl-own-h` stops the stacks around a full child from filling past it (`core.ts`'s `heighten`).
+  const tall = (height: unknown) => {
+    const full = String(height) === 'full';
+    e.classList.toggle('bl-own-h', height !== undefined && !full);
+    if (height !== undefined && !full) e.classList.remove('bl-tall');
+    return full;
+  };
+  const filled = () => {
+    if (e.classList.contains('bl-fill-w')) widen(e.parentElement);
+    if (e.classList.contains('bl-fill-h')) heighten(e.parentElement);
+  };
+  bindStyle(e, a, (f) => {
+    if (typeof f !== 'object' || f === null) {
+      e.classList.toggle('bl-fill-w', sized(f));
+      const height = b === undefined ? undefined : $v(b);
+      e.classList.toggle('bl-fill-h', tall(height));
+      filled();
+      const css: Css = { width: length(f) };
+      if (b !== undefined) css.height = length(height);
+      return css;
+    }
+    const css: Css = {};
+    for (const [k, v] of Object.entries(f)) {
+      const prop = FRAME[k as keyof Frame];
+      if (prop) css[prop] = length(v);
+    }
+    // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
+    // what is left, as SwiftUI places it: the content column of a wide screen is centred.
+    // A fractional maximum (`"4/5"`, `"80%"`) is the other flexible frame: the view hugs its content up to that share of its parent (a bubble).
+    const fractional =
+      typeof f.maxWidth === 'string' &&
+      f.maxWidth !== 'full' &&
+      /%$/.test(length(f.maxWidth) ?? '');
+    e.classList.toggle(
+      'bl-max-w',
+      f.maxWidth !== undefined && f.width === undefined && !fractional,
+    );
+    e.classList.toggle('bl-max-frac', fractional && f.width === undefined);
+    // `maxWidth: .full` or `maxHeight: .full` is a view that fills what it is in: in a ZStack, which centres what it holds, it stretches.
+    e.classList.toggle(
+      'bl-fill-w',
+      sized(f.width) ||
+        (f.maxWidth !== undefined && f.width === undefined && String(f.maxWidth) === 'full'),
+    );
+    // `height: .full` or `maxHeight: .full` fills the height its column has left, the row's or the cell's (`bl-fill-h`, `nodes.css`).
+    e.classList.toggle(
+      'bl-fill-h',
+      tall(f.height) ||
+        (f.maxHeight !== undefined && f.height === undefined && String(f.maxHeight) === 'full'),
+    );
+    filled();
+    return css;
+  });
+  return e;
+}
+
+/** A child that grows marks itself, so the stack that holds it can fill the room its parent gives (a SwiftUI stack with a flexible child does). */
+function markGrows(e: HTMLElement, grow: unknown) {
+  const n = Number.parseFloat(String(grow));
+  e.toggleAttribute('data-grows', Number.isFinite(n) && n > 0);
+}
+
+export function m$flex(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (f) => {
+    const known = tokens.flex[String(f)];
+    markGrows(e, known ? known[0] : f);
+    if (known)
+      return {
+        'flex-grow': String(known[0]),
+        'flex-shrink': known[1] == null ? undefined : String(known[1]),
+        'flex-basis': known[2] ?? undefined,
+      };
+    return { flex: String(f) };
+  });
+  return e;
+}
+
+export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (g) => {
+    markGrows(e, g);
+    return { 'flex-grow': String(g) };
+  });
+  return e;
+}
+
+/**
+ * Width divided by height, just as on React Native and Compose. A view as tall as its room (`.frame(height: .full)` before it) takes its
+ * width from the ratio, as SwiftUI's and Compose's do: it has a width of its own, so a child that fills the width (a picture across it)
+ * does not widen it to its row (a story's 9:16 card between two arrows).
+ */
+export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
+  const e = element(node);
+  // A view that also sizes itself by the ratio (a video under a ceiling, `video.ts`) takes it.
+  if (ownCall(e, 'aspectRatio', [value])) return e;
+  bindStyle(e, value, (ratio) => ({
+    'aspect-ratio': Number.isFinite(ratio) && ratio > 0 ? String(ratio) : undefined,
+  }));
+  if (e.classList.contains('bl-fill-h') && !e.classList.contains('bl-fill-w')) {
+    e.classList.remove('bl-wide');
+    e.classList.add('bl-w');
+  }
+  return e;
+}
+
+export function m$shrink(node: Node, v: Value<number | string> = 1): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => ({
+    'flex-shrink': String(tokens.shrink[String(s)] ?? s),
+    'min-width': '0',
+  }));
+  return e;
+}
+
+export function m$wrap(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (w) => ({ 'flex-wrap': w ? 'wrap' : 'nowrap' }));
+  return e;
+}
+
+// ---- paint -------------------------------------------------------------------------
+
+export function m$foreground(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  // A field's ink is its words' and its caret's (`--bl-tf-text`, which its input reads), not only the shell's.
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (c) =>
+    field ? { color: color(c), '--bl-tf-text': color(c) } : { color: color(c) },
+  );
+  return e;
+}
+export const m$foregroundStyle = m$foreground;
+
+export function m$background(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  e.$painted = true;
+  // A text editor with a background of its own draws no field chrome (`nodes.css`).
+  if (e.classList.contains('bl-editor')) e.setAttribute('data-bl-painted', '');
+  bindStyle(e, v, (c) => ({ 'background-color': color(c) }));
+  return e;
+}
+
+export function m$corner(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (r) => {
+    // `.concentric`: the corners of the shape the view sits in, less the room between them, drawn once the view is in the page (`concentric.ts`).
+    // Inside a component that publishes its shape in CSS (a menu, a segmented control), the shared rule rounds it (`.bl-concentric`).
+    e.classList.toggle('bl-concentric', r === 'concentric');
+    if (r === 'concentric') {
+      recordCorners(e, 'concentric');
+      drawConcentric(e);
+      return { overflow: 'hidden' };
+    }
+    // `.infinite` is a view's `INFINITE_RADIUS` (Tailwind's `rounded-full`), as on the React path.
+    if (r === 'infinite') {
+      recordCorners(e, 9999);
+      return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
+    }
+    // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
+    const t =
+      typeof r === 'number'
+        ? r
+        : (tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined));
+    recordCorners(e, typeof t === 'number' ? t : undefined);
+    return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
+  });
+  return e;
+}
+
+export const BORDER_EDGES: Record<string, readonly string[]> = {
+  all: ['top', 'right', 'bottom', 'left'],
+  top: ['top'],
+  bottom: ['bottom'],
+  leading: ['inline-start'],
+  trailing: ['inline-end'],
+  horizontal: ['top', 'bottom'],
+  vertical: ['inline-start', 'inline-end'],
+};
+
+/** `.border(.border)`, `.border(.border, .thin, .top)`. */
+export function m$border(
+  node: Node,
+  c: Value<string> = 'border',
+  w: Value<string | number> = 'thin',
+  edge: Value<string> = 'all',
+): BloomElement {
+  const e = element(node);
+  e.$painted = true;
+  bindStyle(e, $rAll(c, w, edge), ([cv, wv, ev]) => {
+    const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
+    const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
+    const sides = BORDER_EDGES[ev] ?? ALL;
+    recordEdges(e, 'border', sides, width);
+    return Object.fromEntries(sides.map((s) => [`border-${s}`, `${width} solid ${color(cv)}`]));
+  });
+  return e;
+}
+
+/**
+ * `.ring(.primary, .thick)`: a ring around the box, a box shadow with no blur and no offset (the kit's focus ring is
+ * `0 0 0 2px`): it takes no room, and it is what `.when(.focused) { v in v.ring(…) }` records.
+ */
+export function m$ring(
+  node: Node,
+  c: Value<string> = 'primary',
+  w: Value<string | number> = 'thick',
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, $rAll(c, w, undefined), ([cv, wv]) => {
+    const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
+    const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
+    return { 'box-shadow': `0 0 0 ${width} ${color(cv)}` };
+  });
+  return e;
+}
+
+/** Several values as one getter (bound once), or as they are when none is a getter. */
+function $rAll<A, B, C>(a: Value<A>, b: Value<B>, c: Value<C>): Value<[A, B, C]> {
+  const g = () => [$v(a), $v(b), $v(c)] as [A, B, C];
+  if (typeof a === 'function' || typeof b === 'function' || typeof c === 'function') {
+    (g as { $r?: true }).$r = true;
+    return g as Value<[A, B, C]>;
+  }
+  return g();
+}
+
+/**
+ * `.rotation(.quarter)`, `.rotation(angle)` (degrees computed as the view renders), what
+ * `.rotationEffect(.degrees(a))` lowers to: the box turned clockwise, its layout the unturned
+ * one's, as React Native's `rotate` transform and SwiftUI's `rotationEffect` keep it. CSS's own
+ * `rotate`, so the runtime's `transform`s (a switch's thumb, a menu's motion) compose with it.
+ */
+export function m$rotation(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (r) => {
+    const degrees = typeof r === 'number' ? r : Number(tokens.rotation[r] ?? r);
+    return { rotate: `${Number.isFinite(degrees) ? degrees : 0}deg` };
+  });
+  return e;
+}
+
+/**
+ * `.scale(.swell)`, `.scale(.pressed)`, `.scale(factor)`: the view drawn that many times its size about its anchor (`.anchor`, the
+ * centre by default), its layout the unscaled one's, as SwiftUI's `scaleEffect` and Compose's `Modifier.scale` keep it: what it
+ * draws past its box (a blur's fade enlarged out of the page) is clipped by whoever clips it. CSS's own `scale`, so it composes
+ * with `.rotation` and the runtime's `transform`s, and plays under `.animation`.
+ */
+export function m$scale(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => {
+    const factor = typeof s === 'number' ? s : Number(tokens.scale[s] ?? s);
+    return { scale: String(Number.isFinite(factor) ? factor : 1) };
+  });
+  return e;
+}
+
+// ---- motion ------------------------------------------------------------------------------
+
+/**
+ * `.animation(motion)` is a scope in CSS custom properties, which inherit as a scope does: the motion's length and curve
+ * (`--bl-motion-duration`, `--bl-motion-easing`, from `tokens.motion`: a cubic-bezier, or a spring as its closed form
+ * sampled into `linear()`, the numbers native plays) are set on the view and read by it and by every
+ * `.animatesColors()` view inside. `--bl-motion-on` is the scope's gate (`.animation(motion, value:)` opens it for the
+ * length of the motion each time the value changes) and `--bl-motion-delay` the view's own wait (`.delay()`).
+ * The rules that play them are `nodes.css`'s `.bl-animated` and `.bl-animates-colors`: browser transitions, which run
+ * on the compositor for the box's own properties (opacity and transforms), and are none under
+ * `prefers-reduced-motion`. An `Animation`'s wait is `--bl-motion-wait`, inherited with its length and curve (`timing.ts`).
+ */
+
+/** A duration token (`fast`, `250`) in milliseconds. */
+function milliseconds(token: string | number): number {
+  const known = tokens.duration[token as string];
+  return Number(known ?? token) || 0;
+}
+
+/**
+ * `.animation(motion, value)`: changes to the view's opacity, offset, scale and rotation play with `motion` (a token:
+ * `fade`, `dismiss`, the spring `select`…, or the standard library's `Animation`: `.timingCurve(…)`, `.linear(duration:)`,
+ * `.easeIn(duration:)`, `.delay(_:)`) as browser transitions; so do the colour changes of the `.animatesColors()` views
+ * inside it. With a `value`, only a change of that value plays them (the view's other changes are at once), and a change
+ * of it that resizes the view plays its size too (`timing.ts`).
+ * Not drawn yet: what `.animation` also scopes natively (a matched geometry, `.transition`, `.keyframes`, `.phases`).
+ */
+export function m$animation(
+  node: Node,
+  motion: Value<string | AnimationValue>,
+  value?: Value<unknown>,
+): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animated');
+  animate(e, motion, value);
+  return e;
+}
+
+let stillOnThemeSwitch = false;
+
+/**
+ * A theme switch (the system's scheme, the page's `.dark`, a `.colorScope`) changes colours at once, not with an
+ * `.animatesColors()` view's motion: for the frame that draws the switch the transitions are none
+ * (`data-bl-theme-switching` on the page). Watched once, by the first view that animates its colours.
+ */
+function watchThemeSwitch(): void {
+  const document = globalThis.document;
+  if (stillOnThemeSwitch || document === undefined || typeof MutationObserver === 'undefined')
+    return;
+  stillOnThemeSwitch = true;
+  const root = document.documentElement;
+  const hold = () => {
+    root.setAttribute('data-bl-theme-switching', '');
+    // The switch is drawn by the next frame: the transitions come back after it.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.removeAttribute('data-bl-theme-switching')),
+    );
+  };
+  new MutationObserver(hold).observe(root, {
+    attributes: true,
+    attributeFilter: ['class', 'style', 'data-bloom-scheme', 'data-bloom-scope'],
+  });
+  new MutationObserver(hold).observe(root, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-bloom-scheme', 'data-bloom-scope'],
+  });
+  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', hold);
+}
+
+/**
+ * `.animatesColors()`: the view's colour changes (its fill, border, outline and text colour: a hover wash, Tailwind's
+ * `transition-colors`) play with the `.animation()` in scope, its own or one above it; with none they are at once, and
+ * a theme switch is at once too.
+ */
+export function m$animatesColors(node: Node): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-animates-colors');
+  watchThemeSwitch();
+  return e;
+}
+
+/** `.delay(.fast)`: what the view plays (its `.animation()`'s changes) waits that long before it starts. */
+export function m$delay(node: Node, value: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (token) => ({ '--bl-motion-delay': `${milliseconds(token)}ms` }));
+  return e;
+}
+
+/** `.anchor(.topLeading)` (`.rotationEffect(_, anchor:)`): the point the view turns about. */
+export function m$anchor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'transform-origin': String(tokens.anchor[a] ?? a) }));
+  return e;
+}
+
+export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (o) => ({
+    opacity: String(typeof o === 'number' ? o : (tokens.opacity[o] ?? o)),
+  }));
+  return e;
+}
+
+/**
+ * `.sticky(edge)`: held at its scroll container's edge (the top by default) once scrolled to it, in
+ * its parent's flow until then: the web's `position: sticky` at 0, as the React path draws it. Held at the chrome's foot
+ * (`--bl-chrome-top`: the frame's gap and the toolbar's own height, `nodes.css`), so a row pinned in a screen with a
+ * top toolbar sits right under it, and at the panel's own edge (`--bl-frame-top`, the room it keeps from the window) where the
+ * screen has no toolbar: it sits where it is before it is held and does not move when it is. The bottom edge is the frame's.
+ * The toolbar docks with a row the LIST pins (`.stickyIndices`, `list.ts`), whose mark can sit in the flow before it; a view pinned with `.sticky` holds itself and no more.
+ */
+export function m$sticky(node: Node, edge: Value<string | null | undefined> = 'top'): BloomElement {
+  const e = element(node);
+  // A node that holds itself in place (a shell's panel) takes it.
+  if (ownCall(e.$control ?? e, 'sticky', [edge])) return e;
+  // The stylesheet holds it (`[data-sticky]`, `nodes.css`): the same rule as a row the list pins. Another edge is held at the scroller's own edge.
+  bindStyle(e, edge, (v) =>
+    v === 'top' || v === 'bottom' || v == null ? {} : { position: 'sticky', [v]: '0' },
+  );
+  effect(() => {
+    const value = $v(edge) ?? 'top';
+    if (value === 'top' || value === 'bottom') e.setAttribute('data-sticky', value);
+    else e.removeAttribute('data-sticky');
+    if (value === 'top') onCleanup(holdTallFoot(e));
+    onCleanup(() => e.removeAttribute('data-sticky'));
+  });
+  return e;
+}
+
+/** The scroller a sticky view is held in: its nearest ancestor that scrolls vertically, else the window. */
+function stickyRoom(e: HTMLElement): number {
+  for (let p = e.parentElement; p; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowY;
+    if (
+      (overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay') &&
+      p !== document.body
+    )
+      return p.clientHeight;
+  }
+  return globalThis.innerHeight ?? 0;
+}
+
+/**
+ * A view held at the top that is taller than the room under its edge (a shell's side column longer than the window) would hide
+ * its foot for good. It is held so its foot shows instead: its top at the edge, lifted by what it overflows (the old kit's sticky
+ * aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`), followed as it and the window change size. A view that fits
+ * keeps the stylesheet's edge. Answers the cleanup.
+ */
+function holdTallFoot(e: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => {};
+  const place = () => {
+    const style = getComputedStyle(e);
+    const edgeTop =
+      parseFloat(
+        style.getPropertyValue('--bl-chrome-top') ||
+          style.getPropertyValue('--bl-frame-top') ||
+          '0',
+      ) || 0;
+    const lift = Math.min(0, stickyRoom(e) - edgeTop - e.offsetHeight);
+    if (lift < 0) e.style.top = `calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + ${lift}px)`;
+    else e.style.removeProperty('top');
+  };
+  const observer = new ResizeObserver(place);
+  observer.observe(e);
+  globalThis.addEventListener?.('resize', place);
+  return () => {
+    observer.disconnect();
+    globalThis.removeEventListener?.('resize', place);
+    e.style.removeProperty('top');
+  };
+}
+
+/**
+ * `.zIndex(.floating)`: its stacking level among its siblings, a level of Bloom's `Z_INDEX`, a
+ * number, or `auto`.
+ */
+export function m$zIndex(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (z) => ({
+    'z-index': String(typeof z === 'number' ? z : (tokens.zIndex[z] ?? z)),
+  }));
+  return e;
+}
+
+export function m$glassID(node: Node, id: Value<string>, namespace: Value<object>): BloomElement {
+  const e = element(node);
+  if (!ownCall(e, 'glassID', [id, namespace])) registerGlassSource(e, { id, namespace });
+  return e;
+}
+
+/**
+ * `.matchedGeometry(id, in: scope)`: the view of `id` a matched sheet unfolds (`glass-presentation.ts`): in the control, where it
+ * leaves from (a tray tile's picture); in a clear sheet that shares the id, what grows alone from there (a story's card).
+ */
+export function m$matchedGeometry(
+  node: Node,
+  id: Value<string>,
+  namespace: Value<object>,
+): BloomElement {
+  const e = element(node);
+  registerMatchedGeometry(e, { id, namespace });
+  return e;
+}
+
+export function m$glassTransition(node: Node, transition: Value<string>): BloomElement {
+  const e = element(node);
+  ownCall(e, 'glassTransition', [transition]);
+  return e;
+}
+
+/** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
+export function m$aliaLight(
+  node: Node,
+  corner?: Value<string | number | undefined>,
+  paused: Value<boolean> = false,
+): BloomElement {
+  const e = element(node);
+  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is a pill).
+  if (arguments.length > 1 && corner === undefined) return e;
+  mountAliaLight(e, (corner ?? 'full') as Value<string | number>, paused);
+  return e;
+}
+
+/** `.glass()`: a capsule of Bloom's glass (`glass.ts`: clear, its rim bending what is behind it), a step of the paint ladder. */
+export function m$glass(node: Node): BloomElement {
+  const e = element(node);
+  e.$painted = true;
+  e.classList.add('bl-surface', 'bl-capsule');
+  glass(e);
+  return e;
+}
+
+/**
+ * `.blur()`: the view floats over the content as an island, Bloom's blur material. `.blur(radius)`: the view's own pixels blurred by a Gaussian of
+ * that radius in points, as Compose's `Modifier.blur` and SwiftUI's `.blur(radius:)` draw it (a photo's blurred bands beside a reel); 0 draws it sharp.
+ */
+export function m$blur(node: Node, radius?: Value<number>): BloomElement {
+  const e = element(node);
+  if (radius === undefined) {
+    e.$painted = true;
+    e.classList.add('bl-surface', 'bl-capsule');
+    glass(e);
+    return e;
+  }
+  bindStyle(e, radius, (r) => ({
+    filter: Number.isFinite(r) && r > 0 ? `blur(${r}px)` : undefined,
+  }));
+  return e;
+}
+
+export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  // `hidden` alone would lose to a stack's own `display: flex`: the class is `nodes.css`'s `.bl-hidden`, which a
+  // `.when(.lg) { v in v.hidden(false) }` variant (a later rule of the same weight) can show again.
+  bind(v, (h) => {
+    e.hidden = !!h;
+    e.classList.toggle('bl-hidden', !!h);
+  });
+  return e;
+}
+
+// ---- type --------------------------------------------------------------------------
+
+/** The faces `.font(…)` names (the spec's `fontFamily`), each Bloom's root token: code's monospace, or the system's. */
+const FONT_FACES: Record<string, string> = {
+  mono: 'var(--bloom-font-mono)',
+  'system-mono': 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+  display: 'var(--bloom-font-display)',
+};
+
+/**
+ * `.font(.md)` (a size), `.font("14")`, or a semantic type ramp such as `.font(.body)`.
+ * A size applies here and flows to a text inside it
+ * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
+ * path's environment hands it down, and a text's own wins.
+ */
+export function m$font(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (f) => {
+    // A face (the spec's `fontFamily`: `.font(.mono)`): the text's face, its size and its step left as they are.
+    const face = typeof f === 'string' ? FONT_FACES[f] : undefined;
+    if (face !== undefined) return { '--bl-text-face': face };
+    const t =
+      typeof f === 'number'
+        ? f
+        : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
+    if (typeof f === 'string' && tokens.fontRoles.has(f)) e.dataset.blFont = f;
+    else delete e.dataset.blFont;
+    const size = t === undefined ? undefined : px(t);
+    return { 'font-size': size, '--bl-text-size': size };
+  });
+  return e;
+}
+
+/** Tailwind-style tracking tokens are fractions of the current font size. */
+/** `.tracking(.wide)`: an em token of the text's size; `.tracking(0.5)`: points, in px (SwiftUI's `.tracking(_:)`). */
+export function m$tracking(node: Node, value: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (name) => {
+    const ratio = typeof name === 'number' ? undefined : tokens.tracking[name];
+    const tracking =
+      typeof name === 'number'
+        ? Number.isFinite(name)
+          ? `${name}px`
+          : undefined
+        : ratio === undefined
+          ? undefined
+          : `${ratio}em`;
+    return { 'letter-spacing': tracking, '--bl-text-tracking': tracking };
+  });
+  return e;
+}
+
+export function m$textCase(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (textCase) => ({ 'text-transform': textCase }));
+  return e;
+}
+
+export function m$weight(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (w) => {
+    e.dataset.blWeight = w;
+    const weight = String(tokens.weight[w] ?? w);
+    return { 'font-weight': weight, '--bl-text-weight': weight };
+  });
+  return e;
+}
+
+/** `.leading(.snug)` (a ratio), `.leading("20px")`: its own, and its texts' (`--bl-text-leading`). */
+export function m$leading(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (l) => {
+    const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
+    return { 'line-height': leading, '--bl-text-leading': leading };
+  });
+  return e;
+}
+
+/** Alignment is logical for start/end so it follows the writing direction. */
+export function m$textAlign(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  // A text editor lines up the words typed in it (`--bl-tf-align`, which its textarea reads over the form control's own start).
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (align) =>
+    field ? { 'text-align': align, '--bl-tf-align': align } : { 'text-align': align },
+  );
+  return e;
+}
+
+/** Keep a timer or a counter stable as digits change in a proportional face. */
+export function m$monospacedDigit(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontVariantNumeric = 'tabular-nums';
+  return e;
+}
+
+/** `.lines(n)`: at most `n` lines, the last one ellipsized. */
+export function m$lines(node: Node, v: Value<number>): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'lines', [v])) return e;
+  // `max-width` and `min-width`: a text in a column that aligns its children to the start is as wide as it is long, so it is held to
+  // its column's width, and a flex child may shrink below its text; either way the cut is the ellipsis, not the container's edge.
+  bindStyle(e, v, (n) =>
+    n === 1
+      ? {
+          overflow: 'hidden',
+          'text-overflow': 'ellipsis',
+          'white-space': 'nowrap',
+          display: 'block',
+          'max-width': '100%',
+          'min-width': '0',
+        }
+      : {
+          overflow: 'hidden',
+          display: '-webkit-box',
+          '-webkit-box-orient': 'vertical',
+          '-webkit-line-clamp': String(n),
+          'max-width': '100%',
+          'min-width': '0',
+        },
+  );
+  return e;
+}
+
+// ---- text: its line and its slant ---------------------------------------------------
+
+/** The lines a text carries (`underline`, `line-through`): `.underline().strikethrough()` draws both. */
+const DECORATIONS = new WeakMap<HTMLElement, Set<string>>();
+
+function decorate(node: Node, line: 'underline' | 'line-through'): BloomElement {
+  const e = element(node);
+  const lines = DECORATIONS.get(e) ?? new Set<string>();
+  lines.add(line);
+  DECORATIONS.set(e, lines);
+  e.style.textDecorationLine = [...lines].join(' ');
+  return e;
+}
+
+/** `.underline()`: the text's own line (a link's), as the spans of an inline text carry it. */
+export function m$underline(node: Node): BloomElement {
+  return decorate(node, 'underline');
+}
+
+/** `.strikethrough()`: a line through the text. */
+export function m$strikethrough(node: Node): BloomElement {
+  return decorate(node, 'line-through');
+}
+
+/** `.italic()`: the text slanted (an inline run of a post's text). */
+export function m$italic(node: Node): BloomElement {
+  const e = element(node);
+  e.style.fontStyle = 'italic';
+  return e;
+}
+
+/**
+ * `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the text's own shadow, each token its exact CSS `text-shadow`
+ * (the captions apps write over video).
+ */
+export function m$textShadow(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  // A text editor's words take it (`--bl-tf-shadow`): a form control draws none of its own by default.
+  const field = e.classList.contains('bl-tf');
+  bindStyle(e, v, (shadow) =>
+    field ? { 'text-shadow': shadow, '--bl-tf-shadow': shadow } : { 'text-shadow': shadow },
+  );
+  return e;
+}
+
+// ---- layout: a wrapping stack's gaps, a pinned view ----------------------------------
+
+/** `.horizontalSpacing(.lg)`: the gap between the items of a line, a wrapping stack's (`.spacing` is both gaps). */
+export function m$horizontalSpacing(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => ({ 'column-gap': space(s) }));
+  return e;
+}
+
+/** `.verticalSpacing(.xs)`: the gap between the lines of a wrapping stack. */
+export function m$verticalSpacing(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (s) => ({ 'row-gap': space(s) }));
+  return e;
+}
+
+/** A distance from an edge: a space token, a number of points, either negative (`-sm` pulls it past the edge). */
+export function distance(v: string | number | null | undefined): string | undefined {
+  if (typeof v === 'string' && v.startsWith('-') && tokens.space[v.slice(1)] !== undefined) {
+    const t = space(v.slice(1));
+    return t === undefined ? undefined : `calc(${t} * -1)`;
+  }
+  return space(v);
+}
+
+export const PINNED: Record<string, readonly string[]> = {
+  top: ['top'],
+  bottom: ['bottom'],
+  leading: ['inset-inline-start'],
+  trailing: ['inset-inline-end'],
+  left: ['left'],
+  right: ['right'],
+  horizontal: ['inset-inline-start', 'inset-inline-end'],
+  vertical: ['top', 'bottom'],
+};
+
+/**
+ * `.position({ top: .none, leading: .none })`: pinned to its parent's edges, out of the flow, as React
+ * Native lays out an absolute view. A stack is positioned (`.bl-v`), so its pinned children are measured from
+ * it; `leading`/`trailing` follow the writing direction, `left`/`right` do not, `horizontal` and `vertical` are
+ * both sides of the axis, and a named side wins over its axis.
+ */
+export function m$position(
+  node: Node,
+  edges: Value<Record<string, string | number>>,
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, edges, (pins) => {
+    const css: Css = { position: 'absolute' };
+    for (const key of [
+      'horizontal',
+      'vertical',
+      'leading',
+      'trailing',
+      'left',
+      'right',
+      'top',
+      'bottom',
+    ]) {
+      const at = pins[key];
+      if (at === undefined) continue;
+      for (const side of PINNED[key]!) css[side] = distance(at);
+    }
+    return css;
+  });
+  return e;
+}
+
+interface ScrollLinked {
+  readonly over: { readonly lowerBound: number; readonly upperBound: number };
+  readonly scale?: number;
+  readonly x?: number;
+  readonly y?: number;
+  readonly opacity?: string | number;
+  readonly anchor?: string;
+}
+
+/**
+ * `.scrollLinked(over: 0...120, scale: 0.45, y: 16)`: the view's transform and opacity as the nearest enclosing
+ * scroll moves its offset through `over`, each value the one at the range's end, linear from the identity at its
+ * start and clamped outside it. A CSS scroll-driven animation (`animation-timeline: scroll(nearest)`), so the
+ * browser runs it off the main thread and nothing here reads a scroll position; where the browser has none
+ * the view stays at the identity. The rule is `nodes.css`'s (`.bl-linked`).
+ */
+export function m$scrollLinked(node: Node, spec: Value<ScrollLinked>): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-linked');
+  bind(spec, (s) => {
+    const set = (name: string, value: string | undefined) =>
+      value === undefined
+        ? e.style.removeProperty(`--bl-linked-${name}`)
+        : e.style.setProperty(`--bl-linked-${name}`, value);
+    set('from', `${s.over.lowerBound}px`);
+    set('to', `${s.over.upperBound}px`);
+    set('x', s.x === undefined ? undefined : `${s.x}px`);
+    set('y', s.y === undefined ? undefined : `${s.y}px`);
+    set('scale', s.scale === undefined ? undefined : String(s.scale));
+    set(
+      'opacity',
+      s.opacity === undefined ? undefined : String(tokens.opacity[s.opacity] ?? s.opacity),
+    );
+    set('origin', s.anchor === undefined ? undefined : String(tokens.anchor[s.anchor] ?? s.anchor));
+  });
+  return e;
+}
+
+/** `.cursor(.pointer)`: the pointer over the view, one of the spec's names (CSS's own). */
+export function m$cursor(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (cursor) => ({ cursor: String(cursor) }));
+  return e;
+}
+
+/**
+ * `.pressFade("70")`: the view's own press shows at that opacity while it is pressed (React Native's
+ * `TouchableOpacity`; its 0.2 without a value), then fades back. The rule is `nodes.css`'s (`.bl-fade`).
+ */
+export function m$pressFade(node: Node, v?: Value<string | number>): BloomElement {
+  const e = element(node);
+  e.classList.add('bl-fade');
+  if (v !== undefined)
+    bind(v, (o) => e.style.setProperty('--bl-fade', String(tokens.opacity[o] ?? o)));
+  return e;
+}
+
+/**
+ * `.inverted()`: the theme's text colour as the fill and its background as the label, a high-contrast action
+ * (Bloom's `inverted`: a signed-out banner's "Create account"). The paint is `nodes.css`'s (`.bl-inverted`).
+ */
+export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(v, (on) => e.classList.toggle('bl-inverted', !!on));
+  return e;
+}
+
+/**
+ * `.onDoubleTap { }`: a second tap within the platform's double-tap window. With a `.onPress` on the same view
+ * the two are one gesture: its tap waits out the window (as React Native's deferred single tap does) and runs when
+ * no second one came; a double tap alone runs at once. The browser counts the taps (`click`'s `detail`).
+ * `.onDoubleTap { point in … }` is given where the second tap was, from the view's top leading corner (`point.x`,
+ * `point.y`, px): a heart drawn where a reel was liked.
+ */
+export function m$onDoubleTap(
+  node: Node,
+  action: Value<((point: readonly [x: number, y: number]) => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let replaying = false;
+  e.addEventListener(
+    'click',
+    (event) => {
+      if (replaying || e.getAttribute('aria-disabled') === 'true') return;
+      if (event.detail >= 2) {
+        clearTimeout(timer);
+        timer = undefined;
+        event.stopImmediatePropagation();
+        const run = $v(action);
+        if (run) {
+          const box = e.getBoundingClientRect();
+          void run([event.clientX - box.left, event.clientY - box.top]);
+        }
+        return;
+      }
+      // The first tap of a view that has a press waits for the window; one with none has nothing to wait for.
+      if (!e.$press) return;
+      event.stopImmediatePropagation();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        replaying = true;
+        try {
+          e.click();
+        } finally {
+          replaying = false;
+        }
+      }, DOUBLE_TAP_WINDOW);
+    },
+    { capture: true },
+  );
+  onCleanup(() => clearTimeout(timer));
+  return e;
+}
+
+/** The window two taps are one double tap in, in ms (Android's `ViewConfiguration.getDoubleTapTimeout`). */
+const DOUBLE_TAP_WINDOW = 300;
+
+// ---- interaction and accessibility --------------------------------------------------
+
+const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
+
+/** What each view's `.onPress` runs, for the link around it (`m$link`) to run when the keyboard follows the link. */
+const pressRuns = new WeakMap<HTMLElement, () => void>();
+
+/** The views whose `.onPress` made them focusable (tab stop, role): the link that later wraps one is the tab stop. */
+const pressFocus = new WeakMap<HTMLElement, { role: boolean }>();
+
+/** A click the browser keeps for itself: another button (a middle click), or a key held (a new tab, a window, a download). */
+function isModifiedClick(event: MouseEvent): boolean {
+  return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** The link this view is the content of (`m$link`), while it has an address. */
+function linkAround(e: HTMLElement): HTMLAnchorElement | null {
+  // A link button is its own anchor (`LinkButton`).
+  if (e instanceof HTMLAnchorElement && e.classList.contains('bl-button') && e.hasAttribute('href'))
+    return e;
+  const parent = e.parentElement;
+  return parent instanceof HTMLAnchorElement &&
+    parent.classList.contains('bl-link') &&
+    parent.hasAttribute('href')
+    ? parent
+    : null;
+}
+
+/**
+ * `.onPress { … }`: a click, and Enter or Space where the element is not a native control. On a view that is also a
+ * link (`.link(href)`) a plain click runs it in place of the link's opening, and a click the browser keeps for itself
+ * (a middle click, a held modifier key) is the link's (Expo Router's `<Link asChild>`).
+ */
+export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
+  const e = element(node);
+  if (ownCall(e, 'onPress', [action]) || !action) return e;
+  ownCall(e, 'didAddPress', []);
+  e.$press = true;
+  // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
+  // the press runs the handler it gives now.
+  const press = () => {
+    const run = isGetter(action) ? (action() as (() => unknown) | null | undefined) : action;
+    if (run) void run();
+  };
+  pressRuns.set(e, press);
+  e.addEventListener('click', (event) => {
+    if (e.getAttribute('aria-disabled') === 'true') return;
+    if (linkAround(e)) {
+      if (isModifiedClick(event)) return;
+      event.preventDefault();
+    }
+    // The innermost pressable takes the press, as a native nested press does.
+    event.stopPropagation();
+    press();
+  });
+  if (!FOCUSABLE.has(e.tagName)) {
+    e.tabIndex = 0;
+    e.classList.add('bl-pressable');
+    pressFocus.set(e, { role: !e.hasAttribute('role') });
+    if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
+    e.addEventListener('keydown', (event) => {
+      if (event.target !== e) return;
+      if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
+        event.preventDefault();
+        e.click();
+      }
+    });
+  }
+  return e;
+}
+
+/**
+ * `.keyboardShortcut("k", .command, .textFields)`: a physical key that presses the view (`shortcuts.ts`); with a closure
+ * (`.keyboardShortcut("j") { … }`) it runs that. Its own function, so a page that never declares a shortcut carries none of the engine.
+ */
+export function m$keyboardShortcut(
+  node: Node,
+  key: Value<string>,
+  ...rest: readonly (Value<string> | (() => unknown))[]
+): BloomElement {
+  const e = element(node);
+  // The flags are tokens (strings, or getters of them); a closure, when there is one, is last.
+  const last = rest[rest.length - 1];
+  const run =
+    typeof last === 'function' && !isGetter(last as Value<string>)
+      ? (last as () => unknown)
+      : undefined;
+  const flags = (run ? rest.slice(0, -1) : rest) as readonly Value<string>[];
+  keyboardShortcut(e.$control ?? e, key, flags, run);
+  return e;
+}
+
+// The document's head, set by the view while it is drawn (`document-head.ts`): the modifiers only claim, the view is as it was.
+
+/** `.documentTitle("Pepe (@pepe) · Mention")`: `document.title` while the view is drawn. */
+export function m$documentTitle(node: Node, value: Value<string | null | undefined>): BloomElement {
+  documentTitle(value);
+  return element(node);
+}
+
+/** `.documentLanguage("es")`: the page's `lang` while the view is drawn. */
+export function m$documentLanguage(
+  node: Node,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentLanguage(value);
+  return element(node);
+}
+
+/** `.documentMeta("description", text)`, `.documentMeta("og:title", text)`: a `<meta>` of the head while the view is drawn. */
+export function m$documentMeta(
+  node: Node,
+  name: string,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentMeta(name, value);
+  return element(node);
+}
+
+/** `.documentLink("canonical", url)`: a `<link rel>` of the head while the view is drawn. */
+export function m$documentLink(
+  node: Node,
+  rel: string,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentLink(rel, value);
+  return element(node);
+}
+
+/** `.documentStructuredData(json)`: a JSON-LD script in the head while the view is drawn. */
+export function m$documentStructuredData(
+  node: Node,
+  value: Value<string | null | undefined>,
+): BloomElement {
+  documentStructuredData(value);
+  return element(node);
+}
+
+/**
+ * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
+ * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
+ * an address with a scheme (`https:`) opens in a tab of its own. The anchor takes no room (`display: contents`): the view is
+ * laid out as it was, and the link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
+ * ink, underlined, which its `.foreground()` replaces). With the view's own `.onPress { … }` a plain click runs that in
+ * place of the opening (an app's own route) and the browser keeps the other clicks; `none` is no link. The compiler applies
+ * it after the rest of the chain, so every other modifier reaches the view, not the anchor.
+ */
+export function m$link(node: Node, href: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  // A node that is a link of its own (a button, `LinkButton`) takes the address itself.
+  if (ownCall(e, 'link', [href])) return e;
+  const a = el('a', 'bl-link') as BloomElement;
+  a.appendChild(e);
+  const focus = pressFocus.get(e);
+  bind(href, (address) => {
+    // While it has an address the link is the tab stop and the role, and a press on the view needs neither; without one the
+    // view is what its `.onPress` made it, a button.
+    if (focus) {
+      if (address == null) {
+        e.tabIndex = 0;
+        e.classList.add('bl-pressable');
+        if (focus.role) e.setAttribute('role', 'button');
+      } else {
+        e.removeAttribute('tabindex');
+        e.classList.remove('bl-pressable');
+        if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
+      }
+    }
+    if (address == null) {
+      a.removeAttribute('href');
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+      return;
+    }
+    a.setAttribute('href', address);
+    if (/^https?:/i.test(address)) {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    } else {
+      a.removeAttribute('target');
+      a.removeAttribute('rel');
+    }
+  });
+  a.addEventListener('click', (event) => {
+    if (!a.hasAttribute('href')) return;
+    // A link is the innermost pressable too: the row it is in does not take its click.
+    event.stopPropagation();
+    if (e.getAttribute('aria-disabled') === 'true') {
+      event.preventDefault();
+      return;
+    }
+    // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.
+    const press = pressRuns.get(e);
+    if (press && event.target === a && !isModifiedClick(event)) {
+      event.preventDefault();
+      press();
+    }
+  });
+  return a;
+}
+
+/**
+ * `.onHover(enter, leave)`: the pointer is over the view, or the keyboard's focus is inside it (what `:hover` and `:focus-within` answer on
+ * the web: a row's actions are there to a mouse and to a keyboard alike). A finger hovers nothing, so a touch never calls it.
+ */
+export function m$onHover(
+  node: Node,
+  enter: Value<(() => unknown) | undefined | null> = undefined,
+  leave: Value<(() => unknown) | undefined | null> = undefined,
+): BloomElement {
+  const e = element(node);
+  // A view's own nodes get a box here to hear the pointer; it fills the room its parent gives across it, as the nodes it holds did.
+  if (!(node instanceof HTMLElement)) e.style.alignSelf = 'stretch';
+  let pointer = false;
+  let focus = false;
+  let over = false;
+  const settle = () => {
+    const now = pointer || focus;
+    if (now === over) return;
+    over = now;
+    const run = $v(now ? enter : leave) as (() => unknown) | undefined | null;
+    if (run) void run();
+  };
+  e.addEventListener('pointerenter', (event) => {
+    if (event.pointerType === 'touch') return;
+    pointer = true;
+    settle();
+  });
+  e.addEventListener('pointerleave', () => {
+    pointer = false;
+    settle();
+  });
+  e.addEventListener('focusin', () => {
+    focus = true;
+    settle();
+  });
+  e.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget as Element | null;
+    if (next && e.contains(next)) return;
+    focus = false;
+    settle();
+  });
+  return e;
+}
+
+/** `.allowsHitTesting(false)`: the pointer passes through the view (its children too), to what is under it. */
+export function m$allowsHitTesting(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (on) => ({ 'pointer-events': on ? undefined : 'none' }));
+  return e;
+}
+
+// A descendant that accepts a hold owns this pointer sequence. Ancestors still receive raw events.
+const ownedHoldStarts = new WeakSet<PointerEvent>();
+
+/** A sustained primary press. Releasing after a hold never also invokes the tap action. */
+export function m$onLongPress(
+  node: Node,
+  action: Value<(() => unknown) | undefined | null>,
+): BloomElement {
+  const e = element(node);
+  let stop: (() => void) | undefined;
+  let held = false;
+  e.addEventListener('pointerdown', (start) => {
+    stop?.();
+    held = false;
+    if (
+      ownedHoldStarts.has(start) ||
+      !$v(action) ||
+      !start.isPrimary ||
+      start.button !== 0 ||
+      start.defaultPrevented ||
+      e.getAttribute('aria-disabled') === 'true'
+    )
+      return;
+    ownedHoldStarts.add(start);
+    const doc = e.ownerDocument;
+    const timer = setTimeout(() => {
+      const current = $v(action);
+      if (current && e.isConnected && e.getAttribute('aria-disabled') !== 'true') {
+        held = true;
+        current();
+      }
+    }, 500);
+    const finish = (event: PointerEvent) => {
+      if (event.pointerId === start.pointerId) stop?.();
+    };
+    const move = (event: PointerEvent) => {
+      if (
+        event.pointerId === start.pointerId &&
+        Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) > 10
+      )
+        stop?.();
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      doc.removeEventListener('pointerup', finish, true);
+      doc.removeEventListener('pointercancel', finish, true);
+      doc.removeEventListener('pointermove', move, true);
+      doc.defaultView?.removeEventListener('blur', cancel);
+      stop = undefined;
+    };
+    stop = cancel;
+    doc.addEventListener('pointerup', finish, true);
+    doc.addEventListener('pointercancel', finish, true);
+    doc.addEventListener('pointermove', move, true);
+    doc.defaultView?.addEventListener('blur', cancel);
+  });
+  // A mouse's right click is the hold of a desktop: the same action, and the browser's own menu stays shut. (A touch browser sends the
+  // `contextmenu` of its long press too: that one is the hold above, which has run already.)
+  e.addEventListener('contextmenu', (event) => {
+    const current = $v(action);
+    if (!current || e.getAttribute('aria-disabled') === 'true' || event.defaultPrevented) return;
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch' || held) return;
+    void current();
+  });
+  // Touch browsers hit-test again for their compatibility click. A menu opened by
+  // the hold can then receive that click on its backdrop instead of on this node.
+  e.addEventListener(
+    'touchend',
+    (event) => {
+      if (held && event.cancelable) event.preventDefault();
+    },
+    { passive: false },
+  );
+  e.addEventListener(
+    'click',
+    (event) => {
+      if (!held || event.detail === 0) return;
+      held = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  onCleanup(() => stop?.());
+  return e;
+}
+
+export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  // Through a layout wrapper, to the control it holds.
+  const control = e.$control ?? e;
+  stopInherited(control, 'disabled');
+  disable(control, v);
+  return e;
+}
+
+const ROLES: Record<string, string> = {
+  header: 'heading',
+  image: 'img',
+  adjustable: 'slider',
+  summary: 'region',
+};
+
+export function m$role(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bind(v, (r) => e.setAttribute('role', ROLES[r] ?? r));
+  return e;
+}
+
+const HIT_SIDES: Record<string, readonly string[]> = {
+  all: ['top', 'right', 'bottom', 'left'],
+  top: ['top'],
+  bottom: ['bottom'],
+  horizontal: ['left', 'right'],
+  vertical: ['top', 'bottom'],
+  left: ['left'],
+  right: ['right'],
+};
+
+/**
+ * `.hitSlop(.md)`, `.hitSlop(.top, 12)`: how far beyond its bounds a press reaches, per physical side, a later
+ * one of a side over the earlier. A pseudo-element that grows past the box by that much (`nodes.css`'s
+ * `.bl-hit::after`): a click on it is a click on the element, and layout and paint are untouched.
+ */
+export function m$hitSlop(node: Node, a: Value<string>, b?: Value<string | number>): BloomElement {
+  const e = element(node);
+  const [edge, slop] = b === undefined ? ['all', a] : [a as unknown as string, b];
+  e.classList.add('bl-hit');
+  bind(slop, (v) => {
+    const rung = tokens.hitSlop[v];
+    const points = typeof rung === 'number' ? rung : Number(rung ?? v) || 0;
+    for (const side of HIT_SIDES[edge] ?? HIT_SIDES.all!)
+      e.style.setProperty(`--bl-hit-${side}`, `${-points}px`);
+  });
+  return e;
+}
+
+/** The ARIA attribute each state of `.accessibilityState(checked: on)` is (`accessibilityState`'s keys). */
+const ARIA_STATES: Record<string, string> = {
+  checked: 'aria-checked',
+  selected: 'aria-selected',
+  expanded: 'aria-expanded',
+  busy: 'aria-busy',
+  disabled: 'aria-disabled',
+};
+
+/**
+ * `.accessibilityState(selected: on)`, `.accessibilityState(expanded: open)`: the view's state for assistive technology, as
+ * ARIA states (`mixed` is a checked that is neither). An absent value takes the attribute off.
+ */
+export function m$accessibilityState(
+  node: Node,
+  state: Value<Record<string, Value<boolean | string | null | undefined>>>,
+): BloomElement {
+  const e = element(node);
+  // A state the view computes whole (`percent == none ? { busy: true } : { busy: false }`, a live view function's data): every
+  // ARIA state read again from it each time it changes, one it no longer names taken off.
+  if (isGetter(state)) {
+    bind(state, (all) => {
+      for (const key of Object.keys(ARIA_STATES)) {
+        const on = $v(all?.[key]);
+        const current = key === 'selected' && e instanceof HTMLAnchorElement;
+        const attribute = current ? 'aria-current' : (ARIA_STATES[key] as string);
+        if (on == null || (current && !on)) e.removeAttribute(attribute);
+        else e.setAttribute(attribute, current ? 'page' : String(on));
+      }
+    });
+    return e;
+  }
+  for (const [key, value] of Object.entries(state)) {
+    // A selected link is the page the person is on (`aria-selected` is not a link's state).
+    const current = key === 'selected' && e instanceof HTMLAnchorElement;
+    const attribute = current ? 'aria-current' : ARIA_STATES[key];
+    if (!attribute) continue;
+    bind(value, (on) =>
+      on == null || (current && !on)
+        ? e.removeAttribute(attribute)
+        : e.setAttribute(attribute, current ? 'page' : String(on)),
+    );
+  }
+  return e;
+}
+
+export function m$label(node: Node, v: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  if (ownCall(e, 'label', [v])) return e;
+  bind(v, (l) => (l == null ? e.removeAttribute('aria-label') : e.setAttribute('aria-label', l)));
+  return e;
+}
+
+export function m$hint(node: Node, v: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(v, (h) =>
+    h == null ? e.removeAttribute('aria-description') : e.setAttribute('aria-description', h),
+  );
+  return e;
+}
+
+export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElement {
+  const e = element(node);
+  bind(v, (l) => e.setAttribute('aria-live', l === 'none' ? 'off' : l));
+  return e;
+}
+
+export function m$accessibilityHidden(node: Node, value: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(value, (hidden) => {
+    if (hidden) e.setAttribute('aria-hidden', 'true');
+    else e.removeAttribute('aria-hidden');
+  });
+  return e;
+}
+
+export function m$testID(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  if (ownCall(e, 'testID', [v])) return e;
+  bind(v, (id) => e.setAttribute('data-testid', id));
+  return e;
+}
+
+/**
+ * `.id(k)`: a row's key, which `$each` reads at compile time; on the node, its id for what finds a row by it
+ * (a list's `.scrollPosition(id:)`).
+ */
+export function m$id<N extends Node>(node: N, key: unknown): N {
+  if (node instanceof HTMLElement && key != null) {
+    const id = isGetter(key as Value<unknown>) ? $v(key as Value<unknown>) : key;
+    if (id != null) node.dataset.blId = String(id);
+    // The shell's bounded host: its pane scrolls the screens, not the window (`marks.ts`, `nodes.css`'s hosts).
+    if (id === 'app-shell-bounded') boundedHost();
+  }
+  return node;
+}
+
+/**
+ * `.underlay(view)`: a view behind the page, over its whole box, that does not scroll with it (Gemies' ambient
+ * background). The node is wrapped in a box of its own with the view laid under it.
+ */
+export function m$underlay(node: Node, view: Child): BloomElement {
+  const e = element(node);
+  const outer: BloomElement = el('div', 'bl-underlaid');
+  const layer = el('div', 'bl-underlay');
+  layer.setAttribute('aria-hidden', 'true');
+  insert(layer, view);
+  outer.append(layer, e);
+  outer.$control = e;
+  return outer;
+}
+
+/**
+ * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
+ * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
+ */
+export function m$safeAreaPadding<N extends Node>(
+  node: N,
+  edge: Value<string> = 'all',
+): BloomElement {
+  const e = element(node);
+  bind(edge, (side) => {
+    const sides =
+      side === 'horizontal'
+        ? ['left', 'right']
+        : side === 'vertical'
+          ? ['top', 'bottom']
+          : side === 'all'
+            ? ['top', 'right', 'bottom', 'left']
+            : [side];
+    for (const s of sides) {
+      const inset = `env(safe-area-inset-${s}, 0px)`;
+      e.style.setProperty(
+        `padding-${s}`,
+        `calc(${e.style.getPropertyValue(`padding-${s}`) || '0px'} + ${inset})`,
+      );
+    }
+  });
+  return e;
+}
+
+/**
+ * `.tabBarStyle(.bare)` on a `NavigationStack(tabs:)`: the tab bar's look (`bare`: no capsule and no labels, a plate on the tab in
+ * front; the glass capsule otherwise), the bar's own `style`.
+ */
+export function m$tabBarStyle(node: Node, style: Value<string>): BloomElement {
+  const e = element(node);
+  const bar = e.querySelector<BloomElement>('.bl-bottom-bar');
+  if (bar) ownCall(bar, 'style', [style]);
+  return e;
+}
+
+/** `.replacesBottomBar()`: while the screen is in front, its bottom toolbar takes the place of the app's tab bar. */
+export function m$replacesBottomBar(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (replaces) => e.toggleAttribute('data-replaces-bottom-bar', !!replaces));
+  return e;
+}
+
+/** `.navigationBarBackButtonHidden()`: a pushed screen draws no Back of its own. */
+export function m$navigationBarBackButtonHidden(
+  node: Node,
+  hidden: Value<boolean> = true,
+): BloomElement {
+  const e = element(node);
+  bind(hidden, (on) => e.toggleAttribute('data-no-back', !!on));
+  return e;
+}
+
+/** `.offset(x: "2xs", y: "2xs")`: the view drawn displaced from where it is laid out, its place in the flow kept. */
+export function m$offset(
+  node: Node,
+  by: Value<{ x?: string | number; y?: string | number }>,
+): BloomElement {
+  const e = element(node);
+  bind(by, (o) => {
+    const x = o?.x === undefined ? '0px' : space(o.x);
+    const y = o?.y === undefined ? '0px' : space(o.y);
+    e.style.transform = `translate(${x}, ${y})`;
+  });
+  return e;
+}
+
+/** `.alignment(.bottomTrailing)`: where a ZStack puts what it holds (the grid's own placement), the centre by default. */
+export function m$alignment(node: Node, where: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(where, (value) => {
+    if (value) e.dataset.alignment = value;
+    else delete e.dataset.alignment;
+  });
+  return e;
+}
+
+/** `.haptics(enabled)`: the web has no haptic to turn off, so the view is the node, and nothing is drawn for it. */
+export function m$haptics<N extends Node>(node: N, _enabled: unknown): N {
+  return node;
+}
+
+/**
+ * `.colorScope(.dark)`, `.colorPreset(.gemies)`, `.seed(accent)`: the view and what is inside it drawn in a colour
+ * scheme and recipe of its own (see `theme.ts`). A value that is none leaves the scope's as it is.
+ */
+export function m$colorScope(node: Node, mode: Value<string | null | undefined>): BloomElement {
+  const e = element(node);
+  bind(mode, (value) => scopeTo(e, (target) => setScheme(target, value ?? undefined)));
+  return e;
+}
+
+/** One part of the view's colour recipe (`theme.ts`' `Recipe`), set for the view and, as its screen's claim, for what the screen colours. */
+function recipePart(
+  node: Node,
+  part: keyof Recipe,
+  value: Value<string | number | null | undefined>,
+): BloomElement {
+  const e = element(node);
+  startClaim(e);
+  bind(value, (v) => {
+    scopeTo(e, (target) => setColour(target, part, v ?? undefined));
+    claimColour(e, part, v ?? undefined);
+  });
+  return e;
+}
+
+export function m$colorPreset(node: Node, preset: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'preset', preset);
+}
+
+export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'seed', seed);
+}
+
+/** `.secondarySeed("#rrggbb")`: the secondary accent family is this colour, not the engine's rotation of the seed. */
+export function m$secondarySeed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'secondary', seed);
+}
+
+/** `.tertiarySeed("#rrggbb")`: the tertiary accent family is this colour. */
+export function m$tertiarySeed(node: Node, seed: Value<string | null | undefined>): BloomElement {
+  return recipePart(node, 'tertiary', seed);
+}
+
+/** `.colorVariant(.expressive)`: how the engine turns the seed's tones into roles (`vivid` is every preset's). */
+export function m$colorVariant(
+  node: Node,
+  variant: Value<string | null | undefined>,
+): BloomElement {
+  return recipePart(node, 'variant', variant);
+}
+
+/** `.contrast(0.5)`: the engine's contrast level, -1 (low) to 1 (high). */
+export function m$contrast(node: Node, level: Value<number | null | undefined>): BloomElement {
+  return recipePart(node, 'contrast', level);
+}
+
+/**
+ * `.panelGap(.sm)`: the room a framed panel keeps from the window's edge and from the next panel, for the view and what is inside it (the shell's `gutter`). It is the page's
+ * tokens' own (`--bl-panel-gap`), so the panels, the toolbars that stick at their edge and a Deck's rows all read it.
+ */
+export function m$panelGap(
+  node: Node,
+  value: Value<string | number | null | undefined>,
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, value, (gap) => ({ '--bl-panel-gap': space(gap) }));
+  return e;
+}
+
+// ---- a node's own --------------------------------------------------------------------
+
+/**
+ * `.name(…)` as the node's own handler. Each is `@__PURE__`: a page that never calls one leaves it
+ * out of its bundle.
+ */
+function ownModifier(name: string) {
+  return (node: Node, ...args: unknown[]): BloomElement => {
+    const e = element(node);
+    const control = e.$control ?? e;
+    stopInherited(control, name);
+    if (!ownCall(control, name, args)) warnUnused(name, control);
+    return e;
+  };
+}
+
+/** The (modifier, node kind) pairs already warned about: a view built again and again warns once, never once a build. */
+const warnedUnused = new Set<string>();
+
+/** Warns, once for each modifier and kind of node, that a node took a modifier that does nothing on it. */
+function warnUnused(name: string, e: BloomElement): void {
+  const kind = e.$kind ?? e.classList[0] ?? e.localName;
+  const key = `${name}\u0000${kind}`;
+  if (warnedUnused.has(key) || !globalThis.console) return;
+  warnedUnused.add(key);
+  console.warn(`Bloom DOM: .${name}() does nothing on this node (${kind})`);
+}
+
+/**
+ * `.headingLevel(2)`: what level of heading the view is for assistive technology, and nothing it draws (Compose's
+ * `semantics { heading() }`, SwiftUI's `.accessibilityHeading(.h2)`). A node with a heading of its own takes it (a top
+ * toolbar's title), a screen gives it to its top toolbar, and any other view is the heading (`role="heading"`,
+ * `aria-level`); `none` takes it off.
+ */
+export function m$headingLevel(node: Node, level: Value<number | null | undefined>): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'headingLevel', [level])) return e;
+  const topToolbar = e.classList.contains('bl-top-toolbar-screen')
+    ? e.querySelector<HTMLElement>(':scope > .bl-top-toolbar')
+    : null;
+  if (topToolbar && ownCall(topToolbar, 'headingLevel', [level])) return e;
+  bind(level, (n) => {
+    if (n == null) {
+      e.removeAttribute('aria-level');
+      if (e.getAttribute('role') === 'heading') e.removeAttribute('role');
+      return;
+    }
+    e.setAttribute('role', 'heading');
+    e.setAttribute('aria-level', String(n));
+  });
+  return e;
+}
+
+// The app's own nodes' (`app-nodes.ts`: tabs, a scroll area, the AI chat's turns, a context menu).
+export const m$count = /* @__PURE__ */ ownModifier('count');
+export const m$iconOnly = /* @__PURE__ */ ownModifier('iconOnly');
+/** `.linkTone(.primary)` on a plain button: Bloom's link action, in the tone's ink (`nodes.ts`, `Button`). */
+export const m$linkTone = /* @__PURE__ */ ownModifier('linkTone');
+// A button's own (`nodes.ts`): its click reaches no pressable around it.
+export const m$stopPropagation = /* @__PURE__ */ ownModifier('stopPropagation');
+export const m$reorderable = /* @__PURE__ */ ownModifier('reorderable');
+export const m$fullWidth = /* @__PURE__ */ ownModifier('fullWidth');
+// A social button's verb: "Continue with", "Sign in with", "Sign up with" (`social-button.ts`).
+export const m$intent = /* @__PURE__ */ ownModifier('intent');
+export const m$onReorder = /* @__PURE__ */ ownModifier('onReorder');
+/** `.onDragChange { dragging in … }` on a `SortableChipRow`: a drag began or ended (`sortable-chip-row.ts`). */
+export const m$onDragChange = /* @__PURE__ */ ownModifier('onDragChange');
+export const m$dragTranslation = /* @__PURE__ */ ownModifier('dragTranslation');
+export const m$pressOpenTab = /* @__PURE__ */ ownModifier('pressOpenTab');
+export const m$scrollbarSide = /* @__PURE__ */ ownModifier('scrollbarSide');
+export const m$safeAreaInset = /* @__PURE__ */ ownModifier('safeAreaInset');
+export const m$safeAreaBar = /* @__PURE__ */ ownModifier('safeAreaBar');
+export const m$selectable = /* @__PURE__ */ ownModifier('selectable');
+export const m$presentedAt = /* @__PURE__ */ ownModifier('presentedAt');
+export const m$actions = /* @__PURE__ */ ownModifier('actions');
+export const m$titleReveal = /* @__PURE__ */ ownModifier('titleReveal');
+/** `TopToolbar(…).tone(.onImage)`: the toolbar floats over a picture (`top-toolbar.ts`). */
+export const m$tone = /* @__PURE__ */ ownModifier('tone');
+export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
+export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
+export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
+export const m$titleAction = /* @__PURE__ */ topToolbarModifier('titleAction');
+export const m$title = /* @__PURE__ */ topToolbarModifier('title');
+export const m$subtitle = /* @__PURE__ */ topToolbarModifier('subtitle');
+export const m$description = /* @__PURE__ */ ownModifier('description');
+export const m$descriptionLines = /* @__PURE__ */ ownModifier('descriptionLines');
+export const m$leadingView = /* @__PURE__ */ ownModifier('leadingView');
+export const m$value = /* @__PURE__ */ ownModifier('value');
+export const m$chevron = /* @__PURE__ */ ownModifier('chevron');
+export const m$decoration = /* @__PURE__ */ ownModifier('decoration');
+export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
+export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
+export const m$separator = /* @__PURE__ */ ownModifier('separator');
+export const m$size = /* @__PURE__ */ ownModifier('size');
+/**
+ * `.controlSize()` sets the size every control inside takes when it names none: the compiler
+ * lowers it to the environment around the chain (`$provide`), and the node itself does not take it,
+ * as on the React path (`.size()` is its own).
+ */
+export function m$controlSize(node: Node, _size?: unknown): BloomElement {
+  return element(node);
+}
+export const m$style = /* @__PURE__ */ ownModifier('style');
+export const m$tint = /* @__PURE__ */ ownModifier('tint');
+export const m$pressed = /* @__PURE__ */ ownModifier('pressed');
+export const m$colors = /* @__PURE__ */ ownModifier('colors');
+export const m$trackTint = /* @__PURE__ */ ownModifier('trackTint');
+export const m$thickness = /* @__PURE__ */ ownModifier('thickness');
+export const m$rangeLabels = /* @__PURE__ */ ownModifier('rangeLabels');
+/** A `Meter`'s or a `ProgressBar`'s own: its reading, no role, its corner, how its fill eases, and its entrance. */
+export const m$valueText = /* @__PURE__ */ ownModifier('valueText');
+export const m$decorative = /* @__PURE__ */ ownModifier('decorative');
+export const m$barCorner = /* @__PURE__ */ ownModifier('barCorner');
+export const m$fillDuration = /* @__PURE__ */ ownModifier('fillDuration');
+export const m$reveal = /* @__PURE__ */ ownModifier('reveal');
+export const m$revealMotion = /* @__PURE__ */ ownModifier('revealMotion');
+export const m$filled = /* @__PURE__ */ ownModifier('filled');
+/** `.color(…)`: an `EdgeScrim`'s colour. */
+export const m$color = /* @__PURE__ */ ownModifier('color');
+export const m$shape = /* @__PURE__ */ ownModifier('shape');
+/** A `Shape`'s own (`display.ts`): its paint, the border inside its outline, and the picture cut to it. */
+export const m$fill = /* @__PURE__ */ ownModifier('fill');
+export const m$stroke = /* @__PURE__ */ ownModifier('stroke');
+export const m$image = /* @__PURE__ */ ownModifier('image');
+export const m$loading = /* @__PURE__ */ ownModifier('loading');
+export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
+export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
+export const m$detached = /* @__PURE__ */ ownModifier('detached');
+export const m$dragIndicator = /* @__PURE__ */ ownModifier('dragIndicator');
+export const m$material = /* @__PURE__ */ ownModifier('material');
+export const m$presentationBackground = /* @__PURE__ */ ownModifier('presentationBackground');
+export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
+export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
+export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');
+export const m$bleed = /* @__PURE__ */ ownModifier('bleed');
+export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
+  'interactiveDismissDisabled',
+);
+export const m$onDismissAttempt = /* @__PURE__ */ ownModifier('onDismissAttempt');
+export const m$presented = /* @__PURE__ */ ownModifier('presented');
+export function m$topToolbar(
+  node: Node,
+  value: Parameters<typeof attachTopToolbar>[1] | Record<string, unknown>,
+): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'topToolbar', [value])) return e;
+  return attachTopToolbar(e, value as Parameters<typeof attachTopToolbar>[1]);
+}
+export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
+  const e = element(node);
+  bind(value, (placement) => {
+    e.dataset.topToolbarPlacement = placement;
+    if (e.parentElement?.classList.contains('bl-top-toolbar-viewport')) {
+      e.parentElement.parentElement!.dataset.topToolbarPlacement = placement;
+    }
+  });
+  return e;
+}
+function topToolbarModifier(name: string) {
+  return (node: Node, ...args: unknown[]): BloomElement => {
+    const e = element(node);
+    if (ownCall(e, name, args)) return e;
+    const topToolbar = e.classList.contains('bl-top-toolbar-screen')
+      ? e.querySelector<HTMLElement>(':scope > .bl-top-toolbar')
+      : null;
+    if (topToolbar && ownCall(topToolbar, name, args)) return e;
+    const next = TopToolbar();
+    ownCall(next, name, args);
+    return attachTopToolbar(e, next);
+  };
+}
+export const m$onBack = /* @__PURE__ */ topToolbarModifier('onBack');
+export const m$toolbar = /* @__PURE__ */ topToolbarModifier('toolbar');
+export const m$toolbarLeading = /* @__PURE__ */ topToolbarModifier('toolbarLeading');
+export const m$search = /* @__PURE__ */ ownModifier('search');
+export const m$collapsible = /* @__PURE__ */ ownModifier('collapsible');
+export const m$backLabel = /* @__PURE__ */ topToolbarModifier('backLabel');
+export const m$scrollEdge = /* @__PURE__ */ topToolbarModifier('scrollEdge');
+export const m$presentation = /* @__PURE__ */ ownModifier('presentation');
+export const m$titleDisplay = /* @__PURE__ */ ownModifier('titleDisplay');
+export const m$inPage = /* @__PURE__ */ ownModifier('inPage');
+export const m$titleAlign = /* @__PURE__ */ ownModifier('titleAlign');
+export const m$titleWeight = /* @__PURE__ */ ownModifier('titleWeight');
+export const m$safeArea = /* @__PURE__ */ ownModifier('safeArea');
+export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
+export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
+// A list's own (`list.ts`).
+export const m$headerContent = /* @__PURE__ */ ownModifier('headerContent');
+export const m$footerContent = /* @__PURE__ */ ownModifier('footerContent');
+export const m$emptyState = /* @__PURE__ */ ownModifier('emptyState');
+export const m$itemKey = /* @__PURE__ */ ownModifier('itemKey');
+export const m$estimatedItemSize = /* @__PURE__ */ ownModifier('estimatedItemSize');
+export const m$onEndReached = /* @__PURE__ */ ownModifier('onEndReached');
+export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
+export const m$contentMaxWidth = /* @__PURE__ */ ownModifier('contentMaxWidth');
+export const m$contentGrows = /* @__PURE__ */ ownModifier('contentGrows');
+export const m$itemType = /* @__PURE__ */ ownModifier('itemType');
+export const m$columns = /* @__PURE__ */ ownModifier('columns');
+// Grid's own (`nodes.ts`): its fixed tracks, its least cell width and its cells drawn at their row's height.
+export const m$fixedColumns = /* @__PURE__ */ ownModifier('fixedColumns');
+export const m$minCellWidth = /* @__PURE__ */ ownModifier('minCellWidth');
+export const m$stretchItems = /* @__PURE__ */ ownModifier('stretchItems');
+export const m$itemLayout = /* @__PURE__ */ ownModifier('itemLayout');
+export const m$refreshable = /* @__PURE__ */ ownModifier('refreshable');
+export const m$stickyIndices = /* @__PURE__ */ ownModifier('stickyIndices');
+export const m$restorationKey = /* @__PURE__ */ ownModifier('restorationKey');
+export const m$headerFitsContent = /* @__PURE__ */ ownModifier('headerFitsContent');
+export const m$tuning = /* @__PURE__ */ ownModifier('tuning');
+export const m$screen = /* @__PURE__ */ ownModifier('screen');
+export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export const m$scrollTargetBehavior = /* @__PURE__ */ ownModifier('scrollTargetBehavior');
+export const m$scrollDismissesKeyboard = /* @__PURE__ */ ownModifier('scrollDismissesKeyboard');
+export const m$keyboardTaps = /* @__PURE__ */ ownModifier('keyboardTaps');
+export const m$keyboardNavigation = /* @__PURE__ */ ownModifier('keyboardNavigation');
+export const m$scrollPosition = /* @__PURE__ */ ownModifier('scrollPosition');
+// The display and chat nodes' own (`display.ts`, `chat.ts`, `markdown.ts`).
+export const m$dot = /* @__PURE__ */ ownModifier('dot');
+export const m$max = /* @__PURE__ */ ownModifier('max');
+export const m$placement = /* @__PURE__ */ ownModifier('placement');
+export const m$selected = /* @__PURE__ */ ownModifier('selected');
+// A list row's (`rows.ts`: `ListItem`) and a button group's (`ButtonGroup`).
+export const m$content = /* @__PURE__ */ ownModifier('content');
+export const m$pinned = /* @__PURE__ */ ownModifier('pinned');
+export const m$activeIcon = /* @__PURE__ */ ownModifier('activeIcon');
+export const m$countFormat = /* @__PURE__ */ ownModifier('countFormat');
+export const m$showZeroCounts = /* @__PURE__ */ ownModifier('showZeroCounts');
+export const m$popOnActivate = /* @__PURE__ */ ownModifier('popOnActivate');
+export const m$rollCount = /* @__PURE__ */ ownModifier('rollCount');
+export const m$supporting = /* @__PURE__ */ ownModifier('supporting');
+export const m$supportingLines = /* @__PURE__ */ ownModifier('supportingLines');
+export const m$density = /* @__PURE__ */ ownModifier('density');
+export const m$compactPadding = /* @__PURE__ */ ownModifier('compactPadding');
+export const m$active = /* @__PURE__ */ ownModifier('active');
+export const m$dividers = /* @__PURE__ */ ownModifier('dividers');
+export const m$separated = /* @__PURE__ */ ownModifier('separated');
+export const m$toggle = /* @__PURE__ */ ownModifier('toggle');
+export const m$onClose = /* @__PURE__ */ ownModifier('onClose');
+export const m$hue = /* @__PURE__ */ ownModifier('hue');
+export const m$media = /* @__PURE__ */ ownModifier('media');
+export const m$secondaryAction = /* @__PURE__ */ ownModifier('secondaryAction');
+export const m$illustration = /* @__PURE__ */ ownModifier('illustration');
+export const m$suggestions = /* @__PURE__ */ ownModifier('suggestions');
+export const m$suggestionsLabel = /* @__PURE__ */ ownModifier('suggestionsLabel');
+export const m$caption = /* @__PURE__ */ ownModifier('caption');
+export const m$verified = /* @__PURE__ */ ownModifier('verified');
+export const m$liveBadge = /* @__PURE__ */ ownModifier('liveBadge');
+export const m$presence = /* @__PURE__ */ ownModifier('presence');
+export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
+export const m$motion = /* @__PURE__ */ ownModifier('motion');
+export const m$mood = /* @__PURE__ */ ownModifier('mood');
+export const m$paused = /* @__PURE__ */ ownModifier('paused');
+// A meter that fills over a time (`display.ts`): its length and what runs once it is full; a pager's turn between pages (`pager.ts`).
+export const m$timer = /* @__PURE__ */ ownModifier('timer');
+export const m$onComplete = /* @__PURE__ */ ownModifier('onComplete');
+/** `.onScrub { value in … }`: a progress bar a finger moves (grows on touch, shows its knob), given the value where it comes to rest. */
+export const m$onScrub = /* @__PURE__ */ ownModifier('onScrub');
+export const m$pageTransition = /* @__PURE__ */ ownModifier('pageTransition');
+export const m$interactive = /* @__PURE__ */ ownModifier('interactive');
+export const m$portrait = /* @__PURE__ */ ownModifier('portrait');
+// An avatar group's and an agent avatar selection's own.
+export const m$total = /* @__PURE__ */ ownModifier('total');
+export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
+export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
+export const m$initials = /* @__PURE__ */ ownModifier('initials');
+export const m$variant = /* @__PURE__ */ ownModifier('variant');
+export const m$selecting = /* @__PURE__ */ ownModifier('selecting');
+export const m$onToggle = /* @__PURE__ */ ownModifier('onToggle');
+export const m$revealOnHover = /* @__PURE__ */ ownModifier('revealOnHover');
+// A hover card's own (`hover-card.ts`).
+export const m$openDelay = /* @__PURE__ */ ownModifier('openDelay');
+export const m$closeDelay = /* @__PURE__ */ ownModifier('closeDelay');
+export const m$side = /* @__PURE__ */ ownModifier('side');
+export const m$padded = /* @__PURE__ */ ownModifier('padded');
+// An activity heatmap's own (`activity-heatmap.ts`).
+export const m$days = /* @__PURE__ */ ownModifier('days');
+export const m$endDate = /* @__PURE__ */ ownModifier('endDate');
+export const m$levels = /* @__PURE__ */ ownModifier('levels');
+export const m$emptyTint = /* @__PURE__ */ ownModifier('emptyTint');
+export const m$cellSize = /* @__PURE__ */ ownModifier('cellSize');
+export const m$weekStart = /* @__PURE__ */ ownModifier('weekStart');
+export const m$labels = /* @__PURE__ */ ownModifier('labels');
+// A date picker's and a time field's own (`date-picker.ts`): the days or times that can be chosen, the arrows' step, how a time is
+// drawn and the language its months and words speak.
+export const m$bounds = /* @__PURE__ */ ownModifier('bounds');
+export const m$unavailable = /* @__PURE__ */ ownModifier('unavailable');
+export const m$step = /* @__PURE__ */ ownModifier('step');
+export const m$hourFormat = /* @__PURE__ */ ownModifier('hourFormat');
+export const m$locale = /* @__PURE__ */ ownModifier('locale');
+export const m$onPressDay = /* @__PURE__ */ ownModifier('onPressDay');
+// A slider's own (`slider.ts`): what a key moves it, its thumb's side, its fill's, rail's and thumb's colours, whether its value is shown
+// over the thumb, what it is given where a drag comes to rest, and how its value is written.
+export const m$keyboardStep = /* @__PURE__ */ ownModifier('keyboardStep');
+export const m$thumbSize = /* @__PURE__ */ ownModifier('thumbSize');
+export const m$fillTint = /* @__PURE__ */ ownModifier('fillTint');
+export const m$thumbTint = /* @__PURE__ */ ownModifier('thumbTint');
+export const m$showsValue = /* @__PURE__ */ ownModifier('showsValue');
+export const m$onCommit = /* @__PURE__ */ ownModifier('onCommit');
+export const m$valueFormat = /* @__PURE__ */ ownModifier('valueFormat');
+export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
+export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
+export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
+export const m$tail = /* @__PURE__ */ ownModifier('tail');
+export const m$metaOverlay = /* @__PURE__ */ ownModifier('metaOverlay');
+export const m$senderTint = /* @__PURE__ */ ownModifier('senderTint');
+export const m$streaming = /* @__PURE__ */ ownModifier('streaming');
+export const m$onLinkPress = /* @__PURE__ */ ownModifier('onLinkPress');
+export const m$codeBlock = /* @__PURE__ */ ownModifier('codeBlock');
+export const m$radius = /* @__PURE__ */ ownModifier('radius');
+export const m$elevation = /* @__PURE__ */ ownModifier('elevation');
+export const m$outline = /* @__PURE__ */ ownModifier('outline');
+/** `.clipped()`: what overflows the view's box is cut (a card's own clipping where the node takes it). */
+export function m$clipped(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  if (ownCall(e.$control ?? e, 'clipped', [on])) return e;
+  bind(on, (clip) => {
+    e.style.overflow = clip ? 'hidden' : '';
+  });
+  return e;
+}
+export const m$axis = /* @__PURE__ */ ownModifier('axis');
+export const m$contentFit = /* @__PURE__ */ ownModifier('contentFit');
+// A video's own (`video.ts`).
+export const m$muted = /* @__PURE__ */ ownModifier('muted');
+export const m$loops = /* @__PURE__ */ ownModifier('loops');
+export const m$autoplay = /* @__PURE__ */ ownModifier('autoplay');
+// A Lottie's own (`lottie.ts`): again and again from the start, and how fast (`.autoplay`, `.paused` and `.fallback` are shared).
+export const m$loop = /* @__PURE__ */ ownModifier('loop');
+export const m$speed = /* @__PURE__ */ ownModifier('speed');
+export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
+export const m$controls = /* @__PURE__ */ ownModifier('controls');
+export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
+export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
+export const m$poster = /* @__PURE__ */ ownModifier('poster');
+/** `.onTimeUpdate { seconds in … }`: the video's position as it plays; `.onEnded { … }`: it played to its end. */
+export const m$onTimeUpdate = /* @__PURE__ */ ownModifier('onTimeUpdate');
+export const m$onEnded = /* @__PURE__ */ ownModifier('onEnded');
+/** `.chapters([VideoChapter(title:start:), …])`: a video's chapters (its bar's segments, the chapter pill); `.autoplayNext($on)`: the controls' autoplay switch. */
+export const m$chapters = /* @__PURE__ */ ownModifier('chapters');
+export const m$autoplayNext = /* @__PURE__ */ ownModifier('autoplayNext');
+/** `.upNext(VideoUpNext(title:poster:))`: the next video offered at the end; `.onAutoplayNext { … }`: its countdown ended (go there). */
+export const m$upNext = /* @__PURE__ */ ownModifier('upNext');
+export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
+/** `.captions([VideoCaption(url:lang:label:)])`: a video's caption tracks (WebVTT), offered by the controls' captions button and menu. */
+export const m$captions = /* @__PURE__ */ ownModifier('captions');
+/** `.onCaption { text in … }`: the app draws the captions; the words of the cue showing (of the reader's language, else the first track). */
+export const m$onCaption = /* @__PURE__ */ ownModifier('onCaption');
+/** `.endScreen([VideoUpNext(…)])`: the suggestions a video's controls offer at its end when no next video counts down. */
+export const m$endScreen = /* @__PURE__ */ ownModifier('endScreen');
+/** `.onEndScreen { index in … }`: one of the end screen's suggestions pressed, by its place in the list. */
+export const m$onEndScreen = /* @__PURE__ */ ownModifier('onEndScreen');
+/** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
+export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
+/** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */
+export const m$nowPlaying = /* @__PURE__ */ ownModifier('nowPlaying');
+// A gallery's own (`gallery.ts`): the page it shows, its indicator and its pictures' corner.
+export const m$page = /* @__PURE__ */ ownModifier('page');
+export const m$pageIndicator = /* @__PURE__ */ ownModifier('pageIndicator');
+export const m$mediaCorner = /* @__PURE__ */ ownModifier('mediaCorner');
+// A segmented control's own (`segmented.ts`): announced as tabs.
+export const m$tabs = /* @__PURE__ */ ownModifier('tabs');
+// A Deck's own (`deck.ts`).
+export const m$panelId = /* @__PURE__ */ ownModifier('panelId');
+export const m$panelWidth = /* @__PURE__ */ ownModifier('panelWidth');
+export const m$resizeRange = /* @__PURE__ */ ownModifier('resizeRange');
+export const m$deckActive = /* @__PURE__ */ ownModifier('deckActive');
+export const m$onResize = /* @__PURE__ */ ownModifier('onResize');
+export const m$onMove = /* @__PURE__ */ ownModifier('onMove');
+export const m$revealPanel = /* @__PURE__ */ ownModifier('revealPanel');
+export const m$panelGrow = /* @__PURE__ */ ownModifier('panelGrow');
+export const m$deckGap = /* @__PURE__ */ ownModifier('deckGap');
+export const m$deckRadius = /* @__PURE__ */ ownModifier('deckRadius');
+export const m$partWeight = /* @__PURE__ */ ownModifier('partWeight');
+export const m$onResizePair = /* @__PURE__ */ ownModifier('onResizePair');
+export const m$deckAppearance = /* @__PURE__ */ ownModifier('deckAppearance');
+export const m$partTransient = /* @__PURE__ */ ownModifier('partTransient');
+export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
+export const m$onLoad = /* @__PURE__ */ ownModifier('onLoad');
+// An image's `.onError { }`, and an error boundary's `.onError { error, info in }` (typed, so its closure's parameters are).
+export const m$onError: {
+  (
+    node: Node,
+    handler: (error: Error, info: ErrorBoundaryContext['errorInfo']) => void,
+  ): BloomElement;
+  (node: Node, ...args: unknown[]): BloomElement;
+} = /* @__PURE__ */ ownModifier('onError');
+// A command palette's own (`Command`, `CommandItem`: `command.ts`); `.subtitle` is `m$subtitle`'s, which a palette item answers itself.
+export const m$keywords = /* @__PURE__ */ ownModifier('keywords');
+export const m$shortcut = /* @__PURE__ */ ownModifier('shortcut');
+export const m$emptyLabel = /* @__PURE__ */ ownModifier('emptyLabel');
+export const m$query = /* @__PURE__ */ ownModifier('query');
+export const m$filter = /* @__PURE__ */ ownModifier('filter');
+// A menu's own (`Menu`, `Item`, `Section`).
+export const m$icon = /* @__PURE__ */ ownModifier('icon');
+export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');
+export const m$iconForeground = /* @__PURE__ */ ownModifier('iconForeground');
+export const m$destructive = /* @__PURE__ */ ownModifier('destructive');
+export const m$checked = /* @__PURE__ */ ownModifier('checked');
+export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
+export const m$tag = /* @__PURE__ */ ownModifier('tag');
+export const m$action = /* @__PURE__ */ ownModifier('action');
+// A bottom bar's fold driven by the app (`bottom-bar.ts`), and a dialog's room from the window's sides and its tallest (`nodes.ts`).
+export const m$minimize = /* @__PURE__ */ ownModifier('minimize');
+export const m$sideGutter = /* @__PURE__ */ ownModifier('sideGutter');
+export const m$maxHeightRatio = /* @__PURE__ */ ownModifier('maxHeightRatio');
+// A bottom sheet's widest (`sheet.ts`) and its gesture mode.
+export const m$maxWidth = /* @__PURE__ */ ownModifier('maxWidth');
+export const m$manualActivation = /* @__PURE__ */ ownModifier('manualActivation');
+// The heights a bottom sheet rests at, and the one it rests at both ways (`sheet.ts`, `sheet-detents.ts`).
+export const m$presentationDetents = /* @__PURE__ */ ownModifier('presentationDetents');
+export const m$selection = /* @__PURE__ */ ownModifier('selection');
+export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+export const m$menuWidth = /* @__PURE__ */ ownModifier('menuWidth');
+export const m$message = /* @__PURE__ */ ownModifier('message');
+// An error boundary's own (`error-boundary.ts`).
+export const m$retryLabel = /* @__PURE__ */ ownModifier('retryLabel');
+export const m$resetKey = /* @__PURE__ */ ownModifier('resetKey');
+export const m$fallback: (
+  node: Node,
+  fallback: Child | ((context: ErrorBoundaryContext) => Child),
+) => BloomElement = /* @__PURE__ */ ownModifier('fallback');
+export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
+
+// A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$expandOnFocus = /* @__PURE__ */ ownModifier('expandOnFocus');
+export const m$autoGrow = /* @__PURE__ */ ownModifier('autoGrow');
+export const m$maxLines = /* @__PURE__ */ ownModifier('maxLines');
+export const m$rows = /* @__PURE__ */ ownModifier('rows');
+export const m$autoResize = /* @__PURE__ */ ownModifier('autoResize');
+export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
+export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
+export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
+export const m$revealable = /* @__PURE__ */ ownModifier('revealable');
+export const m$floatingLabel = /* @__PURE__ */ ownModifier('floatingLabel');
+export const m$prefix = /* @__PURE__ */ ownModifier('prefix');
+export const m$suffix = /* @__PURE__ */ ownModifier('suffix');
+export const m$trailingIcon = /* @__PURE__ */ ownModifier('trailingIcon');
+// A phone number's own (`PhoneInput`): its country binding, the choosable countries, the title's asterisk and info glyph.
+export const m$country = /* @__PURE__ */ ownModifier('country');
+export const m$countries = /* @__PURE__ */ ownModifier('countries');
+export const m$required = /* @__PURE__ */ ownModifier('required');
+// A field's own (`forms.ts`: `Field`): its error under the control, and a label that names a group of controls.
+export const m$error = /* @__PURE__ */ ownModifier('error');
+export const m$multiple = /* @__PURE__ */ ownModifier('multiple');
+// A table's and its columns' and cells' own (`table.ts`): the narrowest width, a column's width, share and sort.
+export const m$minWidth = /* @__PURE__ */ ownModifier('minWidth');
+export const m$width = /* @__PURE__ */ ownModifier('width');
+export const m$share = /* @__PURE__ */ ownModifier('share');
+export const m$sort = /* @__PURE__ */ ownModifier('sort');
+// A breadcrumb's own (`breadcrumb.ts`): its trail folded into a menu when too long, what sits between its items, and an item's
+// menu of related pages.
+export const m$collapses = /* @__PURE__ */ ownModifier('collapses');
+export const m$separatorView = /* @__PURE__ */ ownModifier('separatorView');
+export const m$hoverMenu = /* @__PURE__ */ ownModifier('hoverMenu');
+export const m$showsInfo = /* @__PURE__ */ ownModifier('showsInfo');
+export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
+export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');
+export const m$autocapitalize = /* @__PURE__ */ ownModifier('autocapitalize');
+export const m$autocorrect = /* @__PURE__ */ ownModifier('autocorrect');
+export const m$contentType = /* @__PURE__ */ ownModifier('contentType');
+export const m$textContentType = /* @__PURE__ */ ownModifier('textContentType');
+export const m$submitLabel = /* @__PURE__ */ ownModifier('submitLabel');
+export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
+export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
+export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
+export const m$focused = /* @__PURE__ */ ownModifier('focused');
+/** `.caret($at)`: the caret's UTF-16 offset in a text field or editor, both ways. */
+export const m$caret = /* @__PURE__ */ ownModifier('caret');
+/** `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab and Escape before their default; `true` takes the key. */
+export const m$onKeyCommand = /* @__PURE__ */ ownModifier('onKeyCommand');
+export const m$editable = /* @__PURE__ */ ownModifier('editable');
+export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
+
+export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
+
+/** Attach the bottom toolbar to the panel containing the scrolling viewport. */
+export function m$bottomToolbar(
+  node: Node,
+  content: Child | (() => Child),
+  options?: Value<{
+    placement?: string;
+    keyboard?: string;
+    scrollEdge?: string;
+    foot?: string;
+    scope?: string;
+    role?: string;
+  }>,
+): BloomElement {
+  const host = el('div', 'bl-bottom-toolbar-screen');
+  const viewport = el('div', 'bl-bottom-toolbar-viewport');
+  const bottomToolbar = el('div', 'bl-screen-bottom-toolbar');
+  insert(viewport, node);
+  // A bottom toolbar written as a trailing view builder mounts once, with live children inside.
+  insert(
+    bottomToolbar,
+    typeof content === 'function' && !isGetter<Child | (() => Child)>(content)
+      ? content()
+      : (content as Child),
+  );
+  host.append(viewport, bottomToolbar);
+  measureReadingEdge(bottomToolbar, 'bottom');
+  bind(options, (value) => {
+    host.dataset.bottomToolbarPlacement = value?.placement ?? 'inset';
+    host.dataset.bottomToolbarScrollEdge = value?.scrollEdge ?? 'auto';
+    // `foot: "bleed"`: the toolbar pads its own foot (a banner with its own safe-area padding, as Android's host does), so the host adds none of its own.
+    if (value?.foot === 'bleed') host.dataset.bottomToolbarFoot = 'bleed';
+    else delete host.dataset.bottomToolbarFoot;
+    // `scope: "panel"`: the toolbar belongs to a panel of the shell around its whole stack of screens, not to one screen: in the document it is as sticky as a screen's own.
+    if (value?.scope === 'panel') host.dataset.bottomToolbarScope = 'panel';
+    else delete host.dataset.bottomToolbarScope;
+    // `role: "bar"`: the screen's bottom bar (a band such as a sign-in invitation): it reserves its edge and the page's clearance as the content's inset (`nodes.css`).
+    if (value?.role === 'bar') host.dataset.bottomToolbarRole = 'bar';
+    else delete host.dataset.bottomToolbarRole;
+  });
+  return host;
+}

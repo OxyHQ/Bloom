@@ -12,7 +12,7 @@ code left out). State:
 - **DOM only**: a node the DOM draws and Kotlin does not.
 - **React only**: no language node; the app draws it with the React component (or imitates it in `.bloom`).
 - Parity is **measured** where the harness below has a case, else "not measured" (the look of a shared node is
-  held equal to React's on the web by `packages/bloom-language/parity`, but nobody has set Kotlin beside it).
+  held equal to React's on the web by `runtime/web/parity`, but nobody has set Kotlin beside it).
 
 Cost: S a day or less, M a few days, L about a week, XL more than that.
 
@@ -73,14 +73,14 @@ route, which is not the goal):
 
 ## Measuring: the visual parity harness
 
-`packages/bloom-language-compiler/scripts/visual-parity/parity.mjs` draws one screen or component on the web (Chrome
+`compiler/scripts/visual-parity/parity.mjs` draws one screen or component on the web (Chrome
 headless, at 390 and 1280 dp) and on Android (an emulator, never a phone in use), at the same size in dp and the same
 density (420 dpi on both), and writes for each shot the two captures, the difference and the share of pixels that
 differ by more than a tolerance (24 of 255 in some channel):
 
 ```sh
 ANDROID_SERIAL=emulator-5570 ADB=$ANDROID_HOME/platform-tools/adb BLOOM=path/to/bloom GRADLE=path/to/gradle \
-  node packages/bloom-language-compiler/scripts/visual-parity/parity.mjs [--only drawer-reveal] [--threshold 5]
+  node compiler/scripts/visual-parity/parity.mjs [--only drawer-reveal] [--threshold 5]
 ```
 
 A case is a directory of `scripts/visual-parity/cases/` (`cases/README.md`). The web side is any page: the real

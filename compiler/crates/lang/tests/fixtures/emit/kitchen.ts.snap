@@ -1,0 +1,110 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { $derive, $each, $r, $state, $switch, $task, $toast, $unwrapped, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+function $toInt(text: string): number | undefined {
+  const value = Number(text.trim());
+  return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
+}
+
+type Load<T> = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly _0: T };
+
+type Tone = "calm" | "loud";
+
+interface Draft {
+  readonly text: string;
+  readonly sensitive: boolean;
+  readonly tags: readonly string[];
+}
+
+export function first<T>(items: readonly T[]): T | undefined {
+return items[0];
+}
+
+function describe(load: Load<number>): string {
+if (load.kind === "loading") {
+return "Loading";
+} else if (load.kind === "failed") {
+return `Failed: ${load.message}`;
+} else if (load.kind === "ready" && (load._0 > 99)) {
+return "Many";
+} else {
+return `${load._0} items`;
+}
+}
+
+function parse(text: string): $Result<number, string> {
+const $t0 = $toInt(text);
+if ($t0 != null) {
+return { ok: true as const, value: $t0 };
+} else {
+return { ok: false as const, error: `not a number: ${text}` };
+}
+}
+
+function sum(texts: readonly string[]): $Result<number, string> {
+let total = 0;
+for (const text of texts) {
+const $t1 = parse(text);
+if (!$t1.ok) return $t1;
+const n = $t1.value;
+total = total + (n);
+}
+return { ok: true as const, value: total };
+}
+
+function loudness(tone: Tone): number {
+return ((tone === "calm") ? 0.5 : 1);
+}
+
+function tagged(draft: Draft, tag: string): Draft {
+return { ...draft, tags: $sorted([...draft.tags, tag], (a: string, b: string) => a < b) };
+}
+
+export interface ComposerProps {
+  readonly maxLength?: number;
+  readonly onSend: (p0: Draft) => Promise<$Result<undefined, string>>;
+}
+export function Composer(props: ComposerProps): Node {
+const [draft, setDraft] = $state<Draft>("draft:Draft", { text: "", sensitive: false, tags: [] });
+const [sending, setSending] = $state<boolean>("sending:boolean", false);
+const [sent, setSent] = $state<number>("sent:number", 0);
+const left = $derive(() => (props.maxLength ?? 280) - $characterCount(draft().text));
+const canSend = $derive(() => ((!sending()) && (left() >= 0)) && (!(draft().text.length === 0)));
+const tone = $derive(() => (left() < 20) ? ("loud") : ("calm"));
+const send: () => Promise<void> = async (): Promise<void> => {
+setSending(true);
+try {
+const $t2 = await (props.onSend(draft()));
+if ($t2.ok) {
+setDraft({ text: "", sensitive: false, tags: [] });
+setSent(sent() + (1));
+} else {
+$toast($t2.error, { type: "error" });
+}
+} finally {
+setSending(false);
+}
+};
+const $t3 = $derive(() => first(draft().tags));
+const $t3$ = $unwrapped($t3);
+const $view = m$padding(m$spacing(VStack(TextField([$r(() => draft().text), (value: any) => setDraft({ ...draft(), text: value })] as const, "What is new?"), m$spacing(HStack(m$label(Toggle([$r(() => draft().sensitive), (value: any) => setDraft({ ...draft(), sensitive: value })] as const), "Sensitive"), Spacer(), m$foreground(Text($r(() => `${left()}`)), $r(() => (left() < 0) ? "error" : "muted")), m$onPress(m$disabled(Button(Text("Send")), $r(() => !canSend())), () => void (async () => {
+await (send());
+})())), "sm"), $switch(() => (($t3() != null)) ? 0 : 1, [() => m$foreground(Text($r(() => $t3$())), "muted")]), $each(() => draft().tags, (tag, $index) => Text($r(() => tag()))), Text($r(() => `${loudness(tone())}`))), "md"), "lg");
+$task(async ($signal: AbortSignal) => {
+if (sent() > 0) {
+await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));
+}
+}, () => [sent()]);
+return $view;
+}
+
+export function Badge(props: Record<string, never> = {}): Node {
+const $view = Text("a");
+return $view;
+}
+export default Badge;
+

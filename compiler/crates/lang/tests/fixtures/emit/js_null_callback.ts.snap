@@ -1,0 +1,12 @@
+import { Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface LanePickerProps {
+  readonly lane: string | undefined;
+  readonly onSelect: (p0: string | null) => void;
+}
+export function LanePicker(props: LanePickerProps): Node {
+const $view = VStack(m$onPress(Button(Text("Any")), () => props.onSelect(null)), m$onPress(Button(Text("Same")), () => props.onSelect((props.lane ?? null))), m$onPress(Button(Text("Main")), () => props.onSelect("main")));
+return $view;
+}
+

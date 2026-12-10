@@ -1,0 +1,22 @@
+// A trail of pages to the current one: a link with its glyph, a related pages' menu, a press, the current page, the earliest folded
+// behind a … and a separator of its own.
+
+public struct Trail: View {
+  @State private var pressed = 0
+
+  public var body: some View {
+    VStack {
+      Breadcrumb(
+        BreadcrumbItem("Home").link("/").icon(.home),
+        BreadcrumbItem("Payments").link("/payments").hoverMenu {
+          Item("Payouts").onPress { pressed += 1 }
+          Item("Balances").onPress { pressed += 2 }
+        },
+        BreadcrumbItem("Refunds").onPress { pressed += 1 }.disabled(true),
+        BreadcrumbItem("pi_1").active(true),
+      )
+      .collapses()
+      Breadcrumb(BreadcrumbItem("A").link("/a"), BreadcrumbItem("B").active(true)).separatorView(Text("/")).size(.sm)
+    }
+  }
+}

@@ -1,7 +1,0 @@
-import type { ComposedView } from "@oxy.so/bloom-language";
-export interface EmptyStateViewProps {
-  readonly title?: string | undefined | null;
-}
-/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(EmptyStateView())`), or from TSX as `toElement(EmptyStateView())`. */
-export declare const EmptyStateView: (props?: EmptyStateViewProps) => ComposedView;
-export declare const EmptyState: typeof EmptyStateView;

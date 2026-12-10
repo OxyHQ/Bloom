@@ -1,0 +1,7 @@
+import type { FeedModel } from "./surface_models.bloom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface FeedCountProps {
+  readonly model: FeedModel;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(FeedCount())` in Bloom, `mount(FeedCount, element, props)` from TS). */
+export declare const FeedCount: (props: FeedCountProps) => Node;

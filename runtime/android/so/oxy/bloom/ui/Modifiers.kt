@@ -1,0 +1,1153 @@
+// BloomUI's universal modifiers for Compose: `.padding`, `.frame`, `.background`, `.corner`…
+// as `Modifier` extensions. Bloom's chain wraps outward and Compose's runs inward, so the
+// emitter writes them in reverse order.
+package so.oxy.bloom.ui
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.hoverable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+// On React Native's pixel grid (`Grid.kt`): each side where Yoga would round the content's edge.
+fun Modifier.bloomPadding(edge: Edge, value: Dp): Modifier = when (edge) {
+  Edge.all -> gridPadding(value, value, value, value)
+  Edge.horizontal -> gridPadding(value, 0.dp, value, 0.dp)
+  Edge.vertical -> gridPadding(0.dp, value, 0.dp, value)
+  Edge.top -> gridPadding(0.dp, value, 0.dp, 0.dp)
+  Edge.bottom -> gridPadding(0.dp, 0.dp, 0.dp, value)
+  Edge.leading -> gridPadding(value, 0.dp, 0.dp, 0.dp)
+  Edge.trailing -> gridPadding(0.dp, 0.dp, value, 0.dp)
+}
+
+fun Modifier.bloomPadding(value: Dp): Modifier = gridPadding(value, value, value, value)
+
+/** Points the view computes as it renders (`.padding(.top, inset)`). */
+fun Modifier.bloomPadding(edge: Edge, value: Double): Modifier = bloomPadding(edge, value.dp)
+
+fun Modifier.bloomPadding(value: Double): Modifier = bloomPadding(value.dp)
+
+/**
+ * `.margin(.leading, .xs)`: room outside the view, before its border and background (React
+ * Native's `margin`). Compose draws a modifier chain outside in, so it is this point's padding.
+ */
+fun Modifier.bloomMargin(edge: Edge, value: Dp): Modifier = bloomPadding(edge, value)
+
+fun Modifier.bloomMargin(value: Dp): Modifier = bloomPadding(value)
+
+fun Modifier.bloomMargin(edge: Edge, value: Double): Modifier = bloomPadding(edge, value.dp)
+
+fun Modifier.bloomMargin(value: Double): Modifier = bloomPadding(value.dp)
+
+/** A length: a token (`Dp`, `Length.full`) or points computed as the view renders. */
+internal fun length(value: Any?): Dp? = when (value) {
+  null -> null
+  is Dp -> value
+  is Double -> value.dp
+  is Long -> value.toInt().dp
+  is Int -> value.dp
+  is Float -> value.dp
+  else -> null
+}
+
+/**
+ * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
+ * `Length.full` fills the parent; `Length.auto` is the content's own; a width's or a height's
+ * `LengthFraction` is that fraction of the parent; as a bound (`minWidth`, `maxWidth`, `minHeight`, `maxHeight`) it is that fraction of
+ * what the parent offers (its incoming constraint), and the view still hugs its content up to it: a bubble's `.frame(maxWidth: "4/5")`.
+ */
+fun Modifier.bloomFrame(
+  width: Any? = null,
+  height: Any? = null,
+  minWidth: Any? = null,
+  maxWidth: Any? = null,
+  minHeight: Any? = null,
+  maxHeight: Any? = null,
+): Modifier {
+  var m = this
+  val w = length(width)
+  val h = length(height)
+  // `Length.full` fills, a `LengthFraction` fills that much of the parent; the rest are points on
+  // React Native's pixel grid (`Grid.kt`).
+  if (w == Dp.Infinity) m = m.fillMaxWidth()
+  if (h == Dp.Infinity) m = m.fillMaxHeight()
+  (width as? LengthFraction)?.let { m = m.fillMaxWidth(it.fraction) }
+  (height as? LengthFraction)?.let { m = m.fillMaxHeight(it.fraction) }
+  // `fit`: measured with no least length of its parent's, at its start (CSS's `fit-content`).
+  if (width === LengthFit) m = m.wrapContentWidth(Alignment.Start)
+  if (height === LengthFit) m = m.wrapContentHeight(Alignment.Top)
+  fun side(d: Dp?) = if (d == null || d == Dp.Infinity) Dp.Unspecified else d
+  val gw = side(w)
+  val gh = side(h)
+  val minW = length(minWidth) ?: Dp.Unspecified
+  val maxW = length(maxWidth) ?: Dp.Unspecified
+  val minH = length(minHeight) ?: Dp.Unspecified
+  val maxH = length(maxHeight) ?: Dp.Unspecified
+  val fractions = floatArrayOf(
+    (minWidth as? LengthFraction)?.fraction ?: Float.NaN,
+    (maxWidth as? LengthFraction)?.fraction ?: Float.NaN,
+    (minHeight as? LengthFraction)?.fraction ?: Float.NaN,
+    (maxHeight as? LengthFraction)?.fraction ?: Float.NaN,
+  )
+  if (listOf(gw, gh, minW, maxW, minH, maxH).any { it != Dp.Unspecified } || fractions.any { !it.isNaN() }) {
+    m = m.gridFrame(gw, gh, minW, maxW, minH, maxH, fractions[0], fractions[1], fractions[2], fractions[3])
+  }
+  return m
+}
+
+/** `.offset(x:y:)`: drawn shifted, its siblings keep their places. */
+fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
+  offset(x = length(x) ?: 0.dp, y = length(y) ?: 0.dp)
+
+/** A border's edge: every side, or one. */
+enum class BorderEdge { all, top, bottom, leading, trailing, left, right }
+
+/**
+ * `.borderStyle()`: a border's line. Dashes and dots are as React Native's Android drawable draws
+ * them: dashes three widths long with three-width gaps, dots one width with one-width gaps.
+ */
+enum class BorderStyle {
+  solid, dashed, dotted;
+
+  internal fun pathEffect(stroke: Float): PathEffect? = when (this) {
+    solid -> null
+    dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+    dotted -> PathEffect.dashPathEffect(floatArrayOf(stroke, stroke))
+  }
+}
+
+/** The corners `.corner(_, side)` rounds: every one, a side's two, or one. */
+enum class CornerSide {
+  all, top, bottom, leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing,
+  left, right, topLeft, topRight, bottomLeft, bottomRight,
+}
+
+/** The corners a side rounds, on the screen: top-left, top-right, bottom-right, bottom-left. */
+private fun CornerSide.rounds(rtl: Boolean): BooleanArray {
+  val start = if (rtl) 1 else 0
+  val end = 1 - start
+  val r = BooleanArray(4)
+  fun top(i: Int) { r[i] = true }
+  fun bottom(i: Int) { r[3 - i] = true }
+  when (this) {
+    CornerSide.all -> r.fill(true)
+    CornerSide.top -> { top(0); top(1) }
+    CornerSide.bottom -> { bottom(0); bottom(1) }
+    CornerSide.leading -> { top(start); bottom(start) }
+    CornerSide.trailing -> { top(end); bottom(end) }
+    CornerSide.topLeading -> top(start)
+    CornerSide.topTrailing -> top(end)
+    CornerSide.bottomLeading -> bottom(start)
+    CornerSide.bottomTrailing -> bottom(end)
+    CornerSide.left -> { top(0); bottom(0) }
+    CornerSide.right -> { top(1); bottom(1) }
+    CornerSide.topLeft -> top(0)
+    CornerSide.topRight -> top(1)
+    CornerSide.bottomLeft -> bottom(0)
+    CornerSide.bottomRight -> bottom(1)
+  }
+  return r
+}
+
+/** The shape of a box rounded `radius` at `side`'s corners. */
+fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (side) {
+  CornerSide.all -> RoundedCornerShape(radius)
+  CornerSide.top -> RoundedCornerShape(topStart = radius, topEnd = radius)
+  CornerSide.bottom -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+  CornerSide.leading -> RoundedCornerShape(topStart = radius, bottomStart = radius)
+  CornerSide.trailing -> RoundedCornerShape(topEnd = radius, bottomEnd = radius)
+  CornerSide.topLeading -> RoundedCornerShape(topStart = radius)
+  CornerSide.topTrailing -> RoundedCornerShape(topEnd = radius)
+  CornerSide.bottomLeading -> RoundedCornerShape(bottomStart = radius)
+  CornerSide.bottomTrailing -> RoundedCornerShape(bottomEnd = radius)
+  CornerSide.left -> AbsoluteRoundedCornerShape(topLeft = radius, bottomLeft = radius)
+  CornerSide.right -> AbsoluteRoundedCornerShape(topRight = radius, bottomRight = radius)
+  CornerSide.topLeft -> AbsoluteRoundedCornerShape(topLeft = radius)
+  CornerSide.topRight -> AbsoluteRoundedCornerShape(topRight = radius)
+  CornerSide.bottomLeft -> AbsoluteRoundedCornerShape(bottomLeft = radius)
+  CornerSide.bottomRight -> AbsoluteRoundedCornerShape(bottomRight = radius)
+}
+
+/**
+ * `.ring(.primary, .thick)`: a ring around the box that takes no room, in its corner's shape (`corner` and `cornerSide`, which the
+ * emitter passes when the view has a `.corner`), drawn behind it: the DOM's box shadow with no blur and no offset (`0 0 0 2px`), and
+ * what `.when(.focused) { v in v.ring(…) }` draws.
+ */
+fun Modifier.bloomRing(
+  color: Color,
+  width: Dp = 2.dp,
+  corner: Dp = 0.dp,
+  cornerSide: CornerSide = CornerSide.all,
+): Modifier = drawBehind {
+  val w = if (width == Dp.Hairline) 0.5.dp.toPx() else width.toPx()
+  val outline = cornerShape(corner + (w / 2).toDp(), cornerSide).createOutline(Size(size.width + w, size.height + w), layoutDirection, this)
+  translate(-w / 2, -w / 2) { drawOutline(outline, color, style = Stroke(w)) }
+}
+
+/**
+ * `.border(color, width, edge)`: on every side, rounded as the view's `.corner` (`corner` and
+ * `cornerSide`, which the emitter passes when the view has one), or a line along one side, drawn
+ * behind the content. A line along one side stops short of a rounded corner at its ends, and a
+ * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
+ * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
+ * `borderBottomLeftRadius`. The line's width is also room inside it ([room]), as Yoga lays out a
+ * border.
+ */
+fun Modifier.bloomBorder(
+  color: Color,
+  width: Dp = Dp.Hairline,
+  edge: BorderEdge = BorderEdge.all,
+  corner: Dp = 0.dp,
+  cornerSide: CornerSide = CornerSide.all,
+  style: BorderStyle = BorderStyle.solid,
+  // The border's width is room in the view's layout, as React Native's `borderBottomWidth` adds to
+  // the view's height. The emitter passes `false` for a border around a fixed frame
+  // (`.frame(height: h).border(…, .bottom)`), which is the whole box there, border included.
+  room: Boolean = true,
+): Modifier {
+  val drawn = borderPaint(color, width, edge, corner, cornerSide, style)
+  return if (room) drawn.borderRoom(edge, width) else drawn
+}
+
+/**
+ * The room a border takes inside its line, on its side (or every side), on React Native's pixel
+ * grid as a padding is: Yoga lays a border out as it does a padding, so a row with a 1 dp rule
+ * under it is 2.625 px taller on the 8a and a bordered list's rows do not drift. A hairline is one
+ * pixel, as `StyleSheet.hairlineWidth` is.
+ */
+private fun Modifier.borderRoom(edge: BorderEdge, width: Dp): Modifier = composed {
+  val w = if (width == Dp.Hairline) (1f / LocalDensity.current.density).dp else width
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val none = 0.dp
+  when (edge) {
+    BorderEdge.all -> gridPadding(w, w, w, w)
+    BorderEdge.top -> gridPadding(none, w, none, none)
+    BorderEdge.bottom -> gridPadding(none, none, none, w)
+    BorderEdge.leading -> gridPadding(w, none, none, none)
+    BorderEdge.trailing -> gridPadding(none, none, w, none)
+    BorderEdge.left -> if (rtl) gridPadding(none, none, w, none) else gridPadding(w, none, none, none)
+    BorderEdge.right -> if (rtl) gridPadding(w, none, none, none) else gridPadding(none, none, w, none)
+  }
+}
+
+/** The border's line (or outline), drawn over the view's content, taking no room. */
+private fun Modifier.borderPaint(
+  color: Color,
+  width: Dp,
+  edge: BorderEdge,
+  corner: Dp,
+  cornerSide: CornerSide,
+  style: BorderStyle,
+): Modifier {
+  if (edge == BorderEdge.all && style == BorderStyle.solid) return border(width, color, cornerShape(corner, cornerSide))
+  if (edge == BorderEdge.all) {
+    // A dashed or dotted outline, over what the view draws, on the stroke's centre line inside the
+    // box, its corners rounded as the solid one's shape is.
+    return drawWithContent {
+      drawContent()
+      val stroke = if (width == Dp.Hairline) 1f else width.toPx()
+      val half = stroke / 2
+      val shape = cornerShape(corner, cornerSide)
+      val inner = Size(size.width - stroke, size.height - stroke)
+      val outline = shape.createOutline(inner, layoutDirection, this)
+      val path = Path().apply { addOutline(outline) }
+      translate(half, half) {
+        drawPath(path, color, style = Stroke(stroke, pathEffect = style.pathEffect(stroke)))
+      }
+    }
+  }
+  // Over what the view draws, as the whole border (`border`) is: a background chained after it
+  // (`.background(…).border(…, .bottom)`, a row's rule under its fill) would cover a line drawn
+  // behind.
+  return drawWithContent {
+    drawContent()
+    val stroke = if (width == Dp.Hairline) 1f else width.toPx()
+    val half = stroke / 2
+    val effect = style.pathEffect(stroke)
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val w = size.width
+    val h = size.height
+    // The corners rounded (top-left, top-right, bottom-right, bottom-left), each at most half the
+    // box's shorter side, as a shape's radius is.
+    val rounded = cornerSide.rounds(rtl)
+    val r = if (corner > 0.dp) minOf(corner.toPx(), w / 2, h / 2) else 0f
+    fun at(i: Int) = if (rounded[i]) r else 0f
+    // The quarter arc at corner i, on the stroke's centre line, inside the box.
+    fun arc(i: Int) {
+      val rad = at(i)
+      if (rad <= half) return
+      val d = 2 * (rad - half)
+      val (x, y) = when (i) {
+        0 -> half to half
+        1 -> (w - half - d) to half
+        2 -> (w - half - d) to (h - half - d)
+        else -> half to (h - half - d)
+      }
+      val start = floatArrayOf(180f, 270f, 0f, 90f)[i]
+      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke, pathEffect = effect))
+    }
+    val physical = when (edge) {
+      BorderEdge.leading -> if (rtl) BorderEdge.right else BorderEdge.left
+      BorderEdge.trailing -> if (rtl) BorderEdge.left else BorderEdge.right
+      else -> edge
+    }
+    when (physical) {
+      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke, pathEffect = effect)
+      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke, pathEffect = effect)
+      BorderEdge.left -> {
+        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke, pathEffect = effect)
+        arc(0); arc(3)
+      }
+      BorderEdge.right -> {
+        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke, pathEffect = effect)
+        arc(1); arc(2)
+      }
+      else -> Unit
+    }
+  }
+}
+
+/**
+ * `.background(c)`; on a rounded view whose corner is written before it, drawn in the corner's
+ * shape (`corner`, `cornerSide`), as React Native rounds a view's background whatever the order.
+ */
+fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier =
+  if (corner == 0.dp) background(color) else background(color, cornerShape(corner, cornerSide))
+
+/** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
+fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
+
+/**
+ * `.clipped()`: the view draws its content inside its bounds (React Native's `overflow: "hidden"`).
+ * A `.corner(…)` on the view already clips to its rounded shape, so with one the picture is the
+ * same. `.clipped(false)` clips nothing.
+ */
+fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clipToBounds() else this
+
+fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
+
+enum class LiveRegion { none, polite, assertive }
+
+fun Modifier.bloomLiveRegion(value: LiveRegion): Modifier =
+  if (value == LiveRegion.none) this else semantics {
+    liveRegion = if (value == LiveRegion.polite) LiveRegionMode.Polite else LiveRegionMode.Assertive
+  }
+
+/** A fixed turn changes drawing only; the view keeps its original layout bounds. */
+fun Modifier.bloomRotation(value: Rotation): Modifier = rotate(value.degrees)
+fun Modifier.bloomRotation(value: String): Modifier =
+  bloomRotation(Rotation.valueOf(if (value.firstOrNull()?.isDigit() == true) "_$value" else value))
+
+/**
+ * `.rotation(.quarter)`, `.rotationEffect(.degrees(angle), anchor: .top)`: the view turned in its
+ * draw layer by `degrees` (clockwise, as SwiftUI and CSS turn), about `anchor`; its layout is the
+ * unturned one's, as SwiftUI's `rotationEffect` and React Native's `rotate` transform keep it.
+ */
+fun Modifier.bloomRotation(degrees: Double, anchor: Anchor = Anchor.center): Modifier =
+  graphicsLayer {
+    rotationZ = degrees.toFloat()
+    transformOrigin = anchor.origin
+  }
+
+/**
+ * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite
+ * (an unknown size read as 0) sets none, as React Native ignores it; Compose's `aspectRatio`
+ * throws on it, which took the screen down mid-composition.
+ */
+fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
+  if (ratio > 0.0 && ratio.isFinite()) aspectRatio(ratio.toFloat()) else this
+
+/**
+ * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
+ * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
+ * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
+ * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap;
+ * `onDoubleTapAt` (`.onDoubleTap { point in … }`) is given where that tap went down, in dp from the view's top leading corner.
+ * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
+ * is no press at all, as React Native's host without an `onPress`.
+ * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
+ * …"), Android's nearest to React Native's `accessibilityHint`.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomOnPress(
+  action: (() -> Unit)?,
+  onLongPress: (() -> Unit)? = null,
+  onDoubleTap: (() -> Unit)? = null,
+  pressFade: Float? = null,
+  onClickLabel: String? = null,
+  onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
+): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
+  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
+  val tick = rememberLongPressTick()
+  // `.pressFade(…)`: React Native's TouchableOpacity, the view at that opacity while pressed (in
+  // 150 ms, back in 250 ms).
+  val source = if (pressFade != null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
+  val faded = if (pressFade != null && source != null) {
+    val pressed by source.collectIsPressedAsState()
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+      if (pressed) pressFade else 1f,
+      androidx.compose.animation.core.tween(if (pressed) 150 else 250, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      label = "pressFade",
+    )
+    Modifier.graphicsLayer { this.alpha = alpha }
+  } else Modifier
+  // Where the last press went down (px), read before the click does and consuming nothing: the point `onDoubleTapAt` is given.
+  val lastDown = remember { floatArrayOf(0f, 0f) }
+  val density = LocalDensity.current.density
+  val doubleTap: (() -> Unit)? = onDoubleTapAt?.let { at ->
+    { at(Pair((lastDown[0] / density).toDouble(), (lastDown[1] / density).toDouble())) }
+  } ?: onDoubleTap
+  val downs = if (onDoubleTapAt == null) Modifier else Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) {
+        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let {
+          lastDown[0] = it.position.x
+          lastDown[1] = it.position.y
+        }
+      }
+    }
+  }
+  if (onLongPress == null && doubleTap == null) {
+    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
+      anchor()
+      action?.invoke()
+    }
+  } else {
+    // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
+    then(faded).onPlaced { placed[0] = it }.then(downs).combinedClickable(
+      interactionSource = source,
+      indication = null,
+      onClickLabel = onClickLabel,
+      onLongClick = onLongPress?.let { hold ->
+        {
+          anchor()
+          // React Native's Pressable gives a long press Android's own haptic (the material's).
+          tick()
+          hold()
+        }
+      },
+      onDoubleClick = doubleTap,
+    ) {
+      anchor()
+      action?.invoke()
+    }
+  }
+}
+
+/** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
+enum class AccessibilityRole {
+  button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
+  progressbar, imagebutton, summary, option, listbox, region,
+}
+
+/**
+ * `.accessibilityState(selected: on)`, `.accessibilityState(checked: on)`: the view's state for assistive technology, as the
+ * DOM's ARIA states (`aria-selected`, `aria-checked` with `mixed` a checked that is neither, `aria-disabled`). An absent value
+ * says nothing. `expanded` and `busy` are no state of Compose's semantics (TalkBack reads an expanded view from its expand or
+ * collapse action, which is the view's press), so they say nothing here.
+ */
+fun Modifier.bloomAccessibilityState(
+  selected: Boolean? = null,
+  checked: Any? = null,
+  expanded: Boolean? = null,
+  busy: Boolean? = null,
+  disabled: Boolean? = null,
+): Modifier =
+  if (selected == null && checked == null && disabled != true) this
+  else semantics {
+    if (selected != null) this.selected = selected
+    when (checked) {
+      true -> toggleableState = ToggleableState.On
+      false -> toggleableState = ToggleableState.Off
+      "mixed" -> toggleableState = ToggleableState.Indeterminate
+      "true" -> toggleableState = ToggleableState.On
+      "false" -> toggleableState = ToggleableState.Off
+    }
+    if (disabled == true) disabled()
+  }
+
+/**
+ * React Native's `LayoutChangeEvent`, as `.onLayout` hands it over: the view's frame in its parent, in points. Its own `x`, `y`,
+ * `width` and `height` are the frame's too (`.onLayout { size in w = size.width }`, as the standard library's docs write it).
+ */
+class LayoutChangeEvent(val nativeEvent: LayoutNativeEvent) {
+  val x: Double get() = nativeEvent.layout.x
+  val y: Double get() = nativeEvent.layout.y
+  val width: Double get() = nativeEvent.layout.width
+  val height: Double get() = nativeEvent.layout.height
+}
+class LayoutNativeEvent(val layout: LayoutFrame)
+data class LayoutFrame(val x: Double, val y: Double, val width: Double, val height: Double)
+
+/**
+ * `.onLayout { event in … }`: the view's frame after each layout that changes it (`event.nativeEvent.layout`: `x` and `y` in its
+ * parent, `width` and `height`), as the DOM's `ResizeObserver` hands it over (`geometry.ts`) and React Native's `onLayout`.
+ */
+fun Modifier.bloomOnLayout(handler: (LayoutChangeEvent) -> Unit): Modifier = composed {
+  val density = LocalDensity.current.density
+  val call by androidx.compose.runtime.rememberUpdatedState(handler)
+  val last = remember { arrayOfNulls<LayoutFrame>(1) }
+  onPlaced { coordinates ->
+    val at = coordinates.positionInParent()
+    val frame = LayoutFrame(
+      (at.x / density).toDouble(),
+      (at.y / density).toDouble(),
+      (coordinates.size.width / density).toDouble(),
+      (coordinates.size.height / density).toDouble(),
+    )
+    if (frame != last[0]) {
+      last[0] = frame
+      call(LayoutChangeEvent(LayoutNativeEvent(frame)))
+    }
+  }
+}
+
+/**
+ * `.onVisible { visible in … }`, `.onVisible(0.6) { … }`: told `true` once at least [threshold] of the view (half by default) is on screen,
+ * inside the window and every scroller and clip around it (its bounds in the window, clipped by its ancestors), and `false` once less of
+ * it is or it leaves the composition while it was (a lazy list's row scrolled away): what an impression is counted from, as the DOM's
+ * `IntersectionObserver` (`geometry.ts`). Read each time the view moves in the window; told nothing until it changes.
+ */
+fun Modifier.bloomOnVisible(threshold: Double = 0.5, action: (Boolean) -> Unit): Modifier = composed {
+  val call by androidx.compose.runtime.rememberUpdatedState(action)
+  val visible = remember { booleanArrayOf(false) }
+  val tell = remember {
+    { now: Boolean ->
+      if (now != visible[0]) {
+        visible[0] = now
+        call(now)
+      }
+    }
+  }
+  androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tell(false) } }
+  onGloballyPositioned { coordinates ->
+    val area = coordinates.size.width.toFloat() * coordinates.size.height
+    if (area <= 0f || !coordinates.isAttached) {
+      tell(false)
+    } else {
+      val shown = coordinates.boundsInWindow()
+      val window = coordinates.findRootCoordinates().size
+      val w = (minOf(shown.right, window.width.toFloat()) - maxOf(shown.left, 0f)).coerceAtLeast(0f)
+      val h = (minOf(shown.bottom, window.height.toFloat()) - maxOf(shown.top, 0f)).coerceAtLeast(0f)
+      tell(w * h / area >= threshold.coerceIn(0.0, 1.0) - 1e-3)
+    }
+  }
+}
+
+/**
+ * `.scale(.swell)`, `.scale(factor)`: the view drawn that many times its size about its centre, its layout the unscaled one's, as the
+ * DOM's CSS `scale` and SwiftUI's `scaleEffect`.
+ */
+fun Modifier.bloomScale(value: Double): Modifier = graphicsLayer {
+  scaleX = value.toFloat()
+  scaleY = value.toFloat()
+}
+
+/**
+ * `.allowsHitTesting(false)`: the view takes no touch and what is behind it does (SwiftUI's, the DOM's `pointer-events: none`): it adds
+ * no pointer input, so Compose's hit test goes past it to the views under it and its parent's gestures see the touch as it is. It
+ * used to consume every touch on its way down, which blocked what was behind (a story's drawing over the canvas left no sticker to
+ * move) and its parent's drags. A child with presses of its own still takes them: Compose cannot keep a touch from a child without
+ * consuming it for everyone. `true` and `.children` are Compose's default.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.bloomAllowsHitTesting(value: Any? = true): Modifier = this
+
+/** Keep decorative content visible while omitting it from the accessibility tree. */
+fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =
+  if (hidden) clearAndSetSemantics { hideFromAccessibility() } else this
+
+/**
+ * `.hidden()` (and a `.when(.lg) { v in v.hidden() }` variant): the view takes no room, draws nothing and is not in the
+ * accessibility tree, as CSS's `display: none`. It is still composed (its state and effects live), as the web's is
+ * still built.
+ */
+fun Modifier.bloomHidden(hidden: Boolean): Modifier =
+  if (!hidden) this
+  else this.clearAndSetSemantics {}.layout { measurable, constraints ->
+    measurable.measure(constraints)
+    layout(0, 0) {}
+  }
+
+/** The view's role, as Compose's semantics name it; a role Compose has no name for adds nothing. */
+fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
+  when (role) {
+    AccessibilityRole.button, AccessibilityRole.link, AccessibilityRole.imagebutton, AccessibilityRole.summary ->
+      this.role = androidx.compose.ui.semantics.Role.Button
+    AccessibilityRole.image -> this.role = androidx.compose.ui.semantics.Role.Image
+    AccessibilityRole.checkbox -> this.role = androidx.compose.ui.semantics.Role.Checkbox
+    AccessibilityRole.radio, AccessibilityRole.option -> this.role = androidx.compose.ui.semantics.Role.RadioButton
+    AccessibilityRole.tab -> this.role = androidx.compose.ui.semantics.Role.Tab
+    AccessibilityRole.listbox -> this.role = androidx.compose.ui.semantics.Role.DropdownList
+    AccessibilityRole.header -> heading()
+    else -> {}
+  }
+}
+
+/**
+ * `.link(href)` on a stack with no `.onPress`: a tap opens `href` with the platform's opener (the
+ * browser, or the app that takes it), announced as a link unless the view names its own role
+ * (`announce = false`); `null` is no link.
+ */
+fun Modifier.bloomLink(href: String?, announce: Boolean = true): Modifier = if (href == null) this else composed {
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val pressed = bloomOnPress({ runCatching { uri.openUri(href) } })
+  if (announce) pressed.bloomRole(AccessibilityRole.link) else pressed
+}
+
+/** `.link(href)` on a stack with its own `.onPress`: announced as a link while `href` is one. */
+fun Modifier.bloomLinkRole(href: String?): Modifier =
+  if (href == null) this else bloomRole(AccessibilityRole.link)
+
+/**
+ * `.label(…)`: what a screen reader says for the view, React Native's `accessibilityLabel` (its
+ * content description, in place of the text inside; `null` is none). `group`: a pressed view or one with a role is
+ * one element, its children's texts merged into it, as React Native's accessible view reads.
+ */
+fun Modifier.bloomLabel(label: String?, group: Boolean = false): Modifier =
+  if (label == null) this else semantics(mergeDescendants = group) { contentDescription = label }
+
+/**
+ * `.testID(…)`: the view's id for UI tests, React Native's `testID` (Android's resource id, as
+ * React Native sets `viewIdResourceName`: a test finds it by `By.res(id)`).
+ */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+fun Modifier.bloomTestID(id: String?): Modifier = if (id == null) this else semantics {
+  testTagsAsResourceId = true
+  testTag = id
+}
+
+/**
+ * `.liveRegion(.polite)`: a screen reader announces the view's changes, React Native's
+ * `accessibilityLiveRegion` (`.assertive` interrupts; `.none` emits nothing).
+ */
+fun Modifier.bloomLiveRegion(assertive: Boolean = false): Modifier = semantics {
+  liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
+}
+
+/**
+ * A node's own press with its `.onLongPress { }` (a `Button`'s, a list row's, a `FAB`'s): Compose's `clickable`, or with a hold its
+ * `combinedClickable`, the hold with the platform's haptic, as [bloomOnPress] gives any other view. Neither: no press at all.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomNodePress(
+  onPress: (() -> Unit)?,
+  onLongPress: (() -> Unit)?,
+  enabled: Boolean = true,
+  interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+  role: androidx.compose.ui.semantics.Role? = null,
+): Modifier = if (onPress == null && onLongPress == null) this else composed {
+  val tick = rememberLongPressTick()
+  if (onLongPress == null) {
+    clickable(enabled = enabled, interactionSource = interactionSource, indication = null, role = role) { onPress?.invoke() }
+  } else {
+    combinedClickable(
+      enabled = enabled,
+      interactionSource = interactionSource,
+      indication = null,
+      role = role,
+      onLongClick = {
+        tick()
+        onLongPress()
+      },
+    ) { onPress?.invoke() }
+  }
+}
+
+/** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
+fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
+  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  val tick = rememberLongPressTick()
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  onPlaced { placed[0] = it }.pointerInput(Unit) {
+    detectTapGestures(onLongPress = {
+      placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
+      tick()
+      run()
+    })
+  }
+}
+
+/** `.onDoubleTap { }` on a view with no `.onPress`: the double tap alone; a single tap passes through. */
+fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  pointerInput(Unit) { detectTapGestures(onDoubleTap = { run() }) }
+}
+
+/**
+ * `.onDoubleTap { point in … }` on a view with no `.onPress`: the double tap alone, given where its second tap went down (dp, from the
+ * view's top leading corner: a heart drawn where a reel was liked); a single tap passes through.
+ */
+fun Modifier.bloomOnDoubleTapAt(action: (Pair<Double, Double>) -> Unit): Modifier = composed {
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  pointerInput(Unit) {
+    detectTapGestures(onDoubleTap = { at -> run(Pair((at.x / density).toDouble(), (at.y / density).toDouble())) })
+  }
+}
+
+/** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */
+fun Modifier.bloomZIndex(value: Long): Modifier = zIndex(value.toFloat())
+fun Modifier.bloomZIndex(value: Double): Modifier = zIndex(value.toFloat())
+
+/**
+ * `.safeAreaPadding(.bottom)`: the view's [edge] (`all`, `top`, `bottom`, `horizontal`, `vertical`, `left`, `right`) keeps clear of the
+ * system bars and the display's cutout, as the web's `env(safe-area-inset-*)` does: a camera's controls above the gesture bar.
+ */
+fun Modifier.bloomSafeAreaPadding(edge: String): Modifier = composed {
+  val sides = when (edge) {
+    "top" -> WindowInsetsSides.Top
+    "bottom" -> WindowInsetsSides.Bottom
+    "horizontal" -> WindowInsetsSides.Horizontal
+    "vertical" -> WindowInsetsSides.Vertical
+    "left" -> WindowInsetsSides.Left
+    "right" -> WindowInsetsSides.Right
+    else -> WindowInsetsSides.Vertical + WindowInsetsSides.Horizontal
+  }
+  Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
+}
+
+/**
+ * Where the view last pressed through `.onPress` is in its window (px), and when: what a host
+ * presents from it (an island's "…" menu grows out of the glyph that was pressed).
+ */
+object PressAnchor {
+  var left = 0f
+    private set
+  var top = 0f
+    private set
+  var width = 0f
+    private set
+  var height = 0f
+    private set
+  var at = 0L
+    private set
+
+  fun record(bounds: androidx.compose.ui.geometry.Rect) {
+    left = bounds.left
+    top = bounds.top
+    width = bounds.width
+    height = bounds.height
+    at = android.os.SystemClock.uptimeMillis()
+  }
+
+  /** The last press's bounds if it was within [withinMs], else none. */
+  fun recent(withinMs: Long = 1000L): androidx.compose.ui.geometry.Rect? =
+    if (at != 0L && android.os.SystemClock.uptimeMillis() - at <= withinMs) {
+      androidx.compose.ui.geometry.Rect(left, top, left + width, top + height)
+    } else {
+      null
+    }
+}
+
+/** Bloom's inherited `.disabled()`: a subtree's controls stop taking input. */
+val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Window insets already consumed by a row outside the application content. The environment
+ * reads raw platform insets, while layout modifiers track consumption through the layout tree. */
+internal val LocalAppConsumedInsets = androidx.compose.runtime.compositionLocalOf { WindowInsets(0, 0, 0, 0) }
+
+/** The built-in environment values (`@Environment(\.disabled)`). */
+object Environment {
+  val disabled: Boolean
+    @androidx.compose.runtime.Composable get() = LocalDisabled.current
+
+  /**
+   * `@Environment(\.locale)`'s identifier (BCP 47): the app's preferred locale, else the device's
+   * (the Localization runtime's, snapshot state). The configuration is read too, so a change of
+   * the device's locale draws the view again.
+   */
+  val localeIdentifier: String
+    @androidx.compose.runtime.Composable get() {
+      androidx.compose.ui.platform.LocalConfiguration.current
+      return so.oxy.bloom.std.useLocaleIdentifier()
+    }
+
+  /**
+   * The window's width in dp (the configuration's), what a `.when(.lg) { … }` variant compares to its breakpoint (the
+   * web's min-width media query at the same rung). Read in composition, so a rotation or a resize draws it again.
+   */
+  val windowWidthDp: Int
+    @androidx.compose.runtime.Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+
+  /**
+   * `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear, in points: the
+   * window's safe area plus the resting chrome the screen draws over its content (its top toolbar's band,
+   * the stack's bottom bar with its gap, [LocalChromeInsets]). Outside a screen, the safe area.
+   * The keyboard is not in it.
+   */
+  val contentInsets: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val safe = safeArea
+      val chrome = LocalChromeInsets.current
+      return SafeAreaPoints(
+        top = safe.top + (chrome.top - chrome.status).value.toDouble(),
+        leading = safe.leading,
+        // The bar's footprint already holds the navigation bar's inset.
+        bottom = maxOf(safe.bottom, with(androidx.compose.ui.platform.LocalDensity.current) { chrome.footPx(this).toDp().value.toDouble() }),
+        trailing = safe.trailing,
+      )
+    }
+
+  /**
+   * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
+   * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
+   *
+   * It is read when the getter runs, while the view composes, and the keyboard is in it: a view that reads it recomposes on every frame
+   * of the keyboard's rise (what it asks for: its own values move with the keyboard). A view that only needs the room the chrome keeps
+   * clear, which has no keyboard in it and changes with the screen, reads `contentInsets`; one that places something by the keyboard
+   * reads [safeAreaReader] where it places it (a layout or draw block), and nothing recomposes.
+   */
+  val safeArea: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+      val insets = WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current)
+      val left = insets.getLeft(density, direction) / density.density.toDouble()
+      val right = insets.getRight(density, direction) / density.density.toDouble()
+      val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+      return SafeAreaPoints(
+        top = insets.getTop(density) / density.density.toDouble(),
+        leading = if (rtl) right else left,
+        bottom = insets.getBottom(density) / density.density.toDouble(),
+        trailing = if (rtl) left else right,
+      )
+    }
+
+  /**
+   * The same safe area as [safeArea], read lazily: the insets are read each time a property is asked for, so asked for in a layout or draw
+   * block (`Modifier.layout { … reader.bottom … }`, `graphicsLayer { … }`) the reader tracks the keyboard frame by frame without the view
+   * recomposing. Asked for while composing it is [safeArea]: the same values, the same recompositions.
+   */
+  val safeAreaReader: SafeAreaReader
+    @androidx.compose.runtime.Composable get() = SafeAreaReader(
+      WindowInsets.safeDrawing.exclude(LocalAppConsumedInsets.current),
+      androidx.compose.ui.platform.LocalDensity.current,
+      androidx.compose.ui.platform.LocalLayoutDirection.current,
+    )
+
+  /**
+   * `@Environment(\.pathname)`: the path of the route in front (`/`, `/post/42`); `/` outside a navigator. In a `NavigationStack`, its route in front
+   * (another tab of a screen, `@tab`, included), else the host's navigator's.
+   */
+  val pathname: String
+    @androidx.compose.runtime.Composable get() =
+      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) } ?: LocalNavigator.current.pathname
+
+  /** `@Environment(\.isInButtonGroup)`: whether the view is drawn inside a `ButtonGroup` (one capsule, each button its segment). */
+  val isInButtonGroup: Boolean
+    @androidx.compose.runtime.Composable get() = LocalButtonGroup.current
+
+  /** `Redirect(to:)`'s navigator: the one the view is drawn in (a no-op one outside any). */
+  val navigator: BloomNavigator
+    @androidx.compose.runtime.Composable get() = LocalNavigator.current
+
+  /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
+  val openUri: (String) -> Boolean
+    @androidx.compose.runtime.Composable get() {
+      val handler = androidx.compose.ui.platform.LocalUriHandler.current
+      return { href -> runCatching { handler.openUri(href) }.isSuccess }
+    }
+}
+
+/** The safe area's insets in points, the std's `EdgeInsets`' fields. */
+class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, val trailing: Double)
+
+/** [Environment.safeAreaReader]: the safe area's insets in points, each read from the window's insets when it is asked for. */
+class SafeAreaReader(
+  private val insets: WindowInsets,
+  private val density: androidx.compose.ui.unit.Density,
+  private val direction: androidx.compose.ui.unit.LayoutDirection,
+) {
+  private val rtl get() = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+  private val unit get() = density.density.toDouble()
+  val top: Double get() = insets.getTop(density) / unit
+  val bottom: Double get() = insets.getBottom(density) / unit
+  val leading: Double get() = (if (rtl) insets.getRight(density, direction) else insets.getLeft(density, direction)) / unit
+  val trailing: Double get() = (if (rtl) insets.getLeft(density, direction) else insets.getRight(density, direction)) / unit
+
+  /** The values as of now, as [Environment.safeArea] gives them. */
+  fun now() = SafeAreaPoints(top, leading, bottom, trailing)
+}
+
+/**
+ * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
+ * completion told whether anything could open it. `href` reads the std's `URL` as text.
+ */
+class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) : (U) -> Unit {
+  /** `openURL(url)`: as a value it is the `(URL) -> Void` a view's closure parameter takes. */
+  override operator fun invoke(url: U) {
+    open(href(url))
+  }
+
+  /** `openURL(url) { accepted in … }`. */
+  operator fun invoke(url: U, completion: (Boolean) -> Unit) {
+    completion(open(href(url)))
+  }
+}
+
+/** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */
+fun interface ScrollOffset {
+  fun px(): Float?
+}
+
+/** The nearest enclosing ScrollView or VirtualList's vertical offset, for `.scrollLinked`. */
+val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
+
+/**
+ * A lazy list's offset from its top: exact while its first item is in view, and past any range a
+ * top toolbar's transition spans once it is not (its rows' heights above are not known).
+ */
+fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
+  if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+
+/** Where a view scales about (`.scrollLinked(anchor:)`, the spec's `anchor`): leading is left. */
+enum class Anchor(val origin: androidx.compose.ui.graphics.TransformOrigin) {
+  center(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)),
+  top(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)),
+  bottom(androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
+  leading(androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)),
+  trailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)),
+  topLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 0f)),
+  topTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0f)),
+  bottomLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
+  bottomTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+}
+
+/**
+ * `.scrollLinked(over: 0...170, scale: 0.45, y: 16)`: the view drawn scaled, moved and faded as
+ * its scroll goes through `over` (points), linearly from the identity at the range's start to these
+ * values at its end, clamped outside it (an empty range is a step); the identity outside a
+ * scroll. Its own layer, so a scale or opacity the chain also sets multiplies with it. Read in the view's draw
+ * layer, so a scroll redraws it without composing or laying out anything (Reanimated's
+ * `interpolate(…, CLAMP)` over Bloom's `useScrollOffset` on React Native).
+ */
+fun Modifier.bloomScrollLinked(
+  over: ClosedRange<*>,
+  scale: Double? = null,
+  x: Double? = null,
+  y: Double? = null,
+  opacity: Double? = null,
+  anchor: Anchor = Anchor.center,
+): Modifier = composed {
+  val scroll = LocalScrollOffset.current
+  val from = (over.start as Number).toFloat()
+  val to = (over.endInclusive as Number).toFloat()
+  graphicsLayer {
+    val px = scroll.px()
+    // Progress through the range; an empty range is a step at its bound.
+    val t = when {
+      px == null -> 0f
+      to <= from -> if (px / density >= from) 1f else 0f
+      else -> ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+    }
+    if (scale != null) {
+      val s = 1f + (scale.toFloat() - 1f) * t
+      scaleX = s
+      scaleY = s
+    }
+    if (x != null) translationX = x.toFloat() * t * density
+    if (y != null) translationY = y.toFloat() * t * density
+    if (opacity != null) alpha = 1f + (opacity.toFloat() - 1f) * t
+    transformOrigin = anchor.origin
+  }
+}
+
+/**
+ * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`, `.cutout(width: 36, height: 21, corner: 6, …)`: a
+ * circle `diameter` across, or a box `width` by `height` rounded `corner` (half its shorter side without one: a capsule), cleared
+ * out of the view, its background included, so what is behind the view shows through (a real gap round an avatar or a badge, never
+ * one painted in a fill): its centre `x`, `y` points from the view's top leading corner, the view's centre where either is null,
+ * and it may reach past the view's edges; with no size, nothing. With `over`, the hole follows a view's
+ * `.scrollLinked(over:scale:x:y:)` about its centre (the same progress `bloomScrollLinked` reads: linear, clamped, a step for an
+ * empty range), read in the draw, so a scroll redraws the view without composing it. The view draws in its own offscreen layer
+ * and the hole is drawn last with `BlendMode.Clear`.
+ */
+fun Modifier.bloomCutout(
+  diameter: Double? = null,
+  width: Double? = null,
+  height: Double? = null,
+  corner: Double? = null,
+  x: Double? = null,
+  y: Double? = null,
+  over: ClosedRange<*>? = null,
+  scale: Double? = null,
+  dx: Double? = null,
+  dy: Double? = null,
+): Modifier = composed {
+  val scroll = LocalScrollOffset.current
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  this
+    .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+    .drawWithContent {
+      drawContent()
+      val t = if (over == null) {
+        0f
+      } else {
+        val from = (over.start as Number).toFloat()
+        val to = (over.endInclusive as Number).toFloat()
+        val px = scroll.px()
+        when {
+          px == null -> 0f
+          to <= from -> if (px / density >= from) 1f else 0f
+          else -> ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+        }
+      }
+      val grown = 1f + ((scale ?: 1.0).toFloat() - 1f) * t
+      val w = ((width ?: diameter) ?: 0.0).toFloat() * density * grown
+      val h = ((height ?: diameter) ?: 0.0).toFloat() * density * grown
+      val round = if (corner == null) minOf(w, h) / 2f else minOf(corner.toFloat() * density * grown, minOf(w, h) / 2f)
+      val lead = if (x == null) size.width / 2f else x.toFloat() * density
+      val moveX = (dx ?: 0.0).toFloat() * t * density
+      val cx = if (rtl) size.width - lead - moveX else lead + moveX
+      val cy = (if (y == null) size.height / 2f else y.toFloat() * density) + (dy ?: 0.0).toFloat() * t * density
+      if (w > 0f && h > 0f) {
+        drawRoundRect(
+          color = Color.Black,
+          topLeft = Offset(cx - w / 2f, cy - h / 2f),
+          size = Size(w, h),
+          cornerRadius = androidx.compose.ui.geometry.CornerRadius(round, round),
+          blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
+        )
+      }
+    }
+}
+
+/**
+ * `.disabled(v)`: the view takes no input and is drawn at Bloom's disabled opacity
+ * (`DISABLED_OPACITY`, 0.5); its semantics say disabled.
+ */
+fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
+  if (!disabled) {
+    this
+  } else {
+    this.alpha(0.5f)
+      .semantics { this.disabled() }
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+          }
+        }
+      }
+  }
+
+/** `.padding(n)` of an `Int` the view computes as it renders: points. */
+fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)
+
+/**
+ * The view takes at most [fraction] of the width its parent gives it, plus [extra] (never more than the parent's): a bubble's four fifths,
+ * a message's half. One layout modifier that reads the incoming constraints in the pass that measures the view. A `BoxWithConstraints`
+ * reading `maxWidth` for the same would start a subcomposition for each use, and a chat has one per message.
+ */
+internal fun Modifier.widthFraction(fraction: Float, extra: Dp = 0.dp): Modifier = layout { measurable, constraints ->
+  val cap = if (constraints.hasBoundedWidth) {
+    (constraints.maxWidth * fraction + extra.roundToPx()).toInt().coerceIn(0, constraints.maxWidth)
+  } else {
+    constraints.maxWidth
+  }
+  val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, cap), maxWidth = cap))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** What `.when(.hovered)` and `.when(.focused)` read of a view: a pointer over it, a key's focus on it. */
+@androidx.compose.runtime.Stable
+class BloomViewState internal constructor(
+  hovered: androidx.compose.runtime.State<Boolean>,
+  focused: androidx.compose.runtime.State<Boolean>,
+) {
+  val hovered: Boolean by hovered
+  val focused: Boolean by focused
+}
+
+/**
+ * `.when(.hovered) { v in v.background(.popover) }`, `.when(.focused) { v in v.ring(.primary) }`: the view's [chain] reads
+ * [BloomViewState], and its variants hold while the state does, each in its place in the chain as a `Bool`'s variant is.
+ * The state is followed outside the chain, so a press inside it (its focus target) is the focus it sees.
+ */
+fun Modifier.bloomViewStates(
+  hovered: Boolean = false,
+  focused: Boolean = false,
+  chain: @androidx.compose.runtime.Composable (BloomViewState) -> Modifier,
+): Modifier = composed {
+  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val isHovered = source.collectIsHoveredAsState()
+  val isFocused = remember { androidx.compose.runtime.mutableStateOf(false) }
+  val state = remember { BloomViewState(isHovered, isFocused) }
+  (if (hovered) Modifier.hoverable(source) else Modifier)
+    .then(if (focused) Modifier.onFocusChanged { isFocused.value = it.isFocused } else Modifier)
+    .then(chain(state))
+}

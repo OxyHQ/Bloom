@@ -1,0 +1,20 @@
+import { $r, Button, HStack, Text, VStack, m$align, m$font, m$foreground, m$padding, m$spacing, m$tint } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface BadgeProps {
+  readonly title: string;
+  readonly detail: string;
+}
+export function Badge(props: BadgeProps): Node {
+const $view = m$padding(m$spacing(VStack(m$foreground(m$font(Text($r(() => props.title)), "headline"), "primary"), m$foreground(m$font(Text($r(() => props.detail)), "caption-1"), "muted/10")), "2xl"), "md");
+return $view;
+}
+
+export interface LikeButtonProps {
+  readonly liked: boolean;
+}
+export function LikeButton(props: LikeButtonProps): Node {
+const $view = m$align(HStack(m$tint(Button(Text("Like")), $r(() => props.liked ? ("danger") : ("neutral")))), "start");
+return $view;
+}
+

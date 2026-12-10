@@ -1,0 +1,17 @@
+import { $r, $switch, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type DraftItem } from "@/store";
+
+async function publish(id: string): Promise<void> {
+}
+
+export interface DraftRowProps {
+  readonly item: DraftItem;
+}
+export function DraftRow(props: DraftRowProps): Node {
+const $view = $switch(() => (props.item.origin === "server") ? 0 : 1, [() => m$onPress(Text($r(() => (props.item as Extract<DraftItem, { origin: "server" }>).post.id)), () => void (async () => {
+await (publish((props.item as Extract<DraftItem, { origin: "server" }>).post.id));
+})()), () => Text($r(() => (props.item as Extract<DraftItem, { origin: "device" }>).draft.id))]);
+return $view;
+}
+

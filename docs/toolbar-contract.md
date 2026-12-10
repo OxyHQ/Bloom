@@ -1,0 +1,170 @@
+# Toolbars that coordinate: the contract
+
+A screen's top toolbar, its bottom toolbar and the tab bar are one chrome ([screen and chrome](dom-web-app/screen-and-chrome.md)). This note is
+what an app may rely on when they change together, and what Bloom decides for the app instead of each screen wiring it. The behaviour is the
+original Mention's (its header, its bottom bar, the kit's top toolbar and bottom bar before the kit was removed), written as Bloom's rule.
+
+## 1. Back is the router's
+
+**A screen never declares its Back.** Bloom draws it where the stack the screen is in has a screen under it, and where the screen is not the
+root of its stack (a page opened by its address, a screen that replaced the foot); it draws none on the stack's root and on a tab's page.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | the navigator: every screen drawn over another gets `navigationBack` in its environment (`navigator.ts`) | the stack: a pushed layer is `LocalPushedScreen`, its Back the stack's `dismiss` |
+| Who draws it | every top toolbar built in that screen takes it (`top-toolbar.ts`), so the one that is drawn has it, whichever level of the view declared the toolbar | `TopToolbar` (`Chrome.kt`): `back = onBack ?: (pushed && !hidden → dismiss)` |
+| Away from the root | at the foot, a screen that is not the root (the panel's source in a panel) nor a tab's page has Back too (`awayFromRoot`) | such a screen never sits at the foot: `replace` and a restored history put the root under it, as a cold start's deep link does (`awayFromRoot`) |
+| Pressing it | `navigator.back()`: `go(-1)`, or with nothing under it the root in its place (no new entry) | `dismiss()`, the platform's Back and the predictive gesture alike |
+
+What a screen may still say:
+
+- `.navigationBarBackButtonHidden()` (or `TopToolbar(…).onBack(none)`): this screen shows none even when pushed (an immersive reel).
+- `.onBack(action)`: what Back does on this screen (a draft to keep, a step of a flow inside the screen). It is an interception, not a way to
+  show a Back: in a stack, use it only on a screen that has a Back. Outside a stack (a dialog's or a sheet's own steps) it is the only Back there is.
+- Content that must leave by itself (a "Go back" button of an empty state, a delete that closes the screen) calls `dismiss()`, which goes to the
+  same place the drawn Back goes.
+
+A screen that takes an `onBack: () -> Void` from its caller only to hand it to its toolbar is the wiring this rule removes. Mention dropped it
+from every screen (29 files: the post, quotes, watch, hashtag, topic, trend graph, feeds, explore, search, profile, about, connections and the
+signed-out page).
+
+A page opened by its address (`/saved` typed in the bar, `/p/<id>`, `/@handle`) shows Back as the original's did, and Back goes to the stack's root
+(Home): the route is not the root of its stack, so Bloom draws it, and with no history under it Back replaces the page with the root.
+
+## 2. A top button appears and leaves with its context
+
+A toolbar's items are views like any other: an item inside an `if` of `.toolbar { … }` (or `.toolbarLeading`) is there while its condition
+holds, and the row keeps its layout for the items that are left. The conditions are the app's (signed in, the reader's own profile, the route in
+front); the toolbar draws what it is given. Examples in Mention: the profile's bell and message buttons only for another reader's profile and
+only with a session; Notifications' settings beside "Ask Alia".
+
+The toolbar plays the change: an item that comes grows in from 0.7 and fades in, one that goes shrinks to 0.7 and fades out in its place, out of
+reach, over 300 ms on `cubic-bezier(0.455, 0.03, 0.515, 0.955)` (the old kit's ScaleAndFadeIn and ScaleAndFadeOut). A screen's first build plays
+nothing.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who plays it | a branch (`$switch`) drawn in the toolbar's leading or trailing row, or in a button group of it, as it changes (`presence`, `core.ts`; `itemPresence`, `top-toolbar.ts`) | an `if` with a plain condition and no `else` written directly in `.toolbar { … }` or `.toolbarLeading { … }`: the compiler draws it in `ToolbarItemPresence` (`Chrome.kt`) |
+| The leaving item | the element, still, before the branch until it has gone | a picture of its last frame, keeping its room |
+
+The DOM tells the chrome what a toolbar holds (`data-toolbar`: `none`, `back` or `content`), so a toolbar that is only Back gives way to an
+inner one with content (one chrome, [screen and chrome](dom-web-app/screen-and-chrome.md) §1), and a toolbar that holds nothing keeps no row.
+
+## 3. The bottom island folds with the FAB
+
+The tab bar folds as the page scrolls, as the original's bottom bar did: down past the first 24 px of the page the glass island folds to its
+glyphs (44 high instead of 62, 68 narrower, standing on its foot, the labels gone) and the FAB folds with it (it fades, shrinks to 0.85 and gives
+back its room and the gap); scrolling up opens both, and at the top it is always open. A run under 3 px in one direction is not a change of
+direction. The motion is 250 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`; the bare bar does not fold.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Folding | `bottom-bar.ts` (`foldOnScroll`, `data-minimized`), the document's scroll and a bounded host's main scroller; `.minimize(progress)` drives it instead | `BarFold` (`Chrome.kt`), a nested-scroll connection on the tab pages (`TabPages`): every vertical scroll of the page in front; a tab chosen opens it |
+| The FAB | out of reach (`inert`) while folded | out of reach and of the accessibility tree while folded |
+
+A screen that replaces the bottom bar (`.replacesBottomBar()`, a composer's own toolbar) hides both while it is in front; the original listed
+those routes by hand (`/compose`), Bloom reads them from the screen.
+
+## 4. The top toolbar and a docked strip are one bar
+
+A screen's first sticky row (a profile's tab strip, Explore's tabs) docks under the top toolbar as the page scrolls. While it is docked the two
+read as one bar: the toolbar's opaque fill and its edge follow the docked row, and a title with `.titleReveal(.onDock)` appears only then (the
+profile's name by Back once its banner has scrolled away).
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| The dock | the row pinned at `--bl-chrome-top` right under the toolbar (`m$sticky`, `.stickyIndices`), `design-tokens/toolbar-dock.ts` | `ToolbarDock` in `ScreenChrome` (`Chrome.kt`): the toolbar's fill follows the docked row |
+| `.titleReveal(.onDock)` | the title shows once the row docks | the same (`TitleReveal.onDock`) |
+
+## 5. A screen in a sheet: the host draws its own control
+
+A screen is drawn the same way whatever hosts it (the document, a Deck panel, the compact shell, a sheet): it declares its top toolbar (its title,
+its actions, the app's menu first where the app gives one), its content and its bottom toolbar, and the host gives what scrolls it and its own
+controls. A sheet's control is its close, the last control of the toolbar drawn in it, as Back is the first of a pushed screen's (§1). A screen
+never takes a flag to know it is in a sheet, and draws no chrome of its own for one.
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | the sheet: it builds its content under `sheetDismiss` (`sheet.ts`) | `BloomSheet` provides `LocalSheetDismiss` (`Sheets.kt`) |
+| Who draws the close | every top toolbar built in the sheet (`top-toolbar.ts`, `bl-top-toolbar-close`), after the screen's actions; it does not count as content (`data-toolbar`) | `TopToolbar` (`Chrome.kt`), after the trailing controls |
+| What scrolls the screen | the sheet's body (`dialog.css`): the frame's gap is 0, the sheet pads nothing of its own, the screen is at least the body's height, so its top toolbar sits under the grip and its bottom toolbar at the sheet's foot, sticky in the flow | the screen's own scroller in the card; the sheet resets the stack's locals (status-bar edge, insets, pushed, underlay) so the screen is the sheet's, owes nothing to the system bars or the keyboard, and the sheet pads only the handle's row (`LocalSheetHostsScreen`) |
+| Drag to dismiss | the grip, or a pull down from the body's top; a body scrolled away from its top keeps the gesture (`sheet-drag.ts`) | the card's drag (`sheetDragging`) |
+| The page under it | locked while the sheet is open: the document's root and body take `overflow: hidden` (the offset is kept, the scrollbar's room padded), the backdrop takes no gesture and the sheet's scrollers contain theirs (`overlay.ts`, `dialog.css`) | the sheet is a window of its own (`Dialog`): its nested scroll never reaches the screen behind, and the screen's scroll state is not handed into it (`LocalScreenScroll` reset) |
+
+Gemies' Ask Alia sheet is the case: `BottomSheet(AliaChat(…))`, the same conversation screen the Gemies app's first tab draws.
+
+## 6. A toolbar over media
+
+A screen whose first view is a picture that runs under its toolbar (a video's page, its player across the column from the window's top; a reel)
+lays the toolbar over it (`.topToolbarPlacement(.overlay)`) and says so: `TopToolbar(…).tone(.onImage)`, the original kit's `PageHeader
+tone="onImage"`. While a video of the screen is under the toolbar's row (it covers the line of the row's foot), the toolbar is only its glyphs,
+white over the picture: its controls lose their glass, the edge effect (the blur, the veil) and a docked fill are gone, and a title that waits
+for the scroll (`.titleReveal(.onScroll)`) is not there. Once no video is under it (the player has scrolled away), it is the toolbar it always
+is: the glass, the edge, the title. A reel, whose pages are all videos, keeps it light. Mention's watch page (`.tone(.onImage).titleReveal(.onScroll)`)
+and Clips (`.tone(.onImage)`) are the cases. While such a toolbar is over a video, in front and across the window's top, the browser's chrome (`theme-color`) is
+the video's black, and the page's colour again once the video is scrolled past (`document-head.md`, *The browser's chrome*).
+
+| | DOM | Kotlin |
+| --- | --- | --- |
+| Who knows | `watchMedia` (`top-toolbar.ts`): an IntersectionObserver whose root is the line of the toolbar's foot watches the screen's `<video>`s (found again as the content changes) and sets `data-over-media`; nothing runs as the page scrolls | each `Video` of the screen puts its top and bottom in the window in `ScreenScroll.media`; `TopToolbar` reads whether one covers its row's foot (`derivedStateOf`, so it recomposes only when that changes) |
+| The look | `design-tokens/toolbar-media.ts`: white glyphs, the controls' glass layers and the edge at opacity 0, the title at opacity 0; the opacity changes over 200 ms (none under reduced motion) | `LocalToolbarOverMedia`: the controls draw no glass and a white glyph; the edge and an `onScroll` title follow one alpha, animated over 200 ms |
+| `.titleReveal(.onScroll)` not over media | the title arrives with the scroll, over its first 20 px, on a scroll-driven animation (none without scroll timelines: the title is there) | the title's alpha follows the scroll over its first 20 |
+
+A picture that is not a video (a thumbnail, a photo) does not count: the media is the screen's videos.
+
+## 7. The islands' pieces
+
+A toolbar's islands are glass buttons alone (a round island for a glyph, a capsule for words) and `ButtonGroup`s (one capsule, a hairline
+between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
+picture) are built from the same pieces, drawn in the one glass material ([glass material](glass-material.md)).
+
+**One size rule.** A `ButtonGroup` only arranges Buttons: it places them side by side, draws one island behind them and a hairline between
+them, and nothing else. A Button in it is the Button it is alone (one implementation: its width, its square or circle, its padding, its label,
+its glyph, its states), at the control size the group stands at, and the island is exactly that high, with no inset or padding of its own:
+
+- the control size is the place's: in a top toolbar the bar's floating size (36 under a fine pointer, 44 under touch), the one its glass
+  buttons have; in the video's floating toolbar the same (`.size(.floating)`); elsewhere the control scale's `md` (36), or the group's `.size`;
+- so a toolbar's islands, buttons alone and groups, are one outer height, and **a group of one is the button alone** (same size, same circle,
+  same glass). A group of one is not an error: a group whose other segments the context leaves out (Ask Alia's recent chats and new chat)
+  becomes one, and draws as the button would;
+- the group takes from a Button only what it shares: the body (one island for all, whatever the Button's style and tone) and the target's
+  edges (segments side by side share them, so none reaches past the island). Never a width, a padding, a label inset or a font.
+
+| Rule | DOM | Kotlin |
+| --- | --- | --- |
+| The control size where it stands | `--bl-group-h` (`.bl-button-group`: `var(--bl-control-md)`; a top toolbar's and `.bl-group-floating`: `var(--bl-control-regular)`) | `chromeControl` (`Chrome.kt`: 44 with `LocalTopToolbarControls`, else 36) |
+| A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): the body's variables, `height: var(--bl-group-h)`, no target past the island | the same `ChromeButton` as alone, no glass of its own in a group |
+| Held to it | `__tests__/button-group-segment.test.ts` (a rule for a Button in a group sets only the island's shares) | `tests/kotlin_toolbar_islands.rs`, golden `toolbar_island_of_one` |
+
+| Piece | DOM | Kotlin | SwiftUI |
+| --- | --- | --- | --- |
+| A group at the floating size (36 under a fine pointer, 44 under touch) | `ButtonGroup(…).size(.floating)` (`bl-group-floating`), any group in a top toolbar | `ButtonGroup` (44 in floating chrome) | `ToolbarGroup` |
+| A glyph segment: the Button's own square or circle at the group's control size, so a group of one is a round island | `Button(Icon(…)).shape(.circle)` in the group (Button's own `aspect-ratio`) | `ChromeButton` | a 44 square in `ToolbarGroup` |
+| A menu's button as a segment (its trigger is the segment) | `.bl-button-group > .bl-menu-trigger` | `Menu(trigger = { ChromeButton(…) })` in the group | `Menu` in the group |
+| A pill of words (a time, a count) | a `Text` in a `ButtonGroup` (`.bl-button-group > .bl-text`: 12 in, 14/500, tabular figures) | `GroupText` | `ToolbarText` |
+| A switch as a segment, a glyph in its knob | `Toggle` in a `ButtonGroup` (36 by 20, knob 16), `.thumbIcon(glyph)` | `Toggle(…, thumbIcon = …)` in a group | the system switch |
+| A badge on a glyph button ("4K", a count) | `Button(…).badge(text)` (`.bl-button-badge`, a layer of the button's cell) | `ChromeButton(…, badge = …)` (`ChromeBadge`) | `.bloomBadge(text)` |
+| A segment the context leaves out | `hidden`: no room and no hairline (the line is drawn between shown segments) | an `if` | an `if` |
+
+## 8. The content's bottom inset is the host's
+
+What scrolls under a screen's bottom toolbar ends where the toolbar starts, and the screen says nothing about it: the toolbar publishes its
+height (`--bl-reading-bottom`, `measureReadingEdge`), the screen derives its foot (`--bl-chrome-bottom`: that height and the frame's gap),
+and in tabs the composer stands the bare tab bar's room above the foot (`--bl-tab-bar`). A view that has to know where the content's foot
+is reads those, never a measure of its own:
+
+- the welcome deck (`SuggestionStack`): its snap rests run to where the last card stands the column's gap above the composer (`--deck-foot`);
+- `.underlay(view)`: its view reaches that far under the page, so at the end of the scroll it still sits on the foot of what is in sight.
+
+A host that draws no tab bar holds no room for one: a docked `AppShell` on a wide window (its bar is the compact width's) and a sheet. There
+the composer stands at the panel's foot, as the original's `PageFooter` did. Gemies' Alia tab and Ask Alia's sheet are the cases.
+
+## 9. What is not done
+
+- The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
+- The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
+- Kotlin's standalone `BottomBar` (one embedded in a screen, not the stack's tab bar) does not fold, and Kotlin has no `.minimize(progress)` (§3).
+- On Kotlin an `if let`, an `if` with an `else` or an `if` inside a group of the toolbar draws its items at once (§2): what it proved would not hold
+  while the leaving item plays out. Neither runtime eases the room an item gives or takes: the row takes its new layout at once.
+- Over media (§6), Kotlin takes the controls' glass away and gives it back at once (the edge and the title fade); the DOM fades the glass's layers too.
+  Neither runtime counts a picture that is not a video, and Kotlin's has been compiled, not yet seen on a phone.

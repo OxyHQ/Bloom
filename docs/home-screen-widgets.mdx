@@ -1,0 +1,134 @@
+---
+title: Home-screen widgets
+description: A Bloom app's widgets, declared once in bloom.json and drawn from the widgets/ module; Jetpack Glance on Android, WidgetKit later.
+---
+
+# Home-screen widgets
+
+A home-screen widget is not a screen of the app. The launcher draws it in its own process, from a description the app sent ahead (Android's `RemoteViews`, iOS's WidgetKit timeline), long after the app's code has stopped: nothing is measured, nothing scrolls, nothing animates, and a tap can only open the app. So a Bloom widget is three things:
+
+- a **declaration** in `bloom.json` (`app.widgets`), the same for every platform: its name in the picker, its size, how often its data is read;
+- a **data function** of the package's `Widgets` module (`widgets/`), plain Bloom that runs in the background with the app's own clients and session, whose result is stored;
+- a **view** of that module, drawn from the stored result with a subset of BloomUI every widget surface can draw.
+
+## Declaring a widget
+
+```jsonc
+// bloom.json
+"app": {
+  "widgets": [
+    {
+      "name": "TrendsList",                  // its kind: Android's provider, WidgetKit's kind
+      "view": "TrendsListWidget",            // a view of widgets/
+      "data": "trendsWidgetData",            // an async throws function of widgets/, its result Codable
+      "label": "homeWidgets.trendsList.label",             // catalog keys
+      "description": "homeWidgets.trendsList.description",
+      "cells": [4, 3],                       // the launcher cells it takes when placed
+      "minResize": [110, 72],                // dp
+      "maxResize": [320, 320],
+      "refresh": 30,                         // minutes between reads (at least 15)
+      "rotate": 30,                          // seconds between steps of the view's `tick`
+      "colorPreset": "blue",                 // where there are no wallpaper colours
+    },
+  ],
+}
+```
+
+| Key | What it says | Default |
+|---|---|---|
+| `name` | The widget's kind, a type name. | required |
+| `view` | The view of `widgets/` it draws. | required |
+| `data` | The function of `widgets/` its entry comes from: `async`, no parameters, returning a `Codable` struct. | required |
+| `label`, `description` | Catalog keys of the picker's name and sentence, read from every `locales/<lang>.json`. | `description` none |
+| `cells` | `[width, height]` in launcher cells when placed. | `[2, 2]` |
+| `minSize` | Its smallest placed size, dp. | the cells', `70 × n − 30` |
+| `minResize`, `maxResize` | How far it resizes, dp. | `minSize`, unbounded |
+| `resizable` | `false` for a fixed size. | `true` |
+| `refresh` | Minutes between reads of its data. | `30` |
+| `rotate` | Seconds between steps of its `tick`, while the screen is on. | none |
+| `colorPreset` | The preset its colours come from without wallpaper colours. | the app's `colorPreset`, else `blue` |
+| `dynamicColors` | `false`: always the preset's colours. | `true` |
+| `preview` | A PNG of the placed widget for the picker. | the platform draws it |
+
+Widgets that name the same `data` function share one entry, one refresh and one rotation: Mention's ranked list, chip cloud and top-trend card are three widgets in the picker over one read of `GET /trending`.
+
+## The data function
+
+```bloom
+// widgets/Trends.bloom
+public struct TrendsWidgetEntry: Codable, Equatable {
+  public let trends: [WidgetTrend]
+}
+
+public func trendsWidgetData() async throws -> TrendsWidgetEntry {
+  let page = try await fetchTrends(client: mentionPublicClient(language: ""), limit: 20)
+  …
+}
+```
+
+It is ordinary Bloom, compiled with the app: it imports the app's modules, reads with `HTTPClient`, and may use the app's session (Mention's following widget reads `MentionSession.shared` and returns a signed-out entry with no posts when there is no session, which takes a private timeline off the home screen). It runs where the app's code runs (the main actor), in a background job, never while the launcher waits.
+
+- What it returns is encoded and stored; every widget of its group is drawn again from it.
+- What it throws keeps the last entry: a widget offline shows its last content, never a blank. Only a widget that has never had an entry tries again before its next period.
+- Nothing is scheduled until a widget of the group is placed, and the last one removed cancels everything.
+
+## The view
+
+```bloom
+public struct TrendsListWidget: View {
+  let entry: TrendsWidgetEntry?   // none before the first read: the view draws its empty state
+  let width: Double               // the size the launcher gave it, dp
+  let height: Double
+
+  var body: some View {
+    let rows = rowsThatFit(height: height, …)
+    VStack {
+      for trend in (entry?.trends ?? []).prefix(rows) {
+        HStack {
+          Text(trend.name).font("16").weight(.medium).lines(1).grow()
+          Text(trendCount(trend)).font(.xs).foreground(.muted)
+        }.frame(height: "48").link(trend.url).label(trendDescription(trend))
+      }
+    }.spacing(.xs).padding(.md).frame(width: .full, height: .full).background(.background)
+  }
+}
+```
+
+A widget's view takes `entry` (the data function's result, `none` before the first read) and any of `width` and `height` (the exact size it is drawn at, so its layout can be arithmetic on it: how many rows fit, whether the title bar stays), `tick` (the rotation's step: `posts[tick % posts.count]`) and `fontScale` (the reader's text size, for estimates of how much text fits). Any other prop needs a default.
+
+### What a widget draws
+
+| | |
+|---|---|
+| Nodes | `VStack`, `HStack`, `ZStack`, `Text` (one string), `Image` (a resource of the app by name, or an `https` address read into the widget's cache), `Button` (its title and `.link`), the views of `widgets/` |
+| Layout | `.spacing`, `.align`, `.justify` (`start`, `center`, `end`), `.alignment` on a `ZStack`, `.padding`, `.frame(width:height:)` (a length, `.full`, or a `Double` of dp), `.grow()` (the stack's slack) |
+| Paint | `.background` and `.foreground` with the theme's roles (`"black/55"` for a scrim over a picture), `.corner`, `.font`, `.weight`, `.lines`, `.textAlign`, `.contentFit` |
+| Taps | `.link(url)` on a stack, a text or a button: the app opens that route (`Intent.ACTION_VIEW` restricted to the app, never a browser or a chooser) |
+| Screen readers | `.label(text)` |
+| Code | `let`, `if`, `if let`, `switch`, `for` over values; any function of the app |
+
+Anything else is a diagnostic where the program is loaded (`bloom check`, `bloom build android`), naming what a widget draws instead:
+
+- **B0860**: a node a widget does not draw (`Spacer`, `Avatar`, a view of another module, a `Text` of runs).
+- **B0861**: a modifier it does not draw (`.onPress`, `.opacity`, `.shadow`, `.justify(.between)`, `.frame(maxWidth:)`, a fixed hex colour), or a `Button` with code instead of a link.
+- **B0862**: state, an `@Environment` value or an effect in a widget's view.
+- **B0863**: a declaration whose view or data function `widgets/` does not declare, a view prop no widget passes, or a data function in the wrong shape.
+
+The layout is flow, as everywhere in Bloom: a stack's spacing, padding, and `.grow()` on the child that takes the slack (a headline that pushes the line under it to the bottom). There is no `Spacer`.
+
+## Android
+
+`bloom build android` compiles the widgets to Jetpack Glance (`androidx.glance:glance-appwidget` 1.1.1) and WorkManager:
+
+- The `Widgets` module is compiled with the app though nothing imports it, its views against the runtime's Glance subset of BloomUI (`runtime/android/so/oxy/bloom/widget/WidgetViews.kt`): the same calls the backend writes for any view, with Glance's composables and `GlanceModifier` behind them. A stack's spacing is a spacer between its children, counted as they are composed; the composition is drawn afresh for each entry, size and tick.
+- `<namespace>/widgets/BloomAppWidgets.kt`: per data function a `BloomWidgetGroup` (its read, its schedule, its rotation) with a refresh worker and an advance worker; per widget a `GlanceAppWidget` (`SizeMode.Exact`, the view called with the decoded entry and its size) and a `GlanceAppWidgetReceiver`.
+- The manifest's providers (not exported, enabled where Glance can draw, redrawn after a language change), `res/xml/bloom_widget_<name>.xml` (sizes, cells, resize range, description, preview; `updatePeriodMillis` 0, the schedule being WorkManager's) and `values-<lang>/bloom_widgets.xml` (the picker's strings).
+- Colours: on Android 12+ the wallpaper's (Glance's dynamic theme, each Bloom role mapped to its Material role: `primarySubtle` is `primaryContainer`, `muted` is `onSurfaceVariant`, `background` is `widgetBackground`); below, the preset's light and dark palettes as a day/night pair the launcher switches with the system's scheme.
+- Strings: `String(localized:)` reads the app's catalogs, registered in the widget's process.
+- Pictures are decoded at most 512 px on their longest side: a widget's whole update travels in one bounded parcel.
+
+Text is drawn in the system's sans-serif: `RemoteViews` cannot load an app's font files, so Bloom's faces do not reach a widget.
+
+## iOS and the web
+
+The declaration names no platform. On iOS the same widgets will be WidgetKit's (`TimelineProvider` over the data function, the views through the SwiftUI backend, the families picked from `cells`); that backend is not written yet. The web has no home-screen widgets: the `Widgets` module compiles there like any module, and nothing draws it.

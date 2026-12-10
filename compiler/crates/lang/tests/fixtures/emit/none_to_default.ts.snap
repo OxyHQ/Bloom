@@ -1,0 +1,92 @@
+function $mapCopy<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {
+  return new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);
+}
+function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {
+  const value = map.get(key);
+  map.delete(key);
+  return value;
+}
+
+export interface Action {
+  readonly kind: string;
+  readonly key: string | undefined;
+}
+
+export function action(kind: string, key$: string | undefined | null = "pk_test_abc"): Action {
+const key = key$ ?? undefined;
+return { kind: kind, key: key };
+}
+
+export function keyLeftOut(): string | undefined {
+return action("client_secret").key;
+}
+
+export function keyNone(): string | undefined {
+return action("client_secret", null).key;
+}
+
+export function keyGiven(): string | undefined {
+return action("client_secret", "pk_live").key;
+}
+
+export function keyOf(given: string | undefined): string | undefined {
+return action("client_secret", (given ?? null)).key;
+}
+
+export function nothing(kind: string, key: string | undefined = undefined): string | undefined {
+return key;
+}
+
+export function nothingNone(): string | undefined {
+return nothing("x", undefined);
+}
+
+export class Box<T> {
+  first!: T;
+  second: T | undefined = undefined;
+}
+
+export function Box$$init<T>(first: T, second: T | undefined): Box<T> {
+const self: Box<T> = new Box();
+self.first = first;
+self.second = second;
+return self;
+}
+
+export function boxed(n: number): number | undefined {
+return Box$$init(n, (undefined as number | undefined)).second;
+}
+
+export interface Greeter {
+  readonly name: string;
+}
+
+export function Greeter$greet(self: Greeter, suffix$: string | undefined | null = "!"): string {
+const suffix = suffix$ ?? undefined;
+return self.name + (suffix ?? "");
+}
+
+export function greetNone(): string {
+return Greeter$greet({ name: "Ada" }, null);
+}
+
+export function greetLeftOut(): string {
+return Greeter$greet({ name: "Ada" });
+}
+
+export type Packet = { readonly kind: "open" } | { readonly kind: "ack"; readonly id: number };
+
+export class Acks {
+  waiting: ReadonlyMap<number, string> = new Map<number, string>();
+}
+
+export function Acks$settle(self: Acks, packet: Packet): string | undefined {
+if (packet.kind === "ack") {
+const $t0 = $mapCopy(self.waiting);
+const $t1 = $mapRemove($t0, packet.id);
+self.waiting = $t0;
+return $t1;
+}
+return undefined;
+}
+

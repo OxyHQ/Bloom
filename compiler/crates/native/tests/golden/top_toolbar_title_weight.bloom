@@ -1,0 +1,16 @@
+// A top toolbar's title in a weight of Text's `.weight` set (`.titleWeight`): a composer's "New post" in bold, and a weight the
+// program computes.
+public struct Composer: View {
+  var body: some View {
+    Text("Hoy")
+      .topToolbar(TopToolbar("New post").titleWeight(.bold))
+  }
+}
+
+public struct Computed: View {
+  @State private var strong: Bool = false
+  var body: some View {
+    Text("Hoy")
+      .topToolbar(TopToolbar("Pepe").titleWeight(strong ? .semibold : .regular))
+  }
+}

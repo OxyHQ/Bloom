@@ -1,0 +1,13 @@
+import { $derive, $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+const $fn0 = (title: string, index: number) => `${index + 1}. ${title}`;
+export interface NumberedProps {
+  readonly titles: readonly string[];
+}
+export function Numbered(props: NumberedProps): Node {
+const rows = $derive(() => props.titles.map((v0, v1) => ($fn0)(v0, v1)));
+const $view = Text($r(() => rows().join(", ")));
+return $view;
+}
+

@@ -1,0 +1,7 @@
+import type { DraftItem } from "@/store";
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface DraftRowProps {
+  readonly item: DraftItem;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(DraftRow())` in Bloom, `mount(DraftRow, element, props)` from TS). */
+export declare const DraftRow: (props: DraftRowProps) => Node;

@@ -1,0 +1,43 @@
+import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+interface Notice {
+  readonly type: string;
+  readonly body: string;
+  readonly from?: string | undefined;
+}
+
+function line(notice: Notice): string {
+return `${notice.type}: ${notice.body}`;
+}
+
+export interface NoticeRowProps {
+  readonly type: string;
+  readonly body: string;
+}
+export function NoticeRow(props: NoticeRowProps): Node {
+const $view = Text($r(() => `${props.type} ${props.body}`));
+return $view;
+}
+
+function make(type: string, body: string): Notice {
+return { type: type, body: body };
+}
+
+export interface ComposerProps {
+  readonly from: string;
+}
+export function Composer(props: ComposerProps): Node {
+const [body, setBody] = $state<string>("body:string", "");
+const type = "note";
+const $view = VStack(Text($r(() => `${type} from ${props.from}: ${body()}`)), m$onPress(Button(Text("Clear")), () => {
+setBody("");
+}));
+return $view;
+}
+
+function label(n: number): string {
+const view = `row ${n}`;
+return view;
+}
+

@@ -1,0 +1,20 @@
+import { $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { drawName } from "@/name-view";
+
+export function header(): Node {
+return drawName((props: Parameters<(Parameters<typeof drawName>[0])>[0]) => Text(props.name), "x");
+}
+
+interface NameProps {
+  readonly name: string;
+}
+function Name($props: NameProps): Node {
+const $view = Text($r(() => $props.name));
+return $view;
+}
+
+export function named(): Node {
+return drawName(Name, "y");
+}
+

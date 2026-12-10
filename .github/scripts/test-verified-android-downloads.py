@@ -200,18 +200,6 @@ class VerifiedDownloads(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(list(self.root.iterdir()), [])
 
-    def test_robolectric_cache_is_saved_under_the_path_it_is_restored_from(self):
-        # actions/cache versions an entry by the path text: `$HOME/.m2` and
-        # `~/.m2` are different entries, and the restore never found the save.
-        github = Path(__file__).parents[1]
-        # The warm job saves in validate.yml; the android job restores in its action.
-        workflow = (github / 'workflows' / 'validate.yml').read_text()
-        action = (github / 'actions' / 'android-native-check' / 'action.yml').read_text()
-        restored = re.findall(r'path: (\S*android-all-instrumented)$', action, re.M)
-        saved = re.findall(r"paths=(\S*android-all-instrumented)'?$", workflow, re.M)
-        self.assertTrue(restored and saved)
-        self.assertEqual(set(restored) | set(saved), {'~/.m2/repository/org/robolectric/android-all-instrumented'})
-
     def test_kotlin_cache_is_saved_under_the_path_it_is_restored_and_read_from(self):
         github = Path(__file__).parents[1]
         workflow = (github / 'workflows' / 'validate.yml').read_text()
@@ -220,7 +208,7 @@ class VerifiedDownloads(unittest.TestCase):
         saved = re.findall(r"paths=(\S*bloom-verified-kotlin)'?$", workflow, re.M)
         filled = re.findall(r'kotlin-cache --directory (\S+)$', workflow, re.M)
         read = re.findall(r'--cache (\S+)$', action, re.M)
-        self.assertTrue(restored and saved and filled and len(read) == 3)
+        self.assertTrue(restored and saved and filled and len(read) == 2)
         self.assertEqual(set(restored) | set(saved) | set(filled) | set(read), {'~/.cache/bloom-verified-kotlin'})
 
     def test_probe_retries_transient_failures_but_not_its_healthy_refusal(self):
@@ -619,43 +607,12 @@ class TreeSitterCli(unittest.TestCase):
 
     def test_the_wrapper_pins_the_same_release(self):
         # The npm route (local runs, other machines) and the pinned binary are one release.
-        scripts = Path(__file__).resolve().parents[2] / 'packages/tree-sitter-bloom/scripts'
+        scripts = Path(__file__).resolve().parents[2] / 'tools/tree-sitter-bloom/scripts'
         version = module.TREE_SITTER.split('-')[2]
         for script in ('tree-sitter.mjs', 'parse-repo.mjs'):
             self.assertIn(f"'tree-sitter-cli@{version}'", (scripts / script).read_text())
         pinned = json.loads(Path(module.__file__).with_suffix('.json').read_text())[module.TREE_SITTER]
         self.assertIn(f'/v{version}/', pinned['primary'])
-
-
-class RobolectricTestsUseCachedRuntimes(unittest.TestCase):
-    """Every Robolectric test pins an SDK whose runtime the verified cache holds.
-    An unpinned test runs on the target SDK's runtime, which no cache entry has,
-    so Robolectric downloads it from Maven Central inside the test and a dropped
-    connection fails the job (AvatarLoopsTest, Bloom #1272, 2026-12-01)."""
-
-    # android-all-instrumented's Android version, as in ROBOLECTRIC_RUNTIMES, to its API level.
-    API_LEVELS = {'11': 30, '12': 31, '13': 33, '14': 34, '15': 35, '16': 36}
-
-    def test_every_robolectric_test_pins_a_cached_sdk(self):
-        import re
-        root = Path(__file__).resolve().parents[2]
-        cached = {self.API_LEVELS[v.split('-')[0]] for v in module.ROBOLECTRIC_RUNTIMES}
-        files = [p for top in ('android/src', 'scripts/native-check')
-                 for p in (root / top).rglob('*.kt') if 'RobolectricTestRunner::class' in p.read_text()]
-        self.assertGreaterEqual(len(files), 7, 'the scan found fewer Robolectric tests than exist')
-        for path in files:
-            text = path.read_text()
-            name = path.relative_to(root)
-            pins = [int(n) for group in re.findall(r'@Config\([^)]*sdk\s*=\s*\[([^\]]*)\]', text)
-                    for n in re.findall(r'\d+', group)]
-            header = text[text.index('RobolectricTestRunner::class'):]
-            class_level = re.search(r'@Config\([^)]*sdk\s*=', header[:header.index('class ')]) is not None
-            tests = len(re.findall(r'@Test\b', text))
-            pinned_tests = len(re.findall(r'@Test\b[^\n]*@Config\([^)]*sdk\s*=|@Config\([^)]*sdk\s*=[^\n]*\n\s*@Test\b', text))
-            self.assertTrue(class_level or pinned_tests == tests,
-                            f'{name}: pin @Config(sdk = [...]) on the class or every test')
-            self.assertTrue(pins and set(pins) <= cached,
-                            f'{name}: SDK {sorted(set(pins) - cached) or "none"} is not in the verified cache {sorted(cached)}')
 
 
 class RealCurlTransport(unittest.TestCase):

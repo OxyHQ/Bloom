@@ -1,0 +1,5 @@
+let package = Package(
+  name: "BloomUI",
+  platforms: [.iOS(17), .android(26), .web],
+  targets: [.module("AppShell", dependencies: ["Deck"]), .module("Deck"), .module("Sidebar"), .module("ChatComposer"), .module("ChatIndicators"), .module("PowerSelector"), .module("SettingsDialog"), .module("CoverHeader"), .module("MediaParts"), .module("EmojiPicker"), .module("ActionMenu"), .module("CheckoutSheet"), .module("StepFlow"), .tests("AppShellTests", dependencies: ["AppShell"]), .tests("SettingsDialogTests", dependencies: ["SettingsDialog"]), .tests("CoverHeaderTests", dependencies: ["CoverHeader"]), .tests("MediaPartsTests", dependencies: ["MediaParts"]), .tests("EmojiPickerTests", dependencies: ["EmojiPicker"]), .tests("StepFlowTests", dependencies: ["StepFlow"]), .tests("DeckTests", dependencies: ["Deck"]), .tests("SidebarTests", dependencies: ["Sidebar"])]
+)

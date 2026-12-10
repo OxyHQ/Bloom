@@ -1,0 +1,107 @@
+// The settings on a native host (Android, iOS): the screen the app's settings route draws (the kit's compact `SettingsModal`, its section list and its pages, as screens of
+// the stack). `page` is the route's page: `none` is the list, and a row of it pushes its page's route (`SettingsDialogState.show`), so Back and the predictive gesture are
+// the stack's. `SettingsDialogScreen.web.bloom` is the web's, where the route opens the dialog instead.
+//
+//   list   the groups' rows, each with a chevron, inset 16 (12 above, 24 below) in a column of at most 640; the header above them while the search is empty; the search
+//          in the top toolbar when the labels give it a placeholder
+//   page   the page's view in one scroll, inset 16 in the same column, its title in the top toolbar and the page's own actions (`pageActions`) at its end
+
+/// The settings route's screen: the list (`page: none`) or one page.
+///
+///     case let .settings(page):
+///       SettingsDialogScreen(state: settings, page: page, title: "Settings", groups: settingsGroups()) { id in SettingsPageView(id: id) }
+public struct SettingsDialogScreen: View {
+  public let state: SettingsDialogState
+  public let page: String?
+  public let title: String
+  public let groups: [SettingsDialogGroup]
+  public let content: (String) -> View
+  public var pageTitle: ((String) -> String?)? = none
+  public var header: (() -> View)? = none
+  public var pageActions: ((String) -> View)? = none
+  public var labels: SettingsDialogLabels = SettingsDialogLabels()
+
+  public var body: some View {
+    if let id = page {
+      SettingsPageScreen(
+        title: settingsDialogTitle(groups, id, pageTitle),
+        actions: pageActions.map { make in { make(id) } },
+        labels: labels,
+      ) { content(id) }
+    } else {
+      SettingsListScreen(state: state, title: title, groups: groups, header: header, labels: labels)
+    }
+  }
+}
+
+/// The list as a screen: its rows go into their pages.
+struct SettingsListScreen: View {
+  let state: SettingsDialogState
+  let title: String
+  let groups: [SettingsDialogGroup]
+  let header: (() -> View)?
+  let labels: SettingsDialogLabels
+
+  var body: some View {
+    let list = ScrollView {
+      VStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .leading, spacing: .lg) {
+          if let header { if state.query.isEmpty { header() } }
+          SettingsDialogGroups(
+            groups: searchSettingsDialog(groups, state.query),
+            selected: none,
+            chevrons: true,
+            noResults: labels.noResults,
+            onSelect: { id in state.show(id) },
+          )
+        }
+        .frame(maxWidth: "640")
+        .padding(.horizontal, .lg)
+        .padding(.top, .md)
+        .padding(.bottom, "2xl")
+      }
+      .frame(width: .full)
+    }
+    if let placeholder = labels.search {
+      list
+      .topToolbar(
+        TopToolbar(title).search(
+          Search(Binding(get: state.query, set: { q in state.query = q }))
+            .collapsible()
+            .size(.lg)
+            .placeholder(placeholder),
+        ),
+      )
+      .scrollEdge(.soft)
+      .backLabel(labels.back)
+    } else {
+      list.title(title).scrollEdge(.soft).backLabel(labels.back)
+    }
+  }
+}
+
+/// A page as a screen: the page's view in one scroll, its title in the top toolbar with the page's own actions at its end.
+struct SettingsPageScreen: View {
+  let title: String
+  let actions: (() -> View)?
+  let labels: SettingsDialogLabels
+  let content: View
+
+  var body: some View {
+    let page = ScrollView {
+      VStack(alignment: .center, spacing: .none) {
+        VStack(alignment: .leading, spacing: .lg) { content }
+        .frame(maxWidth: "640")
+        .padding(.horizontal, .lg)
+        .padding(.top, .md)
+        .padding(.bottom, "2xl")
+      }
+      .frame(width: .full)
+    }
+    if let actions {
+      page.topToolbar(TopToolbar(title).toolbar(actions())).scrollEdge(.soft).backLabel(labels.back)
+    } else {
+      page.title(title).scrollEdge(.soft).backLabel(labels.back)
+    }
+  }
+}

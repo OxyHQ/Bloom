@@ -1,0 +1,17 @@
+import { $each, $nodes, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $eq0(a: string, b: string): boolean {
+  return a === b;
+}
+
+export interface PickerProps {
+  readonly chosen: string;
+}
+export function Picker(props: PickerProps): Node {
+const pick = <T>(values: readonly T[], chosen: T, $w_T_Equatable: (a: T, b: T) => boolean): Node => {
+return VStack($each(() => values, (value, $index) => Text($r(() => ($w_T_Equatable(chosen, value())) ? "yes" : "no"))));
+};
+const $view = $nodes($r(() => pick(["a", "b"], props.chosen, $eq0)));
+return $view;
+}
+

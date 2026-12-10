@@ -1,0 +1,13 @@
+import { $r, EdgeScrim, VStack, m$color, m$frame } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+const scrimHeight: number = 96;
+
+export interface SignInFadeProps {
+  readonly top: boolean;
+}
+export function SignInFade(props: SignInFadeProps): Node {
+const $view = VStack(m$frame(EdgeScrim("bottom"), { height: scrimHeight }), m$frame(m$color(EdgeScrim("top"), "card"), { height: scrimHeight }), m$frame(m$color(EdgeScrim($r(() => props.top ? ("top") : ("bottom"))), "background/60"), { height: scrimHeight }));
+return $view;
+}
+

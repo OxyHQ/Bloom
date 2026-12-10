@@ -1,0 +1,22 @@
+// Bloom (UI): a picture of the media viewer.
+//
+//     .fullScreenCover($open, Gallery([GalleryMedia(uri: full, previewUri: thumb, alt: alt)]).page($page))
+//
+// `Gallery` is Bloom's `ZoomableMediaGallery`: the pictures in a pager over the page, swiped sideways, dragged or tapped away,
+// zoomed with two fingers, the "2 / 5" pill and the dots under them and the active picture's alt text above.
+// It grows out of the picture that was pressed and shrinks back into it: the view `.fullScreenCover` is chained on is where it
+// finds a page's thumbnail (an `Image` of its `previewUri`, else of its `uri`); with none on screen, or under reduced motion, it fades.
+
+/// A picture of the media viewer (the kit's `GalleryImage`).
+public struct GalleryMedia: Equatable {
+  /// The picture shown full screen.
+  public let uri: String
+  /// A smaller copy already on screen (a feed's thumbnail), shown until `uri` has loaded.
+  public var previewUri: String? = none
+  /// The author's description: the caption over the indicator, and the picture's name for assistive technology.
+  public var alt: String? = none
+  /// Width over height, when known before the picture loads.
+  public var aspectRatio: Double? = none
+  /// What Share hands the share sheet: a link to what holds the picture (a post's); none shares `uri`.
+  public var shareUrl: String? = none
+}

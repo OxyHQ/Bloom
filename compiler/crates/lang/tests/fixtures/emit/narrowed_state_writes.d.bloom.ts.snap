@@ -1,0 +1,5 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(ReportBox())` in Bloom, `mount(ReportBox, element, props)` from TS). */
+export declare const ReportBox: () => Node;
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Steps())` in Bloom, `mount(Steps, element, props)` from TS). */
+export declare const Steps: () => Node;

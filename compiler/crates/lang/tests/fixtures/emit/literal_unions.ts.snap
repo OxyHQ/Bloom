@@ -1,0 +1,34 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { $derive, $r, Text, VStack, m$corner, m$frame, m$padding } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export type Tone = "calm" | "loud";
+
+function volume(tone: "calm" | "loud"): number {
+return ((tone === "calm") ? 1 : 2);
+}
+
+function pick(size: "sm" | "lg", tone: ("calm" | "loud") | undefined): number {
+const base = (size === "sm") ? 1 : 2;
+return base + volume(tone ?? "calm");
+}
+
+export function uses(): number {
+return pick("lg", "loud") + pick("sm", undefined);
+}
+
+type Gutter = "sm" | "md" | "lg";
+
+export interface InsetProps {
+  readonly card: boolean;
+  readonly gutter: "sm" | "md" | "lg";
+}
+export function Inset(props: InsetProps): Node {
+const inset = $derive(() => props.card ? "md" : props.gutter);
+const side = $derive(() => props.card ? "96" : "48");
+const corner = $derive(() => props.card ? "10" : "lg");
+const label = $derive(() => props.card ? "card" : "row");
+const $view = VStack(m$corner(m$frame(m$padding(Text($r(() => label() + "!")), "leading", $r(() => inset())), $r(() => ({ width: side(), height: side() }))), $r(() => corner())), Text($r(() => `${$characterCount(label())}`)));
+return $view;
+}
+

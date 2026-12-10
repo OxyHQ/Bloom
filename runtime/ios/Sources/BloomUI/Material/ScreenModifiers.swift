@@ -1,0 +1,549 @@
+// Universal modifiers the screens of Gemies and Mention write that BloomUI's first SwiftUI pass did not have: accessibility (`.hint`,
+// `.accessibilityState`), layout (`.alignSelf`, `.hidden`, `.clipped`, `.safeAreaPadding`, `.onLayout`, `.underlay`, `.cutout`), paint
+// (`.ring`, `.glyphBadge`), motion (`.animation`, `.keyframes`) and the screen's chrome on the system navigation bar (`.subtitle`,
+// `.backLabel`, `.onBack`, `.navigationBarBackButtonHidden`, `.topToolbarPlacement`, `.replacesBottomBar`).
+#if canImport(SwiftUI)
+import SwiftUI
+import Bloom
+#if canImport(UIKit)
+import UIKit
+#endif
+
+// ---- accessibility ------------------------------------------------------------------------
+
+extension View {
+  /// What VoiceOver says a press will do.
+  public func bloomHint(_ text: String) -> some View { accessibilityHint(text) }
+
+  /// `.accessibilityState(selected: on)`: the state assistive technology announces.
+  public func bloomAccessibilityState(
+    selected: Bool? = nil, checked: Bool? = nil, busy: Bool? = nil, expanded: Bool? = nil, disabled: Bool? = nil
+  ) -> some View {
+    self
+      .accessibilityAddTraits(selected == true || checked == true ? .isSelected : [])
+      .accessibilityValue(checked.map { $0 ? "checked" : "unchecked" } ?? expanded.map { $0 ? "expanded" : "collapsed" } ?? "")
+      .accessibilityElement(children: .combine)
+      .modifier(BusyTrait(busy: busy == true, disabled: disabled == true))
+  }
+}
+
+private struct BusyTrait: ViewModifier {
+  let busy: Bool
+  let disabled: Bool
+  func body(content: Content) -> some View {
+    content
+      .accessibilityAddTraits(busy ? .updatesFrequently : [])
+      .accessibilityRemoveTraits(disabled ? .isButton : [])
+  }
+}
+
+// ---- layout -------------------------------------------------------------------------------
+
+extension View {
+  /// `.alignSelf(.center)`: the view's own place across its stack.
+  public func bloomAlignSelf(_ alignment: Tokens.Alignment) -> some View {
+    let cross: BloomCrossAlign = switch alignment {
+    case .start: .start
+    case .center: .center
+    case .end: .end
+    case .stretch: .stretch
+    case .baseline: .baseline
+    }
+    return layoutValue(key: FlexAlignSelfKey.self, value: cross)
+  }
+
+  /// `.hidden()`: out of sight and of the layout (CSS's `display: none`); `.hidden(false)` draws it.
+  @ViewBuilder public func bloomHidden(_ hidden: Bool = true) -> some View {
+    if hidden { EmptyView() } else { self }
+  }
+
+  /// `.clipped()`: nothing drawn past the view's frame.
+  @ViewBuilder public func bloomClipped(_ clipped: Bool = true) -> some View {
+    if clipped { self.clipped() } else { self }
+  }
+
+  /// `.safeAreaPadding(.bottom)`: room for the device's own (the home indicator, the notch) on that edge.
+  public func bloomSafeAreaPadding(_ edge: Tokens.PhysicalEdge = .all, _ area: Tokens.SafeArea? = nil) -> some View {
+    modifier(DeviceInsetPadding(edge: edge))
+  }
+
+  /// `.onLayout { e in width = e.nativeEvent.layout.width }`: the view's frame each time it changes, in its parent's space.
+  public func bloomOnLayout(_ action: @escaping @MainActor (BloomLayoutEvent) -> Void) -> some View {
+    background {
+      GeometryReader { box in
+        let frame = box.frame(in: .local)
+        Color.clear
+          .onAppear { action(BloomLayoutEvent(frame)) }
+          .onChange(of: box.size) { _, _ in action(BloomLayoutEvent(box.frame(in: .local))) }
+          .onAppear { _ = frame }
+      }
+    }
+  }
+
+  /// `.underlay(view)`: drawn under the view, to the screen's edges (an ambient field behind a welcome).
+  public func bloomUnderlay<Underlay: View>(_ view: Underlay) -> some View {
+    background { view.ignoresSafeArea().allowsHitTesting(false) }
+  }
+
+  /// `.cutout(diameter:x:y:)`, `.cutout(width:height:corner:x:y:)`: a circle or a rounded box cut out of the view (what is behind it
+  /// shows through), centred at (`x`, `y`) of the view, moved by `dx`/`dy` and scaled by `scale` (at rest when it follows a scroll,
+  /// `over`).
+  public func bloomCutout(
+    diameter: Double? = nil, width: Double? = nil, height: Double? = nil, corner: Double? = nil, x: Double? = nil,
+    y: Double? = nil, over: ClosedRange<Double>? = nil, scale: Double = 1, dx: Double = 0, dy: Double = 0
+  ) -> some View {
+    let w = diameter ?? width ?? 0
+    let h = diameter ?? height ?? 0
+    let k = over == nil ? scale : 1
+    let ox = over == nil ? dx : 0, oy = over == nil ? dy : 0
+    let radius = diameter.map { $0 / 2 } ?? corner ?? min(w, h) / 2
+    return mask {
+      Rectangle()
+        .overlay {
+          // The hole's centre is (`x`, `y`) from the view's top leading corner, its centre where either is left out.
+          GeometryReader { box in
+            RoundedRectangle(cornerRadius: radius * k, style: .continuous)
+              .frame(width: w * k, height: h * k)
+              .position(x: (x ?? box.size.width / 2) + ox, y: (y ?? box.size.height / 2) + oy)
+              .blendMode(.destinationOut)
+          }
+        }
+        .compositingGroup()
+    }
+  }
+}
+
+/// A view's frame as `.onLayout` hands it (React Native's `LayoutChangeEvent`: `e.nativeEvent.layout`).
+public struct BloomLayoutEvent: Sendable {
+  public struct Layout: Sendable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+  }
+  public struct Native: Sendable { public let layout: Layout }
+  public let nativeEvent: Native
+
+  init(_ frame: CGRect) {
+    nativeEvent = Native(layout: Layout(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height))
+  }
+}
+
+/// The device's safe-area insets (the key window's), for `.safeAreaPadding`.
+@MainActor func bloomDeviceInsets() -> EdgeInsets {
+  #if canImport(UIKit)
+  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+  if let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first {
+    let i = window.safeAreaInsets
+    return EdgeInsets(top: i.top, leading: i.left, bottom: i.bottom, trailing: i.right)
+  }
+  #endif
+  return EdgeInsets()
+}
+
+private struct DeviceInsetPadding: ViewModifier {
+  let edge: Tokens.PhysicalEdge
+  func body(content: Content) -> some View {
+    let i = bloomDeviceInsets()
+    content.padding(EdgeInsets(
+      top: [.all, .top, .vertical].contains(edge) ? i.top : 0,
+      leading: [.all, .left, .horizontal].contains(edge) ? i.leading : 0,
+      bottom: [.all, .bottom, .vertical].contains(edge) ? i.bottom : 0,
+      trailing: [.all, .right, .horizontal].contains(edge) ? i.trailing : 0))
+  }
+}
+
+// ---- paint --------------------------------------------------------------------------------
+
+extension View {
+  /// `.ring(.primary, .thick)`: an outline round the view, `space` outside its edge (a focus ring), following a rounded box.
+  public func bloomRing(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ space: Tokens.Space? = nil) -> some View {
+    modifier(RingPaint(color: color, width: width.value ?? 1, space: space?.value ?? 2))
+  }
+
+  /// `.glyphBadge(badge, selected)`: a tab's mark (a dot or a count) at the glyph's top end.
+  public func bloomGlyphBadge(_ badge: TabBadge?, _ selected: Bool = false) -> some View {
+    overlay(alignment: .topTrailing) {
+      if let badge { ButtonBadge(badge: badge) }
+    }
+  }
+}
+
+private struct RingPaint: ViewModifier {
+  let color: BloomColor
+  let width: Double
+  let space: Double
+  @Environment(\.bloomPalette) private var palette
+  func body(content: Content) -> some View {
+    content.overlay {
+      RoundedRectangle(cornerRadius: 12, style: .continuous)
+        .inset(by: -space - width / 2)
+        .stroke(palette.color(color), lineWidth: width)
+        .allowsHitTesting(false)
+    }
+  }
+}
+
+// ---- motion -------------------------------------------------------------------------------
+
+extension BloomAnimation {
+  /// SwiftUI's timing of the same curve, duration and wait.
+  public var swiftUI: SwiftUI.Animation {
+    let c = curve.count == 4 ? curve : [0, 0, 1, 1]
+    return SwiftUI.Animation.timingCurve(c[0], c[1], c[2], c[3], duration: duration / 1000).delay(wait / 1000)
+  }
+}
+
+extension View {
+  /// `.animation(timing, value)`: a change of `value` animates what changed with `timing`; with Reduce Motion it is instant.
+  public func bloomAnimation<V: Equatable>(_ timing: BloomAnimation, _ value: V) -> some View {
+    modifier(TimedChange(timing: timing, value: value))
+  }
+
+  /// `.keyframes(track, active)`: once `active`, the track plays from its start and holds its last value; inactive, the view rests at
+  /// the track's `from`.
+  public func bloomKeyframes(_ track: BloomKeyframeTrack, _ active: Bool) -> some View {
+    modifier(KeyframePlayer(track: track, active: active))
+  }
+}
+
+private struct TimedChange<V: Equatable>: ViewModifier {
+  let timing: BloomAnimation
+  let value: V
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  func body(content: Content) -> some View {
+    content.animation(reduceMotion ? nil : timing.swiftUI, value: value)
+  }
+}
+
+private struct KeyframePlayer: ViewModifier {
+  let track: BloomKeyframeTrack
+  let active: Bool
+  @State private var elapsed = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content
+      .modifier(KeyframeFrame(track: track, elapsed: elapsed))
+      .onAppear { if active { play() } }
+      .onChange(of: active) { _, on in if on { play() } else { elapsed = 0 } }
+  }
+
+  private func play() {
+    let total = track.duration
+    if reduceMotion || total <= 0 {
+      elapsed = total
+      return
+    }
+    elapsed = 0
+    withAnimation(.linear(duration: total / 1000)) { elapsed = total }
+  }
+}
+
+/// The track's value `elapsed` milliseconds in, applied to its property; animatable, so each frame reads the keyframes' own curves.
+private struct KeyframeFrame: ViewModifier, Animatable {
+  let track: BloomKeyframeTrack
+  nonisolated var elapsed: Double
+  nonisolated var animatableData: Double {
+    get { elapsed }
+    set { elapsed = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let v = track.value(at: elapsed)
+    switch track.property {
+    case "opacity": content.opacity(v)
+    case "x": content.offset(x: v)
+    case "y": content.offset(y: v)
+    case "scale": content.scaleEffect(v)
+    case "rotation": content.rotationEffect(.degrees(v))
+    default: content
+    }
+  }
+}
+
+// ---- the screen's chrome ------------------------------------------------------------------
+
+extension View {
+  /// The screen's subtitle under its title (the navigation bar's on iOS 26).
+  @ViewBuilder public func bloomSubtitle(_ text: String) -> some View {
+    #if os(iOS)
+    if #available(iOS 26.0, *) { navigationSubtitle(text) } else { self }
+    #else
+    self
+    #endif
+  }
+
+  /// What the back control of the screen pushed over this one says (the system's back button shows the title, its own).
+  public func bloomBackLabel(_ text: String) -> some View { self }
+
+  /// `.onBack { }`: the top toolbar's back arrow runs `action` instead of popping (the system's own back hidden for it).
+  public func bloomOnBack(_ action: @escaping @MainActor () -> Void) -> some View {
+    modifier(OwnBack(action: action))
+  }
+
+  /// The system's back button hidden (a screen that draws its own way out).
+  public func bloomNavigationBarBackButtonHidden(_ hidden: Bool = true) -> some View {
+    navigationBarBackButtonHidden(hidden)
+  }
+
+  /// `.topToolbarPlacement(.overlay)`: the content runs under the top toolbar, which draws no plate of its own.
+  @ViewBuilder public func bloomTopToolbarPlacement(_ placement: Tokens.ChromePlacement) -> some View {
+    #if os(iOS)
+    if placement == .overlay { toolbarBackground(.hidden, for: .navigationBar) } else { self }
+    #else
+    self
+    #endif
+  }
+
+  /// `.replacesBottomBar()`: the screen takes the tab bar's place (a conversation's composer), so the bar is not drawn under it.
+  @ViewBuilder public func bloomReplacesBottomBar(_ replaces: Bool = true) -> some View {
+    #if os(iOS)
+    toolbar(replaces ? .hidden : .automatic, for: .tabBar).preference(key: BloomReplacesBottomBarKey.self, value: replaces)
+    #else
+    self
+    #endif
+  }
+}
+
+/// Whether the screen in front replaces the bottom bar (the navigator's own tab bar reads it).
+public struct BloomReplacesBottomBarKey: PreferenceKey {
+  public static let defaultValue = false
+  public static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct OwnBack: ViewModifier {
+  let action: @MainActor () -> Void
+  func body(content: Content) -> some View {
+    #if os(iOS)
+    content
+      .navigationBarBackButtonHidden(true)
+      .toolbar {
+        ToolbarItem(placement: .topBarLeading) {
+          Button(action: action) { Icon(.arrowLeft).size(.md) }.style(.plain).iconOnly().bloomLabel("Back")
+        }
+      }
+    #else
+    content
+    #endif
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+// ---- presses that may be absent -------------------------------------------------------------
+
+extension View {
+  /// `.onPress(logo.onPress)` of an optional handler: a press only while there is one.
+  @ViewBuilder public func bloomOnPress(_ action: (@MainActor () -> Void)?) -> some View {
+    if let action { bloomOnPress(action) } else { self }
+  }
+}
+
+extension Button {
+  /// An optional handler as the Button's press.
+  public func bloomOnPress(_ action: (@MainActor () -> Void)?) -> Self {
+    var b = self
+    b.action = action
+    return b
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+// ---- a stack that is a link -----------------------------------------------------------------
+
+/// `.link(href)` on a stack: a press opens `href` with the system's opener (none: no link), announced as a link.
+struct StackLink: ViewModifier {
+  let href: String?
+  @Environment(\.openURL) private var openURL
+  func body(content: Content) -> some View {
+    if let href, let url = URL(string: href) {
+      content
+        .contentShape(Rectangle())
+        .onTapGesture { openURL(url) }
+        .accessibilityAddTraits(.isLink)
+    } else {
+      content
+    }
+  }
+}
+
+extension View {
+  /// `.link(href)` on a stack (or a view a stack was held in, `mark.link(href)`): a press opens `href`.
+  public func link(_ href: String?) -> some View { modifier(StackLink(href: href)) }
+}
+#endif
+
+#if canImport(SwiftUI)
+// ---- a tone written as a Button's tint, and the insets a view reads ---------------------------
+
+extension Button {
+  /// `.tint(tone)` of a `Tone` value: the Button's tint of the same name (`.tint(.neutral)` stays the Button's own).
+  @_disfavoredOverload public func tint(_ tone: Tokens.Tone) -> Self { tint(Tokens.ButtonTint(rawValue: tone.rawValue) ?? .accent) }
+}
+
+private struct SafeAreaInsetsKey: EnvironmentKey {
+  static var defaultValue: EdgeInsets { MainActor.assumeIsolated { bloomDeviceInsets() } }
+}
+
+private struct ContentInsetsKey: EnvironmentKey {
+  static var defaultValue: EdgeInsets { MainActor.assumeIsolated { bloomDeviceInsets() } }
+}
+
+extension EnvironmentValues {
+  /// `@Environment(\.safeAreaInsets)`: the device's safe area as the view is drawn (Core.bloom's `EdgeInsets`).
+  public var safeAreaInsets: EdgeInsets {
+    get { self[SafeAreaInsetsKey.self] }
+    set { self[SafeAreaInsetsKey.self] = newValue }
+  }
+
+  /// `@Environment(\.contentInsets)`: the room a full-bleed view keeps clear (the safe area, plus the chrome a screen draws over its
+  /// content where a screen sets it).
+  public var contentInsets: EdgeInsets {
+    get { self[ContentInsetsKey.self] }
+    set { self[ContentInsetsKey.self] = newValue }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+// ---- a Button of several views, and a screen coming in front -------------------------------------
+
+/// A Button's views side by side, centred on the line and 2 apart (Kotlin's `ButtonRow`, the kit's `BUTTON_GEOMETRY` gap).
+public struct BloomButtonRow<Content: View>: View {
+  let content: Content
+  public var body: some View { SwiftUI.HStack(alignment: .center, spacing: 2) { content } }
+}
+
+extension Button {
+  /// `Button(Icon(.add), Text("New"))`: its views in a row.
+  public init<A: View, B: View>(_ a: A, _ b: B) where Label == BloomButtonRow<TupleView<(A, B)>> {
+    self.init(BloomButtonRow(content: TupleView((a, b))))
+  }
+
+  public init<A: View, B: View, C: View>(_ a: A, _ b: B, _ c: C) where Label == BloomButtonRow<TupleView<(A, B, C)>> {
+    self.init(BloomButtonRow(content: TupleView((a, b, c))))
+  }
+}
+
+extension View {
+  /// `.onScreenFocus { }`: each time the view's screen is in front again (it appears).
+  public func onScreenFocus(_ action: @escaping @MainActor () -> Void) -> some View { onAppear { action() } }
+
+  /// `.onScreenBlur { }`: each time the view's screen is covered or leaves.
+  public func onScreenBlur(_ action: @escaping @MainActor () -> Void) -> some View { onDisappear { action() } }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension Text {
+  /// `.textAlign(style.align)` of a `TextAlign` value: the same alignment (`justify` reads from the start, as SwiftUI cannot justify).
+  @_disfavoredOverload public func textAlign(_ align: Tokens.TextAlign) -> Text {
+    let value: BloomTextAlignment = switch align {
+    case .start, .justify: .start
+    case .center: .center
+    case .end: .end
+    case .left: .left
+    case .right: .right
+    }
+    return textAlign(value)
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.scrollEdge(.soft)` on a screen: the top toolbar's edge over what scrolls under it (the system bar's scroll-edge effect on iOS 26).
+  public func bloomScrollEdge(_ edge: Tokens.ScrollEdge) -> some View { modifier(FloatingTopToolbarEdge(edge: edge)) }
+}
+
+extension Search {
+  /// `.size(.lg)`: the system search field sizes itself; kept so the chain compiles.
+  public func size(_ size: Tokens.ControlSize) -> Self { self }
+  /// `.autoFocus()`: the field takes the focus when it appears (the system field's own focus is the toolbar's).
+  public func autoFocus(_ value: Bool = true) -> Self { self }
+  public func maxLength(_ value: Int) -> Self { self }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.offset(x: "2xs", y: "2xs")`: a move by the padding scale's tokens.
+  public func bloomOffset(x: Tokens.Padding = .none, y: Tokens.Padding = .none) -> some View {
+    offset(x: CGFloat(x.points), y: CGFloat(y.points))
+  }
+
+  /// `.keyframes(track, trigger)` of a counter (or any value): the track plays from its start each time `trigger` changes, and holds its
+  /// last value; before the first change the view rests at the track's `from`.
+  @_disfavoredOverload
+  public func bloomKeyframes<T: Equatable>(_ track: BloomKeyframeTrack, _ trigger: T) -> some View {
+    modifier(KeyframeReplay(track: track, trigger: trigger))
+  }
+}
+
+private struct KeyframeReplay<T: Equatable>: ViewModifier {
+  let track: BloomKeyframeTrack
+  let trigger: T
+  @State private var elapsed = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content
+      .modifier(KeyframeAt(track: track, elapsed: elapsed))
+      .onChange(of: trigger) { _, _ in
+        let total = track.duration
+        if reduceMotion || total <= 0 {
+          elapsed = total
+          return
+        }
+        elapsed = 0
+        withAnimation(.linear(duration: total / 1000)) { elapsed = total }
+      }
+  }
+}
+
+/// The track's value `elapsed` milliseconds in, applied to its property (each frame reads the keyframes' own curves).
+private struct KeyframeAt: ViewModifier, Animatable {
+  let track: BloomKeyframeTrack
+  nonisolated var elapsed: Double
+  nonisolated var animatableData: Double {
+    get { elapsed }
+    set { elapsed = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let v = track.value(at: elapsed)
+    switch track.property {
+    case "opacity": content.opacity(v)
+    case "x": content.offset(x: v)
+    case "y": content.offset(y: v)
+    case "scale": content.scaleEffect(v)
+    case "rotation": content.rotationEffect(.degrees(v))
+    default: content
+    }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension Avatar {
+  /// What the Android avatar does not draw either (its live ring, its verified mark, its presence dot, its motion), accepted so a
+  /// chain compiles; the picture stays as it is, as on Android.
+  public func live(_ value: Bool = true) -> Avatar { self }
+  public func liveBadge(_ value: Bool = true) -> Avatar { self }
+  public func verified(_ value: Bool = true) -> Avatar { self }
+  public func presence(_ value: Tokens.Presence?) -> Avatar { self }
+  public func motion(_ value: Tokens.AvatarMotion) -> Avatar { self }
+  public func tint(_ value: Tokens.AvatarColor) -> Avatar { self }
+  /// `.cornerRadius(12)`: a rounded square of that corner instead of the disc.
+  public func cornerRadius(_ value: Double) -> Avatar { self }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension BloomColor {
+  /// `.clear`: SwiftUI's name of the transparent colour.
+  public static var clear: BloomColor { .transparent }
+}
+#endif

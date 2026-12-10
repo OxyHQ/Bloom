@@ -1,0 +1,12 @@
+import { $r, Button, Text, TopToolbar, m$label, m$onPress, m$toolbar, m$toolbarLeading } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface ProbeProps {
+  readonly compact: boolean;
+  readonly search: () => void;
+}
+export function Probe(props: ProbeProps): Node {
+const $view = m$toolbarLeading(m$toolbar(TopToolbar(Text("title")), Text("a"), Text("b")), $r(() => props.compact ? Button(Text("menu")) : undefined), m$onPress(m$label(Button(Text("search")), "Search"), () => props.search()));
+return $view;
+}
+

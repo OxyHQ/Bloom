@@ -1,0 +1,485 @@
+// The Worker of a Bloom web app (crates/bloomc/src/dom/edge-worker.js, ADR 0013), driven with a fake asset server, a fake document
+// origin and a fake edge cache: what each address is answered with, its status and its head.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { afterEach, test } from 'node:test';
+
+const source = readFileSync(
+  new URL('../crates/bloomc/src/dom/edge-worker.js', import.meta.url),
+  'utf8',
+);
+const { createWorker } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+
+const SHELL =
+  '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Mention</title>' +
+  '<meta name="description" content="The app"><meta name="theme-color" content="#fff">' +
+  '<meta property="og:title" content="Mention"><meta name="twitter:card" content="summary">' +
+  '<link rel="canonical" href="https://mention.org/"><link rel="manifest" href="/manifest.webmanifest">' +
+  '<script>document.querySelectorAll("meta[name=theme-color]")</script></head>' +
+  '<body><noscript>Turn on JavaScript.</noscript><div id="root"></div><script src="/entry.js"></script></body></html>';
+
+const ROUTES = [
+  '/',
+  '/p/:id',
+  '/@:username',
+  '/@:username/media',
+  '/search/:query?',
+  '/watch/:id/:mediaIndex?',
+];
+const DOCUMENTS = { origin: 'https://api.mention.org', host: 'mention.org' };
+
+/** The build's files; every address asked of it is recorded. */
+function assets(files = {}) {
+  const asked = [];
+  const all = {
+    '/': [SHELL, 'text/html'],
+    '/entry.js': ['x()', 'text/javascript'],
+    '/chunk-abc123.js': ['y()', 'text/javascript'],
+    ...files,
+  };
+  return {
+    asked,
+    ASSETS: {
+      async fetch(request) {
+        const { pathname } = new URL(request.url);
+        asked.push(pathname);
+        const file = all[pathname];
+        if (!file) return new Response('', { status: 404 });
+        return new Response(file[0], { headers: { 'content-type': file[1] } });
+      },
+    },
+  };
+}
+
+/** The origin: `answer(url, init)` gives each answer; every request is recorded. */
+function origin(answer) {
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), headers: new Headers(init?.headers), method: init?.method });
+    return answer(String(url), init);
+  };
+  return asked;
+}
+
+function parts(body, { status = 200, headers = {} } = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/vnd.bloom.document+json', ...headers },
+  });
+}
+
+function get(path, { host = 'mention.org', method = 'GET', accept = 'text/html' } = {}) {
+  return new Request(`https://${host}${path}`, {
+    method,
+    headers: { accept, 'cf-connecting-ip': '203.0.113.9' },
+  });
+}
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  delete globalThis.caches;
+});
+
+const POST_HEAD =
+  '<title data-mention-seo="true" data-bloom-head="server">Nate on Mention: "Hello"</title>' +
+  '<meta data-bloom-head="server" name="description" content="Hello world">' +
+  '<meta data-bloom-head="server" name="robots" content="index,follow">' +
+  '<link data-bloom-head="server" rel="canonical" href="https://mention.org/p/1">' +
+  '<script data-bloom-head="server" type="application/ld+json">{"@type":"SocialMediaPosting"}</script>';
+
+test("a page is the build's page with the origin's head, body and noscript in it", async () => {
+  const files = assets();
+  const asked = origin(() =>
+    parts(
+      {
+        document: 'page',
+        head: POST_HEAD,
+        body: '<div id="mention-prerender">Hello</div>',
+        noscript: 'Hello world',
+        lang: 'es',
+      },
+      {
+        headers: {
+          'cache-control': 'public, max-age=60, s-maxage=300',
+          vary: 'Accept, X-Bloom-Document',
+          'content-security-policy': "default-src 'none'",
+          'set-cookie': 'a=b',
+        },
+      },
+    ),
+  );
+  const response = await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(
+    get('/p/1?x=1'),
+    files,
+  );
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  // The origin was asked for this page's parts, as the public host's.
+  assert.equal(asked[0].url, 'https://api.mention.org/p/1?x=1');
+  assert.equal(asked[0].headers.get('x-bloom-document'), 'parts');
+  assert.equal(asked[0].headers.get('x-forwarded-host'), 'mention.org');
+  assert.equal(asked[0].headers.get('x-forwarded-for'), '203.0.113.9');
+  // Its head replaces the build's own description, robots, Open Graph, Twitter, canonical; the build's title is kept aside.
+  assert.match(
+    html,
+    /<title data-mention-seo="true" data-bloom-head="server" data-bloom-static-title="Mention">Nate on Mention: "Hello"<\/title>/,
+  );
+  assert.equal(html.match(/<title/g).length, 1);
+  assert.doesNotMatch(html, /content="The app"/);
+  assert.doesNotMatch(html, /og:title/);
+  assert.doesNotMatch(html, /twitter:card/);
+  assert.doesNotMatch(html, /href="https:\/\/mention.org\/"/);
+  assert.match(
+    html,
+    /<link data-bloom-head="server" rel="canonical" href="https:\/\/mention.org\/p\/1">/,
+  );
+  assert.match(html, /SocialMediaPosting"}<\/script><\/head>/);
+  // What the build's head has for itself stays.
+  assert.match(html, /name="theme-color"/);
+  assert.match(html, /rel="manifest"/);
+  assert.match(html, /<html lang="es">/);
+  assert.match(
+    html,
+    /<body><div id="mention-prerender">Hello<\/div><noscript>Hello world<\/noscript><div id="root">/,
+  );
+  // The page names this release's chunks: the browser revalidates it; the origin's lifetime is the edge's.
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+  assert.equal(response.headers.get('vary'), 'Accept-Encoding, Accept');
+  assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(response.headers.get('content-security-policy'), null);
+  assert.equal(response.headers.get('set-cookie'), null);
+});
+
+test("the origin's own page keeps its status and robots: a post that is gone is a 404, a thin one noindex", async () => {
+  origin((url) =>
+    url.endsWith('/p/gone')
+      ? parts(
+          { document: 'page', head: '<title>Not found</title>' },
+          { status: 404, headers: { 'x-robots-tag': 'noindex' } },
+        )
+      : parts(
+          {
+            document: 'page',
+            head: '<meta data-bloom-head="server" name="robots" content="noindex,follow">',
+          },
+          { headers: { 'x-robots-tag': 'noindex, follow' } },
+        ),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const gone = await worker.fetch(get('/p/gone'), assets());
+  assert.equal(gone.status, 404);
+  assert.equal(gone.headers.get('x-robots-tag'), 'noindex');
+  const thin = await worker.fetch(get('/p/thin'), assets());
+  assert.equal(thin.status, 200);
+  assert.equal(thin.headers.get('x-robots-tag'), 'noindex, follow');
+  assert.match(await thin.text(), /content="noindex,follow"/);
+});
+
+test("a route of the app the origin has no page for takes the routes' status", async () => {
+  origin(() => parts({ document: 'app' }, { headers: { 'x-robots-tag': 'noindex' } }));
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const settings = await worker.fetch(get('/search'), assets());
+  assert.equal(settings.status, 200);
+  assert.equal(settings.headers.get('x-robots-tag'), 'noindex');
+  assert.match(await settings.text(), /<title>Mention<\/title>/);
+  const nowhere = await worker.fetch(get('/no/such/page'), assets());
+  assert.equal(nowhere.status, 404);
+  assert.equal(nowhere.headers.get('x-robots-tag'), 'noindex');
+  // An Optional value's segment may be there or not; a decoded `%40` is a profile's `@`.
+  assert.equal((await worker.fetch(get('/watch/abc'), assets())).status, 200);
+  assert.equal((await worker.fetch(get('/watch/abc/2'), assets())).status, 200);
+  assert.equal((await worker.fetch(get('/%40nate/media'), assets())).status, 200);
+  assert.equal((await worker.fetch(get('/@nate/zzz'), assets())).status, 404);
+});
+
+test('an address that moved is a 301 with its query, before anything else is asked', async () => {
+  const asked = origin(() => parts({ document: 'app' }));
+  const files = assets();
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: ROUTES,
+    redirects: [
+      ['/post/[id]', '/p/[id]'],
+      ['/videos', '/watch'],
+      ['/docs/[...rest]', 'https://docs.example/[rest]'],
+    ],
+  });
+  const post = await worker.fetch(get('/post/42?utm=1'), files);
+  assert.equal(post.status, 301);
+  assert.equal(post.headers.get('location'), '/p/42?utm=1');
+  assert.equal(post.headers.get('cache-control'), 'public, max-age=3600');
+  assert.equal((await worker.fetch(get('/videos'), files)).headers.get('location'), '/watch');
+  assert.equal(
+    (await worker.fetch(get('/docs/a/b'), files)).headers.get('location'),
+    'https://docs.example/a/b',
+  );
+  assert.equal(asked.length, 0);
+  assert.deepEqual(files.asked, []);
+});
+
+test("the origin's redirect is relayed, on the request's own host", async () => {
+  origin((url) =>
+    url.includes('notifications')
+      ? new Response(null, {
+          status: 301,
+          headers: { location: '/activity', 'cache-control': 'public, max-age=3600' },
+        })
+      : new Response(null, { status: 302, headers: { location: 'https://mention.org/@nate' } }),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const moved = await worker.fetch(get('/notifications', { host: 'beta.mention.org' }), assets());
+  assert.equal(moved.status, 301);
+  assert.equal(moved.headers.get('location'), 'https://beta.mention.org/activity');
+  const apex = await worker.fetch(get('/%40nate'), assets());
+  assert.equal(apex.headers.get('location'), 'https://mention.org/@nate');
+});
+
+test('an origin that answers HTML (before it speaks parts) leaves the page as the build has it', async () => {
+  origin(
+    () =>
+      new Response('<html><body>the old app</body></html>', {
+        headers: { 'content-type': 'text/html' },
+      }),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const response = await worker.fetch(get('/p/1'), assets());
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.doesNotMatch(html, /the old app/);
+  assert.match(html, /<title>Mention<\/title>/);
+  // An API's JSON to a browser is not a page either.
+  origin(
+    () =>
+      new Response('{"error":"not found"}', {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
+  const json = await worker.fetch(get('/p/1'), assets());
+  assert.equal(json.status, 200);
+  assert.match(await json.text(), /<div id="root">/);
+});
+
+test('an origin that is down is a 503 page that says so to search engines', async () => {
+  origin(() => {
+    throw new Error('connection refused');
+  });
+  const response = await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(
+    get('/p/1'),
+    assets(),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('retry-after'), '30');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  assert.match(await response.text(), /<div id="root">/);
+});
+
+test('robots.txt, a sitemap and ActivityPub are relayed as the origin wrote them', async () => {
+  origin((url) => {
+    if (url.endsWith('/robots.txt'))
+      return new Response('User-agent: *\nAllow: /\n', {
+        headers: { 'content-type': 'text/plain', 'cache-control': 'public, max-age=3600' },
+      });
+    if (url.endsWith('/sitemaps/gone.xml'))
+      return new Response('<urlset/>', {
+        status: 410,
+        headers: { 'content-type': 'application/xml' },
+      });
+    return new Response('{"type":"Person"}', {
+      headers: { 'content-type': 'application/activity+json' },
+    });
+  });
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const robots = await worker.fetch(get('/robots.txt', { accept: '*/*' }), assets());
+  assert.equal(robots.status, 200);
+  assert.equal(await robots.text(), 'User-agent: *\nAllow: /\n');
+  assert.equal(robots.headers.get('cache-control'), 'public, max-age=3600');
+  const gone = await worker.fetch(get('/sitemaps/gone.xml', { accept: '*/*' }), assets());
+  assert.equal(gone.status, 410);
+  assert.equal(gone.headers.get('content-type'), 'application/xml');
+  const actor = await worker.fetch(
+    get('/@nate', { accept: 'application/activity+json' }),
+    assets(),
+  );
+  assert.equal(await actor.text(), '{"type":"Person"}');
+});
+
+test("a profile's address never reaches the asset server, which would answer /%40", async () => {
+  origin(() => parts({ document: 'page', head: '<title>Nate</title>' }));
+  const files = assets();
+  const response = await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(
+    get('/@nate'),
+    files,
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(files.asked, ['/']);
+});
+
+test('files are served as they are; a hashed chunk for a year, and never as the page', async () => {
+  const worker = createWorker({ documents: null, routes: ROUTES });
+  const chunk = await worker.fetch(get('/chunk-abc123.js', { accept: '*/*' }), assets());
+  assert.equal(chunk.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(await chunk.text(), 'y()');
+  const old = await worker.fetch(
+    get('/chunk-zzz999.js', { accept: '*/*' }),
+    assets({ '/chunk-zzz999.js': ['<html>', 'text/html'] }),
+  );
+  assert.equal(old.status, 404);
+  assert.equal(old.headers.get('cache-control'), 'no-store');
+  assert.equal(await (await worker.fetch(get('/entry.js'), assets())).text(), 'x()');
+});
+
+test('a chunk the build does not have is a 404, even where a route like /:handle answers the address', async () => {
+  const worker = createWorker({ documents: null, routes: ['/', '/:handle'] });
+  const gone = await worker.fetch(get('/chunk-notthere.js', { accept: '*/*' }), assets());
+  assert.equal(gone.status, 404);
+  assert.equal(gone.headers.get('cache-control'), 'no-store');
+  assert.ok(!(await gone.text()).includes('/entry.js'), 'never the page');
+  assert.equal((await worker.fetch(get('/ana'), assets())).status, 200);
+});
+
+test('without a document origin a page is the build with the routes status', async () => {
+  const worker = createWorker({ documents: null, redirects: [], routes: ROUTES });
+  const home = await worker.fetch(get('/'), assets());
+  assert.equal(home.status, 200);
+  assert.equal(home.headers.get('cache-control'), 'no-cache');
+  assert.equal(await home.text(), SHELL);
+  const missing = await worker.fetch(get('/nowhere'), assets());
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('x-robots-tag'), 'noindex');
+  // An app with no route table is one page: every address is it.
+  assert.equal(
+    (await createWorker({ routes: null }).fetch(get('/anything'), assets())).status,
+    200,
+  );
+});
+
+test('a beta host is noindex on every answer, and a HEAD has no body', async () => {
+  const worker = createWorker({ documents: null, routes: ROUTES });
+  const beta = await worker.fetch(get('/', { host: 'beta.mention.org' }), assets());
+  assert.equal(beta.headers.get('x-robots-tag'), 'noindex, nofollow');
+  const chunk = await worker.fetch(get('/chunk-abc123.js', { host: 'beta.mention.org' }), assets());
+  assert.equal(chunk.headers.get('x-robots-tag'), 'noindex, nofollow');
+  const head = await worker.fetch(get('/', { method: 'HEAD' }), assets());
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+});
+
+test('a page the origin lets the edge keep is answered from the edge, stale while it is asked again', async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        const hit = store.get(request.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+    },
+  };
+  let served = 0;
+  origin(() => {
+    served += 1;
+    return parts(
+      { document: 'page', head: `<title>v${served}</title>` },
+      {
+        headers: {
+          'cache-control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=3600',
+        },
+      },
+    );
+  });
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const waited = [];
+  const ctx = { waitUntil: (promise) => waited.push(promise) };
+  assert.match(
+    await (await worker.fetch(get('/p/1', { host: 'beta.mention.org' }), assets(), ctx)).text(),
+    /<title[^>]*>v1</,
+  );
+  // Kept under the public address, so a purge of https://mention.org/p/1 purges it.
+  assert.deepEqual([...store.keys()], ['https://mention.org/p/1']);
+  const second = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await second.text(), /<title[^>]*>v1</);
+  assert.equal(second.headers.get('x-bloom-edge-cache'), 'hit');
+  assert.equal(served, 1);
+  // Past s-maxage, within stale-while-revalidate: the kept page, and the origin asked again behind it.
+  const kept = store.get('https://mention.org/p/1');
+  const headers = new Headers(kept.headers);
+  headers.set('x-bloom-stored-at', String(Date.now() - 400_000));
+  store.set('https://mention.org/p/1', new Response(await kept.text(), { headers }));
+  const stale = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await stale.text(), /<title[^>]*>v1</);
+  assert.equal(stale.headers.get('x-bloom-edge-cache'), 'stale');
+  await Promise.all(waited);
+  assert.equal(served, 2);
+  assert.match(await (await worker.fetch(get('/p/1'), assets(), ctx)).text(), /<title[^>]*>v2</);
+  // A signed request is never answered from the edge, nor a page that is not public.
+  const signed = new Request('https://mention.org/p/1', {
+    headers: { accept: 'text/html', cookie: 's=1' },
+  });
+  const bypassed = await worker.fetch(signed, assets(), ctx);
+  assert.match(await bypassed.text(), /<title[^>]*>v3</);
+  assert.equal(bypassed.headers.get('x-bloom-edge-cache'), 'bypass');
+  // A purge of the public address (the backend's, by URL) leaves nothing: the next answer is the origin's again.
+  store.delete('https://mention.org/p/1');
+  const purged = await worker.fetch(get('/p/1'), assets(), ctx);
+  assert.match(await purged.text(), /<title[^>]*>v4</);
+  assert.equal(purged.headers.get('x-bloom-edge-cache'), 'miss');
+});
+
+test('with the edge key the origin is told who is asking; a reader cannot say it for themselves', async () => {
+  const asked = origin(() => parts({ document: 'app' }));
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const env = (extra = {}) => ({ ...assets(), ...extra });
+  const spoofed = new Request('https://mention.org/p/1', {
+    headers: {
+      accept: 'text/html',
+      'cf-connecting-ip': '203.0.113.9',
+      'x-verified-bot': 'true',
+      'x-bloom-client-ip': '198.51.100.1',
+      'x-bloom-edge-key': 'guess',
+    },
+  });
+  // No key: nothing is said, and the reader's own X-Bloom-* never reach the origin.
+  await worker.fetch(spoofed.clone(), env());
+  assert.equal(asked[0].headers.get('x-bloom-edge-key'), null);
+  assert.equal(asked[0].headers.get('x-bloom-client-ip'), null);
+  // With the key: the secret, the reader's address and the zone's verdict on them.
+  await worker.fetch(
+    spoofed.clone(),
+    env({ BLOOM_EDGE_KEY: 'k3y', BLOOM_EDGE_BOT_HEADER: 'x-verified-bot' }),
+  );
+  assert.equal(asked[1].headers.get('x-bloom-edge-key'), 'k3y');
+  assert.equal(asked[1].headers.get('x-bloom-client-ip'), '203.0.113.9');
+  assert.equal(asked[1].headers.get('x-bloom-verified-bot'), '1');
+  await worker.fetch(get('/p/1'), env({ BLOOM_EDGE_KEY: 'k3y' }));
+  assert.equal(asked[2].headers.get('x-bloom-verified-bot'), '0');
+  // Another method too, with the reader's spoofed headers gone.
+  const post = new Request('https://mention.org/ap/inbox', {
+    method: 'POST',
+    body: '{}',
+    headers: { 'cf-connecting-ip': '203.0.113.9', 'x-bloom-client-ip': '198.51.100.1' },
+  });
+  await worker.fetch(post, env({ BLOOM_EDGE_KEY: 'k3y' }));
+  assert.equal(asked[3].headers.get('x-bloom-client-ip'), '203.0.113.9');
+  assert.equal(asked[3].headers.get('x-bloom-edge-key'), 'k3y');
+});
+
+test('other methods go to the origin as they came', async () => {
+  const asked = origin(() => new Response('', { status: 202 }));
+  const request = new Request('https://mention.org/ap/inbox', {
+    method: 'POST',
+    body: '{"type":"Follow"}',
+    headers: { 'content-type': 'application/activity+json' },
+  });
+  const response = await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(
+    request,
+    assets(),
+  );
+  assert.equal(response.status, 202);
+  assert.equal(asked[0].method, 'POST');
+  assert.equal(asked[0].headers.get('x-forwarded-host'), 'mention.org');
+});

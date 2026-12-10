@@ -1,0 +1,53 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+import { $each, $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+function $index(index: number): number | undefined {
+  return index < 0 ? undefined : index;
+}
+
+interface Post {
+  readonly id: string;
+  readonly tags: readonly string[];
+  readonly likes: number;
+}
+
+function tags(posts: readonly Post[]): readonly string[] {
+return posts.flatMap((p: Post) => p.tags);
+}
+
+function liked(posts: readonly Post[]): boolean {
+return posts.some((p: Post) => p.likes > 0) && (!posts.every((p: Post) => (p.tags.length === 0)));
+}
+
+function page(posts: readonly Post[], at: number): readonly Post[] {
+return posts.slice(at, (at + 10));
+}
+
+function place(ids: readonly string[], id: string): number {
+return $index(ids.indexOf(id)) ?? (-1);
+}
+
+function numbered(ids: readonly string[]): readonly string[] {
+return ids.map((id: string, i: number) => `${i + 1}. ${id}`);
+}
+
+function pairs(ids: readonly string[]): readonly (readonly [number, string])[] {
+return ids.map((x, i) => [i, x] as const);
+}
+
+function longest(ids: readonly string[]): number {
+let best = 0;
+for (const [i, id] of ids.entries()) {
+best = ($characterCount(id) > best) ? i : best;
+}
+return best;
+}
+
+export interface RowsProps {
+  readonly ids: readonly string[];
+}
+export function Rows(props: RowsProps): Node {
+const $view = VStack($each(() => props.ids, (id, i) => Text($r(() => `${i()}: ${id()}`))));
+return $view;
+}
+

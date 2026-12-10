@@ -1,0 +1,11 @@
+import { $r, Text, m$accessibilityState, m$allowsHitTesting, m$when } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface RowProps {
+  readonly on: boolean;
+}
+export function Row(props: RowProps): Node {
+const $view = m$accessibilityState(m$accessibilityState(m$when(m$when(m$allowsHitTesting(m$allowsHitTesting(Text("a"), false), $r(() => props.on)), $r(() => props.on), (v) => v.padding("xs")), "dark", (v) => v.padding("sm")), { checked: $r(() => props.on), disabled: false, selected: $r(() => props.on) }), { checked: "mixed" });
+return $view;
+}
+

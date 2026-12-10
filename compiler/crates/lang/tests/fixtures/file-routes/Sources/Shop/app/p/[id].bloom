@@ -1,0 +1,9 @@
+/// `/p/:id`; `ref` is the query.
+struct PScreen: View {
+  let id: String
+  let ref: String?
+
+  var body: some View {
+    Text("Post \(id)")
+  }
+}

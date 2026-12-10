@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface CounterProps {
+  readonly step?: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Counter())` in Bloom, `mount(Counter, element, props)` from TS). */
+export declare const Counter: (props?: CounterProps) => Node;

@@ -1,0 +1,18 @@
+import { Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type Ref } from "react";
+import { type Keyed, type MentionTextInputHandle } from "@/text-input-handle";
+
+export type Tone = "calm" | "loud";
+export const Tone = { calm: "calm", loud: "loud" } as const;
+
+export interface VariantEditorProps {
+  readonly textInputRef?: Ref<MentionTextInputHandle> | undefined;
+  readonly counter?: Ref<number> | undefined;
+  readonly pair?: Keyed<string, readonly Tone[]> | undefined;
+}
+export function VariantEditor(props: VariantEditorProps = {}): Node {
+const $view = Text("Variant");
+return $view;
+}
+

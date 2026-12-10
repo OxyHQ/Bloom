@@ -1,0 +1,70 @@
+//! The standalone Android manifest is written from `Package.bloom`'s `app: App(…)`: the permissions
+//! the app asks, the ones it declares for the apps of its signer, and the packages and providers it
+//! queries (Android 11's package visibility). An app of the Oxy ecosystem needs all three.
+
+use std::path::PathBuf;
+
+fn manifest(tag: &str, app: &str) -> String {
+    let root: PathBuf =
+        std::env::temp_dir().join(format!("bloom-native-manifest-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Gemies");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        format!(
+            "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: {app},\n  targets: [.app(\"Gemies\")]\n)\n"
+        ),
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  public var body: some View { Text(\"x\") }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let out = root.join("out");
+    bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
+    let text = std::fs::read_to_string(out.join("app/src/main/AndroidManifest.xml")).expect("manifest");
+    let _ = std::fs::remove_dir_all(&root);
+    text
+}
+
+#[test]
+fn the_manifest_asks_declares_and_queries_what_the_app_says() {
+    let text = manifest(
+        "oxy",
+        "App(id: \"ai.gemies.app\", permissions: [\"so.oxy.permission.IDENTITY\", \"so.oxy.permission.DEVICE_SESSION\", .camera], declaredPermissions: [\"so.oxy.permission.DEVICE_SESSION\"], queries: [.package(\"so.oxy.commons\"), .provider(\"so.oxy.commons.identity\"), .provider(\"so.oxy.accounts.devicesession\")])",
+    );
+    for want in [
+        "<permission android:name=\"so.oxy.permission.DEVICE_SESSION\" android:protectionLevel=\"signature\" />",
+        "<uses-permission android:name=\"so.oxy.permission.IDENTITY\" />",
+        "<uses-permission android:name=\"so.oxy.permission.DEVICE_SESSION\" />",
+        "<uses-permission android:name=\"android.permission.CAMERA\" />",
+        "<uses-permission android:name=\"android.permission.INTERNET\" />",
+        "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+        "<package android:name=\"so.oxy.commons\" />",
+        "<provider android:authorities=\"so.oxy.commons.identity\" />",
+        "<provider android:authorities=\"so.oxy.accounts.devicesession\" />",
+    ] {
+        assert!(text.contains(want), "{want}\n{text}");
+    }
+    // Declarations and permissions are children of the manifest, before the application; the
+    // network is asked once.
+    let application = text.find("<application").expect("application");
+    assert!(text.find("<permission ").expect("declared") < application);
+    assert!(text.find("<queries>").expect("queries") < application);
+    assert_eq!(text.matches("android.permission.INTERNET").count(), 1, "{text}");
+}
+
+#[test]
+fn an_app_that_says_nothing_keeps_the_network_alone() {
+    let text = manifest("plain", "App(id: \"ai.gemies.app\")");
+    // No permission of its own, and only the queries every app has: the in-app browser's (`android_links.rs`).
+    assert!(!text.contains("<permission ") && text.matches("<queries>").count() == 1, "{text}");
+    assert!(
+        text.contains("android.support.customtabs.action.CustomTabsService") && !text.contains("<package "),
+        "{text}"
+    );
+    assert!(text.contains("android.permission.INTERNET") && text.contains("ACCESS_NETWORK_STATE"), "{text}");
+}

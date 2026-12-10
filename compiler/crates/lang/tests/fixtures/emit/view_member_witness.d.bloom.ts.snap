@@ -1,0 +1,6 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface PickerProps {
+  readonly chosen: string;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Picker())` in Bloom, `mount(Picker, element, props)` from TS). */
+export declare const Picker: (props: PickerProps) => Node;

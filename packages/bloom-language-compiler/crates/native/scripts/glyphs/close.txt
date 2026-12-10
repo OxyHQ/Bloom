@@ -1,1 +1,0 @@
-A dismiss or remove: a feed suggestion's DismissButton in Mention's feed; a removable chip's close (Chip's RiCloseLine).

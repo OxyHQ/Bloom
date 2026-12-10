@@ -1,0 +1,39 @@
+import { Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+function note(s: string): void {
+}
+
+async function work(id: string): Promise<void> {
+note(id);
+}
+
+export type Mode = "on" | "off";
+
+export interface RowProps {
+  readonly id: string | undefined;
+  readonly mode: Mode;
+}
+export function Row(props: RowProps): Node {
+const $view = VStack(m$onPress(Button(Text("a")), () => {
+const $t0 = props.id;
+if ($t0 != null) {
+void (async () => {
+await (work($t0));
+})();
+} else {
+note("none");
+}
+}), m$onPress(Button(Text("b")), () => {
+const $t1 = props.mode;
+if ($t1 === "on") {
+note("on");
+} else {
+void (async () => {
+await (work("off"));
+})();
+}
+}));
+return $view;
+}
+

@@ -18,7 +18,7 @@ store release:
 
 This document is the contract between the compiler (`bloom ir`, `bloom abi`, `bloom patch`), the
 VMs (Kotlin on ART, Swift on iOS) and the update service. The compiler's half is in
-`packages/bloom-language-compiler/crates/ir`.
+`compiler/crates/ir`.
 
 - **Version:** IR **1.1** (1.1 adds `SPAWN_LET` and `IS`), ABI record format 1, patch manifest format 1.
 - **Status:** the format, the verifier, the ABI record, the patch compiler and the packages are
@@ -474,7 +474,10 @@ icon member as its glyph (`ui.component.RiHeartLine`), and keeps a state that on
 adds (`.refreshable`'s) out of the view's slots. A unit is a
 module of one binding plus the local functions its closures need. A unit's encoding is canonical,
 and its SHA-256 without the line tables is the unit's **body hash**. A patch's module is the merge
-of its units (`lower::merge`).
+of its units (`lower::merge`). `bloom ir --out` writes one `.blir` per Bloom module: a module that
+lowers to no unit, only types (the generated `Routes` of a `bloom.json` app, its `Route` enum), is
+a module that declares its types with their layouts (`patch::add_type_modules`), so `Routes.blir`
+holds the `Routes.Route` the app's modules name.
 
 | Bloom | IR |
 |---|---|

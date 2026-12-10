@@ -1,0 +1,15 @@
+// A list's reading column (`.contentMaxWidth`): every row at most that wide, centred; a width the program computes.
+let COLUMN = 640.0
+
+public struct Chat: View {
+  var body: some View {
+    VirtualList(["a", "b"], { row in Text(row.item) })
+      .contentMaxWidth(COLUMN + 24)
+  }
+}
+
+public struct Grid: View {
+  var body: some View {
+    VirtualList(["a", "b"], { row in Text(row.item) })
+  }
+}

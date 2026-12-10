@@ -1,0 +1,17 @@
+import { $r, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface MenuProps {
+  readonly profile: string | undefined;
+  readonly children: Node;
+}
+
+export interface MenuProps {
+  readonly profile: string | undefined;
+  readonly children: Node;
+}
+export function Menu(props: MenuProps): Node {
+const $view = VStack(Text($r(() => props.profile ?? "")), $r(() => props.children));
+return $view;
+}
+

@@ -1,0 +1,11 @@
+import { $r, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface WelcomeScreenProps {
+  readonly name: string;
+}
+export default function WelcomeScreen(props: WelcomeScreenProps): Node {
+const $view = Text($r(() => `Welcome, ${props.name}`));
+return $view;
+}
+

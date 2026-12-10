@@ -1,0 +1,113 @@
+import { $derive, $r, $switch, $unwrapped, Text, VStack } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { fetchCount, ping } from "@/api";
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+function $errorField(error: unknown, name: "message" | "name"): string {
+  if (typeof error !== "object" || error === null) return String(error);
+  const value = (error as Record<string, unknown>)[name];
+  if (typeof value === "string") return value;
+  const kind = (error as { kind?: unknown }).kind;
+  if (typeof kind === "string") return kind;
+  return name === "name" ? (error.constructor?.name ?? "Error") : String(error);
+}
+function $unwrapOr<T, E>(result: $Result<T, E>, fallback: T): T {
+  return result.ok ? result.value : fallback;
+}
+
+type Load = { readonly kind: "idle" } | { readonly kind: "ready"; readonly count: number };
+
+async function describe(id: string): Promise<string> {
+let $t0!: number;
+let $t1: Error | undefined;
+try {
+$t0 = await fetchCount(id);
+} catch ($error) {
+$t1 = $error instanceof Error ? $error : new Error(String($error));
+}
+if ($t1 === undefined) {
+return `${$t0} posts`;
+} else {
+return $errorField($t1, "message");
+}
+}
+
+async function total(a: string, b: string): Promise<$Result<number, Error>> {
+let $t2: number;
+try {
+$t2 = await fetchCount(a);
+} catch ($error) {
+return { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+const x = $t2;
+try {
+await ping();
+} catch ($error) {
+return { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+let $t3: number;
+try {
+$t3 = await fetchCount(b);
+} catch ($error) {
+return { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+const y = $t3;
+return { ok: true as const, value: x + y };
+}
+
+async function attempt(id: string): Promise<$Result<number, Error>> {
+let $t4: $Result<number, Error>;
+try {
+$t4 = { ok: true, value: await fetchCount(id) };
+} catch ($error) {
+$t4 = { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+const result = $t4;
+return result;
+}
+
+async function either(fast: boolean, id: string): Promise<number> {
+let $t6: number;
+if (fast) {
+$t6 = 0.0;
+} else {
+let $t5: $Result<number, Error>;
+try {
+$t5 = { ok: true, value: await fetchCount(id) };
+} catch ($error) {
+$t5 = { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+$t6 = $unwrapOr(($t5), 0.0);
+}
+const n = $t6;
+let $t8: boolean = (n > 10.0);
+if ($t8) {
+let $t7: $Result<number, Error>;
+try {
+$t7 = { ok: true, value: await fetchCount(id) };
+} catch ($error) {
+$t7 = { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
+}
+$t8 = ($t7).ok;
+}
+const big = $t8;
+return big ? n : 0.0;
+}
+
+export interface CounterProps {
+  readonly load: Load;
+  readonly label: string | undefined;
+}
+export function Counter(props: CounterProps): Node {
+const $t9 = $derive(() => props.label);
+const $t9$ = $unwrapped($t9);
+const $view = VStack($switch(() => (($t9() != null)) ? 0 : 1, [() => {
+const shown = $derive(() => $t9$().toUpperCase());
+return Text($r(() => shown()));
+}]), $switch(() => (props.load.kind === "idle") ? 0 : (props.load.kind === "ready") ? 1 : 2, [() => Text("Idle"), () => {
+const $t10 = $unwrapped(() => (props.load.kind === "ready") ? props.load : undefined);
+const line = $derive(() => `${($t10() as Extract<Load, { kind: "ready" }>).count} items`);
+return Text($r(() => line()));
+}]));
+return $view;
+}
+

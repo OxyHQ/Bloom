@@ -1,0 +1,11 @@
+// A chat over Bloom's realtime layer: one shared Socket.IO connection, a room per conversation joined while its screen is open,
+// messages merged by id over the conversation's first read, typing that expires, read receipts, and catch-up after a drop.
+let package = Package(
+  name: "LiveChat",
+  platforms: [.android(26), .web],
+  targets: [
+    .app("LiveChat", dependencies: ["Chat"]),
+    .module("Chat"),
+    .tests("ChatTests", dependencies: ["Chat"]),
+  ]
+)

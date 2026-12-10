@@ -1,0 +1,18 @@
+import { loadAuthor } from "@/author";
+import { title } from "@/author";
+
+export function titles(title: string, shown: boolean): readonly (string | undefined)[] {
+const first = [shown ? title : undefined, title];
+const last = [title, shown ? title : undefined];
+return [...first, ...last];
+}
+
+export async function author(): Promise<string> {
+const name = await (loadAuthor());
+return name.toUpperCase();
+}
+
+export function heading(ready: boolean): string {
+return title(ready) ?? "Loading";
+}
+

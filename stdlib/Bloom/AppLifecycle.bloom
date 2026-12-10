@@ -1,0 +1,80 @@
+// Bloom (app): whether the app is in front of the person, and the moment it comes back (a browser tab
+// shown again, the app returned to from another), for work that must catch up then: a token to
+// refresh, a list to reload, a timer that slept.
+//
+//     .task {
+//       let stop = AppLifecycle.onForeground { _ = Task.run { _ in await account.refreshIfDue() } }
+//       defer { stop() }
+//       await Task.cancellation
+//     }
+//
+// The web reads the page's visibility (`document.visibilityState`, its `visibilitychange`), Android
+// whether one of the app's activities is started (the application's activity callbacks). A program
+// with neither (a test, a server) is always in front and never changes. `NetworkStatus`, below, is
+// the network the app is on: Wi-Fi or cellular, and whether it is metered.
+
+extern module "./app-lifecycle" {
+  private func appIsForeground() -> Bool
+  private func observeAppForeground(_ onChange: (Bool) -> Void) -> () -> Void
+  private func networkKindName() -> String
+  private func networkIsMetered() -> Bool
+  private func networkIsOnline() -> Bool
+  private func observeNetwork(_ onChange: () -> Void) -> () -> Void
+}
+
+/// The app's place in front of the person.
+public struct AppLifecycle {
+  /// Whether the app is in front now (the web: its page is visible).
+  public static var isForeground: Bool { appIsForeground() }
+
+  /// Calls `action` with `true` each time the app comes to the front and `false` each time it leaves
+  /// it, from now on (not for the state it is in now); returns the call that stops it.
+  public static func onChange(_ action: (Bool) -> Void) -> () -> Void {
+    observeAppForeground(action)
+  }
+
+  /// Calls `action` each time the app comes back to the front, from now on; returns the call that stops it.
+  public static func onForeground(_ action: () -> Void) -> () -> Void {
+    observeAppForeground { front in
+      if front {
+        action()
+      }
+    }
+  }
+}
+
+/// The kind of link the device reaches the network by (`NWInterface.InterfaceType`, React Native's netinfo `type`).
+public enum NetworkKind: String {
+  case wifi
+  case cellular
+  case ethernet
+  /// No network at all.
+  case offline
+  /// A platform that does not say (a desktop browser, a test).
+  case unknown
+}
+
+/// The device's network now, for work that costs the person data: a video that would start by itself "on Wi-Fi only".
+///
+///     let stop = NetworkStatus.onChange { metered = NetworkStatus.isMetered }
+///
+/// The web reads the Network Information API where the browser has it (`navigator.connection`: Chrome on Android says Wi-Fi or cellular,
+/// a desktop browser says nothing, so `.unknown`) and the person's Save-Data; Android its default network (`ConnectivityManager`: the
+/// transport, and whether the system counts it as metered). A program with neither is `.unknown` and unmetered.
+public struct NetworkStatus {
+  /// The link the device uses now.
+  public static var kind: NetworkKind { NetworkKind(rawValue: networkKindName()) ?? .unknown }
+
+  /// Whether data costs the person now: a cellular link, a network the system counts as metered, or a browser asked to save data. An
+  /// unknown link is not metered, so a preference such as "on Wi-Fi only" never silently means "never".
+  public static var isMetered: Bool { networkIsMetered() }
+
+  /// Whether the device has a network at all: what a connection that reconnects by itself waits for instead of retrying into
+  /// nothing (`SocketIOClient`). The web reads `navigator.onLine` (false only when the browser knows it is offline), Android whether
+  /// there is a default network. A program with neither is online.
+  public static var isOnline: Bool { networkIsOnline() }
+
+  /// Calls `action` each time the network changes (its kind, whether it is metered, whether there is one), from now on; returns the
+  /// call that stops it.
+  public static func onChange(_ action: () -> Void) -> () -> Void { observeNetwork(action) }
+}

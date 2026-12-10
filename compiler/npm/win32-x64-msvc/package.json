@@ -1,0 +1,34 @@
+{
+  "name": "@oxy.so/bloom-language-compiler-win32-x64-msvc",
+  "version": "2.0.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "bloom-language-compiler.win32-x64-msvc.node",
+  "files": [
+    "bloom-language-compiler.win32-x64-msvc.node",
+    "bloomc.win32-x64-msvc.exe"
+  ],
+  "description": "The Bloom compiler and `bloom` CLI: builds .bloom applications for Android (Jetpack Compose) and the web (DOM).",
+  "keywords": [
+    "bloom",
+    "bloom-language",
+    "bloomui",
+    "compiler",
+    "jetpack-compose",
+    "dom",
+    "oxy"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OxyHQ/Bloom.git",
+    "directory": "compiler"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "os": [
+    "win32"
+  ]
+}

@@ -1,0 +1,71 @@
+// The language's `video` node (core16's Bloom.Video): `Video(url:, poster:)` owning its player,
+// muted, looping and autoplaying as a feed's video does, `Video(player:)` driven by a
+// `VideoPlayer` the view holds, fitted and with its controls hidden, and Bloom's player
+// (`.controls(.automatic)`) with its words, the position as it plays and its end, its chapters
+// (`VideoChapter`s, the progress bar's segments and the chapter pill) and the autoplay switch the app
+// follows (`.autoplayNext($next)`) with the next video it offers (`.upNext`, `.onAutoplayNext`). The runtime takes the URLs' text.
+public struct Clip: Codable, Equatable {
+  let video: String
+  let poster: String
+}
+
+public struct Clips: View {
+  let clips: [Clip]
+  var body: some View {
+    VStack {
+      for clip in clips {
+        if let url = URL.parse(clip.video) {
+          Video(url: url, poster: URL.parse(clip.poster)).muted().loops().autoplay()
+        }
+      }
+    }
+  }
+}
+
+struct Driven: View {
+  @State var player = VideoPlayer(url: URL.parse("https://example.com/a.mp4")!)
+  var body: some View {
+    VStack {
+      Video(player: player).videoGravity(.fit).controls(.hidden).poster(URL.parse("https://example.com/a.jpg"))
+      Button("Play") { player.play() }
+      Button("Back") { player.seek(to: 0) }
+      Button("Mute") { player.isMuted = true }
+      Text("\(player.currentTime) of \(player.duration)")
+      ProgressBar(player.currentTime, player.duration).tint(.white).thickness("3").onScrub { t in player.seek(to: t) }
+    }
+  }
+}
+
+struct Watch: View {
+  let url: URL
+  @State var seconds: Double = 0
+  @State var ends: Int = 0
+  @State var next: Bool = true
+  @State var opened: Int = 0
+  @State var words: String = ""
+  let chapters: [VideoChapter] = [
+    VideoChapter(title: "Intro", start: 0),
+    VideoChapter(title: "The build", start: 42.5),
+  ]
+  var body: some View {
+    Video(url: url, poster: URL.parse("https://example.com/a.jpg"))
+    .contentFit(.contain)
+    .controls(.automatic)
+    .autoplay()
+    .labels({ play: "Reproducir", pause: "Pausa", fullscreen: "Pantalla completa" })
+    .onTimeUpdate { t in seconds = t }
+    .onEnded { ends = ends + 1 }
+    .chapters(chapters)
+    .autoplayNext($next)
+    .upNext(VideoUpNext(title: "The next one", poster: "https://example.com/n.jpg"))
+    .onAutoplayNext { opened = opened + 1 }
+    .fallback("https://example.com/a.mp4")
+    .captions([VideoCaption(url: "https://example.com/en.vtt", lang: "en", label: "English")])
+    .startAt(83)
+    .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
+    .onCaption { text in words = text }
+    .endScreen([VideoUpNext(title: "One", poster: "https://example.com/1.jpg"), VideoUpNext(title: "Two")])
+    .onEndScreen { i in opened = opened + i }
+    .aspectRatio(16.0 / 9.0)
+  }
+}

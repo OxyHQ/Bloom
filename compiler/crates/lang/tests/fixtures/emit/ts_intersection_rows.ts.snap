@@ -1,0 +1,13 @@
+import { $each, $r, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { type Note } from "@/draft-intersection";
+
+export interface NoteRowsProps {
+  readonly notes: readonly Note[];
+  readonly onPick: (p0: Note) => void;
+}
+export function NoteRows(props: NoteRowsProps): Node {
+const $view = VStack($each(() => props.notes, (note, $index) => m$onPress(Text($r(() => `${note().items.length}`)), () => props.onPick(note()))));
+return $view;
+}
+

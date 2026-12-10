@@ -1,0 +1,23 @@
+// Sections that open under their headings: one at a time with a String binding, each on its own with a list, and a disabled one.
+
+public struct Faq: View {
+  @State var open: String = "ship"
+  @State var many: [String] = []
+  public var body: some View {
+    VStack {
+      Accordion($open) {
+        AccordionItem("ship") {
+          AccordionTrigger("Shipping")
+          AccordionContent { Text("Two days") }
+        }
+        AccordionItem("pay") {
+          AccordionTrigger("Payment")
+          AccordionContent { Text("Cards") }
+        }.disabled(true)
+      }
+      Accordion($many) {
+        AccordionItem("a") { AccordionTrigger("A"); AccordionContent { Text("a") } }
+      }
+    }
+  }
+}

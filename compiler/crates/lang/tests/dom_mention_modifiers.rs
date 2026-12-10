@@ -1,0 +1,354 @@
+//! The modifiers Mention's DOM build found missing (G15): each was B0960 ("the DOM renderer does not draw
+//! `.name` yet") and is now the runtime's `m$name`.
+
+use std::path::{Path, PathBuf};
+
+use bloom_lang::{Options, compile};
+
+const MANIFEST: &str = r#"let package = Package(
+  name: "Bench",
+  platforms: [.web],
+  targets: [
+    .module("Settings"),
+  ]
+)
+"#;
+
+fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("dom-mention-modifiers").join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in files {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    root
+}
+
+fn dom() -> Options {
+    Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() }
+}
+
+fn build(name: &str, source: &str) -> bloom_lang::Output {
+    let root = package(name, &[("Package.bloom", MANIFEST), ("Sources/Settings/View.bloom", source)]);
+    let path = root.join("Sources/Settings/View.bloom");
+    compile(&std::fs::read_to_string(&path).unwrap(), &path.to_string_lossy(), &dom())
+}
+
+fn view(body: &str) -> String {
+    format!("public struct Sample: View {{\n  public var body: some View {{\n    {body}\n  }}\n}}\n")
+}
+
+#[test]
+fn a_texts_line_slant_and_shadow_are_drawn() {
+    let out = build(
+        "text",
+        &view(
+            "VStack {\n      Text(\"terms\").underline().italic().strikethrough()\n      Text(\"cap\").textShadow(\"0 1px 3px rgb(0 0 0 / 0.8)\")\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$underline(", "m$italic(", "m$strikethrough(", "m$textShadow("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
+#[test]
+fn a_wrapping_stacks_gaps_and_a_pinned_view_are_drawn() {
+    let out = build(
+        "layout",
+        &view(
+            "VStack {\n      HStack { Text(\"a\") }.wrap().horizontalSpacing(.lg).verticalSpacing(.xs)\n      VStack { Text(\"pin\") }.position({ top: \"none\", leading: \"none\" })\n      VStack { Text(\"pin2\") }.position(right: .lg, top: .md)\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$verticalSpacing(m$horizontalSpacing("), "{}", out.code);
+    assert!(
+        out.code.contains("m$position(VStack(Text(\"pin\")), { top: \"none\", leading: \"none\" })"),
+        "{}",
+        out.code
+    );
+    assert!(out.code.contains("{ right: \"lg\", top: \"md\" }"), "{}", out.code);
+}
+
+#[test]
+fn the_press_modifiers_are_drawn() {
+    let out = build(
+        "press",
+        &view(
+            "VStack {\n      VStack { Text(\"x\") }.onPress { }.pressFade(\"70\").cursor(.pointer).onDoubleTap { }\n      Button(\"Go\").tint(.neutral).inverted()\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$pressFade(", "m$cursor(", "m$onDoubleTap(", "m$inverted("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
+/// `IconCircle`, `ButtonGroup` and `ListItem` (with its `.prefix`, `.content`, `.supporting`, `.trailing`) are DOM nodes.
+#[test]
+fn the_row_nodes_are_drawn() {
+    let out = build(
+        "rows",
+        &view(
+            "VStack {\n      IconCircle(.rocket2).frame(width: \"4xl\", height: \"4xl\").corner(\"10\")\n      ButtonGroup { Button(\"Edit\").onPress { } }\n      ListItem(\"Nate\").supporting(\"@nate\").prefix(Text(\"P\")).trailing(Text(\"T\")).density(.compact).onPress { }\n      ListItem(\"x\").content(Text(\"own\"))\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in [
+        "IconCircle(",
+        "ButtonGroup(",
+        "ListItem(",
+        "m$supporting(",
+        "m$prefix(",
+        "m$trailing(",
+        "m$content(",
+        "m$density(",
+    ] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
+/// The post row's pieces (Mention's G15): `@Environment(\.pathname)`, `.link`, an action bar whose actions draw their filled glyph while active, and a text
+/// of a list the view reads (`Text(..runs.map { … })`, a region: a getter cannot be spread).
+#[test]
+fn the_post_rows_pieces_are_drawn() {
+    let source = "public struct Row: View {\n  @Environment(\\.pathname) private var pathname\n  @State private var runs = [\"a\", \"b\"]\n  let tags = [\"x\"]\n  public var body: some View {\n    VStack {\n      Text(pathname)\n      Text(..runs.map { r in Text(r) })\n      Text(..tags.map { t in Text(t) })\n      Text(\"terms\").link(\"https://oxy.so\")\n      ActionBar { Action(.like, \"Like\").count(3).active(true) }.trailing { Action(.share, \"Share\") }.countFormat(compact)\n    }\n  }\n}\nfunc compact(_ n: Int) -> String { \"\\(n)\" }\n";
+    let out = build("row", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("const pathname = $pathname();"), "{}", out.code);
+    assert!(out.code.contains("Text($nodes($r(() => runs().map("), "{}", out.code);
+    assert!(out.code.contains("Text(...tags.map("), "{}", out.code);
+    assert!(out.code.contains("m$link(Text(\"terms\"), \"https://oxy.so\")"), "{}", out.code);
+    assert!(out.code.contains("m$activeIcon(Action(LikeIcon, \"Like\"), LikeFillIcon)"), "{}", out.code);
+    assert!(out.code.contains("m$countFormat(m$trailing(ActionBar("), "{}", out.code);
+}
+
+/// `.when(.lg) { v in … }`: a variant under a breakpoint, a platform or the app's own boolean is the runtime's `m$when`,
+/// its chain the recorder's methods (`v.frame({ width: "640" })`), not modifiers of a node.
+#[test]
+fn a_variant_under_a_width_is_drawn() {
+    let source = "public struct Shell: View {\n  @State private var on = false\n  public var body: some View {\n    HStack {\n      VStack { Text(\"side\") }.frame(width: \"260\").when(.lg) { v in v.hidden() }\n      VStack { Text(\"main\") }.when(.xl) { v in v.frame(width: \"640\").padding(.horizontal, .lg) }\n      Text(\"flag\").when(on) { v in v.opacity(.half) }\n    }\n  }\n}\n";
+    let out = build("when", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
+    assert!(
+        out.code.contains("\"xl\", (v) => v.frame({ width: \"640\" }).padding(\"horizontal\", \"lg\"))"),
+        "{}",
+        out.code
+    );
+    assert!(out.code.contains("(v) => v.opacity(\"half\"))"), "{}", out.code);
+    assert!(!out.code.contains("m$hidden(v)"), "{}", out.code);
+}
+
+/// A state is drawn too: the variant is the runtime's, under the state's name.
+#[test]
+fn a_variant_under_a_state_is_drawn() {
+    let source = view("Text(\"x\").when(.hovered) { v in v.opacity(.half) }");
+    let out = build("when-state", &source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("\"hovered\", (v) => v.opacity(\"half\"))"), "{}", out.code);
+}
+
+/// `over: 0...120` is the record the runtime reads (`{ lowerBound, upperBound }`), and the values stay as written.
+#[test]
+fn a_view_that_follows_the_scroll_is_drawn() {
+    let out = build("linked", &view("Text(\"avatar\").scrollLinked(over: 0...120, scale: 0.45, y: 16)"));
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(
+        out.code.contains("{ over: { lowerBound: 0, upperBound: 120 }, scale: 0.45, y: 16 }"),
+        "{}",
+        out.code
+    );
+}
+
+/// A glyph named by token (`.link`) and the same glyph the file imports itself (`Icon(.link)`) are one import: a module that
+/// declares a name twice is a SyntaxError for `bloom dev web`'s ES modules, which a bundler forgives.
+#[test]
+fn a_glyph_is_imported_once() {
+    let source = "public struct Sample: View {\n  public var body: some View {\n    let g: Glyph = .link\n    VStack { Icon(.link); Icon(g) }\n  }\n}\n";
+    let out = build("glyph-once", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let imports = out.code.lines().filter(|l| l.starts_with("import") && l.contains("RiLink")).count();
+    assert_eq!(imports, 1, "{}", out.code);
+}
+
+/// `Video(url:poster:)` with `.muted()`, `.loops()` and `.autoplay()` (Mention's feed) is the runtime's `Video` and its own modifiers.
+#[test]
+fn a_video_is_drawn() {
+    let out = build(
+        "video",
+        &view(
+            "Video(url: URL.parse(\"https://x/a.mp4\")!, poster: URL.parse(\"https://x/p.jpg\")).muted().loops().autoplay()",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for part in ["m$autoplay(", "m$loops(", "m$muted(", "Video("] {
+        assert!(out.code.contains(part), "{part}: {}", out.code);
+    }
+}
+
+/// A view whose props all have a default is drawn with `()`: its function takes `{}` when it is given nothing, never `undefined`
+/// (`Cannot read properties of undefined (reading 'showBorder')`).
+#[test]
+fn a_view_with_every_prop_defaulted_takes_nothing() {
+    let source = "struct Skeleton: View {\n  var showBorder: Bool = true\n  var body: some View { Text(\"x\") }\n}\n\npublic struct Sample: View {\n  public var body: some View { Skeleton() }\n}\n";
+    let out = build("defaults", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("props: SkeletonProps = {}"), "{}", out.code);
+}
+
+/// `if let extra = extra` of a `View?` prop reads the prop once: a view is built each time its prop is read, so a second read would build one that is never drawn (its
+/// navigators and effects alive).
+#[test]
+fn an_optional_view_prop_is_read_once() {
+    let source = "struct Slot: View {\n  var extra: View? = none\n  func slot() -> View {\n    if let extra { VStack { extra.grow() } } else { Text(\"x\") }\n  }\n  var body: some View { slot() }\n}\n\npublic struct Sample: View {\n  public var body: some View { Slot(extra: Text(\"y\")) }\n}\n";
+    let out = build("view-prop-once", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert_eq!(out.code.matches("props.extra").count(), 1, "{}", out.code);
+}
+
+/// `SVGIcon`: a vector mark (Mention's brand) of path data in a view box, tinted by `.foreground`.
+#[test]
+fn a_vector_mark_is_drawn() {
+    let out = build(
+        "svg-icon",
+        &view("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\").foreground(.primary).frame(height: \"3xl\")"),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\")"), "{}", out.code);
+    assert!(out.code.contains("m$foreground("), "{}", out.code);
+}
+
+#[test]
+fn a_drag_a_pinch_and_a_double_taps_point_are_drawn_and_typed() {
+    let source = "public struct Sample: View {\n  @State var x: Double = 0\n  @State var zoom: Double = 1\n  public var body: some View {\n    VStack {\n      Text(\"card\").drag(.horizontal) { d in x = d.x }.onDragEnded { d in x = d.velocityX.rounded() }\n      Text(\"photo\").pinch { p in zoom = p.scale }.onPinchEnded { p in zoom = p.velocity }\n      Text(\"reel\").onDoubleTap { point in x = point.y }\n    }\n  }\n}\n";
+    let out = build("gestures", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in
+        ["m$drag(", "\"horizontal\"", "m$onDragEnded(", "m$pinch(", "m$onPinchEnded(", "m$onDoubleTap("]
+    {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    // The labelled tuples are arrays at run time: `d.velocityX` is `d[2]`, `p.velocity` is `p[1]`, `point.y` is `point[1]`.
+    for read in ["d[0]", "d[2]", "p[0]", "p[1]", "point[1]"] {
+        assert!(out.code.contains(read), "{read}: {}", out.code);
+    }
+}
+
+#[test]
+fn a_drags_axis_is_one_of_the_axis_tokens() {
+    let source = "public struct Sample: View {\n  public var body: some View {\n    Text(\"card\").drag(.sideways) { d in }\n  }\n}\n";
+    let out = build("gesture-axis", source);
+    assert!(
+        out.diagnostics.iter().any(|d| d.message.contains("sideways") || d.code == "B0502"),
+        "{:#?}",
+        out.diagnostics
+    );
+}
+
+#[test]
+fn whether_a_view_is_on_screen_is_drawn_with_its_threshold() {
+    let source = "public struct Sample: View {\n  @State var seen = false\n  public var body: some View {\n    VStack {\n      Text(\"post\").onVisible { visible in seen = visible }\n      Text(\"reel\").onVisible(0.6) { visible in seen = !visible }\n    }\n  }\n}\n";
+    let out = build("visible", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onVisible("), "{}", out.code);
+    assert!(out.code.contains("0.6"), "{}", out.code);
+    let wrong = build(
+        "visible-threshold",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").onVisible(\"half\") { visible in }\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "a threshold is a number");
+}
+
+#[test]
+fn a_views_help_is_drawn_and_is_words() {
+    let source = "public struct Sample: View {\n  var saved: Bool = false\n  public var body: some View {\n    VStack {\n      Text(\"share\").help(\"Share this post\")\n      Text(\"save\").help(saved ? \"Remove\" : none)\n    }\n  }\n}\n";
+    let out = build("help", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$help("), "{}", out.code);
+    let wrong = build(
+        "help-number",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").help(3)\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "help is words");
+}
+
+/// `.glyphBadge(badge, selected)`: the bottom bar's mark on any glyph (a sidebar row's), a `TabBadge` or `none`, and whether the glyph sits on
+/// the accent's fill; anything else is a mismatch.
+#[test]
+fn a_glyph_badge_is_drawn_and_is_a_tab_badge() {
+    let source = "public struct Sample: View {\n  var unread: Int = 0\n  var selected: Bool = false\n  public var body: some View {\n    VStack {\n      Text(\"a\").glyphBadge(unread > 0 ? TabBadge.count(unread) : none, selected)\n      Text(\"b\").glyphBadge(TabBadge.dot)\n    }\n  }\n}\n";
+    let out = build("glyph-badge", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$glyphBadge(Text(\"a\"), "), "{}", out.code);
+    assert!(out.code.contains("m$glyphBadge(Text(\"b\"), TabBadge$$get$dot()"), "{}", out.code);
+    let wrong = build(
+        "glyph-badge-words",
+        "public struct Sample: View {\n  public var body: some View {\n    VStack {\n      Text(\"x\").glyphBadge(\"3\")\n      Text(\"y\").glyphBadge(TabBadge.dot, \"no\")\n    }\n  }\n}\n",
+    );
+    let codes: Vec<&str> = wrong.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(
+        codes,
+        ["B0201", "B0201"],
+        "a glyph badge is a TabBadge, and whether it is selected a Bool: {:#?}",
+        wrong.diagnostics
+    );
+}
+
+#[test]
+fn a_letter_spacing_is_a_token_or_points() {
+    let source = "public struct Sample: View {\n  let spread: Double\n  public var body: some View {\n    VStack {\n      Text(\"a\").tracking(.wide)\n      Text(\"b\").tracking(0.5)\n      Text(\"c\").tracking(spread)\n    }\n  }\n}\n";
+    let out = build("tracking", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$tracking(", "\"wide\"", "0.5"] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    let wrong = build(
+        "tracking-word",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").tracking(\"loose\")\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "a tracking is a token or a number");
+}
+
+#[test]
+fn a_flex_weight_is_a_number_beside_the_tokens() {
+    let source = "public struct Sample: View {\n  let share: Double\n  public var body: some View {\n    HStack {\n      Text(\"main\").flex(2)\n      Text(\"aside\").flex(1)\n      Text(\"computed\").flex(share)\n      Text(\"fixed\").flex(.none)\n    }\n  }\n}\n";
+    let out = build("flex-weights", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$flex(", ", 2)", "\"none\""] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
+#[test]
+fn an_accordion_is_drawn() {
+    let source = "public struct Sample: View {\n  @State var open: String = \"ship\"\n  public var body: some View {\n    Accordion($open) {\n      AccordionItem(\"ship\") {\n        AccordionTrigger(\"Shipping\")\n        AccordionContent { Text(\"Two days\") }\n      }\n      AccordionItem(\"pay\") {\n        AccordionTrigger(\"Payment\")\n        AccordionContent { Text(\"Cards\") }\n      }.disabled(true)\n    }\n  }\n}\n";
+    let out = build("accordion", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["Accordion(", "AccordionItem(", "AccordionTrigger(", "AccordionContent("] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}
+
+/// `.cutout(diameter:…)`: a circle cut out of the view at a declared place, its scroll link the record `.scrollLinked`'s is;
+/// a rounded box takes `width:`, `height:` and `corner:`; every field is a number.
+#[test]
+fn a_cutout_is_drawn_with_its_declared_geometry() {
+    let source = "public struct Sample: View {\n  var at: Double = 61.0\n  public var body: some View {\n    VStack {\n      Text(\"ring\").cutout(diameter: 77)\n      Text(\"band\").cutout(diameter: 90, x: at, y: 170, over: 0...120, scale: 0.45, dy: 16)\n    }\n  }\n}\n";
+    let out = build("cutout", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$cutout("), "{}", out.code);
+    assert!(out.code.contains("{ diameter: 77 }"), "{}", out.code);
+    assert!(
+        out.code.contains("over: { lowerBound: 0, upperBound: 120 }, scale: 0.45, dy: 16 }"),
+        "{}",
+        out.code
+    );
+    // A rounded box, a capsule without a corner: the record names its own size.
+    let pill = build("cutout-box", &view("Text(\"pill\").cutout(width: 36.5, height: 21, corner: 6, y: 80)"));
+    assert!(pill.diagnostics.is_empty(), "{:#?}", pill.diagnostics);
+    assert!(pill.code.contains("{ width: 36.5, height: 21, corner: 6, y: 80 }"), "{}", pill.code);
+    let wrong = build("cutout-words", &view("Text(\"x\").cutout(diameter: \"wide\")"));
+    assert!(!wrong.diagnostics.is_empty(), "a diameter is a number");
+}

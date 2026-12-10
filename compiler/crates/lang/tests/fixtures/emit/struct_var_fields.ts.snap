@@ -1,0 +1,35 @@
+function $mutated<K, V>(value: ReadonlyMap<K, V>, change: (copy: Map<K, V>) => unknown): Map<K, V>;
+function $mutated<E>(value: ReadonlySet<E>, change: (copy: Set<E>) => unknown): Set<E>;
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T;
+function $mutated(value: unknown, change: (copy: never) => unknown): unknown {
+  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: unknown) => unknown)(value) : Array.isArray(value) ? [...value] : { ...(value as object) }) as never;
+  change(copy);
+  return copy;
+}
+
+export interface Draft {
+  readonly id: string;
+  title: string;
+  tags: string[];
+  counts: Record<string, number>;
+  mentions?: string[] | undefined;
+  readonly frozen: readonly string[];
+}
+
+export function makeDraft(id: string, tags: readonly string[], counts: Readonly<Record<string, number>>): Draft {
+return { id: id, title: "", tags: (tags as string[]), counts: counts, mentions: (((tags.length === 0) ? undefined : tags) as string[] | undefined), frozen: tags };
+}
+
+export function retitled(draft: Draft, title: string): Draft {
+let copy = draft;
+copy = { ...copy, title: title };
+copy = { ...copy, tags: ($mutated(copy.tags, ($copy) => $copy.push(title)) as string[]) };
+copy = { ...copy, counts: { ...copy.counts, [title]: 1 } };
+copy = { ...copy, mentions: (copy.tags.filter(($0: string) => $0.startsWith("@")) as string[] | undefined) };
+return copy;
+}
+
+export function firstTag(draft: Draft): string | undefined {
+return draft.tags[0];
+}
+

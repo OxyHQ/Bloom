@@ -1,0 +1,12 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface IslandProps {
+  readonly name: string;
+  readonly props: string;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Island())` in Bloom, `mount(Island, element, props)` from TS). */
+export declare const Island: (props: IslandProps) => Node;
+export interface CountedProps {
+  readonly props: number;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Counted())` in Bloom, `mount(Counted, element, props)` from TS). */
+export declare const Counted: (props: CountedProps) => Node;

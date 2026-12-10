@@ -1,0 +1,16 @@
+import { $r, Text, VStack, colorHex, colorRGB, m$background, m$border, m$foreground, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+const VIOLET: string = "#8b5cf6";
+
+export interface RepostBubbleProps {
+  readonly label: string;
+  readonly tail: string;
+  readonly accent: string;
+  readonly shade: number;
+}
+export function RepostBubble(props: RepostBubbleProps): Node {
+const $view = m$border(m$background(m$padding(m$spacing(VStack(m$foreground(Text($r(() => props.label)), "#525252"), m$foreground(Text("tint"), $r(() => colorHex(props.accent))), m$foreground(Text("rgb"), "#8c5cf5"), m$background(Text("shade"), $r(() => colorRGB(props.shade, props.shade, props.shade, 0.5))), m$foreground(m$background(Text("disc"), VIOLET), "white"), m$background(Text("tail"), $r(() => props.tail))), "xs"), "all", "sm"), "#f5f5f5"), "#8b5cf680");
+return $view;
+}
+

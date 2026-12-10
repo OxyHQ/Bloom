@@ -1,0 +1,18 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface CardProps {
+  readonly title: string;
+  readonly children?: Node | undefined | null;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Card())` in Bloom, `mount(Card, element, props)` from TS). */
+export declare const Card: (props: CardProps) => Node;
+export interface PanelProps {
+  readonly content: Node;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Panel())` in Bloom, `mount(Panel, element, props)` from TS). */
+export declare const Panel: (props: PanelProps) => Node;
+export interface PageProps {
+  readonly signedIn: boolean;
+  readonly names: readonly string[];
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Page())` in Bloom, `mount(Page, element, props)` from TS). */
+export declare const Page: (props: PageProps) => Node;

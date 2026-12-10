@@ -1,0 +1,12 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export interface Chrome {
+  readonly title: string;
+  readonly toolbarActions: Node | undefined | null;
+  readonly summary: Node;
+  readonly renderTab: (p0: string) => Node;
+}
+export interface ShellProps {
+  readonly chrome: Chrome;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Shell())` in Bloom, `mount(Shell, element, props)` from TS). */
+export declare const Shell: (props: ShellProps) => Node;

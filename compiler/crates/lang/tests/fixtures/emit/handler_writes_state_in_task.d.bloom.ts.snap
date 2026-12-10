@@ -1,0 +1,3 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Saver())` in Bloom, `mount(Saver, element, props)` from TS). */
+export declare const Saver: () => Node;

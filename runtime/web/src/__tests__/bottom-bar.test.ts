@@ -1,0 +1,269 @@
+/** @jest-environment jsdom */
+import {
+  $signal,
+  $r,
+  BottomBar,
+  FAB,
+  barTab,
+  m$action,
+  m$glyphBadge,
+  m$label,
+  m$onPress,
+  m$selection,
+  m$style,
+  Text,
+} from '../index';
+
+/** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
+const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
+
+test('the selected destination supplies a single action; arrow keys switch tabs and only the current action fires', async () => {
+  const [route, select] = $signal('home');
+  const create = jest.fn();
+  const mark = jest.fn();
+  const bar = m$style(
+    m$selection(
+      BottomBar(
+        barTab('Home', 'home', 'M0 0', 'M1 0'),
+        barTab('Alerts', 'alerts', 'M0 1', 'M1 1'),
+        barTab('Read', 'read', 'M0 2'),
+      ),
+      [route, select],
+    ),
+    'bare',
+  );
+  m$action(
+    bar,
+    $r(() => {
+      if (route() === 'read') return null;
+      const active = route() === 'alerts';
+      return m$onPress(
+        m$label(FAB(Text(active ? 'Mark read' : 'Create')), active ? 'Mark read' : 'Create'),
+        active ? mark : create,
+      );
+    }),
+  );
+  document.body.appendChild(bar);
+  const [home, alerts, read] = Array.from(bar.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const action = () => bar.querySelector<HTMLButtonElement>('.bl-bottom-action button');
+  await Promise.resolve();
+  expect(home?.getAttribute('aria-selected')).toBe('true');
+  action()!.click();
+  home?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  await Promise.resolve();
+  // The tab pressed is marked before the app has it; the action is the app's, once it does.
+  expect(alerts?.getAttribute('aria-selected')).toBe('true');
+  expect(route()).toBe('home');
+  await painted();
+  expect(route()).toBe('alerts');
+  expect(bar.querySelector('[role="tab"]')).toBe(home);
+  expect(document.activeElement).toBe(alerts);
+  expect(action()?.getAttribute('aria-label')).toBe('Mark read');
+  action()!.click();
+  read?.click();
+  await painted();
+  expect(action()).toBeNull();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(mark).toHaveBeenCalledTimes(1);
+  bar.remove();
+});
+
+test('the glass bar labels each tab and folds as the page scrolls down, the action stepping aside; the bare bar never folds', () => {
+  const glass = m$action(
+    BottomBar(barTab('Home', 'home', 'M0 0'), barTab('Clips', 'clips', 'M0 1')),
+    FAB(Text('+')),
+  );
+  const bare = m$style(BottomBar(barTab('Alia', 'alia', 'M0 0')), 'bare');
+  document.body.append(glass, bare);
+  expect([...glass.querySelectorAll('.bl-bottom-tab-label')].map((e) => e.textContent)).toEqual([
+    'Home',
+    'Clips',
+  ]);
+  expect(glass.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(true);
+  expect(bare.querySelector('.bl-bottom-tabs')?.classList.contains('bl-glass')).toBe(false);
+  const scroll = (y: number) => {
+    Object.defineProperty(document.documentElement, 'scrollTop', { value: y, configurable: true });
+    document.dispatchEvent(new Event('scroll'));
+  };
+  scroll(0);
+  scroll(200);
+  expect(glass.hasAttribute('data-minimized')).toBe(true);
+  expect((glass.querySelector('.bl-bottom-action') as HTMLElement).inert).toBe(true);
+  expect(bare.hasAttribute('data-minimized')).toBe(false);
+  scroll(150);
+  expect(glass.hasAttribute('data-minimized')).toBe(false);
+  scroll(400);
+  scroll(10);
+  expect(glass.hasAttribute('data-minimized')).toBe(false);
+  glass.remove();
+  bare.remove();
+});
+
+test('the bar says the room it keeps at the page’s foot as it changes, and takes it back when it leaves the page', () => {
+  const real = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+  let report: ((entries: { borderBoxSize: { blockSize: number }[] }[]) => void) | undefined;
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+    constructor(private readonly callback: typeof report) {}
+    observe(target: Element) {
+      if (target.classList.contains('bl-bottom-bar')) report = this.callback;
+    }
+    unobserve() {}
+    disconnect() {}
+  };
+  const root = document.documentElement.style;
+  const bar = BottomBar(barTab('Home', 'home', 'M0 0'));
+  document.body.appendChild(bar);
+  report?.([{ borderBoxSize: [{ blockSize: 78 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('78px');
+  // Hidden (a wide window's shell): no room.
+  report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('0px');
+  bar.remove();
+  report?.([{ borderBoxSize: [{ blockSize: 0 }] }]);
+  expect(root.getPropertyValue('--bl-bottom-bar')).toBe('');
+  (globalThis as { ResizeObserver?: unknown }).ResizeObserver = real;
+});
+
+test('a tab with a person’s picture draws it in the glyph’s place, as big as the glyph: a skeleton disc while it loads, the picture, the initial without one', async () => {
+  const [me, setMe] = $signal<{ url?: string; name?: string; loading?: boolean }>({
+    loading: true,
+  });
+  const bar = BottomBar(
+    barTab('Home', 'home', 'M0 0'),
+    barTab(
+      'Profile',
+      'you',
+      'M0 1',
+      'M0 1',
+      undefined,
+      $r(() => me()),
+    ),
+  );
+  document.body.appendChild(bar);
+  const [home, profile] = Array.from(bar.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  expect(home?.querySelector('.bl-bottom-avatar')).toBeNull();
+  const slot = () => profile!.querySelector<HTMLElement>('.bl-bottom-avatar');
+  expect(slot()?.getAttribute('aria-hidden')).toBe('true');
+  expect(slot()?.querySelector('.bl-skeleton')).not.toBeNull();
+  expect(profile?.querySelector('svg')).toBeNull();
+  setMe({ url: 'https://cloud.example/me.jpg', name: 'Nate' });
+  await Promise.resolve();
+  const picture = slot()?.querySelector<HTMLElement>('.bl-avatar');
+  expect(picture?.querySelector('img')?.getAttribute('src')).toBe('https://cloud.example/me.jpg');
+  // The glass capsule's glyph is 20; the bare bar's 24.
+  expect(picture?.style.getPropertyValue('--bl-avatar')).toBe('20px');
+  m$style(bar, 'bare');
+  await Promise.resolve();
+  expect(
+    slot()?.querySelector<HTMLElement>('.bl-avatar')?.style.getPropertyValue('--bl-avatar'),
+  ).toBe('24px');
+  setMe({ name: 'Nate' });
+  await Promise.resolve();
+  expect(slot()?.querySelector('.bl-avatar-initials')?.textContent).toBe('N');
+  // The label stays under it, and the tab keeps its name.
+  expect(profile?.getAttribute('aria-label')).toBe('Profile');
+  bar.remove();
+});
+
+test('a badge written from state comes, follows its count and goes with it', async () => {
+  const [unread, setUnread] = $signal(0);
+  const bar = BottomBar(
+    barTab('Home', 'home', 'M0 0'),
+    barTab(
+      'Activity',
+      'activity',
+      'M0 1',
+      'M1 1',
+      $r(() => (unread() > 0 ? { count: unread() } : null)),
+    ),
+  );
+  document.body.appendChild(bar);
+  const activity = bar.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1] as HTMLButtonElement;
+  const mark = () => activity.querySelector('.bl-bottom-tab-badge');
+  expect(mark()).toBeNull();
+  expect(activity.getAttribute('aria-label')).toBe('Activity');
+  setUnread(3);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('3');
+  expect(activity.getAttribute('aria-label')).not.toBe('Activity');
+  setUnread(120);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('99+');
+  setUnread(0);
+  await Promise.resolve();
+  expect(mark()).toBeNull();
+  expect(activity.getAttribute('aria-label')).toBe('Activity');
+  bar.remove();
+});
+
+test("a glyph carries the bar's own mark: the same element, its cell there from the first frame, following its count and the fill under it", async () => {
+  const [unread, setUnread] = $signal(0);
+  const [selected, setSelected] = $signal(false);
+  const glyph = document.createElement('span');
+  glyph.className = 'glyph';
+  const cell = m$glyphBadge(
+    glyph,
+    $r(() => (unread() > 0 ? { count: unread(), tone: 'accent' } : null)),
+    selected,
+  );
+  document.body.appendChild(cell);
+  // The cell wraps the glyph whether or not there is a badge, so the layout does not change when one comes.
+  expect(cell.classList.contains('bl-glyph-badged')).toBe(true);
+  expect(cell.firstElementChild).toBe(glyph);
+  const mark = () => cell.querySelector<HTMLElement>('.bl-glyph-badge');
+  expect(mark()).toBeNull();
+  setUnread(4);
+  await Promise.resolve();
+  // The bottom bar's mark: one class for its look, another for where it sits.
+  expect(mark()?.classList.contains('bl-destination-badge')).toBe(true);
+  expect(mark()?.textContent).toBe('4');
+  expect(mark()?.dataset.count).toBe('true');
+  expect(mark()?.getAttribute('aria-hidden')).toBe('true');
+  setUnread(150);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('99+');
+  expect(cell.dataset.selected).toBeUndefined();
+  setSelected(true);
+  await Promise.resolve();
+  expect(cell.dataset.selected).toBe('true');
+  setUnread(0);
+  await Promise.resolve();
+  expect(mark()).toBeNull();
+  cell.remove();
+});
+
+test("the tab's mark is the destination mark too", async () => {
+  const bar = BottomBar(
+    barTab('Activity', 'activity', 'M0 1', 'M1 1', { count: 0, tone: 'danger' }),
+  );
+  document.body.appendChild(bar);
+  const mark = bar.querySelector<HTMLElement>('.bl-bottom-tab-badge');
+  expect(mark?.classList.contains('bl-destination-badge')).toBe(true);
+  expect(mark?.dataset.tone).toBe('danger');
+  expect(mark?.textContent).toBe('');
+  bar.remove();
+});
+
+test('the selected paint is the bar’s one pill, slid to the tab in front; a tab is a Button that paints no selected fill', async () => {
+  const [route, select] = $signal('home');
+  const bar = m$selection(
+    BottomBar(
+      barTab('Home', 'home', 'M0 0'),
+      barTab('Alerts', 'alerts', 'M0 1'),
+      barTab('Read', 'read', 'M0 2'),
+    ),
+    [route, select],
+  );
+  document.body.append(bar);
+  const rail = bar.querySelector('.bl-bottom-tabs') as HTMLElement;
+  const pills = rail.querySelectorAll('.bl-bottom-pill');
+  expect(pills).toHaveLength(1);
+  expect(rail.style.getPropertyValue('--bl-tab-count')).toBe('3');
+  expect(rail.style.getPropertyValue('--bl-tab-at')).toBe('0');
+  for (const tab of rail.querySelectorAll('.bl-bottom-tab'))
+    expect(tab.classList.contains('bl-button')).toBe(true);
+  select('read');
+  await painted();
+  expect(rail.style.getPropertyValue('--bl-tab-at')).toBe('2');
+  bar.remove();
+});

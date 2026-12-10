@@ -1,0 +1,2688 @@
+// BloomUI's views for the kotlin-compose backend (ADR 0003): Bloom's nodes drawn with Compose
+// Foundation (no Material), under Bloom's names and parameter names, so emitted code reads
+// like the `.bloom` it came from.
+package so.oxy.bloom.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.platform.LocalDensity
+import so.oxy.bloom.std.Binding
+import so.oxy.bloom.std.Identifiable
+
+/** Text traits a stack hands its children (Bloom's inherited `foreground`). */
+val LocalForeground = staticCompositionLocalOf<Color?> { null }
+
+/** The inherited foreground, or the theme's. */
+val currentForeground: Color
+  @Composable get() = LocalForeground.current ?: Colors.foreground
+
+// ---- layout ---------------------------------------------------------------------------
+
+/**
+ * `.justify(…)` on a stack: where its children sit along it when it has room to spare, as CSS's
+ * `justify-content` places them beside the `gap` (`between`, `around` and `evenly` add to it).
+ */
+enum class Justify { start, center, end, between, around, evenly }
+
+/** The room before the first child and the room added between children, for [free] to spare. */
+internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Float, Float> {
+  if (free <= 0f || count == 0) return 0f to 0f
+  return when (justify) {
+    Justify.start -> 0f to 0f
+    Justify.center -> free / 2f to 0f
+    Justify.end -> free to 0f
+    // One child: at the start, as `space-between` places it.
+    Justify.between -> 0f to if (count > 1) free / (count - 1) else 0f
+    Justify.around -> free / count / 2f to free / count
+    Justify.evenly -> free / (count + 1) to free / (count + 1)
+  }
+}
+
+/**
+ * A wrapping row's `.justify(…)` on each of its lines, beside the gap, as Yoga places a
+ * `flexWrap: 'wrap'` row's lines with `justifyContent` (`end` puts a full-width row's one line
+ * against its trailing edge). The gap is [spacing], which FlowRow also breaks lines by; in a
+ * right-to-left layout the line runs from the right.
+ */
+internal class WrapJustify(private val justify: Justify, override val spacing: Dp) : Arrangement.Horizontal {
+  override fun androidx.compose.ui.unit.Density.arrange(
+    totalSize: Int,
+    sizes: IntArray,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    outPositions: IntArray,
+  ) {
+    val gap = spacing.roundToPx()
+    val used = sizes.sum() + gap * (sizes.size - 1).coerceAtLeast(0)
+    val (lead, extra) = justifySpread(justify, (totalSize - used).toFloat(), sizes.size)
+    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+    var x = lead
+    sizes.forEachIndexed { index, size ->
+      val start = kotlin.math.round(x).toInt()
+      outPositions[index] = if (rtl) totalSize - start - size else start
+      x += size + gap + extra
+    }
+  }
+
+  override fun toString() = "WrapJustify($justify, $spacing)"
+}
+
+/**
+ * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
+ * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
+ * the gap across, which a single column has none of.
+ */
+@Composable
+fun VStack(
+  alignment: HAlign = HAlign.leading,
+  spacing: Dp = 0.dp,
+  foreground: Color? = null,
+  justify: Justify = Justify.start,
+  modifier: Modifier = Modifier,
+  // In a row, as wide as its content, its full-width children stretched to that (React Native's
+  // column in a row), not to the row's room. The emitter sets it when a child fills the width.
+  fitContent: Boolean = false,
+  horizontalSpacing: Dp? = null,
+  verticalSpacing: Dp? = null,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val gap = verticalSpacing ?: spacing
+  val modifier = if (fitContent) modifier.width(IntrinsicSize.Max) else modifier
+  val across = when (alignment) {
+    HAlign.center -> Alignment.CenterHorizontally
+    HAlign.trailing, HAlign.end -> Alignment.End
+    else -> Alignment.Start
+  }
+  val column = @Composable { FlexColumn(gap, across, modifier, justify = justify, content = content) }
+  if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
+}
+
+/**
+ * `HStack(alignment:spacing:) { }`: React Native's flex row (`FlexRow`). With `.wrap()`, its
+ * children flow onto as many lines as they need, the spacing between them across and down, as
+ * React Native's `flexWrap: 'wrap'` with a `gap` does (Compose's FlowRow).
+ * `.horizontalSpacing()` is the gap between children side by side (CSS's `columnGap`) and
+ * `.verticalSpacing()` the gap between wrapped lines (`rowGap`), each over `spacing`.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun HStack(
+  alignment: VAlign = VAlign.center,
+  spacing: Dp = 0.dp,
+  foreground: Color? = null,
+  wrap: Boolean = false,
+  justify: Justify = Justify.start,
+  modifier: Modifier = Modifier,
+  horizontalSpacing: Dp? = null,
+  verticalSpacing: Dp? = null,
+  content: @Composable RowScope.() -> Unit,
+) {
+  val gap = horizontalSpacing ?: spacing
+  val lines = verticalSpacing ?: spacing
+  val across = when (alignment) {
+    VAlign.top, VAlign.start, VAlign.stretch -> Alignment.Top
+    VAlign.bottom, VAlign.end -> Alignment.Bottom
+    else -> Alignment.CenterVertically
+  }
+  val row = @Composable {
+    if (wrap) {
+      androidx.compose.foundation.layout.FlowRow(
+        modifier,
+        horizontalArrangement = if (justify == Justify.start) Arrangement.spacedBy(gap) else WrapJustify(justify, gap),
+        verticalArrangement = Arrangement.spacedBy(lines),
+        itemVerticalAlignment = across,
+      ) { content() }
+    } else {
+      FlexRow(gap, across, modifier, justify = justify, stretch = alignment == VAlign.stretch, content = content)
+    }
+  }
+  if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
+}
+
+/**
+ * `ZStack(alignment:) { }`: its children over one another, each at the stack's alignment, as a
+ * `Box` lays them out. A child that covers the stack ([StackFill], a `LinearGradient`) is measured
+ * after the others and given at most their size, so it covers what they size, as SwiftUI's and
+ * Bloom's TS renderer (an absolute inset) draw it; a stack of only such children gives each what
+ * it is given.
+ */
+@Composable
+fun ZStack(
+  alignment: Align = Align.center,
+  modifier: Modifier = Modifier,
+  // `.foregroundStyle(…)` on the stack: what it holds draws in it unless it names its own, as on a row or a column.
+  foreground: Color? = null,
+  content: @Composable () -> Unit,
+) {
+  if (foreground != null) {
+    CompositionLocalProvider(LocalForeground provides foreground) { ZStack(alignment, modifier, null, content) }
+    return
+  }
+  androidx.compose.ui.layout.Layout(content, modifier) { all, constraints ->
+    // A pinned child (`.position`) is out of the flow: laid out over the stack once it has its size.
+    val pins = all.filter { it.isPinned }
+    val measurables = if (pins.isEmpty()) all else all.filter { !it.isPinned }
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
+    var width = constraints.minWidth
+    var height = constraints.minHeight
+    val sized = measurables.any { it.parentData !== StackFill }
+    measurables.forEachIndexed { index, child ->
+      if (sized && child.parentData === StackFill) return@forEachIndexed
+      val placeable = child.measure(loose)
+      placeables[index] = placeable
+      width = maxOf(width, placeable.width)
+      height = maxOf(height, placeable.height)
+    }
+    measurables.forEachIndexed { index, child ->
+      if (placeables[index] == null) {
+        placeables[index] = child.measure(androidx.compose.ui.unit.Constraints(maxWidth = width, maxHeight = height))
+      }
+    }
+    val box = androidx.compose.ui.unit.IntSize(width, height)
+    fun aligned(w: Int, h: Int) = alignment.alignment.align(androidx.compose.ui.unit.IntSize(w, h), box, layoutDirection)
+    val pinned = measurePinned(pins, width, height, staticX = { w -> aligned(w, 0).x }, staticY = { h -> aligned(0, h).y })
+    layout(width, height) {
+      // In the order written: a pinned child is drawn over the children before it.
+      var flow = 0
+      var pin = 0
+      for (m in all) {
+        if (m.isPinned) {
+          pinned[pin++].let { (p, at) -> p.place(at) }
+        } else {
+          val placeable = placeables[flow++] ?: continue
+          placeable.place(aligned(placeable.width, placeable.height))
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A `ZStack` child that covers the stack's other children rather than sizing the stack (see
+ * [ZStack]): `LinearGradient`'s. Any other parent data a child has (a row's weight) stays its own.
+ */
+internal object StackFill : androidx.compose.ui.layout.ParentDataModifier {
+  override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = parentData ?: StackFill
+}
+
+/** Where a ZStack's children sit (`ZStack(alignment:)`, the spec's `overlayAlignment`). */
+enum class Align(val alignment: Alignment) {
+  center(Alignment.Center),
+  top(Alignment.TopCenter),
+  bottom(Alignment.BottomCenter),
+  leading(Alignment.CenterStart),
+  trailing(Alignment.CenterEnd),
+  topLeading(Alignment.TopStart),
+  topTrailing(Alignment.TopEnd),
+  bottomLeading(Alignment.BottomStart),
+  bottomTrailing(Alignment.BottomEnd),
+}
+
+/** `Spacer()` in a stack: the room left. */
+@Composable
+fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
+
+@Composable
+fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
+
+/** `Spacer()` outside a stack (a ZStack's layer, AppShell's scrim): an empty view as large as its frame. In a stack the scoped ones above win. */
+@Composable
+fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier)
+
+/**
+ * `EmptyView()`: draws nothing and emits no layout node, so it takes no room and a stack gives it
+ * no spacing. A view that only runs effects has it as its body; its `.task`, `.onChange`,
+ * `.onAppear` and `.onDisappear` are the view's own effects, emitted beside it.
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun EmptyView(modifier: Modifier = Modifier) {}
+
+/** A scroll's direction (`.axis()`). */
+enum class Axis { horizontal, vertical }
+
+/**
+ * `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis, laid out along it as
+ * React Native's content container lays it (a column, or a row when horizontal), `.spacing()`
+ * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
+ * with the content).
+ */
+@Composable
+fun ScrollArea(
+  axis: Axis = Axis.vertical,
+  spacing: Dp = 0.dp,
+  contentModifier: Modifier = Modifier,
+  modifier: Modifier = Modifier,
+  // `.restorationKey("feed")`: the offset is kept under this key (saved with the screen's state, so it comes back with the screen
+  // and across a restart of the process), not under the call's place in the tree.
+  restorationKey: String? = null,
+  content: @Composable () -> Unit,
+) {
+  val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
+  if (axis == Axis.horizontal) {
+    Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  } else {
+    Column(modifier.verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  }
+}
+
+/** The edge a `.safeAreaInset(edge, view)` pins its view at. */
+enum class InsetEdge { top, bottom }
+
+/** A box's top and bottom padding in px, read when it is laid out (not when it is composed). */
+private fun Modifier.insetPadding(
+  top: androidx.compose.ui.unit.Density.() -> Int,
+  bottom: androidx.compose.ui.unit.Density.() -> Int,
+): Modifier = layout { measurable, constraints ->
+  val up = top()
+  val down = bottom()
+  val vertical = up + down
+  val placeable = measurable.measure(constraints.copy(minHeight = (constraints.minHeight - vertical).coerceAtLeast(0), maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - vertical).coerceAtLeast(0) else constraints.maxHeight))
+  layout(placeable.width, constraints.constrainHeight(placeable.height + vertical)) { placeable.placeRelative(0, up) }
+}
+
+/**
+ * A list's content padding: [top] fixed, the bottom the chrome's foot as of the measure. A lazy list reads its padding while measuring, so
+ * the read is tracked by the measure, not the composition: the room changing re-measures the list and recomposes nothing.
+ */
+private class ChromePadding(
+  private val top: androidx.compose.ui.unit.Dp,
+  private val chrome: ChromeInsets,
+  private val units: androidx.compose.ui.unit.Density,
+) : androidx.compose.foundation.layout.PaddingValues {
+  override fun calculateTopPadding() = top
+  override fun calculateBottomPadding() = with(units) { chrome.footPx(units).toDp() }
+  override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+  override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+}
+
+/** `ScrollView { … }`: a vertical scroll of a column. */
+@Composable
+fun ScrollView(
+  modifier: Modifier = Modifier,
+  // `.safeAreaInset(.bottom, view, spacing)`: the view pinned at the scroll's `insetEdge`; the content
+  // is inset by its measured height and the spacing, so it scrolls clear of it.
+  insetEdge: InsetEdge = InsetEdge.bottom,
+  inset: (@Composable () -> Unit)? = null,
+  insetSpacing: Dp = 0.dp,
+  // `.contentView { v in … }`: the layout of the view inside the content container (its padding,
+  // its spacing and alignment), as React Native's `contentContainerStyle` holds it.
+  contentModifier: Modifier = Modifier,
+  contentSpacing: Dp = 0.dp,
+  contentAlignment: HAlign = HAlign.leading,
+  // `.contentGrows()`: the content is at least as tall as the scroll's own box (the web's `flex-grow`), so a short page still fills it.
+  contentGrows: Boolean = false,
+  // `.restorationKey("feed")`: the offset is kept under this key, as for [ScrollArea].
+  restorationKey: String? = null,
+  // `.refreshable { await reload() }` (SwiftUI's): a pull past the top runs it ([PullToRefresh]), refreshing until it returns.
+  refreshable: (suspend () -> Unit)? = null,
+  // `.onEndReached(load, threshold)`: once the end is within `endThreshold` viewports of what shows, once for each length of the
+  // content (a list's `onEndReachedThreshold`, as [VirtualList]'s).
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
+  // `.refreshable({ refreshing, onRefresh })`: a pull past the top runs `onRefresh`, and the app says while it is `refreshing` (as
+  // [VirtualList]'s).
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  if (onRefresh != null) {
+    PullToRefresh(refreshing, onRefresh, modifier) {
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, content = content)
+    }
+    return
+  }
+  if (refreshable != null) {
+    val scope = rememberCoroutineScope()
+    var refreshing by remember { mutableStateOf(false) }
+    val action by rememberUpdatedState(refreshable)
+    PullToRefresh(refreshing, {
+      scope.launch {
+        refreshing = true
+        try { action() } finally { refreshing = false }
+      }
+    }, modifier) {
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, content = content)
+    }
+    return
+  }
+  val across = when (contentAlignment) {
+    HAlign.center -> Alignment.CenterHorizontally
+    HAlign.trailing, HAlign.end -> Alignment.End
+    else -> Alignment.Start
+  }
+  RecomposeProbe.hit("ScrollView")
+  // The screen's chrome (the floating top toolbar and bar) keeps its room at either end of the scroll.
+  val chrome = LocalChromeInsets.current
+  val scrolled = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
+  if (onEndReached != null) {
+    val reach by rememberUpdatedState(onEndReached)
+    LaunchedEffect(scrolled) {
+      var askedAt = -1
+      androidx.compose.runtime.snapshotFlow { Triple(scrolled.value, scrolled.maxValue, scrolled.viewportSize) }.collect { (at, max, viewport) ->
+        if (max == Int.MAX_VALUE || max <= 0 || viewport <= 0) return@collect
+        if (max - at <= endThreshold * viewport && askedAt != max) {
+          askedAt = max
+          reach()
+        }
+      }
+    }
+  }
+  // The screen's top toolbar reads the page's scroll (its `.scrollEdge`): the first scroll claims it.
+  val offset = remember(scrolled) { ScrollOffset { scrolled.value.toFloat() } }
+  SpeakForScreen(offset, null)
+  val previousInset = remember(scrolled) { intArrayOf(-1) }
+  val followEnd = if (chrome.followBottomToolbar && LocalScreenScroll.current?.offset === offset) Modifier.layout { measurable, constraints ->
+    val inset = chrome.footPx(this)
+    val changed = previousInset[0] >= 0 && previousInset[0] != inset
+    val wasAtEnd = scrolled.maxValue != Int.MAX_VALUE && scrolled.value >= scrolled.maxValue - 1
+    // verticalScroll updates maxValue in measure. Preserve the last message's distance from
+    // the keyboard in this layout pass, while leaving a mid-history reader in place.
+    val child = measurable.measure(constraints)
+    if (changed && wasAtEnd && !scrolled.isScrollInProgress) {
+      scrolled.dispatchRawDelta((scrolled.maxValue - scrolled.value).toFloat())
+    }
+    previousInset[0] = inset
+    layout(child.width, child.height) { child.place(0, 0) }
+  } else Modifier
+  // The pinned view's height, in px: written when it is laid out and read only in layout blocks, so a view that grows (a composer
+  // taking a line more) moves the content's end without recomposing the scroll.
+  val insetHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val insetSpacingPx = with(density) { insetSpacing.roundToPx() }
+  val room: () -> Int = { if (inset == null) 0 else insetHeight.intValue + insetSpacingPx }
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
+    // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
+    // same pass, from the first frame (a height told after layout reached them a frame late).
+    androidx.compose.ui.layout.Layout(content = {
+      Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + if (insetEdge == InsetEdge.top) room() else 0 },
+        )
+        // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
+        LargeTitleRow(LocalScreenScroll.current?.offset === offset)
+        // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
+        Column(
+          Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
+          verticalArrangement = Arrangement.spacedBy(contentSpacing),
+          horizontalAlignment = across,
+          content = content,
+        )
+        androidx.compose.foundation.layout.Spacer(
+          Modifier.heightFrom { chrome.footPx(this) + if (insetEdge == InsetEdge.bottom) room() else 0 },
+        )
+      }
+      if (inset != null) {
+        // Above the screen's chrome at the same edge: the bar the screen keeps there stays in front.
+        Box(
+          Modifier.layoutId(ScrollInsetSlot)
+            .fillMaxWidth()
+            .insetPadding(
+              top = { if (insetEdge == InsetEdge.top) (chrome.top - chrome.underlay).roundToPx() else 0 },
+              bottom = { if (insetEdge == InsetEdge.bottom) chrome.footPx(this) else 0 },
+            )
+            .layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              if (insetHeight.intValue != placeable.height) insetHeight.intValue = placeable.height
+              layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            },
+        ) {
+          inset()
+        }
+      }
+    }, modifier = modifier.fillMaxSize()) { measurables, constraints ->
+      val loose = constraints.copy(minWidth = 0, minHeight = 0)
+      val pinned = measurables.firstOrNull { it.layoutId == ScrollInsetSlot }?.measure(loose)
+      val placeables = measurables.map { if (it.layoutId == ScrollInsetSlot) pinned!! else it.measure(loose) }
+      val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
+      val height = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
+      layout(width, height) {
+        for (p in placeables) {
+          if (p !== pinned) p.placeRelative(0, 0)
+          else p.place((width - p.width) / 2, if (insetEdge == InsetEdge.top) 0 else height - p.height)
+        }
+      }
+    }
+  }
+}
+
+/** The layout id of a [ScrollView]'s pinned view (`.safeAreaInset`): measured before the content that keeps clear of it. */
+private object ScrollInsetSlot
+
+/**
+ * `VirtualList(items, row)`: a lazy list keyed by the items' ids (recycled rows).
+ *
+ * Its slots are items of their own, as React Native's FlashList draws them: `.headerContent(v)`
+ * before the first row and `.footerContent(v)` after the last (each composed only while in
+ * view, as a row is), and `.emptyState(v)` between them when there are no rows. `.onEndReached`
+ * runs once the last row in view is within `endThreshold` viewports of the end (FlashList's
+ * `onEndReachedThreshold`), once for each length of the list. `.stickyIndices([0])`: those rows
+ * (by their index among the rows; the header slot is not one) stay pinned at the list's top once
+ * scrolled to it, each until the next pushes it off, as FlashList's `stickyHeaderIndices` do.
+ * `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes ([PullToRefresh]).
+ * `.scrollTargetBehavior(.paging)`: a row a page ([PagingList]), with `.scrollPosition(id:)`'s
+ * binding as [position]. On a list that does not page, [position] is a request: the row whose id
+ * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
+ * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
+ * again. An id no row has yet waits for the rows to arrive.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun <T> VirtualList(
+  items: List<T>,
+  modifier: Modifier = Modifier,
+  headerContent: (@Composable () -> Unit)? = null,
+  footerContent: (@Composable () -> Unit)? = null,
+  emptyState: (@Composable () -> Unit)? = null,
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
+  stickyIndices: List<Long>? = null,
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
+  paging: Boolean = false,
+  position: so.oxy.bloom.std.Binding<String?>? = null,
+  restorationKey: String? = null,
+  // `.itemKey { item, index in … }`: each row's key (FlashList's `keyExtractor`), for items that are not `Identifiable`; an
+  // `Identifiable` item's is its `id`.
+  itemKey: ((T, Long) -> String)? = null,
+  // `.itemType { item, index in … }`: the kind of each row, the rows of one kind reusing one another's composition (FlashList's
+  // `getItemType`, Compose's `contentType`).
+  itemType: ((T, Long) -> Any?)? = null,
+  // `.contentMaxWidth(664)`: every row's widest, centred in the list (a chat's reading column); without it a row is the list's width.
+  contentMaxWidth: Number? = null,
+  // `.keyboardNavigation(.rows)`: the rows are one focus group for a keyboard or a D-pad ([KeyboardRow]).
+  keyboardNavigation: Boolean = false,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val keyed = remember(items, itemKey) {
+    items.mapIndexed { i, item -> KeyedRow(item, itemKey?.invoke(item, i.toLong()) ?: (item as? Identifiable)?.id ?: i.toString()) }
+  }
+  val kind: ((Int, KeyedRow<T>) -> Any?)? = itemType?.let { type -> { i, r -> type(r.value, i.toLong()) } }
+  val column = contentMaxWidth?.toFloat()?.dp
+  val keys = if (keyboardNavigation) remember { KeyboardRows() } else null
+  keys?.count = keyed.size
+  val draw: @Composable (VirtualListRow<KeyedRow<T>>) -> Unit = { r ->
+    if (column == null) {
+      row(VirtualListRow(r.item.value, r.index))
+    } else {
+      Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = column).fillMaxWidth()) { row(VirtualListRow(r.item.value, r.index)) }
+      }
+    }
+  }
+  IdentifiedVirtualList(
+    keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
+    paging, position, restorationKey, kind,
+  ) { r ->
+    if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
+  }
+}
+
+/**
+ * A row of a [VirtualList] under its key. Equal when its value and key are: a list given equal items again (its parent recomposed, a new
+ * list of the same rows) hands each row an equal one, and the row's composition is skipped, as Compose skips a composable whose stable
+ * arguments are equal. A plain class was a new value each time, and every row on screen recomposed with its list (a feed row, 3.4 ms).
+ */
+@androidx.compose.runtime.Immutable
+data class KeyedRow<T>(val value: T, override val id: String) : Identifiable
+
+@Composable
+private fun <T : Identifiable> IdentifiedVirtualList(
+  items: List<T>,
+  modifier: Modifier = Modifier,
+  headerContent: (@Composable () -> Unit)? = null,
+  footerContent: (@Composable () -> Unit)? = null,
+  emptyState: (@Composable () -> Unit)? = null,
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
+  stickyIndices: List<Long>? = null,
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
+  paging: Boolean = false,
+  position: so.oxy.bloom.std.Binding<String?>? = null,
+  // `.restorationKey("rows")`: the list's first visible row and its offset are kept under this key, as for [ScrollArea].
+  restorationKey: String? = null,
+  contentType: ((Int, T) -> Any?)? = null,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  if (paging) {
+    PagingList(items, modifier, position, onEndReached, endThreshold, row)
+    return
+  }
+  if (onRefresh != null) {
+    PullToRefresh(refreshing, onRefresh, modifier) {
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, row = row)
+    }
+    return
+  }
+  // A list in a view that scrolls (a screen's stack: the screen is a scroller) is given no height to
+  // be lazy in: a lazy list there would be measured at infinity and crash. It is as long as its rows
+  // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    if (constraints.hasBoundedHeight) {
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, row)
+    } else {
+      InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
+    }
+  }
+}
+
+/** A `VirtualList` in a view that scrolls: its header, rows and footer in a column, as long as they are. */
+@Composable
+private fun <T : Identifiable> InlineVirtualList(
+  items: List<T>,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  Column(Modifier.fillMaxWidth()) {
+    headerContent?.invoke()
+    if (items.isEmpty() && emptyState != null) emptyState()
+    items.forEachIndexed { index, item ->
+      androidx.compose.runtime.key(item.id) { row(VirtualListRow(item, index.toLong())) }
+    }
+    footerContent?.invoke()
+  }
+  // Every row is drawn, so the end is always in view: once for each length of the list.
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    LaunchedEffect(items.size) { action() }
+  }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun <T : Identifiable> LazyVirtualList(
+  items: List<T>,
+  modifier: Modifier,
+  headerContent: (@Composable () -> Unit)?,
+  footerContent: (@Composable () -> Unit)?,
+  emptyState: (@Composable () -> Unit)?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  stickyIndices: List<Long>?,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  restorationKey: String?,
+  contentType: ((Int, T) -> Any?)?,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val prepareSidebar = LocalSidebarPreparation.current
+  val prefetch = prepareSidebar?.let { remember(it) { SidebarListPrefetch(it) } }
+  val state = when {
+    // A keyed list: the first visible row and its offset are saved under the key (the state's own saver is the same two numbers).
+    restorationKey != null -> rememberSaveable(
+      key = restorationKey,
+      saver = listSaver<LazyListState, Int>(
+        save = { listOf(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset) },
+        restore = { LazyListState(it[0], it[1], prefetch ?: LazyListPrefetchStrategy()) },
+      ),
+    ) { LazyListState(0, 0, prefetch ?: LazyListPrefetchStrategy()) }
+    prefetch != null -> rememberLazyListState(prefetchStrategy = prefetch)
+    else -> rememberLazyListState()
+  }
+  val sticky = remember(stickyIndices, items.size) {
+    stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
+  }
+  // Whether the list's first item is the screen's large title (below), for the rows' indices.
+  val titled = remember { booleanArrayOf(false) }
+  if (position != null) {
+    val target = position.value
+    val latest by rememberUpdatedState(items)
+    val write by rememberUpdatedState(position)
+    val headed = headerContent != null
+    LaunchedEffect(target, items.size) {
+      if (target == null) return@LaunchedEffect
+      val at = latest.indexOfFirst { it.id == target }
+      if (at < 0) return@LaunchedEffect
+      state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
+      write.set(null)
+    }
+  }
+  // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
+  val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  // The screen's top toolbar reads the page's scroll, and how far the first sticky row has docked under
+  // it (`.titleReveal(.onDock)`): 0 until the row is 12 from the top toolbar's foot, 1 once it is there
+  // (Bloom's `ToolbarDockProvider`). The lazy list's offsets start at its content's start, the
+  // top toolbar's foot.
+  val firstSticky = sticky.firstOrNull()?.let { items[it].id }
+  val ramp = with(androidx.compose.ui.platform.LocalDensity.current) { 12.dp.toPx() }
+  val dock = remember(state, firstSticky, ramp) {
+    firstSticky?.let { key ->
+      {
+        val at = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+        if (at == null) 0f else ((ramp - at.offset) / ramp).coerceIn(0f, 1f)
+      }
+    }
+  }
+  SpeakForScreen(offset, dock)
+  // The screen's large title (`.titleDisplay(.large)`) is the list's first item while the list speaks for the screen.
+  val screenScroll = LocalScreenScroll.current
+  val largeTitle = if (screenScroll?.offset === offset) screenScroll.largeTitle else null
+  titled[0] = largeTitle != null
+  // A keyboard-navigable row not composed yet is scrolled to ([KeyboardRow]): its place among the lazy list's items, after the title and the header.
+  val leading = (if (largeTitle != null) 1 else 0) + (if (headerContent != null) 1 else 0)
+  val rowScroll: suspend (Int) -> Unit = remember(state, leading) { { index -> state.scrollToItem(index + leading) } }
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset, LocalRowScroll provides rowScroll) {
+  // The chrome floating over the list (a top toolbar, the bar): its first and last rows rest clear of it.
+  val chrome = LocalChromeInsets.current
+  RecomposeProbe.hit("VirtualList")
+  // The list's ends keep clear of the chrome. The foot is read when the list is measured (not while composing), so a bottom toolbar that
+  // grows or rides the keyboard moves the list's end without recomposing its rows.
+  val listDensity = androidx.compose.ui.platform.LocalDensity.current
+  val chromePadding = remember(chrome, listDensity, headerContent == null) {
+    ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
+  }
+  LazyColumn(
+    modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
+    state = state,
+    // Under an overlaid top toolbar the first content starts at the screen's top: the list's header item is
+    // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
+    // row pins, stays below the whole top toolbar; without a header item, the padding is the rest.
+    contentPadding = chromePadding,
+  ) {
+    if (largeTitle != null) item(key = LIST_LARGE_TITLE, contentType = LIST_LARGE_TITLE) { largeTitle() }
+    if (headerContent != null) {
+      item(key = LIST_HEADER, contentType = LIST_HEADER) {
+        val rise = chrome.underlay
+        if (rise > 0.dp) {
+          Box(
+            Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              val by = rise.roundToPx().coerceAtMost(placeable.height)
+              layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
+            },
+          ) { headerContent() }
+        } else {
+          headerContent()
+        }
+      }
+    }
+    if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
+    // The rows as runs between the sticky ones, each run one interval of the lazy list.
+    var from = 0
+    for (at in sticky + items.size) {
+      if (at > from) {
+        val start = from
+        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { i, item -> contentType?.invoke(start + i, item) ?: 0 }) { i, item ->
+          row(VirtualListRow(item, (start + i).toLong()))
+        }
+      }
+      if (at < items.size) {
+        val item = items[at]
+        val key = item.id
+        stickyHeader(key = key, contentType = LIST_STICKY) {
+          // Compose pins a sticky row at the viewport's top edge, over the list's top padding:
+          // moved down by as much as it is pinned above the content's start, it pins below the
+          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition). A pinned row is the screen's strip: drawn on the surface it sits on, as
+          // the DOM draws it, so the rows that scroll under it never show through and no screen paints its own.
+          // Above the rows that scroll under it: moved down in its layer, it covers the rows laid out after it, which Compose draws after
+          // it (a pinned post's "Pinned" line showed over a profile's tab strip). The strip is the list's own layer, as the DOM's sticky row is.
+          Box(
+            Modifier.zIndex(1f).graphicsLayer {
+              val info = state.layoutInfo
+              val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
+              translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
+            }.background(LocalBacking.current ?: Colors.page),
+          ) { row(VirtualListRow(item, at.toLong())) }
+        }
+      }
+      from = at + 1
+    }
+    if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
+  }
+  }
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    // The list's length the action last ran for: it runs again only once rows were added.
+    var ranFor by remember { mutableStateOf(-1) }
+    val near by remember(state, endThreshold) {
+      derivedStateOf {
+        val info = state.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
+        val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
+        val shown = info.visibleItemsInfo
+        // The rows below the viewport, at the visible rows' mean height.
+        val mean = shown.sumOf { it.size }.toDouble() / shown.size
+        val belowInView = (last.offset + last.size - info.viewportEndOffset).coerceAtLeast(0)
+        val rest = belowInView + (info.totalItemsCount - 1 - last.index) * mean
+        rest <= endThreshold * viewport
+      }
+    }
+    LaunchedEffect(near, items.size) {
+      if (near && ranFor != items.size) {
+        ranFor = items.size
+        action()
+      }
+    }
+  }
+}
+
+/**
+ * A paging `VirtualList` (`.scrollTargetBehavior(.paging)`): [PagedList], each row a page the
+ * list's height, keyed by the items' ids, one page per fling (React Native's `pagingEnabled`,
+ * Bloom's `ScreenPager`). The pages beside the one in front are composed and laid out ahead, as
+ * `ScreenPager`'s FlatList windows them, and the pages two away are composed at rest. `.scrollPosition(id:)` ([position]) is written with
+ * the id of the page the pager settles on, and a page whose id the app writes is scrolled to.
+ * `.onEndReached` runs once the settled page is within `endThreshold` pages of the end, once for
+ * each length of the list.
+ */
+@Composable
+private fun <T : Identifiable> PagingList(
+  items: List<T>,
+  modifier: Modifier,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  // No pager until the list has a height: a host laid out at zero first (an island before React
+  // Native sizes it) would give every page no height, and the pager would settle on the last one.
+  // Bloom's ScreenPager waits for its height the same way.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    if (constraints.hasBoundedHeight && constraints.maxHeight > 0) {
+      SizedPagingList(items, position, onEndReached, endThreshold, row)
+    }
+  }
+}
+
+@Composable
+private fun <T : Identifiable> SizedPagingList(
+  items: List<T>,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val state = remember { PagingState() }
+  val latest by rememberUpdatedState(items)
+  val write by rememberUpdatedState(position)
+  // The id the list last settled on or scrolled to: a write of it back is the list's own.
+  val settled = remember { arrayOfNulls<String>(1) }
+  LaunchedEffect(state) {
+    androidx.compose.runtime.snapshotFlow { state.settledPage }.collect { page ->
+      val id = latest.getOrNull(page)?.id ?: return@collect
+      if (id != settled[0]) {
+        settled[0] = id
+        write?.set?.invoke(id)
+      }
+    }
+  }
+  val target = position?.value
+  LaunchedEffect(target, items.size) {
+    if (target == null || target == settled[0]) return@LaunchedEffect
+    val page = latest.indexOfFirst { it.id == target }
+    if (page >= 0) {
+      settled[0] = target
+      state.animateScrollToPage(page)
+    }
+  }
+  PagedList(items, state, Modifier.fillMaxSize(), row)
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    var ranFor by remember { mutableStateOf(-1) }
+    val near by remember(state, endThreshold) {
+      derivedStateOf { state.pageCount - 1 - state.settledPage <= kotlin.math.ceil(endThreshold).toInt() }
+    }
+    LaunchedEffect(near, items.size) {
+      if (near && ranFor != items.size) {
+        ranFor = items.size
+        action()
+      }
+    }
+  }
+}
+
+// A list's slot items' keys: no row's id (a `String` or a number) is one of them.
+private const val LIST_HEADER = "\u0000bloom:header"
+private const val LIST_LARGE_TITLE = "\u0000bloom:largeTitle"
+private const val LIST_FOOTER = "\u0000bloom:footer"
+private const val LIST_EMPTY = "\u0000bloom:empty"
+private const val LIST_STICKY = "\u0000bloom:sticky"
+
+/**
+ * What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). Equal when both are, and stable, so a
+ * row handed an equal one again is skipped (see [KeyedRow]).
+ */
+@androidx.compose.runtime.Immutable
+data class VirtualListRow<T>(val item: T, val index: Long)
+
+// ---- text and images -----------------------------------------------------------------
+
+/**
+ * A text's type: Bloom's body step (14/20), which a ramp font replaces; a size rung
+ * (`.font(.md)`) writes only the size, as the TypeScript runtime's `textStyle` does, so the line
+ * is the face's own, laid out as React Native's Text lays it out on Android (`includeFontPadding`,
+ * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
+ * height is every line's whole height, as React Native draws it.
+ */
+/** A text's face, the spec's `fontFamily` (`.font(.display)`): its size stays the `.font` it is written with. */
+enum class TextFace { display, mono, systemMono }
+
+/** The style in [face]: the family marker [BloomFonts.of] draws. */
+fun androidx.compose.ui.text.TextStyle.inFace(face: TextFace): androidx.compose.ui.text.TextStyle = copy(
+  fontFamily = when (face) {
+    TextFace.display -> BloomFonts.displayFace
+    TextFace.mono, TextFace.systemMono -> androidx.compose.ui.text.font.FontFamily.Monospace
+  },
+)
+
+/** `.font("48")`: a size of the spec's scale written as its number, in points. */
+fun fontOfSize(points: Double): androidx.compose.ui.text.TextStyle =
+  androidx.compose.ui.text.TextStyle(fontSize = points.sp)
+
+/** `.leading("48px")`: a line height of the spec's scale written as its number, in points. */
+fun leadingOf(points: Double): androidx.compose.ui.unit.TextUnit = points.sp
+
+@Composable
+internal fun textStyleOf(
+  font: androidx.compose.ui.text.TextStyle,
+  leading: androidx.compose.ui.unit.TextUnit,
+): androidx.compose.ui.text.TextStyle {
+  val unspecified = androidx.compose.ui.unit.TextUnit.Unspecified
+  var style = Font.body.merge(font)
+  if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
+  if (leading != unspecified) style = style.copy(lineHeight = leading)
+  // Compose otherwise scales the sp ratio between line height and font size.
+  // Android scales them independently on its nonlinear accessibility curve.
+  if (style.lineHeight.isSp && style.fontSize.isSp && style.fontSize.value > 0f) {
+    val density = LocalDensity.current
+    val relative = with(density) { (style.lineHeight.toPx() / style.fontSize.toPx()).em }
+    style = style.copy(lineHeight = relative)
+  }
+  style = if (style.lineHeight == unspecified) {
+    @Suppress("DEPRECATION")
+    style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
+  } else {
+    // React Native's CustomLineHeightSpan: every line, the first and the last too, is the whole
+    // line height, its extra split evenly above and below the glyphs. Compose's default trims it
+    // off the first line's top and the last line's bottom (a single line at 20 was 18 tall).
+    style.copy(
+      lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+      ),
+    )
+  }
+  return style
+}
+
+/**
+ * [style] at React Native's text size: a whole number of pixels, the font's size rounded UP
+ * (`TextAttributeProps.setFontSize`: `ceil(toPixelFromSP(size))`, the system's font scale applied
+ * first). A title-2 at font scale 1.15 on a 2.625 screen is 61 px there, not 60.375, so its line is
+ * 1% wider (the display banner measured 667 against React Native's 676 px). A letter spacing in em
+ * keeps its pixels; an unspecified line height is the face's own at the whole size, as React
+ * Native's is.
+ *
+ * A set line height is React Native's line box ([rnLineBox]), whatever the font's rounding: Compose
+ * keeps an sp line height in proportion to the scaled font once the font scale is on Android 14's
+ * curve (`resolveLineHeightInPx`, above 1.05), so the rounded-up font grew it too (the Profile
+ * stat labels' 18 sp line box was 54 px against React Native's 52 on the 8a at 1.15).
+ *
+ * A line box under the face's own height ([shrunkLines]) is that box on the first and last lines
+ * too, as React Native's `CustomLineHeightSpan` cuts them: Compose's fixed mode pads a shrunk first
+ * line's top and last line's bottom back to the face's (`getLineHeightPaddings`), so the stat
+ * labels' 52 px box at a 44 px Inter (54 px of ascent and descent) came out at 54.
+ *
+ * A style that names no face is set in Bloom's sans ([BloomFonts]), as every React Native text of
+ * Bloom's is: the runtime's own labels (a button's, a tab's, a row's) were drawn in the platform's
+ * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
+ */
+@Composable
+internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
+  val sans = if (text.fontFamily == null) BloomFonts.sans() else null
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val fonts = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+  // Worked out once per text and style, not on every recomposition: a fling composes many rows.
+  return androidx.compose.runtime.remember(text, sans, density, fonts) { wholePxOf(text, sans, density, fonts) }
+}
+
+private fun wholePxOf(
+  text: androidx.compose.ui.text.TextStyle,
+  sans: androidx.compose.ui.text.font.FontFamily?,
+  density: androidx.compose.ui.unit.Density,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
+  val style = if (sans != null) text.copy(fontFamily = sans) else text
+  val size = style.fontSize
+  if (!size.isSp) return style
+  val px = with(density) { size.toPx() }
+  val whole = kotlin.math.ceil(px)
+  if (whole <= 0f) return style
+  val box = rnLineBox(style.lineHeight, size, density)
+  val lineHeight = if (box > 0f) {
+    // Compose ceils the line height too (`LineHeightStyleSpan`): a hundredth under the box keeps
+    // the float product of the em and the font's pixels from rounding up past it.
+    androidx.compose.ui.unit.TextUnit((box - .01f) / whole, androidx.compose.ui.unit.TextUnitType.Em)
+  } else {
+    style.lineHeight
+  }
+  val sized = if (whole == px) {
+    if (lineHeight == style.lineHeight) style else style.copy(lineHeight = lineHeight)
+  } else {
+    // An em letter spacing keeps its pixels: React Native's tracking is points worked out from the
+    // size before rounding (`resolveFont`'s `ofSize`), so it does not grow with the whole size.
+    val spacing = style.letterSpacing
+    style.copy(
+      fontSize = with(density) { whole.toSp() },
+      letterSpacing = if (spacing.isEm) androidx.compose.ui.unit.TextUnit(spacing.value * px / whole, androidx.compose.ui.unit.TextUnitType.Em) else spacing,
+      lineHeight = lineHeight,
+    )
+  }
+  return if (box > 0f) shrunkLines(sized, box, whole, fonts) else sized
+}
+
+/**
+ * [style] with its every line [box] pixels tall when that is under the face's own line at [px]
+ * (its ascent and descent, `Paint.getFontMetricsInt`), as React Native's `CustomLineHeightSpan`
+ * draws a line height smaller than the font: the first line's top and the last line's bottom are
+ * cut too. Compose's fixed mode pads them back to the face's (`LineHeightStyleSpan`'s
+ * `firstAscentDiff`, `TextLayout.getLineHeightPaddings`); its tight mode, trimmed at both ends,
+ * keeps them at the box. A box at or over the face's line keeps [textStyleOf]'s untrimmed style,
+ * its extra split above and below every line.
+ */
+private fun shrunkLines(
+  style: androidx.compose.ui.text.TextStyle,
+  box: Float,
+  px: Float,
+  fonts: androidx.compose.ui.text.font.FontFamily.Resolver,
+): androidx.compose.ui.text.TextStyle {
+  val lines = style.lineHeightStyle ?: return style
+  if (lines.trim != androidx.compose.ui.text.style.LineHeightStyle.Trim.None) return style
+  if (box >= faceLine(style, px, fonts)) return style
+  return style.copy(
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+      lines.alignment,
+      androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+      androidx.compose.ui.text.style.LineHeightStyle.Mode.Tight,
+    ),
+  )
+}
+
+private data class FaceKey(
+  val family: androidx.compose.ui.text.font.FontFamily?,
+  val weight: androidx.compose.ui.text.font.FontWeight?,
+  val style: androidx.compose.ui.text.font.FontStyle?,
+  val px: Float,
+)
+
+/**
+ * The faces' lines, a few dozen at most (a face and a size each). Keyed by the style's font, never
+ * by the resolved Typeface: a key holding a Typeface would keep every face the resolver reloads
+ * (and its font file's native memory) alive.
+ */
+private val faceLines = android.util.LruCache<FaceKey, Int>(64)
+
+/** The face's own line at [px], in whole pixels: its descent less its ascent, as a line measures it. */
+private fun faceLine(style: androidx.compose.ui.text.TextStyle, px: Float, fonts: androidx.compose.ui.text.font.FontFamily.Resolver): Int {
+  val key = FaceKey(style.fontFamily, style.fontWeight, style.fontStyle, px)
+  faceLines.get(key)?.let { return it }
+  val face = runCatching {
+    fonts.resolve(
+      style.fontFamily,
+      style.fontWeight ?: androidx.compose.ui.text.font.FontWeight.Normal,
+      style.fontStyle ?: androidx.compose.ui.text.font.FontStyle.Normal,
+      style.fontSynthesis ?: androidx.compose.ui.text.font.FontSynthesis.All,
+    ).value as? android.graphics.Typeface
+  }.getOrNull()
+  val metrics = android.graphics.Paint().apply { typeface = face; textSize = px }.fontMetricsInt
+  return (metrics.descent - metrics.ascent).also { faceLines.put(key, it) }
+}
+
+/**
+ * React Native's line box for a set line height, in whole pixels (0 when none is set): the line
+ * height in sp put through the device's font scale on its own (`PixelUtil.toPixelFromSP`, Android
+ * 14's curve included) and rounded up (`CustomLineHeightSpan`: `ceil(height)`). An em line height
+ * (`.leading(.snug)`) is the points React Native is given for it, the em of the size in sp.
+ */
+internal fun rnLineBox(
+  line: androidx.compose.ui.unit.TextUnit,
+  size: androidx.compose.ui.unit.TextUnit,
+  density: androidx.compose.ui.unit.Density,
+): Float {
+  val sp = when {
+    line.isSp -> line.value
+    line.isEm && size.isSp -> line.value * size.value
+    else -> return 0f
+  }
+  if (sp <= 0f) return 0f
+  return kotlin.math.ceil(with(density) { androidx.compose.ui.unit.TextUnit(sp, androidx.compose.ui.unit.TextUnitType.Sp).toPx() })
+}
+
+/**
+ * `.textShadow(token)`: a shadow under the glyphs, as React Native's `textShadowColor`,
+ * `textShadowOffset` and `textShadowRadius` draw it: the offset and the blur in points.
+ */
+class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Float) {
+  fun shadow(density: Float) = androidx.compose.ui.graphics.Shadow(
+    color = Color(argb),
+    offset = Offset(x * density, y * density),
+    blurRadius = radius * density,
+  )
+}
+
+/** Points of letter spacing as Compose's text unit: an sp, which is the DOM's px at the default font scale. */
+internal fun Double.trackingSp(): androidx.compose.ui.unit.TextUnit =
+  androidx.compose.ui.unit.TextUnit(toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)
+
+/**
+ * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
+ * over it, as the TypeScript runtime's `textStyle` writes them. `.tracking()` (a [Tracking], in em
+ * of the text's size) replaces the type's own letter spacing, as React Native's `letterSpacing`.
+ */
+@Composable
+fun Text(
+  text: String,
+  font: androidx.compose.ui.text.TextStyle = LocalLabelType.current?.first ?: Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = LocalLabelType.current?.second,
+  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  foreground: Color? = null,
+  lines: Long? = null,
+  monospacedDigit: Boolean = false,
+  textAlign: TextAlignment? = null,
+  textShadow: TextShadowSpec? = null,
+  textCase: TextCase? = null,
+  tracking: Double? = null,
+  // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
+  // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
+  // the tap in place of the opening.
+  link: String? = null,
+  modifier: Modifier = Modifier,
+  // `.selectable()`: the person can select and copy the text (the DOM's `user-select: text`), Compose's selection.
+  selectable: Boolean = false,
+  // `.tracking(0.5)`: a letter spacing in points (the DOM's px), in place of an em token.
+  trackingPoints: Double? = null,
+  // `.underline()`: the line under the text (a pressable "Terms" in a paragraph of its own), as a run's.
+  underline: Boolean = false,
+  // `.italic()`: the face's italic, as a run's.
+  italic: Boolean = false,
+) {
+  val color = foreground ?: if (link != null) Colors.primary else currentForeground
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
+  if (link != null || underline) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  if (italic) style = style.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+  if (tracking != null) style = style.copy(letterSpacing = tracking.em)
+  if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
+  if (weight != null) style = style.copy(fontWeight = weight)
+  if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
+  if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
+  if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
+  val drawn = @Composable {
+    BasicText(
+      textCase?.apply(text) ?: text,
+      modifier.bloomLink(link).then(TextAtOwnHeight),
+      style = wholePx(style),
+      maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+      overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+    )
+  }
+  if (selectable) androidx.compose.foundation.text.selection.SelectionContainer { drawn() } else drawn()
+}
+
+/**
+ * A run of a [Text] (`Text("a ", Text("b").foregroundStyle(.primary))`): its own colour, weight,
+ * decoration, and a link (`href`, opened by the platform) or a press of its own. `font` sizes the
+ * run (its weight too when the run sets none); `background` highlights behind its glyphs, as React
+ * Native's nested Text's `backgroundColor` does on Android (whose nested Text ignores a radius).
+ */
+class TextRun(
+  val text: String,
+  val color: Color? = null,
+  val weight: androidx.compose.ui.text.font.FontWeight? = null,
+  val underline: Boolean = false,
+  val italic: Boolean = false,
+  val strike: Boolean = false,
+  val href: String? = null,
+  val onPress: (() -> Unit)? = null,
+  val font: androidx.compose.ui.text.TextStyle? = null,
+  val background: Color? = null,
+  val monospace: Boolean = false,
+)
+
+/**
+ * A text drawn whole in a box shorter than its lines (`HStack { … }.frame(height: 18)` around a
+ * line that is 19 tall at the device's font scale). React Native lets a text's lines overflow
+ * their box (`overflow: visible`), centred by the row's alignment. Compose measures the text under
+ * the box's height and cuts off the last line's descenders. Here the text is measured at its own
+ * height and keeps it. A layout taller than its constraints is centred over the space it's given
+ * (Compose's placement of an oversized child), so the line overflows the box evenly above and
+ * below it, as on React Native, and the box's own size is unchanged. `.clipped()` or a `.corner`
+ * on the box still clips.
+ */
+private val TextAtOwnHeight = Modifier.layout { measurable, constraints ->
+  val placeable = measurable.measure(constraints.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** A `Text` of runs: one paragraph, wrapped and ellipsized as one, each run styled as it says. */
+@Composable
+fun Text(
+  runs: List<TextRun>,
+  font: androidx.compose.ui.text.TextStyle = Font.body,
+  weight: androidx.compose.ui.text.font.FontWeight? = null,
+  leading: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+  foreground: Color? = null,
+  lines: Long? = null,
+  monospacedDigit: Boolean = false,
+  textAlign: TextAlignment? = null,
+  textShadow: TextShadowSpec? = null,
+  textCase: TextCase? = null,
+  tracking: Double? = null,
+  // `.link(href)`: Bloom's inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`
+  // with the platform's opener and it is announced as a link (`bloomLink`). A press of its own (the modifier's) takes
+  // the tap in place of the opening.
+  link: String? = null,
+  modifier: Modifier = Modifier,
+  trackingPoints: Double? = null,
+  // `.italic()` on the whole text: every run in the face's italic.
+  italic: Boolean = false,
+) {
+  val color = foreground ?: if (link != null) Colors.primary else currentForeground
+  var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
+  if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  if (italic) style = style.copy(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+  if (tracking != null) style = style.copy(letterSpacing = tracking.em)
+  if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
+  if (weight != null) style = style.copy(fontWeight = weight)
+  if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
+  if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
+  if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val text = androidx.compose.runtime.remember(runs) {
+    androidx.compose.ui.text.buildAnnotatedString {
+      for (run in runs) {
+        val span = androidx.compose.ui.text.SpanStyle(
+          color = run.color ?: Color.Unspecified,
+          fontSize = run.font?.fontSize ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+          fontWeight = run.weight ?: run.font?.fontWeight,
+          fontFamily = if (run.monospace) androidx.compose.ui.text.font.FontFamily.Monospace else null,
+          background = run.background ?: Color.Unspecified,
+          fontStyle = if (run.italic) androidx.compose.ui.text.font.FontStyle.Italic else null,
+          textDecoration = androidx.compose.ui.text.style.TextDecoration.combine(
+            listOfNotNull(
+              androidx.compose.ui.text.style.TextDecoration.Underline.takeIf { run.underline },
+              androidx.compose.ui.text.style.TextDecoration.LineThrough.takeIf { run.strike },
+            ),
+          ),
+        )
+        val press = run.onPress ?: run.href?.let { href -> { runCatching { uri.openUri(href) }; Unit } }
+        if (press != null) {
+          withLink(androidx.compose.ui.text.LinkAnnotation.Clickable(run.text) { press() }) {
+            withStyle(span) { append(textCase?.apply(run.text) ?: run.text) }
+          }
+        } else {
+          withStyle(span) { append(textCase?.apply(run.text) ?: run.text) }
+        }
+      }
+    }
+  }
+  BasicText(
+    text,
+    modifier.bloomLink(link).then(TextAtOwnHeight),
+    style = wholePx(style),
+    maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+    overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+  )
+}
+
+/**
+ * Bloom's faces: `sans` is Inter, the face Bloom's `Text` names, from the app's assets
+ * (`fonts/Inter.ttf`, which `bloom build` ships), at the weights the text asks for; the
+ * platform's face where the app has none.
+ */
+object BloomFonts {
+  @Volatile private var loaded: androidx.compose.ui.text.font.FontFamily? = null
+  @Volatile private var display: androidx.compose.ui.text.font.FontFamily? = null
+
+  /**
+   * The family a display step of the ramp carries (`Font.title2Bold`, `Font.largeTitle`…): a
+   * marker [of] draws as BlomusModernus. Bloom sets `large-title-*`, `display-*` and
+   * `title-1/2/3-*` in its display face (`Typography.tsx`'s `isDisplayVariant`).
+   */
+  val displayFace: androidx.compose.ui.text.font.FontFamily =
+    androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("bloom-display", android.graphics.Typeface.NORMAL))
+
+  @Composable
+  @androidx.compose.runtime.ReadOnlyComposable
+  fun sans(): androidx.compose.ui.text.font.FontFamily {
+    loaded?.let { return it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return load(context).also { loaded = it }
+  }
+
+  /** The face [style] is drawn in: Bloom's display face for a display step, the monospace one it names, Inter for the rest. */
+  @Composable
+  fun of(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.font.FontFamily = when (style.fontFamily) {
+    displayFace -> display()
+    androidx.compose.ui.text.font.FontFamily.Monospace -> androidx.compose.ui.text.font.FontFamily.Monospace
+    else -> sans()
+  }
+
+  /**
+   * BlomusModernus, its Regular (400) and Bold (700) cuts as one family, so a weight picks the cut
+   * as CSS font matching does (`fonts/display-face.ts`): above 500 the Bold, 500 and below the
+   * Regular, never a synthesized bold of the Regular. With no display face in the app's assets
+   * (`fonts/BlomusModernus-Regular.ttf`, `-Bold.ttf`), Inter.
+   */
+  @Composable
+  fun display(): androidx.compose.ui.text.font.FontFamily {
+    display?.let { return it }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val assets = context.applicationContext.assets
+    val regular = "fonts/BlomusModernus-Regular.ttf"
+    val bold = "fonts/BlomusModernus-Bold.ttf"
+    val present = listOf(regular, bold).all { runCatching { assets.open(it).close() }.isSuccess }
+    if (!present) return sans()
+    return androidx.compose.ui.text.font.FontFamily(
+      androidx.compose.ui.text.font.Font(regular, assets, androidx.compose.ui.text.font.FontWeight.Normal),
+      androidx.compose.ui.text.font.Font(bold, assets, androidx.compose.ui.text.font.FontWeight.Bold),
+    ).also { display = it }
+  }
+
+  private fun load(context: android.content.Context): androidx.compose.ui.text.font.FontFamily {
+    val assets = context.applicationContext.assets
+    // The file the app packs (`App(fonts:)`): Bloom's own name for the variable face, or the plain one.
+    val path = listOf("fonts/InterVariable.ttf", "fonts/Inter.ttf").firstOrNull { runCatching { assets.open(it).close() }.isSuccess }
+      ?: return androidx.compose.ui.text.font.FontFamily.Default
+    // The file is Inter's variable face (Bloom's `InterVariable.ttf`, which React Native loads
+    // as `Inter`): one face per weight, each the file at that `wght`, so a bold run is Inter Bold
+    // (its own outlines and wider advances, as on React Native) and never a regular face
+    // thickened by the platform. A weight between them takes the nearest, as Android's does.
+    return androidx.compose.ui.text.font.FontFamily(
+      INTER_WEIGHTS.map { w ->
+        val weight = androidx.compose.ui.text.font.FontWeight(w)
+        androidx.compose.ui.text.font.Font(
+          path,
+          assets,
+          weight,
+          variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+            androidx.compose.ui.text.font.FontVariation.weight(w),
+          ),
+        )
+      },
+    )
+  }
+
+  /** Inter's named weights (Thin to Black), the instances its `wght` axis spans. */
+  private val INTER_WEIGHTS = intArrayOf(100, 200, 300, 400, 500, 600, 700, 800, 900).toList()
+
+}
+
+/** A glyph: SVG path data in a view box, filled or stroked. */
+open class IconData(val paths: List<String>, val width: Float, val height: Float, val stroke: Float?) {
+  val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
+}
+
+/** `Icon(.name).size(sizes.iconSize.mark)`: a glyph at an app's own icon size (a `defineTokens` `iconSize`, in points). */
+@Composable
+fun Icon(icon: IconData, size: Dp, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
+  androidx.compose.runtime.CompositionLocalProvider(LocalIconSize provides size) { Icon(icon, null, foreground, modifier, label) }
+}
+
+/**
+ * `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. Its size is its own (`.size(.lg)`) when it names one; else the
+ * control's glyph size in scope ([LocalIconSize]: a toolbar's control, an icon-only button's rung, `iconButtonGlyph`), else `sm` (16). As on the DOM, where
+ * an icon's own `--bl-icon` wins over its button's.
+ */
+@Composable
+fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
+  val color = foreground ?: currentForeground
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  val side = size?.dp ?: LocalIconSize.current ?: IconSize.sm.dp
+  if (icon is PaintedIcon) {
+    icon.Draw(side, modifier)
+    return
+  }
+  Canvas(modifier.size(side)) {
+    val s = this.size.width / icon.width
+    scale(s, s, pivot = Offset.Zero) {
+      for (p in icon.parsed) {
+        if (icon.stroke != null) drawPath(p, color, style = Stroke(width = icon.stroke)) else drawPath(p, color)
+      }
+    }
+  }
+}
+
+/**
+ * `SVGIcon("M…", "0 0 24 24")`: a vector mark (a brand, a logo) as path data in a view box, filled with the foreground (`.foreground(…)` tints it), as large as its frame:
+ * the box's own shape, so `.frame(height: …)` sets the width. It scales to fit, centred, as the DOM's `<svg>` does.
+ */
+@Composable
+fun SVGIcon(
+  path: String,
+  viewBox: String = "0 0 24 24",
+  modifier: Modifier = Modifier,
+  /** The glyph's colour (`.foregroundStyle`); unspecified, the surrounding foreground. */
+  foreground: Color = Color.Unspecified,
+) {
+  val parts = viewBox.trim().split(Regex("[ ,]+")).mapNotNull { it.toFloatOrNull() }
+  val box = if (parts.size == 4 && parts[2] > 0f && parts[3] > 0f) parts else listOf(0f, 0f, 24f, 24f)
+  val parsed = remember(path) { PathParser().parsePathString(path).toPath() }
+  val color = if (foreground == Color.Unspecified) currentForeground else foreground
+  Canvas(modifier.aspectRatio(box[2] / box[3])) {
+    val s = minOf(this.size.width / box[2], this.size.height / box[3])
+    translate((this.size.width - box[2] * s) / 2f - box[0] * s, (this.size.height - box[3] * s) / 2f - box[1] * s) {
+      scale(s, s, pivot = Offset.Zero) { drawPath(parsed, color) }
+    }
+  }
+}
+
+/**
+ * Bloom's `IconCircle`: a glyph in the primary ink on the primary-subtle disc, 64 across (52 at
+ * `lg`), the glyph at its icon size. A frame from the caller (`.frame(width:height:)`) sizes the disc
+ * instead, as the React style does.
+ */
+@Composable
+fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier = Modifier) {
+  val side = if (size == IconSize.lg) 52.dp else 64.dp
+  Box(modifier.size(side).clip(CircleShape).background(BloomTheme.palette.primarySubtle), contentAlignment = Alignment.Center) {
+    Icon(icon, size, Colors.primary)
+  }
+}
+
+@Composable
+fun Avatar(
+  source: String?,
+  size: AvatarSize = AvatarSize.md,
+  modifier: Modifier = Modifier,
+  name: String? = null,
+  initials: String? = null,
+  shape: AvatarShape = AvatarShape.circle,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant)
+
+/** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
+@Composable
+fun Avatar(
+  source: String?,
+  size: Dp,
+  modifier: Modifier = Modifier,
+  name: String? = null,
+  initials: String? = null,
+  shape: AvatarShape = AvatarShape.circle,
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
+) {
+  // An id (an Oxy file id) loads through the app's resolver; with none (or `none`, or an empty
+  // URL), it is no picture: the initials disc, or the plain fill.
+  val source = resolveImageSource(source.orEmpty(), variant)
+  val clip = shape.shape
+  // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
+  // when it has a name or initials (Bloom's `Avatar` fallback), else Bloom's default avatar.
+  if (source.isEmpty()) {
+    val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
+    if (text != null) {
+      val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
+      // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
+      // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
+      // The disc is `size` across (a list of avatars is a list of these): its own size, not a subcomposition to read it back.
+      Box(modifier.size(size).clip(clip).background(tint.first), contentAlignment = Alignment.Center) {
+        BasicText(text, style = wholePx(avatarInitialsType(size.value).copy(color = tint.second, fontFamily = BloomFonts.sans())))
+      }
+      return
+    }
+  }
+  val box = modifier.size(size).clip(clip).background(Colors.surface)
+  // No picture, no name: Bloom's default avatar (its placeholder stage).
+  if (source.isEmpty()) {
+    androidx.compose.foundation.Image(
+      DefaultAvatar.image,
+      contentDescription = null,
+      modifier = box,
+      contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
+  } else {
+    BloomImage(source, ContentFit.cover, box, benchMark = false)
+  }
+}
+
+/** The first code point of a name, upper-cased (`getInitial`); `?` for a blank name. */
+internal fun avatarInitial(name: String): String {
+  val trimmed = name.trim()
+  if (trimmed.isEmpty()) return "?"
+  val end = trimmed.offsetByCodePoints(0, 1)
+  return trimmed.substring(0, end).uppercase()
+}
+
+/** The tint a name draws (`avatarTintForName`): JS's 32-bit string hash over UTF-16 units. */
+internal fun avatarTintForName(name: String): String {
+  var hash = 0
+  for (unit in name) hash = hash * 31 + unit.code
+  val tints = arrayOf("blue", "lime", "pink", "neutral")
+  return tints[Math.abs(hash.toLong()).rem(tints.size).toInt()]
+}
+
+/**
+ * An initials disc's fill and letter (`resolveAvatarTint`): the host theme's own when it handed
+ * them over (`avatarBlue`, `avatarBlueForeground`, …), else the neutral disc.
+ */
+@Composable
+private fun avatarTint(tint: String): Pair<Color, Color> {
+  val colors = LocalThemeColors.current
+  val key = "avatar" + tint.replaceFirstChar { it.uppercase() }
+  val fill = colors[key]?.let { Color(it) }
+  val ink = colors[key + "Foreground"]?.let { Color(it) }
+  if (fill != null && ink != null) return fill to ink
+  return Colors.surface to Colors.muted
+}
+
+/** The initials' type for a diameter (`avatarInitialsType`). */
+private fun avatarInitialsType(size: Float): TextStyle = when {
+  size <= 20f -> TextStyle(fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight(600), letterSpacing = 0.sp)
+  size <= 24f -> Font.caption1Semibold.copy(letterSpacing = 0.sp)
+  size <= 32f -> Font.headlineSemibold
+  size <= 40f -> TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight(600), letterSpacing = 0.sp)
+  else -> TextStyle(
+    fontSize = Math.round(size * 0.45f).sp,
+    lineHeight = Math.round(size * 0.6f).sp,
+    fontWeight = FontWeight(600),
+    letterSpacing = 0.sp,
+  )
+}
+
+/**
+ * `Image(url, alt)`: decoded off the main thread at its drawn size, through [ImagePipeline]. `alt`
+ * names it to accessibility (BloomImage reads it as its `accessibilityLabel`); an empty one is
+ * decorative. `.onError { message in … }` hears a load that failed.
+ */
+@Composable
+fun Image(
+  source: String,
+  alt: String? = null,
+  contentFit: ContentFit = ContentFit.cover,
+  onError: ((String) -> Unit)? = null,
+  modifier: Modifier = Modifier,
+) {
+  val named = if (alt.isNullOrEmpty()) modifier else modifier.semantics {
+    contentDescription = alt
+    role = Role.Image
+  }
+  // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
+  BloomImage(resolveImageSource(source), contentFit, named, onError = onError)
+}
+
+// ---- controls ------------------------------------------------------------------------
+
+
+/**
+ * `Toggle($on)`: Bloom's switch, with the thumb and track animated. `.thumbIcon(.play)` draws a glyph in the knob, in the track's
+ * colour. In a `ButtonGroup` it is a segment: 10 in from each side, its track 36 by 20 and its knob 16 (the DOM's `.bl-button-group >
+ * .bl-switch`).
+ */
+@Composable
+fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier, thumbIcon: IconData? = null) {
+  val on = isOn.get()
+  val grouped = LocalButtonGroup.current
+  val track by animateColorAsState(if (on) tint.color else Colors.mutedFill, label = "track")
+  val w = if (grouped) 36.dp else 44.dp
+  val h = if (grouped) 20.dp else 26.dp
+  val knob = h - 4.dp
+  val thumb by animateDpAsState(if (on) w - knob - 2.dp else 2.dp, label = "thumb")
+  Box(
+    modifier
+      .then(if (grouped) Modifier.padding(horizontal = 10.dp) else Modifier)
+      .size(width = w, height = h)
+      .clip(RoundedCornerShape(h / 2))
+      .background(track)
+      .toggleable(
+        value = on,
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        role = Role.Switch,
+        onValueChange = { isOn.set(it) },
+      )
+      .semantics { contentDescription = label },
+  ) {
+    Box(Modifier.offset(x = thumb, y = 2.dp).size(knob).clip(CircleShape).background(Colors.white), contentAlignment = Alignment.Center) {
+      if (thumbIcon != null) GlyphOf(thumbIcon, if (grouped) 12.dp else 14.dp, track)
+    }
+  }
+}
+
+/** `Button("Save") { … }`: a label's button. */
+@Composable
+fun Button(
+  label: String,
+  onPress: (() -> Unit)? = null,
+  size: ButtonSize = ButtonSize.regular,
+  style: ButtonStyle = ButtonStyle.solid,
+  tint: Tone = Tone.primary,
+  loading: Boolean = false,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button.
+  pressed: Boolean? = null,
+  // `.selected(on)`: `pressed`'s name in ADR 0015.
+  selected: Boolean? = null,
+  // `.fullWidth()`: as wide as the stack it is in.
+  fullWidth: Boolean = false,
+  inverted: Boolean = false,
+  // `.linkTone(…)`: a plain button drawn as a link.
+  linkTone: LinkTone? = null,
+  // `.link(href)`: the button opens `href` (its press replaces the opening).
+  link: String? = null,
+  modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
+  colors: Pair<Color, Color>? = null,
+  // `.onLongPress { }`: a hold runs it and not the press.
+  onLongPress: (() -> Unit)? = null,
+) {
+  val (font, weight) = buttonType(size)
+  Button(
+    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
+    onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
+    colors = colors, onLongPress = onLongPress,
+  )
+}
+
+/**
+ * A button label's type, Bloom's `BUTTON_GEOMETRY` (`src/button/shared.ts`): `caption-1-semibold` at xs, `body-medium` at compact, regular,
+ * sm and md, `headline-medium` at large, lg and xl.
+ */
+private fun buttonType(size: ButtonSize) = when (size) {
+  ButtonSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
+  ButtonSize.compact, ButtonSize.regular, ButtonSize.sm, ButtonSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
+  ButtonSize.large, ButtonSize.lg, ButtonSize.xl -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
+}
+
+/**
+ * `Button { Icon(.arrowUp); Text("New") }`: a button's views side by side, centred on the line and
+ * 2 apart (`BUTTON_GEOMETRY`'s gap, src/button/shared.ts), as React Native's button lays its
+ * children.
+ */
+@Composable
+fun ButtonRow(content: @Composable RowScope.() -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(LocalButtonGap.current), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+/** The gap between a button's views: 2, and a link button's 4 (`LINK_BUTTON_GAP`). */
+internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
+
+/** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
+@Composable
+fun Button(
+  content: @Composable () -> Unit,
+  onPress: (() -> Unit)? = null,
+  size: ButtonSize = ButtonSize.regular,
+  style: ButtonStyle = ButtonStyle.solid,
+  tint: Tone = Tone.primary,
+  // `.foreground(c)`: the label's colour over the style's.
+  foreground: Color? = null,
+  // `.loading(busy)`: the content hidden in place (the button keeps its size and rest paint) under
+  // the platform's small spinner in the label's colour, and no press (Bloom's `ButtonLoading`).
+  loading: Boolean = false,
+  // `.pressed(on)`: a toggle's state (`pressed`, `aria-pressed`); none for a plain button. On, it
+  // takes the selected paint.
+  pressed: Boolean? = null,
+  // `.selected(on)`: `pressed`'s name in ADR 0015 (a chip, a tab, a segment, a bell).
+  selected: Boolean? = null,
+  // `.fullWidth()`: as wide as the stack it is in (the DOM's `.frame(width: .full)`).
+  fullWidth: Boolean = false,
+  // `.label("Share")`: what assistive technology reads (an icon-only button's name).
+  label: String? = null,
+  // `.inverted()`: the theme's text colour as the fill and its background as the label, a
+  // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
+  inverted: Boolean = false,
+  // `.linkTone(…)`: a plain button drawn as a link (Bloom's `resolveLinkButtonPalette`): its label
+  // in the primary colour, the secondary text or the text colour, on no fill, pressed too; a
+  // pressed text link turns to the secondary text. Another style ignores it, as Bloom's does. No
+  // underline: Bloom's link underlines on hover alone, which a phone never sends. The emitter
+  // drops it beside a `.tint(…)`, which wins on React Native.
+  linkTone: LinkTone? = null,
+  // `.link(href)`: a tap opens `href` with the platform's opener, and the button is announced as a
+  // link; its own press replaces the opening. A plain one is Bloom's link action (as `linkTone`):
+  // no container, the label's own line, its views 4 apart (the kit's `isLink`).
+  link: String? = null,
+  // `Button(Icon(.more))`: the content is one icon. Bloom's square (`isSquare`): as wide as it is
+  // high, no side padding (a circle at the pill's radius), the glyph at the icon button's size.
+  iconOnly: Boolean = false,
+  modifier: Modifier = Modifier,
+  shape: ButtonShape = ButtonShape.pill,
+  decoration: (@Composable () -> Unit)? = null,
+  // `.colors(background, foreground)`: a brand's own fill and label over the palette's, solid, with no edge; on, the fill
+  // darkens as a press does (the DOM's `.bl-colors`: 92 % of the fill over black).
+  colors: Pair<Color, Color>? = null,
+  // `.onLongPress { }`: a hold runs it (with the platform's haptic) and not the press, as on any other view.
+  onLongPress: (() -> Unit)? = null,
+  // A height of its own in place of its rung's (the FAB's: the bar's height), its corners following it.
+  height: Dp? = null,
+  // Its side room in place of its rung's, where the row that lays it out says (a post's action: the original EngagementBar's 6).
+  padding: Dp? = null,
+) {
+  // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
+  @Suppress("NAME_SHADOWING")
+  val pressed = pressed ?: selected
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (fullWidth) modifier.fillMaxWidth() else modifier
+  // A label-only button lets the menu own the hit target and its accessibility action.
+  val trigger = LocalTriggerPress.current
+  val uri = androidx.compose.ui.platform.LocalUriHandler.current
+  val press: (() -> Unit)? = if (onPress == null && link == null && trigger != null) null else {
+    {
+      if (onPress != null) onPress() else if (link != null) runCatching { uri.openUri(link) }
+      trigger?.invoke()
+    }
+  }
+  val labelled = if (label == null) modifier else modifier.semantics { contentDescription = label }
+  val named = if (link == null) labelled else labelled.bloomRole(AccessibilityRole.link)
+  // In a floating top toolbar or a button group: Bloom's floating control (its island of glass, or
+  // its segment of the group's).
+  if (LocalTopToolbarControls.current || LocalButtonGroup.current) {
+    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
+    return
+  }
+  val isLink = style == ButtonStyle.plain && (link != null || linkTone != null)
+  val linkInk = if (style == ButtonStyle.plain) linkTone else null
+  // The neutral tone on a surface (every style but plain) is the card in the text colour
+  // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
+  val neutral = tint == Tone.neutral
+  val (rest, restFg) = when {
+    colors != null -> colors
+    inverted -> Colors.foreground to Colors.background
+    linkInk == LinkTone.primary -> Colors.transparent to Colors.primary
+    linkInk == LinkTone.secondary -> Colors.transparent to Colors.muted
+    linkInk == LinkTone.text -> Colors.transparent to Colors.foreground
+    neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
+    neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
+    else -> when (style) {
+      ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
+      ButtonStyle.subtle, ButtonStyle.glass -> Colors.mutedFill to Colors.foreground
+      ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
+    }
+  }
+  val on = pressed == true
+  val bg = when {
+    colors != null -> if (on) androidx.compose.ui.graphics.lerp(rest, Color.Black, 0.08f) else rest
+    on && linkInk == null -> pressedFill(style, tint, rest)
+    else -> rest
+  }
+  // A neutral plain button's label leaves the secondary text once it is on (`paint(2)`); a text
+  // link's turns to it.
+  val fg = when {
+    on && linkInk == LinkTone.text -> Colors.muted
+    on && linkInk == null && neutral && style == ButtonStyle.plain -> Colors.foreground
+    else -> restFg
+  }
+  // Bloom's Button scale (ADR 0015): compact 28, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
+  // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
+  // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
+  val (rung, sidePad) = when (size) {
+    ButtonSize.xs -> 24.dp to 10.dp
+    ButtonSize.compact -> 28.dp to 10.dp
+    ButtonSize.sm -> 32.dp to 10.dp
+    ButtonSize.md -> 36.dp to 12.dp
+    ButtonSize.regular, ButtonSize.lg -> 44.dp to 12.dp
+    ButtonSize.large -> 52.dp to 16.dp
+    ButtonSize.xl -> 56.dp to 20.dp
+  }
+  val h = height ?: rung
+  // Every style but plain paints through the material, as Button's SurfacePaint does: the body and the native edge; the glass styles are
+  // glass (regular, or tinted by the button's tone). The radius follows the box the button is given (a capsule: half the smaller side), not
+  // the rung's height: a `.frame(width: 56, height: 56)` on a 44 dp circle is a circle still. A squircle is Bloom's superellipse when the
+  // button is square, a rounded box of 30 % otherwise, as is `rounded`; glass, which rounds a box, takes 30 % of the height for both.
+  val square = iconOnly || shape == ButtonShape.circle
+  val outline = when {
+    shape == ButtonShape.squircle && square -> BloomShapes.of("squircle")
+    shape == ButtonShape.squircle || shape == ButtonShape.rounded -> RoundedCornerShape(kotlin.math.round(ROUNDED_PERCENT).toInt())
+    else -> RoundedCornerShape(50)
+  }
+  val corner = if (shape == ButtonShape.squircle || shape == ButtonShape.rounded) h * (ROUNDED_PERCENT / 100f) else Dp.Infinity
+  // A link: the label's own line box and no side padding (the kit's `isLink`); it has no fill to round.
+  val bare = isLink && !square
+  val padX = if (bare) 0.dp else padding ?: sidePad
+  val geometry = when {
+    square -> Modifier.size(h)
+    bare -> Modifier
+    shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
+    else -> Modifier.height(h)
+  }
+  val material = if (colors != null) Modifier.bloomMaterial(outline, bg) else when (style) {
+    // A plain button has no surface: on, its fill is the tone's wash alone.
+    ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
+    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), corner)
+    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), corner)
+    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    else -> Modifier.bloomMaterial(outline, bg)
+  }
+  Box(
+    // No Material ripple: the press is the material's (the engine's jelly on glass).
+    named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+      .then(
+        Modifier.bloomNodePress(press, onLongPress, enabled = !loading),
+      )
+      .semantics { if (loading) stateDescription = "busy" }
+      .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier),
+    contentAlignment = Alignment.Center,
+  ) {
+    if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
+    val color = foreground ?: fg
+    Box(Modifier.clip(outline).padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
+      Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
+        if (iconOnly) {
+          CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
+        } else if (bare) {
+          CompositionLocalProvider(LocalForeground provides color, LocalButtonGap provides 4.dp) { content() }
+        } else {
+          CompositionLocalProvider(LocalForeground provides color) { content() }
+        }
+      }
+      // The spinner at the size's glyph (14, 18, 20, 20, 24; an icon-only button's own table), as the DOM's `.bl-loading`.
+      if (loading) BloomSpinner(if (iconOnly) iconButtonGlyph(size) else buttonSpinnerSide(size), color)
+    }
+  }
+}
+
+/**
+ * A decorative slot shares the control's size and glass deformation. Clip its input hierarchy
+ * to that size, but replay its drawing outside the clip so the light can cross an adjacent
+ * control without stealing its touches. The outer material moves the recorded layer with the
+ * label. Content invalidations update the recording; this does not capture a bitmap.
+ */
+@Composable
+internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Unit) {
+  val paint = androidx.compose.ui.graphics.rememberGraphicsLayer()
+  Box(modifier.clearAndSetSemantics {}.drawWithContent {
+    drawContent()
+    drawLayer(paint)
+  }.clipToBounds().drawWithContent {
+    paint.record { this@drawWithContent.drawContent() }
+  }, contentAlignment = Alignment.Center) {
+    content()
+    // This passive front sibling leaves in-bounds presses to the actual button.
+    Box(Modifier.matchParentSize().pointerInput(Unit) { kotlinx.coroutines.awaitCancellation() })
+  }
+}
+
+/** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE`: 16 compact, 20 regular, 24 large (14, 16, 20, 20 and 24 on the older rungs). */
+private fun iconButtonGlyph(size: ButtonSize) = when (size) {
+  ButtonSize.xs -> 14.dp
+  ButtonSize.compact, ButtonSize.sm -> 16.dp
+  ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
+  ButtonSize.large, ButtonSize.xl -> 24.dp
+}
+
+/** A rounded Button's corner, a share of its height: 17 of 62 (Mention's compose button), the web's `--bl-btn-rounded`. */
+private const val ROUNDED_PERCENT = 27.4f
+
+private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
+
+/**
+ * A pressed button's fill: Bloom's `selected` paint, the palette's `active` state
+ * (`resolveCanonicalButtonPalette`'s `paint(2)`). Neutral: the tertiary background (popover) on a
+ * surface, the muted wash when plain. A tone: its subtle wash when plain or outlined, else its fill
+ * 8% toward black. Over glass the fill is laid on the glass.
+ */
+@Composable
+private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
+  if (tint == Tone.neutral) return if (style == ButtonStyle.plain) Colors.mutedFill else Colors.popover
+  return when (style) {
+    ButtonStyle.plain, ButtonStyle.outline -> toneSubtle(tint)
+    ButtonStyle.glass -> Colors.popover
+    else -> androidx.compose.ui.graphics.lerp(rest, Colors.black, 0.08f)
+  }
+}
+
+/** A tone's subtle wash (`resolveAccentColors(…, 'subtle')`'s tint). */
+@Composable
+private fun toneSubtle(tint: Tone): Color {
+  val p = BloomTheme.palette
+  return when (tint) {
+    Tone.neutral -> Colors.mutedFill
+    Tone.accent, Tone.vivid, Tone.primary -> p.primarySubtle
+    Tone.support, Tone.secondary -> p.secondarySubtle
+    Tone.action, Tone.tertiary -> p.tertiarySubtle
+    Tone.success -> p.successSubtle
+    Tone.warning -> p.warningSubtle
+    Tone.danger, Tone.error -> p.errorSubtle
+    Tone.info -> p.infoSubtle
+  }
+}
+
+// ---- grouped settings ----------------------------------------------------------------
+
+/** `GroupedSection.style` (spec `groupedSectionStyle`): the card's fill. */
+enum class GroupedSectionStyle { plain, filled }
+
+/** `GroupedSection.separator` (spec `groupedSeparator`): what sets a section's rows apart. */
+enum class GroupedSeparator { space, line, none }
+
+/**
+ * `GroupedSection { … }.title(t)`: Bloom's grouped settings card at its comfortable density
+ * (`src/grouped-section/GroupedSection.tsx`), 16 above whatever follows it.
+ *
+ * - `.title`: `caption-2-semibold` in capitals, tracked 0.6, the secondary text, 20 from the sides,
+ *   4 above and 6 below;
+ * - the card: radius 28, clipped, painted as a card of the material. Its fill is the surface layer's
+ *   (`useSurfaceLayer`): the card colour on the page, the next surface up inside another surface;
+ *   `.style(.plain)` the card colour, `.style(.filled)` the secondary background (`surface`);
+ * - `.separator`: `space` (the default) sets rows 2 apart in the colour behind the card, `line` a
+ *   hairline of the border at 30%, 16 in from the start, `none` nothing;
+ * - `.caption`: `caption-1-regular` in the tertiary text under the card, 20 from the sides, 6 below.
+ */
+@Composable
+fun GroupedSection(
+  title: String? = null,
+  caption: String? = null,
+  style: GroupedSectionStyle? = null,
+  separator: GroupedSeparator = GroupedSeparator.space,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val parent = Colors.surfaceFill
+  val fill = when (style) {
+    GroupedSectionStyle.filled -> Colors.surface
+    GroupedSectionStyle.plain -> Colors.card
+    null -> if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
+  }
+  val shape = RoundedCornerShape(28.dp)
+  Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    if (!title.isNullOrEmpty()) {
+      BasicText(
+        title.uppercase(),
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
+        style = wholePx(
+          textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+        ),
+      )
+    }
+    val gapYs = remember { IntArrayHolder() }
+    val line = Colors.border.copy(alpha = Colors.border.alpha * 0.3f)
+    Layout(
+      content = content,
+      modifier = Modifier
+        .fillMaxWidth()
+        .bloomMaterial(shape, fill)
+        .clip(shape)
+        .drawBehind {
+          // `space`: the colour behind the card between rows; `line`: the hairline, 16 in.
+          for (y in gapYs.values.take(gapYs.count)) {
+            when (separator) {
+              GroupedSeparator.space -> drawRect(parent, Offset(0f, y.toFloat()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
+              GroupedSeparator.line -> drawRect(line, Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx()))
+              GroupedSeparator.none -> {}
+            }
+          }
+        },
+    ) { measurables, constraints ->
+      val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+      val gap = when (separator) {
+        GroupedSeparator.space -> 2.dp.roundToPx()
+        GroupedSeparator.line -> 1.dp.roundToPx()
+        GroupedSeparator.none -> 0
+      }
+      val rows = placeables.size
+      gapYs.ensure(maxOf(rows - 1, 0))
+      val height = placeables.sumOf { it.height } + gap * maxOf(rows - 1, 0)
+      layout(constraints.maxWidth, height) {
+        var y = 0
+        placeables.forEachIndexed { i, p ->
+          if (i > 0) {
+            gapYs.values[i - 1] = y
+            y += gap
+          }
+          p.place(0, y)
+          y += p.height
+        }
+      }
+    }
+    if (!caption.isNullOrEmpty()) {
+      BasicText(
+        caption,
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+        style = wholePx(
+          textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+            .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+        ),
+      )
+    }
+  }
+}
+
+internal class IntArrayHolder {
+  var values = IntArray(8)
+  var count = 0
+  fun ensure(n: Int) {
+    if (values.size < n) values = IntArray(n)
+    count = n
+  }
+}
+
+/**
+ * A row of a grouped section, Bloom's `GroupedSectionItem` at its comfortable density: 16 from the
+ * sides, 12 above and below, at least 52 tall, its parts 12 apart and centred.
+ *
+ * - `.leadingView(v)`: the row's glyph, in a box at least 28 square;
+ * - the title: 15 on a 20 line, medium, the text colour (`.destructive()`: the error colour), on
+ *   `.lines` lines (1; 0 for any); `.description` under it, 2 apart, `body-2-regular` in the
+ *   secondary text on `.descriptionLines` lines (2);
+ * - `.value(v)`: the row's value after the text, `body-2-regular` in the secondary text, one line;
+ * - `.trailing(v)`: the row's control; `.wrapControl()`: the control wraps under the text, 8 below,
+ *   when the text would be narrower than 140;
+ * - a chevron (`arrowRightS`, 16, the tertiary text) at the end when the row has a press, unless
+ *   `.chevron(false)`; `.chevron()` draws one without a press;
+ * - `.onPress`: the whole row, at 60% while pressed.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun GroupedSectionItem(
+  title: String,
+  description: String? = null,
+  value: String? = null,
+  wrapControl: Boolean = false,
+  leadingView: (@Composable () -> Unit)? = null,
+  trailing: (@Composable () -> Unit)? = null,
+  chevron: Boolean? = null,
+  lines: Long = 1L,
+  descriptionLines: Long = 2L,
+  destructive: Boolean = false,
+  onPress: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+  disabled: Boolean = false,
+  // `.onLongPress { … }`: a hold on the row, one gesture with its press (a hold runs it and not the tap).
+  onLongPress: (() -> Unit)? = null,
+) {
+  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  // A disabled row fades only when it takes a press (the kit's `Pressable` branch, `DISABLED_OPACITY`); one that does nothing keeps its ink.
+  val press = if (onPress != null || onLongPress != null) {
+    Modifier
+      .graphicsLayer { alpha = if (disabled) 0.5f else if (pressed) 0.6f else 1f }
+      .bloomNodePress(onPress, onLongPress, enabled = !disabled, interactionSource = source, role = androidx.compose.ui.semantics.Role.Button)
+  } else Modifier
+  val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
+  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
+  val text: @Composable (Modifier) -> Unit = { m ->
+    Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      BasicText(title, style = wholePx(titleStyle), maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      if (!description.isNullOrEmpty()) {
+        BasicText(
+          description,
+          style = wholePx(quiet),
+          maxLines = if (descriptionLines <= 0L) Int.MAX_VALUE else descriptionLines.toInt(),
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+  val hasChevron = chevron ?: (onPress != null)
+  val tail: @Composable () -> Unit = {
+    if (!value.isNullOrEmpty()) BasicText(value, style = wholePx(quiet), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    if (trailing != null) trailing()
+    if (hasChevron) Icon(Icons.arrowRightS, IconSize.sm, Colors.textTertiary)
+  }
+  val lead: @Composable () -> Unit = {
+    if (leadingView != null) {
+      Box(Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp), contentAlignment = Alignment.Center) { leadingView() }
+    }
+  }
+  val box = modifier.fillMaxWidth().then(press).sizeIn(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp)
+  val hasControl = !value.isNullOrEmpty() || trailing != null || hasChevron
+  Layout(modifier = box, content = {
+    text(Modifier)
+    lead()
+    if (hasControl) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { tail() }
+  }) { children, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val gap = 12.dp.roundToPx()
+    val leading = if (leadingView != null) children[1].measure(loose) else null
+    val inset = if (leading == null) 0 else leading.width + gap
+    val control = if (hasControl) children.last().measure(loose) else null
+    val end = if (control == null) 0 else control.width + gap
+    val wraps = wrapControl && control != null && constraints.hasBoundedWidth &&
+      constraints.maxWidth - inset - end < 140.dp.roundToPx()
+    val textWidth = if (constraints.hasBoundedWidth)
+      (constraints.maxWidth - inset - if (wraps) 0 else end).coerceAtLeast(0) else constraints.maxWidth
+    val text = children.first().measure(loose.copy(
+      minWidth = if (constraints.hasBoundedWidth) textWidth else 0, maxWidth = textWidth,
+    ))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, inset + text.width + end)
+    val labelHeight = maxOf(leading?.height ?: 0, text.height)
+    val rowGap = if (wraps) Space.sm.roundToPx() else 0
+    val contentHeight = if (wraps) labelHeight + rowGap + control!!.height else maxOf(labelHeight, control?.height ?: 0)
+    val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+      val firstHeight = if (wraps) labelHeight else height
+      if (leading != null) leading.placeRelative(0, (firstHeight - leading.height) / 2)
+      text.placeRelative(inset, (firstHeight - text.height) / 2)
+      if (control != null) {
+        if (wraps) control.placeRelative(0, labelHeight + rowGap)
+        else control.placeRelative(width - control.width, (height - control.height) / 2)
+      }
+    }
+  }
+}
+
+// ---- the post's action bar -----------------------------------------------------------
+// A post's actions (ADR 0015): each is Bloom's Button, plain and compact, its ink the neutral tint at rest and its tone's when on
+// (`selected`); the bar lays them out at the original EngagementBar's row (each action its glyph and 2 above and below, 6 of room
+// each side, 4 between glyph and count), bled by those 6 so the first glyph lines up with the content,
+// and sizes their glyph (Bloom's EngagementBar rungs: 20 at `md`) and their 13 tabular count; the pop when a press turns one on, and
+// the count's roll.
+
+private const val ENGAGEMENT_BLEED = 6
+private const val ENGAGEMENT_COUNT_GAP = 4
+private const val ROLL_DISTANCE = 10
+
+private val LocalCountFormat = staticCompositionLocalOf<(Long) -> String> { { it.toString() } }
+
+/** `ActionBar.tint`: the page's colours, or white over a picture or a video (`onImage`). */
+enum class EngagementBarTone { default, onImage }
+
+/**
+ * What the bar tells its actions (Bloom's `resolveEngagementPaint`): the glyph's size per
+ * `size` (`GEOMETRY`: xs 16, sm 18, md 20, lg 28), the count's, the bar's axis (a vertical bar's
+ * action is a column, at least 44 square, 4 above and below), the tone (on an image the glyph and
+ * count at rest are white, held on a 16% white wash), and whether a zero count shows.
+ */
+private class EngagementLook(
+  val icon: IconSize,
+  val countSize: androidx.compose.ui.unit.TextUnit,
+  val vertical: Boolean,
+  val onImage: Boolean,
+  val showZero: Boolean,
+)
+
+private val LocalEngagementLook = staticCompositionLocalOf {
+  EngagementLook(IconSize.md, Font.sm.fontSize, vertical = false, onImage = false, showZero = false)
+}
+
+private fun engagementLook(size: ControlSize, axis: Axis, tint: EngagementBarTone, showZero: Boolean) =
+  EngagementLook(
+    icon = when (size) {
+      ControlSize.xs -> IconSize.sm
+      ControlSize.sm -> IconSize._18
+      ControlSize.md -> IconSize.md
+      ControlSize.lg, ControlSize.xl -> IconSize.xl
+    },
+    countSize = when (size) {
+      ControlSize.xs -> Font.xs.fontSize
+      ControlSize.sm -> 12.sp
+      else -> Font.sm.fontSize
+    },
+    vertical = axis == Axis.vertical,
+    onImage = tint == EngagementBarTone.onImage,
+    showZero = showZero,
+  )
+
+/** A vertical bar's actions are the same `RowScope` content, stacked: a row's weights do nothing there. */
+private object StackedRowScope : RowScope {
+  override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = this
+  override fun Modifier.align(alignment: Alignment.Vertical): Modifier = this
+  override fun Modifier.alignBy(alignmentLine: androidx.compose.ui.layout.HorizontalAlignmentLine): Modifier = this
+  override fun Modifier.alignByBaseline(): Modifier = this
+  override fun Modifier.alignBy(alignmentLineBlock: (androidx.compose.ui.layout.Measured) -> Int): Modifier = this
+}
+
+/** `ActionBar { … }.trailing { … }.countFormat(f)`: the actions, the trailing ones at the far edge. */
+@Composable
+fun ActionBar(
+  trailing: (@Composable RowScope.() -> Unit)? = null,
+  countFormat: ((Long) -> String)? = null,
+  size: ControlSize = ControlSize.md,
+  axis: Axis = Axis.horizontal,
+  tint: EngagementBarTone = EngagementBarTone.default,
+  showZeroCounts: Boolean = false,
+  modifier: Modifier = Modifier,
+  content: @Composable RowScope.() -> Unit,
+) {
+  val format = countFormat ?: LocalCountFormat.current
+  val look = engagementLook(size, axis, tint, showZeroCounts)
+  CompositionLocalProvider(LocalCountFormat provides format, LocalEngagementLook provides look) {
+    // Vertical (a video's column): the actions stacked 8 apart, centred, the trailing ones last.
+    if (look.vertical) {
+      Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        with(StackedRowScope) {
+          content()
+          trailing?.invoke(this)
+        }
+      }
+      return@CompositionLocalProvider
+    }
+    Row(modifier.fillMaxWidth().bleed(ENGAGEMENT_BLEED.dp), verticalAlignment = Alignment.CenterVertically) {
+      content()
+      if (trailing != null) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+          trailing()
+        }
+      }
+    }
+  }
+}
+
+/** Wider than its parent by `x` on both sides (a negative margin). */
+private fun Modifier.bleed(x: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+  val px = x.roundToPx()
+  val wide = if (constraints.hasBoundedWidth) {
+    constraints.copy(minWidth = constraints.minWidth + 2 * px, maxWidth = constraints.maxWidth + 2 * px)
+  } else constraints
+  val placeable = measurable.measure(wide)
+  layout((placeable.width - 2 * px).coerceAtLeast(0), placeable.height) { placeable.place(-px, 0) }
+}
+
+/** Bloom's `outExpo` (motion's `pop` and `roll`). */
+private val OutExpo = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private val InOutQuad = androidx.compose.animation.core.CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f)
+
+/** The pop's glyph scale at `t` (0…1): it dips to 0.7 by 1/10, swells to 1.2 by 4/10, settles. */
+private fun popScale(t: Float): Float = when {
+  t < 0.1f -> 1f - 0.3f * InOutQuad.transform(t / 0.1f)
+  t < 0.4f -> 0.7f + 0.5f * ((t - 0.1f) / 0.3f)
+  else -> 1.2f - 0.2f * ((t - 0.4f) / 0.6f)
+}
+
+/**
+ * One engagement action (Bloom's `EngagementAction`): a glyph, its count, its active state and tone.
+ * [popOnActivate] pops the glyph when a press turns the action on; [rollCount] rolls the count from the
+ * value it had at the press to the one the press brought. Neither plays for a change no press made.
+ * [loading] draws Bloom's spinner (16, in the resting colour) in the glyph's place and takes no press.
+ */
+@Composable
+fun Action(
+  icon: IconData,
+  label: String,
+  // A whole number of the action's (likes) or an amount (a balance's), drawn as the count's compact text.
+  count: Number? = null,
+  active: Boolean = false,
+  tint: Tone = Tone.primary,
+  popOnActivate: Boolean = false,
+  rollCount: Boolean = false,
+  loading: Boolean = false,
+  onPress: (() -> Unit)? = null,
+  modifier: Modifier = Modifier,
+  // `.onLongPress { }`: a hold runs it (a reaction picker over the like) and not the press.
+  onLongPress: (() -> Unit)? = null,
+) {
+  val format = LocalCountFormat.current
+  val look = LocalEngagementLook.current
+  val glyph = if (active) Icons.active(icon) else icon
+  val pop = remember { androidx.compose.animation.core.Animatable(1f) }
+  var pressedOn by remember { mutableStateOf(false) }
+  val shown = count?.let { kotlin.math.round(it.toDouble()).toLong() }?.takeIf { it != 0L || look.showZero }
+  /** The count's text a press found, which the count rolls from once the press changes it. */
+  var pressedText by remember { mutableStateOf<String?>(null) }
+  // The pop plays when a press turns the action on (not when the props arrive on).
+  androidx.compose.runtime.LaunchedEffect(active) {
+    if (popOnActivate && active && pressedOn) {
+      pop.snapTo(0f)
+      pop.animateTo(1f, tween(300, easing = OutExpo))
+    }
+    pressedOn = false
+  }
+  // The Button's content: the glyph (or Bloom's spinner while busy) and the count, in the Button's ink.
+  val content: @Composable () -> Unit = {
+    val color = currentForeground
+    val glyphBox: @Composable () -> Unit = {
+      Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {
+        if (loading) {
+          SpinnerIcon(size = 16.dp, tint = color)
+        } else {
+          val t = pop.value
+          if (t < 1f) {
+            // The ring bursts from 0.4 to 1.6 and fades from 0.6.
+            Canvas(Modifier.size(look.icon.dp)) {
+              val r = size.minDimension / 2 * (0.4f + 1.2f * t)
+              drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
+            }
+          }
+          val scale = if (t < 1f) popScale(t) else 1f
+          Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+        }
+      }
+    }
+    val countView: @Composable () -> Unit = {
+      if (shown != null) {
+        RollingCount(format(shown), shown, color, active, look.countSize, rollFrom = pressedText, onRolled = { pressedText = null })
+      }
+    }
+    if (look.vertical) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp)) {
+        glyphBox()
+        countView()
+      }
+    } else {
+      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp)) {
+        glyphBox()
+        countView()
+      }
+    }
+  }
+  Button(
+    content = content,
+    onPress = if (loading) ({}) else ({
+      pressedOn = !active
+      if (rollCount) pressedText = shown?.let(format)
+      onPress?.invoke()
+    }),
+    size = ButtonSize.compact,
+    style = ButtonStyle.plain,
+    // The neutral ink at rest, the tone's when on; over a picture, at rest, the media's ink.
+    tint = if (active) tint else Tone.neutral,
+    foreground = if (look.onImage && !active) MediaTokens.ink else null,
+    label = label,
+    modifier = modifier,
+    onLongPress = onLongPress,
+    // A column's action (a video's) is as tall as its glyph over its count (a line of 18 and 4 above and below); a row's, the original
+    // EngagementBar's: its glyph and 2 above and below, 6 of room each side.
+    height = if (look.vertical) look.icon.dp + (ENGAGEMENT_COUNT_GAP + 26).dp else look.icon.dp + 4.dp,
+    padding = if (look.vertical) null else ENGAGEMENT_BLEED.dp,
+  )
+}
+
+/**
+ * The count, rolled 10 up (or down) when a press changed it (`EngagementCountRoll`): from [rollFrom], the
+ * text the press found, to [text], the new value in and the old one out. A change no press made (a
+ * refetch, a recycled row) is drawn at once.
+ */
+@Composable
+private fun RollingCount(
+  text: String,
+  value: Long,
+  color: Color,
+  active: Boolean,
+  fontSize: androidx.compose.ui.unit.TextUnit = Font.sm.fontSize,
+  rollFrom: String? = null,
+  onRolled: () -> Unit = {},
+) {
+  val style = androidx.compose.ui.text.TextStyle(
+    fontFamily = BloomFonts.sans(),
+    fontSize = fontSize,
+    fontFeatureSettings = "tnum",
+    fontWeight = if (active) androidx.compose.ui.text.font.FontWeight(600) else null,
+    color = color,
+    // Bloom's count writes no line height: the face's own line with its padding, as React
+    // Native lays it out (it was 41 px tall here and 51 in React Native).
+    platformStyle = @Suppress("DEPRECATION") androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true),
+  )
+  var previous by remember { mutableStateOf(text to value) }
+  val roll = remember { androidx.compose.animation.core.Animatable(1f) }
+  var shownOld by remember { mutableStateOf<String?>(null) }
+  var up by remember { mutableStateOf(true) }
+  androidx.compose.runtime.LaunchedEffect(text) {
+    if (previous.first != text) {
+      val from = rollFrom
+      val old = previous
+      previous = text to value
+      if (from != null && from != text) {
+        up = value > old.second
+        shownOld = from
+        onRolled()
+        roll.snapTo(0f)
+        roll.animateTo(1f, tween(400, easing = OutExpo))
+        shownOld = null
+      }
+    }
+  }
+  val t = roll.value
+  val d = ROLL_DISTANCE * (if (up) 1 else -1)
+  Box(Modifier.clipToBounds()) {
+    val old = shownOld
+    if (old != null && t < 1f) {
+      BasicText(old, Modifier.graphicsLayer { translationY = -d * t * density; alpha = 1f - t }, style = wholePx(style))
+    }
+    BasicText(text, Modifier.graphicsLayer { translationY = if (t < 1f) d * (1f - t) * density else 0f; alpha = if (t < 1f) t else 1f }, style = wholePx(style))
+  }
+}
+
+// ---- effects -------------------------------------------------------------------------
+
+/** `.onChange(of: v) { old, new in … }`: after a composition that changed `value`. */
+@Composable
+fun <T> OnChange(value: T, action: (T, T) -> Unit) {
+  val last = remember { arrayOfNulls<Any?>(1).also { it[0] = value } }
+  SideEffect {
+    @Suppress("UNCHECKED_CAST")
+    val old = last[0] as T
+    if (old != value) {
+      last[0] = value
+      action(old, value)
+    }
+  }
+}
+
+
+/** A colour at a point along a gradient, from 0 (its start) to 1 (its end): SwiftUI's `Gradient.Stop`. */
+data class GradientStop(val color: Color, val location: Float)
+
+/**
+ * The stops a gradient draws, as the TS runtime's `gradientStops`: [colors] evenly spaced from the
+ * first at 0 to the last at 1, or [stops] clamped to [0, 1] and kept in order (a stop before the
+ * one ahead of it is at that one's location).
+ */
+internal fun gradientStops(colors: List<Color>?, stops: List<GradientStop>?): List<Pair<Float, Color>> {
+  val given = stops ?: colors.orEmpty().let { list ->
+    val last = list.size - 1
+    list.mapIndexed { i, c -> GradientStop(c, if (last <= 0) 0f else i.toFloat() / last) }
+  }
+  var previous = 0f
+  return given.map { stop ->
+    previous = maxOf(previous, stop.location.coerceIn(0f, 1f))
+    previous to stop.color
+  }
+}
+
+/**
+ * `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:…)` (SwiftUI's): its colours
+ * from [startPoint] to [endPoint] of its box (unit points, as `Anchor`'s), drawn as the box is
+ * drawn, so it follows its size. It takes the space it is given, as SwiftUI's gradient does, but
+ * for a side its frame sets (the frame comes first in [modifier]).
+ */
+@Composable
+fun LinearGradient(
+  startPoint: Anchor,
+  endPoint: Anchor,
+  colors: List<Color>? = null,
+  stops: List<GradientStop>? = null,
+  modifier: Modifier = Modifier,
+) {
+  val drawn = remember(colors, stops) { gradientStops(colors, stops) }
+  Box(
+    StackFill.then(modifier).fillMaxSize().drawBehind {
+      val first = drawn.firstOrNull() ?: return@drawBehind
+      val start = Offset(startPoint.origin.pivotFractionX * size.width, startPoint.origin.pivotFractionY * size.height)
+      val end = Offset(endPoint.origin.pivotFractionX * size.width, endPoint.origin.pivotFractionY * size.height)
+      // One colour, or no direction: the first colour over the whole box.
+      if (drawn.size == 1 || start == end) {
+        drawRect(first.second)
+        return@drawBehind
+      }
+      drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
+    },
+  )
+}
+
+/**
+ * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its top toolbar the
+ * page's offset and its docking row, while it is composed; a scroll inside it does not.
+ */
+@Composable
+private fun SpeakForScreen(offset: ScrollOffset, dock: (() -> Float)?) {
+  val screen = LocalScreenScroll.current ?: return
+  DisposableEffect(screen, offset, dock) {
+    val claimed = screen.offset == null || screen.offset === offset
+    if (claimed) {
+      screen.offset = offset
+      screen.dock = dock
+    }
+    onDispose {
+      if (claimed && screen.offset === offset) {
+        screen.offset = null
+        screen.dock = null
+      }
+    }
+  }
+}
+
+/**
+ * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
+ * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
+ */
+private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
+  val t = i / 16f
+  t to (kotlin.math.round((1f - t * t * (3f - 2f * t)) * 1e4f) / 1e4f)
+}
+
+/**
+ * `EdgeScrim(.bottom)` (Bloom's `EdgeScrim`): [color] solid at [edge] (`top` or `bottom`) and fading
+ * to nothing at the other, a vertical gradient with Bloom's smoothstep stops, the colour's own alpha
+ * kept under each stop's. It spans the width it is given, a side its frame sets winning (the frame
+ * comes first in [modifier]); its height is its frame's. It fades from the surface it is drawn on
+ * ([Colors.surfaceFill]) unless `.color(…)` names a colour.
+ */
+@Composable
+fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
+  val bottom = edge == Edge.bottom
+  val stops = remember(color, bottom) {
+    val drawn = ScrimStops.map { (at, alpha) ->
+      (if (bottom) 1f - at else at) to color.copy(alpha = color.alpha * alpha)
+    }
+    (if (bottom) drawn.reversed() else drawn).toTypedArray()
+  }
+  Box(
+    modifier.fillMaxWidth().drawBehind {
+      drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops))
+    },
+  )
+}
+
+/**
+ * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
+ * tone's tint behind its accent text; a tone with no tint of its own takes the muted fill.
+ */
+@Composable
+@ReadOnlyComposable
+private fun subtlePair(tint: Tone): Pair<Color, Color> = when (tint) {
+  Tone.support, Tone.secondary -> BloomTheme.palette.secondarySubtle to BloomTheme.palette.secondaryText
+  Tone.accent, Tone.vivid, Tone.primary -> BloomTheme.palette.primarySubtle to BloomTheme.palette.primaryText
+  else -> Colors.mutedFill to Colors.foreground
+}
+
+/**
+ * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
+ * a toggle button whose label slides from [label] to [followingLabel], 8 points and a fade over
+ * 180 ms, as Bloom's does. It is `subtle` and `support` by default, at `sm`. While [following]
+ * it takes the button's selected paint (Bloom's `palette.selected`: the active state's fill, the
+ * rest fill 8% toward black). A press writes the binding's opposite; a disabled or loading one
+ * takes no press. Its width is the longer label's, so it does not jump as it toggles.
+ */
+@Composable
+fun FollowButton(
+  following: Binding<Boolean>,
+  label: String = "Follow",
+  followingLabel: String = "Following",
+  accessibilityLabel: String? = null,
+  accessibilityHint: String? = null,
+  disabled: Boolean = false,
+  style: ButtonStyle = ButtonStyle.subtle,
+  tint: Tone = Tone.support,
+  size: FollowButtonSize = FollowButtonSize.sm,
+  loading: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val on = following.get()
+  val (rest, fg) = when (style) {
+    // The tint composited onto the card, once (`resolveCanonicalButtonPalette`'s
+    // `resolveSurfaceFill(tint, c.card)`): an opaque body, as React Native's native button
+    // draws it, never the bare translucent tint over whatever is behind (a reel's frame).
+    ButtonStyle.subtle -> subtlePair(tint).let { (tintFill, text) -> tintFill.compositeOver(Colors.card) to text }
+    ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
+    else -> Colors.transparent to tint.color
+  }
+  // 8% toward black per channel, in sRGB (`mixColors`); Compose's `lerp` mixes in Oklab.
+  val selected = if (rest == Colors.transparent) rest else Color.Black.copy(alpha = 0.08f).compositeOver(rest)
+  val progress by androidx.compose.animation.core.animateFloatAsState(
+    if (on) 1f else 0f,
+    tween(180),
+    label = "follow",
+  )
+  val (h, padX) = when (size.control) {
+    ControlSize.xs -> 24.dp to 10.dp
+    ControlSize.sm -> 32.dp to 10.dp
+    ControlSize.md -> 36.dp to 12.dp
+    ControlSize.lg -> 44.dp to 16.dp
+    ControlSize.xl -> 56.dp to 20.dp
+  }
+  val shape = RoundedCornerShape(h / 2)
+  // The old kit's `FollowLabel`: `body-semibold` at every size, not the button's own label type.
+  val text = Font.body.copy(color = fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+  val inert = disabled || loading
+  val describe = accessibilityLabel ?: label
+  Box(
+    modifier
+      .height(h)
+      .then(
+        when {
+          style == ButtonStyle.plain -> Modifier
+          // Where the device has the lens (Android 13+), React Native's Button is drawn by it, in the
+          // page (`useLensFrame`): untinted unless solid (`withLens`'s `tint` is a solid's fill), so
+          // a subtle follow button is the neutral lens over what it sits on, followed or not.
+          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU ->
+            Modifier.bloomGlass(
+              if (style == ButtonStyle.solid || style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive()
+              else GlassValue.regular.interactive(),
+              h / 2,
+            )
+          else -> Modifier.bloomMaterial(shape, if (on && !loading) selected else rest)
+        },
+      )
+      .clip(shape)
+      .semantics(mergeDescendants = true) {
+        contentDescription = describe
+        role = Role.Switch
+        toggleableState = androidx.compose.ui.state.ToggleableState(on)
+        if (inert) disabled()
+        // Android's hint is the action's label ("double-tap to …").
+        if (!inert) onClick(label = accessibilityHint) { following.set(!on); true }
+      }
+      .clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) }
+      .padding(horizontal = padX)
+      .graphicsLayer { alpha = if (disabled) 0.5f else 1f },
+    contentAlignment = Alignment.Center,
+  ) {
+    // Both labels laid out: the box is the longer one's width; each slides and fades by progress.
+    Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+      BasicText(
+        label,
+        style = wholePx(text),
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = 1f - progress
+          translationY = -8.dp.toPx() * progress
+        },
+      )
+      BasicText(
+        followingLabel,
+        style = wholePx(text),
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = progress
+          translationY = 8.dp.toPx() * (1f - progress)
+        },
+      )
+    }
+  }
+}
+
+/**
+ * Where a `Task { }` outside any view runs (a plain function's fire-and-forget request, as the
+ * TypeScript runtime starts one and lets it finish): on the main thread, as a view's own scope, and
+ * no failure of one cancels another.
+ */
+val bloomDetachedTasks: kotlinx.coroutines.CoroutineScope =
+  kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)

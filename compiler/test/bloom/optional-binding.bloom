@@ -1,0 +1,6 @@
+/// A binding whose getter may be no value (ReplySettingsMenu's section: no row chosen).
+public func replySelection(_ anyone: Bool, _ nobody: Bool, _ onChange: ([String]) -> Unit) -> Binding<String?> {
+  Binding(get: anyone ? "anyone" : nobody ? "nobody" : none, set: { value in
+    if let value = value { onChange([value]) }
+  })
+}

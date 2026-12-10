@@ -1,0 +1,30 @@
+// A table of columns and rows: column widths, shares and least widths, a sortable column, an empty body's band, a selected row, a
+// denser size and the table's least width (it scrolls sideways in a narrower frame).
+
+public struct Row: Equatable {
+  public let id: String
+  public let amount: String
+}
+
+public struct Payments: View {
+  let rows: [Row]
+  @State private var ascending = false
+
+  public var body: some View {
+    Table(
+      TableHeader(
+        TableColumn("Amount").width("120").align(.end).sort(ascending ? .ascending : .descending) { ascending = !ascending },
+        TableColumn("Description").share(2).minWidth("160"),
+        TableColumn("Status").width(.fit),
+      ),
+      TableBody {
+        for row in rows {
+          TableRow(TableCell(row.amount), TableCell(row.id), TableCell(Text("ok"))).selected(false).id(row.id).onPress { ascending = true }
+        }
+      }
+      .emptyState("No payments"),
+    )
+    .size(.sm)
+    .minWidth("640")
+  }
+}

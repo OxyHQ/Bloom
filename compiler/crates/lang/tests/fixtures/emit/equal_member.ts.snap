@@ -1,0 +1,18 @@
+import { $r, Text, m$padding } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+interface Post {
+  readonly id: string;
+  readonly likes: number;
+}
+
+export interface PostRowProps {
+  readonly post: Post;
+  readonly seen: number;
+  readonly compact?: boolean;
+}
+export function PostRow(props: PostRowProps): Node {
+const $view = m$padding(Text($r(() => `${props.post.id}: ${props.post.likes} (${props.seen})`)), $r(() => (props.compact ?? false) ? 4 : 8));
+return $view;
+}
+

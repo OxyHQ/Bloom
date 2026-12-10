@@ -1,0 +1,98 @@
+// `SidebarPrimaryAction` (kit `src/sidebar/SidebarPrimaryAction.tsx`): the sidebar owns where the action sits, the `Fab` owns how it draws. An extended action while the sidebar is
+// expanded (the glyph and the label, the panel's whole width), the named glyph alone while it is collapsed (the lane's centre). 12 above it, unless it sits at the top (`placement:
+// top`), where the toolbar already spaces its children.
+
+/// A `Fab` of size `md` is 50 across with a 26 glyph, `xs` 40 with a 20 glyph (`FAB_METRICS`).
+let FAB_MD: Double = 50.0
+let FAB_MD_ICON: Double = 26.0
+let FAB_XS: Double = 40.0
+let FAB_XS_ICON: Double = 20.0
+
+/// `Fab` (kit `src/fab`) as the sidebar draws it: a circle (`shape: 'circle'`), `md` extended across the panel with its label (`headline-medium`), `xs` the glyph alone, centred, once
+/// the panel is collapsed. The DOM draws it with the language's `Button`, at the Fab's own geometry. `colors` is the Fab's `colors` (a brand's fill and label); without them the
+/// button's neutral inverted pair.
+/// The Fab's `colors`: a brand's fill and label.
+public struct SidebarFabColors {
+  public let background: Color
+  public let foreground: Color
+}
+
+public struct SidebarFab: View {
+  public let icon: (Double) -> View
+  public let label: String
+  public let collapsed: Bool
+  public let onPress: () -> Unit
+  /// The rail's action (`rail`): `md` as a circle, collapsed, instead of the collapsed panel's `xs`.
+  public var rail: Bool = false
+  /// The Fab's `colors`: a brand's fill and label, solid. Without them the `tone`'s own solid pair.
+  public var colors: SidebarFabColors? = none
+  public var tone: Tone = .neutral
+
+  public var body: some View {
+    let diameter = rail ? FAB_MD : FAB_XS
+    let glyph = rail ? FAB_MD_ICON : FAB_XS_ICON
+    VStack(alignment: .center, spacing: .none) {
+    if collapsed {
+      if let colors {
+        Button(icon(glyph))
+          .colors(colors.background, colors.foreground)
+          .shape(.circle)
+          .size(.sm)
+          .frame(width: diameter, height: diameter)
+          .label(label)
+          .id("sidebar-fab")
+          .onPress { onPress() }
+      } else {
+        Button(icon(glyph))
+          .tint(tone)
+          .shape(.circle)
+          .size(.sm)
+          .frame(width: diameter, height: diameter)
+          .label(label)
+          .id("sidebar-fab")
+          .onPress { onPress() }
+      }
+    } else {
+      if let colors {
+        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, "6"))
+          .colors(colors.background, colors.foreground)
+          .size(.lg)
+          .frame(width: .full, height: FAB_MD)
+          .label(label)
+          .id("sidebar-fab")
+          .onPress { onPress() }
+      } else {
+        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, "6"))
+          .tint(tone)
+          .size(.lg)
+          .frame(width: .full, height: FAB_MD)
+          .label(label)
+          .id("sidebar-fab")
+          .onPress { onPress() }
+      }
+    }
+    }
+    .frame(width: .full)
+  }
+}
+
+public struct SidebarPrimaryAction: View {
+  public let action: SidebarAction
+  public let collapsed: Bool
+  public let geometry: SidebarGeometry
+  /// `top` sits in a top toolbar that already spaces its children, so it adds no air above.
+  public var top: Bool = false
+  /// The rail's action (`rail`): the glyph alone, `md`, with no air above (the rail pads it).
+  public var rail: Bool = false
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      SidebarFab(icon: { side in action.icon().frame(width: side, height: side) }, label: action.label, collapsed: collapsed || rail, onPress: action.onPress, rail: rail)
+    }
+    .frame(width: .full)
+    .padding(.top, top || rail ? .none : .md)
+    .padding(.horizontal, collapsed ? 0.0 : geometry.expandedInset)
+    .shrink(.never)
+    .id("sidebar-primary-action")
+  }
+}

@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Compiles whole generated Android apps with kotlinc, as `bloom build android` would before it assembles an APK: the example apps
+# (Demo, LiveChat, Stories) and one app that imports every module of BloomUI (ui/) and BloomSocial (ui/social), the shared code real
+# apps (Mention, Gemies) build on. `bloom check --platform android` runs no kotlinc, and the goldens hold one construct each: a
+# function of BloomSocial returning a `Length`, or a `Video(player:)` given `.autoplay()`, passed both and broke Mention's APK. Here any
+# kotlinc error in the emitter's output, the runtime or a shared module fails the script.
+#
+# Each app is generated (`bloom build android --generate`) and its Kotlin compiled (`:app:compileDebugKotlin`, one ABI) by GRADLE
+# (CI's is `bash .github/scripts/gradle-retrying-downloads.sh`, split into words; by default the Gradle distribution of
+# GRADLE_USER_HOME_DIR); extra arguments go to every Gradle run. CI runs it on the `android` job after compile-goldens.sh
+# (.github/actions/android-native-check), with that job's Gradle, SDK and dependency cache, in a temporary directory, with no daemon.
+#   APPS="Stories UI" compiler/crates/native/scripts/compile-apps.sh    only those (an example's folder name, or UI)
+#   compiler/crates/native/scripts/compile-apps.sh --hook                from the pre-push hook (scripts/pre-push.mjs): the toolchain
+#     is the environment's, else the owner's under <the folder holding Bloom>/.android-build (jdk, sdk, gradle); without a JDK, an
+#     Android SDK, Gradle or cargo it skips with a warning instead of failing.
+#
+# On the owner's machine (where <the folder holding Bloom>/.android-build exists, or $ANDROID_CHECK_LOCK is set) the Gradle runs go
+# one at a time: every repo's Android check (this one, Gemies' and Mention's scripts/check-bloom-against-origin.sh --android) takes
+# the same lock, $ANDROID_CHECK_LOCK (default .android-build/android-check.lock: a mkdir directory holding its holder's pid).
+# Concurrent Kotlin compiles in one shared daemon ran out of memory (GC overhead limit exceeded) and blocked pushes for an hour. A
+# queued run waits its turn; a holder that died is reaped; after $ANDROID_CHECK_LOCK_WAIT minutes (default 45) it FAILS with who
+# holds the lock, it never skips. The apps are kept in .android-build/android-check/Bloom-apps (their generated .bloom/ and Gradle's
+# build reused, so the compile is incremental), and Gradle runs on the daemon with the heap every repo's check shares
+# ($ANDROID_CHECK_GRADLE_HEAP, default 4g; $ANDROID_CHECK_KOTLIN_HEAP, default 6g), one warm daemon for all of them.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+C=$(cd "$HERE/../../.." && pwd)
+say() { echo "compile-apps: $*" >&2; }
+hook=false
+if [ "${1:-}" = --hook ]; then
+  hook=true
+  shift
+  # A hook inherits GIT_DIR and friends.
+  while read -r var; do unset "$var"; done < <(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p')
+fi
+main=$(cd "$(git -C "$C" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
+tools=${OXYHQ_ROOT:-$(dirname "$main")}/.android-build
+if $hook; then
+  [ -n "${JAVA_HOME:-}" ] || [ ! -x "$tools/jdk/Contents/Home/bin/java" ] || export JAVA_HOME="$tools/jdk/Contents/Home"
+  [ -n "${ANDROID_HOME:-}" ] || [ ! -d "$tools/sdk" ] || export ANDROID_HOME="$tools/sdk"
+  [ -n "${GRADLE_USER_HOME_DIR:-}${GRADLE_USER_HOME:-}" ] || [ ! -d "$tools/gradle" ] || export GRADLE_USER_HOME_DIR="$tools/gradle"
+  skip() {
+    say "$1; skipped (CI's android job still compiles them)."
+    exit 0
+  }
+  { [ -n "${JAVA_HOME:-}" ] || command -v java >/dev/null 2>&1; } || skip "no JDK (JAVA_HOME)"
+  [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME" ] || skip "no Android SDK (ANDROID_HOME)"
+  command -v cargo >/dev/null 2>&1 || skip "cargo is not on PATH"
+fi
+GRADLE_HOME_DIR=${GRADLE_USER_HOME_DIR:-${GRADLE_USER_HOME:-$HOME/.gradle}}
+export ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/Android/Sdk}
+export GRADLE_USER_HOME=$GRADLE_HOME_DIR
+TARGET=${CARGO_TARGET_DIR:-$C/target}
+cargo build -q --manifest-path "$C/Cargo.toml" -p bloomc --bin bloom
+BLOOM="$TARGET/debug/bloom"
+GRADLE=${GRADLE:-$(ls -d "$GRADLE_HOME_DIR"/wrapper/dists/gradle-*-bin/*/gradle-*/bin/gradle 2>/dev/null | head -1 || true)}
+if [ -z "$GRADLE" ]; then
+  $hook && { say "no Gradle in $GRADLE_HOME_DIR; skipped (CI's android job still compiles them)."; exit 0; }
+  say "no Gradle (set GRADLE, or GRADLE_USER_HOME_DIR to a Gradle home with a distribution)"
+  exit 1
+fi
+APPS=${APPS:-Demo LiveChat Stories UI}
+
+# The machine's Android compile lock (the same protocol as Gemies' and Mention's check-bloom-against-origin.sh): a directory made
+# with mkdir, which is atomic, holding the pid and start time of its holder and what it does. A holder no longer running is reaped
+# (one waiter at a time, under <lock>.reap); a lock without a pid is reaped after 30 min. Waiting longer than
+# $ANDROID_CHECK_LOCK_WAIT minutes fails.
+held_lock=""
+started_of() { ps -o lstart= -p "$1" 2>/dev/null || true; }
+lock_stale() {
+  local pid
+  pid="$(cat "$1/pid" 2>/dev/null || true)"
+  if [[ -z "$pid" ]]; then
+    [[ -n "$(find "$1" -maxdepth 0 -mmin +30 2>/dev/null)" ]]
+  else
+    [[ "$(started_of "$pid")" != "$(cat "$1/started" 2>/dev/null || true)" ]]
+  fi
+}
+lock_take() { # lock_take <dir> <what this run does>
+  local lock="$1" wait_min="${ANDROID_CHECK_LOCK_WAIT:-45}" start=$SECONDS next=0 pid what
+  mkdir -p "$(dirname "$lock")"
+  until mkdir "$lock" 2>/dev/null; do
+    if lock_stale "$lock"; then
+      [[ -z "$(find "$lock.reap" -maxdepth 0 -mmin +1 2>/dev/null)" ]] || rmdir "$lock.reap" 2>/dev/null || true
+      if mkdir "$lock.reap" 2>/dev/null; then
+        if lock_stale "$lock"; then
+          say "reaping $lock, left by pid $(cat "$lock/pid" 2>/dev/null || echo '?') ($(cat "$lock/what" 2>/dev/null || echo '?'))"
+          rm -rf "$lock"
+        fi
+        rmdir "$lock.reap" 2>/dev/null || true
+      fi
+      continue
+    fi
+    pid="$(cat "$lock/pid" 2>/dev/null || echo '?')"
+    what="$(cat "$lock/what" 2>/dev/null || echo '?')"
+    if (( SECONDS - start >= wait_min * 60 )); then
+      say "FAILED: $lock is still held after ${wait_min} min, by pid $pid ($what). Nothing was compiled, so the push stops; push again when it is free (if pid $pid is hung, stop it). ANDROID_CHECK_LOCK_WAIT sets the wait in minutes."
+      exit 1
+    fi
+    if (( SECONDS >= next )); then
+      say "waiting for $lock: pid $pid holds it ($what); $((SECONDS - start)) s so far, up to ${wait_min} min."
+      next=$((SECONDS + 60))
+    fi
+    sleep 2
+  done
+  echo $$ >"$lock/pid"
+  started_of $$ >"$lock/started"
+  echo "$2" >"$lock/what"
+  held_lock=$lock
+}
+lock_release() { [[ -z "$held_lock" || "$(cat "$held_lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$held_lock"; held_lock=""; }
+
+# bash 3.2 (macOS's) exits 0 on an unbound variable when an EXIT trap is set: only a run that reaches its end passes.
+finished=false
+if [ -n "${ANDROID_CHECK_LOCK:-}" ] || [ -d "$tools" ]; then
+  # The owner's machine: one compile at a time, in kept app folders, on the shared warm daemon with the shared heap.
+  trap 'lock_release; [[ $finished == true ]] || exit 1' EXIT
+  lock_take "${ANDROID_CHECK_LOCK:-$tools/android-check.lock}" "Bloom $(git -C "$C" rev-parse --short HEAD): compile-apps.sh ($APPS)"
+  work=$tools/android-check/Bloom-apps
+  mkdir -p "$work"
+  export GRADLE_OPTS="${GRADLE_OPTS:+$GRADLE_OPTS }-Dorg.gradle.jvmargs=-Xmx${ANDROID_CHECK_GRADLE_HEAP:-4g} -Dorg.gradle.project.kotlin.daemon.jvmargs=-Xmx${ANDROID_CHECK_KOTLIN_HEAP:-6g}"
+  daemon=()
+else
+  work=$(mktemp -d "${TMPDIR:-/tmp}/bloom-compile-apps.XXXXXX")
+  trap 'rm -rf "$work"; [[ $finished == true ]] || exit 1' EXIT
+  daemon=(--no-daemon)
+fi
+# The app of every BloomUI and BloomSocial module: each is imported, so each is compiled into it (the modules an app imports are
+# its program). The module lists are read from their manifests, so a module added there is held here too.
+ui_app() {
+  local dir=$work/UIBench modules
+  mkdir -p "$dir/Sources/UIBench"
+  modules=$(sed -n 's/.*\.module("\([A-Za-z]*\)".*/\1/p' <(grep -o '\.module("[A-Za-z]*"' "$C/ui/Package.bloom" "$C/ui/social/Package.bloom"))
+  cat > "$dir/Package.bloom" <<EOF
+let package = Package(
+  name: "UIBench",
+  platforms: [.android(26), .web],
+  dependencies: [
+    .package("BloomUI", path: "$C/ui"),
+    .package("BloomSocial", path: "$C/ui/social"),
+  ],
+  app: App(id: "so.bloom.uibench", version: "0.1.0", build: 1, displayName: "UIBench"),
+  targets: [.app("UIBench", path: "Sources/UIBench", dependencies: ["BloomUI", "BloomSocial"])]
+)
+EOF
+  {
+    echo "import Bloom"
+    for m in $modules; do echo "import $m"; done
+    printf '\nstruct App: View {\n  var body: some View { Text("UIBench") }\n}\n'
+  } > "$dir/Sources/UIBench/App.bloom"
+  echo "$dir"
+}
+
+status=0
+for app in $APPS; do
+  if [ "$app" = UI ]; then
+    dir=$(ui_app)
+  else
+    # A copy, so the checkout keeps no .bloom/ of its own; a kept folder keeps its own .bloom/ (the generated project and its
+    # build) and takes everything else afresh.
+    dir=$work/$app
+    mkdir -p "$dir"
+    find "$dir" -mindepth 1 -maxdepth 1 ! -name .bloom -exec rm -rf {} +
+    (cd "$C/examples/$app" && tar --exclude .bloom -cf - .) | (cd "$dir" && tar -xf -)
+    # The examples name their dependencies by paths relative to examples/ (`../../ui/social`).
+    sed -i.bak "s#path: \"\.\./\.\./#path: \"$C/#g" "$dir/Package.bloom" && rm -f "$dir/Package.bloom.bak"
+  fi
+  started=$(date +%s)
+  if ! (cd "$dir" && "$BLOOM" build android --generate >/dev/null); then
+    echo "compile-apps: $app: the Kotlin backend could not emit it" >&2
+    status=1
+    continue
+  fi
+  if (cd "$dir/.bloom/native/android" && $GRADLE ${daemon[@]+"${daemon[@]}"} -q :app:compileDebugKotlin -PbloomArchitectures=arm64-v8a "$@"); then
+    echo "compile-apps: $app compiles ($(($(date +%s) - started)) s)"
+  else
+    echo "compile-apps: $app: kotlinc rejects its generated Kotlin (above)" >&2
+    status=1
+  fi
+done
+finished=true
+exit $status

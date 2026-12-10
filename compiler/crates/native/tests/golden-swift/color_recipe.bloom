@@ -1,0 +1,12 @@
+public struct Card: View {
+  private let appearance = Appearance.shared
+  public var body: some View {
+    VStack {
+      // One recipe and one scheme, whatever the order they are written in.
+      Text("a").contrast(0.5).colorPreset(.blue).colorScope(.dark)
+      Text("b").seed("#ff6a00").secondarySeed("#ffb300").tertiarySeed("#00a88f").colorVariant(.expressive)
+      // The person's appearance: nil is the scheme in scope.
+      Text("c").colorScope(appearance.scheme)
+    }
+  }
+}

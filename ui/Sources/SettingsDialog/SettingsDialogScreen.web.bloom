@@ -1,0 +1,24 @@
+// The settings route on the web (`/settings`, `/settings/<page>`: a link, a reload, the address typed): the settings are a dialog here, never a screen of the stack, so the
+// route opens the dialog at its page and leaves the address, back to the screen under it, or `state.home` when there is none (the kit's `SettingsRoute`). The dialog itself
+// is the shell's `SettingsDialog`. `SettingsDialogScreen.bloom` is the native hosts', where the route is the settings' own screen.
+
+/// The settings route's screen: on the web it opens the dialog at `page` and goes back; on a native host, the list or the page.
+public struct SettingsDialogScreen: View {
+  public let state: SettingsDialogState
+  public let page: String?
+  public let title: String
+  public let groups: [SettingsDialogGroup]
+  public let content: (String) -> View
+  public var pageTitle: ((String) -> String?)? = none
+  public var header: (() -> View)? = none
+  public var pageActions: ((String) -> View)? = none
+  public var labels: SettingsDialogLabels = SettingsDialogLabels()
+
+  public var body: some View {
+    VStack(spacing: .none) {}
+    .task(id: page ?? "") {
+      state.open(page)
+      if canDismiss() { dismiss() } else { replace(state.home) }
+    }
+  }
+}

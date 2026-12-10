@@ -1,0 +1,131 @@
+// A screen's own primary action (the original kit's `Screen primaryAction` with `ScreenActionScope`, `app-shell/screen-action.ts`): one
+// primary action on screen at a time. A screen with its own (Saved's New folder) declares it with `ScreenPrimaryAction`, which claims the
+// shell's action slot while that screen is in front and gives it back when the screen is covered or leaves; the shell's own action (the
+// compose FAB) steps aside meanwhile, never two floating buttons stacked in one corner. Where it is drawn is the shell's, not the screen's:
+//
+// - a window with the app's tab bar (compact): the bar's FAB slot (`BottomBar(…).action(FAB(…))`), whose glyph, label and press the bar
+//   asks of the slot (`icon(_:)`, `label(_:)`, `press(_:)`), its own when nobody claims it;
+// - a window without one (from `lg`, or an app with no bar): `AppShell` draws the action at the main panel's foot, at its trailing end,
+//   floating over the content (it reserves nothing and draws no edge, as the original's action-only footer).
+//
+// The sidebar's own action (a compose row) is not a floating action and stays. The slot is the same on the DOM and on Android: it is plain
+// state the shell and the bar read, the claim the screen's focus effect (`.onScreenFocus` / `.onScreenBlur`).
+
+/// What a screen puts in the shell's action slot: a glyph, its label (the accessible name, and the extended FAB's words) and its press.
+public struct ShellAction {
+  public let icon: Glyph
+  public let label: String
+  public let onPress: () -> Void
+}
+
+/// The shell's action slot: who claims it, and what it shows. One per app (`shared`).
+@Observable
+public final class ShellActionSlot {
+  public static let shared = ShellActionSlot()
+  /// The claim in front: its owner (a `ScreenPrimaryAction`'s id) and its action; none while the shell's own action shows.
+  private(set) var owner: String? = none
+  private(set) var action: ShellAction? = none
+  private var issued: Int = 0
+
+  /// A fresh owner id, for a `ScreenPrimaryAction` as it is made.
+  public func nextOwner() -> String {
+    issued += 1
+    return "screen-action-\(issued)"
+  }
+
+  /// `owner`'s screen is in front with `action`: the slot shows it (the latest claim wins, as the original's `useLatestClaim`).
+  public func claim(_ owner: String, _ action: ShellAction) {
+    self.owner = owner
+    self.action = action
+  }
+
+  /// `owner`'s screen is covered or gone: the slot is the shell's again, unless another screen has claimed it since.
+  public func release(_ owner: String) {
+    if self.owner != owner { return }
+    self.owner = none
+    action = none
+  }
+
+  /// Whether a screen holds the slot.
+  public func claimed() -> Bool { action != none }
+
+  /// Whether `owner` holds the slot.
+  public func holds(_ owner: String) -> Bool { self.owner == owner }
+
+  /// The slot's action: the screen's while one claims it, else none (the shell draws its own).
+  public func current() -> ShellAction? { action }
+
+  /// The glyph the bar's FAB shows: the screen's while one claims the slot, else `fallback` (the app's own action).
+  public func icon(_ fallback: Glyph) -> Glyph { action?.icon ?? fallback }
+
+  /// The bar's FAB's label: the screen's while one claims the slot, else `fallback`.
+  public func label(_ fallback: String) -> String { action?.label ?? fallback }
+
+  /// A press on the bar's FAB: the screen's action while one claims the slot, else `fallback`.
+  public func press(_ fallback: () -> Void) {
+    if let claimed = action { claimed.onPress() } else { fallback() }
+  }
+}
+
+/// A screen's primary action (`Screen primaryAction`): put it anywhere in the screen's view, it draws nothing there. While its screen is in
+/// front it holds the shell's action slot (the bar's FAB, or the panel's foot where there is no bar); covered or gone, it gives it back. Leave
+/// it out (an `if`) when the screen has no action now (signed out).
+public struct ScreenPrimaryAction: View {
+  public let icon: Glyph
+  public let label: String
+  public let onPress: () -> Void
+  private let slot = ShellActionSlot.shared
+  @State private var owner: String = ShellActionSlot.shared.nextOwner()
+
+  func claim() { slot.claim(owner, ShellAction(icon: icon, label: label, onPress: onPress)) }
+
+  public var body: some View {
+    // Nothing of its own to draw: an empty stack that holds the screen's focus effect (no room, no hit area).
+    VStack(spacing: .none) {}
+      // A label that changes while the screen holds the slot (another language) is shown at once.
+      .onChange(of: label) { _, _ in if slot.holds(owner) { claim() } }
+      .onScreenFocus { claim() }
+      .onScreenBlur { slot.release(owner) }
+      .onDisappear { slot.release(owner) }
+  }
+}
+
+/// From which window the panel's foot draws a screen's action: below it the app's bar is drawn, and its FAB holds the action.
+enum ShellActionReach {
+  /// No bar: the foot always draws it.
+  case always
+  /// The compact page, whose bar is drawn below `md`.
+  case fromMd
+  /// The columns, whose bar is drawn below `lg`.
+  case fromLg
+}
+
+/// The action at the main panel's foot (a window without the app's bar): the FAB at the trailing end, 16 from the panel's edge and its foot.
+struct ShellActionRow: View {
+  let action: ShellAction
+  var from: ShellActionReach = .always
+
+  var body: some View {
+    if from == .fromLg {
+      ShellActionFAB(action: action).hidden().when(.lg) { v in v.hidden(false) }
+    } else if from == .fromMd {
+      ShellActionFAB(action: action).hidden().when(.md) { v in v.hidden(false) }
+    } else {
+      ShellActionFAB(action: action)
+    }
+  }
+}
+
+struct ShellActionFAB: View {
+  let action: ShellAction
+
+  var body: some View {
+    HStack(spacing: .none) {
+      FAB(Icon(action.icon)).label(action.label).onPress { action.onPress() }
+    }
+    .justify(.end)
+    .frame(width: .full)
+    .padding(.horizontal, .lg)
+    .padding(.bottom, .lg)
+  }
+}

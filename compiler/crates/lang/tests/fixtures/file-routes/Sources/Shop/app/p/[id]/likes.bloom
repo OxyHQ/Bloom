@@ -1,0 +1,7 @@
+struct LikesScreen: View {
+  let id: String
+
+  var body: some View {
+    Text("Likes of \(id)")
+  }
+}

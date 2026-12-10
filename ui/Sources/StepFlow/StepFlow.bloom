@@ -1,0 +1,64 @@
+// StepFlow: the pieces of a short flow of steps (a first run, an onboarding, a setup), each step one decision, so every app draws them
+// alike: the progress over the steps and the way a step arrives.
+//
+//     VStack {
+//       StepProgress(count: 3, current: step, label: "Step \(step + 1) of 3")
+//       ScrollView { stepContent(step) }
+//       .keyframes(STEP_ARRIVAL_FADE, step + 1)
+//       .keyframes(stepArrival(forward: forward), step + 1)
+//       .id("\(step)")
+//     }
+//
+// - `StepProgress`: one segment per step, the steps done and the current one full (Instagram's and Threads' bar of a first run), read as
+//   one progress bar by its label; the segments themselves are decorative.
+// - `stepArrival(forward:)` and `STEP_ARRIVAL_FADE`: the shared x axis (Material's shared-axis transition): a step slides in from the side
+//   the person is going (from the trailing side forward, from the leading side back) as it fades in, on Bloom's `enter` motion (300 ms,
+//   outQuart). The runtime plays no keyframes under reduced motion, so the step simply appears.
+
+/// Bloom's `enter` motion: 300 ms on outQuart.
+let STEP_ENTER_MS = 300.0
+/// How far a step travels as it arrives.
+public let STEP_ARRIVAL_DISTANCE = 32.0
+
+func stepEnter(_ to: Double) -> [Keyframe] {
+  [Keyframe.timingCurve(to, 0.25, 1.0, 0.5, 1.0, duration: STEP_ENTER_MS)]
+}
+
+/// A step's fade as it arrives.
+public let STEP_ARRIVAL_FADE = KeyframeTrack.opacity(from: 0.0, stepEnter(1.0))
+let STEP_ARRIVAL_FORWARD = KeyframeTrack.x(from: STEP_ARRIVAL_DISTANCE, stepEnter(0.0))
+let STEP_ARRIVAL_BACK = KeyframeTrack.x(from: -STEP_ARRIVAL_DISTANCE, stepEnter(0.0))
+
+/// A step's slide as it arrives: from the trailing side when the person went forward, from the leading side when they went back.
+public func stepArrival(forward: Bool) -> KeyframeTrack {
+  forward ? STEP_ARRIVAL_FORWARD : STEP_ARRIVAL_BACK
+}
+
+/// The fill of each of `count` segments with the step at `current`: the steps done and the current one full, the rest empty; a
+/// `current` past the last step fills them all.
+public func stepProgressFills(count: Int, current: Int) -> [Double] {
+  var fills: [Double] = []
+  for index in 0..<max(0, count) {
+    fills.append(index <= current ? 1.0 : 0.0)
+  }
+  return fills
+}
+
+/// The progress over a flow's steps: `count` segments 4 apart, filled through `current`, named by `label` ("Step 2 of 3") as one
+/// progress bar.
+public struct StepProgress: View {
+  let count: Int
+  let current: Int
+  let label: String
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      for (index, fill) in stepProgressFills(count: count, current: current).enumerated() {
+        Meter(fill).decorative().thickness(.xs).grow().id(index)
+      }
+    }
+    .frame(width: .full)
+    .role(.progressbar)
+    .label(label)
+  }
+}

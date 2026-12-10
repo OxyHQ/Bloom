@@ -1,0 +1,249 @@
+import Stories
+
+func item(_ id: String, seen: Bool = false) -> StoryItem {
+  StoryItem(id: id, url: "https://example.com/\(id).jpg", seen: seen)
+}
+
+func people() -> [StoryUser] {
+  [
+    StoryUser(id: "ana", name: "Ana", items: [item("a1", seen: true), item("a2"), item("a3")]),
+    StoryUser(id: "bo", name: "Bo", items: []),
+    StoryUser(id: "cy", name: "Cy", items: [item("c1", seen: true), item("c2", seen: true)]),
+  ]
+}
+
+test("a person's stories open at their first unseen item, else the first") {
+  let users = people()
+  #expect(storyFirstUnseen(users[0]) == 1)
+  #expect(storyFirstUnseen(users[2]) == 0)
+  #expect(storyStart(users, userID: "ana") == StoryPosition(user: 0, item: 1))
+  #expect(storyStart(users, userID: "cy") == StoryPosition(user: 2, item: 0))
+  #expect(storyStart(users, userID: none) == StoryPosition(user: 0, item: 1))
+}
+
+test("the ring is the gradient while something is unseen, grey once all is seen, green for close friends") {
+  var users = people()
+  #expect(storyRing(users[0]) == StoryRing.unseen)
+  #expect(storyRing(users[1]) == StoryRing.bare)
+  #expect(storyRing(users[2]) == StoryRing.seen)
+  users[0].closeFriends = true
+  #expect(storyRing(users[0]) == StoryRing.closeFriends)
+}
+
+test("next goes through a person's items, then to the next person with stories, and ends past the last") {
+  let users = people()
+  #expect(storyNext(users, StoryPosition(user: 0, item: 1)) == StoryPosition(user: 0, item: 2))
+  // Bo has no stories: Cy comes next, at their first unseen (all seen: the first).
+  #expect(storyNext(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 2, item: 0))
+  #expect(storyNext(users, StoryPosition(user: 2, item: 1)) == none)
+}
+
+test("previous goes back through the items, then to the previous person's last, and the very first starts again") {
+  let users = people()
+  #expect(storyPrevious(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 0, item: 1))
+  #expect(storyPrevious(users, StoryPosition(user: 2, item: 0)) == StoryPosition(user: 0, item: 2))
+  #expect(storyPrevious(users, StoryPosition(user: 0, item: 0)) == StoryPosition(user: 0, item: 0))
+}
+
+test("a swipe moves a whole person, skipping those with no stories") {
+  let users = people()
+  #expect(storyNextUser(users, StoryPosition(user: 0, item: 2)) == StoryPosition(user: 2, item: 0))
+  #expect(
+    storyPreviousUser(users, StoryPosition(user: 2, item: 1)) == StoryPosition(user: 0, item: 1),
+  )
+  #expect(storyPreviousUser(users, StoryPosition(user: 0, item: 1)) == none)
+  #expect(storyNextUser(users, StoryPosition(user: 2, item: 0)) == none)
+}
+
+test("a picture shows five seconds unless it says, a video its own length") {
+  #expect(storyDurationMS(item("a")) == 5000.0)
+  #expect(storyDurationMS(StoryItem(id: "v", kind: .video, url: "v.mp4")) == 0.0)
+  #expect(
+    storyDurationMS(StoryItem(id: "v", kind: .video, url: "v.mp4", duration: 12.5)) == 12500.0,
+  )
+  #expect(storyDurationMS(StoryItem(id: "t", kind: .text, text: "Hi", duration: 3.0)) == 3000.0)
+}
+
+test("past segments are full and the rest empty") {
+  #expect(storySegmentFill(index: 0, current: 2) == 1.0)
+  #expect(storySegmentFill(index: 2, current: 2) == 0.0)
+  #expect(storySegmentFill(index: 3, current: 2) == 0.0)
+}
+
+test("an item's age reads now, minutes, hours, days, weeks") {
+  #expect(storyAge(12.0) == "now")
+  #expect(storyAge(300.0) == "5m")
+  #expect(storyAge(7300.0) == "2h")
+  #expect(storyAge(3.0 * 86400.0) == "3d")
+  #expect(storyAge(8.0 * 86400.0) == "1w")
+  #expect(storyAge(-5.0) == "now")
+}
+
+test("\"Seen by\" counts the item's own viewers, else the person's") {
+  let user = StoryUser(
+    id: "me",
+    name: "Me",
+    items: [item("m1"), StoryItem(id: "m2", url: "x", viewers: 3)],
+    isOwn: true,
+    viewers: 9,
+  )
+  #expect(storyViewerCount(user, user.items[0]) == 9)
+  #expect(storyViewerCount(user, user.items[1]) == 3)
+}
+
+test("the viewer's heart is the one pressed there, else the item's own") {
+  let liked = StoryItem(id: "l", url: "x", liked: true)
+  let plain = item("p")
+  #expect(storyLiked(liked, [:]))
+  #expect(!storyLiked(plain, [:]))
+  #expect(storyLiked(plain, ["p": true]))
+  #expect(!storyLiked(liked, ["l": false]))
+}
+
+test("a highlight's reel is one person named by it, every item seen so it opens at the first") {
+  let highlight = StoryHighlight(id: "h1", title: "Trips", cover: "https://example.com/c.jpg")
+  let reel = storyHighlightReel(highlight, items: [item("a1"), item("a2")], own: true)
+  #expect(reel.id == "h1")
+  #expect(reel.name == "Trips")
+  #expect(reel.avatar == "https://example.com/c.jpg")
+  #expect(reel.isOwn)
+  #expect(storyAllSeen(reel))
+  #expect(storyStart([reel], userID: "h1") == StoryPosition(user: 0, item: 0))
+}
+
+test("chosen stories go into a highlight oldest first; one with no time keeps its place after") {
+  var old = item("old")
+  old.createdAt = 100.0
+  var mid = item("mid")
+  mid.createdAt = 200.0
+  var new = item("new")
+  new.createdAt = 300.0
+  #expect(storyChosenInOrder([new, mid, old], chosen: ["new", "old", "gone", "mid"]) == ["old", "mid", "new", "gone"])
+}
+
+test("a press chooses a story or lets it go, never past the limit") {
+  #expect(storyToggled([], "a") == ["a"])
+  #expect(storyToggled(["a", "b"], "a") == ["b"])
+  #expect(storyToggled(["a", "b"], "c", limit: 2) == ["a", "b"])
+  #expect(storyToggled(["a", "b"], "b", limit: 2) == ["a"])
+}
+
+test("a card's day is short, the month by its name") {
+  let day = storyDay(86400.0 * 10.0 + 43200.0)
+  #expect(day.contains("11"))
+  #expect(day.contains("Jan"))
+}
+
+test("a picture far from 9:16 is drawn whole over its blurred copy; one near it fills the card") {
+  var tall = item("t")
+  tall.aspect = 0.56
+  #expect(storyFitted(tall) == StoryFit.cover)
+  var square = item("s")
+  square.aspect = 1.0
+  #expect(storyFitted(square) == StoryFit.contain)
+  var unknown = item("u")
+  #expect(storyFitted(unknown) == StoryFit.cover)
+  unknown.fit = .contain
+  #expect(storyFitted(unknown) == StoryFit.contain)
+}
+
+test("a caption's lines line up by where it sits across the card") {
+  #expect(storyOverlayAlignment(0.06) == "start")
+  #expect(storyOverlayAlignment(0.5) == "center")
+  #expect(storyOverlayAlignment(0.9) == "end")
+}
+
+test("a song's sticker says its title and artist, a reply its author and words, a label its own") {
+  let song = StoryOverlay(id: "m", kind: .music, text: "The Joy of Being a Woman", subtitle: "Sandy Posey")
+  #expect(storyOverlayLabel(song) == "The Joy of Being a Woman, Sandy Posey")
+  let reply = StoryOverlay(id: "r", kind: .reply, text: "Qué bonito", subtitle: "Ana")
+  #expect(storyOverlayLabel(reply) == "Ana: Qué bonito")
+  let words = StoryOverlay(id: "t", text: "Studio session")
+  #expect(storyOverlayLabel(words) == "Studio session")
+  let named = StoryOverlay(id: "l", kind: .link, text: "bloom.so", label: "Open bloom.so")
+  #expect(storyOverlayLabel(named) == "Open bloom.so")
+}
+
+test("only the next item's picture, or a video's still, loads ahead; words load nothing") {
+  #expect(storyPreload(item("p")) == "https://example.com/p.jpg")
+  var clip = item("v")
+  clip.kind = .video
+  #expect(storyPreload(clip) == none)
+  clip.poster = "https://example.com/v.jpg"
+  #expect(storyPreload(clip) == "https://example.com/v.jpg")
+  var words = item("w")
+  words.kind = .text
+  #expect(storyPreload(words) == none)
+}
+
+test("a ring with an outer gap takes the plain avatar's box: 72 + (2.5 + 2.5 + 4) × 2 = 90") {
+  #expect(storyRingBox(72.0, outer: 4.0) == 90.0)
+  #expect(storyRingBox(56.0) == 66.0)
+}
+
+test("a shared card's width snaps to 5 % between 30 % and 100 % of the frame") {
+  #expect(storyCardWidth(0.8) == "80%")
+  #expect(storyCardWidth(0.62) == "60%")
+  #expect(storyCardWidth(0.1) == "30%")
+  #expect(storyCardWidth(1.4) == "100%")
+}
+
+test("a shared card is its clip's shape between 9:16 and square, 4:5 for words or when not available") {
+  #expect(storyCardAspect(StoryShared(id: "p", video: "v.mp4", aspect: 0.5625)) == 0.5625)
+  #expect(storyCardAspect(StoryShared(id: "p", image: "a.jpg", aspect: 1.78)) == 1.0)
+  #expect(storyCardAspect(StoryShared(id: "p", text: "words")) == 0.8)
+  #expect(storyCardAspect(StoryShared(id: "p", available: false, image: "a.jpg")) == 0.8)
+}
+
+test("a shared card's centre sits where its author put it, never off the frame nor over the author's row") {
+  // A square picture 80 % wide is 0.45 of the 9:16 frame's height: centred at 0.5, its bias is 0.5.
+  let square = StoryShared(id: "p", image: "a.jpg", aspect: 1.0, y: 0.5, scale: 0.8)
+  #expect(abs(storyCardBias(square) - 0.5) < 0.0001)
+  var high = square
+  high.y = 0.1
+  // Never into the author's row: its top stays at 0.11 of the frame.
+  #expect(abs(storyCardBias(high) * 0.55 - STORY_CARD_SAFE_TOP) < 0.0001)
+  let tall = StoryShared(id: "p", video: "v.mp4", aspect: 0.5625, y: 0.3, scale: 0.9)
+  #expect(storyCardBias(tall) == 1.0)
+  var low = square
+  low.y = 0.7
+  #expect(abs(storyCardBias(low) - (0.7 - 0.225) / 0.55) < 0.0001)
+}
+
+test("a clip's length reads as minutes and seconds; only a clip the reader may see has a sound") {
+  #expect(storyClipLength(41.0) == "0:41")
+  #expect(storyClipLength(725.4) == "12:05")
+  var clip = StoryItem(id: "s", kind: .shared, shared: StoryShared(id: "p", video: "v.mp4"))
+  #expect(storyHasSound(clip))
+  clip.shared = StoryShared(id: "p", available: false, video: "v.mp4")
+  #expect(!storyHasSound(clip))
+  #expect(storyPreload(StoryItem(id: "s", kind: .shared, shared: StoryShared(id: "p", image: "a.jpg"))) == "a.jpg")
+}
+
+test("a ring's gaps are cut out, not painted: the stroke is what the picture and its gap leave of the box") {
+  // 56 + 2.5 × 2 cut out of the 66 box leaves the 2.5 stroke on each side.
+  #expect((storyRingBox(56.0) - (56.0 + STORY_RING_GAP * 2.0)) / 2.0 == STORY_RING_WIDTH)
+  // The "+" badge's 16 disc and its 2 gap make its 20 box.
+  #expect(STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0 == 16.0)
+}
+
+test("a seen ring is thinner than an unseen one and keeps its box: only the stroke changes when it turns grey") {
+  #expect(STORY_RING_SEEN_WIDTH < STORY_RING_WIDTH)
+  // The grey ring's hole leaves more gap round the picture, never a smaller box.
+  let box = storyRingBox(72.0)
+  #expect(box - STORY_RING_SEEN_WIDTH * 2.0 > 72.0 + STORY_RING_GAP * 2.0)
+}
+
+test("a shared card sits across the frame where its author put it, kept inside it") {
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.5, scale: 0.6)) == "20%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.3, scale: 0.4)) == "10%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.05, scale: 0.6)) == "0%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.95, scale: 0.6)) == "40%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.5, scale: 1.0)) == "0%")
+}
+
+test("the LIVE pill's box is declared, so its gap is cut out of the ring at the pill's own size and place") {
+  // 28.5 by 13 with its 2 gap: the 32.5 by 17 the pill took in its 2 border, on the box's foot.
+  #expect(STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0 == 32.5)
+  #expect(STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0 == 17.0)
+}

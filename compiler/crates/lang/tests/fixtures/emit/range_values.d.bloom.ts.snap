@@ -1,0 +1,23 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export declare function window(from: number, to: number): { readonly lowerBound: number; readonly upperBound: number };
+export declare function inclusive(n: number): { readonly lowerBound: number; readonly upperBound: number };
+export declare function facts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function closedFacts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function literalCount(n: number): number;
+export declare function inside(x: number, r: { readonly lowerBound: number; readonly upperBound: number }): boolean;
+export declare function unit(x: number): boolean;
+export declare function early(name: string): boolean;
+export declare function sum(r: { readonly lowerBound: number; readonly upperBound: number }): number;
+export declare function evens(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function odd(n: number): readonly number[];
+export declare function labels(r: { readonly lowerBound: number; readonly upperBound: number }): readonly string[];
+export declare function all(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function later(n: number): readonly number[];
+export declare function indexed(xs: readonly string[]): number;
+export interface TicksProps {
+  readonly span: { readonly lowerBound: number; readonly upperBound: number };
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Ticks())` in Bloom, `mount(Ticks, element, props)` from TS). */
+export declare const Ticks: (props: TicksProps) => Node;
+export declare function slices(xs: readonly number[], n: number, r: { readonly lowerBound: number; readonly upperBound: number }): readonly (readonly number[])[];
+export declare function strings(s: string, n: number): readonly string[];

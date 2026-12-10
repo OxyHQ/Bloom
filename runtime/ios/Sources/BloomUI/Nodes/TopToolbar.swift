@@ -1,0 +1,318 @@
+// A .bloom Top toolbar configures the system navigation bar of its destination. UIKit keeps
+// ownership of scroll-edge masking, back gestures, grouping and the toolbar's hit targets.
+#if canImport(SwiftUI)
+import SwiftUI
+
+public struct TopToolbar {
+  let title: String
+  private(set) var presentationStyle = Tokens.TopToolbarPresentation.floating
+  private(set) var edge = Tokens.ScrollEdge.auto
+  private(set) var titleDisplay = Tokens.TitleDisplay.inline
+  private(set) var leading: [AnyView] = []
+  private(set) var trailing: [AnyView] = []
+  private(set) var searchField: Search?
+  /// `.frame(maxWidth:)`: the column's width. The system navigation bar owns its width, so it is kept and not applied.
+  private(set) var maxWidth: Double?
+  // The title's look (Chrome.kt's `TopToolbar` and `ToolbarIdentity`): drawn in the bar's principal slot when it is more than the
+  // system's plain title (a visual, a subtitle, a capsule, a press, or a title that comes with the scroll).
+  private(set) var align = Tokens.TitleAlign.start
+  private(set) var reveal = Tokens.TitleReveal.auto
+  private(set) var layout = Tokens.TitleLayout.inline
+  private(set) var appearance = Tokens.TitleAppearance.plain
+  private(set) var visual: AnyView?
+  private(set) var subtitleText: String?
+  private(set) var titleActionLabel: String?
+  private(set) var titleActionRun: (@MainActor () -> Void)?
+  // Back: a screen's own (`.onBack`), its accessible name, or none (`.navigationBarBackButtonHidden()`).
+  private(set) var backAction: (@MainActor () -> Void)?
+  private(set) var backText = "Back"
+  private(set) var backHidden = false
+  /// `.tone(.onImage)`: over media. The system bar draws its own material over what scrolls under it, so it is kept.
+  private(set) var toolbarTone = Tokens.TopToolbarTone.default
+  /// `.inPage()`: the bar is the page's own. A system navigation bar always is, so it is kept.
+  private(set) var inPageFlag = false
+
+  public init(_ title: String = "") { self.title = title }
+
+  public func presentation(_ style: Tokens.TopToolbarPresentation) -> Self {
+    var copy = self; copy.presentationStyle = style; return copy
+  }
+
+  public func bloomTitleDisplay(_ display: Tokens.TitleDisplay) -> Self {
+    var copy = self; copy.titleDisplay = display; return copy
+  }
+
+  public func bloomScrollEdge(_ edge: Tokens.ScrollEdge) -> Self {
+    var copy = self; copy.edge = edge; return copy
+  }
+
+  public func bloomFrame(minWidth: Double? = nil, maxWidth: Double? = nil, minHeight: Double? = nil, maxHeight: Double? = nil) -> Self {
+    var copy = self; copy.maxWidth = maxWidth; return copy
+  }
+
+  public func search(_ field: Search) -> Self {
+    var copy = self; copy.searchField = field; return copy
+  }
+
+  @MainActor public func bloomToolbarLeading<each Item: View>(_ items: repeat each Item) -> Self {
+    var copy = self
+    repeat copy.leading.append(AnyView(each items))
+    return copy
+  }
+
+  /// `.titleAlign(.center)`: the title in the middle of the bar (the system's inline title already is; a title drawn in the
+  /// principal slot is centred there).
+  public func titleAlign(_ value: Tokens.TitleAlign) -> Self { var copy = self; copy.align = value; return copy }
+
+  /// `.titleReveal(.onScroll)`: the title comes in over the first 20 points of scroll (`.onDock`: the same); `.always` and
+  /// `.auto` show it from the start.
+  public func titleReveal(_ value: Tokens.TitleReveal) -> Self { var copy = self; copy.reveal = value; return copy }
+
+  /// `.titleLayout(.stacked)`: the title's visual above its label (`inline`: beside it).
+  public func titleLayout(_ value: Tokens.TitleLayout) -> Self { var copy = self; copy.layout = value; return copy }
+
+  /// `.titleAppearance(.capsule)`: the label in a glass capsule.
+  public func titleAppearance(_ value: Tokens.TitleAppearance) -> Self { var copy = self; copy.appearance = value; return copy }
+
+  /// `.titleVisual { Avatar(…) }`: a view beside (or above) the title.
+  @MainActor public func titleVisual<V: View>(_ view: V) -> Self { var copy = self; copy.visual = AnyView(view); return copy }
+  @MainActor public func titleVisual<V: View>(@ViewBuilder _ view: () -> V) -> Self { titleVisual(view()) }
+
+  /// `.subtitle("Online")`: the line under the title (a status, a handle); `nil` removes it.
+  public func bloomSubtitle(_ text: String?) -> Self { var copy = self; copy.subtitleText = text; return copy }
+
+  /// `.titleAction("Details") { … }`: the title is a press, named `label` for VoiceOver.
+  public func titleAction(_ label: String, _ action: @escaping @MainActor () -> Void) -> Self {
+    var copy = self; copy.titleActionLabel = label; copy.titleActionRun = action; return copy
+  }
+
+  /// `.onBack { … }`: the screen's own back (a leading back button in place of the system's); `nil` keeps the system's.
+  public func bloomOnBack(_ action: (@MainActor () -> Void)?) -> Self { var copy = self; copy.backAction = action; return copy }
+
+  /// `.backLabel("Back")`: the back button's accessible name.
+  public func bloomBackLabel(_ text: String) -> Self { var copy = self; copy.backText = text; return copy }
+
+  /// `.navigationBarBackButtonHidden()`: no back button.
+  public func bloomNavigationBarBackButtonHidden(_ hidden: Bool = true) -> Self { var copy = self; copy.backHidden = hidden; return copy }
+
+  public func tone(_ value: Tokens.TopToolbarTone) -> Self { var copy = self; copy.toolbarTone = value; return copy }
+
+  public func inPage(_ value: Bool = true) -> Self { var copy = self; copy.inPageFlag = value; return copy }
+
+  /// Whether the title is drawn by the runtime (the principal slot) rather than as the system's plain title.
+  var drawsIdentity: Bool {
+    visual != nil || subtitleText != nil || appearance == .capsule || titleActionRun != nil || reveal == .onScroll || reveal == .onDock
+  }
+
+  @MainActor public func bloomToolbar<each Item: View>(_ items: repeat each Item) -> Self {
+    var copy = self
+    repeat copy.trailing.append(AnyView(each items))
+    return copy
+  }
+}
+
+private struct NavigationTopToolbar: ViewModifier {
+  let topToolbar: TopToolbar
+  @State private var searchOpen = false
+  @State private var scrollY = 0.0
+  @Environment(\.bloomPalette) private var palette
+
+  private var leading: ToolbarItemPlacement {
+    #if os(macOS)
+    return .navigation
+    #else
+    return .navigationBarLeading
+    #endif
+  }
+
+  private var trailing: ToolbarItemPlacement {
+    #if os(macOS)
+    return .primaryAction
+    #else
+    return .navigationBarTrailing
+    #endif
+  }
+
+  @ViewBuilder func body(content: Content) -> some View {
+    let field = topToolbar.searchField
+    let editing = field.map { !$0.canCollapse || searchOpen } ?? false
+    let titled = content.navigationTitle(editing ? "" : topToolbar.title).toolbar {
+      if editing, let field {
+        ToolbarItem(placement: .principal) {
+          BoundSearchField(field: field, focusOnOpen: field.canCollapse,
+            dismiss: field.canCollapse ? { searchOpen = false } : nil)
+        }
+      }
+      if !editing, let back = topToolbar.backAction, !topToolbar.backHidden {
+        ToolbarItem(placement: leading) {
+          Button(Icon(.arrowLeft))
+            .style(.plain)
+            .iconOnly()
+            .bloomLabel(topToolbar.backText)
+            .bloomOnPress(back)
+            .environment(\.bloomInSystemToolbar, true)
+        }
+      }
+      if !editing, !topToolbar.leading.isEmpty {
+        ToolbarItemGroup(placement: leading) {
+          ForEach(topToolbar.leading.indices, id: \.self) { topToolbar.leading[$0].environment(\.bloomInSystemToolbar, true) }
+        }
+      }
+      if !editing, topToolbar.drawsIdentity {
+        ToolbarItem(placement: .principal) { identity }
+      }
+      if !editing, !topToolbar.trailing.isEmpty {
+        ToolbarItemGroup(placement: trailing) {
+          ForEach(topToolbar.trailing.indices, id: \.self) { topToolbar.trailing[$0].environment(\.bloomInSystemToolbar, true) }
+        }
+      }
+      if !editing, let field {
+        ToolbarItem(placement: trailing) {
+          SearchTrigger(field: field) { searchOpen = true }
+        }
+      }
+    }
+    let backed = titled
+      .navigationBarBackButtonHidden(topToolbar.backHidden || topToolbar.backAction != nil)
+      .onPreferenceChange(BloomScrollOffsetKey.self) { y in
+        MainActor.assumeIsolated {
+          if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = y }
+        }
+      }
+    #if os(macOS)
+    styled(backed)
+    #else
+    styled(backed.navigationBarTitleDisplayMode(topToolbar.titleDisplay == .large ? .large : .inline))
+    #endif
+  }
+
+  /// The title drawn in the principal slot: its visual, label, subtitle and capsule, faded in with the scroll when it is revealed
+  /// by it, and a press when it has one.
+  @ViewBuilder private var identity: some View {
+    let shown = topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock ? min(1, max(0, scrollY / 20)) : 1
+    let face = BloomToolbarIdentity(
+      title: topToolbar.title,
+      subtitle: topToolbar.subtitleText,
+      visual: topToolbar.visual,
+      stacked: topToolbar.layout == .stacked && topToolbar.visual != nil,
+      capsule: topToolbar.appearance == .capsule,
+      centred: topToolbar.align == .center
+    )
+    .opacity(shown)
+    if let run = topToolbar.titleActionRun {
+      SwiftUI.Button(action: run) { face }
+        .buttonStyle(.plain)
+        .accessibilityLabel(topToolbar.titleActionLabel ?? topToolbar.title)
+        .accessibilityHint(topToolbar.subtitleText ?? "")
+    } else {
+      face
+    }
+  }
+
+  @ViewBuilder private func styled(_ content: some View) -> some View {
+    if topToolbar.presentationStyle == .bar {
+      #if os(macOS)
+      content.toolbarBackground(palette.color(.background), for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
+      #else
+      content.toolbarBackground(palette.color(.background), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+      #endif
+    } else if topToolbar.presentationStyle == .floating {
+      content.modifier(FloatingTopToolbarEdge(edge: topToolbar.edge))
+    } else {
+      content
+    }
+  }
+}
+
+/// A top toolbar's title block (Chrome.kt's `ToolbarIdentity`): the label in `headline-medium` (16 on 22, 500) and the app's visual
+/// (an avatar, a cluster of them) beside it, 8 apart, or stacked above it, 4 apart; the subtitle under the label in `body-2` (13 on
+/// 18) in the secondary text. A capsule is a glass island 24 round around the label and subtitle: 14 × 6 in and 44 high at least,
+/// 10 × 4 in when stacked.
+struct BloomToolbarIdentity: View {
+  let title: String
+  let subtitle: String?
+  let visual: AnyView?
+  let stacked: Bool
+  let capsule: Bool
+  let centred: Bool
+
+  var body: some View {
+    let alignment: HorizontalAlignment = centred ? .center : .leading
+    if let visual {
+      if stacked {
+        SwiftUI.VStack(alignment: alignment, spacing: 4) {
+          visual
+          named
+        }
+      } else {
+        SwiftUI.HStack(alignment: .center, spacing: 8) {
+          visual
+          named
+        }
+      }
+    } else {
+      named
+    }
+  }
+
+  @ViewBuilder private var named: some View {
+    if !title.isEmpty || subtitle != nil {
+      if capsule {
+        lines
+          .padding(.horizontal, stacked ? 10 : 14)
+          .padding(.vertical, stacked ? 4 : 6)
+          .frame(minHeight: stacked ? nil : 44)
+          .bloomMaterial(.glass(.regular), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+      } else {
+        lines
+      }
+    }
+  }
+
+  private var lines: some View {
+    SwiftUI.VStack(alignment: centred ? .center : .leading, spacing: 0) {
+      if !title.isEmpty {
+        Text(title)
+          .lines(1)
+          .bloomFont(16)
+          .bloomLeading(22)
+          .bloomWeight(.medium)
+          .accessibilityAddTraits(.isHeader)
+      }
+      if let subtitle {
+        Text(subtitle)
+          .lines(1)
+          .bloomFont(13)
+          .bloomLeading(18)
+          .bloomForeground(BloomColor(.muted))
+      }
+    }
+  }
+}
+
+struct FloatingTopToolbarEdge: ViewModifier {
+  let edge: Tokens.ScrollEdge
+
+  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if #available(iOS 26.0, macOS 26.0, *) {
+      // The navigation bar already owns the scroll-edge material. Installing a
+      // separate backdrop here would compound its blur and its compositing cost.
+      content
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(edge == .none || reduceTransparency, for: .top)
+    } else {
+      content
+    }
+  }
+}
+
+extension View {
+  public func bloomTopToolbar(_ topToolbar: TopToolbar) -> some View {
+    modifier(NavigationTopToolbar(topToolbar: topToolbar))
+  }
+}
+#endif

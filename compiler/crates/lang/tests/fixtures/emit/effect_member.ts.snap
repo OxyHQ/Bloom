@@ -1,0 +1,59 @@
+import { $effect, $r, $state, $task, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+import { logger } from "@oxy.so/core/logger";
+
+export interface TickerProps {
+  readonly label: string;
+  readonly step?: number;
+}
+export function Ticker(props: TickerProps): Node {
+const [count, setCount] = $state<number>("count:number", 0);
+const [paused, setPaused] = $state<boolean>("paused:boolean", false);
+const [seen, setSeen] = $state<number>("seen:number", 0);
+$effect(() => {
+if (paused()) {
+return;
+}
+logger.info(`watching ${props.label}`);
+return () => {
+{
+logger.info(`stopped ${props.label}`);
+}
+};
+});
+$effect(() => {
+setSeen(count());
+}, () => [count()]);
+$effect(() => {
+logger.info("changed");
+}, () => [count(), paused()]);
+$effect(() => {
+logger.info("a");
+logger.info(`b ${(props.step ?? 1)}`);
+return () => {
+{
+logger.info("b done");
+}
+{
+logger.info("a done");
+}
+};
+});
+const $view = Text($r(() => `${props.label}: ${count()}`));
+$task(async ($signal: AbortSignal) => {
+const $t0 = () => {
+logger.info("task over");
+};
+$signal.addEventListener("abort", $t0);
+try {
+await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));
+if ($signal.aborted) return;
+setCount(count() + ((props.step ?? 1)));
+} finally {
+$signal.removeEventListener("abort", $t0);
+if (!$signal.aborted) $t0();
+}
+}, () => [props.label, (props.step ?? 1)]);
+return $view;
+}
+

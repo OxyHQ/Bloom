@@ -1,0 +1,191 @@
+// A person's highlights: a row of round covers with their titles under them (a profile's, under its bio), that scrolls sideways.
+// A press opens the highlight's stories in the stories viewer, unfolding from its cover, and closing folds it back into it. The
+// reader's own row leads with "New", which asks the app to make one. While the highlights load the row is its skeleton, as tall as
+// loaded.
+//
+// The row reads nothing: the app hands it the highlights, and the stories of the one pressed once it has read them (`items`); the
+// viewer opens then, exactly as the tray's and a ring's do (`StoryPresentation`: the same clear sheet, backdrop and card growing out
+// of the cover), the cover dimmed while it waits. A highlight is watched from its start, with no seen marks and no reply field
+// (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
+// highlight, delete).
+
+/// The highlights the skeleton draws.
+let STORY_HIGHLIGHT_SKELETON_TILES = 4
+
+/// A person's highlights, with the viewer they open.
+///
+///     StoryHighlights(highlights: theirs, open: $open, items: reel, own: isMe, onNew: { create() })
+public struct StoryHighlights: View {
+  public let highlights: [StoryHighlight]
+  /// The highlight pressed, by id ("" while none): the app reads its stories into `items`, and the viewer opens once they are there;
+  /// the app empties it to close the viewer (after an edit or a delete).
+  @Binding var open: String
+  /// The pressed highlight's stories as the app read them, in order; none while it reads.
+  public var items: [StoryItem]? = none
+  /// The highlights are the reader's own: "New" leads the row and the viewer's "…" menu is `ownMenu`.
+  public var own: Bool = false
+  /// While the highlights load: the skeleton.
+  public var loading: Bool = false
+  /// The "…" menu on someone else's highlight (Report…); none: no menu.
+  public var menu: [StoryMenuAction] = []
+  /// The "…" menu on the reader's own (Edit, Remove from highlight, Delete).
+  public var ownMenu: [StoryMenuAction] = []
+  /// "New" pressed: make a highlight. None: no "New", even on the reader's own row.
+  public var onNew: (() -> Void)? = none
+  /// A highlight with no stories pressed (`count` 0, only ever the reader's own): mend it, by its id.
+  public var onEmpty: ((String) -> Void)? = none
+  /// A menu action: the highlight, the item in front and the action's id.
+  public var onMenu: ((String, String, String) -> Void)? = none
+  /// A link or a mention pressed: the highlight, the item and the overlay's id.
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+
+  func shown() -> StoryHighlight? { highlights.first(where: { $0.id == open }) }
+
+  /// The pressed highlight's stories are read: the viewer is open.
+  func ready() -> Bool { shown() != none && (items?.isEmpty == false) }
+
+  /// The pressed highlight's stories as the viewer turns through them.
+  func reel() -> [StoryUser] {
+    guard let highlight = shown(), let list = items else { return [] }
+    return [storyHighlightReel(highlight, items: list, own: own)]
+  }
+
+  func close() {
+    open = ""
+    onClose?.()
+  }
+
+  func press(_ highlight: StoryHighlight) {
+    if highlight.count == 0 {
+      onEmpty?(highlight.id)
+    } else {
+      open = highlight.id
+    }
+  }
+
+  func tile(_ highlight: StoryHighlight) -> View {
+    VStack(alignment: .center, spacing: .xs) {
+      StoryHighlightCover(highlight: highlight)
+      .opacity(open == highlight.id && !ready() ? "60" : "opaque")
+      .glassID(highlight.id, scope)
+      Text(highlight.title).font(.xs).lineLimit(1).textAlign(.center).frame(width: STORY_TILE)
+    }
+    .frame(width: STORY_TILE)
+    .role(.button)
+    .label(
+      String(
+        localized: "stories.highlightLabel",
+        args: ["title": highlight.title],
+        defaultValue: "{title}, highlight",
+      ),
+    )
+    .accessibilityState(busy: open == highlight.id && !ready())
+    .onPress { press(highlight) }
+  }
+
+  func newTile() -> View {
+    VStack(alignment: .center, spacing: .xs) {
+      ZStack {
+        StoryMutedRing(box: storyRingBox(STORY_AVATAR))
+        Icon(.add).size(.lg).foregroundStyle(.foreground)
+      }
+      .alignment(.center)
+      .frame(width: storyRingBox(STORY_AVATAR), height: storyRingBox(STORY_AVATAR))
+      Text(String(localized: "stories.highlightNew", defaultValue: "New"))
+      .font(.xs)
+      .lineLimit(1)
+      .textAlign(.center)
+      .frame(width: STORY_TILE)
+    }
+    .frame(width: STORY_TILE)
+    .role(.button)
+    .label(String(localized: "stories.highlightNewLabel", defaultValue: "New highlight"))
+    .onPress { onNew?() }
+  }
+
+  func row() -> View {
+    ScrollArea {
+      HStack(alignment: .top, spacing: .sm) {
+        if loading {
+          for index in 0..<STORY_HIGHLIGHT_SKELETON_TILES { StoryTileSkeleton().id("skeleton-\(index)") }
+        } else {
+          if own && onNew != none { newTile().id("new") }
+          for highlight in highlights { tile(highlight).id(highlight.id) }
+        }
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .alignSelf(.stretch)
+    .label(String(localized: "stories.highlights", defaultValue: "Highlights"))
+  }
+
+  public var body: some View {
+    StoryPresentation(
+      source: row(),
+      isPresented: ready(),
+      front: open,
+      scope: scope,
+      label: String(localized: "stories.highlights", defaultValue: "Highlights"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: reel(),
+        start: open,
+        menu: menu,
+        ownMenu: ownMenu,
+        responses: false,
+        onClose: { close() },
+        onMenu: { _, item, action in onMenu?(open, item, action) },
+        onOverlay: { _, item, overlay in onOverlay?(open, item, overlay) },
+      ),
+    )
+  }
+}
+
+/// A highlight's cover: its picture (or its colour, or the title's initials) in a round frame inside a thin grey ring, the size of a
+/// tray's ring, so a row of highlights stands as tall as the tray.
+public struct StoryHighlightCover: View {
+  public let highlight: StoryHighlight
+  /// The picture's diameter; the ring adds its gap and stroke round it (`storyRingBox`).
+  public var size: Double = STORY_AVATAR
+
+  /// The picture, or the colour (else the muted fill) with the title's initials, cropped to its circle.
+  func face() -> View {
+    if let picture = highlight.cover {
+      Image(picture)
+      .contentFit(.cover)
+      .frame(width: size, height: size)
+      .background(.mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+    } else {
+      ZStack {
+        Text(storyInitials(highlight.title))
+        .font(size > 40.0 ? .lg : .xs)
+        .weight(.semibold)
+        .foregroundStyle(highlight.background == none ? .muted : .white)
+      }
+      .frame(width: size, height: size)
+      .background(highlight.background ?? .mutedFill)
+      .corner(.full)
+      .accessibilityHidden(true)
+    }
+  }
+
+  public var body: some View {
+    let box = storyRingBox(size)
+    // The thin grey ring with its middle cut out, and the face centred in it: the gap round the face shows what is behind, as a
+    // seen ring's does.
+    ZStack {
+      StoryMutedRing(box: box)
+      face()
+    }
+    .alignment(.center)
+    .frame(width: box, height: box)
+  }
+}

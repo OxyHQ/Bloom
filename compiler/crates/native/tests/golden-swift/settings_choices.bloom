@@ -1,0 +1,15 @@
+/// A select's choices written as records: the runtime's `SettingsChoice`.
+public struct SettingsChoices: View {
+  @State var policy = "always"
+
+  public var body: some View {
+    SettingsSelect(
+      "Autoplay",
+      $policy,
+      [
+        { value: "always", label: "Always" },
+        { value: "never", label: "Never" },
+      ],
+    )
+  }
+}

@@ -1,0 +1,13 @@
+import { $r, $switch, RawText, Text, VStack, m$weight } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+export interface NameProps {
+  readonly linked: boolean;
+  readonly verified: boolean;
+  readonly name: string | undefined;
+}
+export function Name(props: NameProps): Node {
+const $view = VStack(RawText($switch(() => (props.linked) ? 0 : 1, [() => Text("link"), () => props.name ?? ""])), RawText($switch(() => (props.linked) ? 0 : 1, [() => Text("link"), () => props.name])), Text("by ", $switch(() => (props.verified) ? 0 : 1, [() => m$weight(Text("✓"), "bold"), () => $switch(() => (props.linked) ? 0 : 1, [() => "@", () => ""])]), $r(() => props.name ?? "")));
+return $view;
+}
+

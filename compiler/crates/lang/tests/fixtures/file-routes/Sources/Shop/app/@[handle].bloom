@@ -1,0 +1,8 @@
+/// `/@:handle`: a literal prefix and a value.
+struct ProfileScreen: View {
+  let handle: String
+
+  var body: some View {
+    Text("@\(handle)")
+  }
+}
