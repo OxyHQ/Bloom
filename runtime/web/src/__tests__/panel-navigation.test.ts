@@ -21,6 +21,7 @@ import {
 import type { NavigationState } from '../navigation-history';
 import { $signal } from '../reactive';
 import { resetScrollPlaces } from '../scroll-restoration';
+import { traversed } from './traversal';
 
 /** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
 const inSight = (node: Element | null | undefined): string => {
@@ -39,8 +40,8 @@ const table = {
   },
   tabs: [],
 };
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const later = () => new Promise((resolve) => setTimeout(resolve, 25));
+const settle = () => traversed();
+const later = () => traversed(25);
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 
 const screen = (route: { kind: string; [label: string]: unknown }) =>

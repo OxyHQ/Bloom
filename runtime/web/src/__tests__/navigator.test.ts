@@ -13,6 +13,7 @@ import {
   routeOfPath,
   routePath,
 } from '../navigator';
+import { traversed } from './traversal';
 
 /** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
 const inSight = (node: Element | null | undefined): string => {
@@ -49,7 +50,7 @@ const compose = { route: { kind: 'compose' }, title: 'Compose', icon: 'add' };
 const screen = (route: { kind: string; [label: string]: unknown }) =>
   m$title(VStack(Text($r(() => `${route.kind}:${String(route.id ?? route.n ?? '')}`))), route.kind);
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => traversed();
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
@@ -163,7 +164,7 @@ describe('the stack', () => {
       expect(location.pathname).toBe('/c/43');
       expect(shown()).toContain('c:43');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       expect(location.pathname).toBe('/');
       expect(shown()).toContain('home:');
       expect(
@@ -219,7 +220,7 @@ describe('the stack', () => {
       expect(history.length).toBe(before + 1);
       expect(location.pathname).toBe('/c/7');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await traversed(50);
       expect(location.pathname).toBe('/');
       expect(shown()).toContain('home:');
     } finally {
@@ -284,7 +285,7 @@ describe('a case that redirects (`@redirect("/")`)', () => {
       expect(drawn.slice(-2)).toEqual(['deck', 'home']);
       expect(location.pathname).toBe('/');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       expect(location.pathname).toBe('/c/1');
     } finally {
       dispose();
@@ -341,7 +342,7 @@ describe('`Redirect(to:)`', () => {
       expect(shown()).toContain('c:2');
       // It replaced the gate: Back goes to the screen under it.
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       expect(location.pathname).toBe('/c/1');
     } finally {
       dispose();
@@ -373,7 +374,7 @@ describe('the tab bar', () => {
       expect(bar()!.hidden).toBe(true);
       expect(document.querySelector('.bl-fab')!.getAttribute('aria-label')).toBe('Compose');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       expect(shown()).toContain('search:');
       expect(bar()!.hidden).toBe(false);
     } finally {
@@ -666,7 +667,7 @@ describe('push(href:) and replace(href:)', () => {
       await settle();
       expect(location.pathname).toBe('/c/43');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       // Replaced: Back goes to the root, not to /c/42.
       expect(location.pathname).toBe('/');
       navigationAddress('https://mention.org/about');
@@ -696,7 +697,7 @@ describe('push(href:) and replace(href:)', () => {
       await settle();
       expect(location.hash).toBe('');
       navigationBack();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await traversed(20);
       expect(location.pathname).toBe('/c/9');
       expect(location.hash).toBe('#cs=cs_9_secret');
     } finally {

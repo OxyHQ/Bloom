@@ -11,6 +11,7 @@ import {
   navigationRoot,
 } from '../navigator';
 import { pageFlag } from '../marks';
+import { traversed } from './traversal';
 
 const table = {
   root: 'home',
@@ -25,7 +26,7 @@ const tabs = [
   { route: { kind: 'search' }, title: 'Search', icon: 'search' },
 ];
 
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = (ms = 0) => traversed(ms);
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
 /** How many times each screen was built, its `.task` ran and its `.onScreenFocus` came and went, by its route. */

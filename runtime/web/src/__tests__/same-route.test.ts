@@ -5,6 +5,7 @@
 
 import { $r, $task, installRoutes, mount, m$title, Text, VStack } from '../index';
 import { navigationBack, navigationPush, navigationReplace, navigationRoot } from '../navigator';
+import { traversed } from './traversal';
 
 const table = {
   root: 'home',
@@ -19,7 +20,7 @@ const table = {
   tabs: [],
 };
 
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = (ms = 0) => traversed(ms);
 let built: Record<string, number>;
 /** The values each screen's `.task(id:)` loaded, in order. */
 let loads: string[];
