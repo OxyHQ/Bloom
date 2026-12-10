@@ -340,7 +340,11 @@ fn a_cutout_is_drawn_with_its_declared_geometry() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(out.code.contains("m$cutout("), "{}", out.code);
     assert!(out.code.contains("{ diameter: 77 }"), "{}", out.code);
-    assert!(out.code.contains("over: { lowerBound: 0, upperBound: 120 }, scale: 0.45, dy: 16 }"), "{}", out.code);
+    assert!(
+        out.code.contains("over: { lowerBound: 0, upperBound: 120 }, scale: 0.45, dy: 16 }"),
+        "{}",
+        out.code
+    );
     let missing = build("cutout-missing", &view("Text(\"x\").cutout(x: 4)"));
     assert!(missing.diagnostics.iter().any(|d| d.code == "B0207"), "{:#?}", missing.diagnostics);
     let wrong = build("cutout-words", &view("Text(\"x\").cutout(diameter: \"wide\")"));

@@ -37,7 +37,11 @@ fn the_cover_header_draws_on_the_dom_as_two_layers_of_one_stack() {
     assert!(view.contains("() => m$frame(CoverBand("), "{}", out.code);
     // With a cutout, the avatar's box is cut out of the band where the content puts it: `leading` in, its top at the inset,
     // following its collapse; never a ring painted round the avatar.
-    assert!(view.contains("x: $t0$().leading + ($t0$().diameter / 2.0), y: inset() + ($t0$().diameter / 2.0)"), "{}", out.code);
+    assert!(
+        view.contains("x: $t0$().leading + ($t0$().diameter / 2.0), y: inset() + ($t0$().diameter / 2.0)"),
+        "{}",
+        out.code
+    );
     assert!(band < column, "{}", out.code);
     assert!(out.code.contains("\"top-leading\""), "{}", out.code);
     // The photo fills the band, cropped; with none the band is the popover fill; the actions sit at its bottom-trailing corner.
