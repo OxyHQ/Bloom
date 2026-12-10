@@ -2151,6 +2151,10 @@ impl<'o> Checker<'o> {
             // The standard library's `Date`, unless the package declares its own.
             "Date" if !self.type_names.contains_key("Date") => Some(Ty::Date),
             "Foreign" => Some(Ty::Foreign("".into())),
+            // A `@Namespace`'s value, handed to another view or function (`scope: Namespace`), unless the package declares its own.
+            "Namespace" if !self.type_names.contains_key("Namespace") => {
+                Some(Ty::Foreign(NAMESPACE_TY.into()))
+            }
             _ => None,
         };
         if let Some(ty) = simple {
@@ -4904,7 +4908,7 @@ impl<'o> Checker<'o> {
                             self.unique_id_state = saved;
                             ty
                         }
-                        StateAttr::Namespace => Ty::Foreign("Bloom.Namespace".into()),
+                        StateAttr::Namespace => Ty::Foreign(NAMESPACE_TY.into()),
                         StateAttr::Ref => self.expr(&state.value, declared.as_ref()),
                         // The caller's ref, `ViewRef<T>?`.
                         StateAttr::Forwarded => declared.unwrap_or(Ty::Unknown),
@@ -14071,3 +14075,6 @@ mod normalized_paths {
         assert_eq!(normalized(Path::new("../a.bloom")), Path::new("../a.bloom"));
     }
 }
+
+/// The type of a `@Namespace`'s value (the glass and matched-geometry scope), as the checker spells it: what `scope: Namespace` names.
+pub const NAMESPACE_TY: &str = "Bloom.Namespace";

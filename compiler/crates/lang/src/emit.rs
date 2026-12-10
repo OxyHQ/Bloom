@@ -1540,6 +1540,8 @@ impl<'a> Emitter<'a> {
             // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`): a CSS string.
             Ty::Strings(set) if set.token && set.name == "color" => "string".into(),
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
+            // A `@Namespace`'s value: the runtime's scope object (`m$glassID`, `m$matchedGeometry`).
+            Ty::Foreign(path) if &**path == crate::check::NAMESPACE_TY => "object".into(),
             // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
             Ty::Foreign(path) if !self.alias_body && self.ck.foreign_aliases.contains_key(&**path) => {
                 self.ck.foreign_aliases[&**path].clone()

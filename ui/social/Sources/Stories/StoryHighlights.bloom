@@ -3,8 +3,9 @@
 // reader's own row leads with "New", which asks the app to make one. While the highlights load the row is its skeleton, as tall as
 // loaded.
 //
-// The row reads nothing: the app hands it the highlights, and the stories of the one it opens as they arrive (`items`; until then
-// the viewer's card is its skeleton). A highlight is watched from its start, with no seen marks and no reply field
+// The row reads nothing: the app hands it the highlights, and the stories of the one pressed once it has read them (`items`); the
+// viewer opens then, exactly as the tray's and a ring's do (`storyPresentation`: the same clear sheet, backdrop and card growing out
+// of the cover), the cover dimmed while it waits. A highlight is watched from its start, with no seen marks and no reply field
 // (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
 // highlight, delete).
 
@@ -16,10 +17,10 @@ let STORY_HIGHLIGHT_SKELETON_TILES = 4
 ///     StoryHighlights(highlights: theirs, open: $open, items: reel, own: isMe, onNew: { create() })
 public struct StoryHighlights: View {
   public let highlights: [StoryHighlight]
-  /// The highlight the viewer shows, by id ("" while none): a press opens one (the app then reads its stories into `items`), and
+  /// The highlight pressed, by id ("" while none): the app reads its stories into `items`, and the viewer opens once they are there;
   /// the app empties it to close the viewer (after an edit or a delete).
   @Binding var open: String
-  /// The open highlight's stories as the app read them, in order; none while it reads.
+  /// The pressed highlight's stories as the app read them, in order; none while it reads.
   public var items: [StoryItem]? = none
   /// The highlights are the reader's own: "New" leads the row and the viewer's "…" menu is `ownMenu`.
   public var own: Bool = false
@@ -43,6 +44,15 @@ public struct StoryHighlights: View {
 
   func shown() -> StoryHighlight? { highlights.first(where: { $0.id == open }) }
 
+  /// The pressed highlight's stories are read: the viewer is open.
+  func ready() -> Bool { shown() != none && (items?.isEmpty == false) }
+
+  /// The pressed highlight's stories as the viewer turns through them.
+  func reel() -> [StoryUser] {
+    guard let highlight = shown(), let list = items else { return [] }
+    return [storyHighlightReel(highlight, items: list, own: own)]
+  }
+
   func close() {
     open = ""
     onClose?.()
@@ -58,7 +68,9 @@ public struct StoryHighlights: View {
 
   func tile(_ highlight: StoryHighlight) -> View {
     VStack(alignment: .center, spacing: .xs) {
-      StoryHighlightCover(highlight: highlight).glassID(highlight.id, scope)
+      StoryHighlightCover(highlight: highlight)
+      .opacity(open == highlight.id && !ready() ? "60" : "opaque")
+      .glassID(highlight.id, scope)
       Text(highlight.title).font(.xs).lineLimit(1).textAlign(.center).frame(width: STORY_TILE)
     }
     .frame(width: STORY_TILE)
@@ -70,6 +82,7 @@ public struct StoryHighlights: View {
         defaultValue: "{title}, highlight",
       ),
     )
+    .accessibilityState(busy: open == highlight.id && !ready())
     .onPress { press(highlight) }
   }
 
@@ -91,25 +104,7 @@ public struct StoryHighlights: View {
     .onPress { onNew?() }
   }
 
-  /// The viewer for the open highlight once its stories are read; its card's skeleton until then.
-  func reel() -> View {
-    if let highlight = shown(), let list = items, !list.isEmpty {
-      StoryViewer(
-        users: [storyHighlightReel(highlight, items: list, own: own)],
-        start: highlight.id,
-        menu: menu,
-        ownMenu: ownMenu,
-        responses: false,
-        onClose: { close() },
-        onMenu: { _, item, action in onMenu?(highlight.id, item, action) },
-        onOverlay: { _, item, overlay in onOverlay?(highlight.id, item, overlay) },
-      )
-    } else {
-      StoryReelSkeleton(title: shown()?.title ?? "", onClose: { close() })
-    }
-  }
-
-  public var body: some View {
+  func row() -> View {
     ScrollArea {
       HStack(alignment: .top, spacing: .sm) {
         if loading {
@@ -126,19 +121,26 @@ public struct StoryHighlights: View {
     .scrollbar(.never)
     .alignSelf(.stretch)
     .label(String(localized: "stories.highlights", defaultValue: "Highlights"))
-    .sheet(
-      !open.isEmpty,
-      {
-        BottomSheet(reel())
-        .sizing(.fullScreen)
-        .scrollable(false)
-        // No panel: the story's card on Bloom's one backdrop; only the card unfolds from the cover.
-        .presentationBackground(.transparent)
-        .glassID(open, scope)
-        .glassTransition(.matchedGeometry)
-        .label(String(localized: "stories.highlights", defaultValue: "Highlights"))
-      },
-      { onDismiss: { close() } },
+  }
+
+  public var body: some View {
+    storyPresentation(
+      row(),
+      isPresented: ready(),
+      front: open,
+      scope: scope,
+      label: String(localized: "stories.highlights", defaultValue: "Highlights"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: reel(),
+        start: open,
+        menu: menu,
+        ownMenu: ownMenu,
+        responses: false,
+        onClose: { close() },
+        onMenu: { _, item, action in onMenu?(open, item, action) },
+        onOverlay: { _, item, overlay in onOverlay?(open, item, overlay) },
+      ),
     )
   }
 }
@@ -183,55 +185,5 @@ public struct StoryHighlightCover: View {
     }
     .alignment(.center)
     .frame(width: box, height: box)
-  }
-}
-
-/// The viewer's card while a highlight's stories are read: the card's dark frame with its progress row and title as grey shapes,
-/// and close.
-struct StoryReelSkeleton: View {
-  let title: String
-  let onClose: () -> Void
-
-  @Environment(\.safeAreaInsets) private var insets: EdgeInsets
-  private let viewport = Viewport.shared
-
-  func card() -> View {
-    VStack(alignment: .leading, spacing: .sm) {
-      Skeleton("text").font(.xs).frame(width: .full)
-      HStack(alignment: .center, spacing: .sm) {
-        Skeleton("circle").frame(width: STORY_AUTHOR_AVATAR, height: STORY_AUTHOR_AVATAR)
-        Text(title).font(.sm).weight(.semibold).foregroundStyle(.white).lineLimit(1).shrink(.normal)
-        Spacer()
-        Button(Icon(.close).foregroundStyle(.white))
-        .iconOnly()
-        .style(.plain)
-        .tint(.neutral)
-        .label(String(localized: "stories.close", defaultValue: "Close"))
-        .onPress { onClose() }
-      }
-    }
-    .padding(.horizontal, .md)
-    .padding(.top, .sm)
-    .frame(width: .full, height: .full)
-    .background(.black)
-    .corner(.md)
-    .clipped()
-    .label(String(localized: "stories.loading", defaultValue: "Loading stories"))
-  }
-
-  var body: some View {
-    if viewport.wide {
-      HStack(alignment: .center, spacing: .none) { card().frame(height: .full).aspectRatio(STORY_RATIO) }
-      .justify(.center)
-      .padding(.vertical, .xl)
-      .frame(width: .full, height: .full)
-      .colorScope(.dark)
-    } else {
-      VStack(spacing: .none) { card().grow() }
-      .padding(.top, insets.top)
-      .padding(.bottom, max(insets.bottom, 8.0))
-      .frame(width: .full, height: .full)
-      .colorScope(.dark)
-    }
   }
 }

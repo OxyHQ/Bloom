@@ -95,6 +95,11 @@ on the reader's own story, "Seen by" and its count.
 The person in front and their neighbours are drawn, so a turn shows the next person's current item at once; the next item of the
 person in front loads under the current one. Each item shown is reported once through `onSeen`.
 
+**One presentation.** The tray, a profile's ring and a highlight open the viewer the same way, through one function
+(`storyPresentation(source, isPresented:front:scope:…, viewer:)`): a full-screen sheet with no panel of its own, on Bloom's one blurred
+backdrop, its glass the ring or cover pressed (`.glassID(front, scope)`, the surface's `@Namespace` handed on as a `Namespace`) and the
+story's card growing out of it (`StoryViewer`'s `.matchedGeometry`). No surface builds a sheet of its own.
+
 The viewer shows the people as they were when it opened (`StoriesTray` and `StoryRingButton` hand it a copy taken at the press): the
 app's seen marks and hearts while it is open change the tray's rings, never the story in front, whose bar keeps its place and whose
 hold is kept. Keep the tray itself in place while the data changes: an app that draws it inside a branch on a value it reads anew
@@ -122,7 +127,8 @@ StoryHighlights(
 )
 ```
 
-A press opens the highlight in the stories viewer, unfolding from its cover. A highlight is watched from its start: the viewer gets one
+A press asks the app for the highlight's stories (`open`); once they are in `items` the viewer opens, unfolding from the cover,
+the cover dimmed while it waits. A highlight is watched from its start: the viewer gets one
 person named by it (`storyHighlightReel`: its cover their picture, every item seen, so it opens at the first item and nothing reads as
 unseen) and draws no reply field, heart or "Seen by" (`StoryViewer(responses: false)`); the progress row is per item as ever.
 `StoryHighlightCover` is the round cover alone, for an app's editor.

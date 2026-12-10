@@ -42,3 +42,22 @@ fn a_binding_receives_dismissal_and_a_computed_condition_stays_app_owned() {
     assert!(code.contains("onOpenChange = { _ -> }"));
     assert!(code.contains("transition = GlassTransition.materialize"));
 }
+
+#[test]
+fn a_namespace_handed_to_a_function_is_the_runtimes_glass_namespace() {
+    let source = r#"func presented(_ source: View, open: Bool, scope: Namespace) -> View {
+  source.sheet(open) { BottomSheet { Text("Ready") }.glassID("details", scope).glassTransition(.matchedGeometry) }
+}
+
+public struct Handed: View {
+  @Namespace private var glass
+  @State private var open = false
+  var body: some View {
+    presented(Button("Open").glassID("details", glass).onPress { open = true }, open: open, scope: glass)
+  }
+}
+"#;
+    let code = emit("handed", source);
+    assert!(code.contains("scope: BloomGlassNamespace"), "{code}");
+    assert!(code.contains("namespace = scope"), "{code}");
+}

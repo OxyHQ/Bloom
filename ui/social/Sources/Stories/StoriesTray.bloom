@@ -114,7 +114,7 @@ public struct StoriesTray: View {
     .onPress { press(user) }
   }
 
-  public var body: some View {
+  func row() -> View {
     ScrollArea {
       HStack(alignment: .top, spacing: .sm) {
         if loading {
@@ -138,37 +138,33 @@ public struct StoriesTray: View {
     .scrollbar(.never)
     .alignSelf(.stretch)
     .label(String(localized: "stories.tray", defaultValue: "Stories"))
-    .sheet(
-      open,
-      {
-        BottomSheet(
-          StoryViewer(
-            users: shown,
-            start: front,
-            menu: menu,
-            ownMenu: ownMenu,
-            reactions: reactions,
-            onClose: { close() },
-            onSeen: onSeen,
-            onReply: onReply,
-            onReact: onReact,
-            onLike: onLike,
-            onShare: onShare,
-            onMenu: onMenu,
-            onViewers: onViewers,
-            onOverlay: onOverlay,
-            onUserChange: { id in front = id },
-          ),
-        )
-        .sizing(.fullScreen)
-        .scrollable(false)
-        // No panel: the story's card on Bloom's one backdrop, which fades over the whole window; only the card unfolds from the ring.
-        .presentationBackground(.transparent)
-        .glassID(front, scope)
-        .glassTransition(.matchedGeometry)
-        .label(String(localized: "stories.viewer", defaultValue: "Stories"))
-      },
-      { onDismiss: { close() } },
+  }
+
+  public var body: some View {
+    storyPresentation(
+      row(),
+      isPresented: open,
+      front: front,
+      scope: scope,
+      label: String(localized: "stories.viewer", defaultValue: "Stories"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: shown,
+        start: front,
+        menu: menu,
+        ownMenu: ownMenu,
+        reactions: reactions,
+        onClose: { close() },
+        onSeen: onSeen,
+        onReply: onReply,
+        onReact: onReact,
+        onLike: onLike,
+        onShare: onShare,
+        onMenu: onMenu,
+        onViewers: onViewers,
+        onOverlay: onOverlay,
+        onUserChange: { id in front = id },
+      ),
     )
   }
 }

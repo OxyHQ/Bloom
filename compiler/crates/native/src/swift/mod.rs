@@ -505,6 +505,10 @@ impl<'a> Emitter<'a> {
                 }
                 let some =
                     if self.source_of(t.span).trim_start().starts_with("some ") { "some " } else { "" };
+                // A `@Namespace`'s value handed on (`scope: Namespace`): SwiftUI's `Namespace.ID`.
+                if name.name == "Namespace" && args.is_empty() {
+                    return "Namespace.ID".into();
+                }
                 let args: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
                 if let Some(swift) = renamed_type(&name.name, &args) {
                     return format!("{some}{swift}");

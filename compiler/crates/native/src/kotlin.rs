@@ -2026,6 +2026,8 @@ impl<'a> Emitter<'a> {
             Ty::Param(_, name) => name.replace('.', "_"),
             // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
             Ty::Foreign(text) if text.contains("IconComponent") => "IconData".into(),
+            // A `@Namespace`'s value: the runtime's `BloomGlassNamespace` (`remember { BloomGlassNamespace() }`).
+            Ty::Foreign(text) if &**text == "Bloom.Namespace" => "BloomGlassNamespace".into(),
             Ty::Foreign(_) => "Any?".into(),
             Ty::Adt(id, _) if self.is_record(*id) => {
                 Self::record_class(&self.file.checked.defs.get(*id)?.name)
@@ -2445,6 +2447,8 @@ impl<'a> Emitter<'a> {
                     "Never" => "Nothing".to_string(),
                     // A view value (a prop, a builder's result): something to draw.
                     "View" => return "@Composable () -> Unit".into(),
+                    // A `@Namespace`'s value handed on (`scope: Namespace`).
+                    "Namespace" => return "BloomGlassNamespace".into(),
                     "Self" => return "Self".into(),
                     // `Foreign<"unknown">` (`JSONValue`): a value of the platform's own.
                     "Foreign" => return "Any?".into(),

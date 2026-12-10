@@ -52,50 +52,42 @@ public struct StoryRingButton: View {
   }
 
   func presenting() -> View {
-    avatar()
-    .glassID(user.id, scope)
-    .role(.button)
-    .label(
-      String(
-        localized: "stories.tileLabel",
-        args: ["name": user.name],
-        defaultValue: "{name}'s story",
-      ),
-    )
-    .onPress {
-      shown = [user]
-      open = true
-    }
-    .sheet(
-      open,
-      {
-        BottomSheet(
-          StoryViewer(
-            users: shown,
-            start: user.id,
-            menu: menu,
-            ownMenu: ownMenu,
-            reactions: reactions,
-            onClose: { close() },
-            onSeen: onSeen,
-            onReply: onReply,
-            onReact: onReact,
-            onLike: onLike,
-            onShare: onShare,
-            onMenu: onMenu,
-            onViewers: onViewers,
-            onOverlay: onOverlay,
+    storyPresentation(
+      avatar()
+        .glassID(user.id, scope)
+        .role(.button)
+        .label(
+          String(
+            localized: "stories.tileLabel",
+            args: ["name": user.name],
+            defaultValue: "{name}'s story",
           ),
         )
-        .sizing(.fullScreen)
-        .scrollable(false)
-        // No panel: the story's card on Bloom's one backdrop, which fades over the whole window; only the card unfolds from the ring.
-        .presentationBackground(.transparent)
-        .glassID(user.id, scope)
-        .glassTransition(.matchedGeometry)
-        .label(String(localized: "stories.viewer", defaultValue: "Stories"))
-      },
-      { onDismiss: { close() } },
+        .onPress {
+          shown = [user]
+          open = true
+        },
+      isPresented: open,
+      front: user.id,
+      scope: scope,
+      label: String(localized: "stories.viewer", defaultValue: "Stories"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: shown,
+        start: user.id,
+        menu: menu,
+        ownMenu: ownMenu,
+        reactions: reactions,
+        onClose: { close() },
+        onSeen: onSeen,
+        onReply: onReply,
+        onReact: onReact,
+        onLike: onLike,
+        onShare: onShare,
+        onMenu: onMenu,
+        onViewers: onViewers,
+        onOverlay: onOverlay,
+      ),
     )
   }
 }

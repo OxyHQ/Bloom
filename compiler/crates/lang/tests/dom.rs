@@ -486,6 +486,25 @@ fn sheet_presents_a_lazy_bottom_sheet_with_a_menu() {
 }
 
 #[test]
+fn a_namespace_is_a_type_a_function_takes() {
+    let src = r#"func presented(_ source: View, open: Bool, scope: Namespace) -> View {
+  source.sheet(open) { BottomSheet { Text("Ready") }.glassID("ask", scope).glassTransition(.matchedGeometry) }
+}
+
+public struct Handed: View {
+  @Namespace private var glass
+  @State var open = false
+  var body: some View { presented(Button("Ask").glassID("ask", glass), open: open, scope: glass) }
+}"#;
+    let file = "Sources/Settings/Handed.bloom";
+    let root = package("namespace-handed", &[("Package.bloom", MANIFEST), (file, src)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("scope: object"), "{}", out.code);
+    assert_eq!(out.code.matches("m$glassID(").count(), 2, "{}", out.code);
+}
+
+#[test]
 fn a_glass_sheet_closes_through_the_owners_writable_signal_only() {
     let make = |declaration: &str, condition: &str| {
         format!(

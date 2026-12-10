@@ -1,0 +1,34 @@
+// The one way the stories viewer is presented, for every surface that opens it (the tray, a profile's ring, a highlight): a
+// full-screen sheet with no panel of its own, so the story's card sits on Bloom's one blurred backdrop, its glass the view of
+// `front` in `scope` (the ring or the cover pressed, `.glassID(front, scope)`), and the card itself (`StoryViewer`'s
+// `.matchedGeometry` of the person in front) grows out of it and folds back into it, with the gallery's timing. A surface hands
+// over its source, whether the viewer is open, who is in front, and the viewer; it never builds a sheet of its own.
+
+/// `source` presenting `viewer` as stories are presented, while `isPresented`.
+///
+///     storyPresentation(ring, isPresented: open, front: user.id, scope: scope, onDismiss: { close() }, viewer: StoryViewer(…))
+func storyPresentation(
+  _ source: View,
+  isPresented: Bool,
+  front: String,
+  scope: Namespace,
+  label: String,
+  onDismiss: () -> Void,
+  viewer: View,
+) -> View {
+  source
+  .sheet(
+    isPresented,
+    {
+      BottomSheet(viewer)
+      .sizing(.fullScreen)
+      .scrollable(false)
+      // No panel: the story's card on Bloom's one backdrop, which fades over the whole window; only the card unfolds from the ring.
+      .presentationBackground(.transparent)
+      .glassID(front, scope)
+      .glassTransition(.matchedGeometry)
+      .label(label)
+    },
+    { onDismiss: { onDismiss() } },
+  )
+}
