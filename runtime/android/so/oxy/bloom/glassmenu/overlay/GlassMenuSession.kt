@@ -141,11 +141,11 @@ internal class GlassMenuSession(
     val width = content.width
     val alignment = anchor.alignment
     opensFromRight = alignment == "end" || alignment == "auto" && throughRect.centerX() > windowWidth / 2f
-    val left = when {
-      alignment == "center" -> throughRect.centerX() - width / 2f
-      opensFromRight -> source.right - width
-      else -> source.left
-    }.coerceIn(margin, max(windowWidth - width - margin, margin))
+    // Its corner on the trigger's (`glassMenuLeft`): the surface starts as the trigger and grows towards the window's middle.
+    val left = glassMenuLeft(
+      source.left, source.right, width, windowWidth.toFloat(), margin, opensFromRight,
+      if (alignment == "center") throughRect.centerX() else null,
+    )
     val menuTop = clampMenuTop(if (opensAbove) aboveEdge - height else belowEdge, height)
     target.set(left, menuTop, left + width, menuTop + height)
     updateCaptureBounds()

@@ -701,6 +701,10 @@ const ENGINE: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuSession.kt"),
     ),
     (
+        "so/oxy/bloom/glassmenu/overlay/GlassMenuPlacement.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassMenuPlacement.kt"),
+    ),
+    (
         "so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/overlay/GlassSubmenuLayer.kt"),
     ),
