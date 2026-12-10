@@ -1,7 +1,7 @@
 ---
 package: '@oxy.so/bloom-language'
 bump: patch
-section: Fixes
+section: Fixed
 ---
 
 - On the DOM a list, a scroll view, a full-width view and a full-height one fill their room through any number of the boxes that draw no box around them (a Group, `TabContent` and each tab it keeps, a navigation stack, a link, a context menu, an EmptyState's content), from the first frame. A stack tells each child how it fills as the values of the properties that do it (`--bl-w-self`, `--bl-w-grow`, `--bl-h-self`, `--bl-h-grow`, registered as not inherited) and a box that draws no box hands its children what it was told, so no rule asks the parent's kind through a fixed number of Groups any more. Mention's Home drew its tab strip and its feed's skeleton 148 px wide on a 412 px phone (205 px in an 850 px panel) until the posts came, because its list sat in a ZStack through `TabContent`'s two boxes and was as wide as its widest row: it is the column's width from its first frame now, loading or loaded. A list is greedy as SwiftUI's is (it widens the stacks around it, and fills a `.leading` column), a full height passes through a Group as a full width does, and the structural marks read a stack's children through its Groups. `layout-writers.test.ts` keeps the classes that say how a view fills its room to the three modules that write them during the build, and `ui/checks/first-paint-width.mjs` measures a page's screen, tab strip and list every frame from the first on a real browser.
