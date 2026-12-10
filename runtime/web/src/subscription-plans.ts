@@ -22,7 +22,7 @@
 //   (260) high behind the top of the body, its own picture faded into the surface by a mask. The artwork and the body share one grid
 //   cell: no absolute placement.
 // - **The controls**, then the plan selector: Bloom's `Segmented` (md) of the plans' labels, centred in a row that scrolls sideways
-//   when they do not fit, named `selectorLabel`.
+//   when they do not fit, named `selectorLabel`. One plan is no choice: a product sold as a single plan draws no selector.
 // - **The chosen plan's benefits**, 28 apart: the icon in a 40 column, 16 from its title (headline, semibold, the display face) over
 //   its description (body, secondary) 6 under it; then the plain neutral `moreBenefits` button at the leading edge. With no plan
 //   chosen (an unknown `plan`), `fallback` takes their place, never a fabricated plan.
@@ -200,8 +200,9 @@ export function SubscriptionPlans(
         selectorFor = key;
         disposeSelector();
         selector.replaceChildren();
-        selector.hidden = plans.length === 0;
-        if (plans.length > 0) {
+        // A selector of one plan offers no choice.
+        selector.hidden = plans.length < 2;
+        if (plans.length > 1) {
           const label = o.selectorLabel;
           const control = root((dispose) => {
             disposeSelector = dispose;

@@ -6,7 +6,8 @@
 //   subtitle (body, the display face) and its price, 10 apart. A price is the plan's worded `price` (title-2, secondary) or its `amount`
 //   in `currency` with its `suffix` (title-2 in Inter, 4 apart) and its `priceDescription` 6 under it (body-2, secondary). Over artwork
 //   the hero starts 96 down, the artwork `heroHeight` (260) high behind the top of the body, faded into the surface;
-// - the app's controls, then the plan selector: Bloom's `Segmented` (md) of the plans' labels, centred, scrolling sideways when wide;
+// - the app's controls, then the plan selector: Bloom's `Segmented` (md) of the plans' labels, centred, scrolling sideways when wide
+//   (none for a single plan, which offers no choice);
 // - the chosen plan's benefits 28 apart (the icon in a 40 column, 16 from its title, headline semibold in the display face, over its
 //   description, body, secondary, 6 under it), then the plain neutral more-benefits button; with no plan chosen, `fallback`;
 // - the footer, 12 apart: the terms (caption-1, secondary, centred), the solid accent purchase action across the column (lg), disabled
@@ -156,7 +157,8 @@ fun SubscriptionPlans(
         if (chosen != null) PlanPrice(chosen)
       }
       controls?.invoke()
-      if (plans.isNotEmpty()) {
+      // A selector of one plan offers no choice.
+      if (plans.size > 1) {
         Row(
           Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).let { row ->
             if (selectorLabel == null) row else row.semantics { contentDescription = selectorLabel }

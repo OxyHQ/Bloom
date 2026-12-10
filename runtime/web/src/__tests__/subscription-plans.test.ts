@@ -167,3 +167,18 @@ test('nodes.css draws it in flow: no absolute placement, the artwork and the bod
   expect(part).toContain('grid-area: 1 / 1');
   expect(part).not.toMatch(/position:\s*absolute|z-index|margin:\s*[1-9a]/);
 });
+
+test('a product sold as a single plan draws no selector: one plan is no choice', () => {
+  const [plan, setPlan] = $signal('Plus');
+  const view = SubscriptionPlans([plan, setPlan], {
+    productName: 'Mention',
+    plans: [{ id: 'Plus', label: 'Plus', price: 'Coming soon' }],
+    selectorLabel: 'Plan',
+    primaryAction: { label: 'Subscribe', onPress: () => {} },
+  });
+  document.body.append(view);
+  expect(q(view, '.bl-plans-selector')?.hidden).toBe(true);
+  expect(q(view, '.bl-segmented')).toBeNull();
+  expect(q(view, '.bl-plans-title')?.textContent).toBe('Mention Plus');
+  expect((q(view, '.bl-plans-action') as HTMLButtonElement).disabled).toBe(false);
+});
