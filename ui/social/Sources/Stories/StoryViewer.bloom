@@ -307,46 +307,23 @@ struct StoryPage: View {
       .frame(width: .full, height: STORY_SCRIM)
       .allowsHitTesting(false)
       .layerAlignment(x: 0.5, y: 0.0)
-      VStack(alignment: .leading, spacing: .none) {
-        StoryChrome(
-          user: user,
-          item: item,
-          active: active,
-          paused: paused || (shown.kind == .video && !playing),
-          durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
-            shown,
-          ) : videoMS) : storyDurationMS(shown),
-          restart: restart,
-          menu: menu,
-          muted: muted,
-          closes: wide,
-          onEnd: { if shown.kind != .video { onForward() } },
-          onMute: onMute,
-          onClose: onClose,
-          onMenu: onMenu,
-          onShared: { if let post = shown.shared { openShared(post) } },
+      // The two tap zones: the leading third steps back, the rest steps on; held, the story pauses.
+      HStack(spacing: .none) {
+        StoryZone(
+          label: String(localized: "stories.previous", defaultValue: "Previous story"),
+          onTap: onBack,
+          onHold: onHold,
+          onBare: onBare,
         )
-        .opacity(bare ? "transparent" : "opaque")
-        .animation(Animation.easeOut(duration: STORY_FADE_MS), bare)
-        // The two tap zones: the leading third steps back, the rest steps on; held, the story pauses.
-        HStack(spacing: .none) {
-          StoryZone(
-            label: String(localized: "stories.previous", defaultValue: "Previous story"),
-            onTap: onBack,
-            onHold: onHold,
-            onBare: onBare,
-          )
-          .frame(width: "1/3", height: .full)
-          StoryZone(
-            label: String(localized: "stories.next", defaultValue: "Next story"),
-            onTap: onForward,
-            onHold: onHold,
-            onBare: onBare,
-          )
-          .grow()
-          .frame(height: .full)
-        }
+        .frame(width: "1/3", height: .full)
+        StoryZone(
+          label: String(localized: "stories.next", defaultValue: "Next story"),
+          onTap: onForward,
+          onHold: onHold,
+          onBare: onBare,
+        )
         .grow()
+        .frame(height: .full)
       }
       .frame(width: .full, height: .full)
       // A shared post's card, over the tap zones: a press on it opens the post, beside it the story steps as anywhere.
@@ -366,6 +343,28 @@ struct StoryPage: View {
         .layerAlignment(x: overlay.x, y: overlay.y)
         .id("\(shown.id):\(overlay.id)")
       }
+      // The chrome over everything the story holds (a shared card or a sticker placed high never hides the author or the bar).
+      StoryChrome(
+        user: user,
+        item: item,
+        active: active,
+        paused: paused || (shown.kind == .video && !playing),
+        durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
+          shown,
+        ) : videoMS) : storyDurationMS(shown),
+        restart: restart,
+        menu: menu,
+        muted: muted,
+        closes: wide,
+        onEnd: { if shown.kind != .video { onForward() } },
+        onMute: onMute,
+        onClose: onClose,
+        onMenu: onMenu,
+        onShared: { if let post = shown.shared { openShared(post) } },
+      )
+      .opacity(bare ? "transparent" : "opaque")
+      .animation(Animation.easeOut(duration: STORY_FADE_MS), bare)
+      .layerAlignment(x: 0.5, y: 0.0)
     }
   }
 
