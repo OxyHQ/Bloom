@@ -29,6 +29,9 @@ public final class BloomPreferences {
   /// When media starts by itself (always by default).
   public private(set) var videoAutoplay: VideoAutoplayPolicy = .always
 
+  /// Whether the network costs the person data now (`NetworkStatus.isMetered`), followed as it changes: what "on Wi-Fi only" reads.
+  private var metered: Bool = NetworkStatus.isMetered
+
   private let store = KeyValueStore(name: "bloom.preferences")
 
   public init() {
@@ -36,6 +39,7 @@ public final class BloomPreferences {
       haptics = saved.haptics ?? true
       videoAutoplay = saved.videoAutoplay ?? .always
     }
+    _ = NetworkStatus.onChange { self.metered = NetworkStatus.isMetered }
   }
 
   public func setHaptics(_ on: Bool) {
@@ -48,9 +52,19 @@ public final class BloomPreferences {
     save()
   }
 
-  /// Whether media may start by itself now (`useMediaAutoplay`): never holds it back; "on Wi-Fi only" allows it until a platform says the connection
-  /// is metered (none does yet), so it never silently means "never". Media the person starts plays whatever this says.
-  public var autoplaysMedia: Bool { videoAutoplay != .never }
+  /// Whether media may start by itself now (`useMediaAutoplay`): never holds it back; "on Wi-Fi only" holds it back on a cellular or otherwise
+  /// metered network (`NetworkStatus`) and allows anything else (a browser that does not say what it is on), so it never silently means "never".
+  /// Media the person starts plays whatever this says.
+  public var autoplaysMedia: Bool {
+    switch videoAutoplay {
+    case .always:
+      return true
+    case .never:
+      return false
+    case .wifi:
+      return !metered
+    }
+  }
 
   private func save() {
     store.setValue(BloomPreferencesRecord.self, BloomPreferencesRecord(haptics: haptics, videoAutoplay: videoAutoplay), for: "record")
