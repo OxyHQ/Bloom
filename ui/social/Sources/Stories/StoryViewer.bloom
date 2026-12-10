@@ -276,7 +276,8 @@ struct StoryPage: View {
     ZStack {
       StoryMedia(
         item: shown,
-        next: item + 1 < user.items.count ? user.items[item + 1] : none,
+        // Only the page in front loads its next item: a neighbour shows its current one, nothing ahead of it.
+        next: active && item + 1 < user.items.count ? user.items[item + 1] : none,
         playing: active && !paused,
         muted: muted,
         onEnded: { if active { onForward() } },

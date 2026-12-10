@@ -1,6 +1,9 @@
 // An item's picture, video or words, filling the card, and its overlays. A picture or a video that is not the card's shape is
-// drawn whole over a blurred copy of itself (`fit: .contain`), or fills the card cropped (`.cover`). The next item is drawn under
-// the current one, unseen, so it has loaded when its turn comes.
+// drawn whole over a blurred copy of itself (`fit: .contain`), or fills the card cropped (`.cover`). The next item's picture (a
+// video's still) is drawn under the current one, unseen, so it has loaded when its turn comes; nothing further ahead loads.
+//
+// The blurred copy is still: it never animates, so the platform blurs it once and keeps the result (the web paints it into the
+// card's tiles, Compose's layer caches its filtered picture); the progress bar's fill and the video are layers of their own over it.
 
 /// The blur of the copy behind a picture drawn whole: 40.
 let STORY_BACKDROP_BLUR = 40.0
@@ -20,8 +23,8 @@ struct StoryMedia: View {
 
   var body: some View {
     ZStack {
-      if let after = next, after.kind == .image {
-        Image(after.url)
+      if let after = next, let early = storyPreload(after) {
+        Image(early)
         .contentFit(.cover)
         .frame(width: .full, height: .full)
         .opacity(.transparent)
@@ -137,24 +140,32 @@ struct StoryVideo: View {
   }
 }
 
-/// An overlay: words, a sticker, or a link or a mention (which take a press).
+/// A reply's picture: 32.
+let STORY_OVERLAY_PICTURE = 32.0
+/// A song sticker's cover: 28.
+let STORY_SONG_COVER = 28.0
+
+/// An overlay, as the editor placed it: a caption (large white words, lined up by their place), a sticker, a link's or a song's white
+/// card, a mention, or a reply's bubble beside its author's picture. Only a link or a mention takes a press; the rest let a tap
+/// through to the story under them.
 struct StoryOverlayView: View {
   let overlay: StoryOverlay
   let onPress: () -> Void
 
   var body: some View {
     let words = overlay.text ?? ""
+    let said = storyOverlayLabel(overlay)
     if overlay.kind == .link {
       HStack(alignment: .center, spacing: .xs) {
-        Icon(.link).size(.md).foregroundStyle(.info)
-        Text(words).font(.sm).weight(.semibold).foregroundStyle(.info).lineLimit(1)
+        Icon(.link).size(.md).foregroundStyle(.info).accessibilityHidden(true)
+        Text(words).font(.sm).weight(.semibold).foregroundStyle(.info).lineLimit(1).shrink(.normal)
       }
       .padding(.horizontal, .md)
       .padding(.vertical, .sm)
       .background(.white)
       .corner(.md)
       .rotation(overlay.rotation)
-      .label(overlay.label ?? words)
+      .label(said)
       .role(.link)
       .onPress { onPress() }
     } else if overlay.kind == .mention {
@@ -167,23 +178,75 @@ struct StoryOverlayView: View {
       .background(.black.opacity(0.45))
       .corner(.sm)
       .rotation(overlay.rotation)
-      .label(overlay.label ?? words)
+      .label(said)
       .role(.link)
       .onPress { onPress() }
+    } else if overlay.kind == .music {
+      // The song: its cover, then its title over its artist, on a white card.
+      HStack(alignment: .center, spacing: .sm) {
+        if let cover = overlay.image {
+          Image(cover)
+          .contentFit(.cover)
+          .frame(width: STORY_SONG_COVER, height: STORY_SONG_COVER)
+          .background(.mutedFill)
+          .corner(.xs)
+          .accessibilityHidden(true)
+        } else {
+          ZStack { Icon(.music2).size(.sm).foregroundStyle(.white).accessibilityHidden(true) }
+          .frame(width: STORY_SONG_COVER, height: STORY_SONG_COVER)
+          .background(.black)
+          .corner(.xs)
+        }
+        VStack(alignment: .leading, spacing: .none) {
+          Text(words).font("11").weight(.semibold).foregroundStyle(.black).lineLimit(1)
+          if let artist = overlay.subtitle {
+            Text(artist).font("9").foregroundStyle(.black.opacity(0.55)).lineLimit(1)
+          }
+        }
+        .shrink(.normal)
+      }
+      .padding(.vertical, .xs)
+      .padding(.leading, .xs)
+      .padding(.trailing, .sm)
+      .background(.white)
+      .corner(.sm)
+      .rotation(overlay.rotation)
+      .label(said)
+      .allowsHitTesting(false)
+    } else if overlay.kind == .reply {
+      // A reply the story answers: its author's picture beside their words on a dark bubble.
+      HStack(alignment: .center, spacing: .sm) {
+        StoryPicture(name: overlay.subtitle ?? "", image: overlay.image, size: STORY_OVERLAY_PICTURE)
+        Text(words)
+        .font(.md)
+        .foregroundStyle(.white)
+        .lineLimit(3)
+        .padding(.horizontal, .md)
+        .padding(.vertical, .sm)
+        .background(.black.opacity(0.6))
+        .corner(.lg)
+        .shrink(.normal)
+      }
+      .padding(.horizontal, .md)
+      .rotation(overlay.rotation)
+      .label(said)
+      .allowsHitTesting(false)
     } else if overlay.kind == .sticker {
       Image(overlay.image ?? "")
       .contentFit(.contain)
       .frame(width: STORY_STICKER, height: STORY_STICKER)
       .rotation(overlay.rotation)
-      .label(overlay.label ?? "")
+      .label(said)
       .allowsHitTesting(false)
     } else {
+      // A caption: large white words with a soft shadow, kept off the card's edges, lined up by where they sit across it.
       Text(words)
-      .font("24")
-      .weight(.bold)
+      .font("18")
+      .weight(.medium)
       .foregroundStyle(.white)
-      .textShadow("0 1px 3px rgb(0 0 0 / 0.8)")
-      .textAlign(.center)
+      .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+      .textAlign(storyOverlayAlignment(overlay.x))
+      .padding(.horizontal, .lg)
       .rotation(overlay.rotation)
       .allowsHitTesting(false)
     }

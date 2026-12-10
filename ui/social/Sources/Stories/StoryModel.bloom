@@ -22,12 +22,18 @@ public enum StoryFit: String {
   case contain
 }
 
-/// What an overlay is: words, a picture (a sticker), a link or a person named on the story.
+/// What an overlay is: words, a picture (a sticker), a link, a person named on the story, the song it plays or a reply it answers.
 public enum StoryOverlayKind: String {
+  /// Words over the story, a caption: large, white, lined up by their place (`storyOverlayAlignment`).
   case text
   case sticker
+  /// A link's sticker: its glyph and label on a white card.
   case link
   case mention
+  /// The song's sticker: its cover (`image`), title (`text`) and artist (`subtitle`) on a white card.
+  case music
+  /// A reply the story answers: its author's picture (`image`, `subtitle` their name) beside their words (`text`) in a bubble.
+  case reply
 }
 
 /// A layer over an item (a sticker, a link, a mention, words), placed by a fraction of the story's frame: `x` 0 at the leading
@@ -38,10 +44,12 @@ public struct StoryOverlay: Identifiable, Equatable {
   public var kind: StoryOverlayKind = .text
   public var x: Double = 0.5
   public var y: Double = 0.5
-  /// The words drawn (a text, a link's or a mention's label).
+  /// The words drawn (a text, a link's or a mention's label, a song's title, a reply's words).
   public var text: String? = none
-  /// A sticker's picture.
+  /// A sticker's picture, a song's cover, a reply's author's picture.
   public var image: String? = none
+  /// The line under or beside the words: a song's artist, a reply's author's name.
+  public var subtitle: String? = none
   /// Where a link or a mention leads: pressing it calls the viewer's `onOverlay`.
   public var url: String? = none
   /// Its turn, in degrees.
@@ -164,12 +172,38 @@ public let STORY_DEFAULT_SECONDS = 5.0
 /// How far an item's shape may be from the card's 9:16 and still fill it, cropped.
 public let STORY_FILL_TOLERANCE = 0.08
 
+/// How an overlay's lines of words line up, by its place across the card (`x`), as `.textAlign` takes it: one in the leading third
+/// lines up at the leading edge ("start": a caption at the bottom-leading corner), one in the trailing third at the trailing edge
+/// ("end"), the rest in the middle ("center").
+public func storyOverlayAlignment(_ x: Double) -> TextAlign {
+  if x < 1.0 / 3.0 { return "start" }
+  if x > 2.0 / 3.0 { return "end" }
+  return "center"
+}
+
+/// What a screen reader says for `overlay`: its own label, else what it shows ("Song, artist", "Name: words").
+public func storyOverlayLabel(_ overlay: StoryOverlay) -> String {
+  if let said = overlay.label { return said }
+  let words = overlay.text ?? ""
+  guard let line = overlay.subtitle, !line.isEmpty else { return words }
+  if overlay.kind == .reply { return "\(line): \(words)" }
+  return words.isEmpty ? line : "\(words), \(line)"
+}
+
 /// How `item` meets the card: its own `fit`, but a picture or a video whose shape is far from 9:16 (a square, a landscape) is drawn
 /// whole over a blurred, darkened copy of itself filling the card, never cropped hard and never with bars.
 public func storyFitted(_ item: StoryItem) -> StoryFit {
   if item.fit == .contain { return .contain }
   if let shape = item.aspect, abs(shape - STORY_RATIO) > STORY_FILL_TOLERANCE { return .contain }
   return .cover
+}
+
+/// What loads ahead for `item` while the one before it shows: a picture's address, a video's still (the video itself loads when its
+/// turn comes), nothing for words.
+public func storyPreload(_ item: StoryItem) -> String? {
+  if item.kind == .image { return item.url.isEmpty ? none : item.url }
+  if item.kind == .video { return item.poster }
+  return none
 }
 
 /// "Seen by" under the reader's own `item` of `user`: the item's own count, else the person's.

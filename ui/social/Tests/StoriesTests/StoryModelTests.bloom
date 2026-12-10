@@ -146,3 +146,32 @@ test("a picture far from 9:16 is drawn whole over its blurred copy; one near it 
   unknown.fit = .contain
   #expect(storyFitted(unknown) == StoryFit.contain)
 }
+
+test("a caption's lines line up by where it sits across the card") {
+  #expect(storyOverlayAlignment(0.06) == "start")
+  #expect(storyOverlayAlignment(0.5) == "center")
+  #expect(storyOverlayAlignment(0.9) == "end")
+}
+
+test("a song's sticker says its title and artist, a reply its author and words, a label its own") {
+  let song = StoryOverlay(id: "m", kind: .music, text: "The Joy of Being a Woman", subtitle: "Sandy Posey")
+  #expect(storyOverlayLabel(song) == "The Joy of Being a Woman, Sandy Posey")
+  let reply = StoryOverlay(id: "r", kind: .reply, text: "Qué bonito", subtitle: "Ana")
+  #expect(storyOverlayLabel(reply) == "Ana: Qué bonito")
+  let words = StoryOverlay(id: "t", text: "Studio session")
+  #expect(storyOverlayLabel(words) == "Studio session")
+  let named = StoryOverlay(id: "l", kind: .link, text: "bloom.so", label: "Open bloom.so")
+  #expect(storyOverlayLabel(named) == "Open bloom.so")
+}
+
+test("only the next item's picture, or a video's still, loads ahead; words load nothing") {
+  #expect(storyPreload(item("p")) == "https://example.com/p.jpg")
+  var clip = item("v")
+  clip.kind = .video
+  #expect(storyPreload(clip) == none)
+  clip.poster = "https://example.com/v.jpg"
+  #expect(storyPreload(clip) == "https://example.com/v.jpg")
+  var words = item("w")
+  words.kind = .text
+  #expect(storyPreload(words) == none)
+}

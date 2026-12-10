@@ -49,7 +49,33 @@ func samplePeople() -> [StoryUser] {
             ),
           ],
         ),
-        StoryItem(id: "lena-3", url: photo(1069), createdAt: ago(1.0), fit: .contain),
+        StoryItem(
+          id: "lena-3",
+          url: "https://picsum.photos/id/1069/1600/900",
+          createdAt: ago(1.0),
+          overlays: [
+            StoryOverlay(
+              id: "song",
+              kind: .music,
+              x: 0.08,
+              y: 0.14,
+              text: "The Joy of Being a Woman",
+              image: face(20),
+              subtitle: "Sandy Posey",
+            ),
+            StoryOverlay(
+              id: "reply",
+              kind: .reply,
+              x: 0.0,
+              y: 0.9,
+              text: "Where is this? 😍",
+              image: face(32),
+              subtitle: "Kai",
+            ),
+          ],
+          music: StoryMusic(title: "The Joy of Being a Woman", artist: "Sandy Posey"),
+          aspect: 1.7778,
+        ),
       ],
     ),
     StoryUser(
@@ -57,7 +83,20 @@ func samplePeople() -> [StoryUser] {
       name: "Kai",
       avatar: face(12),
       items: [
-        StoryItem(id: "kai-1", url: photo(1025), createdAt: ago(8.0)),
+        StoryItem(
+          id: "kai-1",
+          url: photo(1025),
+          createdAt: ago(8.0),
+          overlays: [
+            StoryOverlay(
+              id: "caption",
+              kind: .text,
+              x: 0.0,
+              y: 0.86,
+              text: "Studio session with friends, before the light went. More on Sunday.",
+            ),
+          ],
+        ),
         StoryItem(
           id: "kai-2",
           url: photo(1062),
