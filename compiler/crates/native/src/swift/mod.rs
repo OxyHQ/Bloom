@@ -243,7 +243,18 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             }
             let text = e.file(&module.name, &modules);
             problems.extend(e.problems);
-            let stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let mut stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            // A file below the module's directory (`app/embed/[id].bloom`, `app/@[handle]/index.bloom`) is named by its path from
+            // there (`embed.[id].swift`): two routes' `[id]` or `index` are two files, and Swift wants a module's file names unique.
+            if let Some(dir) = &module.dir
+                && let Ok(rel) = file.path.strip_prefix(dir)
+                && let Some(parent) = rel.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                let folders: Vec<String> =
+                    parent.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+                stem = format!("{}.{stem}", folders.join("."));
+            }
             out.push(Emitted {
                 path: PathBuf::from("Sources").join(&module.name).join(format!("{stem}.swift")),
                 text,
@@ -379,9 +390,13 @@ impl<'a> Emitter<'a> {
             for decl in SWIFTUI_IMPORTS {
                 let _ = writeln!(out, "import {decl}");
             }
-            if body.contains("@SwiftUI.Namespace ") {
+            if body.contains("@SwiftUI.Namespace ") || body.contains("Namespace.ID") {
                 out.push_str("import struct SwiftUI.Namespace\n");
             }
+        }
+        // Bloom's `EdgeInsets` is SwiftUI's (Core.bloom: the safe area's insets, a padding's).
+        if body.contains("EdgeInsets") {
+            out.push_str("import struct SwiftUI.EdgeInsets\n");
         }
         if self.uses_observation {
             out.push_str("import Observation\n");
@@ -722,7 +737,13 @@ impl<'a> Emitter<'a> {
                 let unsafe_global = match &c.ty {
                     _ if word == "var" => "nonisolated(unsafe) ",
                     Some(t) if !sendable_ty(t, self.sendable_types, 0) => "nonisolated(unsafe) ",
-                    _ => "",
+                    Some(_) => "",
+                    // No type written: the checker's, when it names a value Swift cannot prove `Sendable` (a struct of the
+                    // program's that holds a closure or a type it does not know).
+                    None => match self.type_at(c.name.span).or_else(|| self.type_at(c.value.span)) {
+                        Some(t) if !inferred_sendable(t, self.sendable_types) => "nonisolated(unsafe) ",
+                        _ => "",
+                    },
                 };
                 format!("{unsafe_global}{vis}{word} {}{ty} = {value}\n", kw(&c.name.name))
             }
@@ -786,6 +807,13 @@ impl<'a> Emitter<'a> {
                         let set = if scale.name == "iconSize" { "IconSize" } else { "AvatarSize" };
                         let _ = writeln!(out, "    {vis}static let {ident} = Tokens.{set}(points: {n:?})");
                     }
+                    // A share of the parent (`space: { name: "55%" }`), what `.frame(width:)` takes as one.
+                    ("space" | "length", None, Some(t))
+                        if t.ends_with('%') && t[..t.len() - 1].parse::<f64>().is_ok() =>
+                    {
+                        let share = t[..t.len() - 1].parse::<f64>().unwrap_or(0.0) / 100.0;
+                        let _ = writeln!(out, "    {vis}static let {ident} = BloomFraction({share:?})");
+                    }
                     ("space" | "length" | "corner" | "leading", Some(n), _) => {
                         let _ = writeln!(out, "    {vis}static let {ident}: Double = {n:?}");
                     }
@@ -818,12 +846,19 @@ impl<'a> Emitter<'a> {
             return None;
         }
         let default = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "default"))?;
-        let ty = self.type_at(default.value.span).map(|t| self.swift_type_text(t))?;
+        let mut ty = self.type_at(default.value.span).map(|t| self.swift_type_text(t))?;
+        // A function a view calls as it draws (`EnvironmentKey("deckActions", default: { DeckNoActions() })`): the main actor's, so
+        // its default (a view made in it) is the main actor's too, and a view's body calls it as it is.
+        if ty.starts_with('(') && ty.contains(") -> ") {
+            ty = format!("@MainActor {ty}");
+        }
         let value = self.expr(&default.value);
         let name = kw(&c.name.name);
         let key = format!("{}EnvironmentKey", crate::upper_first(&c.name.name));
+        // A main-actor function is Sendable; any other default Swift cannot prove so is unchecked (Bloom reads it on the main actor).
+        let unchecked = if ty.starts_with("@MainActor ") { "" } else { "nonisolated(unsafe) " };
         Some(format!(
-            "public struct {key}: EnvironmentKey {{\n  public static let defaultValue: {ty} = {value}\n}}\n\nextension EnvironmentValues {{\n  public var {name}: {ty} {{\n    get {{ self[{key}.self] }}\n    set {{ self[{key}.self] = newValue }}\n  }}\n}}\n"
+            "public struct {key}: EnvironmentKey {{\n  {unchecked}public static let defaultValue: {ty} = {value}\n}}\n\nextension EnvironmentValues {{\n  public var {name}: {ty} {{\n    get {{ self[{key}.self] }}\n    set {{ self[{key}.self] = newValue }}\n  }}\n}}\n"
         ))
     }
 
@@ -907,8 +942,14 @@ impl<'a> Emitter<'a> {
                     let mvis = self.member_visibility(m.visibility, &name.name);
                     let setter = Self::setter(&m.modifiers);
                     let word = if *mutable { "var" } else { "let" };
-                    let ty_text =
-                        ty.as_ref().map(|t| format!(": {}", self.record_field_type(t))).unwrap_or_default();
+                    // A field written without its type (`let paid = false`): the type the struct's fields give it.
+                    let field_ty = ty
+                        .clone()
+                        .or_else(|| s.fields.iter().find(|f| f.name.name == name.name).map(|f| f.ty.clone()));
+                    let ty_text = field_ty
+                        .as_ref()
+                        .map(|t| format!(": {}", self.record_field_type(t)))
+                        .unwrap_or_default();
                     // A user's `init` assigns the fields itself; a default stays on the field then.
                     let default = match (has_init, value) {
                         (true, Some(v)) => format!(" = {}", self.expr_value(v, 1)),
@@ -954,6 +995,16 @@ impl<'a> Emitter<'a> {
                     "\n  {vis}func encode(to encoder: any Encoder) throws {{\n    var c = encoder.singleValueContainer()\n    try c.encode({name})\n  }}\n"
                 );
             }
+        } else if (decodes || encodes) && s.fields.iter().any(|f| tuple_field(&f.ty).is_some()) {
+            // A tuple field (`coordinates: (Double, Double)`): Swift's tuples are neither Codable nor Equatable, so the struct says how
+            // it decodes, encodes and compares, the tuple as a JSON array (what the web's and Android's are).
+            out.push_str(&self.tuple_coding(
+                vis,
+                &s.fields,
+                decodes,
+                encodes,
+                conforms.iter().any(|c| c == "Equatable"),
+            ));
         } else if decodes && !has_init && s.fields.iter().any(|f| f.default.is_some()) {
             out.push_str(&self.decoding_init(vis, &s.fields));
         }
@@ -992,6 +1043,114 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(out, "    self.{name} = {line}");
         }
         out.push_str("  }\n");
+        out
+    }
+
+    /// The coding keys, `init(from:)`, `encode(to:)` and `==` of a struct with a tuple field (see [`tuple_field`]).
+    fn tuple_coding(
+        &mut self,
+        vis: &str,
+        fields: &[Field],
+        decodes: bool,
+        encodes: bool,
+        equatable: bool,
+    ) -> String {
+        let cases: Vec<String> = fields.iter().map(|f| kw(&f.name.name)).collect();
+        let mut out =
+            format!("\n  {vis}enum CodingKeys: String, CodingKey {{\n    case {}\n  }}\n", cases.join(", "));
+        if decodes {
+            let _ = write!(
+                out,
+                "\n  {vis}init(from decoder: any Decoder) throws {{\n    let c = try decoder.container(keyedBy: CodingKeys.self)\n"
+            );
+            for f in fields {
+                let name = kw(&f.name.name);
+                let (inner_ty, optional) = match &f.ty.kind {
+                    TypeKind::Optional(t) => (t.as_ref(), true),
+                    _ => (&f.ty, false),
+                };
+                let default = f.default.as_ref().map(|d| self.expr_value(d, 2));
+                let line = if let Some((element, arity)) = tuple_field(inner_ty) {
+                    let element = self.ty(element);
+                    let parts: Vec<String> = (0..arity).map(|i| format!("v[{i}]")).collect();
+                    let read = if optional || default.is_some() { "decodeIfPresent" } else { "decode" };
+                    let fallback = default.clone().unwrap_or_else(|| "nil".into());
+                    if optional || default.is_some() {
+                        format!(
+                            "try c.{read}([{element}].self, forKey: .{name}).flatMap {{ v in v.count >= {arity} ? ({}) : nil }} ?? {fallback}",
+                            parts.join(", ")
+                        )
+                    } else {
+                        format!(
+                            "try {{ let v = try c.decode([{element}].self, forKey: .{name}); guard v.count >= {arity} else {{ throw DecodingError.dataCorruptedError(forKey: .{name}, in: c, debugDescription: \"Expected {arity} values.\") }}; return ({}) }}()",
+                            parts.join(", ")
+                        )
+                    }
+                } else {
+                    let inner = self.ty(inner_ty);
+                    match (&default, optional) {
+                        (Some(d), _) => {
+                            format!("try c.decodeIfPresent({inner}.self, forKey: .{name}) ?? {d}")
+                        }
+                        (None, true) => format!("try c.decodeIfPresent({inner}.self, forKey: .{name})"),
+                        (None, false) => format!("try c.decode({inner}.self, forKey: .{name})"),
+                    }
+                };
+                let _ = writeln!(out, "    self.{name} = {line}");
+            }
+            out.push_str("  }\n");
+        }
+        if encodes {
+            let _ = write!(
+                out,
+                "\n  {vis}func encode(to encoder: any Encoder) throws {{\n    var c = encoder.container(keyedBy: CodingKeys.self)\n"
+            );
+            for f in fields {
+                let name = kw(&f.name.name);
+                let (inner_ty, optional) = match &f.ty.kind {
+                    TypeKind::Optional(t) => (t.as_ref(), true),
+                    _ => (&f.ty, false),
+                };
+                match (tuple_field(inner_ty), optional) {
+                    (Some((_, arity)), false) => {
+                        let parts: Vec<String> = (0..arity).map(|i| format!("{name}.{i}")).collect();
+                        let _ = writeln!(out, "    try c.encode([{}], forKey: .{name})", parts.join(", "));
+                    }
+                    (Some((_, arity)), true) => {
+                        let parts: Vec<String> = (0..arity).map(|i| format!("t.{i}")).collect();
+                        let _ = writeln!(
+                            out,
+                            "    try c.encodeIfPresent({name}.map {{ t in [{}] }}, forKey: .{name})",
+                            parts.join(", ")
+                        );
+                    }
+                    (None, true) => {
+                        let _ = writeln!(out, "    try c.encodeIfPresent({name}, forKey: .{name})");
+                    }
+                    (None, false) => {
+                        let _ = writeln!(out, "    try c.encode({name}, forKey: .{name})");
+                    }
+                }
+            }
+            out.push_str("  }\n");
+        }
+        if equatable {
+            let compared: Vec<String> = fields
+                .iter()
+                .map(|f| {
+                    let n = kw(&f.name.name);
+                    match &f.ty.kind {
+                        // An optional tuple is equal when both are absent or both hold equal tuples.
+                        TypeKind::Optional(t) if tuple_field(t).is_some() => format!(
+                            "(a.{n} == nil && b.{n} == nil || a.{n}.flatMap {{ x in b.{n}.map {{ y in x == y }} }} == true)"
+                        ),
+                        _ => format!("a.{n} == b.{n}"),
+                    }
+                })
+                .collect();
+            let body = if compared.is_empty() { "true".to_string() } else { compared.join(" && ") };
+            let _ = write!(out, "\n  {vis}static func == (a: Self, b: Self) -> Bool {{\n    {body}\n  }}\n");
+        }
         out
     }
 
@@ -1867,7 +2026,9 @@ fn sendable_ty(t: &TypeExpr, known: &HashSet<String>, depth: usize) -> bool {
                     | "UniqueID"
                     | "JSONValue"
                     | "Set"
-            ) || known.contains(&name.name);
+                    | "Color"
+            ) || known.contains(&name.name)
+                || nodes::is_token_type(&name.name);
             base && args.iter().all(|a| sendable_ty(a, known, depth + 1))
         }
         TypeKind::List(i) | TypeKind::Optional(i) => sendable_ty(i, known, depth + 1),
@@ -1944,4 +2105,33 @@ fn token_ident(name: &str) -> String {
         }
     }
     out
+}
+
+/// Whether a type the checker wrote (`StoryRingColors`, `[Int]`, `String?`) is one Swift sees as `Sendable`.
+fn inferred_sendable(t: &str, known: &HashSet<String>) -> bool {
+    let t = t.trim().trim_end_matches('?');
+    if let Some(inner) = t.strip_prefix('[').and_then(|t| t.strip_suffix(']')) {
+        return !inner.contains(':') && inferred_sendable(inner, known);
+    }
+    // A union of string literals (`"videos" | "following"`) is a `String`.
+    t.starts_with('"')
+        || matches!(
+            t,
+            "Bool" | "Int" | "Float" | "Double" | "String" | "Date" | "Duration" | "JSONValue" | "Color"
+        )
+        || known.contains(t)
+        || nodes::is_token_type(t)
+}
+
+/// A tuple field whose elements are all one written type (`(Double, Double)`): that type and how many there are.
+fn tuple_field(t: &TypeExpr) -> Option<(&TypeExpr, usize)> {
+    let TypeKind::Tuple(items, _) = &t.kind else { return None };
+    let first = items.first()?;
+    let same = |a: &TypeExpr| match (&a.kind, &first.kind) {
+        (TypeKind::Named { name: x, args: xa, .. }, TypeKind::Named { name: y, args: ya, .. }) => {
+            x.name == y.name && xa.is_empty() && ya.is_empty()
+        }
+        _ => false,
+    };
+    (items.len() >= 2 && items.iter().all(same)).then_some((first, items.len()))
 }

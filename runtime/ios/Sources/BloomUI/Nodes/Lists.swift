@@ -4,26 +4,124 @@
 // FlashList today. The row closure takes `VirtualListRow<T>` (`item`, `index`) on every backend.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
 public struct ScrollView<Content: View>: View {
   let content: Content
   var indicators = true
+  /// `.contentGrows()`: the content at least as tall as the scroll's own box (a short page still fills it).
+  var grows = false
+  /// `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes.
+  var refresh: BloomRefreshOptions?
+  /// `.onEndReached(load, threshold)`: once the end is within `endThreshold` viewports of what shows, once for each height of the
+  /// content (Views.kt's `ScrollView`).
+  var endReached: (@MainActor () -> Void)?
+  var endThreshold = 0.5
+  @State private var reachedHeight: CGFloat = -1
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
   public var body: some View {
+    Group {
+      if grows || endReached != nil {
+        // The scroll's own box, for the content's least height and the end's distance, from the first frame.
+        GeometryReader { box in scroll(viewport: box.size.height) }
+      } else {
+        scroll(viewport: nil)
+      }
+    }
+    .modifier(BloomRefreshing(options: refresh))
+  }
+
+  private func scroll(viewport: CGFloat?) -> some View {
     SwiftUI.ScrollView(.vertical, showsIndicators: indicators) {
       BloomFlexLayout(axis: .vertical) { content }
+        .frame(minHeight: grows ? viewport : nil, alignment: .top)
         // The offset for the chrome over it (the top toolbar's scrim), on every iOS: the content's
         // top in the scroll view's own space.
         .background {
           GeometryReader { proxy in
             SwiftUI.Color.clear.preference(
               key: BloomScrollOffsetKey.self, value: -Double(proxy.frame(in: .named(ScrollSpace.name)).minY))
+              .preference(key: BloomScrollContentFrameKey.self, value: endReached == nil ? nil : proxy.frame(in: .named(ScrollSpace.name)))
           }
         }
     }
     .coordinateSpace(name: ScrollSpace.name)
+    .onPreferenceChange(BloomScrollContentFrameKey.self) { frame in
+      MainActor.assumeIsolated {
+        guard let frame, let viewport, let endReached else { return }
+        let remaining = frame.maxY - viewport
+        guard remaining <= CGFloat(endThreshold) * viewport, reachedHeight != frame.height else { return }
+        reachedHeight = frame.height
+        endReached()
+      }
+    }
+  }
+
+  public func contentGrows(_ value: Bool = true) -> Self { var s = self; s.grows = value; return s }
+  public func refreshable(_ options: BloomRefreshOptions) -> Self { var s = self; s.refresh = options; return s }
+  public func onEndReached(_ action: (@MainActor () -> Void)?, _ threshold: Double = 0.5) -> Self {
+    var s = self; s.endReached = action; s.endThreshold = threshold; return s
+  }
+  /// `.keyboardTaps(.handled)`: React Native's `keyboardShouldPersistTaps`. A UIKit scroll view always hands a tap to what is under
+  /// it while the keyboard is up, so every value draws the same.
+  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { self }
+}
+
+/// The content's frame in the scroll's space (nil: nobody listens), for `.onEndReached`.
+private struct BloomScrollContentFrameKey: PreferenceKey {
+  static var defaultValue: CGRect? { nil }
+  static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
+}
+
+/// `.refreshable({ refreshing, onRefresh })`'s record: `onRefresh` starts a refresh, and the system's spinner stays until
+/// `refreshing` is false again.
+public struct BloomRefreshOptions: BloomOptions {
+  public var refreshing = false
+  public var onRefresh: (@MainActor () -> Void)?
+  public init() {}
+}
+
+/// Holds the system's pull to refresh until the app says it is done (`refreshing` back to false).
+@MainActor final class BloomRefreshGate {
+  var refreshing = false
+  var action: (@MainActor () -> Void)?
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func hold(_ action: (@MainActor () -> Void)?) { self.action = action }
+
+  func update(_ now: Bool) {
+    refreshing = now
+    guard !now else { return }
+    let done = waiters
+    waiters = []
+    for waiter in done { waiter.resume() }
+  }
+
+  func run() async {
+    action?()
+    // A refresh that sets `refreshing` from a task of its own has a moment to say so.
+    try? await Task.sleep(nanoseconds: 150_000_000)
+    guard refreshing else { return }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+}
+
+/// SwiftUI's pull to refresh, driven by a `BloomRefreshOptions` (nothing without an `onRefresh`).
+struct BloomRefreshing: ViewModifier {
+  let options: BloomRefreshOptions?
+  @State private var gate = BloomRefreshGate()
+
+  func body(content: Content) -> some View {
+    if let options, options.onRefresh != nil {
+      let _ = gate.hold(options.onRefresh)
+      content
+        .refreshable { [gate] in await gate.run() }
+        .onChange(of: options.refreshing, initial: true) { _, now in gate.update(now) }
+    } else {
+      content
+    }
   }
 }
 
@@ -38,6 +136,8 @@ public struct ScrollArea<Content: View>: View {
   public func axis(_ axis: Tokens.Axis) -> Self { var s = self; s.direction = axis; return s }
 
   public func scrollbar(_ visible: Bool) -> Self { var s = self; s.indicators = visible; return s }
+  /// `.scrollbar(.never)`: the token's visibility (`never` hides the indicators; the system shows them while scrolling otherwise).
+  public func scrollbar(_ visibility: Tokens.ScrollbarVisibility) -> Self { scrollbar(visibility != .never) }
 
   public var body: some View {
     if direction == .horizontal {
@@ -63,40 +163,62 @@ public struct VirtualListRow<Item> {
   public subscript<Value>(dynamicMember path: KeyPath<Item, Value>) -> Value { item[keyPath: path] }
 }
 
+/// `VirtualList(items) { row in … }` (Views.kt's `VirtualList`). Its slots are rows of their own, as FlashList draws them:
+/// `.headerContent(v)` before the first row and `.footerContent(v)` after the last, and `.emptyState(v)` between them when there
+/// are no rows. `.onEndReached(load, threshold)` runs once the last row in view is within `threshold` viewports of the end, once
+/// for each length of the list. `.stickyIndices([0])`: those rows (by their index among the rows; the header slot is not one) stay
+/// pinned at the list's top once scrolled to, each until the next pushes it off. `.refreshable({ refreshing, onRefresh })`: a pull
+/// past the top refreshes. `.contentMaxWidth(664)`: every row's widest, centred (a chat's reading column).
+/// `.scrollTargetBehavior(.paging)`: a row a page, with `.scrollPosition(id:)`'s binding as the page in front. On a list that does
+/// not page, `.scrollPosition(id:)` is a request: the row whose id is written is scrolled to the top (animated) and the list writes
+/// `nil` back once it has, so writing the same id again scrolls again; an id no row has yet waits for the rows to arrive.
 public struct VirtualList<Item, Row: View>: View {
   let items: [Item]
   let row: (VirtualListRow<Item>) -> Row
-  let id: (Int, Item) -> AnyHashable
+  var id: (Int, Item) -> AnyHashable
+  var header: AnyView?
+  var footer: AnyView?
+  var empty: AnyView?
+  var columnWidth: Double?
+  var position: Binding<String?>?
+  var refresh: BloomRefreshOptions?
+  var endReached: (@MainActor () -> Void)?
+  var endThreshold = 0.5
+  var sticky: [Int] = []
+  var paging = false
+  var estimatedSize: Double?
 
   /// Rows keyed by position.
-  public init(_ items: [Item], _ row: @escaping (VirtualListRow<Item>) -> Row) {
+  public init(_ items: [Item], @ViewBuilder _ row: @escaping (VirtualListRow<Item>) -> Row) {
     self.items = items
     self.row = row
     self.id = { i, _ in AnyHashable(i) }
   }
 
   /// Rows keyed by `id`, so an insertion or a move keeps each row's state.
-  public init(_ items: [Item], _ row: @escaping (VirtualListRow<Item>) -> Row) where Item: Identifiable {
+  public init(_ items: [Item], @ViewBuilder _ row: @escaping (VirtualListRow<Item>) -> Row) where Item: Identifiable {
     self.items = items
     self.row = row
     self.id = { _, item in AnyHashable(item.id) }
   }
 
   /// `VirtualList(people.enumerated()) { i, person in … }`: each row handed its index and item.
-  public init<T>(_ pairs: [(Int, T)], _ row: @escaping (Int, T) -> Row) where Item == (Int, T) {
+  public init<T>(_ pairs: [(Int, T)], @ViewBuilder _ row: @escaping (Int, T) -> Row) where Item == (Int, T) {
     self.items = pairs
     self.row = { r in row(r.item.0, r.item.1) }
     self.id = { i, _ in AnyHashable(i) }
   }
 
   /// The same, keyed by each item's `id`.
-  public init<T: Identifiable>(_ pairs: [(Int, T)], _ row: @escaping (Int, T) -> Row) where Item == (Int, T) {
+  public init<T: Identifiable>(_ pairs: [(Int, T)], @ViewBuilder _ row: @escaping (Int, T) -> Row) where Item == (Int, T) {
     self.items = pairs
     self.row = { r in row(r.item.0, r.item.1) }
     self.id = { _, pair in AnyHashable(pair.1.id) }
   }
 
   @State private var offset = 0.0
+  @State private var reachedCount = -1
+  @State private var viewport: CGFloat = 0
   @Namespace private var listSpace
 
   private var legacyOffset: Bool {
@@ -111,29 +233,219 @@ public struct VirtualList<Item, Row: View>: View {
 
   public var body: some View {
     let entries = items.indices.map { Entry(id: id($0, items[$0]), index: $0) }
-    List(entries) { entry in
-      row(VirtualListRow(item: items[entry.index], index: entry.index))
-        .background {
-          if legacyOffset && entry.index == 0 {
-            GeometryReader { proxy in
-              SwiftUI.Color.clear.preference(key: FirstVisibleRowTop.self, value: proxy.frame(in: .named(listSpace)).minY)
+    Group {
+      if paging { pages(entries) } else { list(entries) }
+    }
+    .modifier(BloomRefreshing(options: refresh))
+  }
+
+  private func list(_ entries: [Entry]) -> some View {
+    ScrollViewReader { proxy in
+      List {
+        if sticky.isEmpty {
+          leadingSlots(entries)
+          ForEach(entries) { entryRow($0) }
+          trailingSlot
+        } else {
+          let parts = bloomStickySegments(count: entries.count, sticky: sticky)
+          Section {
+            leadingSlots(entries)
+            ForEach(entries[parts.lead]) { entryRow($0) }
+          }
+          .listSectionSeparator(.hidden)
+          ForEach(parts.sections, id: \.head) { part in
+            Section {
+              ForEach(entries[part.rows]) { entryRow($0) }
+            } header: {
+              entryRow(entries[part.head])
             }
+            .listSectionSeparator(.hidden)
+          }
+          Section { trailingSlot }
+            .listSectionSeparator(.hidden)
+        }
+      }
+      .listStyle(.plain)
+      // A row is as tall as it draws itself (a plain list's rows are 44 at least).
+      .environment(\.defaultMinListRowHeight, 0)
+      .coordinateSpace(name: listSpace)
+      .onPreferenceChange(FirstVisibleRowTop.self) { top in
+        guard legacyOffset else { return }
+        // Off-screen rows are recycled. Once the first row leaves, the list still owns
+        // a downward drag until it returns to its top. Modern OSes report exact geometry.
+        offset = top.map { max(0, -$0) } ?? (items.isEmpty ? 0 : 1)
+      }
+      .scrollContentBackground(.hidden)
+      .bloomReportsScrollOffset($offset)
+      .background {
+        GeometryReader { box in
+          SwiftUI.Color.clear
+            .onAppear { viewport = box.size.height }
+            .onChange(of: box.size.height) { _, height in viewport = height }
+        }
+      }
+      .onAppear { seek(proxy, entries) }
+      .onChange(of: position?.wrappedValue) { seek(proxy, entries) }
+      .onChange(of: entries.count) { seek(proxy, entries) }
+    }
+  }
+
+  @ViewBuilder private func leadingSlots(_ entries: [Entry]) -> some View {
+    if let header { header.modifier(BloomListRowChrome()) }
+    if entries.isEmpty, let empty { empty.modifier(BloomListRowChrome()) }
+  }
+
+  /// The footer, or (for `.onEndReached`) a line of no height: either says the end is in view.
+  @ViewBuilder private var trailingSlot: some View {
+    if footer != nil || endReached != nil {
+      Group {
+        if let footer { footer } else { SwiftUI.Color.clear.frame(height: 0) }
+      }
+      .onAppear { reachEnd() }
+      .modifier(BloomListRowChrome())
+    }
+  }
+
+  private func entryRow(_ entry: Entry) -> some View {
+    row(VirtualListRow(item: items[entry.index], index: entry.index))
+      .modifier(BloomListColumn(maxWidth: columnWidth))
+      .background {
+        if legacyOffset && entry.index == 0 {
+          GeometryReader { proxy in
+            SwiftUI.Color.clear.preference(key: FirstVisibleRowTop.self, value: proxy.frame(in: .named(listSpace)).minY)
           }
         }
-        .listRowInsets(EdgeInsets())
-        .listRowSeparator(.hidden)
-        .listRowBackground(SwiftUI.Color.clear)
+      }
+      .onAppear {
+        let ahead = bloomEndLookahead(threshold: endThreshold, viewport: Double(viewport), rowSize: estimatedSize)
+        if entry.index >= items.count - 1 - ahead { reachEnd() }
+      }
+      .modifier(BloomListRowChrome())
+  }
+
+  private func pages(_ entries: [Entry]) -> some View {
+    let page = Binding<AnyHashable?>(
+      get: { position?.wrappedValue.map { AnyHashable($0) } },
+      set: { value in position?.wrappedValue = value?.base as? String }
+    )
+    return SwiftUI.ScrollView(.vertical) {
+      LazyVStack(spacing: 0) {
+        ForEach(entries) { entry in
+          row(VirtualListRow(item: items[entry.index], index: entry.index))
+            .containerRelativeFrame([.horizontal, .vertical])
+            .id(entry.id)
+            .onAppear {
+              // A page a viewport: `threshold` pages from the end.
+              if entry.index >= items.count - 1 - Int(endThreshold.rounded(.up)) { reachEnd() }
+            }
+        }
+      }
+      .scrollTargetLayout()
     }
-    .listStyle(.plain)
-    .coordinateSpace(name: listSpace)
-    .onPreferenceChange(FirstVisibleRowTop.self) { top in
-      guard legacyOffset else { return }
-      // Off-screen rows are recycled. Once the first row leaves, the list still owns
-      // a downward drag until it returns to its top. Modern OSes report exact geometry.
-      offset = top.map { max(0, -$0) } ?? (items.isEmpty ? 0 : 1)
+    .scrollTargetBehavior(.paging)
+    .scrollIndicators(.hidden)
+    .scrollPosition(id: page)
+  }
+
+  /// Once for each length of the list.
+  private func reachEnd() {
+    guard let endReached, reachedCount != items.count else { return }
+    reachedCount = items.count
+    endReached()
+  }
+
+  /// `.scrollPosition(id:)` on a list that does not page: the row asked for to the top, then the request cleared.
+  private func seek(_ proxy: ScrollViewProxy, _ entries: [Entry]) {
+    guard let position, let target = position.wrappedValue else { return }
+    let key = AnyHashable(target)
+    guard let entry = entries.first(where: { $0.id == key }) else { return }
+    withAnimation { proxy.scrollTo(entry.id, anchor: .top) }
+    position.wrappedValue = nil
+  }
+
+  /// `.headerContent(v)`: before the first row.
+  public func headerContent<V: View>(_ view: V) -> Self { var l = self; l.header = AnyView(view); return l }
+  /// `.footerContent(v)`: after the last row.
+  public func footerContent<V: View>(_ view: V) -> Self { var l = self; l.footer = AnyView(view); return l }
+  /// `.emptyState(v)`: between the header and the footer while there are no rows.
+  public func emptyState<V: View>(_ view: V) -> Self { var l = self; l.empty = AnyView(view); return l }
+  /// `.headerFitsContent()`: the header slot as tall as it draws itself, which every slot of a SwiftUI list already is.
+  public func headerFitsContent(_ value: Bool = true) -> Self { self }
+  /// `.contentMaxWidth(664)`: every row at most this wide, centred in the list.
+  public func contentMaxWidth(_ points: Double) -> Self { var l = self; l.columnWidth = points; return l }
+  /// `.scrollPosition(id: $row)`: see the type's notes.
+  public func scrollPosition(id: Binding<String?>) -> Self { var l = self; l.position = id; return l }
+  /// `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes until `refreshing` is false.
+  public func refreshable(_ options: BloomRefreshOptions) -> Self { var l = self; l.refresh = options; return l }
+  /// `.onEndReached(load, threshold)`: `load` once the end is within `threshold` viewports, once for each length of the list.
+  public func onEndReached(_ action: (@MainActor () -> Void)?, _ threshold: Double = 0.5) -> Self {
+    var l = self; l.endReached = action; l.endThreshold = threshold; return l
+  }
+  /// `.stickyIndices([0])`: those rows pinned at the top once scrolled to.
+  public func stickyIndices(_ indices: [Int]?) -> Self { var l = self; l.sticky = indices ?? []; return l }
+  /// `.itemKey { item, index in … }`: each row's key, for items that are not `Identifiable`.
+  public func itemKey(_ key: @escaping (Item, Int) -> String) -> Self {
+    var l = self; l.id = { i, item in AnyHashable(key(item, i)) }; return l
+  }
+  /// `.itemType { item, index in … }`: the kind of each row. A SwiftUI list reuses its cells by itself.
+  public func itemType<Kind>(_ type: @escaping (Item, Int) -> Kind) -> Self { self }
+  /// `.estimatedItemSize(96)`: a row's height before it is drawn (how far ahead `.onEndReached` looks).
+  public func estimatedItemSize(_ points: Double) -> Self { var l = self; l.estimatedSize = points; return l }
+  /// `.keyboardNavigation(.rows)`: a SwiftUI list's rows already move focus with a keyboard.
+  public func keyboardNavigation(_ mode: Tokens.KeyboardNavigation) -> Self { self }
+  /// `.scrollTargetBehavior(.paging)`: a row a page.
+  public func scrollTargetBehavior(_ behavior: Tokens.ScrollTargetBehavior) -> Self { var l = self; l.paging = true; return l }
+}
+
+/// How many rows before the last `.onEndReached` already runs from: `threshold` viewports of rows of `rowSize` (80 when not said).
+func bloomEndLookahead(threshold: Double, viewport: Double, rowSize: Double?) -> Int {
+  let size = (rowSize ?? 80) > 0 ? (rowSize ?? 80) : 80
+  guard threshold > 0, viewport > 0 else { return 0 }
+  return Int((threshold * viewport / size).rounded(.up))
+}
+
+/// A list's rows cut at its sticky rows: the rows before the first (`lead`), then each sticky row (`head`) with the rows up to the
+/// next (`rows`). Indices out of range or repeated are dropped.
+struct BloomStickySegments: Equatable {
+  struct Part: Equatable {
+    let head: Int
+    let rows: Range<Int>
+  }
+  let lead: Range<Int>
+  let sections: [Part]
+}
+
+func bloomStickySegments(count: Int, sticky: [Int]) -> BloomStickySegments {
+  let heads = Array(Set(sticky.filter { $0 >= 0 && $0 < count })).sorted()
+  guard let first = heads.first else { return BloomStickySegments(lead: 0..<count, sections: []) }
+  var parts: [BloomStickySegments.Part] = []
+  for (n, head) in heads.enumerated() {
+    let end = n + 1 < heads.count ? heads[n + 1] : count
+    parts.append(BloomStickySegments.Part(head: head, rows: (head + 1)..<end))
+  }
+  return BloomStickySegments(lead: 0..<first, sections: parts)
+}
+
+/// No separators, no insets, no cell background: a row draws itself.
+private struct BloomListRowChrome: ViewModifier {
+  func body(content: Content) -> some View {
+    content
+      .listRowInsets(EdgeInsets())
+      .listRowSeparator(.hidden)
+      .listRowBackground(SwiftUI.Color.clear)
+  }
+}
+
+/// `.contentMaxWidth(w)`: the row at most `w` wide, centred in the list's width.
+private struct BloomListColumn: ViewModifier {
+  let maxWidth: Double?
+
+  func body(content: Content) -> some View {
+    if let maxWidth {
+      content.frame(maxWidth: CGFloat(maxWidth)).frame(maxWidth: .infinity)
+    } else {
+      content
     }
-    .scrollContentBackground(.hidden)
-    .bloomReportsScrollOffset($offset)
   }
 }
 

@@ -61,6 +61,17 @@ public struct Text: View, TextRunConvertible {
   @Environment(\.multilineTextAlignment) private var inheritedAlignment
   @Environment(\.layoutDirection) private var direction
   var tabularDigits = false
+  /// `.selectable()`: the reader can select and copy it.
+  var isSelectable = false
+  /// `.underline()`, `.italic()`, `.strikethrough()`: over every run.
+  var underlined = false
+  var italicized = false
+  var struck = false
+  /// `.link(href)`: an inline link, the primary ink (its `.foreground()` replaces it) underlined; a tap opens `href`.
+  var href: String?
+  /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the words' own shadow, for legibility over a picture (CSS's `text-shadow`,
+  /// Android's TextStyle shadow): the one shadow Bloom draws (ADR 0015 allows a text's, as Android's).
+  var textShadow: TextShadowPaint?
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -99,6 +110,14 @@ public struct Text: View, TextRunConvertible {
     return m
   }
 
+  /// A link's ink: the primary colour, unless the text sets its own.
+  private func linked(_ ink: BloomInk) -> BloomInk {
+    guard href != nil, own.foregroundSource == nil else { return ink }
+    var m = ink
+    m.foreground = BloomColor(.primary)
+    return m
+  }
+
   private func style(_ ink: BloomInk) -> BloomTextStyle {
     var resolved = ink.font.map { BloomTextStyle.step($0, weight: ink.weight?.number) } ?? .default
     if let size = ink.pointSize { resolved.size = size }
@@ -109,7 +128,7 @@ public struct Text: View, TextRunConvertible {
   }
 
   public var body: some View {
-    let whole = merged(own, over: ink)
+    let whole = linked(merged(own, over: ink))
     let base = style(whole)
     let leading = base.leading
     let drawn: SwiftUI.Text = runs.reduce(SwiftUI.Text(verbatim: "")) { text, run in
@@ -119,6 +138,9 @@ public struct Text: View, TextRunConvertible {
         .font(tabularDigits ? s.font.monospacedDigit() : s.font)
         .tracking(CGFloat(s.tracking))
         .foregroundColor(runInk.foregroundColor(in: palette))
+        .underline(underlined || href != nil)
+        .italic(italicized)
+        .strikethrough(struck)
     }
     let text = drawn
       .multilineTextAlignment(drawnAlignment)
@@ -126,6 +148,8 @@ public struct Text: View, TextRunConvertible {
       .padding(.vertical, CGFloat(leading.around))
       .lineLimit(maxLines)
       .truncationMode(truncation)
+      .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
+      .modifier(TextShadowModifier(paint: textShadow))
     if liveRegion == .none {
       text
     } else {
@@ -166,6 +190,14 @@ public struct Text: View, TextRunConvertible {
   public func textAlign(_ value: BloomTextAlignment) -> Text { var t = self; t.alignment = value; return t }
   public func monospacedDigit(_ enabled: Bool = true) -> Text { var t = self; t.tabularDigits = enabled; return t }
 
+  /// `.selectable()`: `textSelection(.enabled)`.
+  public func selectable(_ enabled: Bool = true) -> Text { var t = self; t.isSelectable = enabled; return t }
+  public func underline(_ enabled: Bool = true) -> Text { var t = self; t.underlined = enabled; return t }
+  public func italic(_ enabled: Bool = true) -> Text { var t = self; t.italicized = enabled; return t }
+  public func strikethrough(_ enabled: Bool = true) -> Text { var t = self; t.struck = enabled; return t }
+  /// `.link(href)`: Bloom's inline link (Views.kt's `Text(link:)`), opened with the platform's opener and announced as a link.
+  public func link(_ address: String?) -> Text { var t = self; t.href = address; return t }
+
   /// `.lines(2)`: at most two lines, the rest an ellipsis (`numberOfLines`).
   public func lines(_ n: Int) -> Text { var t = self; t.maxLines = n > 0 ? n : nil; return t }
 
@@ -200,5 +232,93 @@ public struct Text: View, TextRunConvertible {
   public func bloomLeading(_ token: Tokens.Leading) -> Text { var t = self; t.own.leading = .multiple(token.value); return t }
 
   public func bloomLeading(_ points: Double) -> Text { var t = self; t.own.leading = .points(points); return t }
+}
+
+/// A text's `.selectable()` and `.link(href)`.
+private struct BloomTextBehaviour: ViewModifier {
+  let selectable: Bool
+  let href: String?
+  @Environment(\.openURL) private var openURL
+
+  @ViewBuilder func body(content: Content) -> some View {
+    let selected = Group {
+      if selectable { content.textSelection(.enabled) } else { content }
+    }
+    if let href, let url = URL(string: href) {
+      selected
+        .onTapGesture { openURL(url) }
+        .accessibilityAddTraits(.isLink)
+    } else {
+      selected
+    }
+  }
+}
+// ---- text shadow ----------------------------------------------------------------------------
+
+/// A CSS `text-shadow` (`"0 1px 3px rgb(0 0 0 / 0.8)"`, `"0 1px 2px rgba(0,0,0,.6)"`): its offset, blur and colour in points.
+public struct TextShadowPaint: Sendable, Equatable {
+  public let x: Double
+  public let y: Double
+  public let blur: Double
+  public let color: BloomColor
+
+  /// Nil for text that is not a shadow (`none`, no lengths).
+  public init?(css: String) {
+    let text = css.trimmingCharacters(in: .whitespaces)
+    guard !text.isEmpty, text != "none" else { return nil }
+    // The colour: an rgb()/rgba() call or a hex, wherever it is; the lengths are what is left.
+    let chars = Array(text)
+    var colorText = ""
+    var restChars = chars
+    if let start = chars.indices.first(where: { chars[$0] == "#" || (chars[$0] == "r" && $0 + 2 < chars.count && chars[$0 + 1] == "g" && chars[$0 + 2] == "b") }) {
+      let end: Int
+      if chars[start] == "#" {
+        end = chars[start...].firstIndex(of: " ") ?? chars.count
+      } else {
+        end = (chars[start...].firstIndex(of: ")") ?? chars.count - 1) + 1
+      }
+      colorText = String(chars[start..<min(end, chars.count)])
+      restChars.removeSubrange(start..<min(end, chars.count))
+    }
+    let rest = String(restChars)
+    let lengths = rest.split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { part -> Double? in
+      Double(part.replacingOccurrences(of: "px", with: ""))
+    }
+    guard lengths.count >= 2 else { return nil }
+    x = lengths[0]
+    y = lengths[1]
+    blur = lengths.count > 2 ? lengths[2] : 0
+    color = TextShadowPaint.color(colorText) ?? BloomColor(red: 0, green: 0, blue: 0, opacity: 0.5)
+  }
+
+  /// `rgb(0 0 0 / 0.8)`, `rgba(0, 0, 0, 0.6)`, `#0008`.
+  static func color(_ text: String) -> BloomColor? {
+    if text.hasPrefix("#") { return BloomColor(hex: text) }
+    let chars = Array(text)
+    guard let open = chars.firstIndex(of: "("), let close = chars.lastIndex(of: ")"), open < close else { return nil }
+    let body = String(chars[(open + 1)..<close]).replacingOccurrences(of: "/", with: " ")
+    let parts = body.split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Double($0) }
+    guard parts.count >= 3 else { return nil }
+    return BloomColor(red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, opacity: parts.count > 3 ? parts[3] : 1)
+  }
+}
+
+struct TextShadowModifier: ViewModifier {
+  let paint: TextShadowPaint?
+  @Environment(\.bloomPalette) private var palette
+  @ViewBuilder func body(content: Content) -> some View {
+    if let paint {
+      // CSS's blur is twice SwiftUI's radius.
+      let textShadow = content
+      textShadow.shadow(color: palette.color(paint.color), radius: paint.blur / 2, x: paint.x, y: paint.y)
+    } else {
+      content
+    }
+  }
+}
+
+extension Text {
+  /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: a CSS text shadow under the words.
+  public func textShadow(_ css: String) -> Text { var t = self; t.textShadow = TextShadowPaint(css: css); return t }
 }
 #endif

@@ -63,6 +63,7 @@ fn the_android_runtime_draws_no_shadow() {
 
 #[test]
 fn the_ios_runtime_draws_no_shadow() {
-    let found = offenders("ios", "swift", &[".shadow("], &[]);
+    // A text's own shadow (`.textShadow`, legibility over a picture) is the one allowed, as on Android.
+    let found = offenders("ios", "swift", &[".shadow("], &["textShadow.shadow("]);
     assert!(found.is_empty(), "a shadow on iOS (ADR 0015: Bloom draws none):\n{}", found.join("\n"));
 }

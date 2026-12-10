@@ -940,7 +940,7 @@ pub(crate) const BLOOM_FONTS: &[(&str, &[u8])] = &[
 ];
 
 /// The baked frames of the agent presets (`runtime/web/scripts/avatars/bake.ts`), by file name.
-const AVATAR_FRAMES: &[(&str, &[u8])] = &[
+pub(crate) const AVATAR_FRAMES: &[(&str, &[u8])] = &[
     ("blue_beret.still.bav", include_bytes!("../../../../runtime/assets/avatars/blue_beret.still.bav")),
     ("blue_beret.loops.bav", include_bytes!("../../../../runtime/assets/avatars/blue_beret.loops.bav")),
     ("alfred.still.bav", include_bytes!("../../../../runtime/assets/avatars/alfred.still.bav")),
@@ -1010,7 +1010,7 @@ fn uses_phone_input(program: &Program) -> bool {
     program.modules.iter().filter(|m| !m.std).flat_map(|m| &m.files).any(|f| f.source.contains("PhoneInput"))
 }
 
-fn uses_avatars(program: &Program) -> bool {
+pub(crate) fn uses_avatars(program: &Program) -> bool {
     program
         .modules
         .iter()

@@ -3,22 +3,22 @@ import SwiftUI
 
 /// One of a `SettingsSelect`'s choices written as a record (`{ value: "wifi", label: "Wi-Fi" }`): the value the binding
 /// holds and the words the field shows (the compiler passes `value: \.value, label: \.label`).
-public struct SettingsChoice: Hashable, Sendable {
-  public let value: String
+public struct SettingsChoice<Value: Hashable>: Hashable {
+  public let value: Value
   public let label: String
 
-  public init(value: String, label: String) {
+  public init(value: Value, label: String) {
     self.value = value
     self.label = label
   }
 }
 
 /// A compact single-choice field in a settings row. The binding remains owned by its caller.
-public struct SettingsSelect<Item>: View {
+public struct SettingsSelect<Item, Value: Hashable>: View {
   let title: String
-  @Binding var selection: String
+  @Binding var selection: Value
   let items: [Item]
-  let value: KeyPath<Item, String>
+  let value: KeyPath<Item, Value>
   let label: KeyPath<Item, String>
   var compactField = true
   var disabledField = false
@@ -30,7 +30,7 @@ public struct SettingsSelect<Item>: View {
   @State private var showingChoices = false
   #endif
 
-  public init(_ title: String, _ selection: Binding<String>, _ items: [Item], value: KeyPath<Item, String>, label: KeyPath<Item, String>) {
+  public init(_ title: String, _ selection: Binding<Value>, _ items: [Item], value: KeyPath<Item, Value>, label: KeyPath<Item, String>) {
     self.title = title
     _selection = selection
     self.items = items
@@ -39,7 +39,7 @@ public struct SettingsSelect<Item>: View {
   }
 
   var display: String {
-    items.first { $0[keyPath: value] == selection }?[keyPath: label] ?? selection
+    items.first { $0[keyPath: value] == selection }?[keyPath: label] ?? "\(selection)"
   }
 
   public var body: some View {

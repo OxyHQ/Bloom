@@ -33,6 +33,17 @@ impl Emitter<'_> {
             .members
             .iter()
             .any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"));
+        // The view's props by name: a `@State` whose first value reads one (`@State var player = VideoPlayer(url: url)`) is made in
+        // the `init`, after the props (a property's initializer runs before `self` exists).
+        let prop_names: Vec<String> = surface
+            .members
+            .iter()
+            .filter(|m| m.modifiers.attrs.is_empty())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name, .. } => Some(name.name.clone()),
+                _ => None,
+            })
+            .collect();
         for m in &surface.members {
             let mvis = Self::visibility(m.visibility);
             let attr = m.modifiers.attrs.first();
@@ -44,6 +55,33 @@ impl Emitter<'_> {
                     let ty_text = ty.as_ref().map(|t| self.ty(t));
                     let annotated = ty_text.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
                     match attr.map(|a| a.name.name.as_str()) {
+                        Some("State")
+                            if !has_init
+                                && value.as_ref().is_some_and(|v| {
+                                    let text = self.source_of(v.span);
+                                    prop_names.iter().any(|p| mentions_word(text, p))
+                                }) =>
+                        {
+                            let v = value.as_ref().expect("a value");
+                            let rt = ty_text
+                                .clone()
+                                .or_else(|| self.type_at(name.span).map(|t| self.swift_type_text(t)))
+                                .or_else(|| self.type_at(v.span).map(|t| self.swift_type_text(t)));
+                            let made = self.expr_value(v, 2);
+                            match rt {
+                                Some(rt) => {
+                                    let _ = writeln!(out, "  @State {mvis}var {}: {rt}", kw(&name.name));
+                                    hooks_of_view
+                                        .push((name.name.clone(), format!("State(initialValue: {made})")));
+                                }
+                                None => {
+                                    self.unsupported(
+                                        name.span,
+                                        "a `@State` made from a prop whose type is unknown",
+                                    );
+                                }
+                            }
+                        }
                         Some("State") => {
                             let value = value.as_ref().map(|v| self.expr_value(v, 1)).unwrap_or_default();
                             let _ =
@@ -639,6 +677,19 @@ impl Emitter<'_> {
         // `.when(.hovered) { v in v.background(.popover) }`, `.when(isOn) { v in v.opacity(1) }`: the variant's modifiers while the
         // condition holds (BloomUI's `bloomWhen`: a breakpoint is the window's width, `.dark` the scheme, `.hovered` a pointer over the
         // view, `.disabled` the environment's; a platform is known here).
+        // `.environment(storyMarks, value)`, `.environment(\.storyMarks, value)`: what `@Environment(\.storyMarks)` reads inside, an
+        // app's `EnvironmentKey` (SwiftUI's own modifier, its key path).
+        if name.name == "environment"
+            && !own
+            && let [key, value] = call.args.as_slice()
+        {
+            let path = match &key.value.kind {
+                ExprKind::Name(n) => format!("\\.{}", kw(n)),
+                _ => self.expr(&key.value),
+            };
+            let value = self.expr(&value.value);
+            return format!("\n{}.environment({path}, {value})", pad(indent));
+        }
         if name.name == "when" && !own {
             return self.when_modifier(call, span, indent);
         }
@@ -666,6 +717,11 @@ impl Emitter<'_> {
                 let RecordEntry::Field { key, value } = option else {
                     return self.unsupported(span, "spread screen bottom toolbar options");
                 };
+                // `scope: panel` (a phone's panel is its screen) and `role: bar` (the web shell's reservation) change nothing here,
+                // whatever they are computed from.
+                if matches!(key.name.as_str(), "scope" | "role") {
+                    continue;
+                }
                 let choice = match &value.kind {
                     ExprKind::Str { parts, .. } => match parts.as_slice() {
                         [StrPart::Text(text)] => text.as_str(),
@@ -679,6 +735,11 @@ impl Emitter<'_> {
                 };
                 match (key.name.as_str(), choice) {
                     ("placement", "inset" | "overlay") => placement = choice,
+                    // `inline`: in the flow under the content, which on a phone's screen is what `inset` is (as on Android and the DOM).
+                    ("placement", "inline") => placement = "inset",
+                    // `foot: bleed`: the bar runs under the home indicator, its own room padded: a SwiftUI bar's background already
+                    // reaches the screen's edge while its content keeps the safe area, as `inset` is.
+                    ("foot", "bleed" | "inset") => {}
                     ("scrollEdge", "auto") => scroll_edge = ", scrollEdge: .auto",
                     ("scrollEdge", "none") => scroll_edge = ", scrollEdge: .none",
                     ("keyboard", "hide" | "visible" | "follow") => keyboard = choice,
@@ -982,6 +1043,11 @@ impl Emitter<'_> {
 
     /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
+        let chain = self.view_chain(e);
+        // A view a value holds or makes, passed to a node (`Button(mode.icon("17"))`): erased, as where it is drawn.
+        if self.holds_view(chain.base) {
+            return self.view_expr(e, indent + 1);
+        }
         let chain = unwind(e);
         match constructor(chain.base) {
             Some(c) if nodes::is_node(c) || self.decls.views.contains_key(c) => self.view_expr(e, indent + 1),
@@ -1205,8 +1271,15 @@ impl Emitter<'_> {
                 return self.unsupported(span, "spread options on AiChatShell");
             };
             let argument = match key.name.as_str() {
-                "sidebar" | "mobileSidebar" => format!("{{ AnyView({}) }}", self.view_arg(value, indent)),
-                "sidebarWidth" | "sidebarCollapsed" | "collapsedSidebarWidth" => self.expr(value),
+                "sidebar" | "mobileSidebar" | "rail" => {
+                    format!("{{ AnyView({}) }}", self.view_arg(value, indent))
+                }
+                "sidebarWidth"
+                | "sidebarCollapsed"
+                | "collapsedSidebarWidth"
+                | "railWidth"
+                | "pageMaxWidth"
+                | "paneGap" => self.expr(value),
                 "labels" => {
                     let ExprKind::Record(labels) = &value.kind else {
                         return self.unsupported(value.span, "computed native AiChatShell labels");
@@ -1233,6 +1306,10 @@ impl Emitter<'_> {
             "sidebarCollapsed",
             "collapsedSidebarWidth",
             "closeLabel",
+            "rail",
+            "railWidth",
+            "pageMaxWidth",
+            "paneGap",
         ] {
             if let Some(value) = options.get(key) {
                 args.push(format!("{key}: {value}"));
@@ -1319,6 +1396,12 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
         let n: f64 = number.parse().ok()?;
         return n.is_finite().then(|| format!(".{unit}({n:?})"));
     }
+    // `.frame(width: "55%")`: a share of the parent's room.
+    if modifier == "frame"
+        && let Some(share) = text.strip_suffix('%').and_then(|n| n.parse::<f64>().ok())
+    {
+        return share.is_finite().then(|| format!("BloomFraction({:?})", share / 100.0));
+    }
     let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;
     n.is_finite().then(|| format!("{n:?}"))
@@ -1401,4 +1484,22 @@ fn binding_of(t: &TypeExpr) -> TypeExpr {
         },
         span: Span::default(),
     }
+}
+
+/// Whether `text` names `word` as a whole identifier.
+fn mentions_word(text: &str, word: &str) -> bool {
+    let bytes = text.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut from = 0;
+    while let Some(at) = text[from..].find(word) {
+        let start = from + at;
+        let end = start + word.len();
+        let before = start == 0 || !is_ident(bytes[start - 1]) && bytes[start - 1] != b'.';
+        let after = end >= bytes.len() || !is_ident(bytes[end]);
+        if before && after {
+            return true;
+        }
+        from = end;
+    }
+    false
 }

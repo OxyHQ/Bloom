@@ -70,10 +70,13 @@ fn app_module(program: &Program) -> String {
 
 /// Each module's dependencies on the package's other modules: what its files import.
 fn module_dependencies(program: &Program) -> Vec<(String, BTreeSet<String>)> {
-    let names: BTreeSet<String> = program.modules.iter().map(|m| m.name.clone()).collect();
+    let names: BTreeSet<String> =
+        program.modules.iter().filter(|m| !m.files.is_empty()).map(|m| m.name.clone()).collect();
     program
         .modules
         .iter()
+        // A module whose every file is another platform's (`Shortcuts.web.bloom`) has nothing to build here: no target.
+        .filter(|m| !m.files.is_empty())
         .map(|m| {
             let mut deps = BTreeSet::new();
             for file in &m.files {
@@ -97,6 +100,7 @@ pub fn package_swift(program: &Program) -> String {
     let products = program
         .modules
         .iter()
+        .filter(|module| !module.files.is_empty())
         .map(|module| {
             let name = &module.name;
             format!(".library(name: \"{name}\", targets: [\"{name}\"])")
@@ -656,6 +660,15 @@ fn project(
         let to = dir.join("App/Fonts").join(font);
         write_bytes(&to, bytes)?;
         files.resources.push(format!("Fonts/{font}"));
+    }
+    // The agent presets' baked frames (`<preset>.still.bav`, `.loops.bav`), packed only into an app that draws an `AgentAvatar`
+    // (BloomUI's AgentAvatar.swift reads them from the bundle, as Android's from its assets).
+    let _ = std::fs::remove_dir_all(dir.join("App/Avatars"));
+    if crate::android::uses_avatars(program) {
+        for (name, bytes) in crate::android::AVATAR_FRAMES {
+            write_bytes(&dir.join("App/Avatars").join(name), bytes)?;
+            files.resources.push(format!("Avatars/{name}"));
+        }
     }
     if benchmark {
         // The bench keeps its XcodeGen spec: its UI-test target and Release run are measured by bench/native.

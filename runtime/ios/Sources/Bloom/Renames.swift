@@ -1,4 +1,5 @@
 // Bloom name -> Swift name
+// Animation -> BloomAnimation
 // AsyncStream -> BloomAsyncStream
 // Calendar.timeZone -> Calendar.deviceTimeZone
 // Character -> String
@@ -6,6 +7,8 @@
 // ContinuousClock -> ContinuousClock.Instant
 // DateComponents -> BloomDateComponents
 // DecodingError -> BloomDecodingError
+// Keyframe -> BloomKeyframe
+// KeyframeTrack -> BloomKeyframeTrack
 // Locale -> BloomLocale
 // Regex -> BloomRegex
 // Result -> BloomResult
@@ -30,6 +33,8 @@
 //   (a single-consumer stream; a group living only inside `withTaskGroup`; typed captures; an
 //   `Error`-only failure; optional fields; an enum of contexts; unnormalised optional parts; an
 //   optional value; the device's locale without `prefer`).
+// - `Animation`, `Keyframe`, `KeyframeTrack`: SwiftUI's own (BloomUI imports SwiftUI whole); Bloom's are timing values in
+//   milliseconds (`Animation.swift`).
 // - `Tab` keeps its name (BloomUI's request); where SwiftUI is imported too, write `Bloom.Tab`.
 // - `Character` is Bloom's alias of `String` (a grapheme cluster as a string).
 // - `Codec<T>`: Swift's `Codable` needs no codec value; `Post.self` is the metatype, which every

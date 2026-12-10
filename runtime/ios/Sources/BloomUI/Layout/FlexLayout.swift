@@ -46,6 +46,8 @@ struct BloomFlexKey: LayoutValueKey {
 struct FlexGrowKey: LayoutValueKey { static let defaultValue = 0.0 }
 struct FlexShrinkKey: LayoutValueKey { static let defaultValue = 0.0 }
 struct FlexZeroBasisKey: LayoutValueKey { static let defaultValue = false }
+/// `.alignSelf(…)`, its own value so a frame or a flex set after it leaves it in place.
+struct FlexAlignSelfKey: LayoutValueKey { static let defaultValue: BloomCrossAlign? = nil }
 
 private extension LayoutSubview {
   var bloomFlex: BloomFlex {
@@ -53,6 +55,7 @@ private extension LayoutSubview {
     result.grow = self[FlexGrowKey.self]
     result.shrink = self[FlexShrinkKey.self]
     result.zeroBasis = self[FlexZeroBasisKey.self]
+    if let align = self[FlexAlignSelfKey.self] { result.alignSelf = align }
     return result
   }
 }

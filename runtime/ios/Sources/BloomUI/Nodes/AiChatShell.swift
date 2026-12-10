@@ -36,7 +36,11 @@ public struct AiChatShell<Content: View>: View {
   public init(_ content: Content, sidebar: (() -> AnyView)? = nil,
               mobileSidebar: (() -> AnyView)? = nil, sidebarWidth: Double = 260,
               sidebarCollapsed: Bool = false, collapsedSidebarWidth: Double = 80,
-              closeLabel: String? = nil) {
+              closeLabel: String? = nil, rail: (() -> AnyView)? = nil, railWidth: Double? = nil,
+              pageMaxWidth: Double? = nil, paneGap: Double? = nil) {
+    // A rail, its width, the page's widest and the gap between panes are a wide window's (768 and up, a docked sidebar beside the
+    // page): a phone draws the drawer, so they change nothing here yet.
+    _ = (rail, railWidth, pageMaxWidth, paneGap)
     self.content = content
     self.sidebar = sidebar
     self.mobileSidebar = mobileSidebar

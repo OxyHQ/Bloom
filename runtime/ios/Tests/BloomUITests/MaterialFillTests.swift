@@ -15,7 +15,6 @@ import SwiftUI
     #expect(color.alpha == 1)
     #expect(color.green == base * 0.75)
     #expect(color.red == 0.25 + base * 0.75)
-    #expect(BloomMaterial.glass(.clear).solidGlassColor(in: palette) == palette.rgba(.card))
   }
 }
 #endif

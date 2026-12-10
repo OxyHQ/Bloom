@@ -136,6 +136,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   let destination: (R) -> Destination
   @StateObject private var router = BloomRouter()
   @Environment(\.bloomTabBarStyle) private var tabBarStyle
+  /// The `NavigationPanel` the stack is drawn in (NavigationPanel.swift), none for the page's own stack.
+  @Environment(\.bloomPanelHost) private var panelHost
 
   public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
@@ -187,7 +189,9 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
     .environment(\.bloomInsideNavigation, true)
     .onAppear {
       router.sheetRoutes = Set(sheets.map { AnyHashable($0) })
-      BloomRouter.current = router
+      // In a panel, the stack is the one a bare `push` drives only while its panel is the active one.
+      panelHost?.router = router
+      if panelHost?.isActive ?? true { BloomRouter.current = router }
     }
   }
 

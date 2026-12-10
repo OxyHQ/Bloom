@@ -1,0 +1,143 @@
+#if canImport(SwiftUI)
+import SwiftUI
+import Testing
+import Bloom
+@testable import BloomUI
+
+@MainActor @Suite struct ListsGridTests {
+  // ResponsiveGrid's column count (compiler/crates/native/tests/jvm/GridColumnsConformance.kt's cases).
+  @Test func gridColumnsMatchResponsiveGrid() {
+    let cases: [((Double, Int, Int, Double, Double), Int)] = [
+      ((380, 4, 2, 320, 16), 1),
+      ((656, 4, 2, 320, 16), 2),
+      ((655, 4, 2, 320, 16), 1),
+      ((1400, 4, 2, 320, 16), 2),
+      ((1400, 4, 6, 320, 16), 4),
+      ((1400, 1, 6, 320, 16), 1),
+      ((0, 4, 2, 320, 16), 1),
+      ((500, 3, 3, 32, 8), 3),
+      ((100, 3, 3, 32, 8), 2),
+      ((700, 4, 2, 0, 16), 2),
+      ((700, 0, 2, 320, 16), 1),
+      ((700, 4, 0, 320, 16), 1),
+    ]
+    for (c, want) in cases {
+      #expect(bloomGridColumns(width: c.0, count: c.1, maxColumns: c.2, minCellWidth: c.3, spacing: c.4) == want)
+    }
+    // `.fixedColumns(3)`: three tracks whatever the width and the cells.
+    for count in [0, 1, 2, 7] {
+      #expect(bloomGridColumns(width: 244, count: count, maxColumns: 2, minCellWidth: 320, spacing: 4, fixedColumns: 3) == 3)
+    }
+  }
+
+  @Test func gridCellsAndPoints() {
+    #expect(bloomGridCellWidth(width: 248, columns: 3, spacing: 4) == 80)
+    #expect(bloomGridCellWidth(width: 300, columns: 1, spacing: 16) == 300)
+    #expect(bloomGridPoints("320") == 320)
+    #expect(bloomGridPoints("240px") == 240)
+    #expect(bloomGridPoints("wide") == 320)
+  }
+
+  @Test func sortableRowMovesAndNearest() {
+    #expect(bloomMoveItem(["a", "b", "c"], from: 0, to: 2) == ["b", "c", "a"])
+    #expect(bloomMoveItem(["a", "b", "c"], from: 2, to: -4) == ["c", "a", "b"])
+    #expect(bloomMoveItem(["a", "b", "c"], from: 5, to: 0) == ["a", "b", "c"])
+    let rects = [CGRect(x: 0, y: 0, width: 40, height: 20), CGRect(x: 48, y: 0, width: 40, height: 20), CGRect(x: 0, y: 28, width: 40, height: 20)]
+    #expect(bloomNearestChipIndex(rects, CGPoint(x: 70, y: 5)) == 1)
+    #expect(bloomNearestChipIndex(rects, CGPoint(x: 10, y: 40)) == 2)
+    #expect(bloomNearestChipIndex([], .zero) == 0)
+  }
+
+  @Test func sortableRowWrapsLinesCentred() {
+    // Three chips of 40 in 100: two on the first line (8 apart), the third below, each line centred on its tallest.
+    let sizes = [CGSize(width: 40, height: 20), CGSize(width: 40, height: 30), CGSize(width: 40, height: 20)]
+    let placement = BloomSortableFlowLayout.place(sizes, width: 100, gap: 8)
+    #expect(placement.origins == [CGPoint(x: 0, y: 5), CGPoint(x: 48, y: 0), CGPoint(x: 0, y: 38)])
+    #expect(placement.size == CGSize(width: 100, height: 58))
+  }
+
+  @Test func sortableRowStateCommitsReorders() {
+    let state = BloomSortableRowState()
+    var orders: [[String]] = []
+    state.onReorder = { orders.append($0) }
+    state.keys = ["a", "b", "c"]
+    state.moveBy("a", 1)
+    state.moveBy("a", -1)
+    state.disabled = true
+    state.moveBy("b", 1)
+    #expect(orders == [["b", "a", "c"]])
+  }
+
+  @Test func listHelpers() {
+    #expect(bloomEndLookahead(threshold: 0.5, viewport: 800, rowSize: nil) == 5)
+    #expect(bloomEndLookahead(threshold: 2, viewport: 800, rowSize: 100) == 16)
+    #expect(bloomEndLookahead(threshold: 0.5, viewport: 0, rowSize: 96) == 0)
+    let parts = bloomStickySegments(count: 6, sticky: [3, 1, 1, 9])
+    #expect(parts.lead == 0..<1)
+    #expect(parts.sections == [.init(head: 1, rows: 2..<3), .init(head: 3, rows: 4..<6)])
+    #expect(bloomStickySegments(count: 3, sticky: []).lead == 0..<3)
+  }
+
+  @Test func buttonGroupMetrics() {
+    #expect(BloomButtonGroupMetrics.buttonSize(.md) == .regular)
+    #expect(BloomButtonGroupMetrics.height(.md) == 44)
+    #expect(BloomButtonGroupMetrics.height(.sm) == 32)
+    #expect(BloomButtonGroupMetrics.dividerOpacity(dark: false) == 0.14)
+  }
+
+  /// The apps' call shapes compile (Gemies' SidebarViews, CatalogueScreen, ChatThread, Notifications, ProfileLinksEditor).
+  @Test func callShapesCompile() {
+    struct Line: Identifiable { let id: String }
+    let grid = BloomUI.Grid { BloomUI.Text("a"); BloomUI.Text("b") }.columns(2).minCellWidth("320").spacing(.none)
+    let fixed = BloomUI.Grid(BloomUI.Text("a")).fixedColumns(3).minCellWidth(90.0).spacing(.xs).stretchItems().flow(.columns)
+    let group = ButtonGroup { BloomUI.Button(Icon(.close)).bloomLabel("Close") }.axis(.vertical).size(.lg).dividers(false).separated()
+    let row = SortableChipRow {
+      ForEach(["a", "b"], id: \.self) { key in SortableChip(key, key, Chip(BloomUI.Text(key))) }
+    }
+    .onReorder { _ in }
+    .trailing(Group { BloomUI.Button("Add") })
+    .bloomDisabled(false)
+    let list = VirtualList([Line(id: "a")], { entry in
+      let line = entry.item
+      BloomUI.Text(line.id)
+    })
+    .headerContent(BloomUI.Text("head"))
+    .footerContent(BloomUI.Text("foot"))
+    .emptyState(BloomUI.Text("none"))
+    .contentMaxWidth(664)
+    .scrollPosition(id: .constant(nil))
+    .refreshable(.with { o1 in o1.refreshing = false; o1.onRefresh = {} })
+    .onEndReached({}, 2)
+    .itemKey { item, _ in item.id }
+    .itemType { _, _ in "row" }
+    .stickyIndices(nil)
+    .estimatedItemSize(96)
+    .headerFitsContent()
+    .keyboardNavigation(.rows)
+    let pages = VirtualList([Line(id: "a")]) { entry in BloomUI.Text(entry.item.id) }.scrollTargetBehavior(.paging)
+    let scroll = BloomUI.ScrollView { BloomUI.Text("a") }
+      .contentGrows()
+      .keyboardTaps(.handled)
+      .refreshable(.with { o1 in o1.onRefresh = {} })
+      .onEndReached(nil, 0.5)
+    let toolbar = TopToolbar("Title")
+      .titleAlign(.center)
+      .titleReveal(.always)
+      .titleLayout(.stacked)
+      .titleAppearance(.capsule)
+      .bloomSubtitle(nil)
+      .titleVisual { BloomUI.Text("v") }
+      .titleAction("Details") {}
+      .bloomOnBack(nil)
+      .bloomBackLabel("Back")
+      .bloomNavigationBarBackButtonHidden(false)
+      .tone(.onImage)
+      .inPage()
+    #expect(toolbar.drawsIdentity)
+    #expect(!TopToolbar("Plain").titleAlign(.center).drawsIdentity)
+    let text = BloomUI.Text("t").selectable().underline().italic().link("https://oxy.so")
+    let menu = BloomPlatformMenu(BloomUI.Button("More")) { BloomMenuItem("One") }.menuStyle(.dropdown)
+    _ = (grid, fixed, group, row, list, pages, scroll, text, menu)
+  }
+}
+#endif

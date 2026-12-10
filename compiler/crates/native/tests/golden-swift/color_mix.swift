@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-nonisolated(unsafe) let VIOLET: BloomColor = BloomColor(hex: "#8B5CF6")
+let VIOLET: BloomColor = BloomColor(hex: "#8B5CF6")
 
 public struct TrustBadge: View {
   let score: Double

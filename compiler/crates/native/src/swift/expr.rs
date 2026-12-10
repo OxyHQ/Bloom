@@ -183,7 +183,11 @@ impl Emitter<'_> {
             }
             ExprKind::InOut(place) => format!("&{}", self.expr(place)),
             ExprKind::PartialRange { lo, hi, closed } => self.range(lo.as_deref(), hi.as_deref(), *closed),
-            ExprKind::List(items) => self.list(items),
+            ExprKind::List(items) => {
+                // A list passed where options go (`.buttons([{ label, color }])`): each record in it is one.
+                let options = self.options_at == Some(e.span);
+                self.list(items, options)
+            }
             ExprKind::Spread(inner) => self.expr(inner),
             ExprKind::Map(entries) if entries.is_empty() => "[:]".into(),
             ExprKind::Map(entries) => {
@@ -413,9 +417,17 @@ impl Emitter<'_> {
         format!("{a} {} {b}", op.text())
     }
 
-    fn list(&mut self, items: &[Expr]) -> String {
+    fn list(&mut self, items: &[Expr], options: bool) -> String {
         if !items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) {
-            let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+            let items: Vec<String> = items
+                .iter()
+                .map(|i| {
+                    if options {
+                        self.options_at = Some(i.span);
+                    }
+                    self.expr(i)
+                })
+                .collect();
             return format!("[{}]", items.join(", "));
         }
         // `[..a, b, ..c]` → `a + [b] + c`.
@@ -462,7 +474,8 @@ impl Emitter<'_> {
                 format!("{t}({})", args.into_iter().map(|(_, a)| a).collect::<Vec<_>>().join(", "))
             }
             // A choice of a select (`SettingsSelect(title, binding, [{ value, label }, …])`): the runtime's `SettingsChoice`.
-            Some(t) if t == "{ value: String, label: String }" || t == "{ label: String, value: String }" => {
+            // (any value: an enum's cases, a string)
+            Some(t) if is_choice_record(&t) => {
                 let mut value = None;
                 let mut label = None;
                 for entry in entries {
@@ -811,4 +824,13 @@ fn try_word(kind: TryKind) -> &'static str {
         TryKind::Optional => "try?",
         TryKind::Force => "try!",
     }
+}
+
+/// Whether a record type is a select's choice: exactly a `value` (of any type) and a `label: String`.
+fn is_choice_record(t: &str) -> bool {
+    let Some(inner) = t.strip_prefix("{ ").and_then(|t| t.strip_suffix(" }")) else { return false };
+    let fields: Vec<&str> = inner.split(", ").collect();
+    fields.len() == 2
+        && fields.iter().any(|f| f.starts_with("value: "))
+        && fields.iter().any(|f| *f == "label: String")
 }

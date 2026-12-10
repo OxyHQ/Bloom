@@ -47,7 +47,7 @@ public enum Session: Sendable, Equatable {
 }
 
 public struct SessionEnvironmentKey: EnvironmentKey {
-  public static let defaultValue: Session = Session.signedOut
+  nonisolated(unsafe) public static let defaultValue: Session = Session.signedOut
 }
 
 extension EnvironmentValues {

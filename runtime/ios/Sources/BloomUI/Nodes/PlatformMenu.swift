@@ -28,6 +28,12 @@ public struct BloomPlatformMenu<Trigger: View, Rows: View>: View {
     .menuIndicator(.hidden)
     .buttonStyle(.plain)
   }
+
+  /// `.menuWidth(…)`: the system menu sizes itself.
+  public func menuWidth(_ points: Double) -> Self { self }
+
+  /// `.menuStyle(.dropdown)`: how a menu is drawn elsewhere (a dropdown, a sheet). A native menu is the system's, whatever the style.
+  public func menuStyle(_ style: Tokens.MenuStyle) -> Self { self }
 }
 
 public struct BloomMenuItem: View {
@@ -36,12 +42,13 @@ public struct BloomMenuItem: View {
   private var remainsOpen = false
   private var destructiveRole = false
   private var unavailable = false
+  private var glyph: Glyph?
 
   public init(_ title: String) { self.title = title }
 
   public var body: some View {
     let command = SwiftUI.Button(role: destructiveRole ? .destructive : nil, action: action) {
-      SwiftUI.Text(verbatim: title)
+      BloomMenuRowLabel(title: title, glyph: glyph)
     }.disabled(unavailable)
     #if os(iOS)
     command.menuActionDismissBehavior(remainsOpen ? .disabled : .automatic)
@@ -56,5 +63,7 @@ public struct BloomMenuItem: View {
   public func keepOpen() -> Self { var row = self; row.remainsOpen = true; return row }
   public func destructive() -> Self { var row = self; row.destructiveRole = true; return row }
   public func bloomDisabled(_ value: Bool = true) -> Self { var row = self; row.unavailable = value; return row }
+  /// `.icon(.camera)`: the row's glyph (Menus.swift's `BloomMenuRowLabel`).
+  public func icon(_ value: Glyph) -> Self { var row = self; row.glyph = value; return row }
 }
 #endif
