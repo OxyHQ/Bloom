@@ -20,7 +20,12 @@ afterEach(() => {
 
 function mount(
   url: string,
-  options: { origins?: string[]; permissions?: string[]; listens?: boolean } = {},
+  options: {
+    origins?: string[];
+    permissions?: string[];
+    listens?: boolean;
+    appPage?: boolean;
+  } = {},
 ) {
   const channel = webContentChannel();
   const heard: [string, string][] = [];
@@ -32,6 +37,7 @@ function mount(
     options.permissions ?? [],
     'Card details',
     options.listens ?? true,
+    options.appPage ?? false,
     (origin, json) => heard.push([origin, json]),
     () => {
       loads += 1;
@@ -88,6 +94,24 @@ test('a frame of the app’s own origin never keeps it (scripts could lift the s
   );
   expect(allowOf('https://p.com', ['payment', 'top-navigation', 'camera'])).toBe(
     'payment https://p.com',
+  );
+});
+
+test('a page the app says is its own keeps the app’s origin, and only that one', () => {
+  expect(sandboxOf('https://app.example', 'https://app.example', [], true)).toContain(
+    'allow-same-origin',
+  );
+  expect(sandboxOf('https://app.example', 'https://app.example', [], true)).not.toContain(
+    'allow-top-navigation',
+  );
+  // jsdom's page is http://localhost: its own page is framed with that origin, and its messages are heard from it.
+  const { frame, heard } = mount('http://localhost/card-fields/', { appPage: true });
+  expect((frame?.getAttribute('sandbox') ?? '').split(' ')).toContain('allow-same-origin');
+  message(frame?.contentWindow ?? null, 'http://localhost', { type: 'hello' });
+  expect(heard).toEqual([['http://localhost', '{"type":"hello"}']]);
+  const opaque = mount('http://localhost/card-fields/');
+  expect((opaque.frame?.getAttribute('sandbox') ?? '').split(' ')).not.toContain(
+    'allow-same-origin',
   );
 });
 

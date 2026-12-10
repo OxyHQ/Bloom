@@ -1603,7 +1603,7 @@ _ = fields.post(message: jsonObject(["type": String.encode("confirm")]))
 ```
 
 The web draws a sandboxed `<iframe>`: scripts, forms and popups run, the page keeps its own origin (its cookies and
-storage) only when that origin is not the app's, it never navigates the app's page (`.topNavigation` asks for that
+storage) only when that origin is not the app's (or the app says the page is its own, `appPage`), it never navigates the app's page (`.topNavigation` asks for that
 after a press), and the browser features it may use are the `permissions` (`allow="payment"`). Nothing inline is
 written (no `srcdoc`, no inline script or style), so a page whose Content Security Policy lists the provider in
 `frame-src` hosts it. Android draws a `WebView`: JavaScript on (a third party's page needs it), no JavaScript
@@ -1661,6 +1661,7 @@ A third party's page, drawn in the app's layout: it fills the width it is given 
 - `var title: String`: What the page is, for a screen reader (the frame's `title`).
 - `var onMessage: ((WebContentMessage) -> Void)?`: Each message the page posts, from an allowed origin. With none, the page's messages are not read at all.
 - `var onLoad: (() -> Void)?`: Each time a page of the frame has loaded.
+- `var appPage: Bool`: The page is one this app serves itself, from its own origin (`Browser.origin`), such as the small page that mounts a payment provider's fields: it keeps that origin instead of an opaque one, so it can talk to the app (an opaque page's messages never reach `onMessage`), keep its storage, and run what needs the top page's origin (a wallet's pay sheet inside the provider's fields). It is trusted as the app is, since a page of the app's origin running scripts can lift its own sandbox. Off by default: a page of the app's origin is otherwise opaque. The web only (Android has no app origin).
 - `var body: some View`
 
 ## PasteboardNative

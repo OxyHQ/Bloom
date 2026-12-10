@@ -45,15 +45,17 @@ export function contentOrigin(url: string): string | undefined {
 
 /**
  * The frame's sandbox: scripts, forms and popups (a provider's 3-D Secure window, which may leave the sandbox), and its
- * own origin only when that origin is not the app's (a same-origin frame with scripts could lift its own sandbox).
+ * own origin only when that origin is not the app's (a same-origin frame with scripts could lift its own sandbox), or when
+ * the app says the page is its own (`appPage`), which is trusted as the app is.
  */
 export function sandboxOf(
   origin: string,
   pageOrigin: string | undefined,
   permissions: string[],
+  appPage = false,
 ): string {
   const tokens = ['allow-scripts', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox'];
-  if (origin !== pageOrigin) tokens.push('allow-same-origin');
+  if (origin !== pageOrigin || appPage) tokens.push('allow-same-origin');
   if (permissions.includes('top-navigation'))
     tokens.push('allow-top-navigation-by-user-activation');
   return tokens.join(' ');
@@ -103,6 +105,7 @@ export function webContentSurface(
   permissions: string[],
   title: string,
   listens: boolean,
+  appPage: boolean,
   onMessage: (origin: string, json: string) => void,
   onLoad: () => void,
 ): Node {
@@ -124,7 +127,7 @@ export function webContentSurface(
     return typeof own === 'string' && own !== 'null' ? own : undefined;
   })();
   const frame = doc.createElement('iframe');
-  frame.setAttribute('sandbox', sandboxOf(origin, pageOrigin, permissions));
+  frame.setAttribute('sandbox', sandboxOf(origin, pageOrigin, permissions, appPage));
   const allow = allowOf(origin, permissions);
   if (allow) frame.setAttribute('allow', allow);
   frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');

@@ -86,6 +86,8 @@ internal fun webContentSurface(
   permissions: List<String>,
   title: String,
   listens: Boolean,
+  // The web's `appPage` (a page of the app's own origin keeps it); Android has no app origin, so a page is always its own.
+  @Suppress("UNUSED_PARAMETER") appPage: Boolean,
   onMessage: (String, String) -> Unit,
   onLoad: () -> Unit,
 ) {
