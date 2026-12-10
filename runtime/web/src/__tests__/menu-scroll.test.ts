@@ -122,13 +122,14 @@ describe.each(Object.entries(HOSTS))('a menu in %s', (_name, hostOf) => {
     for (let i = 0; i < 5; i++) scroller.dispatchEvent(new Event('scroll'));
     expect(panel()!.style.top).toBe(before);
     frame();
-    expect(panel()!.style.top).toBe('80px');
+    // It grows out of its trigger: its top is the trigger's, wherever the scroll took it.
+    expect(panel()!.style.top).toBe('40px');
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     // The panel's own list scrolling moves nothing it is placed against.
     top = 10;
     panel()!.querySelector('.bl-menu-list')!.dispatchEvent(new Event('scroll'));
     frame();
-    expect(panel()!.style.top).toBe('80px');
+    expect(panel()!.style.top).toBe('40px');
     dispose();
   });
 

@@ -3,9 +3,13 @@
 // (`menu.ts`) open in.
 //
 // - **The panel** is the floating material in the menu palette's fill (`menu-palette.ts`), a 16px
-//   corner, 6px of padding, at least its anchor's width and never under the family's floor, 4px
-//   under its anchor (`DEFAULT_SIDE_OFFSET`). It flips above when it does not fit below and is
-//   clamped 8px inside the viewport (`overlay/dropdown-placement`).
+//   corner, 6px of padding, at least its anchor's width and never under the family's floor. A panel that
+//   grows out of its trigger (a menu's, a select's: the morph) sits where the trigger is: its corner on the
+//   trigger's matching corner (top-trailing for a trigger on the end half of the window, top-leading on the
+//   start half), growing towards the window's middle, and over the trigger's bottom corner, growing up,
+//   only when it does not fit below (`placeFromTrigger`). Without the morph (`morph: false`, a press on the
+//   anchor kept) it is 4px under its anchor (`DEFAULT_SIDE_OFFSET`), above when it does not fit below. It is
+//   clamped 8px inside the viewport, or at the trigger's own edge when that is closer.
 // - **Stacking.** Inside an open modal the panel is part of the modal's layer (outside it, the page
 //   under a modal is inert), above the modal's own parts. Outside one it is a surface of its own: a
 //   rank in Bloom's overlay registry, in Bloom's portal root in a React app, so it paints above
@@ -215,6 +219,46 @@ export function placeCard(
   return { left, side: 'bottom', top, originX };
 }
 
+/** Where a panel that grows out of its trigger sits: its top-left, and the corner it shares with the trigger. */
+export interface TriggerPlacement {
+  readonly left: number;
+  readonly top: number;
+  readonly corner: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+}
+
+/**
+ * Where a panel `w` by `h` that grows out of `trigger` goes in a `vw` by `vh` viewport: its corner on the trigger's matching corner, so
+ * the surface starts as the trigger and grows towards the window's middle. Horizontally the trigger's half of the window decides (a
+ * trigger on the end half shares its right edge, on the start half its left edge); vertically it grows down from the trigger's top, and
+ * up from its bottom only when it does not fit below (and fits above, or has more room there). Clamped `GUTTER` inside the viewport, or at
+ * the trigger's own edge when that is closer to the window's.
+ */
+export function placeFromTrigger(
+  trigger: { left: number; right: number; top: number; bottom: number },
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+): TriggerPlacement {
+  const right = (trigger.left + trigger.right) / 2 > vw / 2;
+  const minLeft = Math.min(GUTTER, Math.max(0, trigger.left));
+  const maxRight = Math.max(vw - GUTTER, Math.min(vw, trigger.right));
+  const left = Math.min(
+    Math.max(right ? trigger.right - w : trigger.left, minLeft),
+    Math.max(minLeft, maxRight - w),
+  );
+  const minTop = Math.min(GUTTER, Math.max(0, trigger.top));
+  const maxBottom = Math.max(vh - GUTTER, Math.min(vh, trigger.bottom));
+  const fitsDown = trigger.top + h <= maxBottom;
+  const fitsUp = trigger.bottom - h >= minTop;
+  const down = fitsDown || (!fitsUp && maxBottom - trigger.top >= trigger.bottom - minTop);
+  const top = Math.min(
+    Math.max(down ? trigger.top : trigger.bottom - h, minTop),
+    Math.max(minTop, maxBottom - h),
+  );
+  return { left, top, corner: `${down ? 'top' : 'bottom'}-${right ? 'right' : 'left'}` };
+}
+
 /** The open panels, innermost last: only it takes Escape and Tab (`escape-stack.ts`). */
 const open: HTMLElement[] = [];
 
@@ -271,6 +315,8 @@ export function openFloating(o: FloatingOptions): Floating {
     mountSurface(panel, anchor);
   }
 
+  // A menu or a select grows out of its trigger and sits where it is; a panel whose anchor keeps its presses stays clear of it.
+  const grows = o.morph !== false && !card && !anchored && !o.anchorPresses;
   const place = () => {
     const a = anchor.getBoundingClientRect();
     const vw = doc().documentElement.clientWidth;
@@ -299,6 +345,14 @@ export function openFloating(o: FloatingOptions): Floating {
     panel.style.minWidth = `${Math.max(o.minWidth, a.width)}px`;
     const w = panel.offsetWidth;
     const h = panel.offsetHeight;
+    if (grows) {
+      // It grows out of its trigger: where the trigger is, its corner on the trigger's.
+      const at = placeFromTrigger(a, w, h, vw, vh);
+      panel.style.left = `${at.left}px`;
+      panel.style.top = `${at.top}px`;
+      panel.style.transformOrigin = at.corner.replace('-', ' ');
+      return;
+    }
     const below = a.bottom + OFFSET;
     const above = a.top - OFFSET - h;
     // Below when it fits; above when only that fits; else the side with more room, clamped.
@@ -318,16 +372,15 @@ export function openFloating(o: FloatingOptions): Floating {
   };
   place();
   const morphs =
-    o.morph !== false &&
-    !card &&
-    !anchored &&
+    grows &&
     typeof panel.animate === 'function' &&
     !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const triggerBox = anchor.getBoundingClientRect();
   const triggerCorner = cornerOf(o.trigger);
   let triggerFade: Animation | undefined;
   /** The box goes from the trigger's to the panel's (or back), the rows and the trigger fade on their own schedules. */
   const morph = (opening: boolean) => {
+    // The trigger where it is now (closing after a scroll goes back into it, not where it was).
+    const triggerBox = anchor.getBoundingClientRect();
     // `minWidth` goes with the box: the panel's floor would keep it as wide as a menu from the first frame.
     const to = {
       left: panel.style.left,
