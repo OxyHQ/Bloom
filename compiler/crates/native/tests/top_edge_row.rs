@@ -35,7 +35,10 @@ fn the_top_edge_has_no_tail_past_the_row() {
     let band = &band[..band.find("if (docking) {").unwrap()];
     assert!(!band.contains("lengthDp.dp)\n      },"), "{band}");
     assert!(band.contains("val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())"), "{band}");
-    assert!(band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"), "the edge's band is the box");
+    assert!(
+        band.contains("Modifier.fillMaxWidth().height(edgeBox).graphicsLayer"),
+        "the edge's band is the box"
+    );
     // `auto` and `always` are the same gradient; `auto` arrives with the first 20 of the scroll.
     assert!(band.contains("} else if (progressive || edge == ScrollEdge.always) {"), "{band}");
     assert!(band.contains("(scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f)"), "{band}");

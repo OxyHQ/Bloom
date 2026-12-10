@@ -1,5 +1,5 @@
 //! Bloom has one backdrop on Android, as on the DOM (`backdrop.ts`): every overlay in a window of its own (a sheet, a dialog's
-//! card, the media viewer) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the blur's wash and a sheet's dim), and
+//! card, the media viewer) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the scrim, spec.glass.scrim, over the window's blur), and
 //! no overlay paints a scrim of its own. A full-screen video's black stage is a player, not a backdrop.
 
 use std::path::Path;
@@ -27,7 +27,7 @@ fn every_overlay_window_draws_the_one_backdrop() {
             continue;
         }
         assert!(
-            text.contains("bloomBackdrop("),
+            text.contains(".bloomBackdrop"),
             "{name} opens an overlay window without Bloom's backdrop (`bloomBackdrop`)"
         );
     }
@@ -51,8 +51,5 @@ fn no_overlay_paints_a_scrim_of_its_own() {
         }
     }
     let navigation = runtime().into_iter().find(|(n, _)| n == "Navigation.kt").unwrap().1;
-    assert!(
-        navigation.contains("bloomBackdrop(SheetGeometry.DIM)"),
-        "a navigation sheet's backdrop is Bloom's"
-    );
+    assert!(navigation.contains(".bloomBackdrop {"), "a navigation sheet's backdrop is Bloom's");
 }

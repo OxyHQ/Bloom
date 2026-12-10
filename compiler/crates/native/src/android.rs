@@ -787,6 +787,10 @@ const ENGINE: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassRecipe.kt"),
     ),
     (
+        "so/oxy/bloom/glassmenu/render/GlassTokens.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/render/GlassTokens.generated.kt"),
+    ),
+    (
         "so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/glassmenu/backdrop/ReadingEdges.kt"),
     ),

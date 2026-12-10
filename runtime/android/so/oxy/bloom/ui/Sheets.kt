@@ -98,9 +98,6 @@ internal object SheetGeometry {
   val handleHeight = 5.dp
   val handleTop = 8.dp
 
-  /** `backdropOpacity` a SheetShell passes (over the blur's own wash). */
-  const val DIM = 0.7f
-
   /** The backdrop's fade (`MOTION_RECIPES.present` / `dismiss`, 250 ms). */
   const val FADE_MS = 250
 
@@ -184,7 +181,7 @@ internal val LocalSheetHostsScreen = staticCompositionLocalOf<androidx.compose.r
 
 /**
  * A detached sheet in its own window over the app, as Bloom's SheetShell presents a menu on a
- * phone: the app behind blurred and dimmed ([bloomBackdrop]), the card floating 16dp in from the
+ * phone: the app behind blurred under the scrim ([bloomBackdrop]), the card floating 16dp in from the
  * sides and above the navigation bar, rising on the sheet's spring; the handle, a press on the
  * backdrop, Back and a pull down close it. [open] presents it; [onOpenChange] hears it asked to
  * close (the owner sets [open] to false, and the sheet leaves before it unmounts). [gap] is
@@ -476,7 +473,7 @@ fun BloomSheet(
     Box(
       Modifier
         .fillMaxSize()
-        .bloomBackdrop(SheetGeometry.DIM, backdropProgress),
+        .bloomBackdrop(backdropProgress),
     ) {
       if (dismissOnBackdrop) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { close() } })
       val shape = if (fullScreen) androidx.compose.ui.graphics.RectangleShape else sheetShape(cornerRadius, detached)

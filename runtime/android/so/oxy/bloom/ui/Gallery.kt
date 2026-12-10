@@ -3,7 +3,7 @@
 // the picture fitted to 0.9 of the screen at its corner; a tap closes it, a vertical drag past 0.15 of the screen's height
 // closes it (the backdrop fading over 0.3, the picture shrinking towards half over 0.5), two fingers zoom it between 1 and 3
 // and one pans it while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and Share in
-// the top corner. The backdrop is every overlay's (`bloomBackdrop` and the window's blur, a sheet's dim and fade), over the
+// the top corner. The backdrop is every overlay's (`bloomBackdrop` and the window's blur, the scrim and its fade), over the
 // whole screen from the first frame, never part of the flight.
 //
 // The picture grows out of the one that was pressed and shrinks back into it (the kit's measured flight, `measureThumb` and
@@ -407,7 +407,7 @@ private fun GalleryViewer(
       Modifier.fillMaxSize()
         .then(
           if (opaque) Modifier.graphicsLayer { alpha = state.backdrop() }.background(Colors.background)
-          else Modifier.bloomBackdrop(SheetGeometry.DIM) { state.backdrop() },
+          else Modifier.bloomBackdrop { state.backdrop() },
         )
         .clickable(interactionSource = tap, indication = null) { dismiss() },
     )

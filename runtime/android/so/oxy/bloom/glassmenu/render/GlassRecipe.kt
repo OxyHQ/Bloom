@@ -10,9 +10,11 @@ class GlassRecipe(
   val tintAlpha: Float = 0f,
 ) {
   companion object {
-    val ControlDark = GlassRecipe(1.3f, .125f, 1.125f, .4f, 0f)
-    val MenuDark = GlassRecipe(1.3f, .125f, 1.125f, .65f, 0f, tint = .042f, tintAlpha = .7f)
-    val ControlLight = GlassRecipe(1.2f, .4f, 1.03f, 0f, .2f)
-    val MenuLight = GlassRecipe(1.2f, .4f, 1.03f, 0f, .2f, tint = .975f, tintAlpha = .5f)
+    // A control's glass is Bloom's one glass (`GlassTokens`, spec.glass): its veil, the theme's background, is the trigger's tint.
+    val ControlDark = GlassTokens.Dark
+    val ControlLight = GlassTokens.Light
+    // A menu's panel: the same body, its own veil.
+    val MenuDark = GlassRecipe(ControlDark.saturation, ControlDark.black, ControlDark.white, .65f, 0f, tint = .042f, tintAlpha = .7f)
+    val MenuLight = GlassRecipe(ControlLight.saturation, ControlLight.black, ControlLight.white, 0f, .2f, tint = .975f, tintAlpha = .5f)
   }
 }

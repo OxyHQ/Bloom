@@ -18,8 +18,6 @@ public enum BloomSheetMetrics {
   public static let padding = 20.0
   /// The grabber: 35 × 5, radius 3, 8 from the top of a 20 tall strip, the foreground at 0.5.
   public static let grabber = (width: 35.0, height: 5.0, top: 8.0, strip: 20.0)
-  /// The backdrop's dim (SheetShell and Dialog pass 0.7; the library's own default is 0.28).
-  public static let dim = 0.7
   /// A drag above the rest moves the sheet a third as far.
   public static let overdrag = 0.3
   /// How far the sheet shrinks as it travels the screen's height (1 → 0.95).
@@ -221,7 +219,7 @@ private struct SheetLayer<Body: View>: View {
     return SwiftUI.ZStack(alignment: .bottom) {
       SwiftUI.ZStack {
         if isPresented {
-          BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1), dim: BloomSheetMetrics.dim)
+          BloomBackdrop(progress: min(max(1 - offset / max(height, 1), 0), 1))
             .onTapGesture { isPresented = false }
             .transition(.opacity)
         }

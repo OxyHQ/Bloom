@@ -84,7 +84,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
     onDismissRequest = { onAnswer(false) },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    // The card's backdrop is every overlay's (`bloomBackdrop`, a sheet's dim, blur and fade): no platform dim under it.
+    // The card's backdrop is every overlay's (`bloomBackdrop`, the scrim, the window's blur and the fade): no platform dim under it.
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     LaunchedEffect(window) { window?.setDimAmount(0f) }
     val fade = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -99,7 +99,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
       Box(
         Modifier
           .fillMaxSize()
-          .bloomBackdrop(SheetGeometry.DIM) { fade.value }
+          .bloomBackdrop { fade.value }
           .clickable(interactionSource = null, indication = null) { onAnswer(false) },
       )
       val shape = RoundedCornerShape(CARD_RADIUS)

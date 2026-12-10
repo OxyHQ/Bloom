@@ -1128,8 +1128,8 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
     Box(
       Modifier
         .fillMaxSize()
-        // Every overlay's backdrop (`bloomBackdrop`, a sheet's dim), following the sheet's own way in and out.
-        .bloomBackdrop(SheetGeometry.DIM) { 1f - entry.out.value }
+        // Every overlay's backdrop (`bloomBackdrop`, the scrim), following the sheet's own way in and out.
+        .bloomBackdrop { 1f - entry.out.value }
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
           if (!entry.leaving) nav.leave(entry)
         },

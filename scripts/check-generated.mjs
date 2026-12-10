@@ -23,7 +23,8 @@ export const GENERATORS = [
     name: 'DOM stylesheet (runtime/web generate:dom)',
     cwd: 'runtime/web',
     command: ['bun', ['scripts/dom/generate.ts', '--check']],
-    touches: /^runtime\/(web\/(src\/.*\.(css|ts)$|scripts\/dom\/)|theme-engine\/)/,
+    touches:
+      /^(runtime\/(web\/(src\/.*\.(css|ts)$|scripts\/dom\/)|theme-engine\/)|compiler\/spec\/|runtime\/android\/.*GlassTokens\.generated\.kt$|runtime\/ios\/.*GlassTokens\.generated\.swift$)/,
   },
   {
     name: 'Compiler spec tables (compiler generate-spec)',

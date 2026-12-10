@@ -32,6 +32,7 @@ import so.oxy.bloom.glassmenu.records.GlassAbsorbRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
+import so.oxy.bloom.glassmenu.render.GlassTokens
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.glassmenu.render.SharedStills
 import kotlin.math.max
@@ -127,7 +128,7 @@ fun Modifier.bloomMaterial(
   DisposableEffect(lens) { onDispose { lens.release() } }
   val trigger = remember(fill, rim, sheen) {
     GlassTriggerConfigRecord(
-      blur = GlassMaterial.regular.lensBlur,
+      blur = GlassTokens.BlurDp,
       tintColor = fill?.let { android.graphics.Color.valueOf(it.toArgb()) },
       tintOpacity = fill?.let { if (it.alpha < 1f) it.alpha else LENS_FILL_TINT },
       rim = if (rim) 1f else 0f, shine = if (sheen) 1f else 0f,
@@ -481,15 +482,22 @@ private class PageLens(private val density: Float, context: android.content.Cont
   }
 }
 
-/** The base's trigger record for a glass value: its frost, its tint, and the upstream base's absorb. */
+/**
+ * The base's trigger record for a glass value: Bloom's one glass (`GlassTokens`, spec.glass): its blur, its veil (the theme's
+ * background at the scheme's veil, or a tinted glass's own colour at its opacity, the tinted veil by default), and the upstream base's
+ * absorb. There is no clear glass: every glass is veiled and blurred.
+ */
 @Composable
 private fun rememberLensTrigger(value: GlassValue): GlassTriggerConfigRecord {
   val tint = value.tint
-  return remember(value.material, tint, value.tintOpacity) {
+  val veil = tint ?: Colors.background
+  val dark = LocalDark.current
+  return remember(veil, tint != null, value.tintOpacity, dark) {
     GlassTriggerConfigRecord(
-      blur = value.material.lensBlur,
-      tintColor = tint?.let { android.graphics.Color.valueOf(it.toArgb()) },
-      tintOpacity = if (tint == null) null else value.tintOpacity?.value ?: LENS_FILL_TINT,
+      blur = GlassTokens.BlurDp,
+      tintColor = android.graphics.Color.valueOf(veil.toArgb()),
+      tintOpacity = if (tint != null) value.tintOpacity?.value ?: GlassTokens.TintedVeil
+      else if (dark) GlassTokens.VeilDark else GlassTokens.VeilLight,
       absorb = GlassAbsorbRecord(duration = 0.48f),
     )
   }
@@ -1096,27 +1104,24 @@ fun BloomHaptics(enabled: Boolean, content: @Composable () -> Unit) {
 
 /**
  * The backdrop of an overlay in its own window (a sheet, a menu's sheet): the app behind it
- * blurred, washed with the blur's dark tint and dimmed, as Bloom's `Backdrop` draws it
- * (`overlay/Overlay.tsx`: expo-blur at `BACKDROP_BLUR_INTENSITY`, its dark wash, then
- * `dimOpacity`). [progress] is the fade, 0 to 1. The blur is the platform's blur behind the
+ * blurred under the scrim (spec.glass.scrim, ADR 0015). [progress] is the fade, 0 to 1. The blur is the platform's blur behind the
  * window (Android 12+, where the device allows cross-window blur); without it the wash and the
  * dim alone, as Bloom draws the backdrop when transparency is reduced.
  */
 object OverlayBackdrop {
-  /** The blur behind the window at rest, in dp (expo-blur's intensity 80 on the 8a). */
-  const val BLUR_DP = 40f
+  /** The blur behind the window at rest, in dp (spec.glass.scrim, the web's `--scrim-filter`). */
+  const val BLUR_DP = GlassTokens.ScrimBlurDp
 
-  /** expo-blur's dark tint at intensity 80: `rgba(25,25,25,~0.62)`. */
-  val wash = Color(0xFF191919)
-  const val WASH_ALPHA = 0.62f
+  /** The scrim's colour and its share over the window (spec.glass.scrim, the web's `--scrim-color`). */
+  val wash = Color(GlassTokens.ScrimColor)
+  const val WASH_ALPHA = GlassTokens.ScrimAlpha
 }
 
-/** The overlay's wash and dim over its window, at [progress] of the fade ([OverlayBackdrop]). */
-fun Modifier.bloomBackdrop(dim: Float, progress: () -> Float): Modifier = drawBehind {
+/** The scrim over its window, at [progress] of the fade ([OverlayBackdrop]): Bloom's one backdrop, the same on the web and iOS. */
+fun Modifier.bloomBackdrop(progress: () -> Float): Modifier = drawBehind {
   val p = progress().coerceIn(0f, 1f)
   if (p <= 0f) return@drawBehind
   drawRect(OverlayBackdrop.wash.copy(alpha = OverlayBackdrop.WASH_ALPHA * p))
-  drawRect(Color.Black.copy(alpha = dim * p))
 }
 
 /**

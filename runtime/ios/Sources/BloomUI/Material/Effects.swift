@@ -32,27 +32,23 @@ public enum BloomMotion {
   public static let sheetFade = Animation.timingCurve(0.455, 0.03, 0.515, 0.955, duration: 0.25)
 }
 
-/// What is behind a sheet or a menu: the blur (dark, intensity 80) and the dim over it, both at
-/// `progress` (the sheet's presence: 1 open, 0 gone, between while dragged).
+/// What is behind a sheet or a menu: Bloom's one scrim (`GlassTokens`, spec.glass.scrim, the web's `.bl-backdrop` and Android's
+/// `bloomBackdrop`): the page blurred under the scrim's colour, at `progress` (the sheet's presence: 1 open, 0 gone, between while
+/// dragged). With less transparency, the colour alone.
 public struct BloomBackdrop: View {
   let progress: Double
-  let dim: Double
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-  public init(progress: Double, dim: Double = 0.7) {
+  public init(progress: Double) {
     self.progress = progress
-    self.dim = dim
   }
 
   public var body: some View {
     SwiftUI.ZStack {
-      if reduceTransparency {
-        // expo-blur's own reduce-transparency fill for a dark blur: rgba(25,25,25, 0.8 × 0.78).
-        SwiftUI.Color(red: 25 / 255, green: 25 / 255, blue: 25 / 255).opacity(0.624 * progress)
-      } else {
-        Rectangle().fill(.regularMaterial).environment(\.colorScheme, .dark).opacity(progress)
+      if !reduceTransparency {
+        Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark).opacity(progress)
       }
-      SwiftUI.Color.black.opacity(dim * progress)
+      GlassTokens.scrimColor.opacity(GlassTokens.scrimAlpha * progress)
     }
     .ignoresSafeArea()
   }

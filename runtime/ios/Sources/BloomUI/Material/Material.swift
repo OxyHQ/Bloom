@@ -40,6 +40,7 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   @Environment(\.bloomPalette) private var palette
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     switch material {
@@ -70,10 +71,12 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   @available(iOS 26.0, macOS 26.0, *)
   private var systemGlass: Glass {
     switch material {
-    case .glass(let kind, let tint, let opacity, let interactive, _):
-      var g: Glass = kind == .clear ? .clear : .regular
-      if let tint { g = g.tint(palette.color(BloomColor(tint).opacity(opacity ?? MaterialTokens.opacity(.subtle)))) }
-      return g.interactive(interactive)
+    case .glass(_, let tint, let opacity, let interactive, _):
+      // Bloom's one glass (spec.glass, ADR 0015): regular and veiled, never clear; untinted, the theme's background at the scheme's
+      // veil; tinted, its colour at its opacity, the tinted veil by default.
+      let veil = tint.map { BloomColor($0).opacity(opacity ?? GlassTokens.tintedVeil) }
+        ?? BloomColor(.background).opacity(colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight)
+      return Glass.regular.tint(palette.color(veil)).interactive(interactive)
     case .glassProminent(let role):
       return Glass.regular.tint(palette.color(BloomColor(role))).interactive(true)
     default:

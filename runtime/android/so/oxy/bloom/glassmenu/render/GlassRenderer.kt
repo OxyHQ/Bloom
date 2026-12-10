@@ -253,11 +253,13 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     material.setFloatUniform("outerHeight", outerHeight)
     material.setFloatUniform("outerAmount", -outerAmount * refraction)
     material.setFloatUniform("highlightAlpha", 1f)
-    material.setFloatUniform("rimAlpha", ((if (state.dark) RimAlphaDark else RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
+    material.setFloatUniform("rimAlpha", ((if (state.dark) GlassTokens.RimAlphaDark else GlassTokens.RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
     material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     material.setFloatUniform("pressLift", state.pressLift)
     material.setFloatUniform("rimLift", state.rimLift)
+    // The soft dark band inside the edge (spec.glass.ring).
+    material.setFloatUniform("ringAlpha", GlassTokens.RingAlpha)
     material.setFloatUniform("magnify", state.magnify)
 
     glassNode.setPosition(nodeRect)
@@ -396,7 +398,5 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f, 14f, 15f, 16f,
       20f, 24f, 28f, 32f, 36f, 40f, 48f, 56f, 64f,
     )
-    const val RimAlphaDark = 1f
-    const val RimAlphaLight = .55f
   }
 }
