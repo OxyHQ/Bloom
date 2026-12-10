@@ -12,6 +12,9 @@ public struct StoryPreview: View {
   /// A link or a mention pressed, by the overlay's id (an editor removes or edits it); none: they take no press.
   public var onOverlay: ((String) -> Void)? = none
 
+  /// The card's width, which sizes its stickers as their author saw them.
+  @State private var width: Double = 0.0
+
   public var body: some View {
     ZStack {
       StoryMedia(
@@ -26,7 +29,7 @@ public struct StoryPreview: View {
         StorySharedLayer(shared: post, playing: playing, muted: true, onOpen: {}, onAuthor: {})
       }
       for overlay in item.overlays {
-        StoryOverlayView(overlay: overlay, onPress: { onOverlay?.(overlay.id) })
+        StoryOverlayView(overlay: overlay, onPress: { onOverlay?.(overlay.id) }, itemId: item.id, frameWidth: width)
         .layerAlignment(x: overlay.x, y: overlay.y)
         .id("\(item.id):\(overlay.id)")
       }
@@ -35,5 +38,6 @@ public struct StoryPreview: View {
     .background(.black)
     .corner(.md)
     .clipped()
+    .onLayout { e in width = e.nativeEvent.layout.width }
   }
 }

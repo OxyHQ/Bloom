@@ -1,0 +1,4 @@
+// The web's print hint says to press and hold: a window may have no motion to shake (`StoryShake.bloom` is the native hosts').
+
+/// A print's hint says "Press and hold to reveal".
+let STORY_SHAKES = false

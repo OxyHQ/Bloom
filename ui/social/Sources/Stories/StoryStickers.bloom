@@ -278,9 +278,6 @@ public func storyStickerScale(_ overlay: StoryOverlay, frameWidth: Double) -> Do
   return max(0.2, min(5.0, overlay.scale)) * frame
 }
 
-/// Whether a print develops when the phone is shaken: false until Bloom's shake gesture (`.onShake`) is drawn everywhere; until
-/// then a press held develops it, on every platform (`StoryPhotoSticker.develop`).
-let STORY_SHAKES = false
 
 /// A picture sticker's natural width: 168.
 let STORY_PHOTO_WIDTH = 168.0
@@ -348,6 +345,7 @@ public struct StoryOverlayContent: View {
       .allowsHitTesting(false)
     } else {
       sticker()
+      .scale(storyStickerScale(overlay, frameWidth: frameWidth))
       .rotation(overlay.rotation)
       .label(storyOverlayLabel(overlay))
     }
@@ -393,6 +391,7 @@ struct StoryPlainSticker: View {
     .padding(.vertical, .xxs)
     .background(plate)
     .corner(.sm)
+    .scale(max(0.4, min(3.5, style.size / 28.0)))
   }
 
   var body: some View {
@@ -578,7 +577,8 @@ struct StoryPhotoSticker: View {
           .corner(.full)
         }
       }
-      .onLongPress { develop() }
+      .onLongPress { if interactive { develop() } }
+      .onShake { if interactive { develop() } }
     } else {
       Image(overlay.image ?? "")
       .contentFit(.cover)
