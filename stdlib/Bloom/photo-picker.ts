@@ -14,6 +14,11 @@ export function mediaCapture(video: boolean): Promise<string[]> {
   return pickFiles(video ? 'video/*' : 'image/*', 1, 'environment');
 }
 
+/** `PhotoLibrary.recent` on the web: a browser reads no photo library, so none. */
+export function mediaRecent(_limit: number): Promise<string[]> {
+  return Promise.resolve([]);
+}
+
 function pickFiles(accept: string, limit: number, capture?: string): Promise<string[]> {
   const doc = (globalThis as { document?: Document }).document;
   if (!doc?.body) return Promise.reject(new Error('Bloom: no photo picker here (no DOM)'));

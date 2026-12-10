@@ -73,3 +73,12 @@ test("a shutter's ring fills over the recording's limit, and stops it there") {
   #expect(cameraShutterDone(elapsed: 15.0, limit: 15.0))
   #expect(!cameraShutterDone(elapsed: 99.0, limit: 0.0))
 }
+
+test("a slide up from a held shutter zooms in, slowly at first, up to the most") {
+  #expect(cameraShutterZoom(rise: 0.0) == 1.0)
+  #expect(cameraShutterZoom(rise: -40.0) == 1.0)
+  #expect(cameraShutterZoom(rise: 160.0) == 2.75)
+  #expect(cameraShutterZoom(rise: 320.0) == 8.0)
+  #expect(cameraShutterZoom(rise: 999.0) == 8.0)
+  #expect(cameraShutterZoom(rise: 10.0, travel: 0.0) == 1.0)
+}

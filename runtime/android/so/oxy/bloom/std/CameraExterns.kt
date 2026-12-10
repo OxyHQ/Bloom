@@ -17,6 +17,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.video.FallbackStrategy
 import androidx.camera.video.FileOutputOptions
@@ -60,7 +62,13 @@ internal class CameraRig {
   @Volatile var recordFile: File? = null
   /** The recording's length in nanoseconds once finalized, -1 when it failed. */
   @Volatile var recordDone: CompletableDeferred<Long>? = null
+  /** The camera faces the person: its photos are mirrored as its preview is (Instagram's and the system camera's way). */
+  @Volatile var front: Boolean = false
 }
+
+/** A story's frame is 9:16: the preview and the photo are taken at 16:9 (portrait), so a photo fills the frame as it was framed. */
+private fun storyFraming(): ResolutionSelector =
+  ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build()
 
 internal fun cameraSession(): Any = CameraRig()
 
@@ -112,10 +120,11 @@ internal fun cameraSurface(
           onState("unavailable")
           return@addListener
         }
-        val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+        val preview = Preview.Builder().setResolutionSelector(storyFraming()).build().also { it.surfaceProvider = view.surfaceProvider }
         val rotation = view.display?.rotation ?: Surface.ROTATION_0
         val capture = ImageCapture.Builder()
           .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+          .setResolutionSelector(storyFraming())
           .setTargetRotation(rotation)
           .build()
         // The video use case beside the photo one, where the device binds the three; else the preview and photos alone.
@@ -135,6 +144,7 @@ internal fun cameraSurface(
           }
           s.capture = capture
           s.provider = provider
+          s.front = facing == "front"
           onState("ready")
         } catch (_: Exception) {
           onState("unavailable")
@@ -174,7 +184,9 @@ internal suspend fun cameraCapture(session: Any?): List<String> {
   val file = File(directory, "IMG_$stamp.jpg")
   suspendCancellableCoroutine<Unit> { done ->
     capture.takePicture(
-      ImageCapture.OutputFileOptions.Builder(file).build(),
+      ImageCapture.OutputFileOptions.Builder(file)
+        .setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = s.front })
+        .build(),
       ContextCompat.getMainExecutor(context),
       object : ImageCapture.OnImageSavedCallback {
         override fun onImageSaved(output: ImageCapture.OutputFileResults) = done.resume(Unit)
@@ -242,9 +254,12 @@ private fun thumbnail(from: File, to: File) {
   var sample = 1
   while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 256) sample *= 2
   val decoded = BitmapFactory.decodeFile(from.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return
-  val turn = ExifInterface(from.path).rotationDegrees.toFloat()
+  val exif = ExifInterface(from.path)
+  val turn = exif.rotationDegrees.toFloat()
   val scale = 256f / maxOf(decoded.width, decoded.height)
   val matrix = Matrix().apply {
+    // A front camera's photo is stored mirrored (its EXIF says so): its thumbnail is mirrored the same way.
+    if (exif.isFlipped) postScale(-1f, 1f)
     postRotate(turn)
     if (scale < 1f) postScale(scale, scale)
   }

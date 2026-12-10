@@ -14,6 +14,7 @@
 extern module "./photo-picker" {
   private func mediaPick(_ limit: Int) async throws -> [String]
   private func mediaCapture(_ video: Bool) async throws -> [String]
+  private func mediaRecent(_ limit: Int) async throws -> [String]
 }
 
 /// Where `PhotoPicker.pick` takes media from.
@@ -39,6 +40,17 @@ public enum PhotoPicker {
     } catch {
       return []
     }
+  }
+}
+
+/// The device's own photos and videos, newest first, read in place (a camera's gallery tile, an in-app picker's grid). It needs the
+/// photos permission (`Permissions.request(.photos)`); without it, and on the web, it gives none.
+///
+///     if let last = (await PhotoLibrary.recent(limit: 1)).first { tile = last.url }
+public enum PhotoLibrary {
+  /// The newest `limit` photos and videos, newest first; none without the permission or where there is no library.
+  public static func recent(limit: Int = 30) async -> [PickedDocument] {
+    do { return pickedDocuments(try await mediaRecent(limit)) } catch { return [] }
   }
 }
 

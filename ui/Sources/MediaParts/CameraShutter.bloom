@@ -20,6 +20,13 @@ public func cameraShutterFill(elapsed: Double, limit: Double) -> Double {
   return min(1.0, max(0.0, elapsed / limit))
 }
 
+/// The zoom a slide up of `rise` points from the shutter asks for, from `1` at the shutter to `maxZoom` a `travel` above it.
+public func cameraShutterZoom(rise: Double, travel: Double = 320.0, maxZoom: Double = 8.0) -> Double {
+  if travel <= 0.0 { return 1.0 }
+  let share = min(1.0, max(0.0, rise / travel))
+  return 1.0 + share * share * (maxZoom - 1.0)
+}
+
 /// Whether a recording `elapsed` seconds long has reached its `limit` and stops by itself.
 public func cameraShutterDone(elapsed: Double, limit: Double) -> Bool { limit > 0.0 && elapsed >= limit }
 
@@ -36,6 +43,9 @@ public struct CameraShutter: View {
   public let onPhoto: () -> Void
   public var onRecordStart: (() -> Void)? = none
   public var onRecordEnd: (() -> Void)? = none
+  /// While a video records, the finger slid up from the shutter by this many points (Instagram's zoom: up zooms in, back down out);
+  /// none: the shutter does not zoom.
+  public var onZoomDrag: ((Double) -> Void)? = none
 
   /// The finger went down and the press became a hold (a recording asked for): its lift ends it, not a photo.
   @State private var holding: Bool = false
@@ -100,5 +110,6 @@ public struct CameraShutter: View {
     .onPress { tapped() }
     .onLongPress { held() }
     .onPressingChanged { down in pressing(down) }
+    .drag(.vertical) { d in if holding { onZoomDrag?(max(0.0, 0.0 - d.y)) } }
   }
 }

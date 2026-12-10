@@ -2411,6 +2411,12 @@ The system's photo picker, and the system's camera.
 
 - `static func pick(limit: Int = 1, source: MediaSource = .library) async -> [PickedDocument]`: Shows the picker for up to `limit` photos (and videos the person chooses), or with `source: .camera` (`.videoCamera`) the system's camera for one photo (video), and gives what they picked or took: none when they cancel.
 
+### `enum PhotoLibrary`
+
+The device's own photos and videos, newest first, read in place (a camera's gallery tile, an in-app picker's grid). It needs the photos permission (`Permissions.request(.photos)`); without it, and on the web, it gives none.  if let last = (await PhotoLibrary.recent(limit: 1)).first { tile = last.url }
+
+- `static func recent(limit: Int = 30) async -> [PickedDocument]`: The newest `limit` photos and videos, newest first; none without the permission or where there is no library.
+
 ### `struct VideoMetadata: Equatable`
 
 A video file as it plays: its frame upright (a phone's rotation applied, so a portrait recording is taller than wide) and its length.

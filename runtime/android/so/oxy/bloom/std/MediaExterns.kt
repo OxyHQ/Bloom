@@ -76,3 +76,43 @@ internal suspend fun videoMetadata(url: String, timeoutMs: Double): List<Double>
   }
   if (timeoutMs > 0) kotlinx.coroutines.withTimeoutOrNull(timeoutMs.toLong()) { read() } ?: emptyList() else read()
 }
+
+/**
+ * `PhotoLibrary.recent(limit:)`: the newest photos and videos of the device's library (`MediaStore`), newest first, four strings
+ * each as `mediaPick`'s; none without the photos permission (`READ_MEDIA_IMAGES`, or the person's partial choice on Android 14).
+ */
+internal suspend fun mediaRecent(limit: Long): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+  val context = BloomPlatform.context
+  val out = mutableListOf<String>()
+  val files = android.provider.MediaStore.Files.getContentUri("external")
+  val columns = arrayOf(
+    android.provider.MediaStore.Files.FileColumns._ID,
+    android.provider.MediaStore.Files.FileColumns.DISPLAY_NAME,
+    android.provider.MediaStore.Files.FileColumns.SIZE,
+    android.provider.MediaStore.Files.FileColumns.MIME_TYPE,
+    android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE,
+  )
+  val image = android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE
+  val video = android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO
+  val selection = "${android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE} IN ($image, $video)"
+  val order = "${android.provider.MediaStore.Files.FileColumns.DATE_ADDED} DESC"
+  runCatching {
+    context.contentResolver.query(files, columns, selection, null, order)?.use { cursor ->
+      var taken = 0
+      while (cursor.moveToNext() && taken < limit) {
+        val id = cursor.getLong(0)
+        val base = if (cursor.getInt(4) == video) {
+          android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        } else {
+          android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        out += android.content.ContentUris.withAppendedId(base, id).toString()
+        out += cursor.getString(1) ?: "media"
+        out += if (cursor.isNull(2)) "" else cursor.getLong(2).toString()
+        out += cursor.getString(3) ?: ""
+        taken += 1
+      }
+    }
+  }
+  out
+}
