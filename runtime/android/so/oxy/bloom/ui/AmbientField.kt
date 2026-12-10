@@ -1,6 +1,8 @@
 // `AmbientField()`: the colour field behind the welcome and the chat of Gemies (its `AmbientField.tsx`): three
-// soft blobs of colour, a violet, an olive and an orange, entering from below and drifting for ever, over a warm
-// glow at the foot of the frame.
+// soft blobs of colour, a violet, an olive and an orange, entering from below and drifting, over a warm glow at the
+// foot of the frame. At rest it drifts only while awake (it appeared, or the person touched it, in the last
+// [AwakeMillis]; the DOM's `data-awake`), then keeps its place and draws no frame; a voice state other than idle keeps
+// it drifting, as the visualiser it is then.
 //
 // It is drawn, not composed: one canvas, three radial gradients and an ellipse, with the animation read in the draw
 // phase only. Nothing recomposes per frame and nothing is blurred: a radial gradient that falls to nothing inside its
@@ -17,7 +19,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -55,6 +62,8 @@ private val Blobs = listOf(
 
 /** How often the drift is redrawn: its loops last 8 to 11 s, so 30 a second is as smooth as 60 to the eye at half the cost. */
 private const val DriftFps = 30
+/** How long the drift runs once the field wakes (it appears, or the person touches it): the DOM's `AMBIENT_AWAKE_MS`. */
+private const val AwakeMillis = 4400L
 private const val EnterMillis = 2400
 private val EnterEase = CubicBezierEasing(0.22f, 0.7f, 0.24f, 1f)
 private const val BlobOpacityLight = 0.55f
@@ -88,8 +97,8 @@ private fun Blob.pose(phase: Float, out: FloatArray) {
 
 /**
  * The field, filling its parent and taking no touch. [entrance] plays the staggered 2.4 s entry (the intro's);
- * without it the blobs are at rest. [paused] stops the endless drift (a route pushed over it keeps it composed);
- * the drift also stops with the app, as frames do. [intensity] is the field's opacity. With the system's animations
+ * without it the blobs are at rest. The drift runs for a while after it appears and after a touch, then rests;
+ * [paused] stops it (a route pushed over it keeps it composed), as does a screen out of front and the app stopping. [intensity] is the field's opacity. With the system's animations
  * off (`animator_duration_scale` 0) the field is still: at rest, entered, not drifting.
  */
 @Composable
@@ -105,7 +114,12 @@ fun AmbientField(
   val still = androidx.compose.ui.platform.LocalContext.current.let {
     android.provider.Settings.Global.getFloat(it.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
   }
-  val drifting = !paused && !still
+  // Only the screen in front drifts: a tab kept behind another, or a screen under a pushed one, keeps its place.
+  val drifting = !paused && !still && LocalRouteInFront.current
+  // Each wake (the first composition is its appearance, then a touch) drifts it for [AwakeMillis] from where it is; a
+  // voice state other than idle drifts it for as long as it lasts.
+  var wakes by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+  val endless = state != AmbientState.idle
   // Each blob's entrance (0 to 1) and fade, started once; each blob's drift phase, one loop.
   val enter = remember { Blobs.map { Animatable(if (entrance && !still) 0f else 1f) } }
   val fade = remember { Blobs.map { Animatable(if (entrance && !still) 0f else 1f) } }
@@ -122,13 +136,17 @@ fun AmbientField(
     }
   }
   // The drift is slow (8 to 11 s a lap) and soft: it is redrawn at DriftFps, not at the display's rate, from one
-  // clock that every blob reads in the draw phase. A paused or still field has no clock and draws nothing more.
+  // clock that every blob reads in the draw phase. A paused, still or resting field has no clock and draws nothing
+  // more; a wake goes on from where it rested.
   val clock = remember { androidx.compose.runtime.mutableLongStateOf(0L) }
   if (drifting) {
-    LaunchedEffect(Unit) {
+    LaunchedEffect(wakes, endless) {
+      val from = clock.longValue
       val begun = System.nanoTime()
       while (true) {
-        clock.longValue = (System.nanoTime() - begun) / 1_000_000L
+        val passed = (System.nanoTime() - begun) / 1_000_000L
+        clock.longValue = from + passed
+        if (!endless && passed >= AwakeMillis) break
         delay(1000L / DriftFps)
       }
     }
@@ -137,7 +155,16 @@ fun AmbientField(
   val colors = remember(state) { listOf(Color(state.first), Color(state.second), Color(state.third)) }
   val blobOpacity = if (dark) BlobOpacityDark else BlobOpacityLight
   val blend = if (dark) BlendMode.Screen else BlendMode.Multiply
-  Canvas(modifier.fillMaxSize().clearAndSetSemantics {}) {
+  // A touch on the field (where nothing over it takes the touch) wakes it; it watches the pointer and consumes nothing.
+  val waker = Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        if (event.type == PointerEventType.Press || event.type == PointerEventType.Enter) wakes++
+      }
+    }
+  }
+  Canvas(modifier.fillMaxSize().clearAndSetSemantics {}.then(waker)) {
     val w = size.width
     val h = size.height
     val sheet = layout == AmbientLayout.sheet
@@ -164,7 +191,7 @@ fun AmbientField(
     }
     Blobs.forEachIndexed { i, blob ->
       val t = enter[i].value
-      blob.pose(if (drifting) (clock.longValue % blob.periodMillis).toFloat() / blob.periodMillis else 0f, pose)
+      blob.pose((clock.longValue % blob.periodMillis).toFloat() / blob.periodMillis, pose)
       val fx = pose[0]
       val fy = pose[1]
       val fs = pose[2]

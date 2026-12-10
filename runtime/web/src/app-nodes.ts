@@ -10,6 +10,7 @@ import { choice } from './choice';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, onCleanup } from './reactive';
+import { wakeOnInteraction } from './glass';
 
 function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
   e.$own = { ...e.$own, ...handlers };
@@ -573,7 +574,15 @@ export function ContextMenu(view: Child, ...rows: Child[]): BloomElement {
 
 // ---- AmbientField ---------------------------------------------------------------------------------
 
-/** `AmbientField({ intensity: 1 })`: the colour field behind the welcome and the chat; it fills its parent and takes no touch. */
+/** How long the field drifts once it wakes: the blobs' rise (the last starts at 1.19 s and takes 2.4 s) and a little drift after it. */
+const AMBIENT_AWAKE_MS = 4400;
+
+/**
+ * `AmbientField({ intensity: 1 })`: the colour field behind the welcome and the chat; it fills its parent and takes no touch. Its blobs rise
+ * once, and drift only while it is awake (`data-awake`): for a while after it comes into view and after the person touches, presses or
+ * focuses the screen it is on (its parent), as Alia's light does (`wakeOnInteraction`); out of view or at rest it keeps its place and asks
+ * for no frame.
+ */
 export function AmbientField(
   options?: Value<{ intensity?: number; paused?: boolean } | null | undefined>,
 ): BloomElement {
@@ -583,6 +592,48 @@ export function AmbientField(
   bind(options, (given) => {
     e.style.setProperty('--bl-ambient-opacity', String(given?.intensity ?? 1));
     e.toggleAttribute('data-paused', !!given?.paused);
+  });
+  let visible = true;
+  let awake = false;
+  const show = () => e.toggleAttribute('data-awake', awake && visible);
+  let waker: { wake: () => void; stop: () => void } | undefined;
+  // The field takes no touch: the screen it fills (its parent, once it is in the page) is what the person touches.
+  const listen = () => {
+    if (waker || !e.parentElement) return;
+    waker = wakeOnInteraction(
+      e.parentElement,
+      () => {
+        awake = true;
+        show();
+      },
+      () => {
+        awake = false;
+        show();
+      },
+      AMBIENT_AWAKE_MS,
+    );
+  };
+  const view =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+          const was = visible;
+          visible = entry?.isIntersecting ?? true;
+          listen();
+          if (visible && !was) waker?.wake();
+          else show();
+        })
+      : undefined;
+  if (view) {
+    visible = false;
+    view.observe(e);
+  } else
+    queueMicrotask(() => {
+      listen();
+      waker?.wake();
+    });
+  onCleanup(() => {
+    view?.disconnect();
+    waker?.stop();
   });
   return own(e, {
     paused: (v: Value<boolean> = true) => bind(v, (on) => e.toggleAttribute('data-paused', !!on)),

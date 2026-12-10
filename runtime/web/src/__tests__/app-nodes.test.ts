@@ -28,6 +28,8 @@ import {
   Text,
   ZStack,
 } from '../index';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { deckWheelTarget } from '../app-nodes';
 
 const host = () => {
@@ -165,6 +167,35 @@ describe('AmbientField and alignment', () => {
     expect(field.querySelectorAll('.bl-ambient-blob')).toHaveLength(3);
     expect(field.style.getPropertyValue('--bl-ambient-opacity')).toBe('0.5');
     expect((h.querySelector('.bl-z') as HTMLElement).dataset.alignment).toBe('bottom-trailing');
+  });
+});
+
+describe('AmbientField at rest', () => {
+  it('drifts after it appears and after a touch on its screen, then keeps its place', async () => {
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask'] });
+    try {
+      const h = host();
+      mount((() => ZStack(AmbientField({ intensity: 1 }))) as never, h);
+      const field = h.querySelector('.bl-ambient') as HTMLElement;
+      await Promise.resolve();
+      expect(field.hasAttribute('data-awake')).toBe(true);
+      jest.advanceTimersByTime(4500);
+      expect(field.hasAttribute('data-awake')).toBe(false);
+      field.parentElement?.dispatchEvent(new Event('pointerdown'));
+      expect(field.hasAttribute('data-awake')).toBe(true);
+      jest.advanceTimersByTime(4500);
+      expect(field.hasAttribute('data-awake')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('drifts only while awake: no rule of the field animates forever unpaused', () => {
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    const blob = /\.bl-ambient-blob \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(blob).toContain('infinite');
+    expect(blob).toContain('animation-play-state: running, paused');
+    expect(css).toContain('.bl-ambient[data-awake] .bl-ambient-blob { animation-play-state: running; }');
   });
 });
 

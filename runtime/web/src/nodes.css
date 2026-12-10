@@ -5144,7 +5144,9 @@ html.bl-root-chat > body {
 /*end*/
 
 /*needs:bl-ambient*/
-/* AmbientField (`AmbientField.kt`): a violet, an olive and an orange blob entering from below and drifting over a warm glow at the foot of the frame. */
+/* AmbientField (`AmbientField.kt`): a violet, an olive and an orange blob entering from below and drifting over a warm glow at the foot of the frame.
+   The drift moves only while the field is awake (`data-awake`: it came into view, or the person touched or focused the screen it is on, in the
+   last few seconds; `AmbientField` in `app-nodes.ts`), then keeps its place: a still screen draws no frame. */
 .bl-ambient {
   position: absolute;
   inset: 0;
@@ -5177,7 +5179,11 @@ html.bl-root-chat > body {
   animation:
     bl-ambient-rise 2.4s cubic-bezier(0.22, 0.7, 0.24, 1) both,
     bl-ambient-drift 9s ease-in-out infinite;
+  animation-play-state: running, paused;
   will-change: transform;
+}
+.bl-ambient[data-awake] .bl-ambient-blob {
+  animation-play-state: running;
 }
 .bl-ambient-blob:nth-child(1) {
   left: -22vmax;
