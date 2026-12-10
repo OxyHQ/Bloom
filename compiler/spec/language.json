@@ -2280,6 +2280,8 @@
     "startAt": ["value"],
     "nowPlaying": ["value"],
     "onCaption": ["value"],
+    "endScreen": ["value"],
+    "onEndScreen": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4537,7 +4539,9 @@
         "captions",
         "startAt",
         "nowPlaying",
-        "onCaption"
+        "onCaption",
+        "endScreen",
+        "onEndScreen"
       ],
       "params": { "autoplay": ["value?"] }
     },

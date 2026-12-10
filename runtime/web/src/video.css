@@ -105,7 +105,7 @@
 .bl-video-center-play:not([data-ended]) {
   display: none;
 }
-.bl-video-chrome:is([data-busy], [data-upnext]) .bl-video-center {
+.bl-video-chrome:is([data-busy], [data-upnext], [data-endscreen]) .bl-video-center {
   visibility: hidden;
 }
 /* The pulse: a 64 disc of the media's scrim with the 32 glyph of what a tap or a key did, scaling up as it fades (opacity and transform
@@ -211,6 +211,60 @@
   }
   .bl-video-upnext-poster {
     width: 80px;
+  }
+}
+/* The end screen: over the whole picture, the media's scrim, a row of the app's suggestions (each a plain Button: its poster 16:9, rounded
+   8, and its title on two lines; two on a phone's player, four on a wider one) and the replay under them. */
+.bl-video-endscreen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--media-scrim);
+  color: var(--foreground);
+}
+.bl-video-endscreen-cards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 200px);
+  gap: 12px;
+  max-width: 100%;
+}
+.bl-video-endscreen-card.bl-button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+  text-align: start;
+  white-space: normal;
+}
+.bl-video-endscreen-poster {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--muted);
+}
+.bl-video-endscreen-poster[hidden] {
+  display: none;
+}
+.bl-video-endscreen-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+@media (max-width: 420px) {
+  .bl-video-endscreen-title {
+    -webkit-line-clamp: 1;
   }
 }
 .bl-video-foot {

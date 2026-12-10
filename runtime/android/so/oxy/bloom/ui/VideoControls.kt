@@ -13,10 +13,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -392,6 +394,8 @@ internal fun VideoControlsLayer(
   autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
+  endScreen: List<VideoUpNext>? = null,
+  onEndScreen: ((Long) -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -538,6 +542,15 @@ internal fun VideoControlsLayer(
     if (pulses > 0) PulseGlyph(pulses, pulsePlay, Modifier.align(Alignment.Center))
     if (upNextShown && upNext != null) {
       UpNextLayer(upNext, words, go = { onAutoplayNext?.invoke() }, cancel = { cancelled = true }, modifier = Modifier.fillMaxSize())
+      return@Box
+    }
+    // At the end with no next video counting down: the app's suggestions (`.endScreen`) and the replay.
+    if (ended && !endScreen.isNullOrEmpty() && onEndScreen != null) {
+      EndScreenLayer(endScreen, words, go = onEndScreen, replay = {
+        player.held = false
+        player.seek(0.0)
+        player.play()
+      }, modifier = Modifier.fillMaxSize())
       return@Box
     }
     AnimatedVisibility(shown, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.fillMaxSize()) {
@@ -819,6 +832,64 @@ private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, ca
   }
 }
 
+/** The most videos the end screen offers (the DOM's): two on a phone's player (under [COMPACT_WIDTH]), four on a wider one. */
+internal const val END_SCREEN_COMPACT = 2
+internal const val END_SCREEN_REGULAR = 4
+
+/**
+ * The end screen (the DOM's `.bl-video-endscreen`): over the whole picture, the media's scrim, a row of the app's suggestions (each its
+ * poster 16:9, rounded 8, and its title on two lines, a press that goes there) and the replay under them.
+ */
+@Composable
+private fun EndScreenLayer(list: List<VideoUpNext>, words: VideoWords, go: (Long) -> Unit, replay: () -> Unit, modifier: Modifier = Modifier) {
+  ColorScope(scope = ColorScopeMode.dark) {
+    BoxWithConstraints(modifier.background(MediaTokens.scrim).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }) {
+      val most = if (maxWidth.value < COMPACT_WIDTH) END_SCREEN_COMPACT else END_SCREEN_REGULAR
+      val compact = maxWidth.value < COMPACT_WIDTH
+      Column(
+        Modifier.fillMaxSize().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+          for ((i, v) in list.take(most).withIndex()) {
+            Column(
+              Modifier
+                .weight(1f, fill = false)
+                .widthIn(max = 200.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { go(i.toLong()) }
+                .semantics { contentDescription = "${words.playNext}: ${v.title}" },
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Colors.muted)) {
+                if (v.poster != null) BloomImage(v.poster, ContentFit.cover, Modifier.fillMaxSize(), benchMark = false)
+              }
+              BasicText(
+                v.title,
+                style = Font.body.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, color = Colors.foreground),
+                maxLines = if (compact) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+        Button(
+          content = {
+            Icon(Icons.refresh)
+            BasicText(words.replay, style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Colors.foreground))
+          },
+          onPress = replay,
+          size = ButtonSize.compact,
+          style = ButtonStyle.glass,
+          tint = Tone.neutral,
+          label = words.replay,
+        )
+      }
+    }
+  }
+}
+
 /** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of the media's scrim with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
 @Composable
 private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
@@ -978,6 +1049,8 @@ internal fun VideoFullScreen(
   autoplayNext: so.oxy.bloom.std.Binding<Boolean>? = null,
   upNext: VideoUpNext? = null,
   onAutoplayNext: (() -> Unit)? = null,
+  endScreen: List<VideoUpNext>? = null,
+  onEndScreen: ((Long) -> Unit)? = null,
   onExit: () -> Unit,
 ) {
   val activity = LocalContext.current.activity()
@@ -1012,6 +1085,7 @@ internal fun VideoFullScreen(
       VideoControlsLayer(
         player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
+        endScreen = endScreen, onEndScreen = onEndScreen,
       )
     }
   }

@@ -2123,6 +2123,10 @@ export const m$onAutoplayNext = /* @__PURE__ */ ownModifier('onAutoplayNext');
 export const m$captions = /* @__PURE__ */ ownModifier('captions');
 /** `.onCaption { text in … }`: the app draws the captions; the words of the cue showing (of the reader's language, else the first track). */
 export const m$onCaption = /* @__PURE__ */ ownModifier('onCaption');
+/** `.endScreen([VideoUpNext(…)])`: the suggestions a video's controls offer at its end when no next video counts down. */
+export const m$endScreen = /* @__PURE__ */ ownModifier('endScreen');
+/** `.onEndScreen { index in … }`: one of the end screen's suggestions pressed, by its place in the list. */
+export const m$onEndScreen = /* @__PURE__ */ ownModifier('onEndScreen');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */

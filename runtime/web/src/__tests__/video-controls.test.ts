@@ -768,6 +768,39 @@ test("at the end with the autoplay switch on, the next video's card counts down 
   r.dispose();
 });
 
+test("at the end with no next video counting down, the end screen offers the app's suggestions and the replay", () => {
+  const model = new Model('https://x/a.mp4');
+  const [on, setOn] = $signal(false);
+  const went: number[] = [];
+  const p = player(model, (v) => {
+    own(v, 'autoplayNext', [on, setOn]);
+    own(v, 'upNext', { title: 'One' });
+    own(v, 'onAutoplayNext', () => {});
+    own(v, 'endScreen', [
+      { title: 'One', poster: 'https://x/1.jpg' },
+      { title: 'Two' },
+      { title: 'Three' },
+      { title: 'Four' },
+      { title: 'Five' },
+    ]);
+    own(v, 'onEndScreen', (i: number) => went.push(i));
+  });
+  const layer = p.q('.bl-video-endscreen');
+  expect(layer.hidden).toBe(true);
+  videoPlay(model);
+  model.$set('isPlaying', false);
+  p.q<HTMLVideoElement>('video').dispatchEvent(new Event('ended'));
+  // Autoplay is off: no countdown, the end screen with four of them on a wide player.
+  expect(p.q('.bl-video-upnext').hidden).toBe(true);
+  expect(layer.hidden).toBe(false);
+  const cards = [...layer.querySelectorAll<HTMLElement>('.bl-video-endscreen-card')];
+  expect(cards.map((c) => c.textContent)).toEqual(['One', 'Two', 'Three', 'Four']);
+  expect(cards[0]?.querySelector('img')?.getAttribute('src')).toBe('https://x/1.jpg');
+  cards[1]?.click();
+  expect(went).toEqual([1]);
+  p.dispose();
+});
+
 test('the player draws its ring only when Tab brings focus to it, never after Space or a click', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);

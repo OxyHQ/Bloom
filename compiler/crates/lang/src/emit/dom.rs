@@ -617,6 +617,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "nowPlaying",
     // The app draws the captions: the words of the cue showing (`.onCaption { text in … }`).
     "onCaption",
+    // The suggestions offered at the end, and going to one (`.endScreen([…])`, `.onEndScreen { index in … }`).
+    "endScreen",
+    "onEndScreen",
     // A gallery's own.
     "page",
     "pageIndicator",

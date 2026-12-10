@@ -64,6 +64,8 @@ struct Watch: View {
     .startAt(83)
     .nowPlaying(VideoNowPlaying(title: "The build", artist: "Nate", artwork: "https://example.com/a.jpg"))
     .onCaption { text in words = text }
+    .endScreen([VideoUpNext(title: "One", poster: "https://example.com/1.jpg"), VideoUpNext(title: "Two")])
+    .onEndScreen { i in opened = opened + i }
     .aspectRatio(16.0 / 9.0)
   }
 }

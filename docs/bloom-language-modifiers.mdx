@@ -5532,6 +5532,24 @@ The app draws a video's captions itself (`Video(player: p).captions(tracks).onCa
 - Signature: `.onCaption(value: (String) -> Void)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
+### `endScreen`
+
+The videos a player offers at its end when no next video counts down (autoplay off, its Cancel pressed, or the sleep timer at the end): `Video(…).controls(.automatic).endScreen([VideoUpNext(title:poster:)])` draws them over the picture's scrim, two on a phone's player (under 600 wide) and four on a wider one, each its poster and title, with the replay under them. Web and Android; iOS keeps them.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.endScreen(value: [VideoUpNext])`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onEndScreen`
+
+One of the end screen's videos pressed (`.onEndScreen { index in open(suggestions[index]) }`), by its place in the `.endScreen` list.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onEndScreen(value: (Int) -> Void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `onScrub`
 
 A progress bar a finger moves (`ProgressBar(player.currentTime, player.duration).onScrub { t in player.seek(to: t) }`): it grows and shows its knob while touched, and the release gives the value where it came to rest. Web, Android, iOS.

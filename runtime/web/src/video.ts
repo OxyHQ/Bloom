@@ -718,6 +718,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let chapters: readonly VideoChapter[] | null | undefined;
   let upNext: VideoUpNext | null | undefined;
   let onNext: (() => unknown) | undefined;
+  let endScreen: readonly VideoUpNext[] | null | undefined;
+  let onEndScreen: ((index: number) => unknown) | undefined;
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
   let fallback: string | null = null;
@@ -1044,6 +1046,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       chrome.autoplayNext(autoplayNext);
       chrome.upNext(upNext);
       chrome.onAutoplayNext(onNext);
+      chrome.endScreen(endScreen);
+      chrome.onEndScreen(onEndScreen);
       for (const layer of chrome.layers) e.appendChild(layer);
       if (bare) {
         bare.layer.remove();
@@ -1198,6 +1202,17 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     onAutoplayNext: (f: (() => unknown) | null | undefined) => {
       onNext = f ?? undefined;
       untrack(() => chrome?.onAutoplayNext(onNext));
+    },
+    // `.endScreen([VideoUpNext(…)])` and `.onEndScreen { index in … }`: the suggestions the controls offer at the end when no next video
+    // counts down, and going to one.
+    endScreen: (v: Value<readonly VideoUpNext[] | null | undefined>) =>
+      bind(v, (list) => {
+        endScreen = list;
+        untrack(() => chrome?.endScreen(list));
+      }),
+    onEndScreen: (f: ((index: number) => unknown) | null | undefined) => {
+      onEndScreen = f ?? undefined;
+      untrack(() => chrome?.onEndScreen(onEndScreen));
     },
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;

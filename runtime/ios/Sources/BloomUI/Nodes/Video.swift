@@ -532,6 +532,9 @@ public struct Video: View {
   var now: VideoNowPlaying? = nil
   /// The app draws the captions (`.onCaption`): iOS draws no side-loaded WebVTT yet, so it hears no words (see `VideoCaption`).
   var captionWords: ((String) -> Void)? = nil
+  /// The suggestions offered at the end (`.endScreen`) and going to one: kept; iOS's controls draw no end screen yet.
+  var endList: [VideoUpNext] = []
+  var endAction: ((Int) -> Void)? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -605,6 +608,10 @@ public struct Video: View {
   public func nowPlaying(_ now: VideoNowPlaying?) -> Video { var v = self; v.now = now; return v }
   /// The app draws the captions: the words of the cue showing, handed over as they change (the DOM and Android; iOS hears none yet).
   public func onCaption(_ action: @escaping (String) -> Void) -> Video { var v = self; v.captionWords = action; return v }
+  /// The suggestions offered at the end when no next video counts down (the DOM and Android draw them; iOS keeps them).
+  public func endScreen(_ list: [VideoUpNext]) -> Video { var v = self; v.endList = list; return v }
+  /// One of the end screen's suggestions pressed, by its place in the list.
+  public func onEndScreen(_ action: @escaping (Int) -> Void) -> Video { var v = self; v.endAction = action; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

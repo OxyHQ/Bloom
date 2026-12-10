@@ -164,6 +164,16 @@ export function formatMinutes(minutes: number): string {
   }
 }
 
+/** The most videos the end screen offers: two on a phone's player (under 600 wide), four on a wider one. */
+export const END_SCREEN_COMPACT = 2;
+export const END_SCREEN_REGULAR = 4;
+
+/** A poster's address, whether the app gave a string or a URL. */
+function urlOf(poster: VideoUpNext['poster']): string {
+  if (poster == null) return '';
+  return typeof poster === 'string' ? poster : poster.absoluteString;
+}
+
 /** The rates of the speed menu, slowest first. */
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
 /** How long the controls stay after the last thing that showed them, while it plays. */
@@ -441,6 +451,10 @@ export interface VideoChrome {
   upNext(next: VideoUpNext | null | undefined): void;
   /** What runs when the countdown to the next video ends, or its play is pressed (`.onAutoplayNext { … }`). */
   onAutoplayNext(action: (() => unknown) | null | undefined): void;
+  /** The videos the end screen offers (`.endScreen([VideoUpNext(…)])`), or none. */
+  endScreen(list: readonly VideoUpNext[] | null | undefined): void;
+  /** What runs when one of the end screen's videos is pressed, with its place in the list (`.onEndScreen { index in … }`). */
+  onEndScreen(action: ((index: number) => unknown) | null | undefined): void;
   /** The playlist's renditions or the one playing changed: the quality menu and the badge follow. */
   levels(): void;
   /** The player's width changed (its observer; a test calls it). */
@@ -895,6 +909,66 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     drawUpNext();
   });
   upNextLayer.addEventListener('click', (event) => event.stopPropagation());
+
+  // ---- the end screen: at the end with no next video counting down (autoplay off, Cancel, the sleep timer), the app's suggestions
+  // (`.endScreen`) as cards over the media's scrim, two on a phone's player and four on a wider one, each a press that goes there
+  // (`.onEndScreen`), and the replay under them.
+  const [endList, setEndList] = $signal<readonly VideoUpNext[]>([]);
+  let goEnd: ((index: number) => unknown) | null = null;
+  const endLayer = el('div', 'bl-video-endscreen');
+  endLayer.hidden = true;
+  m$colorScope(endLayer, 'dark');
+  const endCards = el('div', 'bl-video-endscreen-cards');
+  const endReplay = Button(
+    Icon(RiRefreshLine),
+    $r(() => words().replay),
+  ) as HTMLElement;
+  call(endReplay, 'style', 'glass');
+  call(endReplay, 'size', 'compact');
+  endReplay.classList.add('bl-video-endscreen-replay');
+  endLayer.append(endCards, endReplay);
+  endLayer.addEventListener('click', (event) => event.stopPropagation());
+  endReplay.addEventListener('click', () => {
+    host.seek(0);
+    host.play();
+    schedule();
+  });
+  let endKey = '';
+  function drawEndScreen() {
+    const list = endList();
+    const show =
+      !failed &&
+      host.ended() &&
+      !playing() &&
+      upNextLayer.hidden &&
+      list.length > 0 &&
+      goEnd !== null;
+    chrome.toggleAttribute('data-endscreen', show);
+    endLayer.hidden = !show;
+    if (!show) return;
+    const most = width > 0 && width < 600 ? END_SCREEN_COMPACT : END_SCREEN_REGULAR;
+    const shown = list.slice(0, most);
+    const key = `${most}|${shown.map((v) => `${v.title}|${urlOf(v.poster)}`).join('\n')}`;
+    if (key === endKey) return;
+    endKey = key;
+    endCards.replaceChildren(
+      ...shown.map((v, i) => {
+        const poster = el('img', 'bl-video-endscreen-poster');
+        poster.alt = '';
+        const src = urlOf(v.poster);
+        if (src) poster.src = src;
+        else poster.hidden = true;
+        const title = el('span', 'bl-video-endscreen-title');
+        title.textContent = v.title;
+        const card = Button(poster, title) as HTMLElement;
+        call(card, 'style', 'plain');
+        card.classList.add('bl-video-endscreen-card');
+        card.setAttribute('aria-label', `${words().playNext}: ${v.title}`);
+        card.addEventListener('click', () => void goEnd?.(i));
+        return card;
+      }),
+    );
+  }
   function autoplayOn() {
     const b = autoplay();
     return b ? !!$v(b[0]) : false;
@@ -916,8 +990,12 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     if (!show) {
       stopCountdown();
       upNextLayer.hidden = true;
+      drawEndScreen();
       return;
     }
+    // The next video counts down: no end screen under it.
+    endLayer.hidden = true;
+    chrome.removeAttribute('data-endscreen');
     const w = words();
     upNextLabel.textContent = w.upNext;
     upNextTitle.textContent = next.title;
@@ -1124,7 +1202,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     setShown(true);
   };
   const onClick = (event: MouseEvent) => {
-    if (failed || upNextShown()) return;
+    if (failed || upNextShown() || !endLayer.hidden) return;
     const r = root.getBoundingClientRect();
     const x = r.width > 0 ? (event.clientX - r.left) / r.width : 0.5;
     const side: -1 | 0 | 1 = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
@@ -1467,6 +1545,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     if (next === width) return;
     width = next;
     drawItems();
+    drawEndScreen();
   }
 
   // The element's own reports the model has no field for: the buffered part, the rate, the volume, picture in picture, the
@@ -1511,7 +1590,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   sync();
 
   return {
-    layers: [spinner, pulse, chrome, upNextLayer, unavailable.layer],
+    layers: [spinner, pulse, chrome, upNextLayer, endLayer, unavailable.layer],
     sync,
     attach(next) {
       if (next === element) return;
@@ -1558,6 +1637,15 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     onAutoplayNext(action) {
       goNext = action ?? null;
       drawUpNext();
+    },
+    endScreen(list) {
+      setEndList(list ?? []);
+      endKey = '';
+      drawEndScreen();
+    },
+    onEndScreen(action) {
+      goEnd = action ?? null;
+      drawEndScreen();
     },
     levels: drawQuality,
     resize,

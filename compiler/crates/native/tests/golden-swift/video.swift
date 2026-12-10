@@ -107,6 +107,10 @@ struct Watch: View {
     .onCaption { text in
       words = text
     }
+    .endScreen([VideoUpNext(title: "One", poster: "https://example.com/1.jpg"), VideoUpNext(title: "Two")])
+    .onEndScreen { i in
+      opened = opened + i
+    }
     .bloomAspectRatio(16.0 / 9.0)
   }
 

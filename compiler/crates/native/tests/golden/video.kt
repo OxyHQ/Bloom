@@ -70,6 +70,8 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
     opened = Math.addExact(opened, 1L)
 }, fallback = "https://example.com/a.mp4", captions = listOf(VideoCaption(url = "https://example.com/en.vtt", lang = "en", label = "English")), startAt = 83L, nowPlaying = VideoNowPlaying(title = "The build", artist = "Nate", artwork = "https://example.com/a.jpg"), onCaption = { text -> 
     words = text
+}, endScreen = listOf(VideoUpNext(title = "One", poster = "https://example.com/1.jpg"), VideoUpNext(title = "Two")), onEndScreen = { i -> 
+    opened = Math.addExact(opened, i)
 }, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 

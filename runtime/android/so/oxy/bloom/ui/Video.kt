@@ -888,6 +888,8 @@ fun Video(
   startAt: Number? = null,
   nowPlaying: VideoNowPlaying? = null,
   onCaption: ((String) -> Unit)? = null,
+  endScreen: List<VideoUpNext>? = null,
+  onEndScreen: ((Long) -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -1026,12 +1028,15 @@ fun Video(
       VideoControlsLayer(
         player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
+        endScreen = endScreen, onEndScreen = onEndScreen,
       )
     } else if (!drawn && slot.failed) {
       VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
     }
   }
-  if (fullscreen) VideoFullScreen(player, slot, labels, chapters, autoplayNext, upNext, onAutoplayNext) { fullscreen = false }
+  if (fullscreen) {
+    VideoFullScreen(player, slot, labels, chapters, autoplayNext, upNext, onAutoplayNext, endScreen, onEndScreen) { fullscreen = false }
+  }
 }
 
 /**
@@ -1065,6 +1070,8 @@ fun Video(
   startAt: Number? = null,
   nowPlaying: VideoNowPlaying? = null,
   onCaption: ((String) -> Unit)? = null,
+  endScreen: List<VideoUpNext>? = null,
+  onEndScreen: ((Long) -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1074,5 +1081,6 @@ fun Video(
   Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
+    endScreen, onEndScreen,
   )
 }
