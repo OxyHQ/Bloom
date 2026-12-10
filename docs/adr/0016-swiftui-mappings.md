@@ -53,13 +53,18 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
 - **Alia's light** (`.aliaLight`) is the same tables as Kotlin's and the DOM's (`alia_light_tables_match` reads all three), drawn on a
   Canvas as rings of the spectrum's conic gradient at the falloff's strengths; it travels one lap on appearing and on a touch, then rests.
 - **The agent presets' frames** (`<preset>.still.bav`, `.loops.bav`) are packed into an app that draws an `AgentAvatar`, as on Android.
+- **A full-width child widens the stacks around it** (`.frame(width: .full)`), as in SwiftUI and Compose: a stack offered endless
+  room reports endless room when a child would take it, so a leading column holding a full-width button spans its parent; a Button's
+  `.frame(width: .full)` spans with its fill (`.fullWidth()`).
+- **The `.native` targets' Swift** (`ios/*.swift` beside an `extern native` module) is copied into each Swift module that imports the
+  target: its functions are that module's, as the Kotlin's are the package's.
 - **Not drawn here, accepted so a chain compiles:** a fine pointer's states (`.cursor`, `.hoverForeground`), a wide window's layout
   (`.panelGap`, a chat shell's rail and page width) and a document's head; each says so where it is declared.
 
 ## Consequences
 
 - Gemies and Mention are built for iOS from the same sources as Android and the web; `ios-apps.yml` builds and launches each, and an
-  app's step is required once it builds.
+  app's step is required once it builds: Gemies' is (2026-12-10); Mention's still reports.
 - A new node is written once in Swift, its API read from its call sites in the generated Swift and its look ported from Kotlin.
 - The options records are typed by the runtime's struct, not by the program: a field the struct does not have fails in Swift's compile
   rather than in Bloom's checker.
