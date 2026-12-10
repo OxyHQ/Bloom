@@ -58,18 +58,33 @@ displacement map baked once per size for `backdrop-filter: … url(#lens)` (Chro
 
 Its **Sweep** is not a glass highlight: it is a page transition (`sweepPage`), a coloured wave that crosses the screen bending and blurring
 the page, drawn with WebGL2 on top of the View Transitions API (a picture of the page, a lens pass and a particle pass), started by code (an
-action button's `sweep`, a slide to confirm), 1.5–2.7 s, nothing under reduced motion. It is listed under proposals below, not built.
+action button's `sweep`, a slide to confirm), 1.5–2.7 s, nothing under reduced motion. Bloom's sweep is not that: a strip of light crossing one island once (below), the page sweep is not built.
 
-## Proposals (waiting for the owner)
+## What moves on it, and when
 
-Each would be an option of the one material, never a second implementation. Costs are on the Pixel's web unless said.
+The owner chose four extras (December 2026). They are options of the one material, drawn by one module per runtime (`glass-motion.ts` on
+the web), and none of them runs at rest:
+
+| | Web | Android | iOS |
+| --- | --- | --- | --- |
+| **Edge lens**: the rim bends what is behind it (Kyant's quarter-circle bevel along the rounded rect's normal: a bevel of at most 12 px or the corner, a bend of at most 10 px) | Chromium: a displacement map baked once per island size (one shared ResizeObserver, written in the next frame), added to the frost as `backdrop-filter: var(--bloom-surface-filter) var(--bl-lens)` (`.bl-lensed`); glass buttons, groups and the bottom bar's capsule. Safari and Firefox keep the frost | the Lens already refracts (`GlassShaders.kt`) | the system's glass |
+| **Light under the finger**, only while pressed | a soft white disc (`plus-lighter`) under the pointer, following it while the finger is down (one listener for the page, a move listener only during the press), fading in 120 ms and out 260 ms | the Lens's press pool (`press`, `pressLift` uniforms) | `.interactive()` |
+| **Sweep**: a strip of light crossing the island once, on a press and when a glass island appears in a toolbar | one transform track of 650 ms on a strip in the island's light layer (`cubic-bezier(0.22, 1, 0.36, 1)`), gone when it ends | not yet: a uniform of the Lens, with the Android agent who owns its caching | an overlay; no system equivalent |
+| **Cheaper while scrolling** | `data-bl-scrolling` on the root while any scroll comes (160 ms after the last one it goes): the frost is the moving filter (half the blur, `--bloom-surface-filter-moving`) and the lens is off; at rest the material is identical | the Lens's backdrop is recorded once a frame anyway | the system's |
+
+**Alia's light rests too.** It travels one lap (4.4 s, `GLASS_AWAKE_MS`) when it comes into view and when the person comes to it (a pointer
+over it, a press, the focus), then keeps its place, the look it had while moving, and draws no frame; it kept the compositor turning at the
+display's rate for as long as it was on the screen. The sweep and Alia's light share that one rule (`wakeOnInteraction`). On Android the
+same: one lap on its appearance and on a touch or a hover (`AwakeMillis`, `AliaLight.kt`).
+
+**Who gets less.** Reduced motion: no light, no sweep, and Alia's light at its resting frame. Less transparency, more contrast or forced
+colours: the material is solid, so no lens and no moving filter. A modest device (4 cores or fewer, 2 GB or less): no lens, no light, no
+sweep (`glassIsLite`). A light layer is made on the press or the appearance that needs it and removed when its motion ends.
+
+## Not chosen
 
 | What | Value | Cost | Platforms |
 | --- | --- | --- | --- |
-| Lens refraction on the rim (Kyant's profile, a displacement map baked once per island size, `backdrop-filter: saturate blur url(#lens)`) | the glass bends what is behind its edge, as iOS 26 and the Android Lens do | one SVG filter per island size; Chromium only (Safari, Firefox keep the frost); extra filter work while scrolling | web (Chromium); Android has it in the Lens; iOS native |
 | A 45° specular rim (Kyant's highlight) in place of today's vertical edge light | closer to Liquid Glass | none at rest (a mask on `::after`) | web, Android (Lens uniform), iOS native |
-| Press light (a radial glow under the finger, 15 % white, plus-lighter, trigger only) | a press reads as light, as Liquid Glass UI's and Kyant's samples | one opacity/transform animation per press | web, Android (Lens uniform), iOS (`.interactive()` already) |
-| Light sweep on a trigger (`.glassSweep(.onPress / .onAppear)`): a gradient band crossing the surface once (transform of one layer, `prefers-reduced-motion` off) | a reward moment (a send, a confirm); Alia's light already travels a pill's edge (`alia-light.ts`) and should be its base rather than a copy | one composited layer for ~600 ms per trigger | web, Android (Lens uniform), iOS (an overlay; no system equivalent) |
 | Page sweep (Liquid Glass UI's `sweepPage`) | a theme change or a confirm as one wave | WebGL2 + a page picture + View Transitions; heavy | web only; not recommended under the energy budget |
-| Lower quality while scrolling (the frost's blur halved or the baked fill while the page moves) | less GPU per scrolled frame | a root attribute at scroll start and end | web |
 | Shared-lens tab selection, gooey popups, droplet search (Liquid Glass UI's components) | delight | WebGL, per-frame while moving | not recommended |

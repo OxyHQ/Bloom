@@ -2,6 +2,7 @@
 // drawn as the Kotlin runtime draws it (`Views.kt`, `Chrome.kt`, `ListItem.kt`) and as Bloom's web components do, from the
 // theme's variables. Their rules are `nodes.css`'s (`/*needs:bl-…*/`, kept by a page that draws the node).
 
+import { lens } from './glass-motion';
 import { bind, type Child, el, insert, variant } from './core';
 import { Icon, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
@@ -46,6 +47,8 @@ const GROUP_SIZES = ['xs', 'sm', 'md', 'lg', 'floating'];
  */
 export function ButtonGroup(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-button-group bl-surface bl-material bl-glass');
+  // One island: one edge lens, one light (`glass-motion.ts`).
+  lens(e);
   e.setAttribute('role', 'group');
   e.$painted = true;
   insert(e, children);

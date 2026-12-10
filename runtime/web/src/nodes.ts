@@ -4,6 +4,7 @@
 // modifiers (`.title`, `.size`, `.trailing`…) are its element's `$own` handlers, which the
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
+import { lens } from './glass-motion';
 import { Backdrop } from './backdrop';
 import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from './core';
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
@@ -342,6 +343,8 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
     setStyleClass(v);
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
+    // Its edge lens and the page's glass motion (`glass-motion.ts`).
+    if (glass) lens(e);
     // A plain button draws no material of its own: its glyph or label sits on what is under it (the material would paint the page's colour behind it).
     e.classList.toggle('bl-material', v !== 'plain');
     // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one or the extra large one.

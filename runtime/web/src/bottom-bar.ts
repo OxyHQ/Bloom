@@ -1,4 +1,5 @@
 // An embedded navigation bar, using the named routes and the action the screen supplied.
+import { lens } from './glass-motion';
 import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
@@ -170,6 +171,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
   const glass = (on: boolean) => {
     rail.classList.toggle('bl-material', on);
     rail.classList.toggle('bl-live', on);
+    if (on) lens(rail);
   };
   glass(true);
   let driven = false;

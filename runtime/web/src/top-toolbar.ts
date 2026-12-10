@@ -1,5 +1,6 @@
 // A screen owns the scroller; the top toolbar is its sibling, so its material can sample
 // content and its controls never inherit the scroll or the material's mask.
+import { sweepIfGlass } from './glass-motion';
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
 import { $env, environmentValues, ownCall } from './environment';
@@ -39,6 +40,8 @@ const still = (node: Element) =>
 const itemPresence: Presence = {
   enter(node) {
     if (still(node)) return;
+    // A glass island that comes is swept once as it grows in (`glass-motion.ts`).
+    sweepIfGlass(node);
     node.animate(
       [
         { opacity: 0, scale: '0.7' },

@@ -184,6 +184,64 @@
   border-radius: 9999px;
   --bloom-surface-corner-y: 50%;
 }
+/* What moves on the glass, only when something asks (`glass-motion.ts`): a layer of the island between its frost and its rim, clipped to
+   it, made on a press or an appearance and gone when its motion ends. The light under the finger is a soft white disc that follows the
+   pointer while it is down; the sweep a strip of light crossing the island once. Both are added light (`plus-lighter`) and move by their
+   transform or opacity alone. */
+:is(.bl-material, .bl-button-group) > .bl-glass-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.bl-glass-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(255 255 255 / 0.2),
+    rgb(255 255 255 / 0.07) 55%,
+    transparent
+  );
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+}
+.bl-glass-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(
+    105deg,
+    transparent 15%,
+    rgb(255 255 255 / 0.22) 50%,
+    transparent 85%
+  );
+  mix-blend-mode: plus-lighter;
+  transform: translateX(-100%);
+}
+/* The edge lens (Chromium, `glass-motion.ts`): the island's frost, then its rim's bend (`--bl-lens`, a displacement map of its size). While
+   the page scrolls every glass frosts with the moving filter (half the blur, no lens), and at rest it is the material again. Never where the
+   reader asks for less transparency or more contrast, or colours are forced: the material is solid there. */
+@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (
+    forced-colors: none
+  ) {
+  :root:not([data-bloom-transparency="reduced"], [data-bloom-contrast="more"]) .bl-lensed::before {
+    -webkit-backdrop-filter: var(--bloom-surface-filter) var(--bl-lens);
+    backdrop-filter: var(--bloom-surface-filter) var(--bl-lens);
+  }
+  :root[data-bl-scrolling]:not([data-bloom-transparency="reduced"], [data-bloom-contrast="more"])
+    .bl-material:is(.bl-surface, .bl-live)::before {
+    -webkit-backdrop-filter: var(--bloom-surface-filter-moving, var(--bloom-surface-filter));
+    backdrop-filter: var(--bloom-surface-filter-moving, var(--bloom-surface-filter));
+  }
+}
 /* `.blur()`: the floating island, the same body raised. */
 .bl-blur {
   border-radius: 9999px;
@@ -6516,8 +6574,8 @@ a.bl-button[aria-disabled="true"] {
   display: none;
 }
 .bl-button-group:not(.bl-group-flush, .bl-group-separated)
-  > :not([hidden])
-  ~ :not([hidden])::before {
+  > :not([hidden], .bl-glass-light)
+  ~ :not([hidden], .bl-glass-light)::before {
   content: "";
   position: absolute;
   inset-inline-start: -1px;
@@ -6527,8 +6585,8 @@ a.bl-button[aria-disabled="true"] {
   background: color-mix(in srgb, var(--foreground) 14%, transparent);
 }
 .bl-group-vertical:not(.bl-group-flush, .bl-group-separated)
-  > :not([hidden])
-  ~ :not([hidden])::before {
+  > :not([hidden], .bl-glass-light)
+  ~ :not([hidden], .bl-glass-light)::before {
   inset-inline-start: 20%;
   inset-inline-end: 20%;
   top: -1px;

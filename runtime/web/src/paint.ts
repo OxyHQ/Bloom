@@ -112,6 +112,9 @@ export function modeRules(
   return rules.join('\n');
 }
 
+/** The frost while the page scrolls: half the material's 24 px blur (`glass-motion.ts`). */
+const MOVING_FROST_PX = 12;
+
 type PaintEngine = Pick<
   typeof Paint,
   | 'resolveSurfaceLayer'
@@ -337,8 +340,15 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       });
       return {
         // The material's optics are the scheme's alone, not the palette's: a scope inherits the page's (and a `.colorScope` view's own).
+        // The moving filter: the same material at half its blur, what glass frosts with while the page scrolls (`glass-motion.ts`).
         ...(depth === 0 && rung.steps === ladder && !options.active?.scope
-          ? surfaceOpticsVars(optics)
+          ? {
+              ...surfaceOpticsVars(optics),
+              '--bloom-surface-filter-moving': resolveSurfaceOptics(
+                mode === 'dark',
+                MOVING_FROST_PX,
+              ).filter,
+            }
           : {}),
         '--bl-fill': step.paint,
         '--bloom-surface-solid': step.solid,
