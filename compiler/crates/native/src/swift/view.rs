@@ -875,6 +875,26 @@ impl Emitter<'_> {
         if name == "AiChatShell" && !self.decls.views.contains_key(name) {
             return self.chat_shell(call, base.span, indent);
         }
+        // `ForEach(keys) { key in … }` over values that need not be `Identifiable` (an enum's cases): keyed as a `for`
+        // in a builder is, by the row's `.id(…)` when it has one, else by position.
+        if name == "ForEach"
+            && !self.decls.views.contains_key(name)
+            && let [items] = call.args.as_slice()
+            && items.label.is_none()
+            && let Some(rows) = call.trailing.as_deref()
+            && rows.params.len() == 1
+        {
+            let p = pad(indent);
+            let iter = self.postfix_base(&items.value);
+            let row = kw(&rows.params[0].name.name);
+            let body = self.view_block(&rows.body, indent + 1);
+            return match rows_identity(&rows.body, &rows.params[0].name.name) {
+                Some(field) => format!("ForEach({iter}, id: \\.{field}) {{ {row} in\n{body}{p}}}"),
+                None => {
+                    format!("ForEach(Array({iter}.enumerated()), id: \\.offset) {{ _, {row} in\n{body}{p}}}")
+                }
+            };
+        }
         if name == "Menu" {
             let Some((trigger, rows)) = call.args.split_first() else {
                 return self.unsupported(base.span, "a menu without its trigger");
@@ -1142,7 +1162,12 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
 
 /// Key path for one explicitly keyed row, e.g. `.id(item.key)` or `.id(item)`.
 fn row_identity<'a>(f: &'a ForStmt, variable: &str) -> Option<&'a str> {
-    let [stmt] = f.body.stmts.as_slice() else { return None };
+    rows_identity(&f.body.stmts, variable)
+}
+
+/// The same, of a row builder's statements (`ForEach(xs) { x in Row(x).id(x.id) }`).
+fn rows_identity<'a>(stmts: &'a [Stmt], variable: &str) -> Option<&'a str> {
+    let [stmt] = stmts else { return None };
     let StmtKind::Expr(expr) = &stmt.kind else { return None };
     let chain = unwind(expr);
     let (_, call, _) = chain.mods.iter().rev().find(|(modifier, _, _)| modifier.name == "id")?;

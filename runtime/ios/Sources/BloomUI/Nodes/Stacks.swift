@@ -118,3 +118,24 @@ public struct Divider: View {
   }
 }
 #endif
+
+#if canImport(SwiftUI)
+/// `Label("12", icon: .like)`: the glyph and the text in a row, `xs` apart (the language lowers it so on the DOM and
+/// Android: `HStack { Icon(icon); Text(text) }.spacing(.xs)`).
+public struct Label: View {
+  let text: String
+  let icon: Glyph
+
+  public init(_ text: String, icon: Glyph) {
+    self.text = text
+    self.icon = icon
+  }
+
+  public var body: some View {
+    HStack(spacing: .xs) {
+      Icon(icon)
+      Text(text)
+    }
+  }
+}
+#endif
