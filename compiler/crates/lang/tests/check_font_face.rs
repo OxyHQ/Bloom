@@ -16,7 +16,9 @@ fn the_display_face_named_by_hand_is_an_error() {
     for chain in [".font(.display)", ".font(\"36\").font(\"display\")"] {
         let problems = diagnostics(chain);
         assert!(
-            problems.iter().any(|p| p.contains("B0509") && p.contains("Bloom's `Text` sets the display face")),
+            problems
+                .iter()
+                .any(|p| p.contains("B0509") && p.contains("Bloom's `Text` sets the display face")),
             "{chain}: {problems:#?}"
         );
     }

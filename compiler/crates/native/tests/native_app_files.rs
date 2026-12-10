@@ -46,14 +46,19 @@ fn every_app_has_blooms_faces_in_its_assets() {
         "let package = Package(\n  name: \"Plain\",\n  platforms: [.android(26)],\n  app: App(id: \"so.bloom.plain\"),\n  targets: [.module(\"Plain\")]\n)\n",
     )
     .expect("manifest");
-    std::fs::write(module.join("App.bloom"), "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n")
-        .expect("source");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n",
+    )
+    .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let dir = root.join("project");
     bloom_native::android::write_project(&dir, &program, "so.bloom.plain").expect("project");
     let fonts = dir.join("app/src/main/assets/fonts");
     let bloom = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/assets/fonts");
-    for name in ["InterVariable.ttf", "Inter-OFL.txt", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"] {
+    for name in
+        ["InterVariable.ttf", "Inter-OFL.txt", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"]
+    {
         let packed = std::fs::read(fonts.join(name)).unwrap_or_default();
         assert!(packed == std::fs::read(bloom.join(name)).unwrap(), "fonts/{name} is not Bloom's file");
     }
@@ -73,8 +78,11 @@ fn an_apps_own_inter_leaves_blooms_out() {
         "let package = Package(\n  name: \"Own\",\n  platforms: [.android(26)],\n  app: App(id: \"so.bloom.own\", fonts: [\"Resources/Fonts/Inter.ttf\"]),\n  targets: [.module(\"Own\")]\n)\n",
     )
     .expect("manifest");
-    std::fs::write(module.join("App.bloom"), "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n")
-        .expect("source");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n",
+    )
+    .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
     let dir = root.join("project");
     bloom_native::android::write_project(&dir, &program, "so.bloom.own").expect("project");

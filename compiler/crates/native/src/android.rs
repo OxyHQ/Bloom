@@ -860,7 +860,10 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
 pub(crate) const BLOOM_FONTS: &[(&str, &[u8])] = &[
     ("InterVariable.ttf", include_bytes!("../../../../runtime/assets/fonts/InterVariable.ttf")),
     ("Inter-OFL.txt", include_bytes!("../../../../runtime/assets/fonts/Inter-OFL.txt")),
-    ("BlomusModernus-Regular.ttf", include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf")),
+    (
+        "BlomusModernus-Regular.ttf",
+        include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf"),
+    ),
     ("BlomusModernus-Bold.ttf", include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.ttf")),
 ];
 
@@ -1396,10 +1399,14 @@ dependencies {{
         let _ = std::fs::remove_dir_all(&target);
         if folder == "fonts" {
             std::fs::create_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))?;
-            let own: Vec<&str> =
-                files.iter().filter_map(|f| Path::new(f.as_str()).file_name().and_then(|n| n.to_str())).collect();
+            let own: Vec<&str> = files
+                .iter()
+                .filter_map(|f| Path::new(f.as_str()).file_name().and_then(|n| n.to_str()))
+                .collect();
             // The runtime reads `InterVariable.ttf` before `Inter.ttf`: an app's `Inter.ttf` leaves Bloom's out.
-            let replaced = |name: &str| own.contains(&name) || (name == "InterVariable.ttf" && own.contains(&"Inter.ttf"));
+            let replaced = |name: &str| {
+                own.contains(&name) || (name == "InterVariable.ttf" && own.contains(&"Inter.ttf"))
+            };
             for (name, bytes) in BLOOM_FONTS.iter().filter(|(name, _)| !replaced(name)) {
                 std::fs::write(target.join(name), bytes).map_err(|e| format!("{}: {e}", target.display()))?;
             }
