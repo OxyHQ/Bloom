@@ -88,8 +88,9 @@ public struct StoryShared: Equatable {
   public var duration: Double? = none
   /// Its words: the card's body when it has no picture.
   public var text: String? = none
-  /// The card's centre down the frame (0 the top, 1 the bottom), its width as a share of the frame's (0.3 to 1, by 5 %), its turn
-  /// in degrees. It sits across the middle.
+  /// The card's centre across the frame (0 the leading edge, 1 the trailing, by 5 %) and down it (0 the top, 1 the bottom), its
+  /// width as a share of the frame's (0.3 to 1, by 5 %), its turn in degrees.
+  public var x: Double = 0.5
   public var y: Double = 0.5
   public var scale: Double = 0.8
   public var rotation: Double = 0.0
@@ -131,6 +132,29 @@ public func storyCardWidth(_ scale: Double) -> Length {
   if steps == 18 { return "90%" }
   if steps == 19 { return "95%" }
   return "100%"
+}
+
+/// The room before the shared card across the frame, as `.frame(width:)` takes it: what puts its centre at `shared.x` (to 5 %),
+/// the card kept inside the frame.
+public func storyCardLead(_ shared: StoryShared) -> Length {
+  let width = Double(Int((min(1.0, max(0.3, shared.scale)) * 20.0).rounded())) / 20.0
+  let lead = min(1.0 - width, max(0.0, shared.x - width / 2.0))
+  let steps = Int((lead * 20.0).rounded())
+  if steps <= 0 { return "0%" }
+  if steps == 1 { return "5%" }
+  if steps == 2 { return "10%" }
+  if steps == 3 { return "15%" }
+  if steps == 4 { return "20%" }
+  if steps == 5 { return "25%" }
+  if steps == 6 { return "30%" }
+  if steps == 7 { return "35%" }
+  if steps == 8 { return "40%" }
+  if steps == 9 { return "45%" }
+  if steps == 10 { return "50%" }
+  if steps == 11 { return "55%" }
+  if steps == 12 { return "60%" }
+  if steps == 13 { return "65%" }
+  return "70%"
 }
 
 /// The shared card's shape, width over height: its picture's or clip's, held between 9:16 and 1:1 (a wider one is drawn whole

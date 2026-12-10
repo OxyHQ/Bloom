@@ -233,3 +233,11 @@ test("a seen ring is thinner than an unseen one and keeps its box: only the stro
   let box = storyRingBox(72.0)
   #expect(box - STORY_RING_SEEN_WIDTH * 2.0 > 72.0 + STORY_RING_GAP * 2.0)
 }
+
+test("a shared card sits across the frame where its author put it, kept inside it") {
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.5, scale: 0.6)) == "20%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.3, scale: 0.4)) == "10%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.05, scale: 0.6)) == "0%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.95, scale: 0.6)) == "40%")
+  #expect(storyCardLead(StoryShared(id: "p", x: 0.5, scale: 1.0)) == "0%")
+}

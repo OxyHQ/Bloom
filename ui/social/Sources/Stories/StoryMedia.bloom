@@ -169,7 +169,7 @@ struct StorySharedBackdrop: View {
 /// The author's picture on a shared card: 24.
 let STORY_SHARED_AVATAR = 24.0
 
-/// A shared post's card, where its author placed it: across the middle at its height, its width a share of the frame's, turned.
+/// A shared post's card, where its author placed it: its centre across and down the frame, its width a share of the frame's, turned.
 /// It takes a press (the app's `open`); its author's name takes its own (the app's `author`).
 struct StorySharedLayer: View {
   let shared: StoryShared
@@ -179,13 +179,14 @@ struct StorySharedLayer: View {
   let onAuthor: () -> Void
 
   var body: some View {
-    // Lined up at the centre, not stretched: the card's height is its own shape's.
+    // A row the frame's width: the room before the card (a share of the row, as the card's width is), then the card, lined up at
+    // its centre, not stretched (its height is its own shape's).
     HStack(alignment: .center, spacing: .none) {
+      ZStack {}.frame(width: storyCardLead(shared)).accessibilityHidden(true)
       StorySharedCard(shared: shared, playing: playing, muted: muted, onOpen: onOpen, onAuthor: onAuthor)
       .frame(width: storyCardWidth(shared.scale))
       .rotation(shared.rotation)
     }
-    .justify(.center)
     .frame(width: .full)
     .layerAlignment(x: 0.5, y: storyCardBias(shared))
   }
