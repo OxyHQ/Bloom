@@ -144,6 +144,14 @@ export function navigationLink<R>(_route: R, _content: unknown, _newPanel?: bool
 }
 
 /**
+ * `TabContent(of: route) { … }`: the DOM and the native host keep each tab's screen; this renderer has no tabs of its own, so the
+ * route's content is drawn as it is. The export is what lets a test reach a module whose views use `TabContent`.
+ */
+export function navigationTabContent<R>(route: R, content: (route: R) => unknown): unknown {
+  return content(route);
+}
+
+/**
  * Panels, Forward and go(delta) are the DOM's and the native host's: each panel has a history of its own there (`docs/panel-navigation.mdx`). The React router's one
  * stack has no Forward, and this renderer draws no panel.
  */
