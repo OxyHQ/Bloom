@@ -4,6 +4,7 @@ import { bind, el, insert, type Child } from './core';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
 import { Button, Icon, type BloomElement } from './nodes';
+import { m$shape, m$size, m$style } from './modifiers';
 import { choice } from './choice';
 import { $r, $signal, $v, effect, untrack, type Value } from './reactive';
 
@@ -193,8 +194,13 @@ export function badgeAnnouncement(badge: TabBadgeValue): string {
   return count > 0 ? `${count > 99 ? '99+' : count} new` : 'New activity';
 }
 
+/**
+ * `FAB(Icon(.quillPen))`: the floating action, Bloom's Button (ADR 0015) as its configuration, nothing drawn of its own: the accent's tinted
+ * glass, `xl` (56), a squircle; `.shape(.circle)` or `.size(…)` change it as on any Button. Beside a bottom bar it is the bar's height
+ * (`.bl-bottom-action`, `nodes.css`).
+ */
 export function FAB(...content: Child[]): BloomElement {
-  const button = Button(...content);
+  const button = m$shape(m$size(m$style(Button(...content), 'glassProminent'), 'xl'), 'squircle');
   button.classList.add('bl-fab');
   return button;
 }

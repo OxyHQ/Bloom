@@ -208,7 +208,7 @@ fun SubscriptionPlans(
               Button(
                 action.label,
                 onPress = if (off) null else action.onPress,
-                size = ControlSize.lg,
+                size = ButtonSize.lg,
                 style = ButtonStyle.solid,
                 tint = Tone.accent,
                 loading = action.loading,

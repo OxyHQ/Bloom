@@ -21,7 +21,7 @@ inline fun NewPostsPill(label: String, noinline onPress: () -> Unit, modifier: M
   Button(content = { ButtonRow {
     Icon(Icons.arrowUp)
     Text(label)
-  } }, size = ControlSize.sm, tint = Tone.accent, onPress = onPress, modifier = modifier)
+  } }, size = ButtonSize.sm, tint = Tone.accent, onPress = onPress, modifier = modifier)
 }
 
 @Composable

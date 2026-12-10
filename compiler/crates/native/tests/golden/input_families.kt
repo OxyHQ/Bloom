@@ -40,7 +40,7 @@ fun SignIn(modifier: Modifier = Modifier) {
       TextField(Binding({ password }, { password = it }), "b")
     })
     Label("Name", required = true)
-    Button("Continue", size = ControlSize.lg, loading = pending, onPress = { print("x") })
+    Button("Continue", size = ButtonSize.lg, loading = pending, onPress = { print("x") })
   }
 }
 

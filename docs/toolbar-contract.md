@@ -132,7 +132,7 @@ its glyph, its states), at the control size the group stands at, and the island 
 
 | Rule | DOM | Kotlin |
 | --- | --- | --- |
-| The control size where it stands | `--bl-group-h` (`.bl-button-group`: `var(--bl-control-md)`; a top toolbar's and `.bl-group-floating`: `var(--bl-control-floating)`) | `chromeControl` (`Chrome.kt`: 44 with `LocalTopToolbarControls`, else 36) |
+| The control size where it stands | `--bl-group-h` (`.bl-button-group`: `var(--bl-control-md)`; a top toolbar's and `.bl-group-floating`: `var(--bl-control-regular)`) | `chromeControl` (`Chrome.kt`: 44 with `LocalTopToolbarControls`, else 36) |
 | A Button in a group | `:root .bl-button-group > .bl-button.bl-button` (and a menu's button): the body's variables, `height: var(--bl-group-h)`, no target past the island | the same `ChromeButton` as alone, no glass of its own in a group |
 | Held to it | `__tests__/button-group-segment.test.ts` (a rule for a Button in a group sets only the island's shares) | `tests/kotlin_toolbar_islands.rs`, golden `toolbar_island_of_one` |
 

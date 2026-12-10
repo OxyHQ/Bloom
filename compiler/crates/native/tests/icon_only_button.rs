@@ -29,9 +29,9 @@ fn the_runtime_draws_an_icon_only_button_square() {
     assert!(views.contains("val square = iconOnly || shape == ButtonShape.circle"));
     assert!(views.contains("square -> Modifier.size(h)"));
     assert!(views.contains(".padding(horizontal = if (square) 0.dp else padX)"));
-    // The glyph at the icon button's size (Bloom's ICON_BUTTON_ICON_SIZE: 14, 16, 20, 20).
+    // The glyph at the icon button's size (ADR 0015: 16 compact, 20 regular, 24 large; 14, 16, 20, 20, 24 on the older rungs).
     assert!(views.contains("LocalIconSize provides iconButtonGlyph(size)"));
     assert!(views.contains(
-        "ControlSize.xs -> 14.dp\n  ControlSize.sm -> 16.dp\n  ControlSize.md, ControlSize.lg -> 20.dp"
+        "ButtonSize.xs -> 14.dp\n  ButtonSize.compact, ButtonSize.sm -> 16.dp\n  ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp"
     ));
 }

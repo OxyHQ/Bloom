@@ -410,8 +410,6 @@ object ChromeMetrics {
   val actionGap = 10.dp
   /** `EDGE_GAP`: the least room under the bar where the window has no inset. */
   val edgeGap = 16.dp
-  /** A FAB's corner: 28% of its side (`FAB_SHAPES.squircle`). */
-  const val fabCorner = 0.28f
   /** The floating top toolbar's controls: Apple's bar buttons, 44 under a finger. */
   val control = 44.dp
   /** The top toolbar's row: below the status bar, and in from the sides. */
@@ -833,7 +831,10 @@ private fun BarActionButton(action: BarAction) {
   FAB(label = action.label, onPress = action.onPress) { GlyphOf(action.icon, 26.dp, Colors.onPrimary) }
 }
 
-/** The same floating action as NavigationStack, including a view supplied by BottomBar.action. */
+/**
+ * The same floating action as NavigationStack, including a view supplied by BottomBar.action: Bloom's Button (ADR 0015), the accent's
+ * tinted glass, a squircle of the bar's height (at least as wide), its views in a row with their glyphs at 26. It draws nothing of its own.
+ */
 @Composable
 fun FAB(
   modifier: Modifier = Modifier,
@@ -844,17 +845,17 @@ fun FAB(
   content: @Composable () -> Unit,
 ) {
   val side = ChromeMetrics.barHeight
-  Row(
-    modifier.height(side).defaultMinSize(minWidth = side)
-      .bloomGlass(GlassValue.regular.tint(Colors.primary).interactive(), side * ChromeMetrics.fabCorner)
-      .bloomNodePress(onPress, onLongPress, interactionSource = remember { MutableInteractionSource() }, role = Role.Button)
-      .semantics { if (label != null) contentDescription = label }
-      .padding(horizontal = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    CompositionLocalProvider(LocalForeground provides Colors.onPrimary, LocalIconSize provides 26.dp, content = content)
-  }
+  Button(
+    content = { CompositionLocalProvider(LocalIconSize provides 26.dp) { ButtonRow { content() } } },
+    onPress = onPress,
+    size = ButtonSize.xl,
+    style = ButtonStyle.glassProminent,
+    tint = Tone.primary,
+    label = label,
+    shape = ButtonShape.squircle,
+    onLongPress = onLongPress,
+    modifier = modifier.height(side).defaultMinSize(minWidth = side),
+  )
 }
 
 /** A glyph at a size in dp (the icon scale's sizes are tokens; the chrome's are Bloom's numbers). */

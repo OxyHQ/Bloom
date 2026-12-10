@@ -1,16 +1,20 @@
-/* Bloom's control scale (docs/control-sizing.mdx): `xs` 24, `sm` 32, `md` 36, `lg` 44. Floating chrome (a toolbar's circles and search, a glass button) is `md`
-   under a fine pointer and `lg` under touch, whatever its chain says, so a bar's controls are one height. A button's own sizes are the generated
-   `.bl-button-<size>` rules, which come from the same scale. */
+/* Bloom's control scale (docs/control-sizing.mdx, ADR 0015): a Button is `compact` (32), `regular` (36 under a fine pointer, 44 under touch:
+   every app's default, a toolbar's circles and search, a glass button) or `large` (44, 52 under touch); a compact button's target is 44 under
+   touch, its paint 32. The older rungs (`xs` 24, `sm` 32, `md` 36, `lg` 44) stay for the controls not yet on the scale. A button's own sizes are
+   the generated `.bl-button-<size>` rules, which read these. */
 :where(:root) {
   --bl-control-xs: 24px;
   --bl-control-sm: 32px;
   --bl-control-md: 36px;
   --bl-control-lg: 44px;
-  --bl-control-floating: var(--bl-control-md);
+  --bl-control-compact: 32px;
+  --bl-control-regular: 36px;
+  --bl-control-large: 44px;
 }
 @media (pointer: coarse) {
   :where(:root) {
-    --bl-control-floating: var(--bl-control-lg);
+    --bl-control-regular: 44px;
+    --bl-control-large: 52px;
   }
 }
 /* The DOM runtime's nodes, after Bloom's own components on the web (each rule names its source).
@@ -568,11 +572,6 @@
     scale: 1.025 1.05;
   }
 }
-/* A button on glass is at the input's size (36 under a fine pointer). */
-.bl-button.bl-button-glass:not(.bl-button-lg, .bl-button-xl),
-.bl-button.bl-button-glassProminent:not(.bl-button-lg, .bl-button-xl) {
-  height: var(--bl-control-floating);
-}
 /* A labelled button in a floating top toolbar's groups is the bar's control size whatever its chain says (the kit's `BloomScope
    size={floatingSize}` round a floating PageHeader's actions): `md` under a fine pointer, `lg` (44, its label 16) under touch. */
 .bl-top-toolbar:not(
@@ -622,6 +621,27 @@
 .bl-button.bl-shape-circle {
   aspect-ratio: 1;
   padding: 0;
+}
+/* A squircle: a superellipse whose corners reach the middle of the shorter side (CSS's own `corner-shape`), square when the button is icon-only;
+   where the browser has no `corner-shape`, a rounded box of the same proportion. A rounded button: its height's 30 % at each corner. */
+.bl-button.bl-shape-squircle {
+  border-radius: calc(var(--bl-btn-h, 36px) * 0.3);
+}
+@supports (corner-shape: squircle) {
+  .bl-button.bl-shape-squircle {
+    border-radius: calc(var(--bl-btn-h, 36px) / 2);
+    corner-shape: squircle;
+  }
+}
+.bl-button.bl-shape-rounded {
+  border-radius: calc(var(--bl-btn-h, 36px) * 0.3);
+}
+/* The glyph of each size of the scale: 16 compact, 20 regular, 24 large (an icon's own `.size(…)` is inline on it and wins). */
+.bl-button-compact .bl-button-label .bl-icon {
+  --bl-icon: 16px;
+}
+.bl-button-large .bl-button-label .bl-icon {
+  --bl-icon: 24px;
 }
 /* An icon-only button (`.iconOnly()`, or one icon as all its content) is the kit's square (`Button.tsx`'s `isSquare`): as wide as it is
    high, with no side padding, unless it is told to fill or grow. */
@@ -677,8 +697,12 @@
 .bl-button-sm.bl-button-icon-only.bl-loading {
   --bl-btn-spinner: 16px;
 }
-.bl-button-xl.bl-loading {
+.bl-button-xl.bl-loading,
+.bl-button-large.bl-loading {
   --bl-btn-spinner: 24px;
+}
+.bl-button-compact.bl-loading {
+  --bl-btn-spinner: 16px;
 }
 /* The finger targets the whole button. Its material layers keep the authored
    height, centered in the target, as in button/Button.web.tsx. */
@@ -1563,7 +1587,7 @@
     > .bl-top-toolbar-leading
     > .bl-top-toolbar-back
 ) {
-  --bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));
+  --bl-top-toolbar-row: max(56px, calc(var(--bl-control-regular) + 24px));
 }
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-empty]),
 .bl-top-toolbar-screen[data-toolbar="none"] {
@@ -1795,11 +1819,6 @@
 .bl-navigation-tabs > .bl-bottom-bar[hidden] {
   display: none;
 }
-.bl-fab {
-  min-width: 56px;
-  height: 56px;
-  border-radius: 16px;
-}
 /* The glass bar (`BottomBar`'s default style, Bloom's `TabBar`, the Kotlin runtime's `FloatingBottomBar`): the tabs in one floating capsule, 62 high, 12 from the window's
    sides (`BottomBar`'s `horizontalInset`) and max(16, the gesture area) above its foot, each tab its 20 glyph over its 9.5/13 label, the tab in front on a pill 4 in from the capsule's walls (the material
    darkened: black at 10 % light, 30 % dark) in the accent; the action beside it (`.action(FAB(…))`), a squircle of the bar's height, 10 apart. The room around the capsule
@@ -1876,12 +1895,12 @@
   display: none;
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab {
+  --bl-btn-h: 62px;
   box-sizing: border-box;
   inline-size: 62px;
   min-inline-size: 62px;
   block-size: 62px;
   padding: 0;
-  border-radius: 17px;
 }
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-action > .bl-fab .bl-icon {
   --bl-icon: 26px;
@@ -1973,8 +1992,8 @@
   flex: 1;
 }
 .bl-tf[data-search-collapsible]:not([data-search-open]) {
-  width: var(--bl-control-floating);
-  min-width: var(--bl-control-floating);
+  width: var(--bl-control-regular);
+  min-width: var(--bl-control-regular);
   padding: 0;
   justify-content: center;
 }
@@ -1988,15 +2007,15 @@
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  width: var(--bl-control-floating);
-  height: var(--bl-control-floating);
+  width: var(--bl-control-regular);
+  height: var(--bl-control-regular);
 }
 .bl-top-toolbar-search .bl-tf {
-  min-height: var(--bl-control-floating);
+  min-height: var(--bl-control-regular);
 }
 .bl-top-toolbar-back {
-  width: var(--bl-control-floating);
-  height: var(--bl-control-floating);
+  width: var(--bl-control-regular);
+  height: var(--bl-control-regular);
   padding: 0;
 }
 /* `.titleDisplay(.large)` (the old kit's `DialogLargeTitle`): the large title, 32 on 38, bold, -0.5 apart in the display face, and the second line under
@@ -6660,22 +6679,31 @@ a.bl-button[aria-disabled="true"] {
 /*end*/
 /* `ButtonGroup`: Buttons side by side on one island of glass, a hairline between them (60% of the island's height). The group only arranges:
    its Buttons are the Buttons they are alone (`docs/toolbar-contract.md` §7), each at the control size the group stands at (`--bl-group-h`,
-   the control scale's: `md` by default, the bar's control size in a top toolbar, as its glass buttons are), and the island is exactly that
-   high, with no room of its own around them: a group of one is the Button alone. */
+   the Button scale's: `regular` by default, as a Button is, in a top toolbar too), and the island is exactly that high, with no room of its
+   own around them: a group of one is the Button alone. */
 /*needs:bl-button-group*/
 .bl-button-group {
-  --bl-group-h: var(--bl-control-md);
+  --bl-group-h: var(--bl-control-regular);
   display: inline-flex;
   flex: none;
   align-items: center;
   height: var(--bl-group-h);
   border-radius: 9999px;
 }
-/* A top toolbar's controls are one height: a group in it stands at the floating size its glass buttons have (36 under a fine pointer,
-   44 under touch), never a size of its own. */
+/* A top toolbar's controls are one height: a group in it stands at `regular` (36 under a fine pointer, 44 under touch) whatever it asks. */
 .bl-top-toolbar .bl-button-group,
-.bl-group-floating {
-  --bl-group-h: var(--bl-control-floating);
+.bl-group-floating,
+.bl-group-regular {
+  --bl-group-h: var(--bl-control-regular);
+}
+.bl-group-compact {
+  --bl-group-h: var(--bl-control-compact);
+}
+.bl-group-large {
+  --bl-group-h: var(--bl-control-large);
+}
+.bl-group-md {
+  --bl-group-h: var(--bl-control-md);
 }
 .bl-group-xs {
   --bl-group-h: var(--bl-control-xs);
@@ -8383,8 +8411,8 @@ button.bl-heatmap-cell:focus-visible {
 /*needs:bl-gallery*/
 .bl-gallery {
   --bl-gallery-progress: 0;
-  --bl-gallery-scrim: rgba(0, 0, 0, 0.55);
-  --bl-gallery-ink: #fff;
+  --bl-gallery-scrim: var(--media-scrim);
+  --bl-gallery-ink: var(--media-ink);
   position: fixed;
   inset: 0;
   display: grid;
@@ -8491,10 +8519,10 @@ button.bl-heatmap-cell:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--bl-gallery-ink) 40%, transparent);
 }
 .bl-gallery-dot.bl-gallery-mark-on {
-  background: #fff;
+  background: var(--bl-gallery-ink);
 }
 .bl-gallery-strip {
   display: flex;
@@ -8512,7 +8540,7 @@ button.bl-heatmap-cell:focus-visible {
   width: 52px;
   height: 52px;
   padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.25);
+  border: 2px solid color-mix(in srgb, var(--bl-gallery-ink) 25%, transparent);
   border-radius: 8px;
   overflow: hidden;
   background: none;
@@ -8578,27 +8606,9 @@ button.bl-heatmap-cell:focus-visible {
 .bl-gallery-settled .bl-gallery-share {
   visibility: visible;
 }
+/* The chrome's controls are Bloom's glass Buttons (`gallery.ts`); the viewer only lets them take presses through its layer. */
 .bl-gallery-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 9999px;
-  background: var(--bl-gallery-scrim);
-  color: var(--bl-gallery-ink);
-  cursor: pointer;
   pointer-events: auto;
-}
-.bl-gallery-share-button {
-  width: 40px;
-  height: 40px;
-}
-.bl-gallery-button:focus-visible {
-  outline: 2px solid var(--bl-gallery-ink);
-  outline-offset: 2px;
 }
 /* The `page` style: the theme's background, opaque, and its chrome the theme's (`backgroundSecondary` under `text`). */
 .bl-gallery-opaque {

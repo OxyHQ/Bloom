@@ -157,7 +157,7 @@ describe('the toolbar reads the tokens', () => {
     // A floating toolbar with a title or with Back is the original's: 12 above and below a control-high row (68 under a finger, 60 under a fine pointer),
     // at the root of its stack or pushed; one whose middle is a visual and whose controls are groups (Mention's Home) stays 56, as the original's.
     expect(css).toContain(
-      '--bl-top-toolbar-row: max(56px, calc(var(--bl-control-floating) + 24px));',
+      '--bl-top-toolbar-row: max(56px, calc(var(--bl-control-regular) + 24px));',
     );
     expect(css).toMatch(
       /\.bl-top-toolbar-screen:has\(\s*> \.bl-top-toolbar:not\([^)]*\)\[data-titled\]\s*\),/,

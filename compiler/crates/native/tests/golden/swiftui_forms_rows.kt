@@ -17,7 +17,7 @@ fun Prefs(likes: Long, liked: Boolean, onLike: () -> Unit, modifier: Modifier = 
     Button(content = { ButtonRow {
       Icon((if (liked) Icons.likeFill else Icons.like))
       Text("${likes}")
-    } }, onPress = onLike, style = ButtonStyle.plain, size = ControlSize.sm)
+    } }, onPress = onLike, style = ButtonStyle.plain, size = ButtonSize.compact)
     HStack(spacing = Space.xs) {
       Icon(Icons.bookmark)
       Text("Saved")

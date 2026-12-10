@@ -1100,6 +1100,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("SpinnerIcon", "size") => "IconSize",
         ("Shape", "size") => "Space",
         ("FollowButton", "size") => "FollowButtonSize",
+        // A Button's own scale (ADR 0015): compact, regular, large, then the older rungs.
+        ("Button", "size" | "controlSize") => "ButtonSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -11907,7 +11909,7 @@ impl<'a> Emitter<'a> {
                 let content = match label {
                     Some((icon, text)) => {
                         args.push("style = ButtonStyle.plain".into());
-                        args.push("size = ControlSize.sm".into());
+                        args.push("size = ButtonSize.compact".into());
                         let glyph = self.token_or_expr("Icon", "icon", icon);
                         let text = self.expr(text);
                         format!("{{\n{p}  Icon({glyph})\n{p}  Text({text})\n{p}}}")

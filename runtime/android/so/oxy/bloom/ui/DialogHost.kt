@@ -134,7 +134,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
             Button(
               request.confirmLabel ?: messages.confirm,
               onPress = { onAnswer(true) },
-              size = ControlSize.lg,
+              size = ButtonSize.lg,
               tint = if (request.destructive) Tone.danger else Tone.accent,
               modifier = wide,
             )
@@ -143,7 +143,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
               Button(
                 alternate,
                 onPress = onAlternate,
-                size = ControlSize.lg,
+                size = ButtonSize.lg,
                 style = if (request.destructiveAlternate) ButtonStyle.solid else ButtonStyle.outline,
                 tint = if (request.destructiveAlternate) Tone.danger else Tone.neutral,
                 modifier = wide,
@@ -152,13 +152,13 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
             Button(
               request.cancelLabel ?: messages.cancel,
               onPress = { onAnswer(false) },
-              size = ControlSize.lg,
+              size = ButtonSize.lg,
               style = ButtonStyle.subtle,
               tint = Tone.neutral,
               modifier = wide,
             )
           } else {
-            Button(messages.ok, onPress = { onAnswer(true) }, size = ControlSize.lg, tint = Tone.accent, modifier = wide)
+            Button(messages.ok, onPress = { onAnswer(true) }, size = ButtonSize.lg, tint = Tone.accent, modifier = wide)
           }
         }
       }

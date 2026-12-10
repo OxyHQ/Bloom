@@ -10,6 +10,7 @@ import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
+import { m$frame } from './modifiers';
 import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
@@ -321,7 +322,6 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   };
   let toned = false;
   let glass = false;
-  let size = 'md';
   // `.linkTone(…)`, or a link on a plain button: Bloom's link action (`nodes.css`, `.bl-button-link`). A `.tint(…)` keeps its
   // own ink, as the kit's tone did over the link's.
   let linkTone: string | null = null;
@@ -347,19 +347,18 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
     e.classList.toggle('bl-surface', glass);
     // Any other draws the flat material, but a plain one, whose glyph or label sits on what is under it.
     e.classList.toggle('bl-material', !glass && v !== 'plain');
-    // A button on glass is at the input's size, whatever its chain says (`render.tsx`), unless it asks for the large one or the extra large one.
-    setSize(glass && size !== 'lg' && size !== 'xl' ? 'md' : size);
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
     settleLink();
   };
-  const sized = (v: string) => {
-    size = v;
-    if (!glass || v === 'lg' || v === 'xl') setSize(v);
-    else setSize('md');
-  };
-  setSize('md');
+  // `compact`, `regular` (every button's unless it says) or `large` (ADR 0015); glass never changes it. The older rungs (`xs` … `xl`) still draw.
+  setSize('regular');
   setStyle('solid');
+  const setSelected = (v: Value<boolean> = true) =>
+    bind(v, (on) => {
+      e.setAttribute('aria-pressed', on ? 'true' : 'false');
+      e.classList.toggle('bl-pressed', !!on);
+    });
   let stops = false;
   let stopping = false;
   const setStops = (on: boolean) => {
@@ -373,7 +372,7 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   return own(
     e,
     {
-      size: (v: Value<string>) => bind(v, sized),
+      size: (v: Value<string>) => bind(v, setSize),
       decoration: (view: Child) => {
         let layer = e.querySelector<HTMLElement>(':scope > .bl-button-decoration');
         if (!layer) {
@@ -436,12 +435,14 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
       // `.stopPropagation()`: the button's press is its own: a click on it never reaches a pressable around it (a row's `.onPress`),
       // whether or not the button has a press of its own (`Button`'s `stopPropagation`, the legacy kit's `event.stopPropagation()`).
       stopPropagation: (v: Value<boolean> = true) => bind(v, (on) => setStops(!!on)),
-      // `.pressed(on)`: a toggle, on or off: announced as pressed, and drawn at the fill a press makes (`Button`'s `pressed`).
-      pressed: (v: Value<boolean>) =>
-        bind(v, (on) => {
-          e.setAttribute('aria-pressed', on ? 'true' : 'false');
-          e.classList.toggle('bl-pressed', !!on);
-        }),
+      // `.selected(on)`: a toggle, on or off (a chip, a tab, a segment, a bell): announced as pressed, and drawn at the fill a press makes.
+      // `.pressed(on)` is its older name.
+      selected: setSelected,
+      pressed: setSelected,
+      // `.fullWidth()`: as wide as the stack it is in (`.frame(width: .full)`'s rule).
+      fullWidth: (v: Value<boolean> = true) => {
+        if ($v(v) !== false) m$frame(e, 'full');
+      },
       // `.badge("HD")`: a few words on the button's top trailing corner (a toolbar glyph's quality, a count), the tint's capsule over its
       // glyph, a layer of the button (`nodes.css`, `.bl-button-badge`); none or empty takes it away. It is not part of the name.
       badge: (v: Value<string | number | null | undefined>) =>

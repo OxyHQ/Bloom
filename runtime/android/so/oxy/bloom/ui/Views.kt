@@ -1659,7 +1659,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
 fun Button(
   label: String,
   onPress: (() -> Unit)? = null,
-  size: ControlSize = ControlSize.md,
+  size: ButtonSize = ButtonSize.regular,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
@@ -1686,13 +1686,13 @@ fun Button(
 }
 
 /**
- * A button label's type, Bloom's `BUTTON_GEOMETRY` (`src/button/shared.ts`): `caption-1-semibold`
- * at xs, `body-medium` at sm and md, `headline-medium` at lg.
+ * A button label's type, Bloom's `BUTTON_GEOMETRY` (`src/button/shared.ts`): `caption-1-semibold` at xs, `body-medium` at compact, regular,
+ * sm and md, `headline-medium` at large, lg and xl.
  */
-private fun buttonType(size: ControlSize) = when (size) {
-  ControlSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
-  ControlSize.sm, ControlSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
-  ControlSize.lg, ControlSize.xl -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
+private fun buttonType(size: ButtonSize) = when (size) {
+  ButtonSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
+  ButtonSize.compact, ButtonSize.regular, ButtonSize.sm, ButtonSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
+  ButtonSize.large, ButtonSize.lg, ButtonSize.xl -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
 }
 
 /**
@@ -1713,7 +1713,7 @@ internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
 fun Button(
   content: @Composable () -> Unit,
   onPress: (() -> Unit)? = null,
-  size: ControlSize = ControlSize.md,
+  size: ButtonSize = ButtonSize.regular,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
@@ -1800,23 +1800,28 @@ fun Button(
     on && linkInk == null && neutral && style == ButtonStyle.plain -> Colors.foreground
     else -> restFg
   }
-  // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
-  // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
+  // Bloom's Button scale (ADR 0015): compact 32, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
+  // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (h, sidePad) = when (size) {
-    ControlSize.xs -> 24.dp to 10.dp
-    ControlSize.sm -> 32.dp to 10.dp
-    ControlSize.md -> 36.dp to 12.dp
-    ControlSize.lg -> 44.dp to 16.dp
-    ControlSize.xl -> 56.dp to 20.dp
+    ButtonSize.xs -> 24.dp to 10.dp
+    ButtonSize.compact, ButtonSize.sm -> 32.dp to 10.dp
+    ButtonSize.md -> 36.dp to 12.dp
+    ButtonSize.regular, ButtonSize.lg -> 44.dp to 12.dp
+    ButtonSize.large -> 52.dp to 16.dp
+    ButtonSize.xl -> 56.dp to 20.dp
   }
-  // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
-  // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
-  // with the lens engine's jelly.
-  // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height: 56)` on
-  // a 44 dp circle, or a 64, is a circle still, as `.size(.xl)` is one of 56.
-  val outline = RoundedCornerShape(50)
+  // Every style but plain paints through the material, as Button's SurfacePaint does: the body and the native edge; the glass styles are
+  // glass (regular, or tinted by the button's tone). The radius follows the box the button is given (a capsule: half the smaller side), not
+  // the rung's height: a `.frame(width: 56, height: 56)` on a 44 dp circle is a circle still. A squircle is Bloom's superellipse when the
+  // button is square, a rounded box of 30 % otherwise, as is `rounded`; glass, which rounds a box, takes 30 % of the height for both.
   val square = iconOnly || shape == ButtonShape.circle
+  val outline = when {
+    shape == ButtonShape.squircle && square -> BloomShapes.of("squircle")
+    shape == ButtonShape.squircle || shape == ButtonShape.rounded -> RoundedCornerShape(30)
+    else -> RoundedCornerShape(50)
+  }
+  val corner = if (shape == ButtonShape.squircle || shape == ButtonShape.rounded) h * 0.3f else Dp.Infinity
   // A link: the label's own line box and no side padding (the kit's `isLink`); it has no fill to round.
   val bare = isLink && !square
   val padX = if (bare) 0.dp else sidePad
@@ -1829,8 +1834,8 @@ fun Button(
   val material = if (colors != null) Modifier.bloomMaterial(outline, bg) else when (style) {
     // A plain button has no surface: on, its fill is the tone's wash alone.
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
-    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive())
-    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive())
+    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), corner)
+    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), corner)
     ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
     else -> Modifier.bloomMaterial(outline, bg)
   }
@@ -1883,12 +1888,12 @@ internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Uni
   }
 }
 
-/** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE` (`src/button/shared.ts`): 14, 16, 20, 20. */
-private fun iconButtonGlyph(size: ControlSize) = when (size) {
-  ControlSize.xs -> 14.dp
-  ControlSize.sm -> 16.dp
-  ControlSize.md, ControlSize.lg -> 20.dp
-  ControlSize.xl -> 24.dp
+/** An icon button's glyph, Bloom's `ICON_BUTTON_ICON_SIZE`: 16 compact, 20 regular, 24 large (14, 16, 20, 20 and 24 on the older rungs). */
+private fun iconButtonGlyph(size: ButtonSize) = when (size) {
+  ButtonSize.xs -> 14.dp
+  ButtonSize.compact, ButtonSize.sm -> 16.dp
+  ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
+  ButtonSize.large, ButtonSize.xl -> 24.dp
 }
 
 private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent

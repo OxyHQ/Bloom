@@ -505,7 +505,7 @@ private fun CardContent(
       }
       Text(body, font = Font.title3Regular)
       Button(
-        action, onPress = if (open) select else null, size = ControlSize.lg, style = ButtonStyle.outline, tint = Tone.neutral,
+        action, onPress = if (open) select else null, size = ButtonSize.lg, style = ButtonStyle.outline, tint = Tone.neutral,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
       )
     }

@@ -51,13 +51,14 @@
 .bl-video > [hidden] {
   display: none;
 }
-/* Under Bloom's controls the picture is on black, and a double tap is the player's (a skip), never the browser's zoom. */
+/* Under Bloom's controls the picture is on the media's canvas (`--media-canvas`), and a double tap is the player's (a skip), never the
+   browser's zoom. */
 .bl-video[data-controls] {
-  background: #000;
+  background: var(--media-canvas);
   touch-action: manipulation;
 }
 .bl-video:fullscreen {
-  background: #000;
+  background: var(--media-canvas);
   aspect-ratio: auto;
   --bl-video-fit: contain;
 }
@@ -75,12 +76,12 @@
 }
 
 /* The controls (`video-controls.ts`): a layer over the picture, its foot at the end of it: the progress bar over a floating toolbar
-   of glass islands. A scrim only under the foot (black at 56% fading to nothing over 160, or 60% of the height when that is less)
-   keeps the glyphs legible over a light frame; the rest of the picture is untouched. */
+   of glass islands. The media's scrim only under the foot (`--media-scrim`, fading to nothing over 160, or 60% of the height when that is
+   less) keeps the glyphs legible over a light frame; the rest of the picture is untouched. */
 .bl-video-chrome {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  background: linear-gradient(to top, rgb(0 0 0 / 0.56), rgb(0 0 0 / 0) min(160px, 60%));
+  background: linear-gradient(to top, var(--media-scrim), transparent min(160px, 60%));
   color: var(--foreground);
   transition: opacity 150ms ease-out;
   user-select: none;
@@ -100,40 +101,15 @@
   place-self: center;
   display: flex;
 }
-/* The replay at the end (the kit's `PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph, hover mixes 16%
-   of the background in. It is drawn only once it has played to its end. */
+/* The replay at the end: Bloom's Button (glass, a circle, `xl`, `video-controls.ts`), drawn only once it has played to its end. */
 .bl-video-center-play:not([data-ended]) {
   display: none;
-}
-.bl-video-center-play {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 9999px;
-  background: var(--foreground);
-  color: var(--background);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.bl-video-center-play:hover {
-  background: color-mix(in srgb, var(--foreground) 84%, var(--background));
-}
-.bl-video-center-play .bl-icon {
-  --bl-icon: 28px;
-}
-.bl-video-center-play:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 .bl-video-chrome:is([data-busy], [data-upnext]) .bl-video-center {
   visibility: hidden;
 }
-/* The pulse: a 64 disc of 48% black with the 32 glyph of what a tap or a key did, scaling up as it fades (opacity and transform only). */
+/* The pulse: a 64 disc of the media's scrim with the 32 glyph of what a tap or a key did, scaling up as it fades (opacity and transform
+   only: no glass, which a fade would flatten). */
 .bl-video-pulse {
   place-self: center;
   display: flex;
@@ -142,8 +118,8 @@
   width: 64px;
   height: 64px;
   border-radius: 9999px;
-  background: rgb(0 0 0 / 0.48);
-  color: #fff;
+  background: var(--media-scrim);
+  color: var(--media-ink);
   pointer-events: none;
   opacity: 0;
   will-change: opacity, transform;
@@ -164,9 +140,9 @@
   cursor: pointer;
   padding-inline: 0 14px;
 }
-/* Up next: over the whole picture, 64% black, a column in its middle: "Up next", the next video's card (its poster 16:9, 112 wide,
-   rounded 8, and its title on two lines), the countdown ring round a play button (64, the ring the tint filling as it counts) and
-   Cancel. */
+/* Up next: over the whole picture, the media's scrim, a column in its middle: "Up next", the next video's card (its poster 16:9, 112 wide,
+   rounded 8, and its title on two lines), the countdown ring round the play Button (the ring its decoration, the tint filling as it
+   counts) and Cancel. */
 .bl-video-upnext {
   display: flex;
   flex-direction: column;
@@ -174,7 +150,7 @@
   justify-content: center;
   gap: 12px;
   padding: 12px;
-  background: rgb(0 0 0 / 0.64);
+  background: var(--media-scrim);
   color: var(--foreground);
   text-align: center;
 }
@@ -213,25 +189,10 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.bl-video-upnext-play {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 9999px;
-  background: transparent;
-  color: var(--foreground);
-  cursor: pointer;
-}
-.bl-video-upnext-play > * {
-  grid-area: 1 / 1;
-}
+/* The ring is 4 past the Button's edge, round it. */
 .bl-video-upnext-ring {
-  width: 64px;
-  height: 64px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
   rotate: -90deg;
 }
 .bl-video-upnext-track {
@@ -244,20 +205,12 @@
   stroke-linecap: round;
   transition: stroke-dashoffset 100ms linear;
 }
-.bl-video-upnext-play .bl-icon {
-  --bl-icon: 28px;
-}
 @media (max-width: 420px) {
   .bl-video-upnext {
     gap: 8px;
   }
   .bl-video-upnext-poster {
     width: 80px;
-  }
-  .bl-video-upnext-play,
-  .bl-video-upnext-ring {
-    width: 52px;
-    height: 52px;
   }
 }
 .bl-video-foot {
@@ -372,7 +325,7 @@
   height: 12px;
   border-radius: 9999px;
   background: var(--primary);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
+  box-shadow: var(--surface-elevation-s);
   translate: 50% 0;
 }
 /* The volume rail: a 4 rail, its fill the text colour, the knob the text colour. */
@@ -452,8 +405,8 @@
   max-width: 200px;
   padding: 4px 10px;
   border-radius: 12px;
-  background: rgb(0 0 0 / 0.72);
-  color: #fff;
+  background: var(--media-scrim);
+  color: var(--media-ink);
   font-size: 12px;
   line-height: 16px;
   font-weight: 500;
@@ -470,11 +423,11 @@
   display: none;
 }
 
-/* Bloom's spinner while it waits with the controls hidden; the unavailable message (60% black, its words and a retry). */
+/* Bloom's spinner while it waits with the controls hidden; the unavailable message (the media's scrim, its words and a retry). */
 .bl-video-busy {
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--media-ink);
   pointer-events: none;
 }
 .bl-video-error {
@@ -484,8 +437,8 @@
   justify-content: center;
   gap: 12px;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
+  background: var(--media-scrim);
+  color: var(--media-ink);
   font-size: 14px;
   line-height: 20px;
   text-align: center;

@@ -588,14 +588,31 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .surface }
   }
 
-  /// `buttonShape`: 3 token(s).
+  /// `buttonShape`: 5 token(s).
   public enum ButtonShape: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case circle = "circle"
     case pill = "pill"
+    case circle = "circle"
+    case squircle = "squircle"
+    case rounded = "rounded"
     case fit = "fit"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .circle }
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .pill }
+  }
+
+  /// `buttonSize`: 8 token(s).
+  public enum ButtonSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case compact = "compact"
+    case regular = "regular"
+    case large = "large"
+    case xs = "xs"
+    case sm = "sm"
+    case md = "md"
+    case lg = "lg"
+    case xl = "xl"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .compact }
   }
 
   /// `buttonStyle`: 6 token(s).

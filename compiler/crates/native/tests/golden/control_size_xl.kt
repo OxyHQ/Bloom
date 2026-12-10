@@ -19,22 +19,22 @@ inline fun ProfileActions(modifier: Modifier = Modifier) {
   HStack(spacing = Space.md, modifier = modifier) {
     Button({
       Icon(Icons.phone)
-    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ButtonSize.xl, label = "Call", iconOnly = true)
     Button({
       Icon(Icons.phone)
-    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.lg, label = "Call", iconOnly = true, modifier = Modifier.bloomFrame(width = Space._64, height = Space._64))
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ButtonSize.lg, label = "Call", iconOnly = true, modifier = Modifier.bloomFrame(width = Space._64, height = Space._64))
     Button({
       Icon(Icons.phone, size = IconSize.xl)
-    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ButtonSize.xl, label = "Call", iconOnly = true)
     Button({
       PhoneGlyph()
-    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, label = "Call", iconOnly = true)
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ButtonSize.xl, label = "Call", iconOnly = true)
     Button({
       HStack() {
         Icon(Icons.phone)
       }
-    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ControlSize.xl, iconOnly = true, label = "Call")
-    Button("Message", size = ControlSize.xl)
+    }, style = ButtonStyle.glass, tint = Tone.neutral, shape = ButtonShape.circle, size = ButtonSize.xl, iconOnly = true, label = "Call")
+    Button("Message", size = ButtonSize.xl)
   }
 }
 

@@ -43,10 +43,17 @@ Glass UI and Kyant entries of `NOTICE` for them (Liquid Glass UI stays for `swee
 
 ### One Button (phase 2)
 
-`Button` with sizes `compact`, `regular` (the default) and `large`; styles `solid`, `glass`, `subtle`, `outline`, `plain`; shapes `pill`,
-`circle`, `squircle`, `rounded`; tint, icon, label, loading, badge, selected and full width. FAB, Chip, segmented items, bottom tabs, a
-dialog's close, a toast's actions, the gallery's and the video player's controls are configurations of it, and the apps' hand-made
-pressables become Button configurations.
+`Button` is the one control that presses. Sizes: `compact` (32, glyph 16, a 44 target under touch), `regular` (36 under a fine pointer, 44
+under touch: every Button's unless it says, a `ButtonGroup`'s too) and `large` (44, 52 under touch, glyph 24); the older rungs (`xs` … `xl`)
+still draw until the apps have moved. Styles `solid`, `glass`, `subtle`, `outline`, `plain` (`glassProminent` is glass tinted); glass never
+changes the size. Shapes `pill`, `circle`, `squircle` (CSS `corner-shape: squircle`, Bloom's superellipse table on Android, the continuous
+corner on iOS; square when icon-only) and `rounded` (30 % of the height). Tint, icon, label, `.loading`, `.badge`, `.selected` (`.pressed`
+its older name) and `.fullWidth()`. The web's sizes are `--bl-control-compact`, `--bl-control-regular` and `--bl-control-large`; Kotlin's
+`ButtonSize`, Swift's `Tokens.ButtonSize`.
+
+FAB is a Button configuration (the accent's tinted glass, `xl`, a squircle; beside the bottom bar, the bar's height) and draws nothing of
+its own. Chip, segmented items, bottom tabs, a dialog's close, a toast's actions, the gallery's and the video player's controls follow as
+configurations of Button, and the apps' hand-made pressables become Button configurations.
 
 ### Guards
 

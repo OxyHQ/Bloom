@@ -244,12 +244,13 @@ fun SpinnerIcon(modifier: Modifier = Modifier, size: Dp = 26.dp, tint: Color? = 
   BloomSpinner(size, foreground ?: tint ?: LocalForeground.current ?: Colors.foreground, modifier)
 }
 
-/** A busy button's spinner at its size's glyph (14, 18, 20, 20 and 24 at `xl`): the DOM's `--bl-btn-spinner`. */
-internal fun buttonSpinnerSide(size: ControlSize): Dp = when (size) {
-  ControlSize.xs -> 14.dp
-  ControlSize.sm -> 18.dp
-  ControlSize.md, ControlSize.lg -> 20.dp
-  ControlSize.xl -> 24.dp
+/** A busy button's spinner at its size's glyph (16 compact, 20 regular, 24 large; 14, 18, 20, 20 and 24 on the older rungs): the DOM's `--bl-btn-spinner`. */
+internal fun buttonSpinnerSide(size: ButtonSize): Dp = when (size) {
+  ButtonSize.xs -> 14.dp
+  ButtonSize.compact -> 16.dp
+  ButtonSize.sm -> 18.dp
+  ButtonSize.regular, ButtonSize.md, ButtonSize.lg -> 20.dp
+  ButtonSize.large, ButtonSize.xl -> 24.dp
 }
 
 /** The spinner held at [phase] (a fractional frame of its loop), unturned: a pull to refresh before it spins. */

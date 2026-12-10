@@ -717,14 +717,17 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   pulse.appendChild(pulseShape);
   let pulseRun: Animation | undefined;
   let pulseTimer: ReturnType<typeof setTimeout> | undefined;
-  // The centre: the replay button once it has played to its end (the kit's round `PlayButton`, inverse, large); never at rest.
+  // The centre: the replay button once it has played to its end; never at rest. Bloom's Button (ADR 0015): glass, a circle, `xl`.
   const center = el('div', 'bl-video-center');
-  const bigPlay = el('button', 'bl-video-center-play');
-  bigPlay.type = 'button';
   const { box: bigShape, path: bigPath } = playGlyph();
   const replayIcon = Icon(RiRefreshLine);
   replayIcon.classList.add('bl-video-replay-glyph');
-  bigPlay.append(bigShape, replayIcon);
+  const bigPlay = Button(bigShape, replayIcon);
+  bigPlay.classList.add('bl-video-center-play');
+  call(bigPlay, 'style', 'glass');
+  call(bigPlay, 'shape', 'circle');
+  call(bigPlay, 'size', 'xl');
+  call(bigPlay, 'iconOnly', true);
   center.appendChild(bigPlay);
   chrome.append(center, foot);
 
@@ -768,8 +771,6 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   upNextPoster.alt = '';
   const upNextTitle = el('span', 'bl-video-upnext-title');
   upNextCard.append(upNextPoster, upNextTitle);
-  const upNextRing = el('button', 'bl-video-upnext-play');
-  upNextRing.type = 'button';
   const ring = document.createElementNS(SVG_NS, 'svg');
   ring.setAttribute('viewBox', '0 0 64 64');
   ring.setAttribute('aria-hidden', 'true');
@@ -787,11 +788,17 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   arc.classList.add('bl-video-upnext-arc');
   arc.setAttribute('pathLength', '100');
   ring.append(ringTrack, arc);
-  const ringPlay = Icon(RiPlayFill);
-  upNextRing.append(ring, ringPlay);
+  // The play button inside the countdown ring: Bloom's Button (glass, a circle, `xl`), the ring its decoration.
+  const upNextRing = Button(Icon(RiPlayFill));
+  upNextRing.classList.add('bl-video-upnext-play');
+  call(upNextRing, 'style', 'glass');
+  call(upNextRing, 'shape', 'circle');
+  call(upNextRing, 'size', 'xl');
+  call(upNextRing, 'iconOnly', true);
+  call(upNextRing, 'decoration', ring);
   const upNextCancel = Button($r(() => words().cancel)) as HTMLElement;
   call(upNextCancel, 'style', 'glass');
-  call(upNextCancel, 'size', 'sm');
+  call(upNextCancel, 'size', 'compact');
   upNextLayer.append(upNextLabel, upNextCard, upNextRing, upNextCancel);
   const upNextShown = () => !upNextLayer.hidden;
   const stopCountdown = () => {

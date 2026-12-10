@@ -45,19 +45,15 @@ const ruleFor = (selector: string) => {
 };
 
 describe('a ButtonGroup', () => {
-  it('stands at a control size of the same scale as a Button: md by default, the floating size in a top toolbar', () => {
-    expect(ruleFor('.bl-button-group').get('--bl-group-h')).toBe('var(--bl-control-md)');
+  it('stands at a control size of the same scale as a Button: regular by default, and in a top toolbar', () => {
+    expect(ruleFor('.bl-button-group').get('--bl-group-h')).toBe('var(--bl-control-regular)');
     expect(ruleFor('.bl-button-group').get('height')).toBe('var(--bl-group-h)');
-    // A top toolbar's glass button alone is the floating size; a group beside it stands at the same one (never a fixed 44, which was 8
-    // taller than the bar's 36 glass circles under a fine pointer: Mention Home's notifications in a one-button group).
-    expect(
-      ruleFor('.bl-button.bl-button-glass:not(.bl-button-lg, .bl-button-xl)').get('height'),
-    ).toBe('var(--bl-control-floating)');
+    // A group beside a top toolbar's glass buttons stands at their size (never a fixed 44, which was 8 taller than the bar's 36 glass
+    // circles under a fine pointer: Mention Home's notifications in a one-button group).
     expect(ruleFor('.bl-top-toolbar .bl-button-group').get('--bl-group-h')).toBe(
-      'var(--bl-control-floating)',
+      'var(--bl-control-regular)',
     );
-    expect(ruleFor('.bl-group-floating').get('--bl-group-h')).toBe('var(--bl-control-floating)');
-    for (const size of ['xs', 'sm', 'lg'])
+    for (const size of ['compact', 'regular', 'large', 'xs', 'sm', 'md', 'lg'])
       expect(ruleFor(`.bl-group-${size}`).get('--bl-group-h')).toBe(`var(--bl-control-${size})`);
   });
 

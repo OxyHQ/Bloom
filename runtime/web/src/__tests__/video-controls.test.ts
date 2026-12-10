@@ -664,7 +664,7 @@ test("at the end with the autoplay switch on, the next video's card counts down 
   videoPlay(second);
   second.$set('isPlaying', false);
   q.q<HTMLVideoElement>('video').dispatchEvent(new Event('ended'));
-  q.q<HTMLElement>('.bl-video-upnext .bl-button').click();
+  q.q<HTMLElement>('.bl-video-upnext > .bl-button:last-child').click();
   jest.advanceTimersByTime(6000);
   expect(again).toBe(0);
   expect(q.q('.bl-video-upnext').hidden).toBe(true);

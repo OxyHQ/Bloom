@@ -14,6 +14,8 @@ export interface DomPaintSpec {
   readonly tone: readonly BloomTone[];
   /** The control scale: Bloom's four rungs and the language's `xl` (56), which Bloom's React components do not have. */
   readonly controlSize: readonly (ButtonResolvedSize | 'xl')[];
+  /** A Button's scale (ADR 0015): `compact`, `regular`, `large`, then the older rungs it still draws. */
+  readonly buttonSize: readonly string[];
 }
 interface Options {
   readonly spec: DomPaintSpec;
@@ -449,17 +451,28 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     }
   }
   buttonRules = false;
-  // Button sizes: Bloom's geometry (a pointer's; the touch target is the hit area, not the paint).
-  for (const size of options.spec.controlSize) {
-    // `xl` (56) is the language's rung above `lg`: the large button's type on a taller button with more side room (the circle buttons of a
-    // profile: a glyph over a label). Bloom's own buttons stop at `lg`.
-    const g =
-      size === 'xl'
+  // Button sizes (ADR 0015): `compact` (32, its glyph 16), `regular` (36, 44 under touch: `--bl-control-regular`) and `large` (44, 52 under
+  // touch), each its rung's type and room, then the older rungs. `--bl-btn-h` is the height a shape's corners are measured from.
+  const BUTTON_RUNGS: Record<
+    string,
+    { readonly from: ButtonResolvedSize; readonly height: string }
+  > = {
+    compact: { from: 'sm', height: 'var(--bl-control-compact)' },
+    regular: { from: 'md', height: 'var(--bl-control-regular)' },
+    large: { from: 'lg', height: 'var(--bl-control-large)' },
+  };
+  for (const size of options.spec.buttonSize) {
+    const rung = BUTTON_RUNGS[size];
+    // `xl` (56) is the language's rung above `lg`: the large button's type on a taller button with more side room.
+    const g = rung
+      ? resolveButtonGeometry(rung.from)
+      : size === 'xl'
         ? { ...resolveButtonGeometry('lg'), height: 56, paddingHorizontal: 16 }
-        : resolveButtonGeometry(size);
+        : resolveButtonGeometry(size as ButtonResolvedSize);
+    const height = rung ? rung.height : `${g.height}px`;
     needs(
       ['bl-button', size],
-      `.bl-button-${size}{height:${g.height}px;padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
+      `.bl-button-${size}{--bl-btn-h:${height};height:${height};padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
     );
   }
 

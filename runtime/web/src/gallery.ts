@@ -22,7 +22,8 @@
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
 import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs.generated';
-import { Icon, type BloomElement } from './nodes';
+import { Button, Icon, type BloomElement } from './nodes';
+import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
 import {
   closeLayer,
   focusOnOpen,
@@ -315,19 +316,14 @@ function tween(
   return () => cancelAnimationFrame(frame);
 }
 
-function chromeButton(
-  path: string,
-  size: string,
-  label: string,
-  className: string,
-): HTMLButtonElement {
-  const button = el('button', `bl-gallery-button ${className}`) as HTMLButtonElement;
-  button.type = 'button';
-  button.setAttribute('aria-label', label);
-  const icon = Icon(path);
-  icon.$own?.size?.(size as never);
-  button.appendChild(icon);
-  return button;
+/** A control of the viewer's chrome: Bloom's Button (ADR 0015), glass, a circle, its glyph alone, named. */
+function chromeButton(path: string, label: string, className: string): HTMLButtonElement {
+  const button = m$label(
+    m$iconOnly(m$shape(m$style(Button(Icon(path)), 'glass'), 'circle')),
+    label,
+  );
+  button.classList.add('bl-gallery-button', className);
+  return button as HTMLButtonElement;
 }
 
 /** What Share hands the browser for `item`: its `shareUrl`, `uri` when it names none. */
@@ -445,8 +441,8 @@ function present(
   caption.appendChild(captionText);
 
   const arrows = el('div', 'bl-gallery-arrows');
-  const previous = chromeButton(RiArrowLeftLine, 'lg', labels.previous, 'bl-gallery-arrow');
-  const next = chromeButton(RiArrowRightLine, 'lg', labels.next, 'bl-gallery-arrow');
+  const previous = chromeButton(RiArrowLeftLine, labels.previous, 'bl-gallery-arrow');
+  const next = chromeButton(RiArrowRightLine, labels.next, 'bl-gallery-arrow');
   previous.addEventListener('click', () => pageTo(active - 1));
   next.addEventListener('click', () => pageTo(active + 1));
   arrows.append(previous, next);
@@ -455,7 +451,7 @@ function present(
   // Share, where the browser has a share sheet (`navigator.share`).
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const shareCorner = el('div', 'bl-gallery-share');
-  const share = chromeButton(RiUpload2Line, 'md', labels.share, 'bl-gallery-share-button');
+  const share = chromeButton(RiUpload2Line, labels.share, 'bl-gallery-share-button');
   share.addEventListener('click', () => {
     const url = shareUri(items[active]);
     if (!url || !canShare) return;

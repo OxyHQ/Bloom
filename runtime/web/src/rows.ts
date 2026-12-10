@@ -52,7 +52,7 @@ export function ButtonGroup(...children: Child[]): BloomElement {
   e.setAttribute('role', 'group');
   e.$painted = true;
   insert(e, children);
-  const setSize = variant(e, 'bl-group-', 'md');
+  const setSize = variant(e, 'bl-group-', 'regular');
   return own(e, {
     axis: (v: Value<string>) =>
       bind(v, (axis) => e.classList.toggle('bl-group-vertical', axis === 'vertical')),

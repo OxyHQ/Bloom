@@ -143,7 +143,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "grid.flow(gridFlow)", constructor: "Grid", call: "Grid().flow(@)", sets: &["gridFlow"], tokens: &[], opacity: false },
     TokenParam { label: "button.style(style: buttonStyle)", constructor: "Button", call: "Button().style(@)", sets: &["buttonStyle"], tokens: &[], opacity: false },
     TokenParam { label: "button.shape(shape: buttonShape)", constructor: "Button", call: "Button().shape(@)", sets: &["buttonShape"], tokens: &[], opacity: false },
-    TokenParam { label: "button.size(size: controlSize)", constructor: "Button", call: "Button().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
+    TokenParam { label: "button.size(size: buttonSize)", constructor: "Button", call: "Button().size(@)", sets: &["buttonSize"], tokens: &[], opacity: false },
     TokenParam { label: "button.tint(tint: tone)", constructor: "Button", call: "Button().tint(@)", sets: &["tone"], tokens: &[], opacity: false },
     TokenParam { label: "button.colors(color)", constructor: "Button", call: "Button().colors(@, v)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "button.colors(color)", constructor: "Button", call: "Button().colors(v, @)", sets: &["color"], tokens: &[], opacity: true },

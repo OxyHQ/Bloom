@@ -108,11 +108,12 @@ public struct Toggle: View {
 public struct Button<Label: View>: View {
   let label: Label
   var action: (@MainActor () -> Void)?
-  private var explicitSize: Tokens.ControlSize?
+  private var explicitSize: Tokens.ButtonSize?
   private var explicitStyle: Tokens.ButtonStyle?
   @Environment(\.bloomControlSize) private var inheritedSize
   @Environment(\.bloomButtonStyle) private var inheritedStyle
-  var side: Tokens.ControlSize { explicitSize ?? inheritedSize }
+  /// The size it says, else the one around it (`.controlSize`), else `regular` (ADR 0015).
+  var side: Tokens.ButtonSize { explicitSize ?? Tokens.ButtonSize(rawValue: inheritedSize.rawValue).flatMap { $0 == .md ? .regular : $0 } ?? .regular }
   var appearance: Tokens.ButtonStyle { explicitStyle ?? inheritedStyle }
   private var decorationView: AnyView?
   @Environment(\.bloomSourceDecorationVisible) private var bloomSourceDecorationVisible
@@ -140,15 +141,17 @@ public struct Button<Label: View>: View {
   }
 
   struct Metrics { let height: CGFloat, padding: CGFloat, labelPadding: CGFloat, font: Tokens.Font, weight: Tokens.Weight }
-  var metrics: Metrics {
-    Self.metrics(for: appearance == .glass || appearance == .glassProminent ? .lg : side)
-  }
-  static func metrics(for size: Tokens.ControlSize) -> Metrics {
+  /// Its size's, whatever its style (glass never changes it).
+  var metrics: Metrics { Self.metrics(for: side) }
+  /// Bloom's Button scale (ADR 0015) on a touch screen: compact 32, regular 44, large 52; then the older rungs.
+  static func metrics(for size: Tokens.ButtonSize) -> Metrics {
     switch size {
     case .xs: Metrics(height: 24, padding: 8, labelPadding: 2, font: .caption1, weight: .semibold)
-    case .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
+    case .compact, .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
     case .md: Metrics(height: 36, padding: 8, labelPadding: 4, font: .body, weight: .medium)
+    case .regular: Metrics(height: 44, padding: 8, labelPadding: 4, font: .body, weight: .medium)
     case .lg: Metrics(height: 44, padding: 12, labelPadding: 4, font: .headline, weight: .medium)
+    case .large: Metrics(height: 52, padding: 12, labelPadding: 4, font: .headline, weight: .medium)
     case .xl: Metrics(height: 56, padding: 16, labelPadding: 4, font: .headline, weight: .medium)
     }
   }
@@ -194,9 +197,13 @@ public struct Button<Label: View>: View {
 
   public var body: some View {
     let m = metrics
-    let shape = RoundedRectangle(cornerRadius: cornerRadius ?? 9999, style: .circular)
+    // A squircle is the continuous (superellipse) corner, a rounded box the circular one, both 30 % of the height; the rest a capsule.
+    let shape = RoundedRectangle(
+      cornerRadius: cornerRadius ?? (buttonShape == .squircle || buttonShape == .rounded ? m.height * 0.3 : 9999),
+      style: buttonShape == .squircle ? .continuous : .circular
+    )
     let iconShape = label is Text ? nil : buttonShape
-    let iconWidth: CGFloat? = switch iconShape { case .circle: m.height; case .pill: m.height * 1.5; default: nil }
+    let iconWidth: CGFloat? = switch iconShape { case .circle, .squircle: m.height; case .pill: m.height * 1.5; default: nil }
     let button = coloredLabel
       .bloomFont(m.font)
       .bloomWeight(m.weight)
@@ -205,7 +212,7 @@ public struct Button<Label: View>: View {
         if isLoading {
           // Bloom's spinner at the size's glyph (an icon-only button's own table), in the label's ink.
           BloomSpinner(
-            diameter: (label is Text || side != .sm) ? buttonSpinnerSide(side) : 16,
+            diameter: (label is Text || (side != .sm && side != .compact)) ? buttonSpinnerSide(side) : 16,
             color: inkOverride.map { palette.color($0) } ?? palette.color(inkKey)
           )
         }
@@ -249,7 +256,7 @@ public struct Button<Label: View>: View {
   public func loading(_ value: Bool = true) -> Self { var b = self; b.isLoading = value; return b }
   public func bloomDisabled(_ value: Bool = true) -> Self { var b = self; b.isDisabled = value; return b }
 
-  public func size(_ size: Tokens.ControlSize) -> Self { var b = self; b.explicitSize = size; return b }
+  public func size(_ size: Tokens.ButtonSize) -> Self { var b = self; b.explicitSize = size; return b }
   public func style(_ style: Tokens.ButtonStyle) -> Self { var b = self; b.explicitStyle = style; return b }
   /// `.tint(.danger)`: the button's tone (its fill's role and its label's).
   public func tint(_ tone: Tokens.Tone) -> Self { var b = self; b.tone = tone; return b }

@@ -304,7 +304,12 @@ const domKinds = new Set(
     .filter(([, node]) => node.constructors?.some((c) => DOM_CONSTRUCTORS.includes(c)))
     .map(([kind]) => kind),
 );
-// The node kinds that take each environment value: they list its modifier (from its token set).
+// The node kinds that take each environment value: they list its modifier (from its token set, or a wider one that holds all of it: a
+// Button's `buttonSize` holds `controlSize`).
+const enums = spec.enums as Record<string, string[]>;
+const coversSet = (own: string, set: string) =>
+  own === set ||
+  (Array.isArray(enums[own]) && (enums[set] ?? []).every((t) => enums[own]!.includes(t)));
 const specNodes = spec.nodes as Record<string, Record<string, unknown> & { modifiers: string[] }>;
 const ENVIRONMENT_TAKERS = Object.fromEntries(
   Object.entries(spec.environment.values as Record<string, { own: string; set?: string }>)
@@ -318,7 +323,7 @@ const ENVIRONMENT_TAKERS = Object.fromEntries(
             ([kind, node]) =>
               kind !== '$comment' &&
               node.modifiers.includes(value.own) &&
-              (value.set === undefined || node[value.own] === value.set),
+              (value.set === undefined || coversSet(node[value.own] as string, value.set)),
           )
           .map(([kind]) => kind),
       },
@@ -349,7 +354,7 @@ const vars = (mode: 'light' | 'dark') =>
   ) as Record<string, string>;
 
 const domPaintSpec = Object.fromEntries(
-  ['buttonStyle', 'tone', 'controlSize'].map((key) => [key, spec.enums[key]]),
+  ['buttonStyle', 'tone', 'controlSize', 'buttonSize'].map((key) => [key, spec.enums[key]]),
 );
 const styleParts = (structureOnly = false) =>
   domStyleParts(
@@ -566,6 +571,8 @@ const pageRules = [
   modeRules((root: string) => root, glassVars, true),
   // A solid surface's edge and elevation (Surface, ADR 0017): the theme's border, and the spec's elevation roles, the only shadows a surface casts.
   `:root{--surface-hairline:var(--border);${['s', 'm', 'floating'].map((role) => `--surface-elevation-${role}:${(spec.scales.shadow as Record<string, string>)[role]}`).join(';')}}`,
+  // What media sits on, its ink and its one scrim (`spec.glass.media`): every scheme the same.
+  `:root{--media-canvas:${spec.glass.media.canvas};--media-ink:${spec.glass.media.ink};--media-scrim:color-mix(in srgb, ${spec.glass.media.canvas} ${spec.glass.media.scrim * 100}%, transparent)}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),
   componentRules(),
 ].join('\n');

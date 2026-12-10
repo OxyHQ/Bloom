@@ -114,9 +114,9 @@ private const val ZOOM_PAN_MAX_BASE = 100f
 private const val OPACITY_MS = 200
 /** `DEFAULT_ASPECT_RATIO`. */
 private const val DEFAULT_RATIO = 4.0 / 3.0
-/** The chrome over the dim: the scrim's white whatever the theme (`SCRIM_CHROME`), the caption's a little darker. */
-private val SCRIM = Color(0f, 0f, 0f, 0.55f)
-private val CAPTION_SCRIM = Color(0f, 0f, 0f, 0.6f)
+/** The chrome over the dim: the media's ink on its scrim whatever the theme (`MediaTokens`, `spec.glass.media`), the caption's too. */
+private val SCRIM = MediaTokens.scrim
+private val CAPTION_SCRIM = MediaTokens.scrim
 /** How long the flight waits for the thumbnail's picture at the viewer's size before it leaves without it (`onPicture`). */
 private const val PREVIEW_WAIT_MS = 250L
 /** How far the predictive Back gesture shrinks the picture before it is let go. */
@@ -356,7 +356,7 @@ private fun GalleryViewer(
   val density = LocalDensity.current
   var zoom by remember { mutableFloatStateOf(1f) }
   var pan by remember { mutableStateOf(Offset.Zero) }
-  val ink = if (opaque) Colors.foreground else Color.White
+  val ink = if (opaque) Colors.foreground else MediaTokens.ink
   val scrim = if (opaque) Colors.mutedFill else SCRIM
   val closing = state.closing
   val dismiss: () -> Unit = { state.dismiss() }
@@ -556,17 +556,21 @@ private fun GalleryViewer(
           }
         }
       }
-      // Share: the picture's link (a post's, a profile's) through the system's chooser; 16 in from the top corner.
-      Box(
-        Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 16.dp, end = 16.dp)
-          .size(40.dp).clip(CircleShape).background(scrim)
-          .clickable {
+      // Share: the picture's link (a post's, a profile's) through the system's chooser; 16 in from the top corner. Bloom's Button (glass, a
+      // circle, its glyph alone), as the web's.
+      Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 16.dp, end = 16.dp)) {
+        Button(
+          content = { Icon(Icons.upload2) },
+          onPress = {
             val item = items[pager.currentPage]
             shareUrl(ShareUrlInput(url = item.shareUrl ?: item.uri), context)
           },
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.upload2, IconSize.md, ink)
+          style = ButtonStyle.glass,
+          tint = Tone.neutral,
+          label = "Share",
+          iconOnly = true,
+          shape = ButtonShape.circle,
+        )
       }
     }
   }

@@ -75,13 +75,14 @@ enum SpinnerFrames {
   }
 }
 
-/// A busy button's spinner at its size's glyph (14, 18, 20, 20 and 24 at `xl`): the DOM's `--bl-btn-spinner`.
-func buttonSpinnerSide(_ size: Tokens.ControlSize) -> CGFloat {
+/// A busy button's spinner at its size's glyph (16 compact, 20 regular, 24 large; 14, 18, 20, 20 and 24 on the older rungs): the DOM's `--bl-btn-spinner`.
+func buttonSpinnerSide(_ size: Tokens.ButtonSize) -> CGFloat {
   switch size {
   case .xs: 14
+  case .compact: 16
   case .sm: 18
-  case .md, .lg: 20
-  case .xl: 24
+  case .regular, .md, .lg: 20
+  case .large, .xl: 24
   }
 }
 

@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -26,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
@@ -176,16 +175,16 @@ data class VideoCaption(val url: String, val lang: String, val label: String? = 
 private val CAPTIONS_OFF = IconData(listOf("M21 3C21.5523 3 22 3.44772 22 4V20C22 20.5523 21.5523 21 21 21H3C2.44772 21 2 20.5523 2 20V4C2 3.44772 2.44772 3 3 3H21ZM20 5H4V19H20V5ZM9 8C10.1045 8 11.1049 8.44841 11.829 9.173L10.4153 10.5866C10.0534 10.2241 9.55299 10 9 10C7.895 10 7 10.895 7 12C7 13.105 7.895 14 9 14C9.5525 14 10.0525 13.7762 10.4144 13.4144L11.828 14.828C11.104 15.552 10.104 16 9 16C6.792 16 5 14.208 5 12C5 9.792 6.792 8 9 8ZM16 8C17.1045 8 18.1049 8.44841 18.829 9.173L17.4153 10.5866C17.0534 10.2241 16.553 10 16 10C14.895 10 14 10.895 14 12C14 13.105 14.895 14 16 14C16.5525 14 17.0525 13.7762 17.4144 13.4144L18.828 14.828C18.104 15.552 17.104 16 16 16C13.792 16 12 14.208 12 12C12 9.792 13.792 8 16 8Z"), 24f, 24f, null)
 private val CAPTIONS_ON = IconData(listOf("M21 3C21.5523 3 22 3.44772 22 4V20C22 20.5523 21.5523 21 21 21H3C2.44772 21 2 20.5523 2 20V4C2 3.44772 2.44772 3 3 3H21ZM9 8C6.792 8 5 9.792 5 12C5 14.208 6.792 16 9 16C10.1 16 11.1 15.55 11.828 14.828L10.4144 13.4144C10.0525 13.7762 9.5525 14 9 14C7.895 14 7 13.105 7 12C7 10.895 7.895 10 9 10C9.55 10 10.0483 10.22 10.4153 10.5866L11.829 9.173C11.1049 8.44841 10.1045 8 9 8ZM16 8C13.792 8 12 9.792 12 12C12 14.208 13.792 16 16 16C17.104 16 18.104 15.552 18.828 14.828L17.4144 13.4144C17.0525 13.7762 16.5525 14 16 14C14.895 14 14 13.105 14 12C14 10.895 14.895 10 16 10C16.553 10 17.0534 10.2241 17.4153 10.5866L18.829 9.173C18.1049 8.44841 17.1045 8 16 8Z"), 24f, 24f, null)
 
-/** The caption showing ([text]): white on 75% black, centred over the foot of the picture, clear of the controls' toolbar. */
+/** The caption showing ([text]): the media's ink on its scrim, centred over the foot of the picture, clear of the controls' toolbar. */
 @androidx.compose.runtime.Composable
 internal fun VideoCue(text: String, modifier: Modifier = Modifier) {
   BasicText(
     text,
     modifier
       .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
-      .background(Color(0f, 0f, 0f, 0.75f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+      .background(MediaTokens.scrim, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
       .padding(horizontal = 8.dp, vertical = 2.dp),
-    style = Font.body.copy(fontSize = 16.sp, lineHeight = 22.sp, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+    style = Font.body.copy(fontSize = 16.sp, lineHeight = 22.sp, color = MediaTokens.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
   )
 }
 
@@ -340,7 +339,18 @@ internal fun playPausePath(t: Float, path: Path = Path()): Path {
 }
 
 /** The scrim under the foot: black at 56% fading to nothing over 160 dp (or 60% of the height when that is less). */
-private val SCRIM = Color(0f, 0f, 0f, 0.56f)
+/**
+ * What media sits on, its ink and its one scrim (`spec.glass.media`, the web's `--media-canvas`, `--media-ink` and `--media-scrim`): every
+ * scheme the same. A test holds them to the spec.
+ */
+internal object MediaTokens {
+  val canvas = Color(0xFF000000)
+  val ink = Color(0xFFFFFFFF)
+  const val SCRIM_ALPHA = 0.6f
+  val scrim = canvas.copy(alpha = SCRIM_ALPHA)
+}
+
+private val SCRIM = MediaTokens.scrim
 
 /**
  * Bloom's player over a video (`.controls(.automatic)`), the DOM's `video-controls.ts` on Bloom's toolbar and its islands of glass
@@ -487,7 +497,7 @@ internal fun VideoControlsLayer(
   ) {
     // Bloom's spinner over the middle while it waits for data, after a moment (a quick load never flashes it), in the centre button's place.
     if (busy) {
-      BloomSpinner(44.dp, Color.White, Modifier.align(Alignment.Center))
+      BloomSpinner(44.dp, MediaTokens.ink, Modifier.align(Alignment.Center))
     }
     if (pulses > 0) PulseGlyph(pulses, pulsePlay, Modifier.align(Alignment.Center))
     if (upNextShown && upNext != null) {
@@ -661,30 +671,32 @@ internal fun VideoControlsLayer(
   }
 }
 
-/** The round play button over the middle (`PlayButton`, inverse, large): the text colour's 56 disc, the background's 28 glyph turning between play and pause. */
+/** The play button over the middle: Bloom's Button (ADR 0015: glass, a circle, `xl`), its glyph turning between play and pause, the replay at the end. */
 @Composable
 private fun PlayPauseButton(playing: Boolean, ended: Boolean, label: String, onPress: () -> Unit, modifier: Modifier = Modifier) {
   val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause-centre")
-  val ink = Colors.background
-  Box(
-    modifier
-      .size(56.dp)
-      .clip(CircleShape)
-      .background(Colors.foreground)
-      .clickable(role = Role.Button, onClickLabel = label, onClick = onPress)
-      .semantics { contentDescription = label },
-    contentAlignment = Alignment.Center,
-  ) {
-    if (ended) {
-      Icon(Icons.refresh, IconSize.xl, ink)
-    } else {
-      val path = remember { Path() }
-      Canvas(Modifier.size(28.dp)) {
-        val s = size.width / 24f
-        scale(s, s, pivot = Offset.Zero) { drawPath(playPausePath(t, path), ink) }
+  Button(
+    content = {
+      val ink = LocalForeground.current ?: Colors.foreground
+      if (ended) {
+        Icon(Icons.refresh, IconSize.xl, ink)
+      } else {
+        val path = remember { Path() }
+        Canvas(Modifier.size(LocalIconSize.current ?: 24.dp)) {
+          val s = size.width / 24f
+          scale(s, s, pivot = Offset.Zero) { drawPath(playPausePath(t, path), ink) }
+        }
       }
-    }
-  }
+    },
+    onPress = onPress,
+    size = ButtonSize.xl,
+    style = ButtonStyle.glass,
+    tint = Tone.neutral,
+    label = label,
+    iconOnly = true,
+    shape = ButtonShape.circle,
+    modifier = modifier,
+  )
 }
 
 /**
@@ -703,7 +715,7 @@ private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, ca
   ColorScope(scope = ColorScopeMode.dark) {
     Column(
       modifier
-        .background(Color(0f, 0f, 0f, 0.64f))
+        .background(MediaTokens.scrim)
         .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }
         .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -723,29 +735,32 @@ private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, ca
       }
       val tint = Colors.primary
       val track = Colors.foreground.copy(alpha = 0.24f)
-      Box(
-        Modifier
-          .size(64.dp)
-          .clip(CircleShape)
-          .clickable(role = Role.Button, onClickLabel = words.playNext, onClick = go)
-          .semantics { contentDescription = "${words.playNext}: ${next.title}" }
-          .drawBehind {
+      // The play button: Bloom's Button (glass, a circle, `xl`), the countdown ring 4 round it its decoration.
+      Button(
+        content = { Icon(Icons.playFill) },
+        onPress = go,
+        size = ButtonSize.xl,
+        style = ButtonStyle.glass,
+        tint = Tone.neutral,
+        label = "${words.playNext}: ${next.title}",
+        iconOnly = true,
+        shape = ButtonShape.circle,
+        decoration = {
+          Canvas(Modifier.requiredSize(64.dp)) {
             val stroke = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             val inset = 2.dp.toPx()
             val box = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), box, style = stroke)
             drawArc(tint, -90f, 360f * progress.value, false, Offset(inset, inset), box, style = stroke)
-          },
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(Icons.playFill, IconSize.xl, Colors.foreground)
-      }
-      Button(words.cancel, onPress = cancel, size = ControlSize.sm, style = ButtonStyle.glass, tint = Tone.neutral)
+          }
+        },
+      )
+      Button(words.cancel, onPress = cancel, size = ButtonSize.compact, style = ButtonStyle.glass, tint = Tone.neutral)
     }
   }
 }
 
-/** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of 48% black with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
+/** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of the media's scrim with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
 @Composable
 private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
   val t = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -763,12 +778,12 @@ private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
         scaleX = s
         scaleY = s
       }
-      .background(Color(0f, 0f, 0f, 0.48f), CircleShape),
+      .background(MediaTokens.scrim, CircleShape),
     contentAlignment = Alignment.Center,
   ) {
     Canvas(Modifier.size(32.dp)) {
       val k = size.width / 24f
-      scale(k, k, pivot = Offset.Zero) { drawPath(playPausePath(if (play) 0f else 1f, path), Color.White) }
+      scale(k, k, pivot = Offset.Zero) { drawPath(playPausePath(if (play) 0f else 1f, path), MediaTokens.ink) }
     }
   }
 }
@@ -866,18 +881,18 @@ private fun ProgressBar(
   }
 }
 
-/** An unavailable video (60% black, its words and, under the controls, a retry). */
+/** An unavailable video (the media's scrim, its words and, under the controls, a retry). */
 @Composable
 internal fun VideoUnavailable(words: VideoWords, retry: (() -> Unit)?, modifier: Modifier = Modifier) {
   Column(
-    modifier.background(Color(0f, 0f, 0f, 0.6f)).padding(12.dp),
+    modifier.background(MediaTokens.scrim).padding(12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    BasicText(words.unavailable, style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Color.White, textAlign = TextAlign.Center))
+    BasicText(words.unavailable, style = Font.body.copy(fontSize = 14.sp, lineHeight = 20.sp, color = MediaTokens.ink, textAlign = TextAlign.Center))
     if (retry != null) {
       ColorScope(scope = ColorScopeMode.dark) {
-        Button(words.retry, onPress = retry, size = ControlSize.sm, style = ButtonStyle.subtle, tint = Tone.neutral)
+        Button(words.retry, onPress = retry, size = ButtonSize.compact, style = ButtonStyle.subtle, tint = Tone.neutral)
       }
     }
   }
@@ -932,7 +947,7 @@ internal fun VideoFullScreen(
       }
       onDispose {}
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(MediaTokens.canvas)) {
       VideoPicture(slot, Modifier.fillMaxSize())
       if (slot.cue.isNotEmpty()) VideoCue(slot.cue, Modifier.align(Alignment.BottomCenter))
       VideoControlsLayer(

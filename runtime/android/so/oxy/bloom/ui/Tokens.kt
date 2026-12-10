@@ -62,7 +62,14 @@ enum class ControlSize { xs, sm, md, lg, xl }
 
 /** A follow button's sizes (the spec's `followButtonSize`), each a control size's rung. */
 enum class FollowButtonSize(val control: ControlSize) { sm(ControlSize.sm), md(ControlSize.md), lg(ControlSize.lg) }
-enum class ButtonShape { circle, pill, fit }
+/** A Button's shape (ADR 0015): a capsule, a circle, a squircle (Bloom's superellipse) or a rounded box (30 % of its height); `fit` hugs its label. */
+enum class ButtonShape { pill, circle, squircle, rounded, fit }
+
+/**
+ * A Button's size (ADR 0015, the spec's `buttonSize`): `compact` 32, `regular` 44 (a touch screen's; every button's unless it says) and `large`
+ * 52, then the older rungs it still draws (24, 32, 36, 44, 56).
+ */
+enum class ButtonSize { compact, regular, large, xs, sm, md, lg, xl }
 /** `TextField(…).shape(…)`: the field's 12 corners, or a pill's (the kit's `radius={999}`). */
 enum class FieldShape { rounded, pill }
 

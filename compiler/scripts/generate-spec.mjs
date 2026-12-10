@@ -175,7 +175,12 @@ for (const [kind, node] of Object.entries(nodes)) {
 const glassValue = withoutComment(spec.glassValue);
 for (const [name, params] of Object.entries(glassValue)) checkParams(`glassValue.${name}`, params);
 
-/** The node kinds that take each environment value: they list its modifier (from its token set). */
+/** Whether a node's token set holds every token of `set` (it is `set`, or a wider scale: a Button's `buttonSize` holds `controlSize`). */
+const coversSet = (own, set) =>
+  own === set ||
+  (Array.isArray(spec.enums[own]) &&
+    (spec.enums[set] ?? []).every((t) => spec.enums[own].includes(t)));
+/** The node kinds that take each environment value: they list its modifier (from its token set, or a wider one). */
 const environmentTakers = Object.fromEntries(
   Object.entries(withoutComment(spec.environment.values)).map(([name, value]) => [
     name,
@@ -185,7 +190,7 @@ const environmentTakers = Object.fromEntries(
         .filter(
           ([, node]) =>
             node.modifiers.includes(value.own) &&
-            (value.set === undefined || node[value.own] === value.set),
+            (value.set === undefined || coversSet(node[value.own], value.set)),
         )
         .map(([kind]) => kind),
     },

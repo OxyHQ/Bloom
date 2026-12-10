@@ -631,7 +631,7 @@ fun BloomDialog(
               if (button.shouldCloseOnPress) presented.set(false)
               button.onPress?.invoke()
             },
-            size = ControlSize.lg,
+            size = ButtonSize.lg,
             style = style,
             tint = tone,
             loading = button.loading,
