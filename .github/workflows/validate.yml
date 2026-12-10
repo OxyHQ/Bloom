@@ -38,8 +38,9 @@ env:
 # reusing that payload).
 concurrency:
   group: bloom-validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
-  # A newer push to `bloom` supersedes the run of the one before: its tree holds it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/bloom' }}
+  # Never a push to `bloom`: it is pushed more often than language takes, so cancelling would leave no push with a verdict. The
+  # group runs one at a time; a newer push waiting replaces the one waiting before it, and the running one finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Has the full suite already run on this exact tree? On a push to main that
