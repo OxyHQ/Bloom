@@ -11,7 +11,9 @@ fn runtime() -> Vec<(String, String)> {
         .filter_map(|e| e.ok())
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|x| x == "kt"))
-        .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap()))
+        .map(|p| {
+            (p.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&p).unwrap())
+        })
         .collect();
     files.sort();
     files
@@ -24,7 +26,10 @@ fn every_overlay_window_draws_the_one_backdrop() {
         if !opens_a_window || name == "VideoControls.kt" {
             continue;
         }
-        assert!(text.contains("bloomBackdrop("), "{name} opens an overlay window without Bloom's backdrop (`bloomBackdrop`)");
+        assert!(
+            text.contains("bloomBackdrop("),
+            "{name} opens an overlay window without Bloom's backdrop (`bloomBackdrop`)"
+        );
     }
 }
 
@@ -38,9 +43,16 @@ fn no_overlay_paints_a_scrim_of_its_own() {
             let own_dim = line.contains(".background(Color.Black.copy(alpha =")
                 && (line.contains("0.4f") || line.contains("0.7f") || line.contains("0.92f"));
             assert!(!own_dim, "{name}:{}: a scrim of its own: {line}", at + 1);
-            assert!(!line.contains("0x9E191919"), "{name}:{}: the backdrop's wash outside Material.kt: {line}", at + 1);
+            assert!(
+                !line.contains("0x9E191919"),
+                "{name}:{}: the backdrop's wash outside Material.kt: {line}",
+                at + 1
+            );
         }
     }
     let navigation = runtime().into_iter().find(|(n, _)| n == "Navigation.kt").unwrap().1;
-    assert!(navigation.contains("bloomBackdrop(SheetGeometry.DIM)"), "a navigation sheet's backdrop is Bloom's");
+    assert!(
+        navigation.contains("bloomBackdrop(SheetGeometry.DIM)"),
+        "a navigation sheet's backdrop is Bloom's"
+    );
 }

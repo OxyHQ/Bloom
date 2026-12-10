@@ -40,6 +40,10 @@ fn a_gallery_cover_is_the_runtimes_after_the_view() {
     let cover = text.find("GalleryCover(").expect("the viewer");
     assert!(declared < scope && scope < view && view < cover, "{text}");
     let inside = &text[scope..cover];
-    assert_eq!(inside.matches('{').count(), inside.matches('}').count(), "the scope closes before the viewer: {text}");
+    assert_eq!(
+        inside.matches('{').count(),
+        inside.matches('}').count(),
+        "the scope closes before the viewer: {text}"
+    );
     assert!(!text.contains("fullScreenCover ="), "{text}");
 }

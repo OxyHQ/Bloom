@@ -7926,11 +7926,13 @@ impl<'a> Emitter<'a> {
     fn cover_presentation(&mut self, call: &Call, indent: usize) -> (String, String, Option<String>) {
         let p = pad(indent);
         let [open, content] = call.args.as_slice() else {
-            let what = self.unsupported(call.callee.span, "`.fullScreenCover` other than a binding and a `Gallery`");
+            let what =
+                self.unsupported(call.callee.span, "`.fullScreenCover` other than a binding and a `Gallery`");
             return (String::new(), format!("{p}{what}\n"), None);
         };
         let Some(gallery) = unwind(&content.value).filter(|c| c.name == "Gallery") else {
-            let what = self.unsupported(content.value.span, "a `.fullScreenCover` of a view other than `Gallery`");
+            let what =
+                self.unsupported(content.value.span, "a `.fullScreenCover` of a view other than `Gallery`");
             return (String::new(), format!("{p}{what}\n"), None);
         };
         let Some(items) = gallery.call.args.first() else {

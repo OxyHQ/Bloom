@@ -200,7 +200,9 @@ impl<'a> Presentation<'a> {
                         match arg.label.as_ref().map(|l| l.name.as_str()) {
                             Some("selection") => sheet.detent_selection = Some(&arg.value),
                             Some(other) => {
-                                return Err(format!("`.presentationDetents(…, {other}:)` on a native target"));
+                                return Err(format!(
+                                    "`.presentationDetents(…, {other}:)` on a native target"
+                                ));
                             }
                             None => {}
                         }

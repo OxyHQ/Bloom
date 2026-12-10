@@ -975,7 +975,8 @@ pub fn links_std(module: &str) -> bool {
 /// through (no `extern` of its own): a `Validatable` struct's derived checks call it. `QRCode` is Bloom through and
 /// through too (the encoder and `QRCodeView`), and so are `Appearance` (the person's light, dark or system scheme, kept in a store)
 /// and `Presentation` (a sheet's `PresentationDetent`).
-const LINKED_BY_THE_BASE_RUNTIME: &[&str] = &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation"];
+const LINKED_BY_THE_BASE_RUNTIME: &[&str] =
+    &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation"];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {
