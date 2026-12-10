@@ -288,3 +288,13 @@ fn a_letter_spacing_is_a_token_or_points() {
     );
     assert!(!wrong.diagnostics.is_empty(), "a tracking is a token or a number");
 }
+
+#[test]
+fn a_flex_weight_is_a_number_beside_the_tokens() {
+    let source = "public struct Sample: View {\n  let share: Double\n  public var body: some View {\n    HStack {\n      Text(\"main\").flex(2)\n      Text(\"aside\").flex(1)\n      Text(\"computed\").flex(share)\n      Text(\"fixed\").flex(.none)\n    }\n  }\n}\n";
+    let out = build("flex-weights", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in ["m$flex(", ", 2)", "\"none\""] {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+}

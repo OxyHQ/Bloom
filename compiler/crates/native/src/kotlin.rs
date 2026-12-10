@@ -8889,6 +8889,25 @@ impl<'a> Emitter<'a> {
         // its siblings (`fill = false`: no wider than its content). Outside a stack: nothing.
         // `.flex("1")`, `.flex(.auto)`: the spec's flex tokens as grow and shrink (`scales.flex`:
         // `1`, `auto` and `grow` grow, `initial` only shrinks, `none` does neither).
+        // `.flex(2)`, `.flex(share)`: a weight in the stack (Compose's `RowScope`/`ColumnScope` `weight`), twice a `.flex(1)` sibling's
+        // share of the room left, as CSS's `flex: 2`; outside a stack, nothing.
+        if name == "flex"
+            && let Some(a) = call.args.first()
+            && (matches!(a.value.kind, ExprKind::Int(_) | ExprKind::Float(_))
+                || matches!(self.ty_of(&a.value), Some(Ty::Int | Ty::Float)))
+        {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            return match &a.value.kind {
+                // No share: Compose refuses a weight that is not positive.
+                ExprKind::Int(n) if *n <= 0 => String::new(),
+                ExprKind::Float(n) if *n <= 0.0 => String::new(),
+                ExprKind::Int(n) => format!(".weight({n}f)"),
+                ExprKind::Float(n) => format!(".weight({n}f)"),
+                _ => format!(".weight(({}).toFloat().coerceAtLeast(0.0001f))", self.expr(&a.value)),
+            };
+        }
         let name = if name == "flex" {
             let token = call.args.first().and_then(|a| match &a.value.kind {
                 ExprKind::Str { parts, .. } => match parts.as_slice() {

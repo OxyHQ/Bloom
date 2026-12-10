@@ -191,11 +191,11 @@ Its length along its parent's axis before free space is shared (`flex-basis`): a
 
 ### `flex`
 
-Tailwind's flex utility, exactly: `1` is `flex-1` (grow 1, shrink 1, basis 0%), `auto`, `initial`, `none`, and `grow` (`flex-grow: 1` alone).
+Tailwind's flex utility, exactly: `1` is `flex-1` (grow 1, shrink 1, basis 0%), `auto`, `initial`, `none`, and `grow` (`flex-grow: 1` alone). A number is a weight in its stack: `.flex(2)` takes twice the share of the room left a `.flex(1)` sibling takes (CSS's `flex: 2`, Compose's `Modifier.weight(2f)`), written out or computed (`.flex(share)`); outside a stack, and at 0, nothing.
 
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
-- Parameters: [flex](bloom-language-tokens.mdx#flex)
-- Signature: `.flex(value: FlexName)`
+- Parameters: [flex](bloom-language-tokens.mdx#flex), or a weight
+- Signature: `.flex(value: FlexName | number)`
 - Taken by: every node (universal)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `flex` tokens: `'auto'`, `'initial'`, `'none'`, `'grow'`, `'1'`
