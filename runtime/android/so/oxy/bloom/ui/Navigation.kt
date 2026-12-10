@@ -1239,12 +1239,14 @@ private fun <T : Any> TabPages(
       key = { page -> if (page < lead) "leading" else "tab:${paged[page - lead].route}" },
     ) { page ->
       if (page < lead) {
-        // The leading page, edge to edge on black: what it draws starts anything costly on `leadingOpen`, not while peeked at.
+        // The leading page, edge to edge on black: what it draws starts anything costly on `leadingOpen`, not while peeked at. Settled
+        // open it is the page in front: its videos (a story's, a GIF's in a sheet over it) play, which a page not in front pauses.
         val outer = LocalLayerVisible.current
         val visible = remember(outer) { { outer() && LeadingPages.isOpen(pager.settledPage, lead) } }
+        val leadingInFront = LocalRouteInFront.current && LeadingPages.isOpen(pager.settledPage, lead)
         Box(Modifier.fillMaxSize().background(Color.Black)) {
           CompositionLocalProvider(
-            LocalRouteInFront provides false,
+            LocalRouteInFront provides leadingInFront,
             LocalChromeInsets provides base,
             LocalLayerVisible provides visible,
           ) { leading?.invoke() }
@@ -1268,7 +1270,8 @@ private fun <T : Any> TabPages(
           }
         }
         val outer = LocalLayerVisible.current
-        val inFront = route == nav.selected
+        // A tab is not in front while the leading page is open over it (its videos pause, as under a screen pushed over it).
+        val inFront = route == nav.selected && !(lead > 0 && LeadingPages.isOpen(pager.settledPage, lead))
         val visible = remember(route, outer) { { outer() && nav.selected == route } }
         val own = replaced.getOrPut(route) { mutableStateOf(false) }
         CompositionLocalProvider(
