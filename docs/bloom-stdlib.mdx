@@ -354,6 +354,7 @@ seconds), and formats for a locale:
 
 ```swift
 Text(post.createdAt.formatted(.relative))                       // "2 minutes ago"
+Text(app.lastUsedAt.formatted(.relativeTime(presentation: .numeric, unitsStyle: .abbreviated))) // "8 days ago"
 Text(event.startsAt.formatted(date: .abbreviated, time: .shortened)) // "Nov 26, 2026, 6:30 PM"
 Text(event.startsAt.formatted(.dateTime.month(.abbreviated).day()))   // "Nov 26"
 ```
@@ -438,11 +439,27 @@ How a weekday is written (Swift's `Date.FormatStyle.Symbol.Weekday`).
 - `case abbreviated`: "Thu" (Intl's `short`).
 - `case narrow`: "T" (Intl's `narrow`).
 
+### `enum RelativePresentation`
+
+How a relative date names its distance (Swift's `Date.RelativeFormatStyle.Presentation`).
+
+- `case numeric`: Always a number: "1 day ago", "in 1 day" (Intl's `numeric: "always"`).
+- `case named`: A word where the language has one: "yesterday", "tomorrow", "now" (Intl's `numeric: "auto"`).
+
+### `enum RelativeUnitsStyle`
+
+How long a relative date's unit is written (Swift's `Date.RelativeFormatStyle.UnitsStyle`).
+
+- `case wide`: "3 minutes ago" (Intl's `long`).
+- `case abbreviated`: "3 min. ago" (Intl's `short`).
+- `case narrow`: "3m ago" (Intl's `narrow`).
+
 ### `struct DateFormat: Equatable`
 
 How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.abbreviated`, `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl writes them for the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English, "26 nov" in Spanish).
 
 - `static var relative: DateFormat`: "2 minutes ago", "in 3 days", "yesterday".
+- `static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat`: "8 days ago", "3 min. ago" (Swift's `.relative(presentation:unitsStyle:)`, named apart from `.relative`): the largest unit the distance reaches, as the kit's `formatRelativeTime` counts it (seconds under 45, minutes under 45, hours under 22, days under 26, months under 320, then years: no weeks, so eight days are "8 days ago", never "last week"). `.numeric` always writes the number ("1 day ago"), `.named` a word where the language has one ("yesterday").
 - `static var abbreviated: DateFormat`: "2m", "3h", "4d": the short form timelines use.
 - `static var iso8601: DateFormat`: `2026-11-26T18:30:00.000Z`.
 - `static var dateTime: DateFormat`: The fields named after it (`.dateTime.year().month().day()`); with none, the numeric date and the time ("11/26/2026, 6:30 PM").
@@ -487,6 +504,7 @@ The calendar fields of a date (`month` 1–12, `weekday` 1 = Sunday … 7).
 - `func isAfter(_ other: Date) -> Bool`: Whether this instant is after `other`.
 - `func formatted(_ format: DateFormat = .dateTime, date: DateStyle? = none, time: TimeStyle? = none, locale: String = "", timeZone: String = "", now: Date = Date.now) -> String`: The date written for a person in `locale` (`""`: the device's) and `timeZone` (`""`: the device's; an IANA name, `"UTC"`, `"Asia/Tokyo"`): in `format`, or, with `date:` or `time:`, in those styles (Swift's `formatted(date: .abbreviated, time: .shortened)`). `.relative` and `.abbreviated` are relative to `now`.
 - `case "relative":`
+- `case "relativeUnits":`
 - `case "abbreviated":`
 - `case "iso8601":`
 - `func components(utc: Bool = false) -> DateComponents`: The calendar fields in the device's time zone (in UTC with `utc`).
@@ -1176,6 +1194,7 @@ Bloom (theme): the colour presets by name, for an app that lets a person choose 
 ```swift
 let offered = colorPresetNames().filter { name in !premiumColorPresetNames().contains(name) }
 Text("x").colorPreset(namedColorPreset(saved))
+Item(colorPresetLabel(name))                              // "Amethyst + Ochre + Emerald"
 
 ```
 
@@ -1195,6 +1214,10 @@ The presets only the account whose handle is their name may wear (`oxy` is @oxy'
 ### `func premiumColorPresets() -> [String]`
 
 The presets sold with a subscription.
+
+### `func colorPresetLabel(_ name: String) -> String`
+
+A preset's name as people read it, for a picker's rows (`blue` is "Blue", `amethyst-current` "Amethyst + Ochre + Emerald"): the app's own word where its catalogs have one (`colorPreset.<name>`, `colorPreset.amethyst-current`), else the registry's name, in English.
 
 ### `func namedColorPreset(_ name: String) -> ColorPreset?`
 
@@ -1344,7 +1367,8 @@ refresh, a list to reload, a timer that slept.
 
 The web reads the page's visibility (`document.visibilityState`, its `visibilitychange`), Android
 whether one of the app's activities is started (the application's activity callbacks). A program
-with neither (a test, a server) is always in front and never changes.
+with neither (a test, a server) is always in front and never changes. `NetworkStatus`, below, is
+the network the app is on: Wi-Fi or cellular, and whether it is metered.
 
 ### `struct AppLifecycle`
 
@@ -1353,6 +1377,24 @@ The app's place in front of the person.
 - `static var isForeground: Bool`: Whether the app is in front now (the web: its page is visible).
 - `static func onChange(_ action: (Bool) -> Void) -> () -> Void`: Calls `action` with `true` each time the app comes to the front and `false` each time it leaves it, from now on (not for the state it is in now); returns the call that stops it.
 - `static func onForeground(_ action: () -> Void) -> () -> Void`: Calls `action` each time the app comes back to the front, from now on; returns the call that stops it.
+
+### `enum NetworkKind: String`
+
+The kind of link the device reaches the network by (`NWInterface.InterfaceType`, React Native's netinfo `type`).
+
+- `case wifi`
+- `case cellular`
+- `case ethernet`
+- `case offline`: No network at all.
+- `case unknown`: A platform that does not say (a desktop browser, a test).
+
+### `struct NetworkStatus`
+
+The device's network now, for work that costs the person data: a video that would start by itself "on Wi-Fi only".  let stop = NetworkStatus.onChange { metered = NetworkStatus.isMetered }  The web reads the Network Information API where the browser has it (`navigator.connection`: Chrome on Android says Wi-Fi or cellular, a desktop browser says nothing, so `.unknown`) and the person's Save-Data; Android its default network (`ConnectivityManager`: the transport, and whether the system counts it as metered). A program with neither is `.unknown` and unmetered.
+
+- `static var kind: NetworkKind`: The link the device uses now.
+- `static var isMetered: Bool`: Whether data costs the person now: a cellular link, a network the system counts as metered, or a browser asked to save data. An unknown link is not metered, so a preference such as "on Wi-Fi only" never silently means "never".
+- `static func onChange(_ action: () -> Void) -> () -> Void`: Calls `action` each time the network changes (its kind or whether it is metered), from now on; returns the call that stops it.
 
 ## Browser
 
@@ -3119,6 +3161,10 @@ The system's document picker.
 
 - `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
 - `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+### `func saveFile(data: String, name: String, type: String) async throws -> Bool`
+
+Saves `data` as a file the person keeps, named `name` and of the MIME type `type` (SwiftUI's `fileExporter`): the web downloads it (the browser's own download, into its downloads folder), Android asks where to put it (the Storage Access Framework's `ACTION_CREATE_DOCUMENT`, the name filled in) and writes it there. True once it is saved (or handed to the browser's download), false when the person backs out of the system's dialog; it throws when the platform has nowhere to save it (a server, a test) or the write fails.  if try await saveFile(data: export, name: "mention-export.ndjson", type: "application/x-ndjson") { toast(saved) }
 
 ### `func pickedDocuments(_ flat: [String]) -> [PickedDocument]`
 

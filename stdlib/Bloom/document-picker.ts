@@ -84,3 +84,14 @@ export async function documentDataURL(
 ): Promise<string> {
   throw new Error('Bloom: no file reader in this build');
 }
+
+/** `saveFile(data:name:type:)` where Bloom has no file saver (React Native without the native layer): the web's and Android's are the build's. */
+export async function documentSave(
+  _text: string,
+  _name: string,
+  _mimeType: string,
+): Promise<boolean> {
+  throw new Error(
+    'Bloom: no file saver in this build (the web downloads, Android asks where to save)',
+  );
+}

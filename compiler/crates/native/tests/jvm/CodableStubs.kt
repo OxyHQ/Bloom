@@ -35,6 +35,8 @@ internal fun formatDateFields(ms: Double, locale: String, options: Map<String, S
 
 internal fun formatRelative(value: Double, unit: String, locale: String, style: String): String = "${value.toLong()} $unit"
 
+internal fun formatRelativeNumeric(value: Double, unit: String, locale: String, style: String): String = "${value.toLong()} $unit"
+
 internal fun dateParts(ms: Double, utc: Boolean): DateComponents {
   val zone = if (utc) java.time.ZoneOffset.UTC else java.time.ZoneId.systemDefault()
   val t = java.time.Instant.ofEpochMilli(ms.toLong()).atZone(zone)

@@ -32,3 +32,41 @@ export function observeAppForeground(onChange: (front: boolean) => void): () => 
   doc.addEventListener('visibilitychange', changed);
   return () => doc.removeEventListener('visibilitychange', changed);
 }
+
+// `NetworkStatus`: the Network Information API where the browser has it (`navigator.connection`, Chrome on Android), else nothing known.
+
+type NetworkInformationLike = {
+  type?: string;
+  saveData?: boolean;
+  addEventListener?(type: 'change', listener: () => void): void;
+  removeEventListener?(type: 'change', listener: () => void): void;
+};
+
+function connection(): NetworkInformationLike | undefined {
+  return (globalThis as { navigator?: { connection?: NetworkInformationLike } }).navigator
+    ?.connection;
+}
+
+const KINDS = new Set(['wifi', 'cellular', 'ethernet']);
+
+/** The link's kind: `wifi`, `cellular` or `ethernet` as the browser says it, `offline` for its `none`, else `unknown`. */
+export function networkKindName(): string {
+  const type = connection()?.type;
+  if (type === 'none') return 'offline';
+  return type !== undefined && KINDS.has(type) ? type : 'unknown';
+}
+
+/** Whether data costs the person: a cellular link, or the browser asked to save data (Save-Data). */
+export function networkIsMetered(): boolean {
+  const info = connection();
+  return info?.type === 'cellular' || info?.saveData === true;
+}
+
+/** Calls `onChange` at each change of the connection from now on; returns the unsubscribe (nothing where the browser has no API). */
+export function observeNetwork(onChange: () => void): () => void {
+  const info = connection();
+  if (!info?.addEventListener) return () => {};
+  const changed = () => onChange();
+  info.addEventListener('change', changed);
+  return () => info.removeEventListener?.('change', changed);
+}

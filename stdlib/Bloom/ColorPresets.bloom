@@ -2,6 +2,7 @@
 //
 //     let offered = colorPresetNames().filter { name in !premiumColorPresetNames().contains(name) }
 //     Text("x").colorPreset(namedColorPreset(saved))
+//     Item(colorPresetLabel(name))                              // "Amethyst + Ochre + Emerald"
 //
 // The lists are the theme's own (`APP_COLOR_NAMES`, `HANDLE_COLOR_NAMES`, `PREMIUM_COLOR_NAMES`), in the registry's order: a preset added or gated there is added or gated here,
 // with nothing written twice. Who is *allowed* a preset is the app's rule (Mention lets a Deck panel wear any that is not premium): these are the data the rule reads. A preset
@@ -23,6 +24,67 @@ public func handleColorPresets() -> [String] { handleColorPresetNames() }
 
 /// The presets sold with a subscription.
 public func premiumColorPresets() -> [String] { premiumColorPresetNames() }
+
+/// The presets whose name as people read it is not their capitalised id: the registry's `displayName` (`COLOR_PRESET_REGISTRY`), so a picker
+/// says "Amethyst + Ochre + Emerald" for `amethyst-current` and "Slate" for `gray`.
+let COLOR_PRESET_DISPLAY_NAMES: [String: String] = [
+  "faircoin": "FairCoin",
+  "gray": "Slate",
+  "mono": "Monochrome",
+  "grove": "Grove + Marigold",
+  "ember": "Terracotta + Saffron",
+  "merlot": "Oxblood + Coral",
+  "cobalt": "Cobalt + Signal Yellow",
+  "jade": "Jade + Tangerine",
+  "pine": "Pine + Rose",
+  "olive": "Olive + Lilac",
+  "lagoon": "Teal + Coral",
+  "navy": "Navy + Apricot",
+  "azure": "Sky + Vermilion",
+  "violet": "Violet + Lime",
+  "lavender": "Lavender + Brass",
+  "plum": "Plum + Aqua",
+  "cherry": "Cherry + Powder Blue",
+  "chocolate": "Chocolate + Cyan",
+  "graphite": "Graphite + Acid",
+  "forest-fire": "Forest + Crimson + Marigold",
+  "malachite-rush": "Malachite + Copper + Cobalt",
+  "moss-voltage": "Moss + Petrol + Electric Purple",
+  "viridian-orbit": "Viridian + Purple + Safety Orange",
+  "acid-canopy": "Acid Canopy + Cobalt + Magenta",
+  "pacific-flare": "Pacific + Ochre + Blue Violet",
+  "reef-pulse": "Reef + Burnt Orange + Raspberry",
+  "electric-tide": "Electric Blue + Violet + Acid Lime",
+  "arctic-signal": "Arctic Cyan + Navy + Fuchsia",
+  "ultramarine-gold": "Ultramarine + Rust + Gold",
+  "midnight-citrus": "Midnight Indigo + Teal + Citrus",
+  "persimmon-wave": "Persimmon + Marine + Sun Yellow",
+  "solar-flux": "Solar Orange + Magenta + Deep Cyan",
+  "paprika-current": "Paprika + Olive + Turquoise",
+  "crimson-spark": "Crimson + Teal + Electric Lime",
+  "flamenco-sun": "Flamenco Red + Emerald + Sunbeam",
+  "saffron-depth": "Saffron + Aubergine + Royal Blue",
+  "clay-current": "Clay + Gold + Fuchsia",
+  "bronze-neon": "Bronze + Emerald + Neon Berry",
+  "copper-field": "Copper + Emerald + Royal Blue",
+  "umber-signal": "Umber + Ocean Cyan + Signal Gold",
+  "amethyst-current": "Amethyst + Ochre + Emerald",
+  "ruby-current": "Ruby + Violet + Turquoise",
+  "orchid-flare": "Orchid + Burnt Orange + Cyan",
+  "garnet-acid": "Garnet + Indigo + Acid Lime",
+  "indigo-ember": "Indigo + Ember + Turquoise",
+  "raspberry-gold": "Raspberry + Antique Gold + Cobalt",
+  "ink-orange": "Ink + Purple + Safety Orange",
+  "charcoal-lime": "Charcoal + Cobalt + Electric Lime",
+  "pewter-current": "Pewter + Purple + Turquoise",
+]
+
+/// A preset's name as people read it, for a picker's rows (`blue` is "Blue", `amethyst-current` "Amethyst + Ochre + Emerald"): the app's own
+/// word where its catalogs have one (`colorPreset.<name>`, `colorPreset.amethyst-current`), else the registry's name, in English.
+public func colorPresetLabel(_ name: String) -> String {
+  let english = COLOR_PRESET_DISPLAY_NAMES[name] ?? name.components(separatedBy: "-").map { word in word.prefix(1).uppercased() + word.dropFirst() }.joined(separator: " ")
+  return String.localized("colorPreset.\(name)", defaultValue: english)
+}
 
 /// The preset a persisted name stands for, or none when no preset has it.
 public func namedColorPreset(_ name: String) -> ColorPreset? { colorPresetNamed(name) }

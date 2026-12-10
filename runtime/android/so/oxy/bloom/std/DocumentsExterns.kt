@@ -37,6 +37,19 @@ internal suspend fun documentsPick(types: List<String>, multiple: Boolean): List
   return out
 }
 
+/**
+ * `saveFile(data:name:type:)`: asks where to save (`ACTION_CREATE_DOCUMENT`, [name] filled in) and writes [text] there as UTF-8; false when
+ * the person backs out. A provider that refuses the write throws.
+ */
+internal suspend fun documentSave(text: String, name: String, mimeType: String): Boolean {
+  val uri = BloomResults.createDocument(name, mimeType) ?: return false
+  withContext(Dispatchers.IO) {
+    val stream = BloomPlatform.context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.FileNotFoundException(uri.toString())
+    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+  }
+  return true
+}
+
 /** A React Native port's own picker: a native build has the system's, so it is not used. */
 internal fun documentsInstall(picker: JSONValue) {}
 

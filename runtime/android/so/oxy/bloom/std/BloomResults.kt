@@ -4,10 +4,13 @@
 // is answered as the person declining.
 package so.oxy.bloom.std
 
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableIntStateOf
 import java.lang.ref.WeakReference
@@ -25,6 +28,8 @@ object BloomResults {
   @Volatile private var documents: ActivityResultLauncher<Array<String>>? = null
   @Volatile private var multipleDocuments: ActivityResultLauncher<Array<String>>? = null
   @Volatile private var pendingDocuments: CompletableDeferred<List<Uri>>? = null
+  @Volatile private var newDocument: ActivityResultLauncher<Pair<String, String>>? = null
+  @Volatile private var pendingNewDocument: CompletableDeferred<Uri?>? = null
 
   /** Bumped when a permission request ends: what draws from a permission (a camera preview) reads it and draws again. */
   val permissionChanges = mutableIntStateOf(0)
@@ -51,6 +56,9 @@ object BloomResults {
     multipleDocuments = host.registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
       pendingDocuments?.complete(uris)
     }
+    newDocument = host.registerForActivityResult(CreateTypedDocument()) { uri ->
+      pendingNewDocument?.complete(uri)
+    }
   }
 
   /** Shows the system's prompt for [names] (Android permission names) and gives the person's answer for each. */
@@ -72,6 +80,18 @@ object BloomResults {
     return pending.await().take(maxOf(1, limit))
   }
 
+  /**
+   * Asks the person where to save a new document (the Storage Access Framework's `ACTION_CREATE_DOCUMENT`), named [name] and of the MIME
+   * type [mimeType], and gives where they chose (none when they back out).
+   */
+  internal suspend fun createDocument(name: String, mimeType: String): Uri? {
+    val launcher = newDocument ?: return null
+    val pending = CompletableDeferred<Uri?>()
+    pendingNewDocument = pending
+    withContext(Dispatchers.Main.immediate) { launcher.launch(name to mimeType) }
+    return pending.await()
+  }
+
   /** Shows the system's document picker (the Storage Access Framework) for [types] (MIME types) and gives what the person picked. */
   internal suspend fun pickDocuments(types: List<String>, multiple: Boolean): List<Uri> {
     val launcher = (if (multiple) multipleDocuments else documents) ?: return emptyList()
@@ -80,4 +100,19 @@ object BloomResults {
     withContext(Dispatchers.Main.immediate) { launcher.launch(types.ifEmpty { listOf("*/*") }.toTypedArray()) }
     return pending.await()
   }
+}
+
+/**
+ * `ACTION_CREATE_DOCUMENT` for a name and a MIME type given per request (`ActivityResultContracts.CreateDocument` fixes its type when it is
+ * registered, which is before the activity starts and before anything is saved).
+ */
+private class CreateTypedDocument : ActivityResultContract<Pair<String, String>, Uri?>() {
+  override fun createIntent(context: Context, input: Pair<String, String>): Intent =
+    Intent(Intent.ACTION_CREATE_DOCUMENT)
+      .addCategory(Intent.CATEGORY_OPENABLE)
+      .setType(input.second.ifEmpty { "application/octet-stream" })
+      .putExtra(Intent.EXTRA_TITLE, input.first)
+
+  override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+    if (resultCode == android.app.Activity.RESULT_OK) intent?.data else null
 }

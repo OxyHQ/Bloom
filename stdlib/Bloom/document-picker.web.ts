@@ -112,3 +112,23 @@ export async function documentDataURL(
   // `FileReader` writes the blob's own type; a given one replaces it.
   return mimeType ? read.replace(/^data:[^;,]*/, `data:${mimeType}`) : read;
 }
+
+/**
+ * `saveFile(data:name:type:)`: the text as a file the browser downloads under `name` (an `<a download>` over a `blob:` URL, clicked from the
+ * person's gesture), always true once handed to it: a browser says nothing of where the person put it.
+ */
+export async function documentSave(text: string, name: string, mimeType: string): Promise<boolean> {
+  const doc = (globalThis as { document?: Document }).document;
+  if (!doc?.body) throw new Error('Bloom: nowhere to save a file here (no DOM)');
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+  const link = doc.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.style.display = 'none';
+  doc.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Revoking at once can cancel the download the click has only just queued.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+  return true;
+}

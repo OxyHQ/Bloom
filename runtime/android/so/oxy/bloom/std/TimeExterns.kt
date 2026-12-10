@@ -163,7 +163,14 @@ internal fun withoutDayPeriod(pattern: String): String {
 }
 
 /** `Intl.RelativeTimeFormat` (`numeric: "auto"`): "in 3 minutes", "yesterday". */
-internal fun formatRelative(value: Double, unit: String, locale: String, style: String): String {
+internal fun formatRelative(value: Double, unit: String, locale: String, style: String): String =
+  relativeFormat(value, unit, locale, style, numeric = false)
+
+/** `Intl.RelativeTimeFormat` (`numeric: "always"`): "1 day ago", never "yesterday". */
+internal fun formatRelativeNumeric(value: Double, unit: String, locale: String, style: String): String =
+  relativeFormat(value, unit, locale, style, numeric = true)
+
+private fun relativeFormat(value: Double, unit: String, locale: String, style: String, numeric: Boolean): String {
   val icuStyle =
     when (style) {
       "short" -> android.icu.text.RelativeDateTimeFormatter.Style.SHORT
@@ -188,7 +195,7 @@ internal fun formatRelative(value: Double, unit: String, locale: String, style: 
       else -> android.icu.text.RelativeDateTimeFormatter.RelativeDateTimeUnit.YEAR
     }
   // API 28+ (every device Bloom's Compose islands run on supports it; minSdk 26 reads numerically).
-  if (android.os.Build.VERSION.SDK_INT >= 28) return f.format(value, u)
+  if (android.os.Build.VERSION.SDK_INT >= 28) return if (numeric) f.formatNumeric(value, u) else f.format(value, u)
   return "${value.toLong()} $unit"
 }
 

@@ -640,6 +640,7 @@ public func days(_ d: Date) -> [String] {
     d.formatted(.dateTime.month(.abbreviated).day(), locale: "en", timeZone: "UTC"),
     d.formatted(date: .abbreviated, time: .shortened),
     d.formatted(.relative),
+    d.formatted(.relativeTime(presentation: .numeric, unitsStyle: .abbreviated)),
   ]
 }
 "#;

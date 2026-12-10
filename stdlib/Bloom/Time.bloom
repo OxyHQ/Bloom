@@ -7,6 +7,7 @@
 // seconds), and formats for a locale:
 //
 //     Text(post.createdAt.formatted(.relative))                       // "2 minutes ago"
+//     Text(app.lastUsedAt.formatted(.relativeTime(presentation: .numeric, unitsStyle: .abbreviated))) // "8 days ago"
 //     Text(event.startsAt.formatted(date: .abbreviated, time: .shortened)) // "Nov 26, 2026, 6:30 PM"
 //     Text(event.startsAt.formatted(.dateTime.month(.abbreviated).day()))   // "Nov 26"
 
@@ -21,6 +22,7 @@ extern module "./runtime" {
   private func formatDate(_ ms: Double, _ locale: String, _ date: String, _ time: String, _ timeZone: String) -> String
   private func formatDateFields(_ ms: Double, _ locale: String, _ options: [String: String], _ timeZone: String) -> String
   private func formatRelative(_ value: Double, _ unit: String, _ locale: String, _ style: String) -> String
+  private func formatRelativeNumeric(_ value: Double, _ unit: String, _ locale: String, _ style: String) -> String
   private func dateParts(_ ms: Double, _ utc: Bool) -> DateComponents
   private func sameCalendarDay(_ a: Date, _ b: Date, _ utc: Bool) -> Bool
   private func dateFromParts(
@@ -139,6 +141,24 @@ public enum WeekdayStyle {
   case narrow
 }
 
+/// How a relative date names its distance (Swift's `Date.RelativeFormatStyle.Presentation`).
+public enum RelativePresentation {
+  /// Always a number: "1 day ago", "in 1 day" (Intl's `numeric: "always"`).
+  case numeric
+  /// A word where the language has one: "yesterday", "tomorrow", "now" (Intl's `numeric: "auto"`).
+  case named
+}
+
+/// How long a relative date's unit is written (Swift's `Date.RelativeFormatStyle.UnitsStyle`).
+public enum RelativeUnitsStyle {
+  /// "3 minutes ago" (Intl's `long`).
+  case wide
+  /// "3 min. ago" (Intl's `short`).
+  case abbreviated
+  /// "3m ago" (Intl's `narrow`).
+  case narrow
+}
+
 /// How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.abbreviated`,
 /// `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl writes them for
 /// the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English, "26 nov" in Spanish).
@@ -148,6 +168,14 @@ public struct DateFormat: Equatable {
 
   /// "2 minutes ago", "in 3 days", "yesterday".
   public static var relative: DateFormat { DateFormat(kind: "relative", fields: [:]) }
+  /// "8 days ago", "3 min. ago" (Swift's `.relative(presentation:unitsStyle:)`, named apart from `.relative`): the largest unit the distance reaches, as the kit's
+  /// `formatRelativeTime` counts it (seconds under 45, minutes under 45, hours under 22, days under 26, months under 320, then years: no
+  /// weeks, so eight days are "8 days ago", never "last week"). `.numeric` always writes the number ("1 day ago"), `.named` a word where
+  /// the language has one ("yesterday").
+  public static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat {
+    let style = unitsStyle == .abbreviated ? "short" : unitsStyle == .narrow ? "narrow" : "long"
+    return DateFormat(kind: "relativeUnits", fields: ["presentation": presentation == .numeric ? "numeric" : "named", "style": style])
+  }
   /// "2m", "3h", "4d": the short form timelines use.
   public static var abbreviated: DateFormat { DateFormat(kind: "abbreviated", fields: [:]) }
   /// `2026-11-26T18:30:00.000Z`.
@@ -282,6 +310,13 @@ extension Date {
     switch format.kind {
     case "relative":
       return relativeText(self.timeIntervalSince1970 - now.timeIntervalSince1970, locale, "long")
+    case "relativeUnits":
+      return relativeUnitsText(
+        self.timeIntervalSince1970 - now.timeIntervalSince1970,
+        locale,
+        format.fields["style"] ?? "long",
+        format.fields["presentation"] == "numeric",
+      )
     case "abbreviated":
       return abbreviatedText(now.timeIntervalSince1970 - self.timeIntervalSince1970)
     case "iso8601":
@@ -384,6 +419,20 @@ private func relativeText(_ seconds: Double, _ locale: String, _ style: String) 
   if size < 2629800.0 { return formatRelative((seconds / 604800.0).rounded(), "week", locale, style) }
   if size < 31557600.0 { return formatRelative((seconds / 2629800.0).rounded(), "month", locale, style) }
   formatRelative((seconds / 31557600.0).rounded(), "year", locale, style)
+}
+
+/// "8 days ago": the kit's steps (`formatRelativeTime`), no weeks; within 45 seconds, no time at all ("now", "0 seconds ago" numerically).
+private func relativeUnitsText(_ seconds: Double, _ locale: String, _ style: String, _ numeric: Bool) -> String {
+  let size = abs(seconds)
+  let write = { (value: Double, unit: String) -> String in
+    numeric ? formatRelativeNumeric(value, unit, locale, style) : formatRelative(value, unit, locale, style)
+  }
+  if size < 45.0 { return write(0.0, "second") }
+  if size < 2700.0 { return write((seconds / 60.0).rounded(), "minute") }
+  if size < 79200.0 { return write((seconds / 3600.0).rounded(), "hour") }
+  if size < 2246400.0 { return write((seconds / 86400.0).rounded(), "day") }
+  if size < 27648000.0 { return write((seconds / 2592000.0).rounded(), "month") }
+  write((seconds / 31536000.0).rounded(), "year")
 }
 
 /// "now", "5m", "3h", "2d", "4w", "1y": how long ago, in a timeline's short form.

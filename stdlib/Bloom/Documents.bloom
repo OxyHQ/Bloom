@@ -19,6 +19,7 @@ extern module "./document-picker" {
   private func documentsInstall(_ picker: JSONValue)
   private func documentsRelease(_ url: String)
   private func documentDataURL(_ url: String, _ mimeType: String, _ maxSide: Int, _ quality: Int) async throws -> String
+  private func documentSave(_ text: String, _ name: String, _ mimeType: String) async throws -> Bool
 }
 
 /// A kind of document, as Uniform Type Identifiers name them: what a picker offers.
@@ -126,6 +127,16 @@ public enum DocumentPicker {
   /// boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's
   /// native module is not in the build (React Native without Bloom's native layer).
   public static func install(_ picker: JSONValue) { documentsInstall(picker) }
+}
+
+/// Saves `data` as a file the person keeps, named `name` and of the MIME type `type` (SwiftUI's `fileExporter`): the web downloads it (the
+/// browser's own download, into its downloads folder), Android asks where to put it (the Storage Access Framework's `ACTION_CREATE_DOCUMENT`,
+/// the name filled in) and writes it there. True once it is saved (or handed to the browser's download), false when the person backs out of
+/// the system's dialog; it throws when the platform has nowhere to save it (a server, a test) or the write fails.
+///
+///     if try await saveFile(data: export, name: "mention-export.ndjson", type: "application/x-ndjson") { toast(saved) }
+public func saveFile(data: String, name: String, type: String) async throws -> Bool {
+  try await documentSave(data, name, type)
 }
 
 /// The native side's four strings per document (URL, name, size, MIME type), as `PickedDocument`s (one whose URL does

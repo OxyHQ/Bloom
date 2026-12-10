@@ -336,6 +336,19 @@ export function formatRelative(value: number, unit: string, locale: string, styl
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
 }
 
+/** `formatRelative` always with the number (`numeric: "always"`): "1 day ago", never "yesterday". */
+export function formatRelativeNumeric(
+  value: number,
+  unit: string,
+  locale: string,
+  style: string,
+): string {
+  return new Intl.RelativeTimeFormat(locale || undefined, {
+    numeric: 'always',
+    style: style as Intl.RelativeTimeFormatStyle,
+  }).format(value, unit as Intl.RelativeTimeFormatUnit);
+}
+
 /** The calendar fields of `ms` in the device's time zone (UTC with `utc`). */
 export function dateParts(
   ms: number,

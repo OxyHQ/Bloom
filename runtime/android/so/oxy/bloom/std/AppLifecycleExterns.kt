@@ -7,6 +7,10 @@ package so.oxy.bloom.std
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -67,3 +71,70 @@ private object AppForeground {
 internal fun appIsForeground(): Boolean = AppForeground.front
 
 internal fun observeAppForeground(onChange: (Boolean) -> Unit): () -> Unit = AppForeground.observe(onChange)
+
+// `NetworkStatus`: the default network's transport and whether the system counts it as metered (`ConnectivityManager`, the
+// ACCESS_NETWORK_STATE every Bloom app declares). A system that refuses (the permission removed, the callback quota spent) is no network
+// known: `unknown` and unmetered.
+
+private val connectivity: ConnectivityManager?
+  get() = BloomPlatform.context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+private fun defaultCapabilities(): NetworkCapabilities? =
+  try {
+    connectivity?.let { manager -> manager.activeNetwork?.let(manager::getNetworkCapabilities) }
+  } catch (_: RuntimeException) {
+    null
+  }
+
+internal fun networkKindName(): String {
+  val manager = connectivity ?: return "unknown"
+  val caps =
+    try {
+      if (manager.activeNetwork == null) return "offline"
+      defaultCapabilities()
+    } catch (_: RuntimeException) {
+      null
+    } ?: return "unknown"
+  return when {
+    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+    else -> "unknown"
+  }
+}
+
+internal fun networkIsMetered(): Boolean {
+  val caps = defaultCapabilities() ?: return false
+  return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+}
+
+/** Calls [onChange] on the main thread at each change of the default network; the call it returns stops it. */
+internal fun observeNetwork(onChange: () -> Unit): () -> Unit {
+  val manager = connectivity ?: return {}
+  val main = android.os.Handler(android.os.Looper.getMainLooper())
+  val callback =
+    object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) {
+        main.post { onChange() }
+      }
+
+      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+        main.post { onChange() }
+      }
+
+      override fun onLost(network: Network) {
+        main.post { onChange() }
+      }
+    }
+  return try {
+    manager.registerDefaultNetworkCallback(callback)
+    {
+      try {
+        manager.unregisterNetworkCallback(callback)
+      } catch (_: RuntimeException) {}
+    }
+  } catch (_: RuntimeException) {
+    {}
+  }
+}
