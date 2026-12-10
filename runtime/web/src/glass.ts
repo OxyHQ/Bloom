@@ -9,12 +9,16 @@
 /**
  * Makes `e` glass (`.bl-glass`), or no glass again with `false`. Every glass of the runtime is made here: a glass button, a group's island,
  * the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate. Whether it is also a step of the
- * paint ladder (`.bl-surface`, what its content is painted on) is the caller's.
+ * paint ladder (`.bl-surface`, what its content is painted on) is the caller's. `overlay`: the glass of a floating panel (a menu, a popover,
+ * a hover card, a select's list, a date picker, a dialog, a sheet), the same glass under a more opaque veil (`--glass-overlay-veil`), so
+ * what it holds reads over busy content.
  */
-export function glass(e: HTMLElement, on = true): void {
+export function glass(e: HTMLElement, on = true, level?: 'overlay'): void {
   // Glass is the view's material: a flat one it had (a button's) gives way.
   if (on) e.classList.remove('bl-material');
   e.classList.toggle('bl-glass', on);
+  if (on && level) e.setAttribute('data-bl-glass', level);
+  else e.removeAttribute('data-bl-glass');
 }
 
 /** How long a light that woke up moves before it rests: one lap of Alia's light. */

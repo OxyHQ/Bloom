@@ -1191,7 +1191,7 @@ export function dialogSurface(
   // The backdrop is Bloom's one (`backdrop.ts`), a button: "Dismiss <the dialog's name>".
   const backdrop = Backdrop(undefined, 'bl-dialog-backdrop');
   const panel = el('div', 'bl-dialog');
-  makeGlass(panel);
+  makeGlass(panel, true, 'overlay');
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
   panel.tabIndex = -1;

@@ -8,6 +8,9 @@ public enum GlassTokens {
   public static let veilLight: Double = 0.2
   public static let veilDark: Double = 0.12
   public static let tintedVeil: Double = 0.72
+  /// A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque.
+  public static let overlayVeilLight: Double = 0.5
+  public static let overlayVeilDark: Double = 0.4
   /// The scrim behind every modal: its colour at `scrimAlpha` over the page blurred `scrimBlur` points.
   public static let scrimColor = Color(red: 0.0588, green: 0.0588, blue: 0.0588)
   public static let scrimAlpha: Double = 0.73

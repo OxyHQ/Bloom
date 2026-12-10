@@ -123,7 +123,7 @@ export function m$popover(
     ? (presented as readonly [Value<boolean>, (open: boolean) => unknown])
     : [presented as Value<boolean>, undefined];
   const panel = el('div', 'bl-floating bl-popover bl-surface');
-  glass(panel);
+  glass(panel, true, 'overlay');
   panel.setAttribute('role', 'dialog');
   panel.appendChild(body.content);
   // A press on the panel keeps focus where it is (the text field typing under it); a field of the panel's own takes it.

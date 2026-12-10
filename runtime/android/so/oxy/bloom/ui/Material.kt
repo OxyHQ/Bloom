@@ -180,7 +180,8 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
   val base = Colors.page
   val currentBase by rememberUpdatedState(base)
   val density = LocalDensity.current.density
-  val trigger = rememberLensTrigger(GlassValue.regular)
+  // A dialog, a sheet, a popover or an anchored menu: a floating panel, at the overlay's veil.
+  val trigger = rememberLensTrigger(GlassValue.regular, overlay = true)
   val radius = corner.value * density
   val corners = remember(detached, radius) { if (detached) null else listOf(radius, radius, 0f, 0f) }
   val backdrop = remember(root) { GlassBackdrop.forRoot(root) }
@@ -466,19 +467,20 @@ private class PageLens(private val density: Float, context: android.content.Cont
 
 /**
  * The base's trigger record for a glass value: Bloom's one glass (`GlassTokens`, spec.glass): its blur, its veil (the theme's
- * background at the scheme's veil, or a tinted glass's own colour at its opacity, the tinted veil by default), and the upstream base's
- * absorb. There is no clear glass: every glass is veiled and blurred.
+ * background at the scheme's veil, a floating panel's at the overlay's [overlay], or a tinted glass's own colour at its opacity, the
+ * tinted veil by default), and the upstream base's absorb. There is no clear glass: every glass is veiled and blurred.
  */
 @Composable
-private fun rememberLensTrigger(value: GlassValue): GlassTriggerConfigRecord {
+private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): GlassTriggerConfigRecord {
   val tint = value.tint
   val veil = tint ?: Colors.background
   val dark = LocalDark.current
-  return remember(veil, tint != null, value.tintOpacity, dark) {
+  return remember(veil, tint != null, value.tintOpacity, dark, overlay) {
     GlassTriggerConfigRecord(
       blur = GlassTokens.BlurDp,
       tintColor = android.graphics.Color.valueOf(veil.toArgb()),
       tintOpacity = if (tint != null) value.tintOpacity?.value ?: GlassTokens.TintedVeil
+      else if (overlay) (if (dark) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight)
       else if (dark) GlassTokens.VeilDark else GlassTokens.VeilLight,
       absorb = GlassAbsorbRecord(duration = 0.48f),
     )

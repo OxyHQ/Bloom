@@ -218,7 +218,7 @@ export function UserHoverCard(
 ): BloomElement {
   // Its own surface is Bloom's glass, as a menu's: inside a surfaced panel it paints none (`nodes.css`).
   const card: BloomElement = el('div', 'bl-user-card');
-  glass(card);
+  glass(card, true, 'overlay');
   effect(() => draw(card, $v(displayName) ?? '', $v(options) ?? {}));
   return own(card, {});
 }

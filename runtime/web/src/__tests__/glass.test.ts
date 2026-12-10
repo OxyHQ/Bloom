@@ -147,3 +147,37 @@ test('no glass fades or blurs itself: an opacity or a filter on a glass would ma
   }
   expect(found).toEqual([]);
 });
+
+test('a floating panel is the same glass under the overlay’s veil, more opaque than an island’s, per scheme', () => {
+  const panel = document.createElement('div');
+  glass(panel, true, 'overlay');
+  expect(panel.getAttribute('data-bl-glass')).toBe('overlay');
+  glass(panel, false);
+  expect(panel.hasAttribute('data-bl-glass')).toBe(false);
+  const sheet = STYLESHEET.replace(/\s+/g, ' ');
+  const island = (scheme: RegExp) => Number(scheme.exec(sheet)?.[1]);
+  const light = /:root\{[^}]*--glass-veil:([\d.]+)/;
+  const lightOverlay = /:root\{[^}]*--glass-overlay-veil:([\d.]+)/;
+  const dark = /\[data-bloom-scheme=dark\]\{[^}]*--glass-veil:([\d.]+)/;
+  const darkOverlay = /\[data-bloom-scheme=dark\]\{[^}]*--glass-overlay-veil:([\d.]+)/;
+  expect(island(lightOverlay)).toBeGreaterThan(island(light));
+  expect(island(darkOverlay)).toBeGreaterThan(island(dark));
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain(
+    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); }',
+  );
+  // Every floating panel asks for it.
+  for (const file of [
+    'menu.ts',
+    'popover.ts',
+    'listbox.ts',
+    'hover-card.ts',
+    'user-hover-card.ts',
+    'date-picker.ts',
+    'sheet.ts',
+    'nodes.ts',
+  ])
+    expect(
+      `${file}: ${readFileSync(join(__dirname, '..', file), 'utf8').includes("'overlay')")}`,
+    ).toBe(`${file}: true`);
+});

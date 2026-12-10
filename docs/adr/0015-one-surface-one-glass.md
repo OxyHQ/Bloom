@@ -20,7 +20,7 @@ look on web and native, near-zero idle cost and fast scroll, pure flow layout, g
 | Material | What | Web | Android | iOS |
 | --- | --- | --- | --- | --- |
 | `solid` | cards, toasts, fields, solid/subtle/outline buttons | `.bl-material` (`--bl-fill`), `--surface-hairline` (an elevation is the hairline, never a shadow) | `flatMaterial` | the theme colour |
-| `glass` | glass buttons, islands, the bottom bar, search, menus, popovers, sheets, dialogs | `.bl-glass` (`glass(e)`, `glass.ts`) | `bloomGlass` | `glassEffect` |
+| `glass` | glass buttons, islands, the bottom bar, search; and, at the `overlay` level (the same glass under a more opaque veil, `spec.glass.overlay`), menus, popovers, hover cards, selects, date pickers, sheets, dialogs | `.bl-glass` (`glass(e)`, `glass(e, true, 'overlay')`, `glass.ts`) | `bloomGlass`; panels `OverlayVeil*` | `glassEffect`; panels `.glass(.overlay)` |
 | `scrim` | the one backdrop behind every modal | `.bl-backdrop`, `--scrim-color`, `--scrim-filter` | `OverlayBackdrop` | the same numbers |
 
 No component paints its own background, blur or rim outside these, and nothing casts a shadow (the owner's call, 2026-12-10: no shadow he did not ask for; `no-shadow.test.ts`). There is no clear glass.

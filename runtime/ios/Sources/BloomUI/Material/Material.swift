@@ -4,7 +4,8 @@
 import SwiftUI
 
 /// The one glass (ADR 0015: there is no clear glass).
-public enum BloomGlassKind: Sendable, Equatable { case regular }
+/// `regular`: a bar's island, a control; `overlay`: a floating panel's glass (a sheet, a popover), the same glass under a more opaque veil.
+public enum BloomGlassKind: Sendable, Equatable { case regular, overlay }
 
 /// What a surface is made of.
 public enum BloomMaterial: Sendable, Equatable {
@@ -72,11 +73,13 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   @available(iOS 26.0, macOS 26.0, *)
   private var systemGlass: Glass {
     switch material {
-    case .glass(_, let tint, let opacity, let interactive):
+    case .glass(let kind, let tint, let opacity, let interactive):
       // Bloom's one glass (spec.glass, ADR 0015): regular and veiled, never clear; untinted, the theme's background at the scheme's
       // veil; tinted, its colour at its opacity, the tinted veil by default.
       let veil = tint.map { BloomColor($0).opacity(opacity ?? GlassTokens.tintedVeil) }
-        ?? BloomColor(.background).opacity(colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight)
+        ?? BloomColor(.background).opacity(kind == .overlay
+          ? (colorScheme == .dark ? GlassTokens.overlayVeilDark : GlassTokens.overlayVeilLight)
+          : (colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight))
       return Glass.regular.tint(palette.color(veil)).interactive(interactive)
     case .glassProminent(let role):
       return Glass.regular.tint(palette.color(BloomColor(role))).interactive(true)

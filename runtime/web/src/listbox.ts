@@ -68,7 +68,7 @@ function isSpace(key: string): boolean {
 /** Opens a select's list under `o.anchor`. */
 export function openListbox(o: ListboxOptions): Listbox {
   const panel = el('div', 'bl-floating bl-listbox bl-surface');
-  glass(panel);
+  glass(panel, true, 'overlay');
   if (o.className) panel.classList.add(o.className);
   if (o.width !== undefined) panel.style.width = `${o.width}px`;
   const checks = o.checks !== false;

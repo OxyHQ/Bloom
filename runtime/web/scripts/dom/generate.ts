@@ -488,6 +488,7 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
     '--glass-body': `blur(${sigma(g.blur)}px) saturate(${n(g.saturation / slope)}) ${line(slope, offset)}`,
     '--glass-veil': n(g.veil),
     '--glass-tinted-veil': n(glass.tinted.veil),
+    '--glass-overlay-veil': n(glass.overlay[mode].veil),
     '--glass-rim': `saturate(${n(v.saturation)}) ${line(v.gain, v.lift)}`,
     '--glass-rim-width': `${n(glass.rim.width)}px`,
     '--state-hover': n(glass.state.hover),
@@ -528,6 +529,9 @@ object GlassTokens {
   const val VeilDark = ${f(glass.dark.veil)}
   /** A tinted glass's veil of its own colour. */
   const val TintedVeil = ${f(glass.tinted.veil)}
+  /** A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque. */
+  const val OverlayVeilLight = ${f(glass.overlay.light.veil)}
+  const val OverlayVeilDark = ${f(glass.overlay.dark.veil)}
   /** The rim's light on the sides (full above and below). */
   const val RimAlphaLight = ${f(glass.light.rimAlpha)}
   const val RimAlphaDark = ${f(glass.dark.rimAlpha)}
@@ -559,6 +563,9 @@ public enum GlassTokens {
   public static let veilLight: Double = ${d(glass.light.veil)}
   public static let veilDark: Double = ${d(glass.dark.veil)}
   public static let tintedVeil: Double = ${d(glass.tinted.veil)}
+  /// A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque.
+  public static let overlayVeilLight: Double = ${d(glass.overlay.light.veil)}
+  public static let overlayVeilDark: Double = ${d(glass.overlay.dark.veil)}
   /// The scrim behind every modal: its colour at \`scrimAlpha\` over the page blurred \`scrimBlur\` points.
   public static let scrimColor = Color(red: ${d(r! / 255)}, green: ${d(g! / 255)}, blue: ${d(b! / 255)})
   public static let scrimAlpha: Double = ${d(glass.scrim.alpha)}

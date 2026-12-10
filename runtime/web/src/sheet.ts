@@ -208,7 +208,7 @@ export function m$sheet(
         $r(() =>
           $v(descriptor.background) != null ? 'flat' : ($v(descriptor.material) ?? 'surface'),
         ),
-        (value) => glass(panel, value !== 'flat'),
+        (value) => glass(panel, value !== 'flat', 'overlay'),
       );
       bind(descriptor.background, (value) => {
         const fill = value == null ? undefined : color(value);

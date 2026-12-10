@@ -497,7 +497,7 @@ extension View {
   ) -> some View {
     BloomSheetChoice(
       fullScreen: fullScreen, isPresented: isPresented, label: label, content: content,
-      detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.regular),
+      detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
         detached: detached, showDragIndicator: showDragIndicator, label: label,
         glassIdentity: glassIdentity, glassTransition: glassTransition, sheet: content)),
       base: self

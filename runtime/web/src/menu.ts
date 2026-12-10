@@ -249,7 +249,7 @@ export interface MenuPanel {
 export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
   const { anchor } = o;
   const panel = el('div', 'bl-floating bl-menu bl-surface');
-  glass(panel);
+  glass(panel, true, 'overlay');
   panel.setAttribute('role', 'menu');
   panel.setAttribute('aria-label', 'Menu');
   const list = el('div', 'bl-menu-list');

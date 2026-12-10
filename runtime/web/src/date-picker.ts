@@ -380,7 +380,7 @@ export function DatePicker(selection: DateBinding): BloomElement {
     month.setDate(1);
 
     const panel = el('div', 'bl-floating bl-date-picker-panel');
-    glass(panel);
+    glass(panel, true, 'overlay');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', messages[5]);
     const card = el('div', 'bl-date-picker-month');

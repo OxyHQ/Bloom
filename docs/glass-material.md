@@ -12,7 +12,7 @@ by every runtime. There is no clear glass: every glass is tinted and blurred.
 | Layer | What it draws | Web (`.bl-glass`, `nodes.css`) | Android (`GlassRenderer`, `GlassShaders.kt`) |
 | --- | --- | --- | --- |
 | Body | what is behind, blurred 5 dp, saturated (1.2 light, 1.3 dark), its levels lifted (black 0.4 light; 0.125 and a roll-off of highlights dark) | `::before`, `backdrop-filter: var(--glass-body)`: blur, then `saturate` `contrast` `brightness` (the levels as a line) | the recorded backdrop through `createBlurEffect` and the face shader (`face`) |
-| Veil | the theme's background over the body, 20 % light, 12 % dark (a tinted glass: its own colour, 72 %) | `::before`'s background, `--glass-veil` of `--glass-tint` or `--background` | `faceFill` |
+| Veil | the theme's background over the body, 20 % light, 12 % dark; a floating panel's (menu, popover, hover card, select, date picker, dialog, sheet: `overlay`) 50 % light, 40 % dark; a tinted glass: its own colour, 72 % | `::before`'s background, `--glass-veil` of `--glass-tint` or `--background` (`--glass-overlay-veil` on `[data-bl-glass=overlay]`) | `faceFill` |
 | Rim | a line 1 dp inside the edge, the glass under it passed through vibrance (gain 0.9117 × saturation 1.29, + 0.1471); full above and below, 0.55 on the sides in light | `::after`, `backdrop-filter: var(--glass-rim)` masked to the ring and the light's direction | `glassVibrant`, `rimAlpha` |
 | Shadow | none, nor an inner band (the owner's call: no shadow he did not ask for) | none | none |
 

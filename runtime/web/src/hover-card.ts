@@ -246,7 +246,7 @@ export function HoverCard(trigger: Child, content: Content): BloomElement {
     panel.setAttribute('aria-label', label);
     if (testID !== undefined) panel.setAttribute('data-testid', testID);
     panel.classList.toggle('bl-hover-card-bare', !padded);
-    glass(panel, padded);
+    glass(panel, padded, 'overlay');
     // The card's view is built now, in a root of its own: the page that holds a hundred triggers builds none.
     let stop: (() => void) | undefined;
     try {
