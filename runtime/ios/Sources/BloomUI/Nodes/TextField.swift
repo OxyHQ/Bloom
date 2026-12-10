@@ -24,6 +24,9 @@ public struct TextField: View {
   private var keyboardType: Tokens.Keyboard?
   private var lines: Int?
   private var readOnly = false
+  /// `.icon(.search)`, `.trailingIcon(…)`: a glyph in the field before or after the text, in the muted ink.
+  private var leadingGlyph: Glyph?
+  private var trailingGlyph: Glyph?
   /// `.focused($typing)`: the field's focus, both ways (the app's Bool, SwiftUI's focus state kept equal to it).
   private var focusBinding: Binding<Bool>?
   @FocusState private var focused: Bool
@@ -40,6 +43,8 @@ public struct TextField: View {
     let label = prompt ?? placeholder
     // `.floatingLabel()`: the label still names the field, its prompt is empty: the label is drawn in the field instead (`FloatingFieldLabel`).
     let shown = floating ? SwiftUI.Text(verbatim: "") : nil
+    SwiftUI.HStack(spacing: 8) {
+    if let leadingGlyph { Icon(leadingGlyph).size(.sm).bloomForeground(BloomColor(.muted)) }
     Group {
       if let lines, lines > 1 {
         SwiftUI.TextField(label, text: bound, prompt: shown, axis: .vertical).lineLimit(1...lines)
@@ -56,6 +61,8 @@ public struct TextField: View {
     .modifier(KeyboardKind(kind: keyboardType))
     .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !text.isEmpty))
     .disabled(readOnly)
+    if let trailingGlyph { Icon(trailingGlyph).size(.sm).bloomForeground(BloomColor(.muted)) }
+    }
     .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled))
     .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
     .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
@@ -82,6 +89,8 @@ public struct TextField: View {
   /// `.multiline(4)`: grows to that many lines.
   public func multiline(_ lines: Int = 4) -> Self { var f = self; f.lines = lines; return f }
   public func editable(_ value: Bool = true) -> Self { var f = self; f.readOnly = !value; return f }
+  public func icon(_ value: Glyph?) -> Self { var f = self; f.leadingGlyph = value; return f }
+  public func trailingIcon(_ value: Glyph?) -> Self { var f = self; f.trailingGlyph = value; return f }
   /// `.size(…)`: the shell keeps the field's 36 (Kotlin's field is one size on a phone).
   public func size(_ value: Tokens.ControlSize) -> Self { self }
 }

@@ -587,3 +587,92 @@ extension View {
   }
 }
 #endif
+
+#if canImport(SwiftUI)
+extension OpenURLAction {
+  /// `openURL(url)` of Bloom's URL.
+  @MainActor public func callAsFunction(_ url: BloomURL) {
+    if let target = URL(string: url.absoluteString) { self(target) }
+  }
+}
+
+extension View {
+  /// `.background(role)` of a colour role value.
+  @_disfavoredOverload public func bloomBackground(_ role: Tokens.ColorRole) -> some View { bloomBackground(BloomColor(stringLiteral: role.rawValue)) }
+
+  /// `.padding(.vertical, gutter)` of a space token value.
+  @_disfavoredOverload public func bloomPadding(_ edge: Tokens.Edge, _ space: Tokens.Space) -> some View {
+    bloomPadding(edge, Tokens.Padding(rawValue: space.rawValue) ?? .none)
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.foreground(role)` of a colour role value.
+  @_disfavoredOverload public func bloomForeground(_ role: Tokens.ColorRole) -> some View {
+    bloomForeground(BloomColor(stringLiteral: role.rawValue))
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.label(on ? text : none)`: what VoiceOver reads, when there is something to read.
+  @_disfavoredOverload @ViewBuilder public func bloomLabel(_ text: String?) -> some View {
+    if let text { accessibilityLabel(text) } else { self }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.frame(width: sizes.avatarSize.card, height: …)`: an avatar or icon size's points as the frame.
+  @_disfavoredOverload public func bloomFrame(width: Tokens.AvatarSize, height: Tokens.AvatarSize) -> some View {
+    frame(width: CGFloat(width.value), height: CGFloat(height.value))
+  }
+  @_disfavoredOverload public func bloomFrame(width: Tokens.IconSize, height: Tokens.IconSize) -> some View {
+    frame(width: CGFloat(width.value), height: CGFloat(height.value))
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+private struct PathnameKey: EnvironmentKey { static let defaultValue = "/" }
+private struct BloomLocaleKey: EnvironmentKey {
+  static var defaultValue: BloomLocale { BloomLocale.current }
+}
+
+extension EnvironmentValues {
+  /// `@Environment(\.pathname)`: the path of the route on screen (`/post/42`), set by the navigation stack.
+  public var pathname: String {
+    get { self[PathnameKey.self] }
+    set { self[PathnameKey.self] = newValue }
+  }
+
+  /// `@Environment(\.locale)` as Bloom reads it: the standard library's `Locale` (the preferred one, else the device's).
+  public var bloomLocale: BloomLocale {
+    get { self[BloomLocaleKey.self] }
+    set { self[BloomLocaleKey.self] = newValue }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+private struct BottomBarStyleKey: EnvironmentKey { static let defaultValue = Tokens.BottomBarStyle.glass }
+
+extension EnvironmentValues {
+  /// `.tabBarStyle(.bare)`: the bottom bar's look (its glass capsule, or the bare bar with its plate).
+  public var bloomBottomBarStyle: Tokens.BottomBarStyle {
+    get { self[BottomBarStyleKey.self] }
+    set { self[BottomBarStyleKey.self] = newValue }
+  }
+}
+
+extension View {
+  /// `.tabBarStyle(.glass)`, `.tabBarStyle(.bare)`: Bloom's bottom bar, in that look.
+  public func bloomTabBarStyle(_ style: Tokens.BottomBarStyle) -> some View {
+    environment(\.bloomBottomBarStyle, style).environment(\.bloomTabBarStyle, .bloom)
+  }
+}
+#endif

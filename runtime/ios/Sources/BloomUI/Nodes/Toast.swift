@@ -1,0 +1,388 @@
+// Bloom's `toast` on iOS, written as the language writes it (Android's Toast.kt): the callable `toast(m)` / `toast(m, type: "error")`
+// and the typed members `toast.success(m)`, `.error`, `.warning`, `.info` and `.loading`, each with the callable's named options, and
+// `toast.dismiss(id)`. A toast is an event, not a view: it lands on the app's one stack (`BloomToasts`), callable from any code (the main
+// actor's or not), and `BloomToastStack` draws it.
+//
+// `BloomToastStack` is drawn as Bloom's toaster is on a phone (Android's `BloomToastStack`, src/toast): the notification card at its compact
+// scale, the newest in front at the bottom edge above the safe area, up to three stacked behind it, each dismissed after its duration or
+// with a swipe to the left. The app root draws it over `App` with `.bloomToastHost()`.
+#if canImport(SwiftUI)
+import SwiftUI
+import Bloom
+
+/// One toast as the program asked for it: its kind (`"success"`, `"error"`, `"warning"`, `"info"`, `"loading"`, or the callable's `type`,
+/// `nil` when it names none), its title and Bloom's options.
+public struct BloomToast: Sendable {
+  public var type: String?
+  public var title: String
+  public var description: String?
+  /// Milliseconds on screen (`nil`: 3 s, a `loading` one until dismissed).
+  public var duration: Double?
+  /// A toast with the `id` of one on screen replaces it.
+  public var id: (any Hashable & Sendable)?
+  /// `false`: no swipe takes it away.
+  public var dismissible: Bool?
+  /// A button on the toast: its label, and what it does (the toast goes after it).
+  public var action: String?
+  public var onAction: (@MainActor @Sendable () -> Void)?
+
+  public init(
+    type: String?, title: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    self.type = type
+    self.title = title
+    self.description = description
+    self.duration = duration
+    self.id = id
+    self.dismissible = dismissible
+    self.action = action
+    self.onAction = onAction
+  }
+}
+
+/// Bloom's `toast` (the prelude's): the callable and its typed members.
+public struct BloomToastFunction: Sendable {
+  public init() {}
+
+  public func callAsFunction(
+    _ message: String, type: String? = nil, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: type, title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  public func success(
+    _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: "success", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  public func error(
+    _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: "error", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  public func warning(
+    _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: "warning", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  public func info(
+    _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: "info", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  public func loading(
+    _ message: String, description: String? = nil, duration: Double? = nil, id: (any Hashable & Sendable)? = nil,
+    dismissible: Bool? = nil, action: String? = nil, onAction: (@MainActor @Sendable () -> Void)? = nil
+  ) {
+    post(BloomToast(type: "loading", title: message, description: description, duration: duration, id: id, dismissible: dismissible, action: action, onAction: onAction))
+  }
+
+  /// `toast.dismiss(id)` takes the toast `id` off the screen, `toast.dismiss()` every toast.
+  public func dismiss(_ id: (any Hashable & Sendable)? = nil) {
+    bloomToastOnMain { BloomToasts.shared.dismiss(id.map { AnyHashable($0) }) }
+  }
+
+  private func post(_ toast: BloomToast) {
+    bloomToastOnMain { BloomToasts.shared.show(toast) }
+  }
+}
+
+/// Bloom's `toast`: `toast("Saved")`, `toast("Failed", type: "error")`, `toast.success("Copied")`, `toast.dismiss("upload")`.
+public let toast = BloomToastFunction()
+
+/// Runs `body` on the main actor: at once on the main thread, else on its queue.
+private func bloomToastOnMain(_ body: @escaping @MainActor @Sendable () -> Void) {
+  if Thread.isMainThread {
+    MainActor.assumeIsolated { body() }
+  } else {
+    DispatchQueue.main.async { body() }
+  }
+}
+
+/// A toast on the stack: what it says, its kind, and how long it stays (`nil`: until dismissed).
+public struct BloomToastEntry: Identifiable {
+  public let id: AnyHashable
+  public let title: String
+  public let type: String?
+  public let description: String?
+  public let durationMs: Double?
+  /// `dismissible: false`: no swipe takes it away.
+  public let dismissible: Bool
+  public let action: String?
+  public let onAction: (@MainActor @Sendable () -> Void)?
+  /// Which showing of `id` it is: a replacement is a new one (its timer starts again).
+  let generation: Int
+}
+
+/// The key of a toast shown without an `id` (never equal to one the program gives).
+private struct BloomToastAutoKey: Hashable { let n: Int }
+
+/// The toasts on screen, newest last (`toast-store.ts`). Every `BloomToastStack` draws this one stack.
+@MainActor
+@Observable
+public final class BloomToasts {
+  public static let shared = BloomToasts()
+
+  public private(set) var entries: [BloomToastEntry] = []
+  @ObservationIgnored private var next = 0
+  @ObservationIgnored private var timers: [AnyHashable: Task<Void, Never>] = [:]
+
+  public init() {}
+
+  /// `toastDefaults.duration`.
+  public nonisolated static let defaultDurationMs = 3000.0
+
+  /// How long `toast` stays: its own duration, else a `loading` one until dismissed, else 3 s.
+  public nonisolated static func duration(of toast: BloomToast) -> Double? {
+    if let ms = toast.duration { return ms }
+    return toast.type == "loading" ? nil : defaultDurationMs
+  }
+
+  /// Puts `toast` on the stack: 3 s by default, a `loading` one until it is dismissed or replaced; one with the `id` of a toast on screen
+  /// replaces it. Its key.
+  @discardableResult
+  public func show(_ toast: BloomToast) -> AnyHashable {
+    next += 1
+    let key = toast.id.map { AnyHashable($0) } ?? AnyHashable(BloomToastAutoKey(n: next))
+    let entry = BloomToastEntry(
+      id: key, title: toast.title, type: toast.type, description: toast.description, durationMs: Self.duration(of: toast),
+      dismissible: toast.dismissible != false, action: toast.action, onAction: toast.onAction, generation: next)
+    withAnimation(BloomToastMetrics.enter) {
+      if let at = entries.firstIndex(where: { $0.id == key }) { entries[at] = entry } else { entries.append(entry) }
+    }
+    // Every toast runs its own timer, in front or behind; a replacement starts it again.
+    timers[key]?.cancel()
+    timers[key] = nil
+    if let ms = entry.durationMs {
+      let generation = entry.generation
+      timers[key] = Task { [weak self] in
+        try? await Task.sleep(nanoseconds: UInt64(max(0, ms) * 1_000_000))
+        guard !Task.isCancelled, let self, self.entries.contains(where: { $0.id == key && $0.generation == generation }) else { return }
+        self.dismiss(key)
+      }
+    }
+    return key
+  }
+
+  /// Dismisses the toast `id`, or every toast.
+  public func dismiss(_ id: AnyHashable? = nil) {
+    withAnimation(BloomToastMetrics.exit) {
+      if let id { entries.removeAll { $0.id == id } } else { entries.removeAll() }
+    }
+    if let id {
+      timers[id]?.cancel()
+      timers[id] = nil
+    } else {
+      timers.values.forEach { $0.cancel() }
+      timers.removeAll()
+    }
+  }
+
+  /// The toasts drawn: the newest `visibleToasts`, the newest last.
+  public var shown: [BloomToastEntry] { Array(entries.suffix(BloomToastMetrics.visibleToasts)) }
+}
+
+/// The toaster's measures (`toastDefaults`, Android's `VISIBLE_TOASTS`, `STACK_GAP`, `MAX_ROW_WIDTH`, `MIN_STACK_SCALE_X`).
+public enum BloomToastMetrics {
+  public static let visibleToasts = 3
+  /// The stacked offset between the tops of the rows behind.
+  public static let stackGap = 8.0
+  /// `TOAST_MAX_ROW_WIDTH`: 400 and 16 at each side.
+  public static let maxRowWidth = 400.0 + 16 * 2
+  public static let minStackScaleX = 0.8
+  /// Above the bottom safe area.
+  public static let bottomGap = 8.0
+  /// The enter's and the exit's travel (from and to 50 below).
+  public static let travel = 50.0
+
+  /// A row `behind` the front one is narrower by `stackGap` at each side per row, down to 80%.
+  public static func stackScale(behind: Int, rowWidth: Double) -> Double {
+    guard behind > 0, rowWidth > 0 else { return 1 }
+    return max(minStackScaleX, 1 - (stackGap * Double(behind) * 2) / rowWidth)
+  }
+
+  /// A row's lift above the front one's bottom.
+  public static func lift(behind: Int) -> Double { stackGap * Double(behind) }
+
+  /// A swipe to the left past a third of the row takes it away.
+  public static func swipeDismisses(_ dx: Double, rowWidth: Double) -> Bool { dx < -rowWidth / 3 }
+
+  /// Enter over 300 ms, exit over 200 ms (`ENTERING_ANIMATION_DURATION`; Compose's `tween` easing).
+  static let enter = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.3)
+  static let exit = Animation.timingCurve(0.4, 0, 0.2, 1, duration: 0.2)
+
+  /// The status disc's colour and the glyph's ink by kind (`resolveNotificationPaint`, `resolveAccentColors(…, 'subtle')`).
+  public static func paint(_ type: String?) -> (disc: Tokens.Color, ink: Tokens.Color) {
+    switch type {
+    case "success": (.successSubtle, .successText)
+    case "error": (.errorSubtle, .errorText)
+    case "warning": (.warningSubtle, .warningText)
+    case "info": (.infoSubtle, .infoText)
+    default: (.mutedFill, .muted)
+    }
+  }
+
+  /// The kind's glyph; none for a plain toast (and a `loading` one, which spins).
+  public static func glyph(_ type: String?) -> Glyph? {
+    switch type {
+    case "success": .checkboxCircleFill
+    case "error": .errorWarningFill
+    case "warning": .alertFill
+    case "info": .informationFill
+    default: nil
+    }
+  }
+}
+
+/// Bloom's toaster: the toast stack over the content beside it (the app's root), bottom-trailing, which on a phone is the bottom edge, 8
+/// above the safe area, the row up to 432 wide with 16 at each side.
+public struct BloomToastStack: View {
+  @State private var front = CGSize.zero
+
+  public init() {}
+
+  public var body: some View {
+    let shown = BloomToasts.shared.shown
+    SwiftUI.ZStack(alignment: .bottom) {
+      ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
+        BloomToastRow(entry: entry, behind: shown.count - 1 - index, front: $front)
+      }
+    }
+    .frame(maxWidth: BloomToastMetrics.maxRowWidth)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    .padding(.bottom, BloomToastMetrics.bottomGap)
+    // Over the keyboard's region as Android draws it (the navigation bar's inset alone).
+    .ignoresSafeArea(.keyboard)
+  }
+}
+
+private struct BloomToastRow: View {
+  let entry: BloomToastEntry
+  let behind: Int
+  @Binding var front: CGSize
+  @State private var dx = 0.0
+  @State private var width = 0.0
+
+  var body: some View {
+    let rowWidth = width > 0 ? width : (front.width > 0 ? Double(front.width) : BloomToastMetrics.maxRowWidth)
+    BloomToastCard(entry: entry, contentVisible: behind == 0)
+      // A collapsed stack shows the rows behind at the front one's height, their tops `stackGap` apart, their content hidden.
+      .frame(height: behind > 0 && front.height > 0 ? front.height : nil)
+      .frame(maxWidth: .infinity)
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+        width = Double(size.width)
+        if behind == 0 { front = size }
+      }
+      .scaleEffect(x: BloomToastMetrics.stackScale(behind: behind, rowWidth: rowWidth), y: 1)
+      .offset(x: dx, y: -BloomToastMetrics.lift(behind: behind))
+      .zIndex(Double(-behind))
+      .transition(.asymmetric(
+        insertion: .offset(y: BloomToastMetrics.travel).combined(with: .opacity),
+        removal: .offset(y: dx < 0 ? 0 : BloomToastMetrics.travel).combined(with: .opacity)))
+      .gesture(swipe(rowWidth), including: entry.dismissible ? .all : .subviews)
+      .accessibilityHidden(behind > 0)
+      .onAppear { if behind == 0 { announce() } }
+      .onChange(of: entry.generation) { _, _ in if behind == 0 { announce() } }
+  }
+
+  /// Swipe to the left (`swipeToDismissDirection`): past a third of the row, it goes.
+  private func swipe(_ rowWidth: Double) -> some Gesture {
+    DragGesture(minimumDistance: 10)
+      .onChanged { value in dx = min(0, Double(value.translation.width)) }
+      .onEnded { _ in
+        if BloomToastMetrics.swipeDismisses(dx, rowWidth: rowWidth) {
+          let id = entry.id
+          withAnimation(BloomToastMetrics.exit) { dx = -rowWidth * 1.2 } completion: {
+            BloomToasts.shared.dismiss(id)
+          }
+        } else {
+          withAnimation(BloomToastMetrics.exit) { dx = 0 }
+        }
+      }
+  }
+
+  /// The card is a polite live region: VoiceOver reads it as it comes.
+  private func announce() {
+    let text = entry.description.map { "\(entry.title). \($0)" } ?? entry.title
+    AccessibilityNotification.Announcement(text).post()
+  }
+}
+
+/// The card (`ToastContent`): the notification card at the toast's compact scale, radius 16 with a 1 pt outline, 12 above and below, 16 at
+/// the sides; a 28 status disc with the 20 glyph; the title in `body-medium`, the description in `body-regular`; on the solid card material
+/// (ADR 0015), no shadow.
+private struct BloomToastCard: View {
+  let entry: BloomToastEntry
+  let contentVisible: Bool
+  @Environment(\.bloomPalette) private var palette
+
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    SwiftUI.HStack(alignment: entry.description == nil ? .center : .top, spacing: 12) {
+      if contentVisible {
+        content
+      } else {
+        SwiftUI.Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 12)
+    .frame(maxWidth: .infinity, maxHeight: contentVisible ? nil : .infinity, alignment: .leading)
+    .bloomMaterial(.solid(.card), in: shape)
+    .overlay { shape.strokeBorder(palette.color(BloomColor(.input)), lineWidth: 1) }
+    .padding(.horizontal, 16)
+  }
+
+  @ViewBuilder private var content: some View {
+    let paint = BloomToastMetrics.paint(entry.type)
+    if entry.type == "loading" || BloomToastMetrics.glyph(entry.type) != nil {
+      SwiftUI.ZStack {
+        if entry.type == "loading" {
+          BloomSpinner(diameter: 20, color: palette.color(BloomColor(paint.ink)))
+        } else if let glyph = BloomToastMetrics.glyph(entry.type) {
+          Icon(glyph).size(.md).bloomForeground(BloomColor(paint.ink))
+        }
+      }
+      .frame(width: 28, height: 28)
+      .bloomMaterial(.solid(paint.disc), in: Circle())
+      .accessibilityHidden(true)
+    }
+    SwiftUI.VStack(alignment: .leading, spacing: 4) {
+      Text(entry.title).bloomFont(.body).bloomWeight(.medium).bloomForeground(BloomColor(.foreground))
+      if let description = entry.description {
+        Text(description).bloomFont(.body).bloomWeight(.regular).bloomForeground(BloomColor(.muted))
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
+    if let action = entry.action {
+      let id = entry.id
+      let run = entry.onAction
+      Button(action) {
+        run?()
+        BloomToasts.shared.dismiss(id)
+      }
+      .size(.compact)
+      .style(.plain)
+      .tint(.accent)
+    }
+  }
+}
+
+extension View {
+  /// Draws Bloom's toast stack over this view (the app's root: over its sheets, so it goes after `.bloomSheetHost()`).
+  public func bloomToastHost() -> some View {
+    overlay(alignment: .bottom) { BloomToastStack() }
+  }
+}
+#endif

@@ -132,6 +132,15 @@ impl Emitter<'_> {
                     None if n.starts_with('$') => n.clone(),
                     None => kw(n),
                 };
+                // A class's own member named alone (`client()` in a closure of one of its methods): Swift wants `self.` written
+                // in a closure that may outlive the call, and it says the same everywhere.
+                let text = if self.class_members.contains(n.as_str())
+                    && !self.file.checked.names.contains_key(&e.id)
+                {
+                    format!("self.{text}")
+                } else {
+                    text
+                };
                 if self.narrowed(e) { format!("{text}!") } else { text }
             }
             ExprKind::ImplicitMember(name) => format!(".{}", kw(&name.name)),
@@ -212,9 +221,34 @@ impl Emitter<'_> {
             }
             ExprKind::Binary(op, a, b) => self.binary(*op, a, b),
             ExprKind::Ternary(c, a, b) => {
+                // Two views (`on ? Avatar(…) : Avatar(…).onPress { … }`) are two types in Swift: each erased.
+                // Two texts stay texts (a `Text`'s own modifiers keep it one: `[Text]` of runs reads them).
+                fn text_of(this: &Emitter, x: &Expr) -> bool {
+                    match &x.kind {
+                        ExprKind::Paren(inner) => text_of(this, inner),
+                        ExprKind::Ternary(_, a, b) => text_of(this, a) && text_of(this, b),
+                        _ => {
+                            let chain = this.view_chain(x);
+                            super::view::constructor(chain.base)
+                                .is_some_and(|c| c == "Text" || c == "RawText")
+                        }
+                    }
+                }
+                let is_view = |x: &Expr| {
+                    matches!(self.file.checked.types.get(&x.id), Some(bloom_lang::backend::Ty::View(_)))
+                };
+                let views = (is_view(e) || is_view(a) || is_view(b))
+                    && !matches!(a.kind, ExprKind::None)
+                    && !matches!(b.kind, ExprKind::None)
+                    && !(text_of(self, a) && text_of(self, b));
                 let c = self.ternary_part(c);
-                let a = self.ternary_part(a);
-                let b = self.ternary_part(b);
+                let (a, b) = if views {
+                    let a = self.view_expr(a, self.indent);
+                    let b = self.view_expr(b, self.indent);
+                    (format!("AnyView({a})"), format!("AnyView({b})"))
+                } else {
+                    (self.ternary_part(a), self.ternary_part(b))
+                };
                 format!("{c} ? {a} : {b}")
             }
             ExprKind::Await(inner) => match &inner.kind {
@@ -226,12 +260,25 @@ impl Emitter<'_> {
                 self.unsupported(e.span, "`expr?` (0.x early return; write `try`)");
                 self.expr(inner)
             }
-            ExprKind::Force(inner) => format!("{}!", self.postfix_base(inner)),
+            ExprKind::Force(inner) => {
+                // A name the checker already narrowed present is written forced (`editing!`): one `!` is enough.
+                let text = self.postfix_base(inner);
+                if text.ends_with('!') { text } else { format!("{text}!") }
+            }
             ExprKind::Throwing(kind, inner) => format!("{} {}", try_word(*kind), self.expr(inner)),
             ExprKind::Field(base, field) => {
                 let text = self.field(base, field);
                 // A member chain read where the checker narrowed it present (`u.name!`).
                 if self.file.checked.narrowed_paths.contains(&e.id) { format!("{text}!") } else { text }
+            }
+            // `x?.f` of an `x` the checker knows present (Bloom chains through a value too): Swift's plain member.
+            ExprKind::OptField(base, field)
+                if matches!(base.kind, ExprKind::Name(_))
+                    && self.file.checked.types.get(&base.id).is_some_and(|t| {
+                        !matches!(t, bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
+                    }) =>
+            {
+                format!("{}.{}", self.postfix_base(base), kw(&field.name))
             }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.postfix_base(base), kw(&field.name)),
             // A `JSONValue`'s member or element, `none` where it has none (a lenient read).
@@ -711,8 +758,10 @@ impl Emitter<'_> {
         // A view of the program made where a value goes (`.environment(\.leading, { ShellMain(main: screen) })`): drawn as a view, so
         // its slots are its builders.
         if let ExprKind::Name(n) = &call.callee.kind
-            && self.decls.views.contains_key(n.as_str())
-            && self.program_witnesses_slots(n)
+            && ((self.decls.views.contains_key(n.as_str()) && self.program_witnesses_slots(n))
+                || (call.trailing.is_some()
+                    && super::nodes::takes_children(n)
+                    && !self.decls.funcs.contains_key(n.as_str())))
         {
             return self.view_expr(e, self.indent);
         }

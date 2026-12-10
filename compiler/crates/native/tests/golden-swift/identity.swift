@@ -6,6 +6,8 @@ import BloomUI
 
 public final class Player {
   public var name: String = ""
+
+  public init() {}
 }
 
 public func isCurrent(_ p: Player, _ current: Player?) -> Bool {

@@ -170,6 +170,7 @@ impl Emitter<'_> {
             Cond::Expr(e) => self.expr(e),
             Cond::Let(pat, value) => {
                 let v = self.expr(value);
+
                 match &pat.kind {
                     PatternKind::Bind(n) => format!("let {} = {v}", kw(&n.name)),
                     _ => format!("case {} = {v}", self.pattern(pat)),

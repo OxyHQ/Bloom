@@ -66,7 +66,8 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(
     let id = application_id(package);
     match target {
         Target::SwiftUI => {
-            bloom_native::swift::project::write_app_project(output, &program, &files, &id, minimum)
+            bloom_native::swift::project::write_app_project(output, &program, &files, &id, minimum)?;
+            native_swift(package, output, &program)
         }
         Target::KotlinCompose => {
             bloom_native::android::write_app_project(output, &program, &id, minimum)?;
@@ -117,6 +118,51 @@ fn native_kotlin(package: &Package, source: &Path) -> Result<(), String> {
                 ));
             }
             copy_tree(kotlin, source)?;
+        }
+    }
+    Ok(())
+}
+
+/// The Swift of the `.native` targets (the package's and its `path:` dependencies'), copied into each module of the program that
+/// imports the target (`import AliaLauncherPaint`): the program's `extern native` calls are bare names, which these files answer,
+/// in the caller's own Swift module (their functions are the module's, as Kotlin's are the package's).
+fn native_swift(package: &Package, output: &Path, program: &bloom_native::Program) -> Result<(), String> {
+    let mut natives: Vec<(String, std::path::PathBuf)> = Vec::new();
+    for target in &package.manifest.targets {
+        if let Some((_, swift)) = target.native_sources() {
+            natives.push((target.name.clone(), package.root.join(swift)));
+        }
+    }
+    let loaded = bloom_lang::modules::load(&package.root);
+    let graph = loaded.as_ref().as_ref().map_err(|_| "Package.bloom does not evaluate".to_string())?;
+    for dependency in bloom_lang::modules::dependency_packages(graph)? {
+        for (name, _, swift) in &dependency.native {
+            natives.push((name.clone(), swift.clone()));
+        }
+    }
+    for (name, swift) in natives {
+        if !swift.is_dir() {
+            continue;
+        }
+        for module in &program.modules {
+            let imports = module.files.iter().any(|f| {
+                f.ast.imports.iter().any(|i| {
+                    matches!(&i.kind, bloom_lang::ast::ImportKind::Module(path) if path.first().is_some_and(|p| p.name == name))
+                })
+            });
+            if !imports || module.files.is_empty() {
+                continue;
+            }
+            let to = output.join("Sources").join(&module.name);
+            fs::create_dir_all(&to).map_err(io)?;
+            for entry in fs::read_dir(&swift).map_err(io)? {
+                let path = entry.map_err(io)?.path();
+                if path.extension().is_some_and(|e| e == "swift") {
+                    let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                    fs::copy(&path, to.join(format!("native.{name}.{file}")))
+                        .map_err(|e| format!("{}: {e}", path.display()))?;
+                }
+            }
         }
     }
     Ok(())

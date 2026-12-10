@@ -57,6 +57,20 @@ impl Emitter<'_> {
                 _ => None,
             })
             .collect();
+        // The view's computed `let`s (`let channel = DeckChannel()`): a state made from one makes it again in the `init`.
+        let computed_lets: Vec<(String, Expr)> = surface
+            .members
+            .iter()
+            .filter(|m| m.modifiers.attrs.is_empty())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { mutable: false, name, value: Some(v), ty, .. }
+                    if ty.as_ref().and_then(view_prop).is_none() =>
+                {
+                    Some((name.name.clone(), v.clone()))
+                }
+                _ => None,
+            })
+            .collect();
         let binding_names: Vec<String> = surface
             .members
             .iter()
@@ -97,6 +111,12 @@ impl Emitter<'_> {
                                 .filter(|b| mentions_word(&text, b))
                                 .map(|b| format!("let {n} = {n}.wrappedValue; ", n = kw(b)))
                                 .collect();
+                            for (n, value) in &computed_lets {
+                                if mentions_word(&text, n) {
+                                    let made = self.expr_value(value, 2);
+                                    unwrapped.push(format!("let {} = {made}; ", kw(n)));
+                                }
+                            }
                             // A view prop it reads is the `init`'s builder: the view it makes.
                             unwrapped.extend(
                                 child_names
@@ -147,7 +167,7 @@ impl Emitter<'_> {
                                     && let [only] = path.as_mut_slice()
                                     && matches!(
                                         only.name.as_str(),
-                                        "disabled" | "controlSize" | "buttonStyle"
+                                        "disabled" | "controlSize" | "buttonStyle" | "locale"
                                     )
                                 {
                                     only.name = format!("bloom{}", crate::upper_first(&only.name));
@@ -271,11 +291,31 @@ impl Emitter<'_> {
         {
             self.view_builders = builders.clone();
             self.view_hooks = hooks_of_view;
-            out.push_str(&self.view_init(vis, &props, &children, None));
-            for (i, (_, param, optional)) in children.iter().enumerate() {
-                if *optional {
-                    out.push_str(&self.view_init(vis, &props, &children, Some((i, param))));
-                }
+            out.push_str(&self.view_init(vis, &props, &children, &[]));
+            // One `init` for each set of optional children left out (every set up to four of them, else each alone), so a call that
+            // gives none of them (`CoverHeader { … }`) finds its own.
+            let optional: Vec<(usize, String)> = children
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, _, o))| *o)
+                .map(|(i, (_, p, _))| (i, p.clone()))
+                .collect();
+            let sets: Vec<Vec<(usize, String)>> = if optional.len() <= 4 {
+                (1..(1u32 << optional.len()))
+                    .map(|mask| {
+                        optional
+                            .iter()
+                            .enumerate()
+                            .filter(|(k, _)| mask & (1 << k) != 0)
+                            .map(|(_, x)| x.clone())
+                            .collect()
+                    })
+                    .collect()
+            } else {
+                optional.iter().map(|x| vec![x.clone()]).collect()
+            };
+            for set in sets {
+                out.push_str(&self.view_init(vis, &props, &children, &set));
             }
         }
         // `View, Equatable` without its own `==`: equal when the props that are values are (a
@@ -335,7 +375,7 @@ impl Emitter<'_> {
         vis: &str,
         props: &[Param],
         children: &[(String, String, bool)],
-        without: Option<(usize, &String)>,
+        without: &[(usize, String)],
     ) -> String {
         let vis = if vis == "public " && props.iter().any(|p| self.names_internal(&p.ty)) { "" } else { vis };
         let mut params: Vec<String> = props
@@ -348,7 +388,7 @@ impl Emitter<'_> {
             })
             .collect();
         for (i, (name, param, optional)) in children.iter().enumerate() {
-            if without.is_some_and(|(w, _)| w == i) {
+            if without.iter().any(|(w, _)| *w == i) {
                 continue;
             }
             let suffix = if *optional { "?" } else { "" };
@@ -357,7 +397,14 @@ impl Emitter<'_> {
         for (name, _, fn_ty) in self.view_builders.clone() {
             params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));
         }
-        let clause = without.map(|(_, p)| format!(" where {p} == EmptyView")).unwrap_or_default();
+        let clause = if without.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " where {}",
+                without.iter().map(|(_, p)| format!("{p} == EmptyView")).collect::<Vec<_>>().join(", ")
+            )
+        };
         let vis = Self::synthesized_visibility(vis);
         let mut out = format!("\n  {vis}init({}){clause} {{\n", params.join(", "));
         for (name, _, _) in self.view_builders.clone() {
@@ -365,7 +412,7 @@ impl Emitter<'_> {
         }
         for (i, (name, _, _)) in children.iter().enumerate() {
             let n = kw(name);
-            if without.is_some_and(|(w, _)| w == i) {
+            if without.iter().any(|(w, _)| *w == i) {
                 let _ = writeln!(out, "    self.{n} = nil");
             } else {
                 let _ = writeln!(out, "    self.{n} = {n}()");
@@ -462,7 +509,7 @@ impl Emitter<'_> {
         let body_vis = if vis == "public " { "public " } else { "" };
         let _ = write!(out, "\n  {body_vis}var body: some View {{\n{body}\n  }}\n");
         if !props.is_empty() || !vis.is_empty() {
-            out.push_str(&self.view_init(vis, &props, &[], None));
+            out.push_str(&self.view_init(vis, &props, &[], &[]));
         }
         out.push_str("}\n");
         out
@@ -1231,8 +1278,50 @@ impl Emitter<'_> {
         };
         // Synthesised Swift initializers place their @ViewBuilder slots after the ordinary
         // props. Move only the slot closures; the remaining arguments keep evaluation order.
-        let slots = self.program_witnesses.and_then(|w| w.builder_slots.get(name));
+        // The runtime's own views built from Bloom (`PortableComposer.generated.swift`) have their slots too.
+        let runtime_slots: Option<Vec<String>> = match name {
+            "PortableComposer"
+                if !self.program_witnesses.is_some_and(|w| w.builder_slots.contains_key(name)) =>
+            {
+                Some(
+                    [
+                        "leading",
+                        "modeControl",
+                        "compactModeControl",
+                        "trailing",
+                        "emptyAction",
+                        "above",
+                        "outside",
+                        "recordingRow",
+                    ]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+                )
+            }
+            _ => None,
+        };
+        let slots = self.program_witnesses.and_then(|w| w.builder_slots.get(name)).or(runtime_slots.as_ref());
         let mut arguments: Vec<_> = call.args.iter().collect();
+        // Labelled arguments in the order the view declares its props (Bloom takes them in any order, Swift in this one).
+        if let Some(bloom_lang::backend::CallRes::Bloom { order, rest }) =
+            self.file.checked.calls.get(&base.id)
+            && rest.is_empty()
+            && order.iter().flatten().count() == call.args.len()
+            && call.args.iter().all(|a| a.label.is_some())
+        {
+            arguments = order.iter().flatten().filter_map(|i| call.args.get(*i)).collect();
+        } else if let Some(props) = self.decls.views.get(name)
+            && call.args.iter().all(|a| a.label.is_some())
+        {
+            let at = |a: &&Arg| {
+                props
+                    .iter()
+                    .position(|p| a.label.as_ref().is_some_and(|l| l.name == p.name))
+                    .unwrap_or(usize::MAX)
+            };
+            arguments.sort_by_key(at);
+        }
         if let Some(slots) = slots {
             arguments.sort_by_key(|a| {
                 a.label
@@ -1266,6 +1355,19 @@ impl Emitter<'_> {
                         ) =>
                     {
                         self.expr(&a.value)
+                    }
+                    // An empty slot (`above: none`): a slot of no view, so Swift reads its type as `EmptyView`.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))
+                        && matches!(a.value.kind, ExprKind::None) =>
+                    {
+                        "{ Optional<EmptyView>.none }".to_string()
+                    }
+                    // An optional view a function makes (`storyViewerMark(viewer)`, `(any View)?`): erased where there is one.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))
+                        && matches!(a.value.kind, ExprKind::Call(_))
+                        && matches!(self.file.checked.types.get(&a.value.id), Some(bloom_lang::backend::Ty::Option(inner)) if matches!(**inner, bloom_lang::backend::Ty::View(_))) =>
+                    {
+                        format!("{{ {}.map {{ AnyView($0) }} }}", self.expr(&a.value))
                     }
                     _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
                         format!("{{ {} }}", self.view_arg(&a.value, indent))

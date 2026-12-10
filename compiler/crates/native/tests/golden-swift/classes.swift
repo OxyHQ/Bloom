@@ -26,17 +26,17 @@ public final class TodoModel {
   }
 
   public var isEmpty: Bool {
-    return items.isEmpty
+    return self.items.isEmpty
   }
 
   public func add(_ id: String) {
-    items = items.appending(Item(id: id, done: false))
+    self.items = self.items.appending(Item(id: id, done: false))
   }
 
   public func toggle(_ id: String) {
-    for (i, item) in items.enumerated() {
+    for (i, item) in self.items.enumerated() {
       if item.id == id {
-        items[i].done = !item.done
+        self.items[i].done = !item.done
       }
     }
   }

@@ -320,6 +320,8 @@ pub(crate) struct Emitter<'a> {
     pub(crate) options_at: Option<Span>,
     /// Inside a `@MainActor` type: its static values are the main actor's, never unchecked.
     pub(crate) main_actor_type: bool,
+    /// Inside a class: its members' names (a lone one is `self.`'s).
+    pub(crate) class_members: HashSet<String>,
 }
 
 pub(crate) fn pad(indent: usize) -> String {
@@ -346,6 +348,7 @@ impl<'a> Emitter<'a> {
             options_depth: 0,
             options_at: None,
             main_actor_type: false,
+            class_members: HashSet::new(),
         }
     }
 
@@ -417,6 +420,9 @@ impl<'a> Emitter<'a> {
             {
                 imported.insert(first.name.clone());
             }
+        }
+        if let Some(deps) = self.program_witnesses.and_then(|w| w.module_deps.get(module)) {
+            imported.extend(deps.iter().cloned());
         }
         for m in imported {
             let _ = writeln!(out, "import {m}");
@@ -601,6 +607,56 @@ impl<'a> Emitter<'a> {
                 .unsupported(t.span, "a structural record type")
                 .replace("fatal(\"unsupported\")", "Never"),
             TypeKind::Error => "Never".into(),
+        }
+    }
+
+    /// Whether a statement computes rather than draws: a `var`, an assignment, a loop, a `guard`, a `do`, or an `if` or a call that
+    /// makes no view.
+    fn imperative(&self, st: &Stmt) -> bool {
+        match &st.kind {
+            StmtKind::Var(_)
+            | StmtKind::Assign(_)
+            | StmtKind::While(_)
+            | StmtKind::For(_)
+            | StmtKind::Guard(_)
+            | StmtKind::Deferred(_)
+            | StmtKind::Do(_)
+            | StmtKind::Defer(_) => true,
+            StmtKind::Expr(e) => match &e.kind {
+                ExprKind::If(i) => {
+                    !self.block_draws(&i.then.stmts) && !self.else_draws(i.otherwise.as_deref())
+                }
+                ExprKind::Call(_) => {
+                    !matches!(self.file.checked.types.get(&e.id), Some(bloom_lang::backend::Ty::View(_)))
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    fn block_draws(&self, stmts: &[Stmt]) -> bool {
+        stmts.iter().any(|st| match &st.kind {
+            StmtKind::Expr(e) => match &e.kind {
+                ExprKind::If(i) => self.block_draws(&i.then.stmts) || self.else_draws(i.otherwise.as_deref()),
+                ExprKind::Match(_) => true,
+                _ => matches!(
+                    self.file.checked.types.get(&e.id),
+                    Some(bloom_lang::backend::Ty::View(_)) | None
+                ),
+            },
+            _ => false,
+        })
+    }
+
+    fn else_draws(&self, e: Option<&Else>) -> bool {
+        match e {
+            None => false,
+            Some(Else::Block(b)) => self.block_draws(&b.stmts),
+            Some(Else::If(x)) => match &x.kind {
+                ExprKind::If(i) => self.block_draws(&i.then.stmts) || self.else_draws(i.otherwise.as_deref()),
+                _ => true,
+            },
         }
     }
 
@@ -1400,8 +1456,28 @@ impl<'a> Emitter<'a> {
                 args.join(", ")
             );
         }
+        // The cases' `@route` patterns (`"gemie": "/@:handle"`), which BloomUI's `push(href:)` reads an address by.
+        let patterns: Vec<String> = e
+            .variants
+            .iter()
+            .filter_map(|v| match &v.route.as_ref()?.kind {
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(format!("{:?}: {t:?}", v.name.name)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let addresses = if patterns.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\nextension {name}: RoutableAddresses {{\n  {vis}static let routePatterns: OrderedDictionary<String, String> = [{}]\n}}\n",
+                patterns.join(", ")
+            )
+        };
         format!(
-            "\nextension {name} {{\n  {vis}static let routeTable = RouteTable(root: {root:?}, routes: [{}])\n\n  {vis}var routeTag: String {{\n    switch self {{\n{tags}    }}\n  }}\n\n  {vis}var routeValues: [String] {{\n    switch self {{\n{values}    }}\n  }}\n\n  {vis}static func route(tag: String, params: OrderedDictionary<String, String>) -> {name}? {{\n    switch tag {{\n{readers}    default: return nil\n    }}\n  }}\n}}\n",
+            "{addresses}\nextension {name} {{\n  {vis}static let routeTable = RouteTable(root: {root:?}, routes: [{}])\n\n  {vis}var routeTag: String {{\n    switch self {{\n{tags}    }}\n  }}\n\n  {vis}var routeValues: [String] {{\n    switch self {{\n{values}    }}\n  }}\n\n  {vis}static func route(tag: String, params: OrderedDictionary<String, String>) -> {name}? {{\n    switch tag {{\n{readers}    default: return nil\n    }}\n  }}\n}}\n",
             routes.join(", ")
         )
     }
@@ -1488,9 +1564,38 @@ impl<'a> Emitter<'a> {
         let saved = self.enter_type(&c.name.name, vis == "public ", &conforms);
         // A class is the main actor's (the module's default, ADR 0016), an actor's too.
         let was_main = std::mem::replace(&mut self.main_actor_type, true);
+        let members: HashSet<String> = c
+            .body
+            .members
+            .iter()
+            .filter(|m| !m.modifiers.is_static)
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Func(f) if f.name.name != "init" => Some(f.name.name.clone()),
+                TypeMemberKind::Stored { name, .. } | TypeMemberKind::Computed { name, .. } => {
+                    Some(name.name.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        let was_members = std::mem::replace(&mut self.class_members, members);
         for m in &c.body.members {
             out.push_str(&self.type_member(m, 1, true));
         }
+        // A public class whose stored values all have defaults and that writes no `init`: Swift's own `init()` is internal, so
+        // another module (`Dictation()` in a view of the app) could not make one.
+        let has_init = c
+            .body
+            .members
+            .iter()
+            .any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"));
+        let all_default = c.body.members.iter().all(|m| match &m.kind {
+            TypeMemberKind::Stored { value, .. } => value.is_some() || m.modifiers.is_static,
+            _ => true,
+        });
+        if vis == "public " && !has_init && all_default {
+            out.push_str("\n  public init() {}\n");
+        }
+        self.class_members = was_members;
         self.main_actor_type = was_main;
         out.push_str("}\n");
         self.witness_names = saved;
@@ -1759,6 +1864,19 @@ impl<'a> Emitter<'a> {
             f.body.stmts.as_slice(),
             [Stmt { kind: StmtKind::Expr(Expr { kind: ExprKind::If(_) | ExprKind::Match(_), .. }), .. }]
         );
+        // A view function that first computes (`var lines = []`, an `if` that appends): those statements run, then the views are
+        // the body of a `Group` it returns (a view builder takes no assignment).
+        if returns_view
+            && let Some(last) = f.body.stmts.iter().rposition(|st| self.imperative(st))
+            && last + 1 < f.body.stmts.len()
+        {
+            let sig = self.signature(f, false);
+            let prelude = self.block(&f.body.stmts[..=last], indent + 1, Mode::Unit);
+            let views = self.view_block(&f.body.stmts[last + 1..], indent + 2);
+            let p = pad(indent);
+            let st = if is_static { "static " } else { "" };
+            return format!("{p}{vis}{st}{sig} {{\n{prelude}{p}  return Group {{\n{views}{p}  }}\n{p}}}\n");
+        }
         let sig = self.signature(f, returns_view && (f.body.stmts.len() > 1 || branches));
         let returns = f.ret.as_ref().is_some_and(|t| !matches!(&t.kind, TypeKind::Tuple(items, _) if items.is_empty()))
             && !f.ret.as_ref().is_some_and(|t| matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "Void" || name.name == "Unit"));
@@ -1886,6 +2004,8 @@ pub(crate) struct Witnesses {
     pub(crate) main_actor_fns: HashSet<String>,
     /// The program's classes, protocols and views: the main actor's.
     pub(crate) main_types: HashSet<String>,
+    /// Each module's dependencies with theirs (`project::module_dependencies`): what its files import.
+    pub(crate) module_deps: std::collections::HashMap<String, BTreeSet<String>>,
 }
 
 impl Witnesses {
@@ -2037,6 +2157,7 @@ impl Witnesses {
                 }
             }
         }
+        let module_deps = project::module_dependencies(program).into_iter().collect();
         Witnesses {
             public_types,
             thrown,
@@ -2046,6 +2167,7 @@ impl Witnesses {
             fn_aliases,
             main_actor_fns,
             main_types,
+            module_deps,
         }
     }
 }

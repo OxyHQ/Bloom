@@ -26,10 +26,10 @@ public struct Name: View {
 
   public var body: some View {
     VStack {
-      RawText(linked ? Text("link") : (name ?? ""))
-      RawText(linked ? Text("link") : name)
-      Text("by ", verified ? Text("✓")
-      .bloomWeight("bold") : (linked ? "@" : ""), name ?? "")
+      RawText(linked ? AnyView(Text("link")) : AnyView(name ?? ""))
+      RawText(linked ? AnyView(Text("link")) : AnyView(name))
+      Text("by ", verified ? AnyView(Text("✓")
+      .bloomWeight("bold")) : AnyView(linked ? "@" : ""), name ?? "")
     }
   }
 

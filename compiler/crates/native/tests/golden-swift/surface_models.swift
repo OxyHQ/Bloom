@@ -45,21 +45,21 @@ public final class FeedModel {
   }
 
   public var isEmpty: Bool {
-    return posts.isEmpty
+    return self.posts.isEmpty
   }
 
   public func load() {
-    isLoading = true
-    posts = [Post(id: "1", likes: 0, isLiked: false)]
-    cursor = source
-    isLoading = false
+    self.isLoading = true
+    self.posts = [Post(id: "1", likes: 0, isLiked: false)]
+    self.cursor = self.source
+    self.isLoading = false
   }
 
   public func like(_ post: Post) {
-    for (i, p) in posts.enumerated() {
+    for (i, p) in self.posts.enumerated() {
       if p.id == post.id {
-        posts[i].isLiked = true
-        posts[i].likes += 1
+        self.posts[i].isLiked = true
+        self.posts[i].likes += 1
       }
     }
   }
@@ -69,7 +69,7 @@ final class Counter {
   var count = 0
 
   func bump() {
-    count += 1
+    self.count += 1
   }
 }
 
