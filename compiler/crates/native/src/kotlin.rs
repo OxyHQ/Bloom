@@ -7259,6 +7259,8 @@ impl<'a> Emitter<'a> {
                         layout.push(motion.clone());
                     }
                 }
+                // The view a matched sheet unfolds: the DOM grows it alone from the control's; Android's sheet unfolds whole for now.
+                "matchedGeometry" => {}
                 "glassID" => {
                     if let [id, namespace] = call.args.as_slice() {
                         glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));

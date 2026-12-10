@@ -3,10 +3,12 @@
 // by frame, against the original's numbers, and the layers a control lends the sheet while it unfolds and folds back.
 import {
   cubicBezier,
+  matchedCardFrame,
   originSheetOutline,
   outlinedSheetExposure,
   outlinedSheetFrame,
   registerGlassSource,
+  registerMatchedGeometry,
   sheetGlassMotion,
 } from '../glass-presentation';
 
@@ -190,4 +192,110 @@ test('a materialize transition, or reduced motion, presents the sheet in place',
     panel.remove();
     control.remove();
   }
+});
+
+describe('the matched card', () => {
+  const ring = { x: 94, y: 64, width: 74, height: 74 };
+  const story = { x: 0, y: 0, width: 412, height: 818 };
+  it('covers the ring at 0, clipped to it as a circle, and stands at its place at 1', () => {
+    const start = matchedCardFrame(ring, story, 37, 12, 0);
+    // Covering the 74 ring: 74 / 412 wide, its middle on the ring's.
+    expect(start.scale).toBeCloseTo(74 / 412);
+    expect(start.dx).toBeCloseTo(131 - 206);
+    expect(start.dy).toBeCloseTo(101 - 409);
+    // A square band of the card, its corner half its side: the ring's circle.
+    expect(start.insetX).toBe(0);
+    expect(start.insetY).toBeCloseTo((818 - 412) / 2);
+    expect(start.radius).toBeCloseTo(206);
+    expect(matchedCardFrame(ring, story, 37, 12, 1)).toEqual({
+      dx: 0,
+      dy: 0,
+      scale: 1,
+      insetX: 0,
+      insetY: 0,
+      radius: 12,
+    });
+    const half = matchedCardFrame(ring, story, 37, 12, 0.5);
+    expect(half.scale).toBeGreaterThan(start.scale);
+    expect(half.scale).toBeLessThan(1);
+  });
+
+  it('a clear sheet unfolds only its card from the control, the backdrop over the whole window on its own fade', async () => {
+    const runs: FakeAnimation[] = [];
+    const win = window as unknown as Record<string, unknown>;
+    win.KeyframeEffect = class {};
+    win.Animation = class extends FakeAnimation {
+      constructor() {
+        super();
+        runs.push(this);
+      }
+    };
+    const frames: FrameRequestCallback[] = [];
+    const raf = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const control = document.body.appendChild(document.createElement('div'));
+    control.style.borderTopLeftRadius = '9999px';
+    const root = document.body.appendChild(document.createElement('section'));
+    root.className = 'bl-sheet-root bl-sheet-clear';
+    const backdrop = root.appendChild(document.createElement('button'));
+    backdrop.className = 'bl-backdrop bl-dialog-backdrop';
+    const panel = root.appendChild(document.createElement('div'));
+    const page = panel.appendChild(document.createElement('div'));
+    const cardView = page.appendChild(document.createElement('div'));
+    const reply = page.appendChild(document.createElement('div'));
+    const identity = { id: 'ana', namespace: {} };
+    registerGlassSource(control, identity);
+    // The card marks itself in a namespace of its own: the sheet's id is what matches.
+    registerMatchedGeometry(cardView, { id: 'ana', namespace: {} });
+    jest
+      .spyOn(control, 'getBoundingClientRect')
+      .mockReturnValue({ left: 94, top: 64, width: 74, height: 74 } as DOMRect);
+    jest
+      .spyOn(cardView, 'getBoundingClientRect')
+      .mockReturnValue({ left: 0, top: 0, width: 412, height: 818 } as DOMRect);
+    const motion = sheetGlassMotion();
+    try {
+      motion.play(panel, identity, 'matchedGeometry', true);
+      // No panel morph: the card alone, on the ring, cropped to it; the reply field not there yet.
+      expect(panel.classList.contains('bl-sheet-morph')).toBe(false);
+      expect(control.classList.contains('bl-sheet-glass-origin')).toBe(false);
+      expect(control.style.visibility).toBe('hidden');
+      const [, tx, ty, scale] =
+        /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.e-]+)\)/.exec(
+          cardView.style.transform,
+        ) ?? [];
+      expect(Number(tx)).toBeCloseTo(-75);
+      expect(Number(ty)).toBeCloseTo(-308);
+      expect(Number(scale)).toBeCloseTo(74 / 412);
+      expect(cardView.style.clipPath).toMatch(/^inset\(203px 0px round 20[56]/);
+      expect(reply.style.opacity).toBe('0');
+      expect(backdrop.style.opacity).toBe('0');
+      let now = 1000;
+      const clock = jest.spyOn(performance, 'now').mockImplementation(() => now);
+      frames.shift()?.(0);
+      now += 140;
+      frames.shift()?.(0);
+      clock.mockRestore();
+      // Halfway in time: the backdrop well on its own fade, the card between the ring and its place.
+      expect(Number(backdrop.style.opacity)).toBeGreaterThan(0.8);
+      const mid = Number(/scale\(([\d.e-]+)\)/.exec(cardView.style.transform)?.[1]);
+      expect(mid).toBeGreaterThan(74 / 412);
+      expect(mid).toBeLessThan(1);
+      runs[0]!.end();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(cardView.style.transform).toBe('');
+      expect(cardView.style.clipPath).toBe('');
+      expect(reply.style.opacity).toBe('');
+    } finally {
+      motion.release();
+      raf.mockRestore();
+      delete win.KeyframeEffect;
+      delete win.Animation;
+      root.remove();
+      control.remove();
+    }
+  });
 });

@@ -45,6 +45,86 @@ function findSource(identity?: GlassIdentity): HTMLElement | undefined {
   );
 }
 
+// ---- matched geometry: the view that unfolds --------------------------------------------------------------------------
+//
+// `.matchedGeometry(id, in: scope)` marks a view as the one of its id that a matched sheet unfolds: in the control (the ring's
+// picture in a tray tile) it is where the morph leaves from, and in a clear sheet (`.presentationBackground(.transparent)`) it
+// is what grows, alone, from there to its own place (a story's card), the sheet's other views fading in around it. A sheet
+// unfolds the view inside it that shares its `glassID`'s id: the two ends need not share a namespace across the presentation.
+
+const geometries = new Map<string, Set<HTMLElement>>();
+
+export function registerMatchedGeometry(view: HTMLElement, identity: GlassIdentity): void {
+  effect(() => {
+    $v(identity.namespace);
+    const id = $v(identity.id);
+    let views = geometries.get(id);
+    if (!views) {
+      views = new Set();
+      geometries.set(id, views);
+    }
+    views.add(view);
+    onCleanup(() => {
+      views.delete(view);
+      if (!views.size) geometries.delete(id);
+    });
+  });
+}
+
+/** The view of `id` marked inside `within`, the last connected one. */
+function matchedIn(within: HTMLElement, id: string | undefined): HTMLElement | undefined {
+  if (id === undefined) return;
+  const views = geometries.get(id);
+  return (
+    views &&
+    Array.from(views)
+      .reverse()
+      .find((view) => view.isConnected && view !== within && within.contains(view))
+  );
+}
+
+/** A box's corner in px, a circle's half its side. */
+function cornerOf(view: HTMLElement, rect: Rect): number {
+  const half = Math.min(rect.width, rect.height) / 2;
+  // A ring's own box may be square while its disc (its first child) is round: the first rounded of the two.
+  for (const node of [view, view.firstElementChild]) {
+    if (!(node instanceof HTMLElement)) continue;
+    const value = getComputedStyle(node).borderTopLeftRadius;
+    const radius = value.endsWith('%')
+      ? (Number.parseFloat(value) / 100) * Math.min(rect.width, rect.height)
+      : Number.parseFloat(value) || 0;
+    if (radius > 0) return Math.min(radius, half);
+  }
+  return 0;
+}
+
+/**
+ * The card at `p` of its morph (0 on the control, 1 at its own place): moved and scaled about its middle to cover the
+ * control, clipped to the control's box at its corner, the clip opening and the corner easing to the card's own as `p` grows.
+ */
+export function matchedCardFrame(
+  origin: Rect,
+  card: Rect,
+  originCorner: number,
+  cardCorner: number,
+  p: number,
+) {
+  const t = clamp01(p);
+  const cover = Math.max(origin.width / card.width, origin.height / card.height);
+  const scale = cover + (1 - cover) * t;
+  const dx = (origin.x + origin.width / 2 - (card.x + card.width / 2)) * (1 - t);
+  const dy = (origin.y + origin.height / 2 - (card.y + card.height / 2)) * (1 - t);
+  const insetX = Math.max(0, (card.width - origin.width / cover) / 2) * (1 - t);
+  const insetY = Math.max(0, (card.height - origin.height / cover) / 2) * (1 - t);
+  const shown = Math.min(card.width - insetX * 2, card.height - insetY * 2);
+  const radius = Math.min(
+    (originCorner + (cardCorner - originCorner) * t) / Math.max(scale, 1e-3),
+    shown / 2,
+  );
+  // `+ 0`: no negative zero at rest.
+  return { dx: dx + 0, dy: dy + 0, scale, insetX: insetX + 0, insetY: insetY + 0, radius };
+}
+
 // Two layers may have been presented from the same live control. The last one restores it.
 const presentations = new WeakMap<HTMLElement, number>();
 
@@ -170,6 +250,21 @@ function faceOf(control: HTMLElement, width: number, height: number): HTMLElemen
   return face;
 }
 
+interface CardMorph {
+  card: HTMLElement;
+  panel: HTMLElement;
+  root: HTMLElement | null;
+  backdrop: HTMLElement | null;
+  origin: Rect;
+  rect: Rect;
+  originCorner: number;
+  cardCorner: number;
+  /** The sheet's views around the card, which fade in as it grows. */
+  around: HTMLElement[];
+  /** The control's view the card leaves from, hidden while the card stands in for it. */
+  from: HTMLElement;
+}
+
 interface Morph {
   control: HTMLElement;
   panel: HTMLElement;
@@ -190,6 +285,7 @@ export function sheetGlassMotion() {
   let source: HTMLElement | undefined;
   let matched: HTMLElement | null | undefined;
   let morph: Morph | undefined;
+  let cardMorph: CardMorph | undefined;
   let clock: Animation | undefined;
   let frame = 0;
   let started: number | undefined;
@@ -210,6 +306,15 @@ export function sheetGlassMotion() {
     clock?.cancel();
     clock = undefined;
     run = undefined;
+    const c = cardMorph;
+    cardMorph = undefined;
+    if (c) {
+      for (const name of ['transform', 'transform-origin', 'clip-path', 'will-change'])
+        c.card.style.removeProperty(name);
+      for (const view of c.around) view.style.removeProperty('opacity');
+      c.from.style.removeProperty('visibility');
+      c.backdrop?.style.removeProperty('opacity');
+    }
     const m = morph;
     morph = undefined;
     if (!m) return;
@@ -325,6 +430,63 @@ export function sheetGlassMotion() {
     return m;
   }
 
+  /**
+   * A clear sheet's card morph: the view inside `panel` that shares the sheet's id grows alone from the control's view of that
+   * id (or the control) to its own place; none when the sheet has no such view.
+   */
+  function beginCard(
+    control: HTMLElement,
+    panel: HTMLElement,
+    id: string | undefined,
+  ): CardMorph | undefined {
+    const root = panel.parentElement;
+    if (!root?.classList.contains('bl-sheet-clear')) return;
+    const card = matchedIn(panel, id);
+    if (!card) return;
+    const from = matchedIn(control, id) ?? control;
+    const a = from.getBoundingClientRect();
+    const b = card.getBoundingClientRect();
+    if (!a.width || !a.height || !b.width || !b.height) return;
+    root.classList.add('bl-sheet-glass-matched');
+    matched = root;
+    const origin = { x: a.left, y: a.top, width: a.width, height: a.height };
+    const rect = { x: b.left, y: b.top, width: b.width, height: b.height };
+    // Every view of the sheet beside the card's line of ancestors fades in around it.
+    const around: HTMLElement[] = [];
+    for (let view: HTMLElement | null = card; view && view !== panel; view = view.parentElement) {
+      const parent: HTMLElement | null = view.parentElement;
+      if (!parent) break;
+      for (const sibling of Array.from(parent.children) as HTMLElement[])
+        if (sibling !== view && !sibling.classList.contains('bl-sheet-grip')) around.push(sibling);
+    }
+    card.style.transformOrigin = '50% 50%';
+    card.style.willChange = 'transform, clip-path';
+    from.style.visibility = 'hidden';
+    return {
+      card,
+      panel,
+      root,
+      backdrop: root.querySelector<HTMLElement>(':scope > .bl-dialog-backdrop'),
+      origin,
+      rect,
+      originCorner: cornerOf(from, origin),
+      cardCorner: cornerOf(card, rect),
+      around,
+      from,
+    };
+  }
+
+  function drawCard(c: CardMorph, p: number) {
+    const f = matchedCardFrame(c.origin, c.rect, c.originCorner, c.cardCorner, p);
+    const px = (n: number) => `${Math.round(n * 100) / 100}px`;
+    c.card.style.transform = `translate(${px(f.dx)}, ${px(f.dy)}) scale(${f.scale})`;
+    c.card.style.clipPath =
+      p >= 1 ? '' : `inset(${px(f.insetY)} ${px(f.insetX)} round ${px(f.radius)})`;
+    // The views around the card come in over the second half of the run, and leave over the first half of the way back.
+    const around = String(smoothStep((p - 0.5) / 0.5));
+    for (const view of c.around) view.style.opacity = around;
+  }
+
   function draw(m: Morph, p: number) {
     const f = outlinedSheetFrame(m.origin, m.card, p);
     const g = originSheetOutline(m.origin, m.card, p, m.corners);
@@ -366,8 +528,9 @@ export function sheetGlassMotion() {
   function tick() {
     frame = 0;
     const m = morph;
+    const c = cardMorph;
     const r = run;
-    if (!m || !r || !clock) return;
+    if ((!m && !c) || !r || !clock) return;
     // The run's time is the page's own clock from the first frame drawn: the document timeline's time is the frame's
     // start, which a long task before the frame (the sheet's mount or teardown) leaves behind, so a run timed by it had
     // spent that task before its first frame (measured on the Pixel: a 220 ms close showed 135 ms).
@@ -376,9 +539,10 @@ export function sheetGlassMotion() {
     const elapsed = now - started;
     const t = r.duration > 0 ? clamp01(elapsed / r.duration) : 1;
     progress = r.from + (r.to - r.from) * cubicBezier(...CURVE, t);
-    draw(m, progress);
+    if (m) draw(m, progress);
+    if (c) drawCard(c, progress);
     backdrop = backdropOpacity(fade.from, fade.to, elapsed);
-    m.backdrop?.style.setProperty('opacity', String(backdrop));
+    (m ?? c)?.backdrop?.style.setProperty('opacity', String(backdrop));
     if (t < 1) {
       clock.currentTime = elapsed;
       frame = requestAnimationFrame(tick);
@@ -388,7 +552,8 @@ export function sheetGlassMotion() {
   /** Runs the morph from where it is to `to` (1 open, 0 closed), over the opening's or the closing's length. */
   function go(to: number): Animation | undefined {
     const m = morph;
-    if (!m) return;
+    const c = cardMorph;
+    if (!m && !c) return;
     if (frame) cancelAnimationFrame(frame);
     clock?.cancel();
     const duration = to === 1 ? ENTER_MS : EXIT_MS;
@@ -398,17 +563,20 @@ export function sheetGlassMotion() {
     // starts on the first frame drawn after this call, as the original's timing started on the UI thread's next frame.
     started = undefined;
     const effect = new KeyframeEffect(null, null, { duration, fill: 'forwards' });
-    const current = new Animation(effect, m.panel.ownerDocument.timeline);
+    const panel = (m ?? c)?.panel as HTMLElement;
+    const current = new Animation(effect, panel.ownerDocument.timeline);
     clock = current;
     current.pause();
-    draw(m, progress);
-    m.backdrop?.style.setProperty('opacity', String(backdrop));
+    if (m) draw(m, progress);
+    if (c) drawCard(c, progress);
+    (m ?? c)?.backdrop?.style.setProperty('opacity', String(backdrop));
     frame = requestAnimationFrame(tick);
     void current.finished.then(
       () => {
         if (clock !== current) return;
         progress = to;
-        draw(m, to);
+        if (m) draw(m, to);
+        if (c) drawCard(c, to);
         // Open: the panel is the ordinary sheet again (its own paint, focus and children). Closed: the dialog unmounts and
         // `release` gives the control back.
         if (to === 1) teardown();
@@ -445,18 +613,21 @@ export function sheetGlassMotion() {
       preference = reduce;
       preference?.addEventListener?.('change', onPreference);
     }
-    if (!morph || morph.panel !== target) {
+    if ((morph ?? cardMorph)?.panel !== target) {
       teardown();
       // A closing sheet folds back into the control where it is now (it may have moved or resized).
       progress = show ? 0 : 1;
       backdrop = progress;
-      morph = begin(control, target);
-      if (!morph) {
+      // A clear sheet with a view of the sheet's id unfolds that view alone; any other unfolds the sheet.
+      cardMorph = beginCard(control, target, identity ? $v(identity.id) : undefined);
+      if (!cardMorph) morph = begin(control, target);
+      if (!morph && !cardMorph) {
         release();
         return;
       }
     }
-    control.classList.add('bl-sheet-glass-origin');
+    // The control gives its place to the sheet; a card morph hides only the view it leaves from.
+    if (!cardMorph) control.classList.add('bl-sheet-glass-origin');
     return go(show ? 1 : 0);
   }
 

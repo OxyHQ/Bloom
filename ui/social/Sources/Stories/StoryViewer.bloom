@@ -238,6 +238,8 @@ struct StoryPage: View {
   let onReact: (String) -> Void
   let onLike: () -> Void
   let onShare: () -> Void
+  /// The card's id among the matched sheet's views (`placedCard`).
+  @Namespace private var cards
   let onMenu: (String) -> Void
   let onViewers: () -> Void
   let onOverlay: (String) -> Void
@@ -341,12 +343,16 @@ struct StoryPage: View {
     }
   }
 
-  /// The card at its place: across the page on a phone; on a wide window as tall as the room and 9:16 wide.
+  /// The card at its place: across the page on a phone; on a wide window as tall as the room and 9:16 wide. It is the view of the
+  /// person's id the matched sheet unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page
+  /// fading in around it.
   func placedCard() -> View {
     if wide {
       card().frame(height: .full).aspectRatio(STORY_RATIO).background(.black).corner(.md).clipped()
+      .matchedGeometry(user.id, cards)
     } else {
       card().frame(width: .full, height: .full).background(.black).corner(.md).clipped()
+      .matchedGeometry(user.id, cards)
     }
   }
 

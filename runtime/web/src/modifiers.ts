@@ -6,7 +6,7 @@
 // section) is that element's `$own` handler.
 
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
-import { registerGlassSource } from './glass-presentation';
+import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
@@ -714,6 +714,20 @@ export function m$zIndex(node: Node, v: Value<string | number>): BloomElement {
 export function m$glassID(node: Node, id: Value<string>, namespace: Value<object>): BloomElement {
   const e = element(node);
   if (!ownCall(e, 'glassID', [id, namespace])) registerGlassSource(e, { id, namespace });
+  return e;
+}
+
+/**
+ * `.matchedGeometry(id, in: scope)`: the view of `id` a matched sheet unfolds (`glass-presentation.ts`): in the control, where it
+ * leaves from (a tray tile's picture); in a clear sheet that shares the id, what grows alone from there (a story's card).
+ */
+export function m$matchedGeometry(
+  node: Node,
+  id: Value<string>,
+  namespace: Value<object>,
+): BloomElement {
+  const e = element(node);
+  registerMatchedGeometry(e, { id, namespace });
   return e;
 }
 

@@ -373,6 +373,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "activeIndex",
     "fullScreenCover",
     "glassID",
+    // The view a matched sheet unfolds (`glass-presentation.ts`).
+    "matchedGeometry",
     "glassTransition",
     "detached",
     "dragIndicator",
