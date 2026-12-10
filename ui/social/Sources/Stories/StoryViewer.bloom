@@ -68,6 +68,8 @@ public struct StoryViewer: View {
 
   private let viewport = Viewport.shared
   @Environment(\.safeAreaInsets) private var insets
+  /// A sheet the app opened over the viewer holds it still (`storyViewerHold`).
+  @Environment(\.storyViewerHold) private var outsideHold
   /// The person in front, by their place in `users` (the pager's selection).
   @State private var page: Int = storyStart(users, userID: start).user
   /// Each person's item in front, by their id (a person turned away from and back keeps theirs).
@@ -98,7 +100,7 @@ public struct StoryViewer: View {
 
   func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
 
-  func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty }
+  func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false) }
 
   func go(_ to: StoryPosition?) {
     guard let next = to else {

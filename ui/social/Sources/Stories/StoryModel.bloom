@@ -294,6 +294,21 @@ public struct StoryNameMarks {
 /// tray, a profile's ring or the app).
 public let storyNameMarks = EnvironmentKey("storyNameMarks", default: StoryNameMarks())
 
+/// What holds the viewer still from outside it: a sheet the app opened over it (a question's answer field, the author's responses),
+/// whose keyboard and words the story must not run under. Read in the viewer's body, so the app's own observable state (a sheet's
+/// condition) pauses and resumes it where it changes.
+public struct StoryViewerHold {
+  public var held: (() -> Bool)? = none
+
+  public init() {}
+
+  public init(held: () -> Bool) { self.held = held }
+}
+
+/// The app's hold on the viewer (`.environment(storyViewerHold, StoryViewerHold(held: { sheets.open }))` around the tray, a
+/// profile's ring or the app); none: only the viewer's own reasons pause it.
+public let storyViewerHold = EnvironmentKey("storyViewerHold", default: StoryViewerHold())
+
 /// An action of the viewer's "…" menu: the app's (Report, Mute, Delete…), heard back through `onMenu`.
 public struct StoryMenuAction: Identifiable, Equatable {
   public let id: String
