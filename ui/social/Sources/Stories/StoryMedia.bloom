@@ -32,6 +32,8 @@ struct StoryMedia: View {
       }
       if item.kind == .text {
         StoryText(item: item)
+      } else if item.kind == .shared {
+        StorySharedBackdrop(item: item)
       } else if item.kind == .video {
         if let url = URL.parse(item.url) {
           StoryVideo(
@@ -136,6 +138,181 @@ struct StoryVideo: View {
     .onAppear {
       player.isMuted = muted
       player.loops = false
+      sync(playing)
+    }
+    .onDisappear { player.pause() }
+  }
+}
+
+/// Behind a shared post's card: the story's colour, else the post's own picture blurred and darkened (one still layer, as a picture's
+/// fill), else black.
+struct StorySharedBackdrop: View {
+  let item: StoryItem
+
+  var body: some View {
+    ZStack {
+      if item.background == none, let post = item.shared, post.available, let still = post.image {
+        Image(still)
+        .contentFit(.cover)
+        .frame(width: .full, height: .full)
+        .blur(STORY_BACKDROP_BLUR)
+        .scale(.swell)
+        .opacity("60")
+        .accessibilityHidden(true)
+      }
+    }
+    .frame(width: .full, height: .full)
+    .background(item.background ?? .black)
+  }
+}
+
+/// The author's picture on a shared card: 24.
+let STORY_SHARED_AVATAR = 24.0
+
+/// A shared post's card, where its author placed it: across the middle at its height, its width a share of the frame's, turned.
+/// It takes a press (the app's `open`); its author's name takes its own (the app's `author`).
+struct StorySharedLayer: View {
+  let shared: StoryShared
+  let playing: Bool
+  let muted: Bool
+  let onOpen: () -> Void
+  let onAuthor: () -> Void
+
+  var body: some View {
+    // Lined up at the centre, not stretched: the card's height is its own shape's.
+    HStack(alignment: .center, spacing: .none) {
+      StorySharedCard(shared: shared, playing: playing, muted: muted, onOpen: onOpen, onAuthor: onAuthor)
+      .frame(width: storyCardWidth(shared.scale))
+      .rotation(shared.rotation)
+    }
+    .justify(.center)
+    .frame(width: .full)
+    .layerAlignment(x: 0.5, y: storyCardBias(shared))
+  }
+}
+
+/// The card: the clip playing (muted as the viewer is), the picture, or the words, under its author and a clip's length; "This clip
+/// isn't available" once the reader may no longer see it.
+struct StorySharedCard: View {
+  let shared: StoryShared
+  let playing: Bool
+  let muted: Bool
+  let onOpen: () -> Void
+  let onAuthor: () -> Void
+
+  func unavailable() -> View {
+    VStack(alignment: .center, spacing: .sm) {
+      Icon(.eyeOffLine).size(.lg).foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
+      Text(String(localized: "stories.sharedUnavailable", defaultValue: "This clip isn't available"))
+      .font(.sm)
+      .weight(.semibold)
+      .foregroundStyle(.white)
+      .textAlign(.center)
+    }
+    .justify(.center)
+    .padding(.all, .lg)
+    .frame(width: .full)
+    .aspectRatio(storyCardAspect(shared))
+  }
+
+  func words(_ said: String) -> View {
+    Text(said)
+    .font(.md)
+    .foregroundStyle(.white)
+    .lineLimit(8)
+    .padding(.all, .md)
+    .padding(.top, .xl)
+    .frame(width: .full)
+    .aspectRatio(storyCardAspect(shared))
+  }
+
+  func head() -> View {
+    HStack(alignment: .center, spacing: .xs) {
+      HStack(alignment: .center, spacing: .xs) {
+        StoryPicture(name: shared.author, image: shared.authorAvatar, size: STORY_SHARED_AVATAR)
+        Text(shared.author)
+        .font(.sm)
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+        .lineLimit(1)
+        .shrink(.normal)
+      }
+      .role(.link)
+      .label(shared.author)
+      .onPress { onAuthor() }
+      .shrink(.normal)
+      Spacer()
+      if let seconds = shared.duration, shared.video != none {
+        Text(storyClipLength(seconds))
+        .font(.sm)
+        .weight(.semibold)
+        .foregroundStyle(.white)
+        .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+      }
+    }
+    .padding(.all, .sm)
+    .frame(width: .full)
+  }
+
+  var body: some View {
+    ZStack {
+      if !shared.available {
+        unavailable()
+      } else {
+        if let address = shared.video, let url = URL.parse(address) {
+          StorySharedVideo(url: url, poster: shared.image, playing: playing, muted: muted)
+          .frame(width: .full)
+          .aspectRatio(storyCardAspect(shared))
+        } else if let picture = shared.image {
+          Image(picture).contentFit(.cover).frame(width: .full).aspectRatio(storyCardAspect(shared)).label(shared.text ?? "")
+        } else {
+          words(shared.text ?? "")
+        }
+        EdgeScrim(.top).color(.black.opacity(0.4)).frame(width: .full, height: "56").allowsHitTesting(false).layerAlignment(
+          x: 0.5,
+          y: 0.0,
+        )
+        head().layerAlignment(x: 0.5, y: 0.0)
+      }
+    }
+    // Its height is its children's, each the card's own shape (a child as tall as its parent would make every stack round it fill).
+    .frame(width: .full)
+    .background(.black)
+    .corner(.lg)
+    .clipped()
+    .role(.link)
+    .label(
+      shared.available ? String(localized: "stories.openShared", defaultValue: "Open the clip") : String(
+        localized: "stories.sharedUnavailable",
+        defaultValue: "This clip isn't available",
+      ),
+    )
+    .onPress { if shared.available { onOpen() } }
+  }
+}
+
+/// A shared clip inside its card, filling it, looping while the story is in front and not held.
+struct StorySharedVideo: View {
+  let url: URL
+  let poster: String?
+  let playing: Bool
+  let muted: Bool
+
+  @State private var player = VideoPlayer(url: url)
+
+  func sync(_ on: Bool) { if on { player.play() } else { player.pause() } }
+
+  var body: some View {
+    Video(player: player)
+    .poster(poster.flatMap { URL.parse($0) })
+    .videoGravity(.fill)
+    .background(.transparent)
+    .onChange(of: playing) { _, on in sync(on) }
+    .onChange(of: muted) { _, quiet in player.isMuted = quiet }
+    .onAppear {
+      player.isMuted = muted
+      player.loops = true
       sync(playing)
     }
     .onDisappear { player.pause() }

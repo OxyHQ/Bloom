@@ -22,6 +22,9 @@ public struct StoryPreview: View {
         onEnded: {},
         onVideo: { _, _ in },
       )
+      if item.kind == .shared, let post = item.shared {
+        StorySharedLayer(shared: post, playing: playing, muted: true, onOpen: {}, onAuthor: {})
+      }
       for overlay in item.overlays {
         StoryOverlayView(overlay: overlay, onPress: { onOverlay?.(overlay.id) })
         .layerAlignment(x: overlay.x, y: overlay.y)

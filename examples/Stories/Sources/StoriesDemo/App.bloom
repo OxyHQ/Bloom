@@ -129,6 +129,23 @@ func samplePeople() -> [StoryUser] {
           createdAt: ago(2.0),
         ),
         StoryItem(
+          id: "ines-shared",
+          kind: .shared,
+          createdAt: ago(1.8),
+          shared: StoryShared(
+            id: "clip-1",
+            author: "lena.ortiz",
+            authorId: "lena",
+            authorAvatar: face(47),
+            image: photo(152),
+            video: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+            aspect: 0.5625,
+            duration: 41.0,
+            y: 0.48,
+            scale: 0.75,
+          ),
+        ),
+        StoryItem(
           id: "ines-2",
           kind: .text,
           createdAt: ago(1.5),
