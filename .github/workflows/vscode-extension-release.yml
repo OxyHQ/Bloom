@@ -129,7 +129,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: ${{ env.EXTENSION }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.21.0'
           package-manager-cache: false
@@ -171,7 +171,7 @@ jobs:
             ${{ env.EXTENSION }}/release/package.json
             ${{ env.EXTENSION }}/release/package-lock.json
           sparse-checkout-cone-mode: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24.21.0'
           package-manager-cache: false
