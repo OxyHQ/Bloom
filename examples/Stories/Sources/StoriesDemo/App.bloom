@@ -146,6 +146,13 @@ func samplePeople() -> [StoryUser] {
           ),
         ),
         StoryItem(
+          id: "ines-gone",
+          kind: .shared,
+          createdAt: ago(1.7),
+          background: Color(hex: "#5b2a86"),
+          shared: StoryShared(id: "clip-2", available: false),
+        ),
+        StoryItem(
           id: "ines-2",
           kind: .text,
           createdAt: ago(1.5),
