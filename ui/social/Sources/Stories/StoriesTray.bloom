@@ -86,6 +86,7 @@ public struct StoriesTray: View {
         ring: ring,
         live: user.live,
         adds: adds,
+        onAdd: adds && STORY_CREATION && !user.items.isEmpty ? onAdd : none,
         colors: colors,
         closeFriendsColors: closeFriendsColors,
       )
