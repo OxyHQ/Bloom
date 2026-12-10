@@ -30,6 +30,7 @@ import {
   setVideoDecoders,
   VIDEO_PAGER_DECODERS,
   videoAttach,
+  videoKeep,
   videoPager,
   videoPause,
   videoPlay,
@@ -630,4 +631,58 @@ test('a video with controls under a ceiling, built by a view, never builds that 
   expect(host.querySelector('.bl-video')?.hasAttribute('data-bl-capped')).toBe(true);
   stop();
   host.remove();
+});
+
+test('a kept player is nobody else’s decoder, outside the bound, and another video with its sound supersedes it', () => {
+  const kept = new Model('https://x/kept.mp4');
+  const feed = new Model('https://x/feed.mp4');
+  const other = new Model('https://x/other.mp4');
+  videoAttach(kept);
+  videoAttach(feed);
+  videoAttach(other);
+  const superseded = jest.fn();
+  videoKeep(kept, true, superseded);
+  videoPlay(kept);
+  // A feed's muted loop takes a decoder of its own (the bound is one, the kept one is outside it) and does not supersede the kept one.
+  feed.isMuted = true;
+  feed.loops = true;
+  videoPlay(feed);
+  expect(kept.isPlaying).toBe(true);
+  expect(feed.isPlaying).toBe(true);
+  expect(superseded).not.toHaveBeenCalled();
+  // A video with its sound takes the feed's decoder, never the kept one's, and supersedes it.
+  videoPlay(other);
+  expect(kept.isPlaying).toBe(true);
+  expect(feed.isPlaying).toBe(false);
+  expect(superseded).toHaveBeenCalledTimes(1);
+  // Let go, it is an ordinary player: the next one to start takes its decoder.
+  videoKeep(kept, false);
+  videoPlay(feed);
+  expect(kept.isPlaying).toBe(false);
+});
+
+test('one player in two views: the latest drawn shows its element, the same element, and gives it back as it goes', async () => {
+  const model = new Model('https://x/a.mp4');
+  videoAttach(model);
+  videoKeep(model, true);
+  const page = mounted(() => Video(model));
+  videoPlay(model);
+  await Promise.resolve();
+  const element = page.host.querySelector<HTMLVideoElement>('.bl-video-el');
+  expect(element).not.toBeNull();
+  expect(element?.hasAttribute('data-bl-kept')).toBe(true);
+  const [shown, setShown] = $signal(true);
+  const dock = mounted(() => $r(() => (shown() ? Video(model) : null)));
+  // The dock, drawn last, holds the very element (moved, never made again); the page shows nothing of it meanwhile.
+  expect(dock.host.querySelector('.bl-video-el')).toBe(element);
+  expect(page.host.querySelector('.bl-video-el')).toBeNull();
+  expect(model.isPlaying).toBe(true);
+  setShown(false);
+  await Promise.resolve();
+  // The dock gone, the page takes it back, still playing.
+  expect(page.host.querySelector('.bl-video-el')).toBe(element);
+  expect(model.isPlaying).toBe(true);
+  dock.dispose();
+  page.dispose();
+  videoKeep(model, false);
 });

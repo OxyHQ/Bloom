@@ -10,7 +10,7 @@ import { bind, el } from './core';
 import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
-import { $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
+import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 import {
   claimSession,
   holdsSession,
@@ -222,11 +222,26 @@ interface Lease {
   wantsPlay: boolean;
   /** How many views hold it warm (a paging list's page near the front, `videoWarm`): ready, buffering, paused. */
   warm: number;
+  /**
+   * Kept alive (`VideoPlayer.keepAlive(true)`, the shell's media dock): it plays on as the reader moves through the app, so it is never the
+   * decoder another player takes, it does not count against the pool's bound, and a screen that is covered does not pause it.
+   */
+  kept: boolean;
+  /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
+  superseded: (() => unknown) | null;
 }
 
 const leases = new WeakMap<object, Lease>();
 /** The leases that hold a decoder, the least recently played first. */
 const decoding: Lease[] = [];
+/** The kept leases (`videoKeep`). */
+const keptLeases = new Set<Lease>();
+/** The attribute a kept player's element carries: a covered screen leaves it playing (`navigator.ts`'s `cover`). */
+export const VIDEO_KEPT = 'data-bl-kept';
+/** The event a covered screen sends a kept element before it hides it: its place on screen is noted for the hand-over's movement. */
+export const VIDEO_COVER = 'bl-video-cover';
+/** The decoders that count against the bound: a kept one does not. */
+const counted = (): number => decoding.reduce((n, l) => (l.kept ? n : n + 1), 0);
 let decoders = 1;
 /**
  * While a paging list shows videos, this many decode at once: the front page's and the one on each side, as Android's pager keeps them
@@ -241,13 +256,13 @@ const limit = () => (pagerViews > 0 ? Math.max(decoders, VIDEO_PAGER_DECODERS) :
 
 /** The lease a player that starts takes its decoder from: one neither playing nor warm, else one not playing, else the least recently played. */
 const victim = (): Lease | undefined =>
-  decoding.find((l) => !l.wantsPlay && l.warm === 0) ??
-  decoding.find((l) => !l.wantsPlay) ??
-  decoding[0];
+  decoding.find((l) => !l.kept && !l.wantsPlay && l.warm === 0) ??
+  decoding.find((l) => !l.kept && !l.wantsPlay) ??
+  decoding.find((l) => !l.kept);
 
 /** Gives decoders up until the pool is within its bound (those that play last). */
 function trim(): void {
-  while (decoding.length > limit()) {
+  while (counted() > limit()) {
     const lease = victim();
     if (!lease) break;
     detach(lease);
@@ -257,7 +272,7 @@ function trim(): void {
 /** Lends the free decoders to the warm leases waiting for one. */
 function serve(): void {
   for (const lease of [...waiting]) {
-    if (decoding.length >= limit()) return;
+    if (counted() >= limit()) return;
     waiting.delete(lease);
     if (lease.warm > 0 && !lease.player) acquire(lease, false);
   }
@@ -287,7 +302,7 @@ export function videoWarm(model: VideoModel, on: boolean): void {
   lease.warm = Math.max(0, lease.warm + (on ? 1 : -1));
   if (lease.warm > 0) {
     if (lease.player) lease.player.element.preload = 'auto';
-    else if (decoding.length < limit()) acquire(lease, false);
+    else if (counted() < limit()) acquire(lease, false);
     else waiting.add(lease);
     return;
   }
@@ -316,7 +331,29 @@ export function videoAttach(model: VideoModel, url?: string): void {
     failedOver: false,
     wantsPlay: false,
     warm: 0,
+    kept: false,
+    superseded: null,
   });
+}
+
+/**
+ * `VideoPlayer.keepAlive(on, onSuperseded:)`: the model plays on as the reader moves through the app (the shell's media dock holds its
+ * picture): never another player's victim, outside the pool's bound, left playing by a covered screen. `superseded` runs when another player
+ * starts with its sound while this one plays (the original Watch dock's `dismissWhenAnotherVideoPlays`: a muted loop, a feed's preview, does not).
+ * Let go, it is an ordinary player again, and the pool comes back within its bound.
+ */
+export function videoKeep(
+  model: VideoModel,
+  on: boolean,
+  superseded?: (() => unknown) | null,
+): void {
+  const lease = leaseOf(model);
+  lease.kept = on;
+  lease.superseded = on ? (superseded ?? null) : null;
+  if (on) keptLeases.add(lease);
+  else keptLeases.delete(lease);
+  lease.player?.element.toggleAttribute(VIDEO_KEPT, on);
+  if (!on) trim();
 }
 
 /**
@@ -414,7 +451,7 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
     return lease.player;
   }
   waiting.delete(lease);
-  while (decoding.length >= limit()) {
+  while (!lease.kept && counted() >= limit()) {
     const from = victim();
     if (!from) break;
     detach(from);
@@ -428,6 +465,12 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   });
   player.muted = model.isMuted;
   player.loop = model.loops;
+  player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
+  // A covered screen tells a kept element before it hides it: where it was is where the hand-over to the dock starts.
+  const shown = player.element;
+  shown.addEventListener(VIDEO_COVER, () =>
+    coveredPlaces.set(shown, shown.getBoundingClientRect()),
+  );
   // A player that plays or is warm loads its source; one only drawn reads its length.
   player.element.preload = playing || lease.warm > 0 ? 'auto' : 'metadata';
   const listen = (event: string, f: (payload: Record<string, unknown>) => void) => {
@@ -457,6 +500,9 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
 export function videoPlay(model: VideoModel): void {
   const lease = leaseOf(model);
   lease.wantsPlay = true;
+  // Another video with its sound supersedes the kept ones playing (a muted loop does not).
+  if (!lease.kept && !(model.isMuted && model.loops))
+    for (const other of [...keptLeases]) if (other.wantsPlay) void other.superseded?.();
   const player = acquire(lease);
   // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): it starts muted instead, and the controls
   // offer the sound back; refused even muted, the player stays paused, and says so. A source that fails is the pool's (`failed`).
@@ -523,6 +569,49 @@ const isModel = (value: unknown): value is VideoModel =>
   typeof value === 'object' && value !== null && '$subscribe' in value && 'isPlaying' in value;
 
 const FIT: Readonly<Record<string, string>> = { fill: 'cover', fit: 'contain' };
+
+/** The view that shows a player's element: the latest drawn of its views. */
+function holder(lease: Lease): (() => void) | undefined {
+  let last: (() => void) | undefined;
+  for (const view of lease.views) last = view;
+  return last;
+}
+
+/** Where a kept element was last seen on screen before its screen was covered (`VIDEO_COVER`). */
+const coveredPlaces = new WeakMap<HTMLVideoElement, DOMRect>();
+
+/** Where `element` is on screen: its box, or, hidden in a covered screen, where it was before; none when it has no size. */
+function placeOf(element: HTMLVideoElement): DOMRect | null {
+  const covered = coveredPlaces.get(element) ?? null;
+  coveredPlaces.delete(element);
+  const box = element.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 ? box : covered;
+}
+
+/**
+ * The picture handed to another view moves there, as one shared element: the view that takes it starts at the place it left and settles in its
+ * own (a transform on the compositor, one animation per hand-over, nothing measured after it). Read once the new place is laid out.
+ */
+function handOver(view: HTMLElement, from: DOMRect): void {
+  if (typeof requestAnimationFrame !== 'function' || typeof view.animate !== 'function') return;
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(() => {
+    const to = view.getBoundingClientRect();
+    if (!view.isConnected || to.width <= 0 || to.height <= 0) return;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const sx = from.width / to.width;
+    const sy = from.height / to.height;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+    view.animate(
+      [
+        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+        { transformOrigin: '0 0', transform: 'none' },
+      ],
+      { duration: 320, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+  });
+}
 
 /**
  * `Video(url: u, poster: p)`, `Video(player: p)`: the picture of a player, drawn from the pool's decoders, with its poster until the video plays.
@@ -690,19 +779,27 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     },
   };
   const draw = () => {
-    const player = leases.get(model)?.player ?? null;
-    const next = player?.element ?? null;
-    if (next === element) return;
-    if (element)
+    const lease = leases.get(model);
+    // One element per player, so one view shows it: the latest drawn of the views of the player (the shell's dock over the page it came
+    // from); the others show its poster, and take it back as the latest goes.
+    const next = lease && holder(lease) === draw ? (lease.player?.element ?? null) : null;
+    if (next === element && (!element || element.parentElement === e)) return;
+    if (element) {
       for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
-    element?.remove();
+      // The player's element another view takes stays where it is until that view moves it there (never out of the page between them).
+      if (element.parentElement === e && lease?.player?.element !== element) element.remove();
+    }
+    // Where the picture was on screen, when it comes from another view: the hand-over's movement starts there.
+    const from = next && next.parentElement && next.parentElement !== e ? placeOf(next) : null;
     element = next;
     framed = false;
     if (element) {
       element.className = 'bl-video-el';
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
+      // Moved in one step (never left out of the page), so a playing element plays on: the same decoder, its position and its buffer.
       e.insertBefore(element, image);
+      if (from) handOver(e, from);
       giveCaptions(element);
       for (const [name, run] of Object.entries(events)) element.addEventListener(name, run);
       if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
@@ -763,7 +860,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     syncSession(sessionHost, true, model.isPlaying);
   };
   onCleanup(() => releaseSession(sessionHost));
-  bind(source, (given) =>
+  // The same player given again (the view around it drawn again) is no change: the view keeps it, and so its place among the player's views.
+  bind(isGetter(source) ? $derive(() => $v(source)) : source, (given) =>
     untrack(() => {
       const owned = !isModel(given);
       const next: VideoModel = isModel(given) ? given : new OwnedPlayer(urlText(given) ?? '');
@@ -778,6 +876,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       setFailed(false);
       const views = leaseOf(next).views;
       views.add(draw);
+      // The latest view holds the element: the one that held it before lets it go.
+      for (const view of [...views]) if (view !== draw) view();
       const levelViews = leaseOf(next).levelViews;
       levelViews.add(levelsChanged);
       // A page near a paging list's front holds the player drawn now warm, whichever it is.
@@ -803,6 +903,14 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       swapped = true;
       onCleanup(() => {
         views.delete(draw);
+        if (element) {
+          for (const [name, run] of Object.entries(events)) element.removeEventListener(name, run);
+          // Shown by no other view, it leaves with this one.
+          if (views.size === 0 && element.parentElement === e) element.remove();
+          element = null;
+        }
+        // The view that held the element before this one takes it back, from where it is.
+        if (views.size > 0) changed(leaseOf(next));
         levelViews.delete(levelsChanged);
         unsubscribe();
         follow();
@@ -890,9 +998,16 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
           (entries) => {
             for (const entry of entries) {
               onScreen = entry.isIntersecting;
+              // Another view shows the player now (the shell's dock): this one's place on screen no longer says whether it plays.
+              const lease = leases.get(model);
+              if (lease && lease.views.size > 1 && holder(lease) !== draw) continue;
+              // A kept player plays on off screen (the reader scrolled its page on, the dock takes it), and one the reader paused since it
+              // started (in the dock, or as its page left a narrow window) stays paused as its page shows it again.
+              const kept = lease?.kept ?? false;
               if (entry.isIntersecting) {
-                if (!held) videoPlay(model);
-              } else videoPause(model);
+                if (!held && !(kept && !lease?.wantsPlay && model.currentTime > 0))
+                  videoPlay(model);
+              } else if (!kept) videoPause(model);
             }
           },
           { threshold: 0.6 },

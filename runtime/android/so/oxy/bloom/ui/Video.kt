@@ -91,13 +91,33 @@ class VideoPlayer(val url: String) {
   /** What a decoder that takes it up plays: its URL, or its fallback once the URL failed. */
   internal val source: String get() = fallback?.takeIf { failedOver } ?: url
 
+  /**
+   * Kept alive (`keepAlive(true)`, the shell's media dock): it plays on as the reader moves through the app. Its decoder is never
+   * another player's, does not count against the pool's bound, and goes from the view that let it go to the next view of it as it is
+   * (the same media3 player, its position and its buffer: [VideoPool.adopt]).
+   */
+  internal var kept = false
+
+  /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
+  internal var superseded: (() -> Unit)? = null
+
   fun play() {
+    // Another video with its sound supersedes the kept ones playing (a muted loop does not).
+    if (!kept && !(isMuted && loops)) VideoPool.supersede()
     isPlaying = true
   }
 
   fun pause() {
     decoder?.readPosition(this)
     isPlaying = false
+    VideoPool.pauseParked(this)
+  }
+
+  /** `keepAlive(on, onSuperseded:)`: kept alive while [on] (see [kept]); let go, an ordinary player again. */
+  fun keepAlive(on: Boolean, onSuperseded: () -> Unit = {}) {
+    kept = on
+    superseded = if (on) onSuperseded else null
+    VideoPool.keep(this, on)
   }
 
   fun seek(to: Double) {
@@ -200,6 +220,24 @@ internal object VideoPool {
   /** Views that would hold a decoder and have none yet, first come first. */
   private val waiting = LinkedHashSet<VideoSlot>()
 
+  /** The kept players ([VideoPlayer.kept]). */
+  private val keptPlayers = LinkedHashSet<VideoPlayer>()
+
+  /**
+   * A kept player's decoder its view let go of (a screen covered, a view gone), still playing, for [PARK_MS]: the next view of the same
+   * player (the shell's dock) takes it as it is; nobody does, it is let go as any other.
+   */
+  private val parked = HashMap<VideoPlayer, VideoDecoder>()
+  const val PARK_MS = 600L
+
+  /** How many views were made: a newer view of a kept player takes its decoder from an older one. */
+  private var born = 0
+
+  fun nextBorn(): Int = ++born
+
+  /** The lent decoders that count against the bound: a kept player's does not. */
+  private fun counted() = lent.keys.count { !it.player.kept }
+
   val main = Handler(Looper.getMainLooper())
 
   /**
@@ -225,7 +263,21 @@ internal object VideoPool {
 
   fun pagerGone() {
     pagers--
-    while (free.isNotEmpty() && lent.size + free.size > limit()) free.removeLast().destroy()
+    while (free.isNotEmpty() && counted() + free.size > limit()) free.removeLast().destroy()
+  }
+
+  fun keep(player: VideoPlayer, on: Boolean) {
+    if (on) keptPlayers.add(player) else keptPlayers.remove(player)
+  }
+
+  /** Another player started with its sound: the kept players playing are told. */
+  fun supersede() {
+    for (p in keptPlayers.toList()) if (p.isPlaying) p.superseded?.invoke()
+  }
+
+  /** A kept player paused while no view holds its decoder: the parked decoder pauses too. */
+  fun pauseParked(player: VideoPlayer) {
+    parked[player]?.run { it.playWhenReady = false }
   }
 
   /** Brings [slot]'s decoder in line with what it asks: held or not, playing or not. */
@@ -235,13 +287,24 @@ internal object VideoPool {
       release(slot)
       return
     }
-    val d = slot.decoder ?: (take(slot) ?: run {
-      waiting.add(slot)
-      return
-    }).also { d ->
+    val d = slot.decoder ?: adopt(slot)?.also { d ->
       waiting.remove(slot)
       lent[slot] = d
-      bind(slot, d)
+      attach(slot, d)
+    } ?: run {
+      // A kept player another (newer) view shows: this one waits until that view lets it go, never a second decoder of one player.
+      if (slot.player.kept && lent.keys.any { it.player === slot.player }) {
+        waiting.add(slot)
+        return
+      }
+      (take(slot) ?: run {
+        waiting.add(slot)
+        return
+      }).also { d ->
+        waiting.remove(slot)
+        lent[slot] = d
+        bind(slot, d)
+      }
     }
     if (slot.play && !slot.played) {
       // The most recently played now: the last its decoder is taken from.
@@ -261,11 +324,66 @@ internal object VideoPool {
     }
   }
 
+  /**
+   * A kept player's decoder for [slot] as it is, playing on: the one parked for it, or the one an older view of the player holds (or one
+   * that no longer asks to hold it). None for a player that is not kept.
+   */
+  private fun adopt(slot: VideoSlot): VideoDecoder? {
+    val player = slot.player
+    if (!player.kept) return null
+    parked.remove(player)?.let { return it }
+    val owner = lent.keys.firstOrNull { it !== slot && it.player === player } ?: return null
+    if (owner.hold && owner.born > slot.born) return null
+    val d = lent.remove(owner) ?: return null
+    handOff(owner, slot, d)
+    if (owner.hold) waiting.add(owner)
+    return d
+  }
+
+  /** [from]'s binding of [d] ends without stopping it (no source taken away, no position lost): [to] takes it up as it is. */
+  private fun handOff(from: VideoSlot, to: VideoSlot, d: VideoDecoder) {
+    // What the decoder told the view before is still true of the picture: its shape, its renditions, whether it waits.
+    to.size = from.size
+    to.ratio = from.ratio
+    to.levels = from.levels
+    to.waiting = from.waiting
+    detach(from, d)
+  }
+
+  /** [slot] stops listening to [d], which keeps its source, position and playback. */
+  private fun detach(slot: VideoSlot, d: VideoDecoder) {
+    val listener = slot.listener
+    slot.decoder = null
+    slot.listener = null
+    slot.applied = null
+    slot.played = false
+    slot.firstFrame = false
+    slot.levels = emptyList()
+    slot.qualityChoice = -1
+    slot.cue = ""
+    d.run { exo -> listener?.let(exo::removeListener) }
+  }
+
+  /** [slot] takes up [d] as it is (a kept player's decoder): its listener and its surface, nothing loaded again. */
+  private fun attach(slot: VideoSlot, d: VideoDecoder) {
+    slot.decoder = d
+    slot.applied = null
+    slot.player.decoder = d
+    val listener = slot.listenerFor()
+    slot.listener = listener
+    val surface = slot.surface
+    if (surface != null) slot.surfaceUsers.add(d)
+    d.run { exo ->
+      exo.addListener(listener)
+      if (surface != null) exo.setVideoSurface(surface) else exo.clearVideoSurface()
+    }
+  }
+
   private fun take(slot: VideoSlot): VideoDecoder? {
     free.removeFirstOrNull()?.let { return it }
-    if (lent.size + free.size < limit()) return VideoDecoder(slot.context ?: return null, ++made)
+    if (slot.player.kept || counted() + free.size < limit()) return VideoDecoder(slot.context ?: return null, ++made)
     if (!slot.play) return null
-    val victim = lent.keys.firstOrNull { !it.play } ?: lent.keys.firstOrNull() ?: return null
+    val victim = lent.keys.firstOrNull { !it.play && !it.player.kept } ?: lent.keys.firstOrNull { !it.player.kept } ?: return null
     val d = lent.remove(victim) ?: return null
     unbind(victim, d)
     victim.player.let { if (it.isPlaying) it.pause() }
@@ -275,8 +393,37 @@ internal object VideoPool {
 
   private fun release(slot: VideoSlot) {
     val d = lent.remove(slot) ?: return
+    val player = slot.player
+    if (player.kept) {
+      // A kept player's decoder goes to the next view of it as it is: one waiting now, else whichever comes within PARK_MS (the shell's dock,
+      // drawn once the page has gone).
+      val next = waiting.firstOrNull { it.player === player && it.hold }
+      if (next != null) {
+        waiting.remove(next)
+        handOff(slot, next, d)
+        lent[next] = d
+        attach(next, d)
+        sync(next)
+        return
+      }
+      detach(slot, d)
+      parked[player] = d
+      main.postDelayed({
+        if (parked[player] === d) {
+          parked.remove(player)
+          unbindPlayer(player, d)
+          recycle(d)
+        }
+      }, PARK_MS)
+      return
+    }
     unbind(slot, d)
-    if (lent.size + free.size + 1 > limit()) {
+    recycle(d)
+  }
+
+  /** A decoder no view holds: kept free for the next one, or destroyed past the bound. */
+  private fun recycle(d: VideoDecoder) {
+    if (counted() + free.size + 1 > limit()) {
       d.destroy()
     } else {
       free.addLast(d)
@@ -284,9 +431,25 @@ internal object VideoPool {
     }
   }
 
+  /** A parked decoder let go: its position kept on the player, its source taken away. */
+  private fun unbindPlayer(player: VideoPlayer, d: VideoDecoder) {
+    if (player.decoder === d) player.decoder = null
+    d.run { exo ->
+      d.session?.release()
+      d.session = null
+      val pos = exo.currentPosition
+      player.resumeMs = pos
+      d.positionMs = 0
+      exo.stop()
+      exo.clearMediaItems()
+      exo.clearVideoSurface()
+      main.post { if (player.decoder == null) player.currentTime = pos / 1000.0 }
+    }
+  }
+
   /** Lends free decoders (or ones still to make) to the views waiting for one. */
   private fun serve() {
-    while (waiting.isNotEmpty() && (free.isNotEmpty() || lent.size + free.size < limit())) {
+    while (waiting.isNotEmpty() && (free.isNotEmpty() || counted() + free.size < limit())) {
       val next = waiting.first()
       waiting.remove(next)
       sync(next)
@@ -353,12 +516,16 @@ internal object VideoPool {
   /** Loads [slot]'s source again from where it was (a retry after it failed): its decoder let go and taken again. */
   fun reload(slot: VideoSlot) {
     slot.failed = false
-    release(slot)
+    // Let go for good, a kept player's too (never parked: its source is what is loaded again).
+    lent.remove(slot)?.let { d ->
+      unbind(slot, d)
+      recycle(d)
+    }
     sync(slot)
   }
 
   /** How many decoders exist (lent or free): the pool's bound, for the bench. */
-  fun decoders(): Int = lent.size + free.size
+  fun decoders(): Int = lent.size + free.size + parked.size
 }
 
 /**
@@ -427,6 +594,8 @@ internal data class VideoApplied(val play: Boolean, val muted: Boolean, val loop
  * decoder it holds, and the first frame.
  */
 internal class VideoSlot(val player: VideoPlayer) {
+  /** When it was made: of two views of a kept player, the newer shows it ([VideoPool.adopt]). */
+  val born = VideoPool.nextBorn()
   var context: Context? = null
   var hold = false
   var play = false

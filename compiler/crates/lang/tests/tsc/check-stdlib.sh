@@ -65,6 +65,7 @@ declare module '@oxy.so/bloom-language/video-view' {
   export function videoPlay(model: object): void;
   export function videoPause(model: object): void;
   export function videoSeek(model: object, seconds: number): void;
+  export function videoKeep(model: object, on: boolean, superseded?: (() => unknown) | null): void;
 }
 TS
 for ts in "$std"/*.ts; do

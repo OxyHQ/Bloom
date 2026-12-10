@@ -231,16 +231,29 @@ public struct AppShell: View {
   /// pinned behind the content; bounded, a clipped box that holds its screen's scroller.
   func aside(_ view: View) -> View {
     if presentation == .framed && contextFramed && bounded() {
-      Card { view.grow() }.pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
+      Card {
+        view.grow()
+        MediaDockSlot()
+      }
+      .pinned(false).clipped().elevation(.none).frame(width: contextWidth).hidden().when(.lg) { v in v.hidden(false) }
     } else if presentation == .framed && contextFramed {
-      Card { view }.pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
+      Card {
+        view
+        MediaDockSlot()
+      }
+      .pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
     } else if !bounded() {
       // In the document the context column is a column of the page's flow, never a scroller of its own: as tall as what it holds, held at the
       // window's top as the page scrolls (sticky), and, taller than the window, carried by the page until its foot shows and held there (the
       // runtime's sticky lifts it by what it overflows; the old kit's aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`).
       // Beside framed panels it keeps the gutter above and below, as they do. The wheel over it scrolls the page.
       VStack(spacing: .none) {
-        VStack(spacing: .none) { view }.padding(.vertical, presentation == .framed ? gutter : .none)
+        VStack(spacing: .none) {
+          view
+          // The media dock (`MediaDock`): the column's last item, under the widgets, held at the window's foot while the column runs past it.
+          MediaDockSlot()
+        }
+        .padding(.vertical, presentation == .framed ? gutter : .none)
       }
         .frame(width: contextWidth)
         // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
@@ -251,7 +264,10 @@ public struct AppShell: View {
         .hidden()
         .when(.lg) { v in v.hidden(false) }
     } else {
-      column(view, contextWidth)
+      column(VStack(spacing: .none) {
+        view.grow()
+        MediaDockSlot()
+      }, contextWidth)
     }
   }
 

@@ -381,8 +381,12 @@ export function keepAlive(
       if (box.hidden) return;
       const focused = globalThis.document?.activeElement ?? null;
       focus = focused && box.contains(focused) ? focused : null;
-      for (const media of box.querySelectorAll<HTMLMediaElement>('video, audio'))
-        if (!media.paused) media.pause();
+      // A kept player (`VideoPlayer.keepAlive`, the shell's media dock) plays on: it is told where it was before the screen hides, the place
+      // its picture moves from as the dock takes it (`video.ts`'s `VIDEO_KEPT` and `VIDEO_COVER`, named here so the stack does not load the video module).
+      for (const media of box.querySelectorAll<HTMLMediaElement>('video, audio')) {
+        if (media.hasAttribute('data-bl-kept')) media.dispatchEvent(new Event('bl-video-cover'));
+        else if (!media.paused) media.pause();
+      }
       // Its fade-in is its arrival's: shown again it does not play it again.
       box.removeAttribute('data-direction');
       box.hidden = true;

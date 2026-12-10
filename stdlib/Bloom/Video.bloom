@@ -68,6 +68,7 @@ extern module "./players" {
   private func videoPlay(_ player: VideoPlayer)
   private func videoPause(_ player: VideoPlayer)
   private func videoSeek(_ player: VideoPlayer, _ seconds: Double)
+  private func videoKeep(_ player: VideoPlayer, _ on: Bool, _ superseded: () -> Void)
 }
 
 /// A player of one video, AVPlayer's shape: the app makes it, holds it in a `@State`, hands it
@@ -100,6 +101,12 @@ public final class VideoPlayer {
 
   /// Moves to `seconds` from the start, playing or not; before it has loaded (no decoder yet, no length), it starts there.
   public func seek(to seconds: Double) { videoSeek(self, seconds) }
+
+  /// Keeps it playing as the reader moves through the app (the shell's media dock, `MediaDock`, holds its picture while its page is
+  /// away): the pool never gives its decoder to another player and does not count it against its bound, and a screen that is covered
+  /// leaves it playing. `onSuperseded` runs when another video starts with its sound while this one plays (a muted loop, a feed's
+  /// preview, does not). `keepAlive(false)` makes it an ordinary player again.
+  public func keepAlive(_ on: Bool, onSuperseded: () -> Void = {}) { videoKeep(self, on, onSuperseded) }
 }
 
 /// A chapter of a video: its title and where it starts, in seconds from the start (YouTube's chapters). Given to the view with
