@@ -21,6 +21,8 @@ export interface ListboxOption {
   readonly leading?: () => Element;
   /** A quieter text that ends the row (a country's calling code). */
   readonly detail?: string;
+  /** Shown but not chosen (a picker's disabled option): it is faded and a press or Enter on it does nothing. */
+  readonly disabled?: boolean;
 }
 
 /** What opening a list needs. */
@@ -81,6 +83,7 @@ export function openListbox(o: ListboxOptions): Listbox {
     const chosen = option.value === o.selected;
     row.setAttribute('aria-selected', chosen ? 'true' : 'false');
     row.tabIndex = -1;
+    if (option.disabled) row.setAttribute('aria-disabled', 'true');
     if (option.leading) row.appendChild(option.leading());
     const text = el('span', 'bl-option-text');
     text.textContent = option.label;
@@ -96,6 +99,7 @@ export function openListbox(o: ListboxOptions): Listbox {
       row.appendChild(mark);
     }
     row.addEventListener('click', () => {
+      if (option.disabled) return;
       o.choose(option.value);
       o.dismiss();
     });

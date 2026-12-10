@@ -41,6 +41,14 @@
 .bl-option[aria-selected="true"] {
   background-color: var(--bl-menu-row);
 }
+/* A disabled option (`ListboxOption.disabled`): faded, no highlight under the pointer. */
+.bl-option[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bl-option[aria-disabled="true"]:hover {
+  background-color: transparent;
+}
 .bl-option-text {
   flex: 1 1 0%;
   min-width: 0;

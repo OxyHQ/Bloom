@@ -176,6 +176,23 @@ pub(crate) const NODES: &[&str] = &[
     "Option",
     // Pages side by side, swiped one at a time (`pager.ts`).
     "Pager",
+    // A form's field and label, a select and a radio group (`forms.ts`).
+    "Field",
+    "Label",
+    "Picker",
+    "RadioGroup",
+    // A table of columns and rows (`table.ts`).
+    "Table",
+    "TableHeader",
+    "TableColumn",
+    "TableBody",
+    "TableRow",
+    "TableCell",
+    // A trail of pages to the current one (`breadcrumb.ts`).
+    "Breadcrumb",
+    "BreadcrumbItem",
+    // Children covering the view they are in (`fill.ts`).
+    "Fill",
     // Sections that open and close under their headings (`accordion.ts`).
     "Accordion",
     "AccordionItem",
@@ -669,13 +686,27 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onComplete",
     // A progress bar a finger moves (`.onScrub { value in … }`, `display.ts`).
     "onScrub",
+    // A field's error and its label naming a group (`forms.ts`).
+    "error",
+    "multiple",
+    // A table's narrowest width, its columns' and cells' width, share and sort (`table.ts`).
+    "minWidth",
+    "width",
+    "share",
+    "sort",
+    // A breadcrumb folded into a menu, and what sits between its items (`breadcrumb.ts`).
+    "collapses",
+    "separatorView",
 ];
 
-/// The nodes `.link(href)` is drawn on: a stack and a text (the anchor wraps the element they are).
-const LINKABLE: &[&str] = &["VStack", "HStack", "ZStack", "Group", "Text", "RawText"];
+/// The nodes `.link(href)` is drawn on: a stack, a text and a list row (the anchor wraps the element they are).
+const LINKABLE: &[&str] = &["VStack", "HStack", "ZStack", "Group", "Text", "RawText", "ListItem"];
 
 /// The nodes that are a link of their own with a `.link(href)`: built on an anchor (`LinkButton`), not wrapped in one.
 const OWN_LINK: &[&str] = &["Button"];
+
+/// The nodes whose `.link(href)` is their own handler (`m$link` calls it where it is written): a breadcrumb's item, an anchor inside it.
+const LINK_HANDLER: &[&str] = &["BreadcrumbItem"];
 
 /// What a linked view says of itself to assistive technology: on a link it is the link's (the anchor's), not the view inside it.
 const DESCRIBES_THE_LINK: &[&str] = &["label", "hint", "accessibilityState"];
@@ -2959,6 +2990,12 @@ impl Emitter<'_> {
             && OWN_LINK.contains(ctor)
         {
             self.dom.as_mut().expect("the view").link_buttons.insert(at.id);
+            return None;
+        }
+        // A node that takes the address itself: applied where it is written, nothing wraps it.
+        if let (ExprKind::Call(_), Some(CallRes::Node(ctor))) = (&at.kind, self.ck.calls.get(&at.id))
+            && LINK_HANDLER.contains(ctor)
+        {
             return None;
         }
         if let (ExprKind::Call(_), Some(CallRes::Node(ctor))) = (&at.kind, self.ck.calls.get(&at.id))

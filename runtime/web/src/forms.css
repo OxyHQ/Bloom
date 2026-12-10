@@ -1,0 +1,331 @@
+/* A form's nodes (`forms.ts`), only on a page that draws one (`paint.ts`): `Field` and `Label` (`field/Field.tsx`, `label/Label.tsx`),
+   `Picker`'s trigger sizes over the select's pill (`SELECT_TRIGGER_SIZE_STYLE`), and `RadioGroup` with its card, chip and swatch
+   (`radio/Radio.tsx`, `RadioCard.tsx`, `RadioChip.tsx`, `RadioSwatch.tsx`). The inks are the text field's palette where a field
+   draws one, else the theme's. */
+
+/* The field: its label, its control, its hint, 4 apart (the hint 1 lower, its type's own offset). */
+.bl-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.bl-field > [hidden],
+.bl-field-hint:empty {
+  display: none;
+}
+.bl-label {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  color: var(--bl-tf-text, var(--foreground));
+}
+.bl-label-xs {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.bl-label-sm {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.bl-label-md {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.bl-label[data-disabled] {
+  color: var(--bl-tf-ph-md, var(--muted-foreground));
+}
+.bl-label-required {
+  color: var(--error);
+}
+.bl-label-required[hidden] {
+  display: none;
+}
+.bl-field-hint {
+  padding-top: 1px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.15px;
+  font-weight: 500;
+}
+.bl-field-error {
+  color: var(--error);
+}
+.bl-field-description {
+  color: var(--bl-tf-hint, var(--muted-foreground));
+}
+.bl-field-description[data-disabled] {
+  color: var(--bl-tf-ph-md, var(--muted-foreground));
+}
+
+/* A picker: the select's pill at each size (xs 28, sm 32, md 36, lg 44), its value first, the chevron at the end. */
+.bl-picker > .bl-select-field {
+  box-sizing: border-box;
+  justify-content: flex-start;
+}
+.bl-picker .bl-select-value {
+  flex: 1 1 auto;
+}
+.bl-picker-placeholder {
+  color: var(--bl-select-chevron);
+}
+.bl-picker-chosen {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.bl-picker-chosen[hidden] {
+  display: none;
+}
+.bl-picker-leading {
+  display: flex;
+  align-items: center;
+}
+.bl-picker-chevron {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.bl-picker.bl-select-xs > .bl-select-field {
+  gap: 4px;
+  padding: 5px 8px;
+  min-height: 28px;
+}
+.bl-picker.bl-select-xs .bl-select-value {
+  font-size: 12px;
+  line-height: 16px;
+}
+.bl-picker.bl-select-xs .bl-picker-chevron {
+  width: 14px;
+  height: 14px;
+}
+.bl-picker.bl-select-sm > .bl-select-field {
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 32px;
+}
+.bl-picker.bl-select-sm .bl-select-value {
+  font-size: 13px;
+  line-height: 18px;
+}
+.bl-picker.bl-select-sm .bl-picker-chevron {
+  width: 16px;
+  height: 16px;
+}
+.bl-picker.bl-select-md > .bl-select-field {
+  min-height: 36px;
+}
+.bl-picker.bl-select-lg > .bl-select-field {
+  gap: 8px;
+  padding: 10px 16px;
+  min-height: 44px;
+}
+.bl-picker.bl-select-lg .bl-select-value {
+  font-size: 16px;
+  line-height: 22px;
+}
+.bl-picker.bl-select-lg .bl-picker-chevron {
+  width: 20px;
+  height: 20px;
+}
+
+/* A radio group: its options 8 apart, a column (a wrapping row of chips or swatches). */
+.bl-radio-group {
+  --bl-ro-label: 14px;
+  --bl-ro-lh: 20px;
+  --bl-ro-desc: 14px;
+  --bl-ro-desc-lh: 20px;
+  --bl-swatch-disc: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.bl-radio-group-xs {
+  --bl-swatch-disc: 16px;
+  --bl-ro-label: 12px;
+  --bl-ro-lh: 16px;
+  --bl-ro-desc: 12px;
+  --bl-ro-desc-lh: 16px;
+}
+.bl-radio-group-sm {
+  --bl-swatch-disc: 18px;
+  --bl-ro-label: 13px;
+  --bl-ro-lh: 18px;
+  --bl-ro-desc: 13px;
+  --bl-ro-desc-lh: 18px;
+}
+.bl-radio-group-lg {
+  --bl-swatch-disc: 26px;
+  --bl-ro-label: 16px;
+  --bl-ro-lh: 22px;
+}
+.bl-radio-group-chip,
+.bl-radio-group-swatch {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.bl-radio-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.bl-radio-option[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* The mark in a box of the label's line height: centred on its first line. */
+.bl-radio-option-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--bl-ro-lh);
+}
+.bl-radio-option:focus-visible .bl-radio {
+  box-shadow:
+    0 0 0 2px var(--bl-surface),
+    0 0 0 4px var(--primary);
+}
+.bl-radio-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.bl-radio-option-label {
+  font-size: var(--bl-ro-label);
+  line-height: var(--bl-ro-lh);
+  font-weight: 500;
+  color: var(--foreground);
+}
+.bl-radio-option-description {
+  font-size: var(--bl-ro-desc);
+  line-height: var(--bl-ro-desc-lh);
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.bl-radio-option-description[hidden],
+.bl-radio-swatch {
+  display: none;
+}
+
+/* A card (`RadioCard`): title and description at the start, the dot at the end; the whole card chooses. */
+.bl-radio-group-card > .bl-radio-option {
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 20px 12px 16px;
+  border: 1px solid var(--color-divider, var(--border));
+  border-radius: 10px;
+  background: var(--card);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.bl-radio-group-card > .bl-radio-option:hover:not([aria-disabled="true"]) {
+  background: var(--color-background-secondary-default, var(--muted));
+}
+.bl-radio-group-card .bl-radio-option-text {
+  flex: 1 1 auto;
+}
+.bl-radio-group-card .bl-radio-option-label,
+.bl-radio-group-card .bl-radio-option-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chip (`RadioChip`): a pill, outlined; the chosen one outlined in the text's ink (xs 32, sm 36, md 40, lg 44). */
+.bl-radio-group-chip > .bl-radio-option {
+  --bl-chip-h: 40px;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--bl-chip-h);
+  min-width: var(--bl-chip-h);
+  padding: 6px 14px;
+  border: 1px solid var(--color-divider, var(--border));
+  border-radius: 9999px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.bl-radio-group-chip.bl-radio-group-xs > .bl-radio-option {
+  --bl-chip-h: 32px;
+  padding: 6px 10px;
+}
+.bl-radio-group-chip.bl-radio-group-sm > .bl-radio-option {
+  --bl-chip-h: 36px;
+}
+.bl-radio-group-chip.bl-radio-group-lg > .bl-radio-option {
+  --bl-chip-h: 44px;
+}
+.bl-radio-group-chip > .bl-radio-option[aria-checked="true"] {
+  border-color: var(--foreground);
+}
+.bl-radio-group-chip > .bl-radio-option:hover:not([aria-disabled="true"]) {
+  background: var(--color-background-secondary-default, var(--muted));
+}
+.bl-radio-group-chip > .bl-radio-option:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--bl-surface),
+    0 0 0 4px var(--primary);
+}
+.bl-radio-group-chip .bl-radio-option-mark,
+.bl-radio-group-chip .bl-radio-option-description,
+.bl-radio-group-swatch .bl-radio-option-mark,
+.bl-radio-group-swatch .bl-radio-option-text {
+  display: none;
+}
+.bl-radio-group-chip.bl-radio-group-xs .bl-radio-option-label,
+.bl-radio-group-chip.bl-radio-group-sm .bl-radio-option-label {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* A swatch (`RadioSwatch`): a disc of the option's colour (xs 16, sm 18, md 22, lg 26), the chosen one with its centre dot. */
+.bl-radio-group-swatch .bl-radio-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bl-swatch-disc);
+  height: var(--bl-swatch-disc);
+  border-radius: 9999px;
+  background: var(--bl-swatch);
+}
+.bl-radio-swatch-dot {
+  width: var(--bl-swatch-dot, 8px);
+  height: var(--bl-swatch-dot, 8px);
+  border-radius: 9999px;
+  background: var(--white, #fff);
+  transform: scale(0);
+  transition: transform 150ms ease;
+}
+.bl-radio-group-swatch > .bl-radio-option[aria-checked="true"] .bl-radio-swatch-dot {
+  transform: scale(1);
+}
+.bl-radio-group-swatch > .bl-radio-option:focus-visible .bl-radio-swatch {
+  outline: 2px solid var(--bl-swatch);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-radio-option,
+  .bl-radio-swatch-dot {
+    transition: none;
+  }
+}

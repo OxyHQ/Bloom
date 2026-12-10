@@ -15,9 +15,15 @@ import { bind, type Child, el, insert } from './core';
 import { type BloomElement, own } from './nodes';
 import { $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 
-interface OptionBody {
+export interface OptionBody {
   value: Value<unknown>;
   label: Value<string>;
+  /** `.description(…)`: a line under the label (a radio option's; `forms.ts`). */
+  description?: Value<string | null | undefined>;
+  /** `.disabled()`: the option cannot be chosen (a radio's or a picker's row; `forms.ts`). */
+  disabled?: Value<boolean>;
+  /** `.tint(…)`: a swatch radio's colour (`forms.ts`). */
+  tint?: Value<string | null | undefined>;
   /** `.leadingView(…)`: what the segment draws before its label (the kit's item takes any children: a glyph). */
   leading?: Child[];
   /** `.iconOnly()`: the segment draws its leading view alone, the label its name (an item with a glyph and an `accessibilityLabel`). */
@@ -31,7 +37,15 @@ export function Option(value: Value<unknown>, label: Value<string>): BloomElemen
   const body: OptionBody = { value, label };
   options.set(node, body);
   node.$own = {
-    description: () => {},
+    description: (v: Value<string | null | undefined>) => {
+      body.description = v;
+    },
+    disabled: (v: Value<boolean> = true) => {
+      body.disabled = v;
+    },
+    tint: (v: Value<string | null | undefined>) => {
+      body.tint = v;
+    },
     leadingView: (...views: Child[]) => {
       body.leading = views;
     },
@@ -42,7 +56,8 @@ export function Option(value: Value<unknown>, label: Value<string>): BloomElemen
   return node;
 }
 
-function optionsOf(children: readonly Child[]): OptionBody[] {
+/** The options among `children` (a segmented control's, a radio group's, a picker's), in order. */
+export function optionsOf(children: readonly Child[]): OptionBody[] {
   const out: OptionBody[] = [];
   const walk = (child: Child) => {
     if (Array.isArray(child)) child.forEach(walk);

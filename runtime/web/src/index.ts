@@ -104,6 +104,10 @@ export {
 } from './suggestion-list';
 export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { Option, Segmented } from './segmented';
+export { Field, Label, Picker, RadioGroup } from './forms';
+export { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from './table';
+export { Breadcrumb, BreadcrumbItem } from './breadcrumb';
+export { Fill } from './fill';
 export { Slider } from './slider';
 export { Pager } from './pager';
 export {

@@ -1,0 +1,248 @@
+// Bloom's `Table` on the DOM (ADR 0004): the kit's `table/Table.tsx` without React. Its rules are `table.css` (`paint.ts`, only on a
+// page that draws one).
+//
+//                     md          sm
+//   cell inset        10 / 12     6 / 10      (vertical / horizontal)
+//   text              14/20 500   13/18 500
+//   body row          40          30          (+1px hairline between rows)
+//   header row        40 (+2)     30 (+2)     (hairline above and below; 44 / 36 with the 24px sort chevron)
+//
+// No corner and no outer border: the table sits in a surface that owns them. The columns are one CSS grid: each `TableColumn` of the
+// header is a track (a fixed `.width`, `fit` to its content, else its `.share` of what is left, at least its `.minWidth`), and every row
+// is a subgrid of it, so a cell lines up with its column however its rows are built (a `for` over the data, rows added later). A column's
+// `.align` reaches the cells under it through the table's `--bl-tc-align-<n>`. `.minWidth` on the table keeps it at least that wide: a
+// narrower container scrolls it sideways. Roles are ARIA's table set (`table` › `rowgroup` › `row` › `columnheader` | `cell`).
+
+import { bind, type Child, el, insert } from './core';
+import { space } from './modifiers';
+import { type BloomElement, own } from './nodes';
+import { $r, $signal, $v, type Getter, type Value } from './reactive';
+
+/** A column's layout (or a cell's own): its width, share, least width and alignment. */
+interface Layout {
+  width: Getter<string | number | null | undefined>;
+  share: Getter<number | null | undefined>;
+  minWidth: Getter<string | number | null | undefined>;
+  align: Getter<string | null | undefined>;
+}
+
+const layouts = new WeakMap<Element, Layout>();
+
+/** The CSS of a horizontal alignment. */
+const JUSTIFY: Record<string, string> = { start: 'flex-start', center: 'center', end: 'flex-end' };
+
+/** The layout modifiers of a column or a cell: its own handlers, read by the table. */
+function layoutOf(e: BloomElement): Record<string, (...args: never[]) => void> {
+  const [width, setWidth] = $signal<string | number | null | undefined>(undefined);
+  const [share, setShare] = $signal<number | null | undefined>(undefined);
+  const [minWidth, setMinWidth] = $signal<string | number | null | undefined>(undefined);
+  const [align, setAlign] = $signal<string | null | undefined>(undefined);
+  layouts.set(e, { width, share, minWidth, align });
+  // A cell's own alignment wins over its column's.
+  bind(align, (a) => {
+    if (a == null) e.style.removeProperty('--bl-tc-align');
+    else e.style.setProperty('--bl-tc-align', JUSTIFY[a] ?? a);
+  });
+  return {
+    width: (v: Value<string | number | null | undefined>) => bind(v, setWidth),
+    share: (v: Value<number | null | undefined>) => bind(v, setShare),
+    minWidth: (v: Value<string | number | null | undefined>) => bind(v, setMinWidth),
+    align: (v: Value<string | null | undefined>) => bind(v, setAlign),
+  };
+}
+
+/** The grid track of a layout: a fixed width, `max-content` for `fit`, else a share of what is left, at least its least width. */
+function track(layout: Layout | undefined): string {
+  if (!layout) return 'minmax(0, 1fr)';
+  const width = layout.width();
+  if (width === 'fit' || width === 'auto') return 'max-content';
+  if (width != null) return space(width) ?? 'minmax(0, 1fr)';
+  const share = layout.share() ?? 1;
+  return `minmax(${space(layout.minWidth()) ?? '0'}, ${share}fr)`;
+}
+
+/** Strings and numbers in the table's type; a view as it is. */
+function content(cell: HTMLElement, value: Value<unknown>): void {
+  const plain = (v: unknown) => typeof v === 'string' || typeof v === 'number';
+  if (typeof value === 'function' || plain(value)) {
+    const text = el('span', 'bl-table-text');
+    let shown = false;
+    bind(value as Value<unknown>, (v) => {
+      if (plain(v)) {
+        text.textContent = String(v);
+        if (!shown) cell.replaceChildren(text);
+        shown = true;
+      } else {
+        shown = false;
+        cell.replaceChildren();
+        insert(cell, v as Child);
+      }
+    });
+    return;
+  }
+  insert(cell, value as Child);
+}
+
+/** The element children of `e`, in order. */
+const elements = (e: Element): Element[] => Array.from(e.children);
+
+/**
+ * `Table(TableHeader(…), TableBody(…))`: Bloom's `Table`. `.size(.sm)` is the denser rows, `.minWidth(…)` its narrowest width (a narrower
+ * container scrolls it sideways, as the kit's horizontal `ScrollArea` did).
+ */
+export function Table(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-table bl-table-md');
+  e.setAttribute('role', 'table');
+  const grid = el('div', 'bl-table-grid');
+  e.appendChild(grid);
+  insert(grid, children);
+  // The tracks: the header's columns, else the cells of the first row.
+  const header = grid.querySelector(':scope > .bl-table-header > .bl-table-row');
+  const first = grid.querySelector(':scope > .bl-table-body > .bl-table-row');
+  const lead = elements(header ?? first ?? grid).filter((c) =>
+    c.classList.contains('bl-table-cell'),
+  );
+  const columns = lead.map((cell) => layouts.get(cell));
+  bind(
+    $r(() => columns.map(track).join(' ') || 'minmax(0, 1fr)'),
+    (tracks) => grid.style.setProperty('--bl-table-cols', tracks),
+  );
+  columns.forEach((layout, i) => {
+    if (!layout || !header) return;
+    bind(layout.align, (a) => {
+      const name = `--bl-tc-align-${i + 1}`;
+      if (a == null) e.style.removeProperty(name);
+      else e.style.setProperty(name, JUSTIFY[a] ?? a);
+    });
+  });
+  return own(
+    e,
+    {
+      size: (v: Value<string>) =>
+        bind(v, (s) => {
+          const dense = s === 'xs' || s === 'sm';
+          e.classList.toggle('bl-table-sm', dense);
+          e.classList.toggle('bl-table-md', !dense);
+        }),
+      minWidth: (v: Value<string | number | null | undefined>) =>
+        bind(v, (w) => {
+          const width = space(w);
+          e.classList.toggle('bl-table-scrolls', width != null);
+          if (width == null) grid.style.removeProperty('min-width');
+          else grid.style.minWidth = width;
+        }),
+    },
+    'table',
+  );
+}
+
+/** `TableHeader(TableColumn(…)…)`: the header row, on the header's fill between two hairlines. */
+export function TableHeader(...columns: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-table-header');
+  e.setAttribute('role', 'rowgroup');
+  const row = el('div', 'bl-table-row');
+  row.setAttribute('role', 'row');
+  insert(row, columns);
+  e.appendChild(row);
+  return e;
+}
+
+const SORT_PATH =
+  'M12.7071 15.2929C12.3166 15.6834 11.6834 15.6834 11.2929 15.2929L7.70711 11.7071C7.07714 11.0771 7.52331 10 8.41421 10H15.5858C16.4767 10 16.9229 11.0771 16.2929 11.7071L12.7071 15.2929Z';
+
+function sortChevron(): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('class', 'bl-table-sort-chevron');
+  s.setAttribute('width', '24');
+  s.setAttribute('height', '24');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', SORT_PATH);
+  p.setAttribute('fill', 'currentColor');
+  s.appendChild(p);
+  return s;
+}
+
+/**
+ * `TableColumn(label)`: a column's header and its layout (`.width`, `.share`, `.minWidth`, `.align`), which the cells under it take.
+ * `.sort(direction) { … }` makes the label a button with the sort chevron (down when descending, turned up when ascending, kept but
+ * unseen for `none`, so the header never shifts) and announces the order (`aria-sort`); `.prefix(view)` sits before it, outside the
+ * button (a select-all checkbox).
+ */
+export function TableColumn(label: Value<unknown>): BloomElement {
+  const e: BloomElement = el('div', 'bl-table-cell bl-table-column');
+  e.setAttribute('role', 'columnheader');
+  const body = el('div', 'bl-table-column-label');
+  content(body, label);
+  e.appendChild(body);
+  let button: HTMLButtonElement | null = null;
+  return own(e, {
+    ...layoutOf(e),
+    sort: (
+      direction: Value<string | null | undefined>,
+      action?: Value<(() => unknown) | null | undefined>,
+    ) => {
+      if (!button) {
+        button = el('button', 'bl-table-sort');
+        button.type = 'button';
+        button.append(body, sortChevron());
+        e.appendChild(button);
+      }
+      const sorter = button;
+      sorter.addEventListener('click', () => {
+        const run = action === undefined ? undefined : $v(action);
+        run?.();
+      });
+      bind(direction, (d) => {
+        const order = d === 'ascending' || d === 'descending' ? d : 'none';
+        e.setAttribute('aria-sort', order);
+        sorter.dataset.sort = order;
+      });
+    },
+    prefix: (view: Child) => {
+      const lead = el('div', 'bl-table-column-prefix');
+      insert(lead, view);
+      e.insertBefore(lead, e.firstChild);
+    },
+  });
+}
+
+/** `TableBody(TableRow(…)…)`: the rows, a hairline between each; `.emptyState(…)` fills a 160 band while it has none. */
+export function TableBody(...rows: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-table-body');
+  e.setAttribute('role', 'rowgroup');
+  // The empty band leads, so the last row is the body's last element (no hairline under it).
+  const empty = el('div', 'bl-table-empty');
+  e.appendChild(empty);
+  insert(e, rows);
+  return own(e, {
+    emptyState: (value: Value<unknown>) => {
+      empty.replaceChildren();
+      content(empty, value);
+    },
+  });
+}
+
+/** `TableRow(TableCell(…)…)`: one row; `.selected(…)` paints it on the selection's fill and announces it either way. */
+export function TableRow(...cells: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-table-row');
+  e.setAttribute('role', 'row');
+  insert(e, cells);
+  return own(e, {
+    selected: (v: Value<boolean | null | undefined> = true) =>
+      bind(v, (s) => {
+        if (s == null) e.removeAttribute('aria-selected');
+        else e.setAttribute('aria-selected', s ? 'true' : 'false');
+      }),
+  });
+}
+
+/** `TableCell(content)`: a string or a number in the table's body type, or a view; it lines up with its column. */
+export function TableCell(value: Value<unknown>): BloomElement {
+  const e: BloomElement = el('div', 'bl-table-cell');
+  e.setAttribute('role', 'cell');
+  content(e, value);
+  return own(e, layoutOf(e));
+}

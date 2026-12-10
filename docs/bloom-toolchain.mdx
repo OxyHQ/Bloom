@@ -579,6 +579,26 @@ and End jump, Enter and Space choose. Choosing closes it unless the row keeps it
 Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
 `.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
+**A form, a table and a trail** are drawn as BloomUI's web kit drew them. `Field(label, control)` sets its label above
+the control, then the error (an alert, said when it appears) or `.description`; the control takes the label as its name
+(an input's `<label for>`, any other control `aria-labelledby`), the hint as its description, `.error` as its invalid
+state and `.required()` as `aria-required`; `.multiple()` names a group of controls instead, and `Label(text)` is the
+label alone (`.size`, `.required`). `Picker($value, Option(v, label)…)` is the select's pill with the chosen label, else
+`.placeholder`, at four heights (`.size`: 28, 32, 36, 44), its list the select's (an `Option(…).disabled()` row is faded
+and chooses nothing), `.presented($open)` both ways. `RadioGroup($value, Option(…)…)` is one tab stop moved by the arrows
+(Home and End jump, disabled options skipped), each option a radio row with its `.description`, or by `.style` a card, a
+chip or a swatch of the option's `.tint`. `Table(TableHeader(TableColumn(…)…), TableBody(TableRow(TableCell(…)…)…))` is
+one CSS grid of the header's column tracks (a fixed `.width`, `.width(.fit)`, else its `.share` at least its `.minWidth`)
+with every row a subgrid of it, so a cell lines up with its column however the rows are built; a column's `.align`
+reaches its cells, `.sort(direction) { … }` makes its header a sort button (`aria-sort`), `TableBody(…).emptyState(…)`
+fills a 160 band while it has no rows, `TableRow(…).selected(…)` paints and announces it, and `Table(…).minWidth(…)`
+keeps the table at least that wide, its frame scrolling it sideways in a narrower container. `Breadcrumb(BreadcrumbItem(…)…)`
+is a `nav` around an `ol`, a chevron before each item but the first; an item is an anchor with `.link`, a button with
+`.onPress` (with both, a plain click runs the press in place of the opening), the current page with `.active(true)`;
+the trail scrolls sideways when it is too long, and with `.collapses()` folds its earliest ancestors into a `…` button
+that lists them. `BreadcrumbItem(…).hoverMenu` is B0960 for now. `Fill { … }` lays its children over one another as large
+as the view it is in, and `ListItem(…).link(href)` is wrapped in the anchor a stack or a text is.
+
 **What a whole app needs** (Mention's web, `docs/bloom-gaps/g15-dom-web.md` in Mention): the same `.bloom` that
 builds for Android builds for the web with no patch, so a piece Kotlin draws is drawn here with the same model.
 

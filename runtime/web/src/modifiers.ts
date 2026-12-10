@@ -2194,6 +2194,17 @@ export const m$trailingIcon = /* @__PURE__ */ ownModifier('trailingIcon');
 export const m$country = /* @__PURE__ */ ownModifier('country');
 export const m$countries = /* @__PURE__ */ ownModifier('countries');
 export const m$required = /* @__PURE__ */ ownModifier('required');
+// A field's own (`forms.ts`: `Field`): its error under the control, and a label that names a group of controls.
+export const m$error = /* @__PURE__ */ ownModifier('error');
+export const m$multiple = /* @__PURE__ */ ownModifier('multiple');
+// A table's and its columns' and cells' own (`table.ts`): the narrowest width, a column's width, share and sort.
+export const m$minWidth = /* @__PURE__ */ ownModifier('minWidth');
+export const m$width = /* @__PURE__ */ ownModifier('width');
+export const m$share = /* @__PURE__ */ ownModifier('share');
+export const m$sort = /* @__PURE__ */ ownModifier('sort');
+// A breadcrumb's own (`breadcrumb.ts`): its trail folded into a menu when too long, and what sits between its items.
+export const m$collapses = /* @__PURE__ */ ownModifier('collapses');
+export const m$separatorView = /* @__PURE__ */ ownModifier('separatorView');
 export const m$showsInfo = /* @__PURE__ */ ownModifier('showsInfo');
 export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
 export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');

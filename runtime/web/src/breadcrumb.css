@@ -1,0 +1,181 @@
+/* A breadcrumb (`breadcrumb.ts`, the kit's `breadcrumb/create-breadcrumb.tsx`), only on a page that draws one (`paint.ts`). Per size its
+   item height, type, icon and the gap each side of the 12 chevron between items. */
+.bl-breadcrumb,
+.bl-breadcrumb-item.bl-breadcrumb-md {
+  --bl-bc-h: 28px;
+  --bl-bc-font: 14px;
+  --bl-bc-lh: 20px;
+  --bl-bc-icon: 16px;
+  --bl-bc-gap: 4px;
+}
+.bl-breadcrumb-xs,
+.bl-breadcrumb-item.bl-breadcrumb-xs {
+  --bl-bc-h: 24px;
+  --bl-bc-font: 12px;
+  --bl-bc-lh: 16px;
+  --bl-bc-icon: 14px;
+  --bl-bc-gap: 2px;
+}
+.bl-breadcrumb-sm,
+.bl-breadcrumb-item.bl-breadcrumb-sm {
+  --bl-bc-h: 26px;
+  --bl-bc-font: 13px;
+  --bl-bc-lh: 18px;
+}
+.bl-breadcrumb-lg,
+.bl-breadcrumb-item.bl-breadcrumb-lg {
+  --bl-bc-h: 32px;
+  --bl-bc-font: 16px;
+  --bl-bc-lh: 22px;
+  --bl-bc-icon: 20px;
+}
+@media (pointer: coarse) {
+  .bl-breadcrumb {
+    --bl-bc-h: 44px;
+  }
+}
+.bl-breadcrumb {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+/* The trail: one row that scrolls sideways when it is too long (a collapsing one fits instead). */
+.bl-breadcrumb-list {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--bl-bc-gap);
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.bl-breadcrumb-list::-webkit-scrollbar {
+  display: none;
+}
+.bl-breadcrumb-collapses > .bl-breadcrumb-list {
+  overflow-x: hidden;
+}
+.bl-breadcrumb-item,
+.bl-breadcrumb-overflow {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--bl-bc-gap);
+  flex: none;
+  min-width: 0;
+}
+.bl-breadcrumb-item[hidden],
+.bl-breadcrumb-overflow[hidden] {
+  display: none;
+}
+/* In a collapsing trail the current page is the one that gives way (its title ellipsized). */
+.bl-breadcrumb-collapses .bl-breadcrumb-item:last-child {
+  flex: 0 1 auto;
+}
+.bl-breadcrumb-sep {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 12px;
+  color: var(--muted-foreground);
+  font-size: var(--bl-bc-font);
+  line-height: var(--bl-bc-lh);
+}
+.bl-breadcrumb-chevron {
+  --bl-icon: 12px;
+}
+[dir="rtl"] .bl-breadcrumb-chevron {
+  transform: scaleX(-1);
+}
+/* The first item has no chevron before it, unless ancestors folded into the `…` that leads it. */
+.bl-breadcrumb-overflow[hidden] + .bl-breadcrumb-item > .bl-breadcrumb-sep {
+  display: none;
+}
+.bl-breadcrumb-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--bl-bc-h);
+  padding: 0 4px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: var(--bl-bc-font);
+  line-height: var(--bl-bc-lh);
+  font-weight: 400;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  outline: none;
+}
+.bl-breadcrumb-action {
+  color: var(--bl-b-plain-neutral-fg, var(--foreground));
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.bl-breadcrumb-action:hover:not([aria-disabled="true"]) {
+  background: var(--bl-b-plain-neutral-h, var(--muted));
+}
+.bl-breadcrumb-action:focus-visible,
+.bl-breadcrumb-more:focus-visible {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.bl-breadcrumb-action[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bl-breadcrumb-current > .bl-breadcrumb-label {
+  color: var(--foreground);
+}
+.bl-breadcrumb-text {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bl-breadcrumb-prefix,
+.bl-breadcrumb-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.bl-breadcrumb-prefix[hidden],
+.bl-breadcrumb-icon[hidden] {
+  display: none;
+}
+.bl-breadcrumb-icon > .bl-icon {
+  --bl-icon: var(--bl-bc-icon);
+}
+/* The `…` of a collapsed trail: a square plain button the item's height. */
+.bl-breadcrumb-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bl-bc-h);
+  height: var(--bl-bc-h);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--bl-b-plain-neutral-fg, var(--foreground));
+  cursor: pointer;
+  outline: none;
+}
+.bl-breadcrumb-more:hover {
+  background: var(--bl-b-plain-neutral-h, var(--muted));
+}
+.bl-breadcrumb-more > .bl-icon {
+  --bl-icon: var(--bl-bc-icon);
+}

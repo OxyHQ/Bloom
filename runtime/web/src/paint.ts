@@ -692,6 +692,18 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
   needs(['bl-video'], options.asset?.('video.css') ?? '');
   // A select's list (`SelectContent`): its rules (`listbox.css`), only on a page that opens one.
   needs(['bl-listbox'], options.asset?.('listbox.css') ?? '');
+  // A form's field, label, picker and radio group (`forms.ts`), a table (`table.ts`) and a breadcrumb (`breadcrumb.ts`): their rules
+  // (`forms.css`, `table.css`, `breadcrumb.css`), each only on a page that draws one.
+  // Every form node's root carries `bl-forms`, the one word its rules need.
+  needs(['bl-forms'], options.asset?.('forms.css') ?? '');
+  needs(['bl-table'], options.asset?.('table.css') ?? '');
+  needs(['bl-breadcrumb'], options.asset?.('breadcrumb.css') ?? '');
+  // `Fill` (`fill.ts`): a one-cell grid across the view it is in, every child in that cell.
+  needs(
+    ['bl-fill'],
+    '.bl-fill{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);align-self:stretch;justify-self:stretch;flex:1 1 auto;' +
+      'min-width:0;min-height:0;box-sizing:border-box}.bl-fill>*{grid-area:1/1;min-width:0;min-height:0}',
+  );
   // A menu (`DropdownMenu`): the menu palette's line and its disabled and negative inks, a radio
   // row's dot, and its rows' rules (`menu.css`), only on a page that draws one.
   needs(
