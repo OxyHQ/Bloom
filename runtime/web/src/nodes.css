@@ -1648,12 +1648,9 @@
   width: 24px;
   height: 24px;
 }
-/* A tab's badge (Tab(...).badge(...)): a 6.5 dot (a number: a 16 pill) hanging from the glyph's top end, 0.86 of the glyph's half out. The glyph is cut by a
-   ring of the plate's colour round it, so the badge never touches the glyph. */
-.bl-bottom-tab-badge {
-  position: absolute;
-  inset-block-start: calc(50% - 12px * 0.86 - 3.25px);
-  inset-inline-start: calc(50% + 12px * 0.86 - 3.25px);
+/* A destination's badge (Tab(...).badge(...), .glyphBadge(...)): a 6.5 dot (a number: a 16 pill) in its tone, with a ring of what is under it round it,
+   so the badge never touches the glyph. The bottom bar's tab and a glyph each seat it (below). */
+.bl-destination-badge {
   box-sizing: content-box;
   width: 6.5px;
   height: 6.5px;
@@ -1662,14 +1659,9 @@
   box-shadow: 0 0 0 1.5px var(--bl-tab-cut, var(--background));
   pointer-events: none;
 }
-.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] > .bl-bottom-tab-badge {
-  --bl-tab-cut: var(--bl-bar-plate);
-}
-.bl-bottom-tab-badge[data-count] {
+.bl-destination-badge[data-count] {
   display: grid;
   place-items: center;
-  inset-block-start: calc(50% - 12px * 0.86 - 8px);
-  inset-inline-start: calc(50% + 12px * 0.86 - 8px);
   min-width: 8px;
   width: auto;
   height: 16px;
@@ -1677,17 +1669,48 @@
   font: 700 10px / 16px var(--bloom-font-sans);
   color: var(--primary-foreground, #000);
 }
-.bl-bottom-tab-badge[data-tone="success"] {
+.bl-destination-badge[data-tone="success"] {
   background: var(--success, var(--primary));
 }
-.bl-bottom-tab-badge[data-tone="warning"] {
+.bl-destination-badge[data-tone="warning"] {
   background: var(--warning, var(--primary));
 }
-.bl-bottom-tab-badge[data-tone="danger"] {
+.bl-destination-badge[data-tone="danger"] {
   background: var(--error, var(--primary));
 }
-.bl-bottom-tab-badge[data-tone="info"] {
+.bl-destination-badge[data-tone="info"] {
   background: var(--info, var(--primary));
+}
+/* On a tab it hangs from the glyph's top end, 0.86 of the glyph's half out; the glyph is cut by a ring of the plate's colour. */
+.bl-bottom-tab-badge {
+  position: absolute;
+  inset-block-start: calc(50% - 12px * 0.86 - 3.25px);
+  inset-inline-start: calc(50% + 12px * 0.86 - 3.25px);
+}
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] > .bl-bottom-tab-badge {
+  --bl-tab-cut: var(--bl-bar-plate);
+}
+.bl-bottom-tab-badge[data-count] {
+  inset-block-start: calc(50% - 12px * 0.86 - 8px);
+  inset-inline-start: calc(50% + 12px * 0.86 - 8px);
+}
+/* On any other glyph (.glyphBadge, a sidebar row's): a layer of the glyph's own cell, its centre 0.07 of the glyph in from the cell's top end
+   corner (where the tab's sits on a 22 glyph), in flow. On the accent's fill (a row in front) it takes the colour on that fill and a ring of it. */
+.bl-glyph-badged {
+  display: inline-grid;
+  place-items: center;
+}
+.bl-glyph-badged > * {
+  grid-area: 1 / 1;
+}
+.bl-glyph-badge {
+  place-self: start end;
+  translate: calc(50% - 1.5px) calc(-50% + 1.5px);
+}
+.bl-glyph-badged[data-selected] > .bl-glyph-badge {
+  --bl-tab-cut: var(--primary);
+  background: var(--primary-foreground, #fff);
+  color: var(--primary);
 }
 .bl-bottom-action:empty {
   display: none;

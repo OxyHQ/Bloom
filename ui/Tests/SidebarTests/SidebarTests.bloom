@@ -1,0 +1,15 @@
+import Sidebar
+
+func row(_ badge: TabBadge?) -> SidebarNavItem {
+  SidebarNavItem(id: "activity", label: "Activity", icon: { _, size in Icon(.notification3).size(size) }, badge: badge)
+}
+
+test("a row with no badge says its name") {
+  #expect(sidebarItemName(row(none)) == "Activity")
+}
+
+test("a row's badge is said after its name, as a bottom bar's tab says it") {
+  #expect(sidebarItemName(row(TabBadge.dot)) == "Activity, New activity")
+  #expect(sidebarItemName(row(TabBadge.count(3))) == "Activity, 3 new")
+  #expect(sidebarItemName(row(TabBadge.count(250))) == "Activity, 99+ new")
+}

@@ -683,6 +683,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
     "help",
+    // A destination's mark on a glyph, the bottom bar's own (`bottom-bar.ts`).
+    "glyphBadge",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",
@@ -3231,6 +3233,7 @@ mod tests {
             "alia-voice.ts",
             "gestures.ts",
             "help.ts",
+            "bottom-bar.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {

@@ -6,6 +6,7 @@ import {
   FAB,
   barTab,
   m$action,
+  m$glyphBadge,
   m$label,
   m$onPress,
   m$selection,
@@ -192,5 +193,53 @@ test('a badge written from state comes, follows its count and goes with it', asy
   await Promise.resolve();
   expect(mark()).toBeNull();
   expect(activity.getAttribute('aria-label')).toBe('Activity');
+  bar.remove();
+});
+
+test("a glyph carries the bar's own mark: the same element, its cell there from the first frame, following its count and the fill under it", async () => {
+  const [unread, setUnread] = $signal(0);
+  const [selected, setSelected] = $signal(false);
+  const glyph = document.createElement('span');
+  glyph.className = 'glyph';
+  const cell = m$glyphBadge(
+    glyph,
+    $r(() => (unread() > 0 ? { count: unread(), tone: 'accent' } : null)),
+    selected,
+  );
+  document.body.appendChild(cell);
+  // The cell wraps the glyph whether or not there is a badge, so the layout does not change when one comes.
+  expect(cell.classList.contains('bl-glyph-badged')).toBe(true);
+  expect(cell.firstElementChild).toBe(glyph);
+  const mark = () => cell.querySelector<HTMLElement>('.bl-glyph-badge');
+  expect(mark()).toBeNull();
+  setUnread(4);
+  await Promise.resolve();
+  // The bottom bar's mark: one class for its look, another for where it sits.
+  expect(mark()?.classList.contains('bl-destination-badge')).toBe(true);
+  expect(mark()?.textContent).toBe('4');
+  expect(mark()?.dataset.count).toBe('true');
+  expect(mark()?.getAttribute('aria-hidden')).toBe('true');
+  setUnread(150);
+  await Promise.resolve();
+  expect(mark()?.textContent).toBe('99+');
+  expect(cell.dataset.selected).toBeUndefined();
+  setSelected(true);
+  await Promise.resolve();
+  expect(cell.dataset.selected).toBe('true');
+  setUnread(0);
+  await Promise.resolve();
+  expect(mark()).toBeNull();
+  cell.remove();
+});
+
+test("the tab's mark is the destination mark too", async () => {
+  const bar = BottomBar(
+    barTab('Activity', 'activity', 'M0 1', 'M1 1', { count: 0, tone: 'danger' }),
+  );
+  document.body.appendChild(bar);
+  const mark = bar.querySelector<HTMLElement>('.bl-bottom-tab-badge');
+  expect(mark?.classList.contains('bl-destination-badge')).toBe(true);
+  expect(mark?.dataset.tone).toBe('danger');
+  expect(mark?.textContent).toBe('');
   bar.remove();
 });

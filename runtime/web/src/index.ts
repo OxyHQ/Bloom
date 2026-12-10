@@ -43,7 +43,7 @@ export {
   TabItem,
   Tabs,
 } from './app-nodes';
-export { barTab, BottomBar, FAB } from './bottom-bar';
+export { barTab, BottomBar, FAB, m$glyphBadge } from './bottom-bar';
 export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';

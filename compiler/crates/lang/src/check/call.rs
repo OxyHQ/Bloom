@@ -4533,6 +4533,25 @@ impl Checker<'_> {
                 }
                 continue;
             }
+            // `.glyphBadge(item.badge, selected)`: a destination's mark (`TabBadge`, or `none` for none) and whether the glyph sits on the
+            // accent's fill.
+            if name.name == "glyphBadge" {
+                let expected = if index == 0 {
+                    match self.type_names.get("TabBadge").cloned() {
+                        Some(TypeName::Def(def)) => Some(Ty::Option(Box::new(Ty::Adt(def, Vec::new())))),
+                        _ => None,
+                    }
+                } else {
+                    Some(Ty::Bool)
+                };
+                let found = self.boundary(value, expected.as_ref());
+                if let Some(expected) = &expected
+                    && !self.coerce(&found, expected)
+                {
+                    self.mismatch(value.span, &found, expected);
+                }
+                continue;
+            }
             // `.onVisible(0.6) { visible in … }`: the share of the view that is on screen when it counts as visible.
             if name.name == "onVisible" && index == 0 && call.trailing.is_some() {
                 let found = self.boundary(value, Some(&Ty::Float));

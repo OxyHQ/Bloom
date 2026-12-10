@@ -7350,6 +7350,19 @@ impl<'a> Emitter<'a> {
                         layout.push(format!(".bloomOnDoubleTap{at}({action})"));
                     }
                 }
+                // `.glyphBadge(badge, selected)`: a destination's mark on a glyph, the bottom bar's own (`Chrome.kt`'s `destinationMark`).
+                "glyphBadge" if !node_owns(chain.name, name) => {
+                    if let Some(a) = call.args.first() {
+                        let badge = self.expr(&a.value);
+                        match call.args.get(1) {
+                            Some(selected) => {
+                                let selected = self.expr(&selected.value);
+                                layout.push(format!(".bloomGlyphBadge({badge}, {selected})"));
+                            }
+                            None => layout.push(format!(".bloomGlyphBadge({badge})")),
+                        }
+                    }
+                }
                 // `.help("…")`: the view's tooltip, shown by a hold, and its spoken description (`Help.kt`).
                 "help" if !node_owns(chain.name, name) => {
                     if let Some(a) = call.args.first() {

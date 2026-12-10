@@ -38,12 +38,14 @@ public struct SidebarItem: View {
     .when(.focused) { v in v.ring(.primary, .thick) }
     .id("sidebar-item")
     .onPress { onPress() }
+    // Its name, then what its badge says while it has one (the bottom bar's tab says it so).
+    let name = sidebarItemName(item)
     VStack(alignment: .leading, spacing: .none) {
       // With an address the row is a link: it says what it is, and whether it is the current page, as a link does.
       if let href = item.href {
-        row.label(item.label).accessibilityState(selected: selected).link(href)
+        row.label(name).accessibilityState(selected: selected).link(href)
       } else {
-        row.role(.button).label(item.label).accessibilityState(selected: selected)
+        row.role(.button).label(name).accessibilityState(selected: selected)
       }
     }
     .frame(width: .full)
@@ -65,8 +67,16 @@ public struct SidebarLabel: View {
   }
 }
 
+/// What a row says of itself: its name, then what its badge says while it has one ("Activity, 3 new", "Activity, New activity"), as a bottom bar's tab does.
+public func sidebarItemName(_ item: SidebarNavItem) -> String {
+  guard let badge = item.badge else { return item.label }
+  if badge.count <= 0 { return "\(item.label), New activity" }
+  return "\(item.label), \(badge.count > 99 ? "99+" : "\(badge.count)") new"
+}
+
 /// A row's glyph: the item's icon at the row's size, or the person's picture in its place (`SidebarNavItem.avatar`), round and `side` across (`avatarSize` as the avatar's size); the skeleton disc while
-/// the person loads. Selected, the picture stays as it is: the row's fill says so.
+/// the person loads. Selected, the picture stays as it is: the row's fill says so. Its badge (`SidebarNavItem.badge`) is the bottom bar's mark at its top end
+/// (`.glyphBadge`), on the fill's colour while selected; the glyph's cell is the same with a badge or without, so one coming moves nothing.
 public struct SidebarGlyph: View {
   public let item: SidebarNavItem
   public let selected: Bool
@@ -75,14 +85,17 @@ public struct SidebarGlyph: View {
   public let size: IconSize
 
   public var body: some View {
-    if let avatar = item.avatar {
-      if avatar.loading {
-        Skeleton("circle").frame(width: side, height: side)
+    HStack(alignment: .center, spacing: .none) {
+      if let avatar = item.avatar {
+        if avatar.loading {
+          Skeleton("circle").frame(width: side, height: side)
+        } else {
+          Avatar(avatar.url ?? "", { name: avatar.name ?? "" }).size(avatarSize)
+        }
       } else {
-        Avatar(avatar.url ?? "", { name: avatar.name ?? "" }).size(avatarSize)
+        item.icon(selected, size)
       }
-    } else {
-      item.icon(selected, size)
     }
+    .glyphBadge(item.badge, selected)
   }
 }

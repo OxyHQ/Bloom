@@ -136,6 +136,57 @@ export function barTab(
   return { title, route, glyph, active, badge, avatar };
 }
 
+/**
+ * A destination's mark (`TabBadge`): a dot, or its number (`99+` past 99), in its tone. `host` holds it while `badge` is set and it follows the
+ * count; `place` is the class that seats it (the bottom bar's tab, `.glyphBadge`'s glyph). One mark for the bar and every glyph that carries one.
+ * It says nothing itself: the destination's name says it (`badgeAnnouncement`).
+ */
+export function destinationMark(
+  host: Element,
+  badge: Value<TabBadgeValue | null | undefined> | undefined,
+  place: string,
+): void {
+  let mark: HTMLElement | null = null;
+  effect(() => {
+    const value = $v(badge);
+    if (!value) {
+      mark?.remove();
+      mark = null;
+      return;
+    }
+    if (!mark) {
+      mark = el('span', `bl-destination-badge ${place}`);
+      mark.setAttribute('aria-hidden', 'true');
+      host.appendChild(mark);
+    }
+    mark.dataset.tone = value.tone || 'accent';
+    const count = value.count ?? 0;
+    if (count > 0) mark.dataset.count = 'true';
+    else delete mark.dataset.count;
+    mark.textContent = count > 0 ? (count > 99 ? '99+' : String(count)) : '';
+  });
+}
+
+/**
+ * `.glyphBadge(badge, selected)`: a destination's mark on a glyph that is not a tab's (a sidebar row's icon or avatar), the bottom bar's own
+ * (`destinationMark`), a layer of the glyph's cell at its top end. The glyph keeps its size; the cell is there from the first frame, badge or
+ * not. `selected`: the glyph sits on the accent's fill (a row in front), so the mark takes the colour on it and a ring of that fill.
+ */
+export function m$glyphBadge(
+  node: Node,
+  badge: Value<TabBadgeValue | null | undefined>,
+  selected: Value<boolean | undefined> = false,
+): BloomElement {
+  const cell: BloomElement = el('span', 'bl-glyph-badged');
+  insert(cell, node);
+  bind(selected, (on) => {
+    if (on) cell.dataset.selected = 'true';
+    else delete cell.dataset.selected;
+  });
+  destinationMark(cell, badge, 'bl-glyph-badge');
+  return cell;
+}
+
 /** What a screen reader says of a tab that has a badge: the tab's name, then that something is new there. */
 export function badgeAnnouncement(badge: TabBadgeValue): string {
   const count = badge.count ?? 0;
@@ -245,25 +296,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     button.appendChild(label);
     // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background); it is there while
     // the badge is, and follows its count.
-    let mark: HTMLElement | null = null;
-    effect(() => {
-      const badge = $v(tab.badge);
-      if (!badge) {
-        mark?.remove();
-        mark = null;
-        return;
-      }
-      if (!mark) {
-        mark = el('span', 'bl-bottom-tab-badge');
-        mark.setAttribute('aria-hidden', 'true');
-        button.appendChild(mark);
-      }
-      mark.dataset.tone = badge.tone || 'accent';
-      const count = badge.count ?? 0;
-      if (count > 0) mark.dataset.count = 'true';
-      else delete mark.dataset.count;
-      mark.textContent = count > 0 ? (count > 99 ? '99+' : String(count)) : '';
-    });
+    destinationMark(button, tab.badge, 'bl-bottom-tab-badge');
     effect(() => {
       const selected = current();
       button.setAttribute('aria-selected', String(selected));

@@ -1890,6 +1890,7 @@
     "onPinchEnded": ["value"],
     "onVisible": ["value?", "value"],
     "help": ["value"],
+    "glyphBadge": ["value", "value?"],
     "onPressingChanged": ["value"],
     "layerAlignment": ["layerAlignment"],
     "timer": ["value"],
@@ -2490,6 +2491,7 @@
     "onPinchEnded",
     "onVisible",
     "help",
+    "glyphBadge",
     "onPressingChanged",
     "layerAlignment",
     "keyboardShortcut",
@@ -2620,7 +2622,8 @@
         "glassUnion",
         "glassTransition",
         "underlay",
-        "badge"
+        "badge",
+        "glyphBadge"
       ],
       "text": ["foreground", "font", "weight", "leading", "tracking"],
       "interaction": [

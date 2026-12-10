@@ -274,6 +274,28 @@ fn a_views_help_is_drawn_and_is_words() {
     assert!(!wrong.diagnostics.is_empty(), "help is words");
 }
 
+/// `.glyphBadge(badge, selected)`: the bottom bar's mark on any glyph (a sidebar row's), a `TabBadge` or `none`, and whether the glyph sits on
+/// the accent's fill; anything else is a mismatch.
+#[test]
+fn a_glyph_badge_is_drawn_and_is_a_tab_badge() {
+    let source = "public struct Sample: View {\n  var unread: Int = 0\n  var selected: Bool = false\n  public var body: some View {\n    VStack {\n      Text(\"a\").glyphBadge(unread > 0 ? TabBadge.count(unread) : none, selected)\n      Text(\"b\").glyphBadge(TabBadge.dot)\n    }\n  }\n}\n";
+    let out = build("glyph-badge", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$glyphBadge(Text(\"a\"), "), "{}", out.code);
+    assert!(out.code.contains("m$glyphBadge(Text(\"b\"), TabBadge$$get$dot()"), "{}", out.code);
+    let wrong = build(
+        "glyph-badge-words",
+        "public struct Sample: View {\n  public var body: some View {\n    VStack {\n      Text(\"x\").glyphBadge(\"3\")\n      Text(\"y\").glyphBadge(TabBadge.dot, \"no\")\n    }\n  }\n}\n",
+    );
+    let codes: Vec<&str> = wrong.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(
+        codes,
+        ["B0201", "B0201"],
+        "a glyph badge is a TabBadge, and whether it is selected a Bool: {:#?}",
+        wrong.diagnostics
+    );
+}
+
 #[test]
 fn a_letter_spacing_is_a_token_or_points() {
     let source = "public struct Sample: View {\n  let spread: Double\n  public var body: some View {\n    VStack {\n      Text(\"a\").tracking(.wide)\n      Text(\"b\").tracking(0.5)\n      Text(\"c\").tracking(spread)\n    }\n  }\n}\n";
