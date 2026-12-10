@@ -116,7 +116,7 @@ A picture that is not a video (a thumbnail, a photo) does not count: the media i
 
 A toolbar's islands are glass buttons alone (a round island for a glyph, a capsule for words) and `ButtonGroup`s (one capsule, a hairline
 between segments). Every app's toolbars and Bloom's video player (`Video(…).controls(.automatic)`, a floating `BottomToolbar` over the
-picture) are built from the same pieces.
+picture) are built from the same pieces, drawn in the one glass material ([glass material](glass-material.md)).
 
 **One size rule.** A `ButtonGroup` only arranges Buttons: it places them side by side, draws one island behind them and a hairline between
 them, and nothing else. A Button in it is the Button it is alone (one implementation: its width, its square or circle, its padding, its label,
