@@ -141,6 +141,10 @@
 :is(.bl-text, .bl-raw) .bl-text,
 :is(.bl-text, .bl-raw) .bl-raw {
   text-align: inherit;
+  /* A run inside a text wraps as the text does: under `.lineLimit(1)` (`nowrap` and its ellipsis) a run of its own `pre-wrap`
+     broke the one line into several, which the text's own box then cut mid-line. */
+  white-space: inherit;
+  overflow-wrap: inherit;
 }
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
