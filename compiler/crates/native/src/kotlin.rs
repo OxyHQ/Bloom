@@ -7205,6 +7205,30 @@ impl<'a> Emitter<'a> {
                         layout.push(format!(".bloomOnDoubleTap{at}({action})"));
                     }
                 }
+                // `.onVisible { visible in … }`, `.onVisible(0.6) { … }`: whether the view is on screen past that share of it
+                // (`bloomOnVisible`, half without one).
+                "onVisible" if !node_owns(chain.name, name) => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => Some(self.closure(c)),
+                        None => call.args.last().map(|a| self.expr(&a.value)),
+                    };
+                    let threshold = (call.trailing.is_some() || call.args.len() == 2)
+                        .then(|| call.args.first())
+                        .flatten()
+                        .map(|a| match &a.value.kind {
+                            ExprKind::Int(n) => format!("{n}.0"),
+                            _ if matches!(self.ty_of(&a.value), Some(Ty::Int)) => {
+                                format!("({}).toDouble()", self.expr(&a.value))
+                            }
+                            _ => self.expr(&a.value),
+                        });
+                    if let Some(action) = action {
+                        layout.push(match threshold {
+                            Some(t) => format!(".bloomOnVisible({t}, {action})"),
+                            None => format!(".bloomOnVisible(action = {action})"),
+                        });
+                    }
+                }
                 // `.drag { d in … }` (`.drag(.horizontal) { … }`) with `.onDragEnded { d in … }`, and `.pinch { p in … }` with
                 // `.onPinchEnded { p in … }`: one gesture each (`LayerGestures.kt`), written where the first of its pair is.
                 "drag" | "onDragEnded" | "pinch" | "onPinchEnded" if !node_owns(chain.name, name) => {

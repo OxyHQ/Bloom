@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
@@ -562,6 +564,38 @@ fun Modifier.bloomOnLayout(handler: (LayoutChangeEvent) -> Unit): Modifier = com
     if (frame != last[0]) {
       last[0] = frame
       call(LayoutChangeEvent(LayoutNativeEvent(frame)))
+    }
+  }
+}
+
+/**
+ * `.onVisible { visible in … }`, `.onVisible(0.6) { … }`: told `true` once at least [threshold] of the view (half by default) is on screen,
+ * inside the window and every scroller and clip around it (its bounds in the window, clipped by its ancestors), and `false` once less of
+ * it is or it leaves the composition while it was (a lazy list's row scrolled away): what an impression is counted from, as the DOM's
+ * `IntersectionObserver` (`geometry.ts`). Read each time the view moves in the window; told nothing until it changes.
+ */
+fun Modifier.bloomOnVisible(threshold: Double = 0.5, action: (Boolean) -> Unit): Modifier = composed {
+  val call by androidx.compose.runtime.rememberUpdatedState(action)
+  val visible = remember { booleanArrayOf(false) }
+  val tell = remember {
+    { now: Boolean ->
+      if (now != visible[0]) {
+        visible[0] = now
+        call(now)
+      }
+    }
+  }
+  androidx.compose.runtime.DisposableEffect(Unit) { onDispose { tell(false) } }
+  onGloballyPositioned { coordinates ->
+    val area = coordinates.size.width.toFloat() * coordinates.size.height
+    if (area <= 0f || !coordinates.isAttached) {
+      tell(false)
+    } else {
+      val shown = coordinates.boundsInWindow()
+      val window = coordinates.findRootCoordinates().size
+      val w = (minOf(shown.right, window.width.toFloat()) - maxOf(shown.left, 0f)).coerceAtLeast(0f)
+      val h = (minOf(shown.bottom, window.height.toFloat()) - maxOf(shown.top, 0f)).coerceAtLeast(0f)
+      tell(w * h / area >= threshold.coerceIn(0.0, 1.0) - 1e-3)
     }
   }
 }

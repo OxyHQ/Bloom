@@ -650,6 +650,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onDragEnded",
     "pinch",
     "onPinchEnded",
+    // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
+    "onVisible",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",

@@ -246,3 +246,17 @@ fn a_drags_axis_is_one_of_the_axis_tokens() {
         out.diagnostics
     );
 }
+
+#[test]
+fn whether_a_view_is_on_screen_is_drawn_with_its_threshold() {
+    let source = "public struct Sample: View {\n  @State var seen = false\n  public var body: some View {\n    VStack {\n      Text(\"post\").onVisible { visible in seen = visible }\n      Text(\"reel\").onVisible(0.6) { visible in seen = !visible }\n    }\n  }\n}\n";
+    let out = build("visible", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$onVisible("), "{}", out.code);
+    assert!(out.code.contains("0.6"), "{}", out.code);
+    let wrong = build(
+        "visible-threshold",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").onVisible(\"half\") { visible in }\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "a threshold is a number");
+}

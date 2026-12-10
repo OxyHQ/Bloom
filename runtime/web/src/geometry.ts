@@ -2,7 +2,9 @@
 // hands it over (`event.nativeEvent.layout`: `x` and `y` in its parent, `width` and `height` of its border box) and as
 // SwiftUI's `onGeometryChange` reads it. The runtime measures (`ResizeObserver`); the app only reads what it is given, to
 // time what it plays (a phrase that travels its own overflow), never to lay a view out from it.
-import type { Node } from './core';
+//
+// `.onVisible { visible in … }` is whether the view is on screen past a share of it, as an `IntersectionObserver` sees it.
+import { el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, effect, onCleanup, type Value } from './reactive';
 
@@ -106,5 +108,80 @@ export function m$onToolbarRoom(
     }
     onCleanup(() => observer?.disconnect());
   });
+  return e;
+}
+
+/** One observer per threshold, shared by every view that asks for it, and what each of its views is told. */
+const visibilityObservers = new Map<
+  number,
+  {
+    readonly observer: IntersectionObserver;
+    readonly tell: WeakMap<Element, (visible: boolean) => void>;
+  }
+>();
+
+function visibilityObserver(threshold: number) {
+  const known = visibilityObservers.get(threshold);
+  if (known) return known;
+  const tell = new WeakMap<Element, (visible: boolean) => void>();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        // A view of no size is never on screen; one at exactly the threshold is.
+        const visible = entry.isIntersecting && entry.intersectionRatio >= threshold - 1e-3;
+        tell.get(entry.target)?.(visible);
+      }
+    },
+    { threshold },
+  );
+  const shared = { observer, tell };
+  visibilityObservers.set(threshold, shared);
+  return shared;
+}
+
+/**
+ * `.onVisible { visible in … }`, `.onVisible(0.6) { … }`: told `true` once at least that share of the view (half when none is given) is
+ * on screen, inside the window and every scroller around it, and `false` once less of it is, or when the view goes while it was: what
+ * an impression is counted from (Mention's feed: a post half on screen, for a second, as its web feed's observer and its native list's
+ * `itemVisiblePercentThreshold: 50` count it). Told nothing until it changes. One `IntersectionObserver` per threshold for every view.
+ */
+export function m$onVisible(
+  node: Node,
+  thresholdOrAction:
+    | Value<number | undefined | null>
+    | Value<((visible: boolean) => unknown) | undefined | null>,
+  action?: Value<((visible: boolean) => unknown) | undefined | null>,
+): BloomElement {
+  const e: BloomElement =
+    node instanceof HTMLElement || node instanceof SVGElement
+      ? (node as BloomElement)
+      : el('div', 'bl-v');
+  if (e !== node) insert(e, node);
+  const threshold = (action === undefined ? 0.5 : thresholdOrAction) as Value<
+    number | undefined | null
+  >;
+  const handler = (action === undefined ? thresholdOrAction : action) as Value<
+    ((visible: boolean) => unknown) | undefined | null
+  >;
+  if (typeof IntersectionObserver === 'undefined') return e;
+  let visible = false;
+  const tell = (now: boolean) => {
+    if (now === visible) return;
+    visible = now;
+    const run = $v(handler);
+    if (typeof run === 'function') void run(now);
+  };
+  effect(() => {
+    const given = Number($v(threshold) ?? 0.5);
+    const share = Number.isFinite(given) ? Math.min(1, Math.max(0, given)) : 0.5;
+    const shared = visibilityObserver(share);
+    shared.tell.set(e, tell);
+    shared.observer.observe(e);
+    onCleanup(() => {
+      shared.observer.unobserve(e);
+      shared.tell.delete(e);
+    });
+  });
+  onCleanup(() => tell(false));
   return e;
 }

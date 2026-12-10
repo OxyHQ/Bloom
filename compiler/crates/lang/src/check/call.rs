@@ -4511,6 +4511,14 @@ impl Checker<'_> {
                 self.token_arg(value, &ui::str_set("axis"), &name.name);
                 continue;
             }
+            // `.onVisible(0.6) { visible in … }`: the share of the view that is on screen when it counts as visible.
+            if name.name == "onVisible" && index == 0 && call.trailing.is_some() {
+                let found = self.boundary(value, Some(&Ty::Float));
+                if !self.coerce(&found, &Ty::Float) {
+                    self.mismatch(value.span, &found, &Ty::Float);
+                }
+                continue;
+            }
             match kind {
                 ParamKind::Token(set) => self.token_arg(value, &set, &name.name),
                 ParamKind::TokenOrPoints(set) => self.points_arg(value, &set, &name.name),
@@ -6171,6 +6179,8 @@ fn gesture_value(modifier: &str) -> Option<Ty> {
         "onDoubleTap" => Some(tuple(&["x", "y"])),
         "drag" | "onDragEnded" => Some(tuple(&["x", "y", "velocityX", "velocityY"])),
         "pinch" | "onPinchEnded" => Some(tuple(&["scale", "velocity"])),
+        // `.onVisible { visible in … }`: whether the view is on screen past its threshold.
+        "onVisible" => Some(Ty::Bool),
         _ => None,
     }
 }

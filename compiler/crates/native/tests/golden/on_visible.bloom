@@ -1,0 +1,14 @@
+// A feed's post counted as seen while half of it is on screen, and a reel only while most of it is.
+
+public struct Seen: View {
+  let id: String
+  let onSeen: (String, Bool) -> Void
+
+  public var body: some View {
+    VStack {
+      Text("post").onVisible { visible in onSeen(id, visible) }
+      Text("reel").onVisible(0.6) { visible in onSeen(id, visible) }
+      Text("whole").onVisible(1) { visible in onSeen(id, visible) }
+    }
+  }
+}
