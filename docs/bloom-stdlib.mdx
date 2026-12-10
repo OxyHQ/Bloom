@@ -2849,8 +2849,8 @@ its `MediaLayout` (fitted or filling at scale 1, then moved, sized and turned ab
 overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
 Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
 encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
-files are the app's (its cache), each a `file:` URL an upload reads. The web draws `SnapshotView` and `Filtered` but makes no file:
-those give none there.
+files are the app's (its cache), each a `file:` URL an upload reads. On the web `compose` draws a picture on a canvas the same way
+(a JPEG `blob:` URL); `SnapshotView` records nothing there and a video, a boomerang and a join give none (no encoder).
 
 ### `typealias ViewSnapshotSession`
 
@@ -2946,8 +2946,8 @@ Its content as big as its frame, then placed by `layout` as `MediaRender.compose
 
 Pictures and videos made on the device.
 
-- `static func probe(_ url: URL, video: Bool) async -> MediaProbe?`: The size and the top and foot colours of the picture or video at `url`; none where it cannot be read, and on the web.
-- `static func compose(_ url: URL?, video: Bool, width: Double = 1080.0, height: Double = 1920.0, layout: MediaLayout = MediaLayout(), ground: [String] = ["#000000"], filter: ColorMatrix = ColorMatrix.identity, overlay: URL? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a JPEG; a video an MP4 (H.264, its sound kept). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made, and on the web.
+- `static func probe(_ url: URL, video: Bool) async -> MediaProbe?`: The size and the top and foot colours of the picture or video at `url`; none where it cannot be read.
+- `static func compose(_ url: URL?, video: Bool, width: Double = 1080.0, height: Double = 1920.0, layout: MediaLayout = MediaLayout(), ground: [String] = ["#000000"], filter: ColorMatrix = ColorMatrix.identity, overlay: URL? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a JPEG; a video an MP4 (H.264, its sound kept). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made, and for a video on the web.
 - `static func boomerang(_ url: URL, seconds: Double = 1.0, loops: Int = 3) async -> RenderedMedia?`: A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times, silent. None when it cannot be made, and on the web.
 - `static func join(_ clips: [MediaClip], onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept. None when it cannot be made, and on the web.
 
