@@ -115,12 +115,22 @@ public struct BloomFlexLayout: Layout {
   private func isFullCross(_ flex: BloomFlex) -> Bool { axis == .vertical ? flex.fullWidth : flex.fullHeight }
   private func isFullMain(_ flex: BloomFlex) -> Bool { axis == .vertical ? flex.fullHeight : flex.fullWidth }
 
+  /// Whether a child takes all the room along an axis it is given: it is `100%` there, or it reports an endless size when
+  /// offered one (a `.frame(width: .full)` inside it: as in SwiftUI and Compose, a full child widens the stacks around it).
+  private func wantsAll(_ child: LayoutSubview, crossAxis: Bool) -> Bool {
+    let flex = child.bloomFlex
+    if crossAxis ? isFullCross(flex) : isFullMain(flex) { return true }
+    let probe = crossAxis ? propose(main: nil, cross: .infinity) : propose(main: .infinity, cross: nil)
+    let size = child.sizeThatFits(probe)
+    return !(crossAxis ? crossOf(size) : mainOf(size)).isFinite
+  }
+
   /// The cross size a child is given: the whole room when it stretches (or is `100%`), its
   /// fit-content size otherwise.
   private func crossProposal(_ child: LayoutSubview, room: CGFloat?, main: CGFloat?) -> CGFloat? {
     guard let room else { return nil }
     let flex = child.bloomFlex
-    if alignment(of: child) == .stretch || isFullCross(flex) { return room }
+    if alignment(of: child) == .stretch || wantsAll(child, crossAxis: true) { return room }
     let ideal = crossOf(child.sizeThatFits(propose(main: main, cross: nil)))
     return min(ideal, room)
   }
@@ -173,7 +183,7 @@ public struct BloomFlexLayout: Layout {
       let cross = crossProposal(child, room: crossRoom, main: mains[i])
       let measured = child.sizeThatFits(propose(main: mains[i], cross: cross))
       var c = crossOf(measured)
-      if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) { c = room }
+      if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) || cross == room { c = room }
       // A child that did not grow or shrink keeps the main size it measured at its cross.
       let m = mains[i] == basis[i] && !flex.zeroBasis && !isFullMain(flex) ? mainOf(measured) : mains[i]
       lines.append(Line(main: m, cross: c))
@@ -190,8 +200,12 @@ public struct BloomFlexLayout: Layout {
     let grows = subviews.contains { $0.bloomFlex.grow > 0 }
     let mainSize = (grows || justify != .start) ? (finite(main(proposal)) ?? content) : content
     let crossContent = lines.map(\.cross).max() ?? 0
-    let crossSize = finite(cross(proposal)) ?? crossContent
-    return size(main: mainSize, cross: crossSize)
+    var crossSize = finite(cross(proposal)) ?? crossContent
+    // Offered endless room (a stack around this one asking how far it would go): endless when a child would take it all.
+    var endlessMain = mainSize
+    if main(proposal) == .infinity && subviews.contains(where: { wantsAll($0, crossAxis: false) }) { endlessMain = .infinity }
+    if cross(proposal) == .infinity && subviews.contains(where: { wantsAll($0, crossAxis: true) }) { crossSize = .infinity }
+    return size(main: endlessMain, cross: crossSize)
   }
 
   public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {

@@ -337,6 +337,8 @@ public struct Chip: View {
 
   public func style(_ value: Tokens.ChipStyle) -> Self { var c = self; c.appearance = value; return c }
   public func tint(_ value: Tokens.Tone) -> Self { var c = self; c.tone = value; return c }
+  /// `.tint(on ? .success : none)`: none keeps the chip's own tone.
+  @_disfavoredOverload public func tint(_ value: Tokens.Tone?) -> Self { var c = self; c.tone = value; return c }
   public func size(_ value: Tokens.ChipSize) -> Self { var c = self; c.side = value; return c }
   public func toggle(_ value: Binding<Bool>) -> Self { var c = self; c.binding = value; return c }
   public func selected(_ value: Bool = true) -> Self { var c = self; c.isSelected = value; return c }

@@ -521,6 +521,8 @@ impl Emitter<'_> {
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent)),
+                // `return MediaIllustration(…)` in a view function's arm: the arm's view (a builder takes no `return`).
+                StmtKind::Return(Some(e)) => out.push_str(&self.view_stmt(e, indent)),
                 StmtKind::For(f) => out.push_str(&self.for_each(f, indent)),
                 _ => out.push_str(&self.stmt(stmt, indent, Mode::Unit)),
             }
@@ -592,6 +594,13 @@ impl Emitter<'_> {
         let chain = self.view_chain(e);
         // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
         // view whatever it is (`any View` does not conform to `View`), then its modifiers.
+        // An optional view a function makes (`renderItem(cell)`, `(any View)?`): drawn when there is one.
+        if chain.mods.is_empty()
+            && matches!(chain.base.kind, ExprKind::Call(_))
+            && matches!(self.file.checked.types.get(&chain.base.id), Some(bloom_lang::backend::Ty::Option(inner)) if matches!(**inner, bloom_lang::backend::Ty::View(_)))
+        {
+            return format!("{}.map {{ AnyView($0) }}", self.expr(chain.base));
+        }
         if chain.mods.is_empty() && self.holds_view(chain.base) {
             return format!("AnyView({})", self.expr(chain.base));
         }
@@ -1377,6 +1386,8 @@ impl Emitter<'_> {
                         .as_ref()
                         .and_then(|label| numeric_modifier_arg(&label.name, &a.value))
                         .unwrap_or_else(|| self.view_arg(&a.value, indent)),
+                    // A function passed by name, or chosen by a ternary (`onMore: more ? loadMore : nil`): a closure.
+                    ExprKind::Name(_) | ExprKind::Ternary(..) if self.fn_valued(&a.value) => self.arg_value(&a.value),
                     _ => {
                         self.options_at = Some(a.value.span);
                         self.view_arg(&a.value, indent)

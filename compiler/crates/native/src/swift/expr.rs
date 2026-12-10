@@ -70,6 +70,18 @@ fn fn_result(ty: &str) -> Option<&str> {
     at.map(|i| ty[i..].trim())
 }
 
+/// Whether the call is not a struct's memberwise `init` (a struct with its own `init`, or not a construction at all).
+fn own_init_or_none(em: &Emitter<'_>, e: &Expr) -> bool {
+    let ExprKind::Call(call) = &e.kind else { return true };
+    let ExprKind::Name(n) = &call.callee.kind else { return true };
+    match em.file.checked.types.get(&e.id) {
+        Some(bloom_lang::backend::Ty::Adt(def, _)) => {
+            em.file.checked.defs.get(*def).is_none_or(|d| d.own_init || d.class.is_some() || d.name != *n)
+        }
+        _ => true,
+    }
+}
+
 impl Emitter<'_> {
     /// An expression in a place that takes Swift's `if`/`switch` expressions (a `let`'s
     /// value, a `return`, an assignment): written as one when each branch is a single
@@ -219,6 +231,18 @@ impl Emitter<'_> {
                     UnaryOp::Neg => format!("-{inner}"),
                 }
             }
+            // `header ?? VStack { }`: an optional view (a generic slot) or another view, both erased (their types differ).
+            ExprKind::Binary(BinaryOp::Default, a, b)
+                if matches!(self.file.checked.types.get(&a.id), Some(bloom_lang::backend::Ty::Option(inner)) if matches!(**inner, bloom_lang::backend::Ty::View(_)))
+                    && matches!(
+                        self.file.checked.types.get(&b.id),
+                        Some(bloom_lang::backend::Ty::View(_))
+                    ) =>
+            {
+                let left = self.expr(a);
+                let right = self.view_expr(b, self.indent);
+                format!("({left}.map {{ AnyView($0) }} ?? AnyView({right}))")
+            }
             ExprKind::Binary(op, a, b) => self.binary(*op, a, b),
             ExprKind::Ternary(c, a, b) => {
                 // Two views (`on ? Avatar(…) : Avatar(…).onPress { … }`) are two types in Swift: each erased.
@@ -298,6 +322,14 @@ impl Emitter<'_> {
             }
             ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
+            // `T.encode(v)` (a derived codec): Swift also sees the curried `encode(to:)` of `T`; the result's type picks the static one.
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
+                    && matches!(&base.kind, ExprKind::Name(n) if n.chars().next().is_some_and(char::is_uppercase)))
+                    && call.args.len() == 1 =>
+            {
+                format!("({} as JSONValue)", self.call(e, call))
+            }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             ExprKind::If(i) => {
@@ -696,11 +728,46 @@ impl Emitter<'_> {
         items.join(", ")
     }
 
-    fn arg_value(&mut self, e: &Expr) -> String {
+    /// Whether `e` is a function by name, or a ternary with one (what `fn_reference` makes a closure of).
+    pub(crate) fn fn_valued(&self, e: &Expr) -> bool {
+        let is_fn = |x: &Expr| {
+            matches!(x.kind, ExprKind::Name(_))
+                && matches!(self.file.checked.types.get(&x.id), Some(bloom_lang::backend::Ty::Fn(f)) if !f.is_async && !f.throws)
+        };
+        match &e.kind {
+            ExprKind::Ternary(_, a, b) => is_fn(a) || is_fn(b),
+            _ => is_fn(e),
+        }
+    }
+
+    pub(crate) fn arg_value(&mut self, e: &Expr) -> String {
         self.options_at = Some(e.span);
         match &e.kind {
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
+            ExprKind::Name(_) => self.fn_reference(e).unwrap_or_else(|| self.expr(e)),
+            // `cond ? loadMore : nil`: the method as a closure too.
+            ExprKind::Ternary(c, a, b)
+                if matches!(a.kind, ExprKind::Name(_)) || matches!(b.kind, ExprKind::Name(_)) =>
+            {
+                let branch = |em: &mut Self, x: &Expr| em.fn_reference(x).unwrap_or_else(|| em.expr(x));
+                let (c, a, b) = (self.expr(c), branch(self, a), branch(self, b));
+                format!("{c} ? {a} : {b}")
+            }
             _ => self.expr(e),
+        }
+    }
+
+    /// A main-actor function passed by name (`Telemetry(reader: sessionReader)`, a view's `onMore: loadMore`): a closure calling
+    /// it, which takes the caller's isolation, where the bare reference would lose the main actor's.
+    fn fn_reference(&mut self, e: &Expr) -> Option<String> {
+        let ExprKind::Name(n) = &e.kind else { return None };
+        let _ = n;
+        match self.file.checked.types.get(&e.id) {
+            Some(bloom_lang::backend::Ty::Fn(f)) if !f.is_async && !f.throws => {
+                let params: Vec<String> = (0..f.params.len()).map(|i| format!("${i}")).collect();
+                Some(format!("{{ {}({}) }}", self.expr(e), params.join(", ")))
+            }
+            _ => None,
         }
     }
 
@@ -808,7 +875,41 @@ impl Emitter<'_> {
             _ => self.postfix_base(&call.callee),
         };
         let q = if call.optional { "?" } else { "" };
-        let args = self.args(call);
+        // Labelled arguments in the order the function or memberwise `init` declares them (Bloom takes them in any order).
+        let reordered = match self.file.checked.calls.get(&e.id) {
+            Some(bloom_lang::backend::CallRes::Bloom { order, rest })
+                if rest.is_empty()
+                    && order.iter().flatten().count() == call.args.len()
+                    && call.args.iter().all(|a| a.label.is_some() && !a.spread) =>
+            {
+                let args: Vec<Arg> =
+                    order.iter().flatten().filter_map(|i| call.args.get(*i).cloned()).collect();
+                Some(Call { args, ..call.clone() })
+            }
+            // A struct's memberwise `init`: its fields' order, from the struct the checker resolved.
+            _ if !own_init_or_none(self, e) && call.args.iter().all(|a| a.label.is_some() && !a.spread) => {
+                match self.file.checked.types.get(&e.id) {
+                    Some(bloom_lang::backend::Ty::Adt(def, _)) => {
+                        match self.file.checked.defs.get(*def).map(|d| &d.kind) {
+                            Some(bloom_lang::backend::DefKind::Struct(fields)) => {
+                                let mut args = call.args.clone();
+                                args.sort_by_key(|a| {
+                                    fields
+                                        .iter()
+                                        .position(|f| a.label.as_ref().is_some_and(|l| l.name == f.name))
+                                        .unwrap_or(usize::MAX)
+                                });
+                                Some(Call { args, ..call.clone() })
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let args = self.args(reordered.as_ref().unwrap_or(call));
         let trailing = self.trailing(call, e.span);
         let text = if call.parens || call.trailing.is_none() {
             format!("{callee}{q}({args}){trailing}")

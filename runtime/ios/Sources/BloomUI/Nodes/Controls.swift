@@ -262,6 +262,12 @@ public struct Button<Label: View>: View {
   public func bloomFrame(width: Double? = nil, height: Double? = nil) -> Self {
     var b = self; b.fixedWidth = width.map { CGFloat($0) }; b.fixedHeight = height.map { CGFloat($0) }; return b
   }
+  /// `.frame(width: .full)`: the button itself spans the stack (its fill too), as `.fullWidth()`.
+  public func bloomFrame(width: Tokens.Length?, height: Tokens.Length? = nil) -> FrameHost<Self> {
+    var b = self
+    if width == .full { b.spansWidth = true }
+    return FrameHost(width: width, height: height, content: b)
+  }
   public func bloomBackground(_ fill: BloomColor) -> Self { var b = self; b.fillOverride = fill; return b }
   public func bloomCorner(_ token: Tokens.Corner) -> Self { bloomCorner(token.value ?? 0) }
   public func bloomCorner(_ points: Double) -> Self { var b = self; b.cornerRadius = points; return b }

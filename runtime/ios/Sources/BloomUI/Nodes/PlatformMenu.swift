@@ -47,12 +47,23 @@ public struct BloomMenuItem: View {
   private var isChecked: Bool?
   /// `.subtitle(…)`: the line under the title.
   private var detail: String?
+  private var tagValue: String?
+  @Environment(\.bloomMenuSelection) private var selection
 
   public init(_ title: String) { self.title = title }
 
+  private var chosen: Bool {
+    if let tagValue, let selection { return selection.wrappedValue == tagValue }
+    return isChecked == true
+  }
+
   public var body: some View {
-    let command = SwiftUI.Button(role: destructiveRole ? .destructive : nil, action: action) {
-      if isChecked == true {
+    let run = action
+    let command = SwiftUI.Button(role: destructiveRole ? .destructive : nil, action: {
+      if let tagValue, let selection { selection.wrappedValue = tagValue }
+      run()
+    }) {
+      if chosen {
         SwiftUI.Label { rowText } icon: { SwiftUI.Image(systemName: "checkmark") }
       } else if detail != nil {
         if let glyph, let image = bloomMenuGlyphImage(glyph) {
@@ -85,7 +96,8 @@ public struct BloomMenuItem: View {
   /// A native menu's rows draw their glyph at the system's size and tint, whatever these say.
   public func iconSize(_ value: Tokens.IconSize) -> Self { self }
   public func iconForeground(_ value: BloomColor) -> Self { self }
-  public func tag(_ value: String) -> Self { self }
+  /// `.tag(value)`: the row's value in a `Section { … }.selection(binding)`: checked when it is the chosen one, a press chooses it.
+  public func tag(_ value: String) -> Self { var row = self; row.tagValue = value; return row }
   public func shortcut(_ value: String) -> Self { self }
   public func bloomTestID(_ value: String) -> Self { self }
 
@@ -98,5 +110,35 @@ public struct BloomMenuItem: View {
       SwiftUI.Text(verbatim: title)
     }
   }
+}
+#endif
+
+
+#if canImport(SwiftUI)
+private struct BloomMenuSelectionKey: EnvironmentKey {
+  static let defaultValue: Binding<String>? = nil
+}
+
+extension EnvironmentValues {
+  /// The value a menu `Section`'s tagged rows choose (`.selection(binding)`).
+  var bloomMenuSelection: Binding<String>? {
+    get { self[BloomMenuSelectionKey.self] }
+    set { self[BloomMenuSelectionKey.self] = newValue }
+  }
+}
+
+/// A menu's group of rows (`Section { Item(…).tag(…) }.selection(binding)`): the system's menu section, its tagged rows a radio
+/// group when it has a selection.
+public struct Section<Content: View>: View {
+  private let content: Content
+  private var chosen: Binding<String>?
+
+  public init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+
+  public var body: some View {
+    SwiftUI.Section { content.environment(\.bloomMenuSelection, chosen) }
+  }
+
+  public func selection(_ value: Binding<String>) -> Self { var s = self; s.chosen = value; return s }
 }
 #endif

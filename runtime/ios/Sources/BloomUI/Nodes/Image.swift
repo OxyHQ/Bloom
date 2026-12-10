@@ -123,6 +123,8 @@ struct RemotePicture: View {
   let source: String
   let fit: Tokens.ContentFit
   let placeholder: Tokens.Color?
+  var onError: ((String) -> Void)? = nil
+  var onLoad: (() -> Void)? = nil
   @Environment(\.displayScale) private var scale
   @Environment(\.bloomPalette) private var palette
   #if canImport(UIKit)
@@ -145,6 +147,8 @@ struct RemotePicture: View {
         let pixels = Int(max(geo.size.width, geo.size.height) * scale)
         guard pixels > 0 else { return }
         image = await ImagePipeline.shared.image(source, pixels: pixels)
+        if Task.isCancelled { return }
+        if image == nil { onError?("The picture could not be loaded") } else { onLoad?() }
       }
       #endif
     }
@@ -165,6 +169,8 @@ public struct Image: View {
   let alt: String?
   var fit: Tokens.ContentFit = .cover
   var ratio: Double? = nil
+  var failed: ((String) -> Void)? = nil
+  var loaded: (() -> Void)? = nil
 
   public init(_ source: String, _ alt: String? = nil) {
     self.source = source
@@ -174,9 +180,9 @@ public struct Image: View {
   public var body: some View {
     Group {
       if let ratio {
-        BloomAspectRatioLayout(ratio: ratio) { RemotePicture(source: source, fit: fit, placeholder: nil) }
+        BloomAspectRatioLayout(ratio: ratio) { RemotePicture(source: source, fit: fit, placeholder: nil, onError: failed, onLoad: loaded) }
       } else {
-        BloomZeroSizeLayout { RemotePicture(source: source, fit: fit, placeholder: nil) }
+        BloomZeroSizeLayout { RemotePicture(source: source, fit: fit, placeholder: nil, onError: failed, onLoad: loaded) }
       }
     }
     .accessibilityLabel(alt ?? "")
@@ -185,6 +191,10 @@ public struct Image: View {
   }
 
   public func contentFit(_ fit: Tokens.ContentFit) -> Image { var i = self; i.fit = fit; return i }
+  /// `.onError { message in … }`: the picture could not be loaded (a dead link, no network).
+  public func onError(_ run: @escaping (String) -> Void) -> Image { var i = self; i.failed = run; return i }
+  /// `.onLoad { … }`: the picture is drawn.
+  public func onLoad(_ run: @escaping () -> Void) -> Image { var i = self; i.loaded = run; return i }
   /// `.aspectRatio(4.0 / 3.0)`: the picture's height is its width over the ratio.
   public func bloomAspectRatio(_ ratio: Double) -> Image { var i = self; i.ratio = ratio; return i }
 }

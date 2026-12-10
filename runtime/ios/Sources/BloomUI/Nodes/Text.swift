@@ -92,6 +92,15 @@ public struct Text: View, TextRunConvertible {
   /// `Text(words.map { … })`: a list of runs.
   public init(_ parts: [Text]) { runs = parts.flatMap { $0.textRuns } }
 
+  /// `Text(..runs.map { r in … })` whose parts are not all text (a mention's hover card, a chip): the parts flow in lines as
+  /// words do, each in the text's font and ink (a web paragraph's inline boxes).
+  public init(_ parts: [AnyView]) {
+    runs = []
+    inlineViews = parts
+  }
+
+  var inlineViews: [AnyView]? = nil
+
   public var textRuns: [TextRun] {
     runs.map { run in
       var r = run
@@ -131,6 +140,18 @@ public struct Text: View, TextRunConvertible {
   }
 
   public var body: some View {
+    if let parts = inlineViews {
+      BloomWrapLayout(gap: 0, lineGap: 0) {
+        ForEach(parts.indices, id: \.self) { parts[$0] }
+      }
+      .environment(\.bloomInk, merged(own, over: ink))
+      .lineLimit(maxLines)
+    } else {
+      runsBody
+    }
+  }
+
+  @ViewBuilder private var runsBody: some View {
     let whole = linked(merged(own, over: ink))
     let base = style(whole)
     let leading = base.leading

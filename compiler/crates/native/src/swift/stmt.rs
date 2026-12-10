@@ -80,6 +80,16 @@ impl Emitter<'_> {
                 let value = self.expr_value(&a.value, indent);
                 format!("{p}{target} {} {value}\n", a.op.text())
             }
+            StmtKind::Return(Some(e))
+                if self.returns_optional_view
+                    && matches!(e.kind, ExprKind::Call(_))
+                    && !matches!(
+                        self.file.checked.types.get(&e.id),
+                        Some(bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown) | None
+                    ) =>
+            {
+                format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+            }
             StmtKind::Return(Some(e)) => format!("{p}return {}\n", self.expr_value(e, indent)),
             StmtKind::Return(None) => format!("{p}return\n"),
             StmtKind::Defer(b) => {
@@ -151,6 +161,16 @@ impl Emitter<'_> {
                     format!("{p}{}\n", self.expr(e))
                 }
                 (Mode::Value, ExprKind::None) => format!("{p}return nil\n"),
+                (Mode::Value, ExprKind::Call(_))
+                    if self.returns_optional_view
+                        && !matches!(
+                            self.file.checked.types.get(&e.id),
+                            Some(bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
+                                | None
+                        ) =>
+                {
+                    format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+                }
                 (Mode::Value, _) => format!("{p}return {}\n", self.expr_value(e, indent)),
                 (_, _) => format!("{p}{}\n", self.expr_stmt(e)),
             },

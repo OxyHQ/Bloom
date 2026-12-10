@@ -34,6 +34,12 @@ public struct TopToolbar {
 
   public init(_ title: String = "") { self.title = title }
 
+  /// `TopToolbar(HStack { name; marks })`: a title the app draws itself, in the bar's principal slot.
+  @MainActor public init<Title: View>(_ title: Title) {
+    self.title = ""
+    self.visual = AnyView(title)
+  }
+
   public func presentation(_ style: Tokens.TopToolbarPresentation) -> Self {
     var copy = self; copy.presentationStyle = style; return copy
   }

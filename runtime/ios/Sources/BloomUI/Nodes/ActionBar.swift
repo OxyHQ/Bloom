@@ -135,6 +135,8 @@ public struct Action: View {
   }
 
   public func count(_ n: Int) -> Action { var a = self; a.number = n; return a }
+  /// A `Float` count (a balance): its whole part, as the web's compact number shows it.
+  public func count(_ n: Double) -> Action { count(n.isFinite ? Int(n.rounded(.towardZero)) : 0) }
   public func active(_ on: Bool) -> Action { var a = self; a.isActive = on; return a }
   public func tint(_ tone: Tokens.EngagementTone) -> Action { var a = self; a.tone = tone; return a }
   /// `.popOnActivate()`: the glyph pops when a press turns the action on (`EngagementAction`'s `popOnActivate`).

@@ -70,6 +70,8 @@ public struct TextField: View {
   }
 
   public func placeholder(_ value: String) -> Self { var f = self; f.prompt = value; return f }
+  /// `.placeholder(none)`: no hint in the empty field (not even the label's).
+  @_disfavoredOverload public func placeholder(_ value: String?) -> Self { var f = self; f.prompt = value ?? ""; return f }
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var f = self; f.capitalization = value; return f }
   public func shape(_ value: Tokens.FieldShape) -> Self { var f = self; f.fieldShape = value; return f }
   public func autocorrect(_ enabled: Bool) -> Self { var f = self; f.correction = enabled; return f }

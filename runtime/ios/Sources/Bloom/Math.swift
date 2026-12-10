@@ -40,6 +40,11 @@ extension Double {
     return formatNumber(self, locale, lo, hi)
   }
 
+  /// `formatted(fractionDigits: 4)`: exactly that many decimal places.
+  public func formatted(fractionDigits: Int, currency: String? = nil, locale: String = "") -> String {
+    formatted(fractionDigits: fractionDigits...fractionDigits, currency: currency, locale: locale)
+  }
+
   /// Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
   public func compact(locale: String = "") -> String { formatCompact(self, locale) }
 

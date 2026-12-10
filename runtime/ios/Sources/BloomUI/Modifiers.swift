@@ -238,6 +238,10 @@ extension View {
   public func bloomFrame(width: Tokens.Length, height: Double) -> some View {
     FrameHost(width: width, height: nil, content: frame(height: CGFloat(height)))
   }
+  /// An optional measured height: none leaves the height to the content.
+  @_disfavoredOverload public func bloomFrame(width: Tokens.Length, height: Double?) -> some View {
+    FrameHost(width: width, height: nil, content: frame(height: height.map { CGFloat($0) }))
+  }
   public func bloomFrame(width: Double, height: Tokens.Length) -> some View {
     FrameHost(width: nil, height: height, content: frame(width: CGFloat(width)))
   }

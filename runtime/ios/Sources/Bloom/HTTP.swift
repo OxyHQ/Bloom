@@ -359,6 +359,9 @@ extension Error {
 
   /// The response's body, when this is an `HTTPError`.
   public var httpBody: String? { (self as? HTTPError)?.body }
+
+  /// What went wrong, in words (`error.message` in a `catch`, as JS's).
+  public var message: String { (self as? LocalizedError)?.errorDescription ?? String(describing: self) }
 }
 
 /// Requests over `URLSession` (no cache, as `fetch` from an app reads the network).

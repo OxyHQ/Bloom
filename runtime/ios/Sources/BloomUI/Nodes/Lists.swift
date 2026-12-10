@@ -79,17 +79,17 @@ private struct BloomScrollContentFrameKey: PreferenceKey {
 /// `refreshing` is false again.
 public struct BloomRefreshOptions: BloomOptions {
   public var refreshing = false
-  public var onRefresh: (@MainActor () -> Void)?
+  public var onRefresh: (() -> Void)?
   public init() {}
 }
 
 /// Holds the system's pull to refresh until the app says it is done (`refreshing` back to false).
 @MainActor final class BloomRefreshGate {
   var refreshing = false
-  var action: (@MainActor () -> Void)?
+  var action: (() -> Void)?
   private var waiters: [CheckedContinuation<Void, Never>] = []
 
-  func hold(_ action: (@MainActor () -> Void)?) { self.action = action }
+  func hold(_ action: (() -> Void)?) { self.action = action }
 
   func update(_ now: Bool) {
     refreshing = now
@@ -248,20 +248,20 @@ public struct VirtualList<Item, Row: View>: View {
           trailingSlot
         } else {
           let parts = bloomStickySegments(count: entries.count, sticky: sticky)
-          Section {
+          SwiftUI.Section {
             leadingSlots(entries)
             ForEach(entries[parts.lead]) { entryRow($0) }
           }
           .listSectionSeparator(.hidden)
           ForEach(parts.sections, id: \.head) { part in
-            Section {
+            SwiftUI.Section {
               ForEach(entries[part.rows]) { entryRow($0) }
             } header: {
               entryRow(entries[part.head])
             }
             .listSectionSeparator(.hidden)
           }
-          Section { trailingSlot }
+          SwiftUI.Section { trailingSlot }
             .listSectionSeparator(.hidden)
         }
       }

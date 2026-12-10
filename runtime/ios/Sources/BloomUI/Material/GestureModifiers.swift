@@ -255,6 +255,15 @@ extension View {
   /// `.allowsHitTesting(false)`: presses pass through the view.
   public func bloomAllowsHitTesting(_ allows: Bool) -> some View { allowsHitTesting(allows) }
 
+  /// `.allowsHitTesting(.children)`: presses pass through the view's own area to what is under it, its children still take
+  /// theirs (a SwiftUI stack without a fill already does); `.self`: the view takes them, never its children.
+  @ViewBuilder public func bloomAllowsHitTesting(_ mode: Tokens.HitTesting) -> some View {
+    switch mode {
+    case .children: self
+    case .self: allowsHitTesting(false).overlay(Color.clear.contentShape(Rectangle()))
+    }
+  }
+
   /// `.cursor(.pointer)`: the web's pointer shape; a touch screen draws none.
   public func bloomCursor(_ cursor: Tokens.Cursor) -> some View { self }
 

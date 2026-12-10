@@ -320,6 +320,8 @@ pub(crate) struct Emitter<'a> {
     pub(crate) options_at: Option<Span>,
     /// Inside a `@MainActor` type: its static values are the main actor's, never unchecked.
     pub(crate) main_actor_type: bool,
+    /// Inside a function that returns an optional view (`-> View?`, Swift's `(any View)?`): its returned views are drawn as views.
+    pub(crate) returns_optional_view: bool,
     /// Inside a class: its members' names (a lone one is `self.`'s).
     pub(crate) class_members: HashSet<String>,
 }
@@ -348,6 +350,7 @@ impl<'a> Emitter<'a> {
             options_depth: 0,
             options_at: None,
             main_actor_type: false,
+            returns_optional_view: false,
             class_members: HashSet::new(),
         }
     }
@@ -421,11 +424,36 @@ impl<'a> Emitter<'a> {
                 imported.insert(first.name.clone());
             }
         }
-        if let Some(deps) = self.program_witnesses.and_then(|w| w.module_deps.get(module)) {
-            imported.extend(deps.iter().cloned());
+        // A module reached through another (`SidebarState` through the shell's API): imported when the file names one of its
+        // types that its own module does not declare (importing every module reached would make their like-named functions
+        // ambiguous).
+        if let Some(w) = self.program_witnesses
+            && let Some(deps) = w.module_deps.get(module)
+        {
+            let own = w.module_types.get(module);
+            let words: HashSet<&str> = body.split(|c: char| !(c.is_alphanumeric() || c == '_')).collect();
+            let direct = imported.clone();
+            let known = |t: &String| {
+                own.is_some_and(|o| o.contains(t))
+                    || direct.iter().any(|m| w.module_types.get(m).is_some_and(|n| n.contains(t)))
+            };
+            for dep in deps {
+                if imported.contains(dep) {
+                    continue;
+                }
+                let names = w.module_types.get(dep);
+                if names.is_some_and(|n| n.iter().any(|t| words.contains(t.as_str()) && !known(t))) {
+                    imported.insert(dep.clone());
+                }
+            }
         }
-        for m in imported {
+        for m in &imported {
             let _ = writeln!(out, "import {m}");
+        }
+        for (m, name) in self.program_witnesses.map(|w| w.runtime_twins.as_slice()).unwrap_or_default() {
+            if imported.contains(m) {
+                let _ = writeln!(out, "import struct {m}.{name}");
+            }
         }
         out.push('\n');
         out.push_str(&body);
@@ -768,11 +796,13 @@ impl<'a> Emitter<'a> {
                 let text = self.func(vis, f, false, 0, None);
                 // A function that draws no view is no actor's (the module's default is the main actor's, ADR 0016): an actor may call
                 // it, and an async one runs on its caller's actor.
-                let draws =
-                    f.ret.as_ref().is_some_and(|t| stores_view(t) || self.source_of(t.span).contains("View"))
+                let draws = f.ret.as_ref().is_some_and(|t| stores_view(t) || self.source_of(t.span).contains("View"))
                         || f.params.iter().any(|p| self.source_of(p.ty.span).contains("View"))
                         || attrs.contains("@MainActor")
                         || text.starts_with("@ViewBuilder")
+                        // A function that starts a task with what it was given (`Task { …; open() }`): its closures are its
+                        // caller's, the main actor's, which a nonisolated function could not send to the task.
+                        || self.source_of(item.span).contains("Task {")
                         || self.program_witnesses.is_none_or(|w| w.main_actor_fns.contains(&f.name.name));
                 if draws { format!("{attrs}{text}") } else { format!("{attrs}nonisolated {text}") }
             }
@@ -1847,9 +1877,53 @@ impl<'a> Emitter<'a> {
         indent: usize,
         _owner: Option<&str>,
     ) -> String {
+        let optional_view = f.ret.as_ref().is_some_and(|t| {
+            matches!(&t.kind, TypeKind::Optional(inner) if matches!(&inner.kind, TypeKind::Named { name, .. } if name.name == "View"))
+        });
+        let was_optional_view = std::mem::replace(&mut self.returns_optional_view, optional_view);
+        let text = self.func_inner(vis, f, is_static, indent, _owner);
+        self.returns_optional_view = was_optional_view;
+        text
+    }
+
+    fn func_inner(
+        &mut self,
+        vis: &str,
+        f: &FnDecl,
+        is_static: bool,
+        indent: usize,
+        _owner: Option<&str>,
+    ) -> String {
         let internal = f.params.iter().any(|p| self.names_internal(&p.ty))
             || f.ret.as_ref().is_some_and(|t| self.names_internal(t));
         let vis = if vis == "public " && internal { "" } else { vis };
+        // A member whose signature names one of the file's private types is the file's too (Swift requires it).
+        let private_types: Vec<String> = self
+            .file
+            .ast
+            .items
+            .iter()
+            .filter(|i| i.visibility == bloom_lang::ast::Visibility::Private)
+            .filter_map(|i| match &i.kind {
+                ItemKind::Struct(d) => Some(d.name.name.clone()),
+                ItemKind::Enum(d) => Some(d.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let names_private = |t: &TypeExpr| {
+            let text = self.source_of(t.span);
+            private_types
+                .iter()
+                .any(|n| text.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == n.as_str()))
+        };
+        let vis = if indent > 0
+            && (vis.is_empty() || vis == "public ")
+            && (f.params.iter().any(|p| names_private(&p.ty)) || f.ret.as_ref().is_some_and(names_private))
+        {
+            "fileprivate "
+        } else {
+            vis
+        };
         let returns_view = f
             .ret
             .as_ref()
@@ -1881,7 +1955,17 @@ impl<'a> Emitter<'a> {
         } else {
             Mode::Unit
         };
-        let body = self.block(&f.body.stmts, indent + 1, mode);
+        let mut body = self.block(&f.body.stmts, indent + 1, mode);
+        // An optional result whose last `if` has a branch with no value (`if let job = row.job { … }`): none, as in Bloom.
+        if matches!(mode, Mode::Value)
+            && f.ret.as_ref().is_some_and(|t| matches!(t.kind, TypeKind::Optional(_)))
+            && matches!(
+                f.body.stmts.last(),
+                Some(Stmt { kind: StmtKind::Expr(Expr { kind: ExprKind::If(_), .. }), .. })
+            )
+        {
+            body.push_str(&format!("{}return nil\n", pad(indent + 1)));
+        }
         let p = pad(indent);
         let st = if is_static { "static " } else { "" };
         // An attribute comes before the declaration's modifiers (`@ViewBuilder public func`).
@@ -2000,6 +2084,11 @@ pub(crate) struct Witnesses {
     pub(crate) main_types: HashSet<String>,
     /// Each module's dependencies with theirs (`project::module_dependencies`): what its files import.
     pub(crate) module_deps: std::collections::HashMap<String, BTreeSet<String>>,
+    /// The program's own views that BloomUI also ships (built from the same Bloom: `PortableComposer`), with their module: a file
+    /// that imports that module names its copy (`import struct ChatComposer.PortableComposer`), which shadows BloomUI's.
+    pub(crate) runtime_twins: Vec<(String, String)>,
+    /// The types each module declares (what a file reaching one through another module must import it for).
+    pub(crate) module_types: std::collections::HashMap<String, HashSet<String>>,
 }
 
 impl Witnesses {
@@ -2152,6 +2241,32 @@ impl Witnesses {
             }
         }
         let module_deps = project::module_dependencies(program).into_iter().collect();
+        let mut module_types: std::collections::HashMap<String, HashSet<String>> =
+            std::collections::HashMap::new();
+        for module in &program.modules {
+            let names = module_types.entry(module.name.clone()).or_default();
+            for item in module.files.iter().flat_map(|f| f.ast.items.iter()) {
+                let name = match &item.kind {
+                    ItemKind::Struct(d) => &d.name.name,
+                    ItemKind::Enum(d) => &d.name.name,
+                    ItemKind::View(d) => &d.name.name,
+                    ItemKind::Class(d) => &d.name.name,
+                    ItemKind::Protocol(d) => &d.name.name,
+                    _ => continue,
+                };
+                names.insert(name.clone());
+            }
+        }
+        let mut runtime_twins = Vec::new();
+        for module in &program.modules {
+            for item in module.files.iter().flat_map(|f| f.ast.items.iter()) {
+                if let ItemKind::View(v) = &item.kind
+                    && RUNTIME_TWINS.contains(&v.name.name.as_str())
+                {
+                    runtime_twins.push((module.name.clone(), v.name.name.clone()));
+                }
+            }
+        }
         Witnesses {
             public_types,
             thrown,
@@ -2162,9 +2277,14 @@ impl Witnesses {
             main_actor_fns,
             main_types,
             module_deps,
+            runtime_twins,
+            module_types,
         }
     }
 }
+
+/// The views BloomUI ships generated from Bloom's own UI package (`runtime/ios/Sources/BloomUI/Nodes/*.generated.swift`).
+const RUNTIME_TWINS: &[&str] = &["PortableComposer", "ComposerBar", "PowerSelector"];
 
 /// The spans of every `throw`'s value in `item` (their types must be `Error`s in Swift).
 fn throw_sites_item(item: &Item, out: &mut Vec<Span>) {
