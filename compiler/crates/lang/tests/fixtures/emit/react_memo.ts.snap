@@ -9,12 +9,12 @@ export interface RowProps {
 }
 export function Row(props: RowProps): Node {
 const label = $derive(() => `${props.title} (${props.count})`);
-const total = (() => {
+const total = $derive(() => (() => {
 const doubled = props.count * 2;
 return doubled + 1;
-})();
+})());
 const open = () => props.onOpen(props.title);
-const $view = VStack(m$onPress(Button(Text($r(() => label()))), open), Text(`${total}`));
+const $view = VStack(m$onPress(Button(Text($r(() => label()))), open), Text($r(() => `${total()}`)));
 return $view;
 }
 

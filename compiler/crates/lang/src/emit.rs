@@ -5858,13 +5858,34 @@ impl<'a> Emitter<'a> {
         let outer_inout = self.inout_ret.take();
         let null_ret = self.ck.closures.get(&c.span).is_some_and(|i| i.null_ret);
         let outer_null = std::mem::replace(&mut self.null_ret, null_ret);
-        self.handler_depth += 1;
+        // On the DOM, a closure that builds a view outside any view (a row's `icon: { _, size in Icon(glyph).size(size) }` built
+        // by a plain function) draws its nodes as a view's body does, as `function` does for a free view function: the runtime's
+        // own `Icon`, never the kit's name of it, which the page imports a second time (a SyntaxError that stops the page).
+        let free_view = self.dom.is_none() && self.dom_free_view_closure(c);
+        if free_view {
+            self.dom = Some(dom::DomView::named("closure"));
+        }
+        let depth = self.handler_depth;
+        self.handler_depth = if free_view { 0 } else { depth + 1 };
         let out = self.closure_inner(c);
-        self.handler_depth -= 1;
+        self.handler_depth = depth;
+        if free_view {
+            self.dom = None;
+        }
         self.null_ret = outer_null;
         self.in_init = outer_init;
         self.inout_ret = outer_inout;
         out
+    }
+
+    /// Whether the closure `c` returns a view (or one that may be nothing): `dom_free_view_function`'s test for a closure.
+    fn dom_free_view_closure(&self, c: &Closure) -> bool {
+        let Some(info) = self.ck.closures.get(&c.span) else { return false };
+        match &info.ret {
+            Ty::View(_) => true,
+            Ty::Option(inner) => matches!(**inner, Ty::View(_)),
+            _ => false,
+        }
     }
 
     /// What a function with `inout` parameters returns: `value` and the parameters' values.

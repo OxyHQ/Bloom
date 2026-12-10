@@ -905,7 +905,8 @@ impl Emitter<'_> {
 
     /// Whether `expr` reads anything that can change while the view is drawn, outside the
     /// closures in it (a closure reads its state when it runs). A closure given to a call is
-    /// read by it now, as a trailing one is (`list.contains(where: { $0 == path })` reads `path`).
+    /// read by it now, as a trailing one is (`list.contains(where: { $0 == path })` reads `path`), and so is one called where it
+    /// stands (`let loading: Bool = { if case .loading = load { return true } else { return false } }()` reads `load`).
     fn dom_reactive(&self, expr: &Expr) -> bool {
         let Some(dom) = &self.dom else { return false };
         let mut called: HashSet<ExprId> = HashSet::default();
@@ -913,6 +914,9 @@ impl Emitter<'_> {
             if let crate::analysis::Node::Expr(e) = node
                 && let ExprKind::Call(call) = &e.kind
             {
+                if matches!(unparen(&call.callee).kind, ExprKind::Closure(_)) {
+                    called.insert(unparen(&call.callee).id);
+                }
                 called.extend(
                     call.args
                         .iter()
