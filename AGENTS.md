@@ -58,6 +58,7 @@ Ask first before changing a published package's exports or name. Why: consumers 
 
 - Run `bun run lint`, `cargo test --workspace` for compiler changes and the package's own suite for the rest; for UI, verify on the real platform.
 - Done means: gates green, generators re-run with their output inspected, and a consumer check when behaviour changes.
+- The pre-push hook compiles whole Android apps (`compiler/crates/native/scripts/compile-apps.sh --hook`) when a push reaches an Android build. On this machine every repo's Android compile (this one, Gemies' and Mention's `scripts/check-bloom-against-origin.sh --android`) takes one lock, `.android-build/android-check.lock` (pid inside, a dead holder reaped), and runs in a kept folder (`.android-build/android-check/Bloom-apps`) on one warm Gradle daemon with a fixed heap (`ANDROID_CHECK_GRADLE_HEAP` 4g, `ANDROID_CHECK_KOTLIN_HEAP` 6g); a queued push waits, and after `ANDROID_CHECK_LOCK_WAIT` minutes (45) it fails saying who holds the lock. Never skip it with `--no-verify` or kill another agent's daemon. Why: concurrent compiles in one shared Kotlin daemon died with `GC overhead limit exceeded` and blocked every push for an hour.
 
 ## PR and commits
 
