@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.role
 import kotlinx.coroutines.launch
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 
 // ---- the tokens the inputs take (spec `enums`) ------------------------------------------------
@@ -921,27 +922,31 @@ fun SecureField(
 /**
  * The platform keyboard with no suggestions for the text input inside (`enabled`): React Native's
  * `autoCorrect={false}` on Android, `TYPE_TEXT_FLAG_NO_SUGGESTIONS` on the editor.
+ *
+ * The interceptor is one object for every field, never a new lambda per composition: Compose restarts the input session whenever the
+ * interceptor it is given changes (`snapshotFlow { interceptor }.collectLatest`), and a restarted session shows the keyboard again. A search
+ * whose keyboard the person had put away came back up at each recomposition of its field (the keyboard leaving, results arriving, a scroll).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun NoSuggestions(enabled: Boolean, content: @Composable () -> Unit) {
   if (!enabled) return content()
-  InterceptPlatformTextInput(
-    interceptor = { request, next ->
-      next.startInputMethod(
-        object : PlatformTextInputMethodRequest {
-          override fun createInputConnection(outAttributes: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection {
-            val connection = request.createInputConnection(outAttributes)
-            val type = outAttributes.inputType
-            if (type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT) {
-              outAttributes.inputType = type or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            }
-            return connection
-          }
-        },
-      )
+  InterceptPlatformTextInput(interceptor = NoSuggestionsInterceptor, content = content)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private val NoSuggestionsInterceptor = PlatformTextInputInterceptor { request, next ->
+  next.startInputMethod(
+    object : PlatformTextInputMethodRequest {
+      override fun createInputConnection(outAttributes: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection {
+        val connection = request.createInputConnection(outAttributes)
+        val type = outAttributes.inputType
+        if (type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT) {
+          outAttributes.inputType = type or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        return connection
+      }
     },
-    content = content,
   )
 }
 

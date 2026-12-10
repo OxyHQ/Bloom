@@ -9254,7 +9254,7 @@ impl<'a> Emitter<'a> {
                 return ".weight(1f)".into();
             }
             // In a row, React Native's flex-shrink (the runtime's `FlexRow`): `.first` gives way
-            // before `.normal`; in a column, a weight measured after its siblings.
+            // before `.normal`; in a column, a weight measured after its siblings, and nothing for `.never`.
             if self.scopes.last() == Some(&"row") {
                 let factor = match call.args.first().map(|a| &a.value.kind) {
                     Some(ExprKind::ImplicitMember(m)) if m.name == "first" => "10f",
@@ -9262,6 +9262,13 @@ impl<'a> Emitter<'a> {
                     _ => "1f",
                 };
                 return format!(".flexShrink({factor})");
+            }
+            // `.shrink(.never)` in a column is CSS's `flex-shrink: 0`: the child keeps its own height, which a plain child of a
+            // Compose column already does. A weight there took a share of the room left from a growing sibling (a sidebar's
+            // fixed top and foot each took a third of the panel, and its scrolling destinations were cut to the last third).
+            if matches!(call.args.first().map(|a| &a.value.kind), Some(ExprKind::ImplicitMember(m)) if m.name == "never" || m.name == "none")
+            {
+                return String::new();
             }
             return ".weight(1f, fill = false)".into();
         }
