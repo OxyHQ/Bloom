@@ -404,7 +404,13 @@ pub(super) fn compile_graph(
             } else {
                 std::env::current_dir().unwrap_or_default().join(dep)
             };
-            let dep = base_of(&crate::files::normalize(&dep));
+            let named = crate::files::normalize(&dep);
+            let dep = base_of(&named);
+            // A module written only for the native platforms (`X.native.bloom`, no `X.bloom` or `X.web.bloom` beside it) is
+            // never the web's: the checker read it for its names, and there is nothing of it to build here.
+            if dep != named && !web_alternative(&dep).is_file() {
+                continue;
+            }
             let module = dirs.iter().any(|d| dep.starts_with(d));
             let manifest =
                 dep.file_name().is_some_and(|n| bloom_lang::package::is_manifest(&n.to_string_lossy()));

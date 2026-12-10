@@ -121,6 +121,44 @@ fn a_file_that_is_only_platform_alternatives_runs_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// A module file written only for the native platforms (`NativeHost.native.bloom`, no `NativeHost.bloom` or `.web.bloom`) is
+/// not part of the web's graph: `bloom test` passes instead of reading a `NativeHost.bloom` that is not there (oxy's
+/// OxyNativeHost.native.bloom stopped every Mention and Gemies push with "No such file or directory").
+#[test]
+fn a_file_written_only_for_native_is_left_out_of_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-native-only-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for dir in ["Sources/Kit", "Tests/KitTests"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Kit\",\n  platforms: [.android(26), .web],\n  targets: [\n    .module(\"Kit\"),\n    .tests(\"KitTests\", dependencies: [\"Kit\"]),\n  ]\n)\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("Sources/Kit/NativeHost.native.bloom"),
+        "public func host() -> String { \"native\" }\n",
+    )
+    .unwrap();
+    fs::write(root.join("Sources/Kit/Backend.native.bloom"), "public func backend() -> String { host() }\n")
+        .unwrap();
+    fs::write(root.join("Sources/Kit/Backend.bloom"), "public func backend() -> String { \"web\" }\n")
+        .unwrap();
+    fs::write(
+        root.join("Tests/KitTests/KitTests.bloom"),
+        "import Kit\n\ntest(\"the web's backend\") {\n  #expect(backend() == \"web\")\n}\n",
+    )
+    .unwrap();
+    let tested = bloom(&root, &["test"]);
+    assert!(tested.status.success() && log(&tested).contains("1 pass"), "{}", log(&tested));
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// The standard library's secure random, raw `localStorage`, `withTimeout`, `AppLifecycle`, `Browser` and `QRCode` run in
 /// `bloom test` (Bun: `crypto.getRandomValues`, memory for the raw store, no document and no window).
 #[test]
