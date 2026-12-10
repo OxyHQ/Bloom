@@ -40,12 +40,12 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
   suspend fun readProfile() {
     val found = fetchAccount()
     user = found
-    readPosts(fresh = true)
+    readPosts(true)
   }
   fun select(key: String) {
     chosen = key
     scope.launch {
-    readPosts(fresh = true)
+    readPosts(true)
   }
   }
   VStack(modifier = modifier) {
