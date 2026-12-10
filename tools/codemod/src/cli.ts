@@ -80,7 +80,7 @@ BottomToolbar(…), and so on (see vocabulary.ts). Without --write it lists what
 async function imports(): Promise<void> {
   const dir = resolve(process.argv[3] ?? '.');
   const write = process.argv.includes('--write');
-  const { exportMap, rewriteImports } = await import('./imports');
+  const { exportMap, rewriteImports } = await import('./imports.js');
   const map = exportMap();
   const tsFiles = (d: string): string[] =>
     readdirSync(d).flatMap((name) => {
@@ -110,7 +110,7 @@ async function vocabulary(): Promise<void> {
   const dir = resolve(process.argv[3] ?? '.');
   const write = process.argv.includes('--write');
   process.env.BLOOM_LANGUAGE_FROM = dir;
-  const { installedSpec, migrateVocabulary, vocabularyAgainst } = await import('./vocabulary');
+  const { installedSpec, migrateVocabulary, vocabularyAgainst } = await import('./vocabulary.js');
   const problems = vocabularyAgainst(installedSpec());
   if (problems.length) {
     console.error(
@@ -187,15 +187,15 @@ async function main(): Promise<void> {
     tailwindModule,
     { transformSource },
   ] = await Promise.all([
-    import('./corpus'),
-    import('./overrides'),
-    import('./report'),
-    import('./table'),
-    import('./tailwind'),
-    import('./transform'),
+    import('./corpus.js'),
+    import('./overrides.js'),
+    import('./report.js'),
+    import('./table.js'),
+    import('./tailwind.js'),
+    import('./transform.js'),
   ]);
   const { packageCandidates, packageRoot, tailwind } = tailwindModule;
-  const { installedSpec, isLegacyVocabulary, toLegacyVocabulary } = await import('./vocabulary');
+  const { installedSpec, isLegacyVocabulary, toLegacyVocabulary } = await import('./vocabulary.js');
   // An app on a released language before the toolbar rename builds with its names, not the language's now.
   const legacy = isLegacyVocabulary(installedSpec());
   const out = resolve(arg('--out') ?? join(app, '.bloom-language-codemod'));
