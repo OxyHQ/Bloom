@@ -58,6 +58,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -868,8 +869,14 @@ fun <T : Any> NavigationStack(
       false
     }
   val holder = rememberSaveableStateHolder()
+  // The same `draw` and `saved` across the stack's recompositions (a push, a tab chosen, the app's root drawn again): the tab pages and
+  // the pushed screens they reach then skip, where a new lambda at each recomposition drew every kept page again (40 ms a push on
+  // Mention: Home's feed, Clips and the profile recomposed for a change none of them read). The app's `content` is read through its
+  // latest value, so a new one still draws.
+  val latestContent by rememberUpdatedState(content)
   @Suppress("UNCHECKED_CAST")
-  val draw: @Composable (Any) -> Unit = { route -> content(route as T) }
+  val draw: @Composable (Any) -> Unit = remember { { route -> latestContent(route as T) } }
+  val saved: @Composable (Any, @Composable () -> Unit) -> Unit = remember(holder) { { key, inner -> holder.SaveableStateProvider(key, inner) } }
   // The layer that hides everything under it: the top pushed screen at rest.
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
@@ -889,7 +896,7 @@ fun <T : Any> NavigationStack(
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
         } else {
-          TabPages(nav, tabs, action, tabBarStyle, holder::SaveableStateProvider, draw)
+          TabPages(nav, tabs, action, tabBarStyle, saved, draw)
         }
       }
     }
