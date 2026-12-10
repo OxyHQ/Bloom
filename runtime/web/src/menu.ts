@@ -379,8 +379,11 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     const at = levels.findIndex((l) => l.kind === 'cascade' && l.panel === p);
     return at < 0 ? 0 : at + 1;
   };
-  /** Closes the levels from `index` on, innermost first; focus goes back to the row the first of them came from. */
-  const closeFrom = (index: number, refocus = true) => {
+  /**
+   * Closes the levels from `index` on, innermost first; focus goes back to the row the first of them came from. A level in place gives the
+   * menu's panel its rows back and the panel is placed again (`refit`), unless the menu itself is closing.
+   */
+  const closeFrom = (index: number, refocus = true, refit = true) => {
     if (index < 0) return;
     while (levels.length > index) {
       const level = levels.pop()!;
@@ -398,11 +401,15 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
         level.floating = null;
         setTimeout(restore, SUBMENU_CLOSE_MS);
       } else {
-        restore();
-        level.node.remove();
-        const shown = levels[levels.length - 1];
-        const host = shown?.kind === 'inplace' ? shown.node : list;
-        host.hidden = false;
+        const back = () => {
+          restore();
+          level.node.remove();
+          const shown = levels[levels.length - 1];
+          const host = shown?.kind === 'inplace' ? shown.node : list;
+          host.hidden = false;
+        };
+        if (refit && floating) floating.refit(back);
+        else back();
       }
       if (refocus && levels.length === index) level.from.focus({ preventScroll: true });
     }
@@ -481,8 +488,14 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     rows.hidden = false;
     node.append(back, rows);
     const above = levels[levels.length - 1];
-    (above?.kind === 'inplace' ? above.node : list).hidden = true;
-    panel.appendChild(node);
+    // Its rows in place of the menu's, the panel placed again for them: it still fits the window (it flips up from its trigger, or is
+    // clamped and scrolls), going there on the morph's curve.
+    const swap = () => {
+      (above?.kind === 'inplace' ? above.node : list).hidden = true;
+      panel.appendChild(node);
+    };
+    if (floating) floating.refit(swap);
+    else swap();
     levels.push(level);
     node.addEventListener('click', choose);
     landIn(node, 'first');
@@ -492,7 +505,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     (to === 'first' ? items[0] : items[items.length - 1])?.focus({ preventScroll: true });
   };
   const hide = () => {
-    closeFrom(0, false);
+    closeFrom(0, false, false);
     waitingForAnchor?.disconnect();
     waitingForAnchor = undefined;
     tintObserver?.disconnect();

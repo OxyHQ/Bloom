@@ -97,7 +97,12 @@ internal class GlassMenuSession(
   private val availableWidth: Float
   private val verticalRange: ClosedFloatingPointRange<Float>
   private val maximumHeight: Float
-  private val opensAbove: Boolean
+  private var opensAbove: Boolean
+  /** Where the menu's foot sits when it opens up (the trigger's bottom), and its top when it opens down (the trigger's top). */
+  private val aboveEdge: Float
+  private val belowEdge: Float
+  /** Whether it keeps clear of its anchor (a message's actions), its vertical range then the side it opened on. */
+  private val avoidsAnchor: Boolean
   private val opensFromRight: Boolean
 
   var expanded = true
@@ -122,11 +127,14 @@ internal class GlassMenuSession(
     val top = insets.top.toFloat()
     val bottom = (windowHeight - insets.bottom.toFloat()).coerceAtLeast(top + 1f)
     val avoid = anchor.anchorClearanceAbove != null || anchor.anchorClearanceBelow != null
-    val aboveEdge = if (avoid) source.top - (anchor.anchorClearanceAbove ?: 0f).coerceAtLeast(0f) * density else source.bottom
-    val belowEdge = if (avoid) source.bottom + (anchor.anchorClearanceBelow ?: 0f).coerceAtLeast(0f) * density else source.top
+    avoidsAnchor = avoid
+    aboveEdge = if (avoid) source.top - (anchor.anchorClearanceAbove ?: 0f).coerceAtLeast(0f) * density else source.bottom
+    belowEdge = if (avoid) source.bottom + (anchor.anchorClearanceBelow ?: 0f).coerceAtLeast(0f) * density else source.top
     val roomAbove = (aboveEdge - top).coerceIn(0f, bottom - top)
     val roomBelow = (bottom - belowEdge).coerceIn(0f, bottom - top)
-    opensAbove = roomBelow < content.height && roomAbove > roomBelow
+    // Down from the trigger's top when it fits; up from its bottom when only that fits, else the side with more room (`glassMenuOpensAbove`,
+    // the web's `placeFromTrigger`).
+    opensAbove = glassMenuOpensAbove(aboveEdge, belowEdge, min(content.height, bottom - top - margin), top, bottom)
     // A long message stays visible while its actions scroll in the space alongside it.
     // If it fills the viewport, give the actions at least one operable row.
     val sideHeight = if (opensAbove) roomAbove else roomBelow
@@ -146,7 +154,7 @@ internal class GlassMenuSession(
       source.left, source.right, width, windowWidth.toFloat(), margin, opensFromRight,
       if (alignment == "center") throughRect.centerX() else null,
     )
-    val menuTop = clampMenuTop(if (opensAbove) aboveEdge - height else belowEdge, height)
+    val menuTop = glassMenuTop(aboveEdge, belowEdge, height, opensAbove, verticalRange.start, verticalRange.endInclusive)
     target.set(left, menuTop, left + width, menuTop + height)
     updateCaptureBounds()
 
@@ -179,7 +187,10 @@ internal class GlassMenuSession(
     rowsDirty = true
     if (height != target.height() || content.width != target.width()) {
       val left = if (opensFromRight) target.right - content.width else target.left
-      val top = clampMenuTop(if (opensAbove) target.bottom - height else target.top, height)
+      // A level's rows in place of the menu's (and back): placed again by the rules it opened by, so it still fits the window: up from the
+      // trigger's bottom when it no longer fits below, else clamped inside its range (and it scrolls).
+      if (!avoidsAnchor) opensAbove = glassMenuOpensAbove(aboveEdge, belowEdge, height, verticalRange.start, verticalRange.endInclusive)
+      val top = glassMenuTop(aboveEdge, belowEdge, height, opensAbove, verticalRange.start, verticalRange.endInclusive)
       target.set(left, top, left + content.width, top + height)
       updateCaptureBounds()
       motion.updateTarget(target, anchor.look.panelRadius * density)

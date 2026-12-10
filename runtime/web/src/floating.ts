@@ -156,6 +156,11 @@ export interface HoverPlacement {
 export interface Floating {
   /** Places it again against its anchor (its content changed size). */
   place(): void;
+  /**
+   * Its content changes (`change`: a submenu's rows in place of the menu's, and back): it is placed again by the same rules, so it still
+   * fits the window, and a panel that morphs goes from its box before the change to its box after it on the morph's curve, never a jump.
+   */
+  refit(change?: () => void): void;
   /** Closes it (its exit, then removed); focus inside it goes back to the trigger. */
   close(): void;
   /**
@@ -627,5 +632,32 @@ export function openFloating(o: FloatingOptions): Floating {
       { duration: REANCHOR_MS, easing: 'ease-out' },
     );
   };
-  return { place, close, reanchor };
+  const refit = (change?: () => void) => {
+    const before = panel.getBoundingClientRect();
+    change?.();
+    if (closed) return;
+    place();
+    if (!morphs) return;
+    const after = {
+      left: panel.style.left,
+      top: panel.style.top,
+      width: `${panel.offsetWidth}px`,
+      height: `${panel.offsetHeight}px`,
+    };
+    const from = {
+      left: `${before.left}px`,
+      top: `${before.top}px`,
+      width: `${before.width}px`,
+      height: `${before.height}px`,
+    };
+    if (Object.entries(after).every(([k, v]) => from[k as keyof typeof from] === v)) return;
+    panel.style.overflow = 'hidden';
+    panel
+      .animate([from, after], { duration: MORPH_OPEN_MS, easing: MORPH_EASE })
+      .finished.then(() => {
+        if (!closed) panel.style.overflow = '';
+      })
+      .catch(() => {});
+  };
+  return { place, refit, close, reanchor };
 }
