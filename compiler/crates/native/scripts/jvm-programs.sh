@@ -130,6 +130,8 @@ bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 bash "$HERE/scripts/gallery-flight-conformance.sh" || status=1
 # Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
 bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
+# Where the pull-to-refresh disc comes down: below the screen's top room, never under the top toolbar.
+bash "$HERE/scripts/refresh-placement-conformance.sh" || status=1
 # BloomGO's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
 bash "$HERE/scripts/bloomgo-loader-conformance.sh" || status=1
 exit $status

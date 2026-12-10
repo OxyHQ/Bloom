@@ -24,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -34,12 +36,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /** The refresh disc: its side, its spinner's box and its fill. */
 private val DISC = 40.dp
@@ -59,6 +61,10 @@ private const val DRAG_RATE = 0.5f
  * [REST] it runs `onRefresh` and spins at [REST] below `inset` (`progressViewOffset`) until
  * `refreshing` turns false, then shrinks away. A pull let go short of it springs back.
  *
+ * `inset` is the screen's top room as the list keeps it ([ChromeInsets.top]: the status bar and the floating top toolbar, the
+ * whole toolbar too when it overlays the content or a cover runs under it): the disc comes out of the toolbar's foot, and what
+ * of it is still above that line is clipped, never drawn under the toolbar's glass ([refreshDiscTop], [refreshDiscHidden]).
+ *
  * The app owns `refreshing`: the disc spins from the release, and stays while `refreshing` is
  * true; if the app never sets it, it goes after a moment (an action that finished at once).
  */
@@ -67,7 +73,7 @@ fun PullToRefresh(
   refreshing: Boolean,
   onRefresh: () -> Unit,
   modifier: Modifier = Modifier,
-  inset: Double = 0.0,
+  inset: Dp = LocalChromeInsets.current.top,
   content: @Composable () -> Unit,
 ) {
   val density = LocalDensity.current
@@ -141,14 +147,17 @@ fun PullToRefresh(
     content()
     val shown = pull.value
     if (shown > 0f || spinning || requested) {
-      val insetPx = with(density) { inset.dp.toPx() }
-      val y = (insetPx + shown - discPx).roundToInt()
+      val insetPx = with(density) { inset.toPx() }
+      val y = refreshDiscTop(insetPx, shown, discPx)
+      val hidden = refreshDiscHidden(insetPx, y, discPx)
       val progress = (shown / restPx).coerceIn(0f, 1f)
       Box(
         Modifier
           .align(Alignment.TopCenter)
           .offset { IntOffset(0, y) }
           .size(DISC)
+          // Clipped at the toolbar's foot before it is scaled: the line stays where the toolbar ends.
+          .drawWithContent { clipRect(top = hidden) { this@drawWithContent.drawContent() } }
           .scale(if (spinning || requested) 1f else 0.4f + 0.6f * progress)
           .background(DISC_FILL, CircleShape),
         contentAlignment = Alignment.Center,
