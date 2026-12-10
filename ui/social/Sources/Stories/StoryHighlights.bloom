@@ -1,0 +1,231 @@
+// A person's highlights: a row of round covers with their titles under them (a profile's, under its bio), that scrolls sideways.
+// A press opens the highlight's stories in the stories viewer, unfolding from its cover, and closing folds it back into it. The
+// reader's own row leads with "New", which asks the app to make one. While the highlights load the row is its skeleton, as tall as
+// loaded.
+//
+// The row reads nothing: the app hands it the highlights, and the stories of the one it opens as they arrive (`items`; until then
+// the viewer's card is its skeleton). A highlight is watched from its start, with no seen marks and no reply field
+// (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
+// highlight, delete).
+
+/// The highlights the skeleton draws.
+let STORY_HIGHLIGHT_SKELETON_TILES = 4
+
+/// A person's highlights, with the viewer they open.
+///
+///     StoryHighlights(highlights: theirs, open: $open, items: reel, own: isMe, onNew: { create() })
+public struct StoryHighlights: View {
+  public let highlights: [StoryHighlight]
+  /// The highlight the viewer shows, by id ("" while none): a press opens one (the app then reads its stories into `items`), and
+  /// the app empties it to close the viewer (after an edit or a delete).
+  @Binding var open: String
+  /// The open highlight's stories as the app read them, in order; none while it reads.
+  public var items: [StoryItem]? = none
+  /// The highlights are the reader's own: "New" leads the row and the viewer's "…" menu is `ownMenu`.
+  public var own: Bool = false
+  /// While the highlights load: the skeleton.
+  public var loading: Bool = false
+  /// The "…" menu on someone else's highlight (Report…); none: no menu.
+  public var menu: [StoryMenuAction] = []
+  /// The "…" menu on the reader's own (Edit, Remove from highlight, Delete).
+  public var ownMenu: [StoryMenuAction] = []
+  /// "New" pressed: make a highlight. None: no "New", even on the reader's own row.
+  public var onNew: (() -> Void)? = none
+  /// A highlight with no stories pressed (`count` 0, only ever the reader's own): mend it, by its id.
+  public var onEmpty: ((String) -> Void)? = none
+  /// A menu action: the highlight, the item in front and the action's id.
+  public var onMenu: ((String, String, String) -> Void)? = none
+  /// A link or a mention pressed: the highlight, the item and the overlay's id.
+  public var onOverlay: ((String, String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+
+  func shown() -> StoryHighlight? { highlights.first(where: { $0.id == open }) }
+
+  func close() {
+    open = ""
+    onClose?.()
+  }
+
+  func press(_ highlight: StoryHighlight) {
+    if highlight.count == 0 {
+      onEmpty?(highlight.id)
+    } else {
+      open = highlight.id
+    }
+  }
+
+  func tile(_ highlight: StoryHighlight) -> View {
+    VStack(alignment: .center, spacing: .xs) {
+      StoryHighlightCover(highlight: highlight).glassID(highlight.id, scope)
+      Text(highlight.title).font(.xs).lineLimit(1).textAlign(.center).frame(width: STORY_TILE)
+    }
+    .frame(width: STORY_TILE)
+    .role(.button)
+    .label(
+      String(
+        localized: "stories.highlightLabel",
+        args: ["title": highlight.title],
+        defaultValue: "{title}, highlight",
+      ),
+    )
+    .onPress { press(highlight) }
+  }
+
+  func newTile() -> View {
+    VStack(alignment: .center, spacing: .xs) {
+      ZStack { Icon(.add).size(.lg).foregroundStyle(.foreground) }
+      .frame(width: storyRingBox(STORY_AVATAR), height: storyRingBox(STORY_AVATAR))
+      .border(.border, .thin)
+      .corner(.full)
+      Text(String(localized: "stories.highlightNew", defaultValue: "New"))
+      .font(.xs)
+      .lineLimit(1)
+      .textAlign(.center)
+      .frame(width: STORY_TILE)
+    }
+    .frame(width: STORY_TILE)
+    .role(.button)
+    .label(String(localized: "stories.highlightNewLabel", defaultValue: "New highlight"))
+    .onPress { onNew?() }
+  }
+
+  /// The viewer for the open highlight once its stories are read; its card's skeleton until then.
+  func reel() -> View {
+    if let highlight = shown(), let list = items, !list.isEmpty {
+      StoryViewer(
+        users: [storyHighlightReel(highlight, items: list, own: own)],
+        start: highlight.id,
+        menu: menu,
+        ownMenu: ownMenu,
+        responses: false,
+        onClose: { close() },
+        onMenu: { _, item, action in onMenu?(highlight.id, item, action) },
+        onOverlay: { _, item, overlay in onOverlay?(highlight.id, item, overlay) },
+      )
+    } else {
+      StoryReelSkeleton(title: shown()?.title ?? "", onClose: { close() })
+    }
+  }
+
+  public var body: some View {
+    ScrollArea {
+      HStack(alignment: .top, spacing: .sm) {
+        if loading {
+          for index in 0..<STORY_HIGHLIGHT_SKELETON_TILES { StoryTileSkeleton().id("skeleton-\(index)") }
+        } else {
+          if own && onNew != none { newTile().id("new") }
+          for highlight in highlights { tile(highlight).id(highlight.id) }
+        }
+      }
+      .padding(.horizontal, .md)
+      .padding(.vertical, .sm)
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .alignSelf(.stretch)
+    .label(String(localized: "stories.highlights", defaultValue: "Highlights"))
+    .sheet(
+      !open.isEmpty,
+      {
+        BottomSheet(reel())
+        .sizing(.fullScreen)
+        .scrollable(false)
+        // No panel: the story's card on Bloom's one backdrop; only the card unfolds from the cover.
+        .presentationBackground(.transparent)
+        .glassID(open, scope)
+        .glassTransition(.matchedGeometry)
+        .label(String(localized: "stories.highlights", defaultValue: "Highlights"))
+      },
+      { onDismiss: { close() } },
+    )
+  }
+}
+
+/// A highlight's cover: its picture (or its colour, or the title's initials) in a round frame inside a thin grey ring, the size of a
+/// tray's ring, so a row of highlights stands as tall as the tray.
+public struct StoryHighlightCover: View {
+  public let highlight: StoryHighlight
+  /// The picture's diameter; the ring adds its gap and stroke round it (`storyRingBox`).
+  public var size: Double = STORY_AVATAR
+
+  public var body: some View {
+    let box = storyRingBox(size)
+    ZStack {
+      ZStack {}.frame(width: box, height: box).border(.border, .thin).corner(.full)
+      ZStack {
+        if let picture = highlight.cover {
+          Image(picture).contentFit(.cover).frame(width: size, height: size).background(.mutedFill)
+        } else {
+          ZStack {
+            Text(storyInitials(highlight.title))
+            .font(size > 40.0 ? .lg : .xs)
+            .weight(.semibold)
+            .foregroundStyle(highlight.background == none ? .muted : .white)
+          }
+          .frame(width: size, height: size)
+          .background(highlight.background ?? .mutedFill)
+        }
+      }
+      .corner(.full)
+      .clipped()
+      .padding(.all, STORY_RING_GAP)
+      .background(.background)
+      .corner(.full)
+      .accessibilityHidden(true)
+    }
+    .alignment(.center)
+    .frame(width: box, height: box)
+  }
+}
+
+/// The viewer's card while a highlight's stories are read: the card's dark frame with its progress row and title as grey shapes,
+/// and close.
+struct StoryReelSkeleton: View {
+  let title: String
+  let onClose: () -> Void
+
+  @Environment(\.safeAreaInsets) private var insets: EdgeInsets
+  private let viewport = Viewport.shared
+
+  func card() -> View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Skeleton("text").font(.xs).frame(width: .full)
+      HStack(alignment: .center, spacing: .sm) {
+        Skeleton("circle").frame(width: STORY_AUTHOR_AVATAR, height: STORY_AUTHOR_AVATAR)
+        Text(title).font(.sm).weight(.semibold).foregroundStyle(.white).lineLimit(1).shrink(.normal)
+        Spacer()
+        Button(Icon(.close).foregroundStyle(.white))
+        .iconOnly()
+        .style(.plain)
+        .tint(.neutral)
+        .label(String(localized: "stories.close", defaultValue: "Close"))
+        .onPress { onClose() }
+      }
+    }
+    .padding(.horizontal, .md)
+    .padding(.top, .sm)
+    .frame(width: .full, height: .full)
+    .background(.black)
+    .corner(.md)
+    .clipped()
+    .label(String(localized: "stories.loading", defaultValue: "Loading stories"))
+  }
+
+  var body: some View {
+    if viewport.wide {
+      HStack(alignment: .center, spacing: .none) { card().frame(height: .full).aspectRatio(STORY_RATIO) }
+      .justify(.center)
+      .padding(.vertical, .xl)
+      .frame(width: .full, height: .full)
+      .colorScope(.dark)
+    } else {
+      VStack(spacing: .none) { card().grow() }
+      .padding(.top, insets.top)
+      .padding(.bottom, max(insets.bottom, 8.0))
+      .frame(width: .full, height: .full)
+      .colorScope(.dark)
+    }
+  }
+}

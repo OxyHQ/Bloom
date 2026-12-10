@@ -102,6 +102,19 @@ public struct StoryMenuAction: Identifiable, Equatable {
   public var destructive: Bool = false
 }
 
+/// A highlight: a titled set of a person's stories kept on their profile, as its row shows it (`StoryHighlights`).
+public struct StoryHighlight: Identifiable, Equatable {
+  public let id: String
+  public let title: String
+  /// The cover's picture; none: `background`, else the title's initials on the muted fill.
+  public var cover: String? = none
+  /// The cover's colour, when its story is words on a colour.
+  public var background: Color? = none
+  /// How many stories it holds that the reader may see; 0 (only ever the owner's, emptied as its stories were deleted): a press
+  /// asks the app to mend it (`onEmpty`) in place of opening the viewer.
+  public var count: Int = 1
+}
+
 /// Where the viewer is: a person (by their place in the list) and one of their items.
 public struct StoryPosition: Equatable {
   public let user: Int
@@ -232,4 +245,32 @@ public func storyAge(_ seconds: Double, now: String = "now") -> String {
   if s < 86400.0 { return "\(Int(s / 3600.0))h" }
   if s < 604800.0 { return "\(Int(s / 86400.0))d" }
   return "\(Int(s / 604800.0))w"
+}
+
+/// A highlight's stories as the viewer turns through them: one person named by the highlight, its cover their picture, every item
+/// marked seen so it opens at the first and nothing reads as unseen (a highlight is watched from its start).
+public func storyHighlightReel(_ highlight: StoryHighlight, items: [StoryItem], own: Bool) -> StoryUser {
+  StoryUser(
+    id: highlight.id,
+    name: highlight.title,
+    avatar: highlight.cover,
+    items: items.map { item in
+      var watched = item
+      watched.seen = true
+      return watched
+    },
+    isOwn: own,
+  )
+}
+
+/// The chosen stories (`chosen`, by id) in the order a highlight shows them: oldest first, by each one's `createdAt` among `items`;
+/// one `items` does not hold, or with no time, keeps its place after them.
+public func storyChosenInOrder(_ items: [StoryItem], chosen: [String]) -> [String] {
+  var timed: [StoryItem] = []
+  var rest: [String] = []
+  for id in chosen {
+    if let item = items.first(where: { $0.id == id }), item.createdAt != none { timed.append(item) } else { rest.append(id) }
+  }
+  let sorted = timed.sorted { a, b in (a.createdAt ?? 0.0) < (b.createdAt ?? 0.0) }
+  return sorted.map { $0.id } + rest
 }

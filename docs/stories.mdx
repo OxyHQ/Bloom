@@ -104,6 +104,34 @@ with it; branch on a yes or no and hand the values in as the tray's arguments.
 **Accessibility.** The tap zones are buttons ("Previous story", "Next story"), the progress row reads "Story 2 of 5", every control
 is named, the pager answers the screen reader's page actions. Under reduced motion the cube fades.
 
+## Highlights
+
+A person's highlights are a row under their profile's bio: round covers with their titles, scrolling sideways, as tall as the tray.
+
+```swift
+StoryHighlights(
+  highlights: theirs,               // [StoryHighlight]: id, title, cover?, background?, count
+  open: $open,                      // the highlight the viewer shows ("" while none): a press sets it, the app empties it to close
+  items: reel,                      // the open highlight's [StoryItem] once read; none while reading (the card is its skeleton)
+  own: isMe,                        // "New" leads the row, and the viewer's "…" menu is ownMenu
+  loading: reading,                 // the skeleton, as tall as loaded
+  ownMenu: [StoryMenuAction(id: "edit", label: "Edit highlight"), StoryMenuAction(id: "delete", label: "Delete highlight", destructive: true)],
+  onNew: { pickStories() },
+  onEmpty: { id in edit(id) },      // a highlight with no stories left (count 0, only ever the reader's own)
+  onMenu: { highlight, item, action in act(highlight, item, action) },
+)
+```
+
+A press opens the highlight in the stories viewer, unfolding from its cover. A highlight is watched from its start: the viewer gets one
+person named by it (`storyHighlightReel`: its cover their picture, every item seen, so it opens at the first item and nothing reads as
+unseen) and draws no reply field, heart or "Seen by" (`StoryViewer(responses: false)`); the progress row is per item as ever.
+`StoryHighlightCover` is the round cover alone, for an app's editor.
+
+Making one is the app's, on every platform (it is no camera): `StoryPicker(items:selected:)` is a grid of the person's stories as small
+9:16 cards (`StoryThumbnail`: the picture, a video's still, or the words on their colour, with the day it was posted), three to a row;
+a press chooses a card or lets it go (`storyToggled`, up to `limit`), and while more follow a skeleton row closes the grid and asks for
+them (`onMore`) as it comes into view. `storyChosenInOrder` puts the chosen stories in the order a highlight shows them, oldest first.
+
 ## Making a story
 
 Making a story happens in the app's camera and editor, on Android and iOS only. `STORY_CREATION` is a platform constant

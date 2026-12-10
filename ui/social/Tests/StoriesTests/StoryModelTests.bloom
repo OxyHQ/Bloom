@@ -99,3 +99,31 @@ test("the viewer's heart is the one pressed there, else the item's own") {
   #expect(storyLiked(plain, ["p": true]))
   #expect(!storyLiked(liked, ["l": false]))
 }
+
+test("a highlight's reel is one person named by it, every item seen so it opens at the first") {
+  let highlight = StoryHighlight(id: "h1", title: "Trips", cover: "https://example.com/c.jpg")
+  let reel = storyHighlightReel(highlight, items: [item("a1"), item("a2")], own: true)
+  #expect(reel.id == "h1")
+  #expect(reel.name == "Trips")
+  #expect(reel.avatar == "https://example.com/c.jpg")
+  #expect(reel.isOwn)
+  #expect(storyAllSeen(reel))
+  #expect(storyStart([reel], userID: "h1") == StoryPosition(user: 0, item: 0))
+}
+
+test("chosen stories go into a highlight oldest first; one with no time keeps its place after") {
+  var old = item("old")
+  old.createdAt = 100.0
+  var mid = item("mid")
+  mid.createdAt = 200.0
+  var new = item("new")
+  new.createdAt = 300.0
+  #expect(storyChosenInOrder([new, mid, old], chosen: ["new", "old", "gone", "mid"]) == ["old", "mid", "new", "gone"])
+}
+
+test("a press chooses a story or lets it go, never past the limit") {
+  #expect(storyToggled([], "a") == ["a"])
+  #expect(storyToggled(["a", "b"], "a") == ["b"])
+  #expect(storyToggled(["a", "b"], "c", limit: 2) == ["a", "b"])
+  #expect(storyToggled(["a", "b"], "b", limit: 2) == ["a"])
+}

@@ -1,6 +1,6 @@
 // BloomSocial: the social pieces an app adds when it needs them, written in Bloom on BloomUI's bases (an optional package: an app
 // that never shows stories never builds them). `Stories` is the first: a tray of avatars with their rings and the full-screen
-// viewer it opens.
+// viewer it opens, and a person's highlights.
 let package = Package(
   name: "BloomSocial",
   platforms: [.iOS(17), .android(26), .web],

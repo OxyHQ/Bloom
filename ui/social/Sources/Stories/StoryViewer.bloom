@@ -40,6 +40,9 @@ public struct StoryViewer: View {
   /// The "…" menu's actions on the reader's own stories (Delete…); none: no menu there.
   public var ownMenu: [StoryMenuAction] = []
   public var reactions: [String] = STORY_REACTIONS
+  /// The reply field, the reactions, the heart and send under the card ("Seen by" on the reader's own); false draws none (a
+  /// highlight's viewer, whose stories came down).
+  public var responses: Bool = true
   /// Close (the ✕, a swipe down, the end of the last person's items, Escape).
   public let onClose: () -> Void
   /// An item was shown: the person's id and the item's.
@@ -147,6 +150,7 @@ public struct StoryViewer: View {
       restart: restart,
       menu: user.isOwn ? ownMenu : menu,
       reactions: reactions,
+      responses: responses,
       reacting: active && reacting,
       draft: $draft,
       typing: $typing,
@@ -218,6 +222,7 @@ struct StoryPage: View {
   let restart: Int
   let menu: [StoryMenuAction]
   let reactions: [String]
+  let responses: Bool
   let reacting: Bool
   @Binding var draft: String
   @Binding var typing: Bool
@@ -320,7 +325,7 @@ struct StoryPage: View {
           .frame(height: .full)
         }
         .grow()
-        if wide {
+        if wide && responses {
           bottomBar()
           .opacity(bare ? "transparent" : "opaque")
           .animation(Animation.easeOut(duration: STORY_FADE_MS), bare)
@@ -371,7 +376,7 @@ struct StoryPage: View {
     } else {
       VStack(spacing: .sm) {
         placedCard().grow()
-        bottomBar()
+        if responses { bottomBar() }
       }
       .padding(.top, insets.top)
       .padding(.bottom, max(insets.bottom, 8.0))
