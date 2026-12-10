@@ -20,8 +20,10 @@
 // overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
 // Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
 // encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
-// files are the app's (its cache), each a `file:` URL an upload reads. On the web `compose` draws a picture on a canvas the same way
-// (a JPEG `blob:` URL); `SnapshotView` records nothing there and a video, a boomerang and a join give none (no encoder).
+// files are the app's (its cache), each a `file:` URL an upload reads. The web keeps the same contract with a browser's means:
+// `ViewSnapshot.image` draws the content as the page does (each element with its computed style, pictures and fonts inlined, in an SVG
+// `foreignObject` on a canvas), `compose` draws a picture on a canvas (a JPEG) and plays a video once into one, recorded with its sound by
+// `MediaRecorder` (an MP4 where the browser records one, else a WebM), each a `blob:` URL; a boomerang and a join give none there.
 
 extern module "./media-render" {
   private func snapshotSession() -> ViewSnapshotSession
@@ -191,8 +193,7 @@ public final class ViewSnapshot {
 
   public init() { self.session = snapshotSession() }
 
-  /// What the view drew last, as a PNG of `width` × `height` pixels (clear where it drew nothing): none before it has drawn, and on
-  /// the web.
+  /// What the view drew last, as a PNG of `width` × `height` pixels (clear where it drew nothing): none before it has drawn.
   public func image(width: Double, height: Double) async -> RenderedMedia? {
     do { return renderedFrom(try await snapshotCapture(self.session, width, height)) } catch { return none }
   }
@@ -239,8 +240,8 @@ public enum MediaRender {
 
   /// A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the
   /// ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a
-  /// JPEG; a video an MP4 (H.264, its sound kept). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made, and
-  /// for a video on the web.
+  /// JPEG; a video an MP4 (H.264, its sound kept; a WebM in a browser that records no MP4). `onProgress` hears a video's share done, 0
+  /// to 1. None when it cannot be made.
   public static func compose(
     _ url: URL?,
     video: Bool,

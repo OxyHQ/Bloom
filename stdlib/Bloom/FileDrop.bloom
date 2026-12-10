@@ -1,0 +1,23 @@
+// Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them.
+//
+//     FileDrop(onDrop: { files in if let picture = files.first { attach(picture) } }) {
+//       Editor()
+//     }
+//
+// Each file is a `PickedDocument` (Documents.bloom), as a picker's: its `blob:` URL on the web, its name, size and MIME type. The web
+// listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page); Android and iOS
+// draw the content as it is (a phone's files come from the pickers).
+
+extern module "./file-drop" {
+  /// The content, taking the files dropped on it: each as its URL, name, size and MIME type, four strings a file.
+  private func fileDropSurface(_ onDrop: ([String]) -> Void, _ content: View) -> View
+}
+
+/// Its content, taking the files dropped onto it (the web's drag and drop).
+public struct FileDrop: View {
+  /// The files dropped, in their order.
+  public let onDrop: ([PickedDocument]) -> Void
+  public let content: View
+
+  public var body: some View { fileDropSurface({ flat in onDrop(pickedDocuments(flat)) }, content) }
+}

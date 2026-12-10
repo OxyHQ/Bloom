@@ -686,6 +686,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("Geolocation", &["Permissions"]),
     ("ImageManipulator", &["URL"]),
     ("MediaRender", &["URL"]),
+    ("FileDrop", &["Documents", "URL"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),

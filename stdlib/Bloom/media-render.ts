@@ -1,9 +1,11 @@
-// `MediaRender.bloom` on the web (the DOM renderer): `SnapshotView` draws its content as it is (it records nothing: `image` gives none),
-// `Filtered` draws it through an SVG `feColorMatrix` (CSS `filter: url(#…)`), `Placed` through a CSS transform. `probe` reads a
-// picture (`createImageBitmap`) or a video's first frame (a detached `<video>`) into a small canvas; `compose` draws a picture's frame on
-// a canvas (`OffscreenCanvas` where there is one): the ground's gradient, the picture placed by the same matrix as Android's and its
-// pixels through the colour matrix, the overlay over it, written as a JPEG `blob:` URL. A video, a boomerang and a join need an encoder
-// the page does not have: they give none (the app shares the parts instead).
+// `MediaRender.bloom` on the web (the DOM renderer), the same contract as Android's. `SnapshotView` wraps its content in an element of
+// no box of its own (`display: contents`) and `ViewSnapshot.image` draws that content as the page does: each element cloned with its
+// computed style, its pictures, canvases and video frames inlined, the page's fonts embedded, into an SVG `foreignObject` scaled to the
+// size asked and drawn on a canvas, a PNG `blob:` URL. `Filtered` draws its content through an SVG `feColorMatrix` (CSS `filter`), `Placed`
+// through a CSS transform. `probe` reads a picture (`createImageBitmap`) or a video's first frame (a detached `<video>`); `compose` draws
+// the frame on a canvas: the ground's gradient, the media placed by the same matrix as Android's through the colour matrix, the overlay
+// over it; a picture is a JPEG, a video is played once into the canvas frame by frame and recorded with its sound by `MediaRecorder`
+// (MP4 where the browser records it, else WebM). A boomerang and a join (the native camera's) give none here.
 
 /** A view as the DOM runtime hands it: its node, or a function that builds it. */
 type Content = unknown;
@@ -13,20 +15,167 @@ const contentNode = (content: Content): Node => {
   return (built ?? (globalThis as { document?: Document }).document?.createTextNode('')) as Node;
 };
 
-export function snapshotSession(): Record<string, never> {
+/** What the page keeps of one `SnapshotView`: the element round its content. */
+interface SnapshotSession {
+  box?: HTMLElement;
+}
+
+export function snapshotSession(): SnapshotSession {
   return {};
 }
 
-export function snapshotSurface(_session: unknown, content: Content): Node {
-  return contentNode(content);
+export function snapshotSurface(session: SnapshotSession, content: Content): Node {
+  const node = contentNode(content);
+  const document = doc();
+  if (!document) return node;
+  const box = document.createElement('div');
+  box.style.display = 'contents';
+  box.appendChild(node);
+  session.box = box;
+  return box;
+}
+
+/** `url` read as a `data:` URL; empty when it cannot be read (a picture another site does not share). */
+async function dataUrl(url: string): Promise<string> {
+  if (!url || url.startsWith('data:')) return url;
+  try {
+    const blob = await (await fetch(url, { mode: 'cors' })).blob();
+    return await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return '';
+  }
+}
+
+/** The page's `@font-face` rules, each source inlined, for the families `used` names. */
+async function fontFaces(used: Set<string>): Promise<string> {
+  const rules: string[] = [];
+  for (const sheet of Array.from(doc()?.styleSheets ?? [])) {
+    let list: CSSRuleList;
+    try {
+      list = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (const rule of Array.from(list)) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim();
+      if (!used.has(family.toLowerCase())) continue;
+      let text = rule.cssText;
+      for (const match of text.matchAll(/url\((["']?)([^"')]+)\1\)/g)) {
+        const source = new URL(match[2] ?? '', sheet.href ?? location.href).href;
+        const inlined = await dataUrl(source);
+        if (inlined) text = text.replace(match[0], `url("${inlined}")`);
+      }
+      rules.push(text);
+    }
+  }
+  return rules.join('\n');
+}
+
+/** `source` cloned with its computed style written on it, its pictures, canvases and video frames inlined; the families it uses noted. */
+async function inlined(source: Element, used: Set<string>): Promise<Node> {
+  const document = doc() as Document;
+  const view = document.defaultView as Window;
+  const style = view.getComputedStyle(source);
+  if (style.display === 'none') return document.createTextNode('');
+  let clone: Element;
+  if (source instanceof HTMLCanvasElement || source instanceof HTMLVideoElement) {
+    const picture = document.createElement('img');
+    try {
+      if (source instanceof HTMLCanvasElement) picture.src = source.toDataURL('image/png');
+      else {
+        const still = document.createElement('canvas');
+        still.width = source.videoWidth || 1;
+        still.height = source.videoHeight || 1;
+        still.getContext('2d')?.drawImage(source, 0, 0);
+        picture.src = still.toDataURL('image/png');
+      }
+    } catch {}
+    clone = picture;
+  } else {
+    clone = source.cloneNode(false) as Element;
+  }
+  let css = '';
+  for (let i = 0; i < style.length; i++) {
+    const property = style.item(i);
+    css += `${property}:${style.getPropertyValue(property)};`;
+  }
+  clone.setAttribute('style', css);
+  for (const family of style.fontFamily.split(','))
+    used.add(family.replace(/["']/g, '').trim().toLowerCase());
+  if (source instanceof HTMLImageElement) {
+    (clone as HTMLImageElement).src = await dataUrl(source.currentSrc || source.src);
+    clone.removeAttribute('srcset');
+  }
+  if (style.backgroundImage.includes('url(')) {
+    let background = style.backgroundImage;
+    for (const match of background.matchAll(/url\((["']?)([^"')]+)\1\)/g)) {
+      background = background.replace(match[0], `url("${await dataUrl(match[2] ?? '')}")`);
+    }
+    (clone as HTMLElement).style.backgroundImage = background;
+  }
+  if (source instanceof HTMLTextAreaElement || source instanceof HTMLInputElement)
+    clone.textContent = source.value;
+  if (!(source instanceof HTMLCanvasElement || source instanceof HTMLVideoElement)) {
+    for (const child of Array.from(source.childNodes)) {
+      if (child.nodeType === Node.TEXT_NODE) clone.appendChild(child.cloneNode(false));
+      else if (child.nodeType === Node.ELEMENT_NODE)
+        clone.appendChild(await inlined(child as Element, used));
+    }
+  }
+  return clone;
 }
 
 export async function snapshotCapture(
-  _session: unknown,
-  _width: number,
-  _height: number,
+  session: SnapshotSession,
+  width: number,
+  height: number,
 ): Promise<string[]> {
-  return [];
+  const root = session.box?.firstElementChild;
+  const document = doc();
+  if (!root || !document) return [];
+  const bounds = root.getBoundingClientRect();
+  if (bounds.width <= 0 || bounds.height <= 0) return [];
+  const used = new Set<string>();
+  const clone = (await inlined(root, used)) as HTMLElement;
+  // The root stands at the picture's corner whatever placed it on the page.
+  clone.style.margin = '0';
+  clone.style.position = 'relative';
+  clone.style.left = '0';
+  clone.style.top = '0';
+  clone.style.transform = 'none';
+  clone.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  const fonts = await fontFaces(used);
+  const markup = new XMLSerializer().serializeToString(clone);
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${bounds.width} ${bounds.height}">` +
+    `<style>${fonts}</style><foreignObject x="0" y="0" width="${bounds.width}" height="${bounds.height}">${markup}</foreignObject></svg>`;
+  const picture = new Image();
+  picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  try {
+    await picture.decode();
+  } catch {
+    return [];
+  }
+  const out = surface(w, h);
+  if (!out) return [];
+  out.context.drawImage(picture, 0, 0, w, h);
+  const blob = await blobOf(out.canvas, 'image/png', 1);
+  if (!blob) return [];
+  return [
+    URL.createObjectURL(blob),
+    `layer-${Date.now()}.png`,
+    String(blob.size),
+    'image/png',
+    '0',
+  ];
 }
 
 let filters = 0;
@@ -194,8 +343,7 @@ export async function mediaCompose(
   overlay: string,
   _onProgress: (share: number) => void,
 ): Promise<string[]> {
-  // A video is encoded on the device only where an encoder is: the app shares its parts instead.
-  if (video) return [];
+  if (video) return composeVideo(url, frame, ground, filter, overlay, _onProgress);
   const width = Math.max(2, Math.round(frame[0] ?? 1080));
   const height = Math.max(2, Math.round(frame[1] ?? 1920));
   const [x, y, scale, rotation, fill] = [
@@ -269,6 +417,162 @@ export async function mediaCompose(
   if (!blob) return [];
   const name = `story-${Date.now()}.jpg`;
   return [URL.createObjectURL(blob), name, String(blob.size), 'image/jpeg', '0'];
+}
+
+/** An SVG `feColorMatrix` in the page, for a canvas's `filter: url(#…)`; none for the identity. */
+function filterId(filter: readonly number[]): string | undefined {
+  const document = doc();
+  if (!document || filter.length !== 20) return undefined;
+  const identity = filter.every(
+    (v, i) => v === (i === 0 || i === 6 || i === 12 || i === 18 ? 1 : 0),
+  );
+  if (identity) return undefined;
+  const id = `bl-compose-filter-${++filters}`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.position = 'absolute';
+  const element = document.createElementNS(ns, 'filter');
+  element.setAttribute('id', id);
+  element.setAttribute('color-interpolation-filters', 'sRGB');
+  const colour = document.createElementNS(ns, 'feColorMatrix');
+  colour.setAttribute('type', 'matrix');
+  colour.setAttribute('values', filter.join(' '));
+  element.appendChild(colour);
+  svg.appendChild(element);
+  document.body.appendChild(svg);
+  return id;
+}
+
+/** The type a recording is written as: MP4 where the browser records it, else WebM. */
+function recordingType(): string | undefined {
+  const Recorder = (globalThis as { MediaRecorder?: typeof MediaRecorder }).MediaRecorder;
+  if (!Recorder) return undefined;
+  for (const type of [
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm',
+  ]) {
+    if (Recorder.isTypeSupported(type)) return type;
+  }
+  return undefined;
+}
+
+/** A video's frame made on the page: played once into a canvas (ground, the video placed and filtered, the overlay) and recorded. */
+async function composeVideo(
+  url: string,
+  frame: readonly number[],
+  ground: readonly string[],
+  filter: readonly number[],
+  overlay: string,
+  onProgress: (share: number) => void,
+): Promise<string[]> {
+  const document = doc();
+  const type = recordingType();
+  if (!document || !type || !url) return [];
+  const width = Math.max(2, Math.round(frame[0] ?? 1080));
+  const height = Math.max(2, Math.round(frame[1] ?? 1920));
+  const [x, y, scale, rotation, fill] = [
+    frame[2] ?? 0.5,
+    frame[3] ?? 0.5,
+    frame[4] ?? 1,
+    frame[5] ?? 0,
+    (frame[6] ?? 0) > 0.5,
+  ];
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.crossOrigin = 'anonymous';
+  video.src = url;
+  const loaded = await new Promise<boolean>((resolve) => {
+    video.onloadeddata = () => resolve(true);
+    video.onerror = () => resolve(false);
+  });
+  if (!loaded || video.videoWidth <= 0) return [];
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return [];
+  const over = overlay ? await picture(overlay) : undefined;
+  const id = filterId(filter);
+  const draw = () => {
+    const gradient = context.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, ground[0] ?? '#000000');
+    gradient.addColorStop(1, ground[1] ?? ground[0] ?? '#000000');
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.filter = 'none';
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    const s = (fill ? Math.max(width / w, height / h) : Math.min(width / w, height / h)) * scale;
+    context.translate(x * width, y * height);
+    context.rotate((rotation * Math.PI) / 180);
+    context.scale(s, s);
+    if (id) context.filter = `url(#${id})`;
+    context.drawImage(video, -w / 2, -h / 2);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.filter = 'none';
+    if (over) context.drawImage(over, 0, 0, width, height);
+  };
+  // The sound through the page's audio graph, heard by the recording only.
+  const stream = canvas.captureStream(30);
+  let audio: AudioContext | undefined;
+  try {
+    audio = new AudioContext();
+    const destination = audio.createMediaStreamDestination();
+    audio.createMediaElementSource(video).connect(destination);
+    for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
+    await audio.resume();
+  } catch {}
+  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+  const stopped = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve();
+  });
+  draw();
+  recorder.start(1000);
+  let playing = true;
+  const tick = () => {
+    if (!playing) return;
+    draw();
+    if (video.duration > 0) onProgress(Math.min(1, video.currentTime / video.duration));
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(tick);
+    else requestAnimationFrame(tick);
+  };
+  try {
+    await video.play();
+  } catch {
+    recorder.stop();
+    audio?.close();
+    return [];
+  }
+  tick();
+  await new Promise<void>((resolve) => {
+    video.onended = () => resolve();
+  });
+  playing = false;
+  draw();
+  recorder.stop();
+  await stopped;
+  audio?.close();
+  const blob = new Blob(chunks, { type: type.split(';')[0] });
+  if (blob.size === 0) return [];
+  const extension = type.startsWith('video/mp4') ? 'mp4' : 'webm';
+  return [
+    URL.createObjectURL(blob),
+    `story-${Date.now()}.${extension}`,
+    String(blob.size),
+    blob.type,
+    String(video.duration || 0),
+  ];
 }
 
 export async function mediaBoomerang(

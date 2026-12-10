@@ -472,6 +472,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/MediaRenderExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/MediaRenderExterns.kt"),
     ),
+    // FileDrop.bloom: the content as it is (a phone's files come from the pickers).
+    (
+        "FileDrop",
+        "so/oxy/bloom/std/FileDropExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/FileDropExterns.kt"),
+    ),
     // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
     (
         "Dialogs",
