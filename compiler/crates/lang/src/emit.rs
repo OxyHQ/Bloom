@@ -215,6 +215,14 @@ struct Emitter<'a> {
     range_index: bool,
     /// Emitting a `@jsOptions` function (`FnTy::options`): its parameters are one object's fields.
     options_fn: bool,
+    /// The next function emitted is a live view function (`CheckResult::live_view_fns`): on the DOM its data parameters are
+    /// getters or values (`Value<T>`), read where they are used (`$v(tabs)`), as a struct view's props are.
+    live_fn: bool,
+    /// The parameters of the live view function being emitted that are `Value<T>` (`live_fn`).
+    live_params: HashSet<LocalId>,
+    /// The arguments of the call being emitted that a view hands its live view function as getters (`$r(() => …)`):
+    /// `Emitter::dom_live_call`'s.
+    live_args: HashSet<ExprId>,
     /// Emitting an `init`'s own body (not a closure in it): `return` gives `self`.
     in_init: bool,
     /// Emitting the body of a closure given for a TS `=> T | null` (`ClosureInfo.null_ret`): a
@@ -339,6 +347,9 @@ pub fn emit(file: &File, ck: &CheckResult, source: &str, filename: &str, options
         enumerated: false,
         range_index: false,
         options_fn: false,
+        live_fn: false,
+        live_params: HashSet::default(),
+        live_args: HashSet::default(),
         in_init: false,
         null_ret: false,
         result_position: false,
@@ -1912,8 +1923,11 @@ impl<'a> Emitter<'a> {
                     .items
                     .get(&index)
                     .is_some_and(|local| matches!(&self.ck.locals[*local].ty, Ty::Fn(t) if t.options));
+                self.live_fn =
+                    self.ck.items.get(&index).is_some_and(|local| self.ck.live_view_fns.contains(local));
                 let function = self.function(f, None);
                 self.options_fn = false;
+                self.live_fn = false;
                 out.f(function);
                 out.s("\n");
                 out
@@ -2449,8 +2463,13 @@ impl<'a> Emitter<'a> {
         // On the DOM, a function that returns a view outside any view (`func mark() -> View { Avatar(…) }`) draws its nodes the way a
         // view's body does: the runtime's own, never the React kit's names the page does not carry.
         let free_view = self.dom_free_view_function(f);
+        let live = std::mem::take(&mut self.live_fn) && free_view;
+        let outer_live = std::mem::take(&mut self.live_params);
         if free_view {
             self.dom = Some(dom::DomView::named(&f.name.name));
+        }
+        if live {
+            self.dom_live_params(f);
         }
         // A function that draws a view is built as a view's body is; any other runs when called.
         let depth = self.handler_depth;
@@ -2460,6 +2479,7 @@ impl<'a> Emitter<'a> {
         if free_view {
             self.dom = None;
         }
+        self.live_params = outer_live;
         self.null_ret = outer;
         out
     }
@@ -2475,6 +2495,11 @@ impl<'a> Emitter<'a> {
             let text = if param.inout {
                 inouts.push((self.local_name(*local), ty.clone()));
                 self.ts_mutable(&ty)
+            } else if self.live_params.contains(local) {
+                // A live view function's data parameter: a getter or the value (`$v` reads either).
+                let text = self.ts_type(&ty);
+                self.dom_imports.insert("Value".into());
+                format!("Value<{text}>")
             } else {
                 self.ts_type(&ty)
             };
@@ -6700,6 +6725,9 @@ impl<'a> Emitter<'a> {
             .map(|(slot_index, slot)| match slot {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
+                }
+                Some(i) if self.live_args.remove(&call.args[*i].value.id) => {
+                    self.dom_live_arg(&call.args[*i].value)
                 }
                 Some(i) => match slots.get(slot_index) {
                     Some(p) => self.ts_slot(&call.args[*i].value, p.null, &p.ty),

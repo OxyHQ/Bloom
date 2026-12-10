@@ -1939,10 +1939,16 @@ impl Emitter<'_> {
                 }
                 self.dom_select(expr.span, tests, arms, reactive)
             }
-            // A function that returns a view (`filterRow(langs, selected: language)`, a view's
-            // `fn` member) runs once where it is placed: when it reads something reactive, it is a
-            // region built again when that changes, as SwiftUI calls it again with the body.
+            // A function that returns a view (`filterRow(langs, selected: language)`, a view's `fn` member) runs once where it is
+            // placed: when it reads something reactive, it is a region built again when that changes, as SwiftUI calls it again
+            // with the body. A live view function (`NavigationStack(root:, tabs: [… .badge(Inbox.shared.unread > 0 ? .dot : none)])`)
+            // is handed each such argument of its data as a getter, which its body reads where it uses it (`$v(tabs)`): read by a
+            // node, a modifier or a closure it is theirs, and the region is built again only for what the body reads as it builds
+            // (an `if` on it, a `let`), so the stack, its screens and what they hold stay.
             _ if let Some(base) = self.dom_function_view(expr) => {
+                let live = self.dom_live_call(base);
+                self.live_args.extend(live);
+                let base = base.id;
                 self.dom.as_mut().expect("the view").regions.insert(base);
                 let (prelude, value) = self.dom_with_prelude(|this| this.expr(expr));
                 let r = self.dom_import("$r");
@@ -2072,7 +2078,7 @@ impl Emitter<'_> {
     /// The base call of `expr` when it is a function's view (its chain's base a call that is no node, no Bloom view
     /// and no TS component) whose call reads something reactive: its arguments, or the view's own
     /// state through a `fn` member. Modifiers bind their own arguments, so only the base counts.
-    fn dom_function_view(&self, expr: &Expr) -> Option<ExprId> {
+    fn dom_function_view<'e>(&self, expr: &'e Expr) -> Option<&'e Expr> {
         // A view, or a view that may be nothing (`-> View?`, an `if` with no `else`).
         match self.ck.types.get(&expr.id) {
             Some(Ty::View(_)) => {}
@@ -2090,10 +2096,59 @@ impl Emitter<'_> {
                     }
                     Some(CallRes::Node(_) | CallRes::View { .. } | CallRes::Component) => return None,
                     _ if self.dom.as_ref().is_some_and(|d| d.regions.contains(&base.id)) => return None,
-                    _ => return self.dom_reactive(base).then_some(base.id),
+                    _ => return self.dom_reactive(base).then_some(base),
                 },
                 _ => return None,
             }
+        }
+    }
+
+    /// The arguments of the reactive function view call `base` to hand as getters: those that read what changes and are a live
+    /// view function's live parameters (`CheckResult::live_view_fns`, `check::live_param_ty`). Any other argument is read as it is,
+    /// in the call's region.
+    fn dom_live_call(&self, base: &Expr) -> Vec<ExprId> {
+        let ExprKind::Call(call) = &base.kind else { return Vec::new() };
+        let Some(CallRes::Bloom { order, .. }) = self.ck.calls.get(&base.id) else { return Vec::new() };
+        let Some(NameRes::Local(callee)) = self.ck.names.get(&call.callee.id) else { return Vec::new() };
+        if !self.ck.live_view_fns.contains(callee) || self.ck.callable_calls.contains(&base.id) {
+            return Vec::new();
+        }
+        let Ty::Fn(f) = &self.ck.locals[*callee].ty else { return Vec::new() };
+        order
+            .iter()
+            .zip(&f.params)
+            .filter_map(|(slot, param)| {
+                let arg = call.args.get((*slot)?)?;
+                let live = !arg.spread
+                    && !param.rest
+                    && !param.inout
+                    && crate::check::live_param_ty(&param.ty)
+                    && !self.ck.inouts.contains_key(&arg.value.id)
+                    && self.dom_reactive(&arg.value);
+                live.then_some(arg.value.id)
+            })
+            .collect()
+    }
+
+    /// A live view function's argument handed as a getter: `$r(() => …)`, what it needs read inside it.
+    pub(super) fn dom_live_arg(&mut self, value: &Expr) -> Frag {
+        let (prelude, read) = self.dom_with_prelude(|this| this.expr(value));
+        let r = self.dom_import("$r");
+        Self::dom_thunk(prelude, read).wrap(&format!("{r}("), ")")
+    }
+
+    /// The parameters of the live view function `f` being emitted that are live (`check::live_param_ty`): each read where it
+    /// is used through `$v` (a getter's value, or the value the caller gave), so what the body builds from it follows it.
+    pub(super) fn dom_live_params(&mut self, f: &FnDecl) {
+        let locals = self.ck.fn_params.get(&f.span).cloned().unwrap_or_default();
+        let v = self.dom_import("$v");
+        for (param, local) in f.params.iter().zip(locals) {
+            if param.inout || param.rest || !crate::check::live_param_ty(&self.ck.locals[local].ty) {
+                continue;
+            }
+            self.live_params.insert(local);
+            let read = format!("{v}({})", js_name(&param.name.name));
+            self.dom.as_mut().expect("the function's view").props.insert(local, read);
         }
     }
 

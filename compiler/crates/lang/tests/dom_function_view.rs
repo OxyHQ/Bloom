@@ -87,10 +87,16 @@ public struct Filters: View {
     let out = build(&root, "Sources/Settings/Filters.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    // Reading state through its arguments: a region over the whole chain, built again on a change.
-    assert!(js.contains("$r(() => m$padding(filterRow("), "{js}");
+    // Reading state through its arguments: a region over the whole chain, its data handed as getters (a live view function), so the
+    // region is built again only for what the function reads as it builds; each is read where it is used (`$v(values)`).
+    assert!(
+        js.contains("$r(() => m$padding(filterRow($r(() => languages() ?? []), $r(() => language()), "),
+        "{js}"
+    );
+    assert!(js.contains("export function filterRow(values: Value<readonly string[]>, selected: Value<string>, pick: (p0: string) => void): Node {"), "{js}");
+    assert!(js.contains("HStack($each(() => $v(values), "), "{js}");
     // A function whose view may be nothing (`-> View?`): a region too.
-    assert!(js.contains("$r(() => chips(languages() ?? [], language()))"), "{js}");
+    assert!(js.contains("$r(() => chips($r(() => languages() ?? []), $r(() => language())))"), "{js}");
     // Reading state through the view's `fn` member.
     assert!(js.contains("$r(() => summary())"), "{js}");
     // Reading nothing reactive: called once, as before.
@@ -126,7 +132,8 @@ func maybe(_ name: String?) -> View? {
     let out = build(&root, "Sources/Settings/Mark.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
-    assert!(js.contains("Avatar(uri, { name: name })"), "{js}");
+    // Its data is live: read where the node uses it.
+    assert!(js.contains("Avatar($r(() => $v(uri)), $r(() => ({ name: $v(name) })))"), "{js}");
     assert!(
         js.lines().any(|l| l.starts_with("import {")
             && l.contains("Avatar")

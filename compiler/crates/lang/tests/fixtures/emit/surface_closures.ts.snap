@@ -1,5 +1,5 @@
-import { $env, $r, $switch, Button, Text, VStack, defineEnvironment, environmentValues, m$onPress } from "@oxy.so/bloom-language/dom";
-import type { Node } from "@oxy.so/bloom-language/dom";
+import { $env, $r, $switch, $v, Button, Text, VStack, defineEnvironment, environmentValues, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node, Value } from "@oxy.so/bloom-language/dom";
 
 function row(action: () => void, label: () => string): string {
 return label();
@@ -39,7 +39,7 @@ const $view = VStack(Text($r(() => props.title)), $r(() => props.rows()));
 return $view;
 }
 
-function names(xs: readonly string[]): Node {
-return Section({ title: "Names", rows: (): Node => [Text("First"), xs.map((x) => Text(x))] });
+function names(xs: Value<readonly string[]>): Node {
+return Section({ title: "Names", rows: (): Node => [Text("First"), $v(xs).map((x) => Text(x))] });
 }
 

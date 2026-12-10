@@ -1171,7 +1171,8 @@ public struct App: View {{
     let std_path = stdlib::ensure(&root).into_iter().find(|p| p.ends_with("Navigation.bloom")).unwrap();
     let out = compile(navigation, &std_path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("navigationLink(route, content(), newPanel)"), "{}", out.code);
+    // Its data is live (`NavigationLink` is a live view function): read where it is handed on.
+    assert!(out.code.contains("navigationLink($v(route), content(), $v(newPanel))"), "{}", out.code);
 }
 
 /// `NavigationPanel` is documented in the library's text (`Navigation.bloom`): the program of its example compiles for the DOM, a panel's stack and its

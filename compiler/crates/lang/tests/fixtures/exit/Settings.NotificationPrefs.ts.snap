@@ -1,4 +1,4 @@
-import { $r, Loading, Observable, Text, VStack, defineEnvironment, m$font, m$spacing } from "@oxy.so/bloom-language/dom";
+import { $r, $v, Loading, Observable, Text, VStack, defineEnvironment, m$font, m$spacing } from "@oxy.so/bloom-language/dom";
 import type { Node, Value } from "@oxy.so/bloom-language/dom";
 import { Dictionary$merging } from "../../.bloom/std/Bloom/Core.bloom";
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
@@ -60,8 +60,8 @@ const $view = Loading();
 return $view;
 }
 
-export function SignInPrompt(message: string): Node {
-return Text(message);
+export function SignInPrompt(message: Value<string>): Node {
+return Text($r(() => $v(message)));
 }
 
 export interface SettingsSectionProps {

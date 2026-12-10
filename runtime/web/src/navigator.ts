@@ -890,21 +890,38 @@ export function navigationPanel(
   return $provide([[panelKey, options]], content);
 }
 
+/** What `NavigationStack` hands its stack: the value, or (the standard library's) a function that reads it where it is drawn. */
+type Given<T> = T | (() => T);
+
 /**
  * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front entry
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
  * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
  * (and `action`, the bar's button) under it; a pushed screen covers the bar, as it does on Android.
  * `sheets` are pushed like any route: the DOM has no sheet presentation of a route yet.
+ *
+ * `tabs` and `action` are read where they are drawn (the standard library hands functions that read them): a badge, a title, a picture or a
+ * tab's route that changes (an unread count, the reader's language) changes that tab of the bar alone, and the stack, its screens and what
+ * they hold stay. Nothing here reads them as the stack is built, so the computation that builds it never runs again for them.
  */
 export function navigationRoot<R>(
-  tabs: readonly TabValue[],
-  _sheets: readonly R[],
-  action: TabValue | undefined,
+  givenTabs: Given<readonly TabValue[]>,
+  _sheets: Given<readonly R[]>,
+  givenAction: Given<TabValue | undefined>,
   destination: (route: R) => Node,
 ): Node {
-  tabs = tabs.map((tab) => ({ ...tab, route: asRoute(tab.route) }));
-  action = action && { ...action, route: asRoute(action.route) };
+  const tabsOf = $derive(() =>
+    (typeof givenTabs === 'function' ? givenTabs() : givenTabs).map((tab) => ({
+      ...tab,
+      route: asRoute(tab.route),
+    })),
+  );
+  const actionOf = $derive(() => {
+    const action = typeof givenAction === 'function' ? givenAction() : givenAction;
+    return action && { ...action, route: asRoute(action.route) };
+  });
+  /** The tabs as they are now, read by no computation (where the stack decides what a route's screen is). */
+  const tabsNow = () => untrack(tabsOf);
   track();
   const parent = viewNavigator();
   const givenPanel = context()?.env?.get(panelKey.name);
@@ -982,7 +999,7 @@ export function navigationRoot<R>(
       const route = routeOfEntry(entries[at]!);
       const screen = tabScreenOf(route);
       ids.push(
-        at === 0 && tabs.some((tab) => tab.route.kind === route.kind)
+        at === 0 && tabsNow().some((tab) => tab.route.kind === route.kind)
           ? `foot:${route.kind}`
           : screen !== undefined
             ? screen === before
@@ -1295,16 +1312,37 @@ export function navigationRoot<R>(
   host.appendChild(screens);
   // The shell may move this stack between layouts: it comes back where it was scrolled to.
   keepPlace(host);
-  if (tabs.length > 0) {
-    const bar = tabBar(tabs, action, navigator);
-    host.classList.add('bl-navigation-tabs');
-    effect(() => {
-      bar.hidden = state().index > 0 || barReplaced();
-      bareTabBar(bar);
+  // The tab bar: built for the tabs' shape (how many, their glyphs, whether one is a picture, the action's), and only the bar again when that
+  // changes; each tab's title, badge, picture and route follow the tabs where the bar draws them.
+  const shape = $derive(() => {
+    const action = actionOf();
+    return `${tabsOf()
+      .map((tab) => `${tab.icon}${tab.picture != null ? '@' : ''}`)
+      .join('|')}${action ? `+${action.icon}` : ''}`;
+  });
+  let bar: BloomElement | undefined;
+  effect(() => {
+    shape();
+    untrack(() => {
+      // A bar drawn again keeps the look the stack's `.tabBarStyle` gave the one before it.
+      const look = bar?.dataset.appearance;
+      bar?.remove();
+      bar = undefined;
+      host.classList.remove('bl-navigation-tabs', 'bl-tabs-bare');
+      if (tabsOf().length === 0) return;
+      const made = tabBar(tabsOf, actionOf, navigator);
+      if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
+      host.classList.add('bl-navigation-tabs');
+      host.appendChild(made);
+      bar = made;
     });
-    host.appendChild(bar);
-    bareTabBar(bar);
-  }
+    if (!bar) return;
+    const shown = bar;
+    effect(() => {
+      shown.hidden = state().index > 0 || barReplaced();
+      bareTabBar(shown);
+    });
+  });
   return host;
 }
 
@@ -1588,33 +1626,51 @@ function notFoundScreen(path: string): Node {
   return screen;
 }
 
-/** The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). */
+/**
+ * The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). It is built for the tabs as they are (their
+ * number and glyphs); each tab's title, badge, picture and route are read from `tabs` where the bar draws them, so a change of one is that tab's.
+ */
 function tabBar(
-  tabs: readonly TabValue[],
-  action: TabValue | undefined,
+  tabs: Getter<readonly TabValue[]>,
+  action: Getter<TabValue | undefined>,
   navigator: Navigator,
 ): BloomElement {
   const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
   const bar = BottomBar(
-    ...tabs.map((tab) => {
+    ...untrack(tabs).map((tab, i) => {
       const [line, filled] = icon(tab.icon);
+      const now = () => tabs()[i] ?? tab;
       // `icon: "avatar"` names no glyph: Bloom's empty avatar in its place, until `.avatar(…)` gives it a picture.
-      const picture = tab.picture ?? (tab.icon === 'avatar' ? {} : undefined);
-      return barTab(tab.title, tab.route.kind, line, filled ?? line, tab.marker, picture);
+      const picture =
+        tab.picture != null || tab.icon === 'avatar'
+          ? $r(() => now().picture ?? (tab.icon === 'avatar' ? {} : undefined))
+          : undefined;
+      return barTab(
+        $r(() => now().title),
+        $r(() => now().route.kind),
+        line,
+        filled ?? line,
+        $r(() => now().marker),
+        picture,
+      );
     }),
   );
   (bar.$own?.selection as (binding: unknown) => void)([
     $derive(() => navigator.stack()[0]?.kind ?? ''),
     (kind: string) => {
-      const route = tabs.find((tab) => tab.route.kind === kind)?.route;
+      const route = untrack(tabs).find((tab) => tab.route.kind === kind)?.route;
       if (route) navigator.reset(route);
     },
   ]);
-  if (action) {
-    const [line] = icon(action.icon);
+  const given = untrack(action);
+  if (given) {
+    const [line] = icon(given.icon);
     const button = FAB(Icon(line));
-    button.setAttribute('aria-label', action.title);
-    button.addEventListener('click', () => navigator.push(action.route));
+    bind(
+      $r(() => action()?.title ?? given.title),
+      (title) => button.setAttribute('aria-label', title),
+    );
+    button.addEventListener('click', () => navigator.push(untrack(action)?.route ?? given.route));
     (bar.$own?.action as (content: Node) => void)(button);
   }
   return bar;

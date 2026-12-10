@@ -96,7 +96,7 @@
 // without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> Tab<R>?, _ destination: (R) -> View) -> View
   private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
@@ -185,8 +185,11 @@ public struct Tab<R> {
 /// the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the
 /// tab bar is kept once it has been shown, as a tab navigator keeps its tabs. `.onScreenFocus` runs each time a screen is in front again, and its
 /// end each time the screen is covered.
+///
+/// The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an
+/// unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.
 public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View {
-  navigationRoot(tabs, sheets, action, destination)
+  navigationRoot({ tabs }, { sheets }, { action }, destination)
 }
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's

@@ -500,7 +500,9 @@ public struct Handed: View {
     let root = package("namespace-handed", &[("Package.bloom", MANIFEST), (file, src)]);
     let out = build(&root, file, &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // A namespace is an identity, never a live value: the function takes it as it is.
     assert!(out.code.contains("scope: object"), "{}", out.code);
+    assert!(out.code.contains("open: Value<boolean>"), "{}", out.code);
     assert_eq!(out.code.matches("m$glassID(").count(), 2, "{}", out.code);
 }
 

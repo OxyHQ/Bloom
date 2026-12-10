@@ -1,12 +1,12 @@
-import { $each, $nodes, $r, HStack, Text, m$onPress } from "@oxy.so/bloom-language/dom";
-import type { Node } from "@oxy.so/bloom-language/dom";
+import { $each, $nodes, $r, $v, HStack, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import type { Node, Value } from "@oxy.so/bloom-language/dom";
 import { type Decision } from "@/corpus";
 function $eq0(a: "available" | "pending", b: "available" | "pending"): boolean {
   return a === b;
 }
 
-function choices<T>(values: readonly T[], chosen: T, choose: (p0: T) => void, $w_T_Equatable: (a: T, b: T) => boolean): Node {
-return HStack($each(() => values, (value, $index) => m$onPress(Text($r(() => ($w_T_Equatable(chosen, value())) ? "*" : "-")), () => choose(value()))));
+function choices<T>(values: Value<readonly T[]>, chosen: Value<T>, choose: (p0: T) => void, $w_T_Equatable: (a: T, b: T) => boolean): Node {
+return HStack($each(() => $v(values), (value, $index) => m$onPress(Text($r(() => ($w_T_Equatable($v(chosen), value())) ? "*" : "-")), () => choose(value()))));
 }
 
 export interface PickerProps {
@@ -14,7 +14,7 @@ export interface PickerProps {
   readonly onDecision: (p0: "available" | "pending") => void;
 }
 export function Picker(props: PickerProps): Node {
-const $view = $nodes($r(() => choices(["available", "pending"], props.decision, props.onDecision, $eq0)));
+const $view = $nodes($r(() => choices(["available", "pending"], $r(() => props.decision), props.onDecision, $eq0)));
 return $view;
 }
 

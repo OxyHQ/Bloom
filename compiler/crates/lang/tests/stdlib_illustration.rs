@@ -79,5 +79,6 @@ fn the_dom_renderer_draws_an_illustration() {
     let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(BADGE, &path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("IllustrationView(art, props.size)"), "{}", out.code);
+    // `IllustrationView` is a live view function: the reactive size is handed as a getter, in the call's region.
+    assert!(out.code.contains("$r(() => IllustrationView(art, $r(() => props.size)))"), "{}", out.code);
 }

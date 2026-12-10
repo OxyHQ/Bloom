@@ -562,6 +562,10 @@ pub struct CheckResult {
     pub views: HashMap<usize, ViewInfo>,
     /// Item index → the local it declares.
     pub items: HashMap<usize, LocalId>,
+    /// The module functions (this module's and imported) that draw a view and take live parameters on the DOM
+    /// ([`live_view_fn`]): a view calls one with each reactive argument as a getter (`$r(() => …)`), which its body
+    /// reads where it uses it (`$v(tabs)`), as a struct view reads its props; the call is never a region built again.
+    pub live_view_fns: HashSet<LocalId>,
     /// Type names the module declares or imports: what the emitter names them.
     pub type_imports: Vec<String>,
     /// Imported names that are types only (a struct or enum of another `.bloom` module,
@@ -1025,6 +1029,37 @@ pub struct Checker<'o> {
     pub expected: Option<Vec<(Span, Ty)>>,
     /// Whether every typed span is kept (for hover and analysis; a compile does not read them).
     spans: bool,
+}
+
+/// Whether the module function `item` (of type `ty`) takes live parameters on the DOM ([`CheckResult::live_view_fns`]): a
+/// function that draws a view (`-> View`, `-> View?`), not `@jsOptions` (one object of them), not an extern module's binding
+/// (its body hands each parameter to the package, which takes plain values), with a parameter [`live_param_ty`] takes.
+pub fn live_view_fn(item: &Item, ty: &Ty) -> bool {
+    let Ty::Fn(f) = ty else { return false };
+    let draws = match &f.ret {
+        Ty::View(_) => true,
+        Ty::Option(inner) => matches!(**inner, Ty::View(_)),
+        _ => false,
+    };
+    draws
+        && !f.options
+        && !f.ts
+        && !f.is_async
+        && !crate::externs::is_binding(item)
+        && f.params.iter().any(|p| !p.rest && !p.inout && live_param_ty(&p.ty))
+}
+
+/// Whether a live view function's parameter of type `ty` is live (a getter its body reads where it uses it): data. A function
+/// (a closure it calls, `destination: (R) -> View`) is the value itself, read when it is called; a view (or a list of them) is
+/// built by the caller where it is placed; a binding is its own getter and setter; a namespace is an identity.
+pub fn live_param_ty(ty: &Ty) -> bool {
+    match ty {
+        Ty::Fn(_) | Ty::View(_) | Ty::Binding(_) => false,
+        // A `@Namespace`'s scope: an identity the function hands on as it is.
+        Ty::Foreign(path) if &**path == NAMESPACE_TY => false,
+        Ty::Option(inner) | Ty::List(inner) => live_param_ty(inner),
+        _ => true,
+    }
 }
 
 pub fn check(file: &File, source: &str, filename: &str, options: &Options) -> CheckResult {
@@ -2637,7 +2672,12 @@ impl<'o> Checker<'o> {
                     self.js_null(item, &ty);
                     self.record_witness_params(f, &ty);
                     self.own_fns.insert(f.name.name.clone());
-                    Some(self.declare_unique(&f.name, ty, LocalKind::ModuleFn))
+                    let live = live_view_fn(item, &ty);
+                    let local = self.declare_unique(&f.name, ty, LocalKind::ModuleFn);
+                    if live {
+                        self.out.live_view_fns.insert(local);
+                    }
+                    Some(local)
                 }
                 ItemKind::View(v) => {
                     if v.kind == ViewKind::Modifier {
@@ -5459,6 +5499,9 @@ impl<'o> Checker<'o> {
                         self.out.imported_screens.insert(local.name.clone());
                     }
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    if module.live_fns.contains(&name.name) {
+                        self.out.live_view_fns.insert(id);
+                    }
                     if let Some(handle) = module.handles.get(&name.name) {
                         self.out.view_handles.insert(local.name.clone(), remap(handle, &map));
                     }
@@ -5877,7 +5920,11 @@ impl<'o> Checker<'o> {
                 ItemKind::Fn(f) => {
                     let ty = self.fn_signature(f);
                     let ty = self.js_options(item, ty, false);
-                    self.declare(&f.name, ty, LocalKind::ModuleFn);
+                    let live = live_view_fn(item, &ty);
+                    let local = self.declare(&f.name, ty, LocalKind::ModuleFn);
+                    if live {
+                        self.out.live_view_fns.insert(local);
+                    }
                 }
                 ItemKind::View(v)
                     if v.kind == ViewKind::View || v.kind.is_menu() || v.kind == ViewKind::Modifier =>
@@ -12729,6 +12776,8 @@ struct Signatures {
     /// their names, never their text (`foreign_aliases`).
     named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
+    /// Its values that are live view functions (`CheckResult::live_view_fns`), by name.
+    live_fns: HashSet<String>,
     /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
     /// `@Environment(\.feedMode)` reads.
     key_values: HashMap<String, Ty>,
@@ -12898,6 +12947,11 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
         })
         .collect();
+    let live_fns = sub.scopes[0]
+        .iter()
+        .filter(|(name, id)| !private_imports.contains(*name) && sub.out.live_view_fns.contains(*id))
+        .map(|(name, _)| name.clone())
+        .collect();
     let key_values = sub.scopes[0]
         .iter()
         .filter_map(|(name, id)| sub.key_values.get(id).map(|ty| (name.clone(), sub.zonk(ty))))
@@ -12914,6 +12968,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         aliases,
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
+        live_fns,
         key_values,
         handles: sub.out.view_handles.iter().map(|(name, ty)| (name.clone(), sub.zonk(ty))).collect(),
         transparent: std::mem::take(&mut sub.out.transparent),
@@ -12986,6 +13041,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         aliases: HashMap::default(),
         named_aliases: HashSet::default(),
         values: HashMap::default(),
+        live_fns: HashSet::default(),
         key_values: HashMap::default(),
         handles: HashMap::default(),
         transparent,
