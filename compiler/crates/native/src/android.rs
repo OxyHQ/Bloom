@@ -460,6 +460,13 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ImageManipulatorExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageManipulatorExterns.kt"),
     ),
+    // MediaRender.bloom: a view's drawing replayed as a picture, a colour filter's layer, and Media3's Transformer (its dependencies are
+    // written into the build file of an app that compiles the module only).
+    (
+        "MediaRender",
+        "so/oxy/bloom/std/MediaRenderExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/MediaRenderExterns.kt"),
+    ),
     // Dialogs.bloom's: the host's dialogs (`bloomDialogs`), which the app's host installs.
     (
         "Dialogs",
@@ -1283,6 +1290,18 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
         std_dependencies.push_str(&format!(
             "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
         ));
+    }
+    // MediaRender: Media3's Transformer and its GL effects (ExoPlayer, which every app links, is the same version), and the EXIF reader.
+    if compiles_std(program, "MediaRender") {
+        for artifact in ["media3-transformer", "media3-effect", "media3-common"] {
+            std_dependencies
+                .push_str(&format!("  implementation(\"androidx.media3:{artifact}:{MEDIA3}\")\n"));
+        }
+        if !compiles_std(program, "Camera") {
+            std_dependencies.push_str(&format!(
+                "  implementation(\"androidx.exifinterface:exifinterface:{EXIFINTERFACE}\")\n"
+            ));
+        }
     }
     let mut std_repositories = String::new();
     if compiles_std(program, "LiveAudio") {

@@ -67,6 +67,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
     ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
+    // A view recorded and replayed as a picture, a colour filter, and pictures and videos made on the device (`MediaRender`).
+    ("MediaRender.bloom", include_str!("../../../../stdlib/Bloom/MediaRender.bloom")),
     ("Regex.bloom", include_str!("../../../../stdlib/Bloom/Regex.bloom")),
     ("Validation.bloom", include_str!("../../../../stdlib/Bloom/Validation.bloom")),
     ("Logger.bloom", include_str!("../../../../stdlib/Bloom/Logger.bloom")),
@@ -103,6 +105,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("device-location.ts", include_str!("../../../../stdlib/Bloom/device-location.ts")),
     // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
+    // `MediaRender` on the web: `SnapshotView` drawn as it is, `Filtered` through an SVG `feColorMatrix`, no file made.
+    ("media-render.ts", include_str!("../../../../stdlib/Bloom/media-render.ts")),
     // A view's read of the preferred locale and the stores, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../../stdlib/Bloom/locale-hook.ts")),

@@ -2796,6 +2796,135 @@ What `ImageManipulator` throws when it has no image to give.
 
 - `let message: String`
 
+## MediaRender
+
+Bloom (media): pictures and videos made on the device from what the app draws, as a story or a reel editor makes them.
+
+```swift
+@State private var snapshot = ViewSnapshot()
+...
+SnapshotView(snapshot: snapshot) { ZStack { words; drawing } }          // what the editor drew over the picture
+Placed(layout: placed) { Filtered(matrix: MEDIA_WARM) { Image(photo).contentFit(.contain) } }   // moved, sized, turned; a colour filter
+...
+let overlay = await snapshot.image(width: 1080, height: 1920)          // a PNG, clear where nothing was drawn
+let story = await MediaRender.compose(photo, video: false, layout: placed, ground: ["#203040", "#101820"],
+                                      filter: MEDIA_WARM, overlay: overlay?.url)
+let loop = await MediaRender.boomerang(clip)                            // forwards, backwards, three times
+let reel = await MediaRender.join([one, two], onProgress: { share in progress = share })
+
+```
+
+`SnapshotView` records what its content draws, and `ViewSnapshot.image` replays it at the size asked for (a display list, so words
+and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `Filtered` draws its
+content through a colour matrix: a layer whose paint carries the matrix on Android (a video's picture too), an SVG `feColorMatrix` on the web;
+`Placed` moves, sizes and turns its content as `compose` places media (a layer's transform, a CSS transform on the web).
+`MediaRender.compose` writes a picture or a video of the frame asked for: the ground (a gradient top to bottom), the media placed by
+its `MediaLayout` (fitted or filling at scale 1, then moved, sized and turned about its middle), filtered by the same matrix, and the
+overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
+Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
+encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
+files are the app's (its cache), each a `file:` URL an upload reads. The web draws `SnapshotView` and `Filtered` but makes no file:
+those give none there.
+
+### `typealias ViewSnapshotSession`
+
+The runtime's recorder of a view's drawing.
+
+### `struct ColorMatrix: Equatable`
+
+A colour matrix: four rows (red, green, blue, alpha out) of five numbers (the red, green, blue and alpha in, and an offset from 0 to 1), as Android's `ColorMatrix` and SVG's `feColorMatrix` read them.
+
+- `let values: [Double]`: The twenty numbers, row by row.
+
+### `extension ColorMatrix`
+
+- `static let identity`: Colours as they are.
+- `static func saturation(_ amount: Double) -> ColorMatrix`: Colours `amount` times as vivid (0 is grey, 1 as they are).
+- `static func brightness(_ amount: Double) -> ColorMatrix`: Every channel `amount` lighter (-1 to 1).
+- `static func contrast(_ amount: Double) -> ColorMatrix`: The contrast `amount` times (1 as it is), about the middle grey.
+- `static func channels(red: Double = 1.0, green: Double = 1.0, blue: Double = 1.0, lift: Double = 0.0) -> ColorMatrix`: Each channel scaled and lifted: `red`, `green`, `blue` times, plus `lift` (a fade lifts the blacks).
+- `static func warmth(_ amount: Double) -> ColorMatrix`: Warmer (more red, less blue) by `amount` (-1 cooler to 1 warmer).
+- `static func sepia(_ amount: Double) -> ColorMatrix`: Sepia, `amount` of it (0 none, 1 all).
+- `func then(_ next: ColorMatrix) -> ColorMatrix`: This matrix, then `next` over what it gave.
+- `func mixed(_ amount: Double) -> ColorMatrix`: This matrix at `amount` of its strength (0 is the identity, 1 the matrix itself).
+- `var isIdentity: Bool`: Whether it leaves colours as they are.
+
+### `struct MediaLayout: Equatable`
+
+Where a picture or a video stands in the frame `MediaRender.compose` makes: at scale 1 it fits inside the frame whole (`fill` false) or covers it (`fill` true); then it is sized `scale` times and turned `rotation` degrees (clockwise) about its middle, and its middle stands at `x`, `y` (fractions of the frame).
+
+- `var x: Double`
+- `var y: Double`
+- `var scale: Double`
+- `var rotation: Double`
+- `var fill: Bool`
+
+### `struct MediaProbe: Equatable`
+
+A picture or a video, as `MediaRender.probe` reads it: its size upright and the colours of its top and its foot.
+
+- `let width: Double`
+- `let height: Double`
+- `let top: String`: `#rrggbb`: the average of its top quarter and of its bottom quarter (a ground's gradient behind it).
+- `let bottom: String`
+- `let thumbnail: URL?`: A still of it, 320 across at most (a video's first frame): a strip of clips' thumbnails.
+
+### `struct RenderedMedia: Equatable`
+
+A picture or a video `MediaRender` made, as a file the app owns.
+
+- `let url: URL`: A `file:` URL on Android.
+- `let name: String`
+- `let size: Int?`
+- `let mimeType: String`: `image/jpeg`, `image/png` or `video/mp4`.
+- `let duration: Double`: A video's length in seconds (0 for a picture).
+
+### `struct MediaClip: Equatable`
+
+One clip `MediaRender.join` plays: its file, the part kept (`start` to `end` seconds; an `end` of 0 runs to its end) and its speed (0.5 half as fast, 2 twice).
+
+- `let url: URL`
+- `var start: Double`
+- `var end: Double`
+- `var speed: Double`
+
+### `final class ViewSnapshot`
+
+Records what a `SnapshotView` draws, for `image(width:height:)`. Hold it in a `@State`.
+
+### `struct SnapshotView: View`
+
+Its content, drawn as it is, and recorded for its `ViewSnapshot`.
+
+- `let snapshot: ViewSnapshot`
+- `let content: View`
+- `var body: some View`
+
+### `struct Filtered: View`
+
+Its content drawn through a colour matrix (a picture's or a video's filter), on the GPU (Android, and the web).
+
+- `let matrix: ColorMatrix`
+- `let content: View`
+- `var body: some View`
+
+### `struct Placed: View`
+
+Its content as big as its frame, then placed by `layout` as `MediaRender.compose` places media (`layout.fill` is the content's own: an image's `.contentFit`): sized and turned about its middle, its middle moved to `layout.x`, `layout.y` of the frame. An editor's picture moved by two fingers draws as the file it bakes.
+
+- `let layout: MediaLayout`
+- `let content: View`
+- `var body: some View`
+
+### `enum MediaRender`
+
+Pictures and videos made on the device.
+
+- `static func probe(_ url: URL, video: Bool) async -> MediaProbe?`: The size and the top and foot colours of the picture or video at `url`; none where it cannot be read, and on the web.
+- `static func compose(_ url: URL?, video: Bool, width: Double = 1080.0, height: Double = 1920.0, layout: MediaLayout = MediaLayout(), ground: [String] = ["#000000"], filter: ColorMatrix = ColorMatrix.identity, overlay: URL? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a JPEG; a video an MP4 (H.264, its sound kept). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made, and on the web.
+- `static func boomerang(_ url: URL, seconds: Double = 1.0, loops: Int = 3) async -> RenderedMedia?`: A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times, silent. None when it cannot be made, and on the web.
+- `static func join(_ clips: [MediaClip], onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept. None when it cannot be made, and on the web.
+
 ## Regex
 
 Bloom: `Regex`, regular expressions (JS's syntax), in Swift's shape.
