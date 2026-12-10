@@ -837,7 +837,5 @@ fn try_word(kind: TryKind) -> &'static str {
 fn is_choice_record(t: &str) -> bool {
     let Some(inner) = t.strip_prefix("{ ").and_then(|t| t.strip_suffix(" }")) else { return false };
     let fields: Vec<&str> = inner.split(", ").collect();
-    fields.len() == 2
-        && fields.iter().any(|f| f.starts_with("value: "))
-        && fields.iter().any(|f| *f == "label: String")
+    fields.len() == 2 && fields.iter().any(|f| f.starts_with("value: ")) && fields.contains(&"label: String")
 }

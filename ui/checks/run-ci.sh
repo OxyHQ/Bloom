@@ -4,7 +4,7 @@
 #   BLOOM=compiler/target/debug/bloom BLOOM_CHECK_REQUIRE=/tmp/pw/package.json ui/checks/run-ci.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-bloom=$(cd "$(dirname "${BLOOM:?BLOOM is the compiler's binary}")" && pwd)/$(basename "$BLOOM")
+bloom=$(cd "$(dirname "${BLOOM:?set BLOOM to the bloom binary}")" && pwd)/$(basename "$BLOOM")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0

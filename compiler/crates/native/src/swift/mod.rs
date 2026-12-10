@@ -1456,13 +1456,7 @@ impl<'a> Emitter<'a> {
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
         // A Bloom `actor` is the main actor's class (ADR 0016): Bloom code runs on one thread, as on the web and Android, so its
         // serialised, reentrant methods are those of a main-actor class, and nothing crosses an actor boundary Swift would check.
-        let word = if c.actor {
-            "final class"
-        } else if modifiers.is_final {
-            "final class"
-        } else {
-            "class"
-        };
+        let word = if c.actor || modifiers.is_final { "final class" } else { "class" };
         let mut out = format!("{observable}{attrs}{vis}{word} {}{generics}{head} {{\n", kw(&c.name.name));
         let saved = self.enter_type(&c.name.name, vis == "public ", &conforms);
         // A class is the main actor's (the module's default, ADR 0016), an actor's too.

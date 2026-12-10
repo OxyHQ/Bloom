@@ -22,7 +22,10 @@ case "$target" in
     exit 2
     ;;
 esac
-cargo build --release --locked -p bloomc --target "$target"
+# Only the bloomc binary the platform package carries: the package's other binary (`bloom`) linked beside
+# it doubled the release profile's fat LTO (codegen-units = 1), and on a 2026-12-10 wasm32 build the two
+# links in parallel ran the runner out of memory (rustc SIGKILLed).
+cargo build --release --locked -p bloomc --bin bloomc --target "$target"
 built="${CARGO_TARGET_DIR:-../target}/$target/release/bloomc"
 case "$platform" in
   wasm32-wasi) cp "$built.wasm" "$out/bloomc.$platform.wasm" ;;
