@@ -53,6 +53,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("WebSocket.bloom", include_str!("../../../../stdlib/Bloom/WebSocket.bloom")),
     // A Socket.IO client over `WebSocket`, Bloom through and through (`SocketIOClient`).
     ("SocketIO.bloom", include_str!("../../../../stdlib/Bloom/SocketIO.bloom")),
+    // The stores a live event lands in (`LiveCounters`, `LiveList`, `LivePresence`), Bloom through and through.
+    ("Live.bloom", include_str!("../../../../stdlib/Bloom/Live.bloom")),
     ("Permissions.bloom", include_str!("../../../../stdlib/Bloom/Permissions.bloom")),
     ("Media.bloom", include_str!("../../../../stdlib/Bloom/Media.bloom")),
     ("Camera.bloom", include_str!("../../../../stdlib/Bloom/Camera.bloom")),

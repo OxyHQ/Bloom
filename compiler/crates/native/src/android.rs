@@ -997,9 +997,10 @@ pub fn links_std(module: &str) -> bool {
 /// that imports it, as `Storage` is, with no file of its own to add. `Validation` is Bloom through and
 /// through (no `extern` of its own): a `Validatable` struct's derived checks call it. `QRCode` is Bloom through and
 /// through too (the encoder and `QRCodeView`), and so are `Appearance` (the person's light, dark or system scheme, kept in a store)
-/// and `Presentation` (a sheet's `PresentationDetent`). `SocketIO` is Bloom over `WebSocket`, whose externs it links (`std_closure`).
+/// and `Presentation` (a sheet's `PresentationDetent`). `SocketIO` is Bloom over `WebSocket` and `AppLifecycle`, whose externs it
+/// links (`std_closure`), and `Live` (the stores a live event lands in) is Bloom through and through.
 const LINKED_BY_THE_BASE_RUNTIME: &[&str] =
-    &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation", "SocketIO"];
+    &["Concurrency", "Validation", "QRCode", "Appearance", "Presentation", "SocketIO", "Live"];
 
 /// Whether `program` compiles the standard library's `module` (`Dialogs`).
 fn compiles_std(program: &Program, module: &str) -> bool {

@@ -1,0 +1,56 @@
+// A Socket.IO server played by the test: the transport a `SocketIOClient` opens through, which records what the client sends and
+// says what the server would.
+
+/// The test's server: every connection the client opens, what it sent, and the server's side of the current one.
+public final class TestServer {
+  /// The URLs of the connections opened, in order.
+  public var opened: [String] = []
+  /// The frames the client sent on any connection, in order.
+  public var sent: [String] = []
+  /// How many times the client closed a connection itself.
+  public var closedByClient = 0
+  private var deliver: ((String) -> Void)? = none
+  private var hangUp: (() -> Void)? = none
+
+  public init() {}
+
+  /// The transport to give the client.
+  public func transport() -> SocketIOTransport {
+    SocketIOTransport(open: { url, onMessage, onClose in
+      self.opened.append(url)
+      self.deliver = onMessage
+      self.hangUp = onClose
+      return SocketIOLink(
+        send: { text in
+          self.sent.append(text)
+          return true
+        },
+        close: { self.closedByClient += 1 },
+      )
+    })
+  }
+
+  /// The server sends `text` on the current connection.
+  public func say(_ text: String) { deliver?(text) }
+
+  /// Engine.IO's open: the handshake and the heartbeat.
+  public func handshake() { say("0{\"sid\":\"s\",\"upgrades\":[],\"pingInterval\":25000,\"pingTimeout\":20000}") }
+
+  /// The connection drops under the client.
+  public func drop() { hangUp?() }
+
+  /// What the client sent since the `from`th frame.
+  public func since(_ from: Int) -> [String] { Array(sent.dropFirst(from)) }
+}
+
+/// A client of `server` that waits nothing between attempts and keeps an unused connection for 0.05 s.
+public func testClient(_ server: TestServer) -> SocketIOClient {
+  let client = SocketIOClient(
+    "https://api.example.com",
+    backoff: WebSocketBackoff(base: 0.0, factor: 2.0, ceiling: 0.0, jitter: 0.0),
+  )
+  client.transport = server.transport()
+  client.idleGrace = 0.05
+  client.backgroundPause = none
+  return client
+}

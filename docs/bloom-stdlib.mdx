@@ -1484,7 +1484,8 @@ The device's network now, for work that costs the person data: a video that woul
 
 - `static var kind: NetworkKind`: The link the device uses now.
 - `static var isMetered: Bool`: Whether data costs the person now: a cellular link, a network the system counts as metered, or a browser asked to save data. An unknown link is not metered, so a preference such as "on Wi-Fi only" never silently means "never".
-- `static func onChange(_ action: () -> Void) -> () -> Void`: Calls `action` each time the network changes (its kind or whether it is metered), from now on; returns the call that stops it.
+- `static var isOnline: Bool`: Whether the device has a network at all: what a connection that reconnects by itself waits for instead of retrying into nothing (`SocketIOClient`). The web reads `navigator.onLine` (false only when the browser knows it is offline), Android whether there is a default network. A program with neither is online.
+- `static func onChange(_ action: () -> Void) -> () -> Void`: Calls `action` each time the network changes (its kind, whether it is metered, whether there is one), from now on; returns the call that stops it.
 
 ## Browser
 
@@ -2103,23 +2104,34 @@ How long to wait before connecting again after the `attempt`th failure in a row 
 ## SocketIO
 
 Bloom (I/O): `SocketIOClient`, a Socket.IO client over `WebSocket`, with no JavaScript dependency: Engine.IO v4 on the
-WebSocket transport, the default namespace, events and their acknowledgements, the server's heartbeat and reconnection with
-a backoff (`WebSocketBackoff`). No polling transport, binary attachments or other namespaces.
+WebSocket transport, namespaces multiplexed over one connection (Socket.IO's manager), events and their acknowledgements, the
+handshake's `auth` asked anew on every connection, the server's heartbeat watched, reconnection with a backoff
+(`WebSocketBackoff`), rooms joined while a view wants them and joined again after every reconnection, a pause while the app is in
+the background and a wait while the device is offline. No polling transport or binary attachments.
+
+One connection per server for the whole app: `SocketIOClient.shared(base)` is it, and every screen listens on it. A listener, a
+room or a connection hook returns the call that stops it, so a view ties it to its life:
 
 ```swift
-let socket = SocketIOClient("https://api.example.com", path: "/realtime/socket.io")
-socket.onConnect = { socket.emit("subscribe", payload, ack: { answer in … }) }
-socket.on("intent.updated") { data in … }
-socket.connect()
-...
-socket.close()
+.task(id: post.id) {
+  let stop = live.subscribe(SocketIORoom(key: "post:\(post.id)", join: "joinPost", leave: "leavePost",
+    payload: String.encode(post.id)), settle: 1.0)
+  defer { stop() }
+  await Task.cancellation
+}
+
+let socket = SocketIOClient.shared("https://api.example.com")
+socket.auth = { await session.bearer().map { token in jsonObject(["token": String.encode(token)]) } }
+let stop = socket.on("post:liked") { data in counters.set(…) }
+let stopRooms = socket.on("room:ended", namespace: "/rooms") { data in … }
 
 ```
 
-`onConnect` runs on every connection the namespace accepts, so what joins a room belongs there (a server keeps no room across
-connections). The frames are read and written by `decodeSocketIOPacket` and `encodeSocketIOEvent`, pure functions a test
-reads without a server. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the
-web).
+The connection opens when the first listener, room or emit arrives and closes `idleGrace` seconds after the last one goes. A
+namespace is connected when something uses it. `onConnection(namespace:)` hears every connection the namespace accepts, with
+whether it is one after a drop or a pause (`resumed`): the moment to read again what the events missed. The frames are read and
+written by `decodeSocketIOFrame` and `encodeSocketIOEvent`, pure functions a test reads without a server, and a test hands its
+own `SocketIOTransport`. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the web).
 
 ### `enum SocketIOPacket`
 
@@ -2133,7 +2145,15 @@ A frame of the Engine.IO v4 / Socket.IO v5 protocol, as the client reads it.
 - `case disconnect`: The server left the namespace (`41`).
 - `case event(name: String, data: JSONValue, ack: Int?)`: An event (`42[id][name, …args]`): its name, its first argument (`null` without one) and the ack id it asks for.
 - `case ack(id: Int, data: JSONValue)`: The answer to an emit that asked for one (`43id[…args]`): its first argument.
-- `case other`: Anything else (a pong, an upgrade, a frame of another namespace): ignored.
+- `case other`: Anything else (a pong, an upgrade, a noop): ignored.
+
+### `struct SocketIOFrame`
+
+A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames).
+
+- `let namespace: String`
+- `let packet: SocketIOPacket`
+- `init(namespace: String, packet: SocketIOPacket)`
 
 ### `func socketIOURL(_ base: String, path: String = "/socket.io/") -> String?`
 
@@ -2141,15 +2161,104 @@ The WebSocket URL of a Socket.IO server: `https://host` and `/socket.io/` become
 
 ### `func decodeSocketIOPacket(_ text: String) -> SocketIOPacket`
 
-Reads one text frame.
+Reads one text frame of the default namespace; a frame of another namespace is `.other` (`decodeSocketIOFrame` reads them all).
 
-### `func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none) -> String`
+### `func decodeSocketIOFrame(_ text: String) -> SocketIOFrame`
 
-An event frame: `42["name",data]`, or `42<ack>["name",data]` when it asks for an answer.
+Reads one text frame with its namespace: `42/rooms,["room:ended",{…}]` is an event of `/rooms`.
+
+### `func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none, namespace: String = "/") -> String`
+
+An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace.
+
+### `func encodeSocketIOConnect(namespace: String = "/", auth: JSONValue? = none) -> String`
+
+The frame that connects a namespace, with the handshake's `auth` when there is one: `40{"token":"…"}`, `40/rooms,{…}`.
+
+### `func encodeSocketIODisconnect(namespace: String = "/") -> String`
+
+The frame that leaves a namespace: `41`, `41/rooms,`.
+
+### `struct SocketIOLink`
+
+One open connection as a transport hands it over: what sends a text frame (`false` when it is not open) and what closes it.
+
+- `let send: (String) -> Bool`
+- `let close: () -> Void`
+- `init(send: (String) -> Bool, close: () -> Void)`
+
+### `struct SocketIOTransport`
+
+How a client opens its connection: `open(url, onMessage, onClose)` hands over the link, calls `onMessage` with each text frame and `onClose` once, when the connection ends (also after the link's own `close`). The real one is `WebSocket`; a test hands its own and plays the server.
+
+- `let open: (String, (String) -> Void, () -> Void) -> SocketIOLink`
+- `init(open: (String, (String) -> Void, () -> Void) -> SocketIOLink)`
+- `static var webSocket: SocketIOTransport`: The platform's WebSocket (`WebSocket.connect`).
+
+### `enum SocketIOState: String`
+
+Where a client's connection is.
+
+- `case idle`: Nothing uses it: no connection.
+- `case connecting`: The connection is being made, or a namespace is being accepted.
+- `case connected`: A namespace accepted the connection.
+- `case waiting`: The connection dropped: the next attempt waits its backoff.
+- `case paused`: The app is in the background: no connection until it comes back.
+- `case offline`: The device has no network: no attempt until it has one.
+- `case closed`: `close()`: no connection again.
+
+### `struct SocketIORoom`
+
+A room on the server that this app wants while a view shows what it carries: the key that names it here (`post:123`), its namespace, the event that joins it and the one that leaves it, with their payload. Two views that want the same key share one join; it is left when the last of them goes, and joined again after every reconnection (a server keeps no room across them).
+
+- `let key: String`
+- `var namespace: String`
+- `let join: String`
+- `var leave: String?`
+- `var payload: JSONValue`
 
 ### `final class SocketIOClient`
 
-One connection to a Socket.IO server's default namespace, reconnecting by itself until `close()`.  `onConnect` runs on every connection the namespace accepts, the first and each one after a drop: a server keeps no room across connections, so what joins a room belongs there. `onDisconnect` runs when an accepted connection is lost (never for `close()`). Emits made while not connected wait for the next connection; an ack whose connection is lost never answers.
+One connection to a Socket.IO server, its namespaces multiplexed over it, reconnecting by itself until `close()`.  `onConnect` runs on every connection the default namespace accepts, the first and each one after a drop, and `onDisconnect` when an accepted connection is lost (never for `close()`); `onConnection(namespace:)` is the same for any namespace, with a call that stops it. Emits made while a namespace is not connected wait for its next connection; an ack whose connection is lost never answers.
+
+## Live
+
+Bloom (realtime): the stores a live event lands in, so a view that reads them updates when the server says something changed.
+Each is an `@Observable` store whose writes take the server's order (a sequence number or a timestamp, `version`), so a
+snapshot read over HTTP and the events that cross it on the wire never double count, whatever order they arrive in:
+
+- `LiveCounters`: numbers the server sends whole (a post's likes after a like), drawn over the snapshot the row holds.
+- `LiveList`: records by id (a conversation's messages): a snapshot, then upserts and removals; events that arrive before the
+  snapshot wait for it, and those older than it are dropped.
+- `LivePresence`: who is doing something now (typing, online), each forgotten when its time runs out unless it is said again.
+
+```swift
+// Wherever the events arrive (one listener for the app):
+socket.on("post:liked") { data in
+  counters.set(data["postId"]?.string ?? "", "likes", data["likesCount"]?.int, version: liveVersion(data["timestamp"]))
+}
+// In the row: the event's number while the row still draws the snapshot it arrived over.
+Text("\(counters.count(post.id, "likes", shown: post.likes))")
+
+```
+
+The sockets they are fed from are `SocketIOClient`'s (SocketIO.bloom); a REST read is the app's own.
+
+### `func liveVersion(_ value: JSONValue?) -> Double`
+
+The server's order of an event, in milliseconds: an ISO timestamp (`2026-12-10T08:00:00.000Z`), a number (a sequence or epoch milliseconds), or now when it says neither (the order the events arrive in).
+
+### `final class LiveCounters`
+
+Counters by id and field that the server sends whole, never as a change (a post's likes, replies, reposts): the newest by the server's `version` wins, an older one arriving late is dropped, and a counter the server leaves out (hidden by its owner) is left as it is.
+
+### `final class LiveList<Item>`
+
+Records by id kept live: a snapshot (`load`), then the events' upserts and removals, each with the server's `version`, and the app's own records drawn before the server has them (`put`). One record is never there twice (an upsert of an id held replaces it in place), a change older than what is held is dropped, and changes that arrive before the first snapshot are applied over it once it lands, unless the snapshot is newer. `order` keeps the records sorted (a chat's by time); without it a new record goes first (a feed's newest on top).
+
+### `final class LivePresence`
+
+Who is doing something now, by id (a conversation's people typing, the accounts online): `mark` says it again for `seconds`, and one not said again in time is forgotten, so a client that crashed mid-sentence stops "typing" by itself. `clear` forgets one at once (a message sent), `clearAll` everyone (the connection was lost).
 
 ## Permissions
 

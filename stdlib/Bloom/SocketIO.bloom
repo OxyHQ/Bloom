@@ -1,18 +1,29 @@
 // Bloom (I/O): `SocketIOClient`, a Socket.IO client over `WebSocket`, with no JavaScript dependency: Engine.IO v4 on the
-// WebSocket transport, the default namespace, events and their acknowledgements, the server's heartbeat and reconnection with
-// a backoff (`WebSocketBackoff`). No polling transport, binary attachments or other namespaces.
+// WebSocket transport, namespaces multiplexed over one connection (Socket.IO's manager), events and their acknowledgements, the
+// handshake's `auth` asked anew on every connection, the server's heartbeat watched, reconnection with a backoff
+// (`WebSocketBackoff`), rooms joined while a view wants them and joined again after every reconnection, a pause while the app is in
+// the background and a wait while the device is offline. No polling transport or binary attachments.
 //
-//     let socket = SocketIOClient("https://api.example.com", path: "/realtime/socket.io")
-//     socket.onConnect = { socket.emit("subscribe", payload, ack: { answer in … }) }
-//     socket.on("intent.updated") { data in … }
-//     socket.connect()
-//     ...
-//     socket.close()
+// One connection per server for the whole app: `SocketIOClient.shared(base)` is it, and every screen listens on it. A listener, a
+// room or a connection hook returns the call that stops it, so a view ties it to its life:
 //
-// `onConnect` runs on every connection the namespace accepts, so what joins a room belongs there (a server keeps no room across
-// connections). The frames are read and written by `decodeSocketIOPacket` and `encodeSocketIOEvent`, pure functions a test
-// reads without a server. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the
-// web).
+//     .task(id: post.id) {
+//       let stop = live.subscribe(SocketIORoom(key: "post:\(post.id)", join: "joinPost", leave: "leavePost",
+//         payload: String.encode(post.id)), settle: 1.0)
+//       defer { stop() }
+//       await Task.cancellation
+//     }
+//
+//     let socket = SocketIOClient.shared("https://api.example.com")
+//     socket.auth = { await session.bearer().map { token in jsonObject(["token": String.encode(token)]) } }
+//     let stop = socket.on("post:liked") { data in counters.set(…) }
+//     let stopRooms = socket.on("room:ended", namespace: "/rooms") { data in … }
+//
+// The connection opens when the first listener, room or emit arrives and closes `idleGrace` seconds after the last one goes. A
+// namespace is connected when something uses it. `onConnection(namespace:)` hears every connection the namespace accepts, with
+// whether it is one after a drop or a pause (`resumed`): the moment to read again what the events missed. The frames are read and
+// written by `decodeSocketIOFrame` and `encodeSocketIOEvent`, pure functions a test reads without a server, and a test hands its
+// own `SocketIOTransport`. The closures run where `WebSocket`'s do (the connection's thread on Android, the event loop on the web).
 
 /// A frame of the Engine.IO v4 / Socket.IO v5 protocol, as the client reads it.
 public enum SocketIOPacket {
@@ -32,8 +43,19 @@ public enum SocketIOPacket {
   case event(name: String, data: JSONValue, ack: Int?)
   /// The answer to an emit that asked for one (`43id[…args]`): its first argument.
   case ack(id: Int, data: JSONValue)
-  /// Anything else (a pong, an upgrade, a frame of another namespace): ignored.
+  /// Anything else (a pong, an upgrade, a noop): ignored.
   case other
+}
+
+/// A frame and the namespace it belongs to (`/`, the default one, for Engine.IO's own frames).
+public struct SocketIOFrame {
+  public let namespace: String
+  public let packet: SocketIOPacket
+
+  public init(namespace: String, packet: SocketIOPacket) {
+    self.namespace = namespace
+    self.packet = packet
+  }
 }
 
 /// The WebSocket URL of a Socket.IO server: `https://host` and `/socket.io/` become
@@ -53,24 +75,44 @@ public func socketIOURL(_ base: String, path: String = "/socket.io/") -> String?
   return "\(origin)\(route)?EIO=4&transport=websocket"
 }
 
-/// Reads one text frame.
+/// Reads one text frame of the default namespace; a frame of another namespace is `.other` (`decodeSocketIOFrame` reads them all).
 public func decodeSocketIOPacket(_ text: String) -> SocketIOPacket {
-  if text.isEmpty { return .other }
+  let frame = decodeSocketIOFrame(text)
+  if frame.namespace != "/" { return SocketIOPacket.other }
+  return frame.packet
+}
+
+/// Reads one text frame with its namespace: `42/rooms,["room:ended",{…}]` is an event of `/rooms`.
+public func decodeSocketIOFrame(_ text: String) -> SocketIOFrame {
+  let root = "/"
+  if text.isEmpty { return SocketIOFrame(namespace: root, packet: .other) }
   let engine = text[0..<1]
   if engine == "0" {
     let open = JSON.parse(String(text.dropFirst()))
-    return .open(
-      pingInterval: jsonMemberOf(open, "pingInterval").int ?? 25000,
-      pingTimeout: jsonMemberOf(open, "pingTimeout").int ?? 20000,
+    return SocketIOFrame(
+      namespace: root,
+      packet: .open(
+        pingInterval: jsonMemberOf(open, "pingInterval").int ?? 25000,
+        pingTimeout: jsonMemberOf(open, "pingTimeout").int ?? 20000,
+      ),
     )
   }
-  if engine == "1" { return .close }
-  if engine == "2" { return .ping }
-  if engine != "4" || text.count < 2 { return .other }
+  if engine == "1" { return SocketIOFrame(namespace: root, packet: .close) }
+  if engine == "2" { return SocketIOFrame(namespace: root, packet: .ping) }
+  if engine != "4" || text.count < 2 { return SocketIOFrame(namespace: root, packet: .other) }
   let kind = text[1..<2]
   var rest = String(text.dropFirst(2))
-  // Only the default namespace is ours: a frame naming another (`/admin,…`) is not.
-  if rest.hasPrefix("/") { return .other }
+  var namespace = root
+  // A namespace other than the default one comes first, up to its comma (`/rooms,…`, or a bare `/rooms`).
+  if rest.hasPrefix("/") {
+    var name = ""
+    while !rest.isEmpty && rest[0..<1] != "," {
+      name = name + rest[0..<1]
+      rest = String(rest.dropFirst())
+    }
+    if !rest.isEmpty { rest = String(rest.dropFirst()) }
+    namespace = name
+  }
   var digits = ""
   while !rest.isEmpty && socketIODigit(rest[0..<1]) {
     digits = digits + rest[0..<1]
@@ -79,29 +121,50 @@ public func decodeSocketIOPacket(_ text: String) -> SocketIOPacket {
   let id = Int(digits)
   switch kind {
   case "0":
-    return .connect
+    return SocketIOFrame(namespace: namespace, packet: .connect)
   case "1":
-    return .disconnect
+    return SocketIOFrame(namespace: namespace, packet: .disconnect)
   case "4":
     let refusal = rest.isEmpty ? JSONValue.null : JSON.parse(rest)
-    return .connectError(message: jsonMemberOf(refusal, "message").string ?? "connection refused")
+    return SocketIOFrame(
+      namespace: namespace,
+      packet: .connectError(message: jsonMemberOf(refusal, "message").string ?? "connection refused"),
+    )
   case "2":
-    guard let args = JSON.parse(rest).array, let name = args.first?.string else { return .other }
-    return .event(name: name, data: args.count > 1 ? args[1] : JSONValue.null, ack: id)
+    guard let args = JSON.parse(rest).array, let name = args.first?.string else {
+      return SocketIOFrame(namespace: namespace, packet: .other)
+    }
+    return SocketIOFrame(namespace: namespace, packet: .event(name: name, data: args.count > 1 ? args[1] : JSONValue.null, ack: id))
   case "3":
-    guard let ackId = id else { return .other }
+    guard let ackId = id else { return SocketIOFrame(namespace: namespace, packet: .other) }
     let args = JSON.parse(rest).array ?? []
-    return .ack(id: ackId, data: args.first ?? JSONValue.null)
+    return SocketIOFrame(namespace: namespace, packet: .ack(id: ackId, data: args.first ?? JSONValue.null))
   default:
-    return .other
+    return SocketIOFrame(namespace: namespace, packet: .other)
   }
 }
 
-/// An event frame: `42["name",data]`, or `42<ack>["name",data]` when it asks for an answer.
-public func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none) -> String {
+/// An event frame: `42["name",data]`, `42<ack>["name",data]` when it asks for an answer, `42/rooms,…` on another namespace.
+public func encodeSocketIOEvent(_ name: String, _ data: JSONValue, ack: Int? = none, namespace: String = "/") -> String {
   let args = JSON.stringify(socketIOArray([String.encode(name), data]))
-  if let id = ack { return "42\(id)\(args)" }
-  return "42\(args)"
+  let space = socketIONamespacePrefix(namespace)
+  if let id = ack { return "42\(space)\(id)\(args)" }
+  return "42\(space)\(args)"
+}
+
+/// The frame that connects a namespace, with the handshake's `auth` when there is one: `40{"token":"…"}`, `40/rooms,{…}`.
+public func encodeSocketIOConnect(namespace: String = "/", auth: JSONValue? = none) -> String {
+  let space = socketIONamespacePrefix(namespace)
+  if let payload = auth { return "40\(space)\(JSON.stringify(payload))" }
+  return "40\(space)"
+}
+
+/// The frame that leaves a namespace: `41`, `41/rooms,`.
+public func encodeSocketIODisconnect(namespace: String = "/") -> String { "41\(socketIONamespacePrefix(namespace))" }
+
+private func socketIONamespacePrefix(_ namespace: String) -> String {
+  if namespace.isEmpty || namespace == "/" { return "" }
+  return "\(namespace),"
 }
 
 private func socketIODigit(_ character: String) -> Bool {
@@ -112,12 +175,123 @@ private func socketIOArray(_ items: [JSONValue]) -> JSONValue {
   JSON.parse("[" + items.map { JSON.stringify($0) }.joined(separator: ",") + "]")
 }
 
-/// One connection to a Socket.IO server's default namespace, reconnecting by itself until `close()`.
+/// One open connection as a transport hands it over: what sends a text frame (`false` when it is not open) and what closes it.
+public struct SocketIOLink {
+  public let send: (String) -> Bool
+  public let close: () -> Void
+
+  public init(send: (String) -> Bool, close: () -> Void) {
+    self.send = send
+    self.close = close
+  }
+}
+
+/// How a client opens its connection: `open(url, onMessage, onClose)` hands over the link, calls `onMessage` with each text frame
+/// and `onClose` once, when the connection ends (also after the link's own `close`). The real one is `WebSocket`; a test hands its
+/// own and plays the server.
+public struct SocketIOTransport {
+  public let open: (String, (String) -> Void, () -> Void) -> SocketIOLink
+
+  public init(open: (String, (String) -> Void, () -> Void) -> SocketIOLink) {
+    self.open = open
+  }
+
+  /// The platform's WebSocket (`WebSocket.connect`).
+  public static var webSocket: SocketIOTransport {
+    SocketIOTransport(open: { url, onMessage, onClose in
+      let socket = WebSocket.connect(
+        url,
+        onOpen: {},
+        onMessage: { text in onMessage(text) },
+        onBinary: { _ in },
+        onClose: { _, _ in onClose() },
+        onError: { _ in },
+      )
+      return SocketIOLink(send: { text in socket.send(text) }, close: { socket.close() })
+    })
+  }
+}
+
+/// Where a client's connection is.
+public enum SocketIOState: String {
+  /// Nothing uses it: no connection.
+  case idle
+  /// The connection is being made, or a namespace is being accepted.
+  case connecting
+  /// A namespace accepted the connection.
+  case connected
+  /// The connection dropped: the next attempt waits its backoff.
+  case waiting
+  /// The app is in the background: no connection until it comes back.
+  case paused
+  /// The device has no network: no attempt until it has one.
+  case offline
+  /// `close()`: no connection again.
+  case closed
+}
+
+/// A room on the server that this app wants while a view shows what it carries: the key that names it here (`post:123`), its
+/// namespace, the event that joins it and the one that leaves it, with their payload. Two views that want the same key share one
+/// join; it is left when the last of them goes, and joined again after every reconnection (a server keeps no room across them).
+public struct SocketIORoom {
+  public let key: String
+  public var namespace: String = "/"
+  public let join: String
+  public var leave: String? = none
+  public var payload: JSONValue = JSONValue.null
+}
+
+private final class SocketIOListener {
+  let id: Int
+  let namespace: String
+  let event: String
+  let call: (JSONValue) -> Void
+
+  init(id: Int, namespace: String, event: String, call: (JSONValue) -> Void) {
+    self.id = id
+    self.namespace = namespace
+    self.event = event
+    self.call = call
+  }
+}
+
+private final class SocketIOHook {
+  let id: Int
+  let namespace: String
+  let connected: (Bool) -> Void
+  let disconnected: () -> Void
+
+  init(id: Int, namespace: String, connected: (Bool) -> Void, disconnected: () -> Void) {
+    self.id = id
+    self.namespace = namespace
+    self.connected = connected
+    self.disconnected = disconnected
+  }
+}
+
+private final class SocketIOWanted {
+  let id: Int
+  let room: SocketIORoom
+  /// The views that want it.
+  var holders: Int = 1
+  /// Its settle passed: it is joined whenever its namespace is connected.
+  var active: Bool = false
+  /// When it became active, to leave the oldest past the client's `roomLimit`.
+  var since: Double = 0.0
+
+  init(id: Int, room: SocketIORoom) {
+    self.id = id
+    self.room = room
+  }
+}
+
+/// One connection to a Socket.IO server, its namespaces multiplexed over it, reconnecting by itself until `close()`.
 ///
-/// `onConnect` runs on every connection the namespace accepts, the first and each one after a drop: a server keeps no
-/// room across connections, so what joins a room belongs there. `onDisconnect` runs when an accepted connection is lost
-/// (never for `close()`). Emits made while not connected wait for the next connection; an ack whose connection is lost
+/// `onConnect` runs on every connection the default namespace accepts, the first and each one after a drop, and `onDisconnect`
+/// when an accepted connection is lost (never for `close()`); `onConnection(namespace:)` is the same for any namespace, with a
+/// call that stops it. Emits made while a namespace is not connected wait for its next connection; an ack whose connection is lost
 /// never answers.
+@Observable
 public final class SocketIOClient {
   /// The server's base URL (`https://api.example.com`).
   public let base: String
@@ -125,19 +299,51 @@ public final class SocketIOClient {
   public let path: String
   /// The waits between reconnections.
   public let backoff: WebSocketBackoff
-  /// Runs on every accepted connection.
-  public var onConnect: () -> Void = {}
-  /// Runs when an accepted connection is lost.
-  public var onDisconnect: () -> Void = {}
+  /// Where the connection is.
+  public private(set) var state: SocketIOState = SocketIOState.idle
 
-  private var socket: WebSocket? = none
-  private var listeners: [String: [(JSONValue) -> Void]] = [:]
-  private var acks: [Int: (JSONValue) -> Void] = [:]
-  private var waiting: [String] = []
-  private var nextAck = 0
-  private var attempt = 0
-  private var connected = false
-  private var closed = false
+  /// Runs on every connection the default namespace accepts.
+  @ObservationIgnored public var onConnect: () -> Void = {}
+  /// Runs when an accepted connection of the default namespace is lost.
+  @ObservationIgnored public var onDisconnect: () -> Void = {}
+  /// The handshake's `auth` (Socket.IO's `auth`), asked anew for each namespace's connection, so a bearer refreshed since the last
+  /// one is the one sent; none sends none.
+  @ObservationIgnored public var auth: (() async -> JSONValue?)? = none
+  /// How the connection is made (`SocketIOTransport.webSocket`; a test's own).
+  @ObservationIgnored public var transport: SocketIOTransport = SocketIOTransport.webSocket
+  /// Seconds in the background before the connection pauses (none: it never does). Coming back connects again at once.
+  @ObservationIgnored public var backgroundPause: Double? = 10.0
+  /// Seconds the connection stays once nothing uses it, so a screen replaced by another that listens too does not reconnect.
+  @ObservationIgnored public var idleGrace: Double = 10.0
+  /// The rooms joined at most per namespace: past it the oldest is left (a server caps them too, and drops its own oldest).
+  @ObservationIgnored public var roomLimit: Int = 18
+
+  @ObservationIgnored private var link: SocketIOLink? = none
+  /// Each link is a generation: a frame or a close of an older one is not this one's.
+  @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var listeners: [SocketIOListener] = []
+  @ObservationIgnored private var hooks: [SocketIOHook] = []
+  @ObservationIgnored private var wanted: [SocketIOWanted] = []
+  /// The namespaces asked for on this link, and which of them accepted it.
+  @ObservationIgnored private var asked: [String] = []
+  @ObservationIgnored private var accepted: [String] = []
+  /// The namespaces some link accepted before: the next acceptance is a resumption.
+  @ObservationIgnored private var everAccepted: [String] = []
+  @ObservationIgnored private var waiting: [String: [String]] = [:]
+  @ObservationIgnored private var acks: [Int: (JSONValue) -> Void] = [:]
+  @ObservationIgnored private var nextId = 0
+  @ObservationIgnored private var attempt = 0
+  @ObservationIgnored private var refusals: [String: Int] = [:]
+  @ObservationIgnored private var heartbeat = 45000.0
+  @ObservationIgnored private var lastHeard = 0.0
+  @ObservationIgnored private var legacy = false
+  @ObservationIgnored private var closed = false
+  @ObservationIgnored private var away = 0
+  @ObservationIgnored private var idleCheck = 0
+  @ObservationIgnored private var stopLifecycle: (() -> Void)? = none
+  @ObservationIgnored private var stopNetwork: (() -> Void)? = none
+
+  private static var connections: [String: SocketIOClient] = [:]
 
   public init(_ base: String, path: String = "/socket.io/", backoff: WebSocketBackoff = WebSocketBackoff.realtime) {
     self.base = base
@@ -145,96 +351,426 @@ public final class SocketIOClient {
     self.backoff = backoff
   }
 
-  /// Whether the namespace has accepted the current connection.
-  public var isConnected: Bool { connected }
-
-  /// Calls `listener` with the first argument of every `event` the server sends.
-  public func on(_ event: String, _ listener: (JSONValue) -> Void) {
-    var list = listeners[event] ?? []
-    list.append(listener)
-    listeners[event] = list
+  /// The app's one connection to `base` at `path`: every screen that listens to that server shares it.
+  public static func shared(_ base: String, path: String = "/socket.io/") -> SocketIOClient {
+    let key = "\(base)|\(path)"
+    if let held = SocketIOClient.connections[key] { return held }
+    let made = SocketIOClient(base, path: path)
+    SocketIOClient.connections = SocketIOClient.connections.setting(key, made)
+    return made
   }
 
-  /// Sends an event, now when connected, else on the next connection. With `ack`, the server's answer reaches it.
-  public func emit(_ event: String, _ data: JSONValue, ack: ((JSONValue) -> Void)? = none) {
+  /// Whether the default namespace has accepted the current connection.
+  public var isConnected: Bool { accepted.contains("/") }
+
+  /// Whether `namespace` has accepted the current connection.
+  public func connected(_ namespace: String) -> Bool { accepted.contains(namespace) }
+
+  /// Calls `listener` with the first argument of every `event` the server sends on `namespace`; returns the call that stops it.
+  public func on(_ event: String, namespace: String = "/", _ listener: (JSONValue) -> Void) -> () -> Void {
+    nextId += 1
+    let id = nextId
+    listeners.append(SocketIOListener(id: id, namespace: namespace, event: event, call: listener))
+    use(namespace)
+    return {
+      self.listeners = self.listeners.filter { $0.id != id }
+      self.released()
+    }
+  }
+
+  /// Calls `connected` on every connection `namespace` accepts, with whether it follows a drop or a pause (the moment to read again
+  /// what the events missed), and `disconnected` when one is lost; returns the call that stops it.
+  public func onConnection(namespace: String = "/", connected: (Bool) -> Void, disconnected: () -> Void = {}) -> () -> Void {
+    nextId += 1
+    let id = nextId
+    hooks.append(SocketIOHook(id: id, namespace: namespace, connected: connected, disconnected: disconnected))
+    use(namespace)
+    return {
+      self.hooks = self.hooks.filter { $0.id != id }
+      self.released()
+    }
+  }
+
+  /// Wants `room` until the call it returns: joined once it has been wanted `settle` seconds (a row scrolled past is never
+  /// joined), shared with every other view that wants the same key, left when the last of them goes.
+  public func subscribe(_ room: SocketIORoom, settle: Double = 0.0) -> () -> Void {
+    let entry: SocketIOWanted
+    if let held = wanted.first(where: { $0.room.key == room.key && $0.room.namespace == room.namespace }) {
+      held.holders += 1
+      entry = held
+    } else {
+      nextId += 1
+      entry = SocketIOWanted(id: nextId, room: room)
+      wanted.append(entry)
+      use(room.namespace)
+      if settle <= 0.0 {
+        activate(entry)
+      } else {
+        _ = Task.run { _ in
+          try await sleep(for: .milliseconds(Int(settle * 1000.0)))
+          if entry.holders > 0 && !entry.active { self.activate(entry) }
+        }
+      }
+    }
+    var done = false
+    return {
+      if done { return }
+      done = true
+      self.unwant(entry)
+    }
+  }
+
+  /// The room keys joined now (wanted and settled), oldest first.
+  public func joinedRooms(namespace: String = "/") -> [String] {
+    wanted.filter { $0.active && $0.room.namespace == namespace }.map { $0.room.key }
+  }
+
+  /// Sends an event on `namespace`, now when it is connected, else on its next connection. With `ack`, the server's answer reaches it.
+  public func emit(_ event: String, _ data: JSONValue, namespace: String = "/", ack: ((JSONValue) -> Void)? = none) {
     var id: Int? = none
     if let answer = ack {
-      nextAck += 1
-      acks[nextAck] = answer
-      id = nextAck
+      nextId += 1
+      acks[nextId] = answer
+      id = nextId
     }
-    let frame = encodeSocketIOEvent(event, data, ack: id)
-    if connected, let open = socket, open.send(frame) { return }
-    waiting.append(frame)
+    let frame = encodeSocketIOEvent(event, data, ack: id, namespace: namespace)
+    if accepted.contains(namespace), let open = link, open.send(frame) { return }
+    var queue = waiting[namespace] ?? []
+    queue.append(frame)
+    waiting[namespace] = queue
+    use(namespace)
   }
 
-  /// Opens the connection. Calling it again while one is open does nothing.
+  /// Opens the connection with the default namespace (what a client that only speaks it calls). Calling it again does nothing.
   public func connect() {
-    if socket != none { return }
-    closed = false
-    open()
+    legacy = true
+    use("/")
+  }
+
+  /// Connects again now, with a fresh `auth`: the signed-in account changed.
+  public func reconnect() {
+    if closed { return }
+    drop(reconnecting: false)
+    attempt = 0
+    start()
+  }
+
+  /// Leaves the connection until `resume()`: what the app's move to the background does by itself after `backgroundPause`.
+  public func pause() {
+    if closed || state == SocketIOState.idle { return }
+    drop(reconnecting: false)
+    state = SocketIOState.paused
+  }
+
+  /// Connects again at once after a pause, a drop or a network that came back; each namespace's `onConnection` hears it as resumed.
+  public func resume() {
+    if closed { return }
+    if link != none && (state == SocketIOState.connecting || state == SocketIOState.connected) { return }
+    attempt = 0
+    start()
   }
 
   /// Closes the connection for good: no reconnection, no `onDisconnect`.
   public func close() {
     closed = true
-    connected = false
-    waiting = []
-    acks = [:]
-    if let open = socket { open.close() }
-    socket = none
+    drop(reconnecting: false)
+    waiting = [:]
+    state = SocketIOState.closed
+    stopLifecycle?()
+    stopNetwork?()
+    stopLifecycle = none
+    stopNetwork = none
   }
 
-  private func open() {
+  /// The namespaces something uses now.
+  private func used() -> [String] {
+    var names: [String] = legacy ? ["/"] : []
+    for item in listeners { if !names.contains(item.namespace) { names.append(item.namespace) } }
+    for item in hooks { if !names.contains(item.namespace) { names.append(item.namespace) } }
+    for item in wanted { if !names.contains(item.room.namespace) { names.append(item.room.namespace) } }
+    for (name, frames) in waiting { if !frames.isEmpty && !names.contains(name) { names.append(name) } }
+    return names
+  }
+
+  /// Something uses `namespace`: the connection opens, or the namespace is asked for on the one that is open.
+  private func use(_ namespace: String) {
+    if closed { return }
+    idleCheck += 1
+    if link == none {
+      if state == SocketIOState.idle || (state == SocketIOState.waiting && attempt == 0) { start() }
+      return
+    }
+    if opened && !asked.contains(namespace) { ask(namespace) }
+  }
+
+  /// The engine's handshake arrived on the current link: namespaces may be asked for.
+  @ObservationIgnored private var opened = false
+
+  private func start() {
+    if closed { return }
+    observe()
+    if used().isEmpty {
+      state = SocketIOState.idle
+      return
+    }
+    if !AppLifecycle.isForeground && backgroundPause != none {
+      state = SocketIOState.paused
+      return
+    }
+    if !NetworkStatus.isOnline {
+      state = SocketIOState.offline
+      return
+    }
+    if link != none { return }
     guard let url = socketIOURL(base, path: path) else { return }
-    socket = WebSocket.connect(
+    generation += 1
+    let mine = generation
+    state = SocketIOState.connecting
+    opened = false
+    asked = []
+    accepted = []
+    link = transport.open(
       url,
-      onOpen: {},
-      onMessage: { text in self.receive(text) },
-      onBinary: { _ in },
-      onClose: { _, _ in self.dropped() },
-      onError: { _ in },
+      { text in if mine == self.generation { self.receive(text) } },
+      { if mine == self.generation { self.dropped() } },
     )
   }
 
+  /// Asks `namespace` to accept the connection, with a fresh `auth`.
+  private func ask(_ namespace: String) {
+    asked.append(namespace)
+    let mine = generation
+    guard let provider = auth else {
+      _ = link?.send(encodeSocketIOConnect(namespace: namespace))
+      return
+    }
+    _ = Task.run { _ in
+      let payload = await provider()
+      if mine == self.generation { _ = self.link?.send(encodeSocketIOConnect(namespace: namespace, auth: payload)) }
+    }
+  }
+
   private func receive(_ text: String) {
-    switch decodeSocketIOPacket(text) {
-    case .open(_, _):
-      _ = socket?.send("40")
+    lastHeard = Date.now.millisecondsSince1970
+    let frame = decodeSocketIOFrame(text)
+    let namespace = frame.namespace
+    switch frame.packet {
+    case .open(let interval, let timeout):
+      heartbeat = Double(interval + timeout)
+      opened = true
+      for name in used() { if !asked.contains(name) { ask(name) } }
+      watch(generation)
     case .ping:
-      _ = socket?.send("3")
+      _ = link?.send("3")
     case .connect:
-      connected = true
-      attempt = 0
-      let frames = waiting
-      waiting = []
-      for frame in frames {
-        if let open = socket, !open.send(frame) { waiting.append(frame) }
-      }
-      onConnect()
+      admitted(namespace)
     case .event(let name, let data, _):
-      for listener in listeners[name] ?? [] { listener(data) }
+      for item in listeners {
+        if item.namespace == namespace && item.event == name { item.call(data) }
+      }
     case .ack(let id, let data):
       if let answer = acks.removeValue(forKey: id) { answer(data) }
-    case .disconnect, .close, .connectError(_):
-      socket?.close()
+    case .connectError(_):
+      refused(namespace)
+    case .disconnect:
+      let was = accepted.contains(namespace)
+      accepted = accepted.filter { $0 != namespace }
+      if was { lost(namespace) }
+      refused(namespace)
+    case .close:
+      drop(reconnecting: true)
     case .other:
       return
     }
   }
 
-  private func dropped() {
-    let wasConnected = connected
-    connected = false
-    socket = none
-    acks = [:]
-    if closed { return }
-    if wasConnected { onDisconnect() }
-    let wait = backoff.delay(afterAttempt: attempt, unit: Double.random(in: 0.0, to: 1.0))
-    attempt += 1
+  /// `namespace` accepted the connection: what waited is sent, its rooms joined, its hooks told.
+  private func admitted(_ namespace: String) {
+    if !accepted.contains(namespace) { accepted.append(namespace) }
+    attempt = 0
+    refusals[namespace] = 0
+    state = SocketIOState.connected
+    let resumed = everAccepted.contains(namespace)
+    if !resumed { everAccepted.append(namespace) }
+    let frames = waiting[namespace] ?? []
+    waiting[namespace] = []
+    for frame in frames {
+      if let open = link, !open.send(frame) {
+        var queue = waiting[namespace] ?? []
+        queue.append(frame)
+        waiting[namespace] = queue
+      }
+    }
+    for entry in wanted {
+      if entry.active && entry.room.namespace == namespace { emit(entry.room.join, entry.room.payload, namespace: namespace) }
+    }
+    for hook in hooks { if hook.namespace == namespace { hook.connected(resumed) } }
+    if namespace == "/" { onConnect() }
+  }
+
+  /// `namespace` refused the connection (a bearer that expired, a server that left the namespace): asked again after its own
+  /// backoff, with a fresh `auth`, on the same link.
+  private func refused(_ namespace: String) {
+    asked = asked.filter { $0 != namespace }
+    let count = refusals[namespace] ?? 0
+    refusals[namespace] = count + 1
+    let mine = generation
+    let wait = backoff.delay(afterAttempt: count + 2, unit: Double.random(in: 0.0, to: 1.0))
     _ = Task.run { _ in
       try await sleep(for: .milliseconds(Int(wait * 1000.0)))
-      if !self.closed && self.socket == none { self.open() }
+      if mine == self.generation && self.opened && !self.asked.contains(namespace) && self.used().contains(namespace) {
+        self.ask(namespace)
+      }
     }
+  }
+
+  private func lost(_ namespace: String) {
+    for hook in hooks { if hook.namespace == namespace { hook.disconnected() } }
+    if namespace == "/" { onDisconnect() }
+  }
+
+  /// The link's end, from the server or the network: the namespaces it held are lost, and the next one waits its backoff.
+  private func dropped() {
+    drop(reconnecting: true)
+  }
+
+  /// Ends the current link. `reconnecting`: the next one is scheduled after the backoff.
+  private func drop(reconnecting: Bool) {
+    generation += 1
+    let had = accepted
+    let open = link
+    link = none
+    opened = false
+    asked = []
+    accepted = []
+    acks = [:]
+    open?.close()
+    for name in had { lost(name) }
+    if !reconnecting || closed { return }
+    if used().isEmpty {
+      state = SocketIOState.idle
+      return
+    }
+    if !NetworkStatus.isOnline {
+      state = SocketIOState.offline
+      return
+    }
+    state = SocketIOState.waiting
+    let wait = backoff.delay(afterAttempt: attempt, unit: Double.random(in: 0.0, to: 1.0))
+    attempt += 1
+    let mine = generation
+    _ = Task.run { _ in
+      try await sleep(for: .milliseconds(Int(wait * 1000.0)))
+      if mine == self.generation && self.state == SocketIOState.waiting { self.start() }
+    }
+  }
+
+  /// The server's heartbeat: a link that heard nothing (not even a ping) for its interval and timeout is dead, though the
+  /// platform has not said so yet (a phone that changed networks).
+  private func watch(_ mine: Int) {
+    _ = Task.run { _ in
+      while mine == self.generation {
+        try await sleep(for: .milliseconds(Int(self.heartbeat)))
+        if mine != self.generation { return }
+        if Date.now.millisecondsSince1970 - self.lastHeard > self.heartbeat {
+          self.drop(reconnecting: true)
+          return
+        }
+      }
+    }
+  }
+
+  private func activate(_ entry: SocketIOWanted) {
+    entry.active = true
+    entry.since = Date.now.millisecondsSince1970
+    let namespace = entry.room.namespace
+    if accepted.contains(namespace) { emit(entry.room.join, entry.room.payload, namespace: namespace) }
+    let active = wanted.filter { $0.active && $0.room.namespace == namespace }
+    if active.count <= roomLimit { return }
+    // Past the limit, the room joined longest ago is left (its views keep it wanted: it is joined again when a newer one goes).
+    var oldest = active[0]
+    for item in active { if item.since < oldest.since { oldest = item } }
+    leave(oldest)
+  }
+
+  private func leave(_ entry: SocketIOWanted) {
+    if !entry.active { return }
+    entry.active = false
+    if let event = entry.room.leave, accepted.contains(entry.room.namespace) {
+      emit(event, entry.room.payload, namespace: entry.room.namespace)
+    }
+  }
+
+  private func unwant(_ entry: SocketIOWanted) {
+    entry.holders -= 1
+    if entry.holders > 0 { return }
+    leave(entry)
+    let gone = entry.id
+    wanted = wanted.filter { $0.id != gone }
+    // A room left under the limit lets one that waited in.
+    let namespace = entry.room.namespace
+    if wanted.filter({ $0.active && $0.room.namespace == namespace }).count < roomLimit {
+      if let next = wanted.last(where: { !$0.active && $0.room.namespace == namespace && $0.since > 0.0 }) { activate(next) }
+    }
+    released()
+  }
+
+  /// Something stopped using the connection: once nothing has for `idleGrace` seconds, the namespaces nobody uses are left and,
+  /// when none is used, the connection closes.
+  private func released() {
+    idleCheck += 1
+    let mine = idleCheck
+    _ = Task.run { _ in
+      try await sleep(for: .milliseconds(Int(self.idleGrace * 1000.0)))
+      if mine == self.idleCheck { self.trim() }
+    }
+  }
+
+  private func trim() {
+    let names = used()
+    if names.isEmpty {
+      drop(reconnecting: false)
+      state = closed ? SocketIOState.closed : SocketIOState.idle
+      return
+    }
+    for name in asked {
+      if !names.contains(name) {
+        _ = link?.send(encodeSocketIODisconnect(namespace: name))
+        asked = asked.filter { $0 != name }
+        accepted = accepted.filter { $0 != name }
+      }
+    }
+  }
+
+  /// The app's place in front and the device's network, watched from the first connection.
+  private func observe() {
+    if stopLifecycle != none { return }
+    stopLifecycle = AppLifecycle.onChange { front in self.moved(front) }
+    stopNetwork = NetworkStatus.onChange { self.networkChanged() }
+  }
+
+  private func moved(_ front: Bool) {
+    away += 1
+    if front {
+      if state == SocketIOState.paused { resume() }
+      return
+    }
+    guard let wait = backgroundPause else { return }
+    let mine = away
+    _ = Task.run { _ in
+      try await sleep(for: .milliseconds(Int(wait * 1000.0)))
+      if mine == self.away && !AppLifecycle.isForeground { self.pause() }
+    }
+  }
+
+  private func networkChanged() {
+    if closed { return }
+    if NetworkStatus.isOnline {
+      if state == SocketIOState.offline || state == SocketIOState.waiting { resume() }
+      return
+    }
+    if state == SocketIOState.idle || state == SocketIOState.paused { return }
+    drop(reconnecting: false)
+    state = SocketIOState.offline
   }
 }

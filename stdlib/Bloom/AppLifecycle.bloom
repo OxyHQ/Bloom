@@ -18,6 +18,7 @@ extern module "./app-lifecycle" {
   private func observeAppForeground(_ onChange: (Bool) -> Void) -> () -> Void
   private func networkKindName() -> String
   private func networkIsMetered() -> Bool
+  private func networkIsOnline() -> Bool
   private func observeNetwork(_ onChange: () -> Void) -> () -> Void
 }
 
@@ -68,6 +69,12 @@ public struct NetworkStatus {
   /// unknown link is not metered, so a preference such as "on Wi-Fi only" never silently means "never".
   public static var isMetered: Bool { networkIsMetered() }
 
-  /// Calls `action` each time the network changes (its kind or whether it is metered), from now on; returns the call that stops it.
+  /// Whether the device has a network at all: what a connection that reconnects by itself waits for instead of retrying into
+  /// nothing (`SocketIOClient`). The web reads `navigator.onLine` (false only when the browser knows it is offline), Android whether
+  /// there is a default network. A program with neither is online.
+  public static var isOnline: Bool { networkIsOnline() }
+
+  /// Calls `action` each time the network changes (its kind, whether it is metered, whether there is one), from now on; returns the
+  /// call that stops it.
   public static func onChange(_ action: () -> Void) -> () -> Void { observeNetwork(action) }
 }

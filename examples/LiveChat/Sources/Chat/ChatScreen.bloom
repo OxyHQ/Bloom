@@ -1,0 +1,60 @@
+// A conversation's screen: it follows the conversation while it is open (a `.task` whose `defer` runs when the screen goes: the
+// room is left and the listeners stop), draws the messages as they arrive, who is typing, the connection's state and the receipt
+// under the reader's last message.
+
+public struct ChatScreen: View {
+  let store: ChatStore
+  @State private var draft = ""
+  @State private var sent = 0
+
+  /// The receipt under the reader's last message: whether someone else has read up to it.
+  func seen(_ message: ChatMessage) -> Bool {
+    store.readUpTo.contains { who, id in who != store.me && id == message.id }
+  }
+
+  func send() {
+    let count = sent + 1
+    sent = count
+    let now = Date.now.millisecondsSince1970
+    store.send(draft, id: "\(store.me)-\(Int(now))-\(count)", at: now)
+    draft = ""
+  }
+
+  var body: some View {
+    let socket = SocketIOClient.shared(chatServer)
+    let mine = store.messages.items.last { $0.authorId == store.me }
+    VStack(spacing: .sm) {
+      if socket.state != SocketIOState.connected { Text("Connecting…").font(.caption1).foreground(.muted) }
+      ScrollView {
+        VStack(spacing: .xs) {
+          for message in store.messages.items {
+            VStack(spacing: .none) {
+              Text(message.text).opacity(message.pending ? .half : .opaque)
+              if message.id == mine?.id && seen(message) { Text("Seen").font(.caption2).foreground(.muted) }
+            }
+            .id(message.id)
+            .alignSelf(message.authorId == store.me ? .end : .start)
+          }
+        }
+        .padding(.horizontal, .lg)
+      }
+      if !store.typing.present.isEmpty { Text("\(store.typing.present.joined(separator: ", ")) typing…").font(.caption1).foreground(.muted) }
+      HStack(spacing: .sm) {
+        TextField(
+          Binding(get: draft, set: { text in
+            draft = text
+            store.typed(at: Date.now.millisecondsSince1970)
+          }),
+          "Message",
+        )
+        Button("Send") { send() }
+      }
+      .padding(.horizontal, .lg)
+    }
+    .task(id: store.conversationId) {
+      let stop = store.follow()
+      defer { stop() }
+      await Task.cancellation
+    }
+  }
+}

@@ -62,11 +62,32 @@ export function networkIsMetered(): boolean {
   return info?.type === 'cellular' || info?.saveData === true;
 }
 
-/** Calls `onChange` at each change of the connection from now on; returns the unsubscribe (nothing where the browser has no API). */
+/** Whether the device has a network: false only when the browser knows it is offline (`navigator.onLine`); true off a browser. */
+export function networkIsOnline(): boolean {
+  const known = (globalThis as { navigator?: { onLine?: boolean } }).navigator?.onLine;
+  return known !== false;
+}
+
+type OnlineTarget = {
+  addEventListener(type: 'online' | 'offline', listener: () => void): void;
+  removeEventListener(type: 'online' | 'offline', listener: () => void): void;
+};
+
+/**
+ * Calls `onChange` at each change of the connection from now on (the Network Information API's `change`, and the window's `online`
+ * and `offline`); returns the unsubscribe (nothing where there is neither).
+ */
 export function observeNetwork(onChange: () => void): () => void {
   const info = connection();
-  if (!info?.addEventListener) return () => {};
   const changed = () => onChange();
-  info.addEventListener('change', changed);
-  return () => info.removeEventListener?.('change', changed);
+  info?.addEventListener?.('change', changed);
+  const win = (globalThis as { window?: OnlineTarget }).window;
+  const page = win && typeof win.addEventListener === 'function' ? win : undefined;
+  page?.addEventListener('online', changed);
+  page?.addEventListener('offline', changed);
+  return () => {
+    info?.removeEventListener?.('change', changed);
+    page?.removeEventListener('online', changed);
+    page?.removeEventListener('offline', changed);
+  };
 }

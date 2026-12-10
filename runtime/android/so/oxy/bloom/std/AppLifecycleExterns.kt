@@ -109,6 +109,16 @@ internal fun networkIsMetered(): Boolean {
     !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
 }
 
+/** Whether there is a default network; a system that refuses to say counts as online (a connection then tries, and fails as it would). */
+internal fun networkIsOnline(): Boolean {
+  val manager = connectivity ?: return true
+  return try {
+    manager.activeNetwork != null
+  } catch (_: RuntimeException) {
+    true
+  }
+}
+
 /** Calls [onChange] on the main thread at each change of the default network; the call it returns stops it. */
 internal fun observeNetwork(onChange: () -> Unit): () -> Unit {
   val manager = connectivity ?: return {}

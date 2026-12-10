@@ -1,0 +1,262 @@
+// Bloom (realtime): the stores a live event lands in, so a view that reads them updates when the server says something changed.
+// Each is an `@Observable` store whose writes take the server's order (a sequence number or a timestamp, `version`), so a
+// snapshot read over HTTP and the events that cross it on the wire never double count, whatever order they arrive in:
+//
+// - `LiveCounters`: numbers the server sends whole (a post's likes after a like), drawn over the snapshot the row holds.
+// - `LiveList`: records by id (a conversation's messages): a snapshot, then upserts and removals; events that arrive before the
+//   snapshot wait for it, and those older than it are dropped.
+// - `LivePresence`: who is doing something now (typing, online), each forgotten when its time runs out unless it is said again.
+//
+//     // Wherever the events arrive (one listener for the app):
+//     socket.on("post:liked") { data in
+//       counters.set(data["postId"]?.string ?? "", "likes", data["likesCount"]?.int, version: liveVersion(data["timestamp"]))
+//     }
+//     // In the row: the event's number while the row still draws the snapshot it arrived over.
+//     Text("\(counters.count(post.id, "likes", shown: post.likes))")
+//
+// The sockets they are fed from are `SocketIOClient`'s (SocketIO.bloom); a REST read is the app's own.
+
+/// The server's order of an event, in milliseconds: an ISO timestamp (`2026-12-10T08:00:00.000Z`), a number (a sequence or epoch
+/// milliseconds), or now when it says neither (the order the events arrive in).
+public func liveVersion(_ value: JSONValue?) -> Double {
+  guard let given = value else { return Date.now.millisecondsSince1970 }
+  if let number = given.number { return number }
+  if let text = given.string, let date = try? Date(text, strategy: .iso8601) {
+    let ms = date.millisecondsSince1970
+    if !ms.isNaN { return ms }
+  }
+  return Date.now.millisecondsSince1970
+}
+
+private final class LiveCount {
+  let value: Int
+  let version: Double
+  /// The snapshot the row drew when it first read this number: once the row draws another (a newer read), the row's wins.
+  var over: Int? = none
+
+  init(value: Int, version: Double) {
+    self.value = value
+    self.version = version
+  }
+}
+
+/// Counters by id and field that the server sends whole, never as a change (a post's likes, replies, reposts): the newest by the
+/// server's `version` wins, an older one arriving late is dropped, and a counter the server leaves out (hidden by its owner) is
+/// left as it is.
+@Observable
+public final class LiveCounters {
+  /// What the events said, by `id|field`: what the views read, so a change draws them again.
+  public private(set) var values: [String: Int] = [:]
+  @ObservationIgnored private var held: [String: LiveCount] = [:]
+
+  public init() {}
+
+  /// The count of `field` on `id` to draw over `shown`, the snapshot the view holds: the event's number while the view still draws
+  /// the snapshot it arrived over, else `shown` (a read made since replaced it, and a read is never older than an event it shows).
+  public func count(_ id: String, _ field: String, shown: Int) -> Int {
+    let key = "\(id)|\(field)"
+    guard let live = values[key], let entry = held[key] else { return shown }
+    if entry.over == none { entry.over = shown }
+    return entry.over == shown ? live : shown
+  }
+
+  /// Sets `field` of `id` to `value` as of `version`; none (a counter the event leaves out) changes nothing. Whether it was applied:
+  /// an equal or newer version held keeps its number.
+  public func set(_ id: String, _ field: String, _ value: Int?, version: Double) -> Bool {
+    guard let number = value else { return false }
+    if id.isEmpty { return false }
+    let key = "\(id)|\(field)"
+    if let entry = held[key], entry.version >= version { return false }
+    let entry = LiveCount(value: number, version: version)
+    // The row drew a snapshot already: the new number is drawn over that same one.
+    if let previous = held[key] { entry.over = previous.over }
+    held[key] = entry
+    values = values.setting(key, number)
+    return true
+  }
+
+  /// Forgets every counter of `id` (the post went away).
+  public func forget(_ id: String) {
+    let prefix = "\(id)|"
+    let keys = values.keys.filter { $0.hasPrefix(prefix) }
+    if keys.isEmpty { return }
+    var next = values
+    for key in keys {
+      next.removeValue(forKey: key)
+      held.removeValue(forKey: key)
+    }
+    values = next
+  }
+}
+
+/// A change to a `LiveList` that arrived before its snapshot.
+private final class LiveChange<Item> {
+  let id: String
+  let item: Item?
+  let version: Double
+
+  init(id: String, item: Item?, version: Double) {
+    self.id = id
+    self.item = item
+    self.version = version
+  }
+}
+
+/// Records by id kept live: a snapshot (`load`), then the events' upserts and removals, each with the server's `version`, and the
+/// app's own records drawn before the server has them (`put`). One
+/// record is never there twice (an upsert of an id held replaces it in place), a change older than what is held is dropped, and
+/// changes that arrive before the first snapshot are applied over it once it lands, unless the snapshot is newer. `order` keeps the
+/// records sorted (a chat's by time); without it a new record goes first (a feed's newest on top).
+@Observable
+public final class LiveList<Item> {
+  public private(set) var items: [Item] = []
+  /// A snapshot has landed.
+  public private(set) var loaded: Bool = false
+  @ObservationIgnored private let key: (Item) -> String
+  @ObservationIgnored private let order: ((Item, Item) -> Bool)?
+  @ObservationIgnored private var versions: [String: Double] = [:]
+  @ObservationIgnored private var snapshotVersion: Double = 0.0
+  @ObservationIgnored private var early: [LiveChange<Item>] = []
+
+  public init(key: (Item) -> String, order: ((Item, Item) -> Bool)? = none) {
+    self.key = key
+    self.order = order
+  }
+
+  /// The record of `id`, when it is held.
+  public func item(_ id: String) -> Item? { items.first { key($0) == id } }
+
+  /// The snapshot as of `version` (when the read was made, or the server's sequence it answered with): it replaces the records,
+  /// then the changes that arrived meanwhile and are newer than it are applied over it.
+  public func load(_ snapshot: [Item], version: Double) {
+    snapshotVersion = version
+    let drawn = versions
+    versions = [:]
+    var seen: [String] = []
+    var next: [Item] = []
+    for item in snapshot {
+      let id = key(item)
+      if seen.contains(id) { continue }
+      seen.append(id)
+      next.append(item)
+      versions[id] = version
+    }
+    // What was drawn before the server had it (`put`) stays until the server's copy comes.
+    for item in items {
+      let id = key(item)
+      if drawn[id] == -1.0 && !seen.contains(id) {
+        next.append(item)
+        versions[id] = -1.0
+      }
+    }
+    items = sorted(next)
+    loaded = true
+    let pending = early
+    early = []
+    for change in pending {
+      if change.version <= version { continue }
+      if let item = change.item { upsert(item, version: change.version) } else { remove(change.id, version: change.version) }
+    }
+  }
+
+  /// Adds the record, or replaces the one with its id, as of `version`; whether it was applied.
+  public func upsert(_ item: Item, version: Double) -> Bool {
+    let id = key(item)
+    if !loaded {
+      early.append(LiveChange(id: id, item: item, version: version))
+      return false
+    }
+    if let held = versions[id], held >= version { return false }
+    if version < snapshotVersion && versions[id] != -1.0 { return false }
+    versions[id] = version
+    if items.contains(where: { key($0) == id }) {
+      items = sorted(items.map { key($0) == id ? item : $0 })
+    } else if order == none {
+      items = [item] + items
+    } else {
+      items = sorted(items + [item])
+    }
+    return true
+  }
+
+  /// Draws `item` now, before the server has it (the sender's own message): any version the server sends for its id replaces it.
+  public func put(_ item: Item) {
+    let id = key(item)
+    versions[id] = -1.0
+    if items.contains(where: { key($0) == id }) {
+      items = sorted(items.map { key($0) == id ? item : $0 })
+    } else if order == none {
+      items = [item] + items
+    } else {
+      items = sorted(items + [item])
+    }
+  }
+
+  /// Removes the record of `id` as of `version`; whether it was applied (a later upsert older than the removal stays out).
+  public func remove(_ id: String, version: Double) -> Bool {
+    if !loaded {
+      early.append(LiveChange(id: id, item: none, version: version))
+      return false
+    }
+    if let held = versions[id], held >= version { return false }
+    versions[id] = version
+    let had = items.count
+    items = items.filter { key($0) != id }
+    return items.count != had
+  }
+
+  /// Starts again empty, waiting for a snapshot (another account, another conversation).
+  public func reset() {
+    items = []
+    loaded = false
+    versions = [:]
+    snapshotVersion = 0.0
+    early = []
+  }
+
+  private func sorted(_ list: [Item]) -> [Item] {
+    guard let before = order else { return list }
+    return list.sorted(by: before)
+  }
+}
+
+/// Who is doing something now, by id (a conversation's people typing, the accounts online): `mark` says it again for `seconds`, and
+/// one not said again in time is forgotten, so a client that crashed mid-sentence stops "typing" by itself. `clear` forgets one
+/// at once (a message sent), `clearAll` everyone (the connection was lost).
+@Observable
+public final class LivePresence {
+  /// The ids present now, in the order they arrived.
+  public private(set) var present: [String] = []
+  @ObservationIgnored private var marks: [String: Int] = [:]
+  @ObservationIgnored private var nextMark = 0
+
+  public init() {}
+
+  /// Whether `id` is present.
+  public func contains(_ id: String) -> Bool { present.contains(id) }
+
+  /// `id` is present for `seconds` from now (said again, its time starts again).
+  public func mark(_ id: String, for seconds: Double = 6.0) {
+    if id.isEmpty { return }
+    nextMark += 1
+    let mine = nextMark
+    marks[id] = mine
+    if !present.contains(id) { present = present + [id] }
+    _ = Task.run { _ in
+      try await sleep(for: .milliseconds(Int(seconds * 1000.0)))
+      if self.marks[id] == mine { self.clear(id) }
+    }
+  }
+
+  /// `id` is no longer present.
+  public func clear(_ id: String) {
+    marks.removeValue(forKey: id)
+    if present.contains(id) { present = present.filter { $0 != id } }
+  }
+
+  /// Nobody is present.
+  public func clearAll() {
+    marks = [:]
+    if !present.isEmpty { present = [] }
+  }
+}

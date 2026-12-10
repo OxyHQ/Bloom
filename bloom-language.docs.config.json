@@ -11,7 +11,8 @@
     "dev-hot-reload.mdx",
     "native-runtime-api.mdx",
     "settings-dialog.mdx",
-    "cover-header.mdx"
+    "cover-header.mdx",
+    "realtime.mdx"
   ],
   "description": "Bloom, a declarative language for apps: the .bloom language, its toolchain and standard library, the native runtimes and BloomUI."
 }
