@@ -1607,7 +1607,6 @@
   margin-inline: 21px;
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab[aria-selected="true"] {
-  background: var(--bl-bar-plate);
   --bl-btn-fg: var(--foreground);
 }
 .bl-bottom-bar[data-appearance="bare"] .bl-bottom-tab .bl-button-label > svg,
@@ -1804,9 +1803,6 @@
     block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
     gap 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab[aria-selected="true"] {
-  background: var(--wash);
-}
 .bl-bottom-bar:not([data-appearance="bare"]) .bl-bottom-tab .bl-button-label > .bl-icon {
   --bl-icon: 20px;
   width: 20px;
@@ -1854,6 +1850,52 @@
   block-size: 35px;
   height: 35px;
   gap: 0;
+}
+/* The selected paint: one pill under the tabs (`bottom-bar.ts`), as wide as a tab and as tall as one, slid to the tab in front
+   (`--bl-tab-at`), between the glass's body and its rim; on the capsule the soft wash of the text colour (`--wash`), folding with the tabs;
+   on the bare bar its plate. Hidden while no tab is in front. */
+.bl-bottom-pill {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 50%;
+  inset-inline-start: 4px;
+  inline-size: calc((100% - 8px) / var(--bl-tab-count, 1));
+  block-size: 54px;
+  border-radius: 999px;
+  background: var(--wash);
+  transform: translate(calc(var(--bl-tab-at, 0) * 100%), -50%);
+  pointer-events: none;
+}
+.bl-bottom-pill[hidden] {
+  display: none;
+}
+.bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-pill {
+  block-size: 35px;
+}
+.bl-bottom-bar[data-appearance="bare"] > .bl-bottom-tabs {
+  position: relative;
+  isolation: isolate;
+}
+/* The bare bar: the plate is 76.5 by 50, the tabs 118.5 apart from 21 in. */
+.bl-bottom-bar[data-appearance="bare"] .bl-bottom-pill {
+  inset-inline-start: 21px;
+  inline-size: 76.5px;
+  block-size: 50px;
+  background: var(--bl-bar-plate);
+  transform: translate(calc(var(--bl-tab-at, 0) * 118.5px), -50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-bottom-pill {
+    transition:
+      transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      block-size 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+[dir="rtl"] .bl-bottom-pill {
+  transform: translate(calc(var(--bl-tab-at, 0) * -100%), -50%);
+}
+[dir="rtl"] .bl-bottom-bar[data-appearance="bare"] .bl-bottom-pill {
+  transform: translate(calc(var(--bl-tab-at, 0) * -118.5px), -50%);
 }
 .bl-bottom-bar[data-minimized]:not([data-appearance="bare"]) .bl-bottom-tab-label {
   max-block-size: 0;

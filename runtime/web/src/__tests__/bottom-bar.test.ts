@@ -243,3 +243,27 @@ test("the tab's mark is the destination mark too", async () => {
   expect(mark?.textContent).toBe('');
   bar.remove();
 });
+
+test('the selected paint is the bar’s one pill, slid to the tab in front; a tab is a Button that paints no selected fill', async () => {
+  const [route, select] = $signal('home');
+  const bar = m$selection(
+    BottomBar(
+      barTab('Home', 'home', 'M0 0'),
+      barTab('Alerts', 'alerts', 'M0 1'),
+      barTab('Read', 'read', 'M0 2'),
+    ),
+    [route, select],
+  );
+  document.body.append(bar);
+  const rail = bar.querySelector('.bl-bottom-tabs') as HTMLElement;
+  const pills = rail.querySelectorAll('.bl-bottom-pill');
+  expect(pills).toHaveLength(1);
+  expect(rail.style.getPropertyValue('--bl-tab-count')).toBe('3');
+  expect(rail.style.getPropertyValue('--bl-tab-at')).toBe('0');
+  for (const tab of rail.querySelectorAll('.bl-bottom-tab'))
+    expect(tab.classList.contains('bl-button')).toBe(true);
+  select('read');
+  await painted();
+  expect(rail.style.getPropertyValue('--bl-tab-at')).toBe('2');
+  bar.remove();
+});

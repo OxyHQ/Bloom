@@ -324,18 +324,17 @@ private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
       BasicText(entry.title, style = style(Font.bodyMedium, p.foreground))
       if (entry.description != null) BasicText(entry.description, style = style(Font.bodyRegular, p.mutedForeground))
     }
-    // The action: a text button in the primary colour; it runs and the toast goes.
+    // The action: Bloom's Button, plain and compact in the accent (ADR 0015); it runs and the toast goes.
     if (entry.action != null) {
-      BasicText(
+      Button(
         entry.action,
-        style = style(Font.bodyMedium, p.primaryText),
-        modifier = Modifier
-          .clip(RoundedCornerShape(8.dp))
-          .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-            entry.onAction?.invoke()
-            BloomToasts.dismiss(entry.id)
-          }
-          .padding(horizontal = 8.dp, vertical = 4.dp),
+        onPress = {
+          entry.onAction?.invoke()
+          BloomToasts.dismiss(entry.id)
+        },
+        size = ButtonSize.compact,
+        style = ButtonStyle.plain,
+        tint = Tone.primary,
       )
     }
   }

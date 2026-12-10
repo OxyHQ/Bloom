@@ -652,14 +652,47 @@ internal fun TabCapsule(
         // The tab in front: the accent's in the glass capsule; on the bare bar's plate, the foreground, as ChatGPT draws it (its filled glyph, white).
         val tint = if (on && !bare) Colors.primary else Colors.foreground
         val iconSize = if (bare) m.bareIcon else m.tabIcon
-        Column(
-          Modifier
-            .width(item)
-            .fillMaxHeight()
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-              tick()
-              onSelect(index)
+        // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; it draws no selected fill of its own: the bar's one
+        // sliding pill under the tabs (above) is the selected paint, following a drag between them.
+        Button(
+          content = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+              TabGlyphBox(tab.badge, iconSize, if (bare) m.bareBadge else 6.dp) { cut ->
+                val glyph = tab.glyph
+                when {
+                  glyph != null -> glyph(on)
+                  else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, iconSize, tint, cut) }
+                }
+              }
+              if (!bare && fold < 1f) {
+                androidx.compose.foundation.layout.Spacer(Modifier.height(m.itemGap * (1f - fold)))
+                BasicText(
+                  tab.title,
+                  // Folded, the label closes to nothing and fades out sooner (its 150 ms in the fold's 250).
+                  Modifier.height(m.labelHeight * (1f - fold)).graphicsLayer { alpha = (1f - fold * 250f / 150f).coerceIn(0f, 1f) },
+                  style = Font.caption2.copy(
+                    fontSize = m.tabLabel.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tint,
+                    fontFamily = BloomFonts.sans(),
+                  ),
+                  maxLines = 1,
+                  overflow = TextOverflow.Clip,
+                )
+              }
             }
+          },
+          onPress = {
+            tick()
+            onSelect(index)
+          },
+          style = ButtonStyle.plain,
+          tint = Tone.neutral,
+          foreground = tint,
+          height = railHeight,
+          modifier = Modifier
+            .width(item)
             .semantics {
               // A badge says that something is new there: heard after the tab's name. (Not as a state description: that would
               // replace "selected", which a screen reader says of a tab.)
@@ -667,34 +700,7 @@ internal fun TabCapsule(
               role = Role.Tab
               this.selected = index == selected
             },
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
-        ) {
-          TabGlyphBox(tab.badge, iconSize, if (bare) m.bareBadge else 6.dp) { cut ->
-            val glyph = tab.glyph
-            when {
-              glyph != null -> glyph(on)
-              else -> (if (on) tab.activeIcon ?: tab.icon else tab.icon)?.let { GlyphOf(it, iconSize, tint, cut) }
-            }
-          }
-          if (!bare && fold < 1f) {
-            androidx.compose.foundation.layout.Spacer(Modifier.height(m.itemGap * (1f - fold)))
-            BasicText(
-              tab.title,
-              // Folded, the label closes to nothing and fades out sooner (its 150 ms in the fold's 250).
-              Modifier.height(m.labelHeight * (1f - fold)).graphicsLayer { alpha = (1f - fold * 250f / 150f).coerceIn(0f, 1f) },
-              style = Font.caption2.copy(
-                fontSize = m.tabLabel.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = tint,
-                fontFamily = BloomFonts.sans(),
-              ),
-              maxLines = 1,
-              overflow = TextOverflow.Clip,
-            )
-          }
-        }
+        )
       }
     }
     val hovered = drag?.roundToInt()
@@ -1389,20 +1395,17 @@ fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
 
 @Composable
 internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
-  val m = ChromeMetrics
-  Box(
-    Modifier
-      .size(if (LocalBottomToolbarSearchControls.current) Space._36 else m.control)
-      .then(if (LocalButtonGroup.current) Modifier else Modifier.bloomGlass(GlassValue.regular.interactive()))
-      .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onPress)
-      .semantics {
-        contentDescription = label
-        role = Role.Button
-      },
-    contentAlignment = Alignment.Center,
-  ) {
-    GlyphOf(icon, 22.dp, Colors.foreground)
-  }
+  // Bloom's Button (ADR 0015): a round glass icon button (a toolbar's or a group's control: its island, or its segment); a disabled one
+  // takes no press.
+  Button(
+    content = { Icon(icon, IconSize.md) },
+    onPress = { if (enabled) onPress() },
+    style = ButtonStyle.glass,
+    shape = ButtonShape.circle,
+    iconOnly = true,
+    label = label,
+    modifier = if (LocalBottomToolbarSearchControls.current) Modifier.size(Space._36) else Modifier,
+  )
 }
 
 /** The bottom toolbar arranges controls while ScreenChrome owns keyboard and safe-area placement. */

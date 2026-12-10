@@ -849,44 +849,36 @@ internal fun FieldInput(
       }
     }
     if (search && value.isNotEmpty()) {
-      // The ✕: Bloom's plain neutral button, 28 round with a 16 glyph, 8 after the text. It calls
-      // `.onClearText` (the app clears the query) and puts the focus back in the field.
-      Box(
-        Modifier
-          .padding(start = 8.dp)
-          .size(28.dp)
-          .clip(CircleShape)
-          .clickable(enabled = !isDisabled, interactionSource = null, indication = null) {
+      // The ✕: Bloom's Button, plain neutral, compact and round, 8 after the text (ADR 0015). It calls `.onClearText` (the app clears the
+      // query) and puts the focus back in the field.
+      Button(
+        content = { Icon(Icons.close, IconSize.sm) },
+        onPress = {
+          if (!isDisabled) {
             onClearText?.invoke()
             runCatching { requester.requestFocus() }
           }
-          .semantics {
-            contentDescription = "Clear search query"
-            role = Role.Button
-          },
-        contentAlignment = Alignment.Center,
-      ) {
-        Glyph(Icons.close, 16.dp, if (isDisabled) palette.iconDisabled else Colors.muted)
-      }
+        },
+        size = ButtonSize.compact,
+        style = ButtonStyle.plain,
+        tint = Tone.neutral,
+        iconOnly = true,
+        label = "Clear search query",
+        modifier = Modifier.padding(start = 8.dp),
+      )
     }
     if (secure && revealable) {
-      // The reveal button: a round plain button 4 inside the shell's height, its glyph 20 (less
-      // where the box would crowd it), on the trailing icon's 8 px gap.
-      val box = h - 8.dp
-      val glyph = minOf(20.dp, box - 6.dp)
-      val inset = (box - glyph) / 2
-      Box(
-        Modifier
-          .padding(start = 8.dp - inset)
-          .padding(end = 0.dp)
-          .size(box)
-          .clip(CircleShape)
-          .clickable(enabled = !isDisabled, interactionSource = null, indication = null) { revealed = !revealed }
-          .semantics { contentDescription = if (revealed) "Hide password" else "Show password" },
-        contentAlignment = Alignment.Center,
-      ) {
-        Glyph(if (revealed) Icons.eyeOff else Icons.eye, glyph, iconColor)
-      }
+      // The reveal button: Bloom's Button, plain neutral, compact and round, on the trailing icon's 8 px gap (ADR 0015).
+      Button(
+        content = { Icon(if (revealed) Icons.eyeOff else Icons.eye, IconSize.md) },
+        onPress = { if (!isDisabled) revealed = !revealed },
+        size = ButtonSize.compact,
+        style = ButtonStyle.plain,
+        tint = Tone.neutral,
+        iconOnly = true,
+        label = if (revealed) "Hide password" else "Show password",
+        modifier = Modifier.padding(start = 4.dp),
+      )
     } else if (trailingIcon != null) {
       Icon(trailingIcon, IconSize.md, iconColor, Modifier.padding(start = 8.dp))
     }

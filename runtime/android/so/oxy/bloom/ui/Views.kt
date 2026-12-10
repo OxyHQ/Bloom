@@ -2371,7 +2371,6 @@ fun Action(
     // The neutral ink at rest, the tone's when on; over a picture, at rest, the media's ink.
     tint = if (active) tint else Tone.neutral,
     foreground = if (look.onImage && !active) MediaTokens.ink else null,
-    selected = active,
     label = label,
     modifier = modifier,
     onLongPress = onLongPress,

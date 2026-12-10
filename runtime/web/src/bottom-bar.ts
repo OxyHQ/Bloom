@@ -262,6 +262,18 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       else select(route);
     },
   ]);
+  // The selected paint is the bar's, one pill under the tabs that slides to the tab in front (the capsule's `.wash`, the bare bar's plate):
+  // a tab, Bloom's Button, draws no selected fill of its own.
+  const pill = el('span', 'bl-bottom-pill');
+  pill.setAttribute('aria-hidden', 'true');
+  rail.appendChild(pill);
+  rail.style.setProperty('--bl-tab-count', String(tabs.length));
+  effect(() => {
+    const shown = pick.shown();
+    const at = tabs.findIndex((tab) => $v(tab.route) === shown);
+    rail.style.setProperty('--bl-tab-at', String(Math.max(at, 0)));
+    pill.hidden = at < 0;
+  });
   const buttons = tabs.map((tab, i) => {
     const current = () => pick.shown() === $v(tab.route);
     // Its glyph, or a person's picture in the glyph's place (`.avatar(…)`; the name `"avatar"` alone: Bloom's empty one), as big as the glyph:
