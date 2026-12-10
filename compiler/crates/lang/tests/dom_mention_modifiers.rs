@@ -332,7 +332,7 @@ fn an_accordion_is_drawn() {
 }
 
 /// `.cutout(diameter:…)`: a circle cut out of the view at a declared place, its scroll link the record `.scrollLinked`'s is;
-/// `diameter:` is required and every field is a number.
+/// a rounded box takes `width:`, `height:` and `corner:`; every field is a number.
 #[test]
 fn a_cutout_is_drawn_with_its_declared_geometry() {
     let source = "public struct Sample: View {\n  var at: Double = 61.0\n  public var body: some View {\n    VStack {\n      Text(\"ring\").cutout(diameter: 77)\n      Text(\"band\").cutout(diameter: 90, x: at, y: 170, over: 0...120, scale: 0.45, dy: 16)\n    }\n  }\n}\n";
@@ -345,8 +345,10 @@ fn a_cutout_is_drawn_with_its_declared_geometry() {
         "{}",
         out.code
     );
-    let missing = build("cutout-missing", &view("Text(\"x\").cutout(x: 4)"));
-    assert!(missing.diagnostics.iter().any(|d| d.code == "B0207"), "{:#?}", missing.diagnostics);
+    // A rounded box, a capsule without a corner: the record names its own size.
+    let pill = build("cutout-box", &view("Text(\"pill\").cutout(width: 36.5, height: 21, corner: 6, y: 80)"));
+    assert!(pill.diagnostics.is_empty(), "{:#?}", pill.diagnostics);
+    assert!(pill.code.contains("{ width: 36.5, height: 21, corner: 6, y: 80 }"), "{}", pill.code);
     let wrong = build("cutout-words", &view("Text(\"x\").cutout(diameter: \"wide\")"));
     assert!(!wrong.diagnostics.is_empty(), "a diameter is a number");
 }

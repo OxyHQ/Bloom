@@ -23,6 +23,8 @@ inline fun Cutouts(leading: Double = 16.0, collapse: Double = 0.0, modifier: Mod
     }
     ZStack(modifier = Modifier.bloomCutout(diameter = (70.0).toDouble(), x = (51.0).toDouble(), y = (88.0).toDouble(), over = (if (collapse > 0.0) 0.0..collapse else null), dx = (2.0).toDouble()).bloomFrame(width = Length.full, height = CARD_BAND)) {
     }
+    ZStack(modifier = Modifier.bloomCutout(width = (32.5).toDouble(), height = (17.0).toDouble(), corner = (6.0).toDouble(), y = (RING - 8.5).toDouble()).bloomFrame(width = RING, height = RING)) {
+    }
   }
 }
 

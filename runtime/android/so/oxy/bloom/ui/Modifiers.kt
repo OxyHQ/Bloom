@@ -1021,15 +1021,20 @@ fun Modifier.bloomScrollLinked(
 }
 
 /**
- * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`: a circle `diameter` across cleared out of the
- * view, its background included, so what is behind the view shows through (a real gap round an avatar, never one painted in a
- * fill): its centre `x`, `y` points from the view's top leading corner, the view's centre where either is null, and it may reach
- * past the view's edges. With `over`, the circle follows a view's `.scrollLinked(over:scale:x:y:)` about its centre (the same
- * progress `bloomScrollLinked` reads: linear, clamped, a step for an empty range), read in the draw, so a scroll redraws the
- * view without composing it. The view draws in its own offscreen layer and the circle is drawn last with `BlendMode.Clear`.
+ * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`, `.cutout(width: 36, height: 21, corner: 6, …)`: a
+ * circle `diameter` across, or a box `width` by `height` rounded `corner` (half its shorter side without one: a capsule), cleared
+ * out of the view, its background included, so what is behind the view shows through (a real gap round an avatar or a badge, never
+ * one painted in a fill): its centre `x`, `y` points from the view's top leading corner, the view's centre where either is null,
+ * and it may reach past the view's edges; with no size, nothing. With `over`, the hole follows a view's
+ * `.scrollLinked(over:scale:x:y:)` about its centre (the same progress `bloomScrollLinked` reads: linear, clamped, a step for an
+ * empty range), read in the draw, so a scroll redraws the view without composing it. The view draws in its own offscreen layer
+ * and the hole is drawn last with `BlendMode.Clear`.
  */
 fun Modifier.bloomCutout(
-  diameter: Double,
+  diameter: Double? = null,
+  width: Double? = null,
+  height: Double? = null,
+  corner: Double? = null,
   x: Double? = null,
   y: Double? = null,
   over: ClosedRange<*>? = null,
@@ -1056,16 +1061,19 @@ fun Modifier.bloomCutout(
         }
       }
       val grown = 1f + ((scale ?: 1.0).toFloat() - 1f) * t
-      val radius = diameter.toFloat() * density / 2f * grown
+      val w = ((width ?: diameter) ?: 0.0).toFloat() * density * grown
+      val h = ((height ?: diameter) ?: 0.0).toFloat() * density * grown
+      val round = if (corner == null) minOf(w, h) / 2f else minOf(corner.toFloat() * density * grown, minOf(w, h) / 2f)
       val lead = if (x == null) size.width / 2f else x.toFloat() * density
       val moveX = (dx ?: 0.0).toFloat() * t * density
       val cx = if (rtl) size.width - lead - moveX else lead + moveX
       val cy = (if (y == null) size.height / 2f else y.toFloat() * density) + (dy ?: 0.0).toFloat() * t * density
-      if (radius > 0f) {
-        drawCircle(
+      if (w > 0f && h > 0f) {
+        drawRoundRect(
           color = Color.Black,
-          radius = radius,
-          center = Offset(cx, cy),
+          topLeft = Offset(cx - w / 2f, cy - h / 2f),
+          size = Size(w, h),
+          cornerRadius = androidx.compose.ui.geometry.CornerRadius(round, round),
           blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
         )
       }

@@ -98,6 +98,36 @@ describe('.cutout', () => {
     dispose();
   });
 
+  it('cuts a rounded box, a capsule without a corner, its tile placed by its corner as it scales', () => {
+    const { host, dispose } = mounted(() =>
+      m$cutout(VStack(Text('ring')), { width: 36.5, height: 21, corner: 6, y: 80 }),
+    );
+    const e = host.querySelector('.bl-cutout') as HTMLElement;
+    const v = (name: string) => e.style.getPropertyValue(`--bl-cut-${name}`);
+    expect(e.classList.contains('bl-cutout-box')).toBe(true);
+    expect(v('d')).toBe('');
+    expect(v('w')).toBe('36.5px');
+    expect(v('h')).toBe('21px');
+    // rx and ry are the corner's shares of the box's width and height, so the shape scales with its tile.
+    expect(v('shape')).toContain(`rx='${(6 / 36.5) * 100}%25'`);
+    expect(v('shape')).toContain(`ry='${(6 / 21) * 100}%25'`);
+    // Centred across (no x), placed down by its centre less half its height.
+    expect(v('px')).toBe('calc(50% + var(--bl-cut-dx))');
+    expect(v('py')).toBe('calc(80px + var(--bl-cut-dy) - 21px * var(--bl-cut-s) / 2)');
+    dispose();
+    const capsule = mounted(() => m$cutout(VStack(Text('pill')), { width: 40, height: 10 }));
+    const c = capsule.host.querySelector('.bl-cutout') as HTMLElement;
+    expect(c.style.getPropertyValue('--bl-cut-shape')).toContain("rx='12.5%25' ry='50%25'");
+    capsule.dispose();
+  });
+
+  it('keeps a ZStack holding a cutout in its written order: each layer a stacking context of its own', () => {
+    // A mask makes a stacking context, which a browser paints after the views in flow round it: without this, a badge written
+    // after a masked ring would be drawn under it.
+    expect(rule()).toContain('.bl-z:has(.bl-cutout)>*{isolation:isolate}');
+    expect(rule()).toContain('mask-composite:exclude');
+  });
+
   it("is a mask over the view, the circle's edge a px of antialiasing, from the trailing side right to left", () => {
     const css = rule();
     expect(css).toContain('mask-image:var(--bl-cut-mask)');

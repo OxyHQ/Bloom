@@ -54,7 +54,10 @@ export function m$mask(node: Node, mask: Value<Node>): BloomElement {
 }
 
 interface Cutout {
-  readonly diameter: number;
+  readonly diameter?: number | null;
+  readonly width?: number | null;
+  readonly height?: number | null;
+  readonly corner?: number | null;
   readonly x?: number | null;
   readonly y?: number | null;
   readonly over?: { readonly lowerBound: number; readonly upperBound: number } | null;
@@ -63,14 +66,24 @@ interface Cutout {
   readonly dy?: number | null;
 }
 
+/** A rounded box filling its mask tile, `rx`/`ry` as shares of its width and height so it scales with the tile. */
+function roundedBox(width: number, height: number, corner: number): string {
+  const r = Math.max(0, Math.min(corner, width / 2, height / 2));
+  const rx = width > 0 ? (r / width) * 100 : 0;
+  const ry = height > 0 ? (r / height) * 100 : 0;
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='${rx}%25' ry='${ry}%25'/%3E%3C/svg%3E")`;
+}
+
 /**
- * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`: a circle `diameter` across cut out of the view,
- * its background included, so what is behind it shows through (a real gap round an avatar, never one painted in a fill): its
- * centre `x`, `y` px from the view's top leading corner (the right one in a right-to-left page), the view's centre where either is
- * left out; it may reach past the view's edges. Nothing is measured: the geometry is declared, and the rule is `nodes.css`'s
- * (`.bl-cutout`, a radial `mask-image` over custom properties). With `over`, the circle follows a view's
- * `.scrollLinked(over:scale:x:y:)` about its centre, through the same scroll-driven animation (`.bl-cutout-linked`), so the
- * browser runs it and nothing here reads a scroll position; where the browser has none it stays as at the range's start.
+ * `.cutout(diameter: 90, x: 61, y: 170, over: 0...120, scale: 0.45, dy: 16)`, `.cutout(width: 36, height: 21, corner: 6, …)`: a
+ * circle `diameter` across, or a box `width` by `height` rounded `corner` (half its shorter side without one: a capsule), cut out
+ * of the view, its background included, so what is behind it shows through (a real gap round an avatar or a badge, never one
+ * painted in a fill): its centre `x`, `y` px from the view's top leading corner (the right one in a right-to-left page), the view's
+ * centre where either is left out; it may reach past the view's edges. Nothing is measured: the geometry is declared, and the rules
+ * are `nodes.css`'s: `.bl-cutout`, a radial `mask-image` over custom properties for a circle, and `.bl-cutout-box`, a rounded box
+ * excluded from a full layer. With `over`, the hole follows a view's `.scrollLinked(over:scale:x:y:)` about its centre, through
+ * the same scroll-driven animation (`.bl-cutout-linked`), so the browser runs it and nothing here reads a scroll position; where
+ * the browser has none it stays as at the range's start.
  */
 export function m$cutout(node: Node, spec: Value<Cutout>): BloomElement {
   const e = element(node);
@@ -83,9 +96,36 @@ export function m$cutout(node: Node, spec: Value<Cutout>): BloomElement {
     // A field left out or `none` is the same: the default.
     const px = (n: number | null | undefined) => (n == null ? undefined : `${n}px`);
     const over = s.over ?? undefined;
-    set('d', `${s.diameter}px`);
+    const box = s.width != null || s.height != null || s.corner != null;
+    const width = s.width ?? s.diameter ?? 0;
+    const height = s.height ?? s.diameter ?? 0;
+    e.classList.toggle('bl-cutout-box', box);
+    set('d', box ? undefined : `${s.diameter ?? 0}px`);
+    set('w', box ? `${width}px` : undefined);
+    set('h', box ? `${height}px` : undefined);
+    set(
+      'shape',
+      box ? roundedBox(width, height, s.corner ?? Math.min(width, height) / 2) : undefined,
+    );
     set('x', px(s.x));
     set('y', px(s.y));
+    // A box's tile is placed by its corner: its centre less half its size as it scales, or centred (`50%`) without a centre.
+    set(
+      'px',
+      box
+        ? s.x == null
+          ? 'calc(50% + var(--bl-cut-dx))'
+          : `calc(${s.x}px + var(--bl-cut-dx) - ${width}px * var(--bl-cut-s) / 2)`
+        : undefined,
+    );
+    set(
+      'py',
+      box
+        ? s.y == null
+          ? 'calc(50% + var(--bl-cut-dy))'
+          : `calc(${s.y}px + var(--bl-cut-dy) - ${height}px * var(--bl-cut-s) / 2)`
+        : undefined,
+    );
     e.classList.toggle('bl-cutout-linked', over !== undefined);
     set('from', over === undefined ? undefined : `${over.lowerBound}px`);
     set('to', over === undefined ? undefined : `${over.upperBound}px`);

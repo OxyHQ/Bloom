@@ -3,8 +3,9 @@
 // reader's own avatar carries the blue "+" that adds a story.
 //
 // The ring is two layers of one square stack, in flow: the gradient filling the square with its middle cut out (`.cutout`), and
-// the picture centred in it. The gaps are real: the one between the stroke and the picture, and the one round the "+" badge, are
-// cut out of what is drawn, so whatever is behind the avatar shows through them; nothing paints the page's colour to fake one.
+// the picture centred in it. The gaps are real: the one between the stroke and the picture, and the ones round the "+" badge
+// and the "LIVE" pill, are cut out of what is drawn, so whatever is behind the avatar shows through them; nothing paints the
+// page's colour to fake one.
 
 /// The picture's diameter in the tray: 56.
 public let STORY_AVATAR = 56.0
@@ -19,6 +20,13 @@ public let STORY_RING_GAP = 2.5
 public let STORY_ADD_BADGE = 20.0
 /// The gap round the "+" badge: 2.
 public let STORY_ADD_BADGE_GAP = 2.0
+/// The "LIVE" pill on the ring's foot: 28.5 by 13, rounded 4 (`.xs`), its word in 9 bold. Its size is declared, not its word's,
+/// so the gap round it can be cut out of the ring without measuring it.
+public let STORY_LIVE_WIDTH = 28.5
+public let STORY_LIVE_HEIGHT = 13.0
+public let STORY_LIVE_CORNER = 4.0
+/// The gap round the "LIVE" pill, cut out of the ring and the picture: 2.
+public let STORY_LIVE_GAP = 2.0
 
 /// The four colours of a ring's gradient, from its bottom-leading corner to its top-trailing one.
 public struct StoryRingColors: Equatable {
@@ -99,23 +107,38 @@ public struct StoryAvatar: View {
   public var body: some View {
     let box = storyRingBox(size, outer: outerGap)
     ZStack {
-      if adds && !live {
+      if live {
+        // The pill and its gap cut out of the ring and the picture, on the box's foot where the pill sits.
+        ringed().cutout(
+          width: STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0,
+          height: STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0,
+          corner: STORY_LIVE_CORNER + STORY_LIVE_GAP,
+          y: box - STORY_LIVE_HEIGHT / 2.0 - STORY_LIVE_GAP,
+        )
+      } else if adds {
         // The "+" badge and its gap cut out of the ring and the picture, at the box's bottom-trailing corner where it sits.
         ringed().cutout(diameter: STORY_ADD_BADGE, x: box - STORY_ADD_BADGE / 2.0, y: box - STORY_ADD_BADGE / 2.0)
       } else {
         ringed()
       }
       if live {
-        Text(String(localized: "stories.live", defaultValue: "LIVE"))
-        .font("9")
-        .weight(.bold)
-        .tracking(.wide)
-        .foregroundStyle(.white)
-        .padding(.horizontal, .xs)
-        .padding(.vertical, "1")
-        .background(.error)
-        .border(.background, .thick)
-        .corner(.xs)
+        // The pill's box with its gap round it, on the box's foot: the room round the pill is the gap cut above.
+        ZStack {
+          ZStack {
+            Text(String(localized: "stories.live", defaultValue: "LIVE"))
+            .font("9")
+            .weight(.bold)
+            .tracking(.wide)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+          }
+          .alignment(.center)
+          .frame(width: STORY_LIVE_WIDTH, height: STORY_LIVE_HEIGHT)
+          .background(.error)
+          .corner(.xs)
+        }
+        .alignment(.center)
+        .frame(width: STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0, height: STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0)
       }
       if adds && !live {
         // The badge's box at the bottom-trailing corner, the disc centred in it: the room round the disc is the gap cut above.

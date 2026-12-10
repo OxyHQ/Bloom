@@ -9769,7 +9769,7 @@ impl<'a> Emitter<'a> {
             let Some(label) = a.label.as_ref().map(|l| l.name.as_str()) else { continue };
             let value = match label {
                 "over" => self.expr(&a.value),
-                "diameter" | "x" | "y" | "scale" | "dx" | "dy" => {
+                "diameter" | "width" | "height" | "corner" | "x" | "y" | "scale" | "dx" | "dy" => {
                     format!("({}).toDouble()", self.expr(&a.value))
                 }
                 other => {

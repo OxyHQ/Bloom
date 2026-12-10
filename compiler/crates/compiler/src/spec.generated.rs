@@ -2255,7 +2255,7 @@ pub const OBJECTS: &[(&str, &[&str], &str, bool)] = &[
     ("edges", &["top", "bottom", "leading", "trailing", "left", "right", "horizontal", "vertical"], "edgeDistance", false),
     ("offset", &["x", "y"], "padding", false),
     ("layerAlignment", &["x", "y"], "value", false),
-    ("cutout", &["diameter", "x", "y", "over", "scale", "dx", "dy"], "value", false),
+    ("cutout", &["diameter", "width", "height", "corner", "x", "y", "over", "scale", "dx", "dy"], "value", false),
     ("scrollLinked", &["over", "scale", "x", "y", "opacity", "anchor"], "value", false),
     ("scrollPosition", &["id"], "value", false),
     ("placement", &["sm", "md", "lg", "xl"], "dialogPlacement", false),
@@ -2269,7 +2269,7 @@ pub const OBJECTS: &[(&str, &[&str], &str, bool)] = &[
 pub const OBJECT_FIELDS: &[(&str, &[(&str, &str)])] = &[
     ("dialogButton", &[("label", "string"), ("color", "dialogActionColor?"), ("onPress", "action?"), ("disabled", "boolean?"), ("loading", "boolean?"), ("shouldCloseOnPress", "boolean?"), ("initialFocus", "boolean?"), ("testID", "string?")]),
     ("layerAlignment", &[("x", "number"), ("y", "number")]),
-    ("cutout", &[("diameter", "number"), ("x", "number?"), ("y", "number?"), ("over", "range?"), ("scale", "number?"), ("dx", "number?"), ("dy", "number?")]),
+    ("cutout", &[("diameter", "number?"), ("width", "number?"), ("height", "number?"), ("corner", "number?"), ("x", "number?"), ("y", "number?"), ("over", "range?"), ("scale", "number?"), ("dx", "number?"), ("dy", "number?")]),
     ("scrollLinked", &[("over", "range"), ("scale", "number?"), ("x", "number?"), ("y", "number?"), ("opacity", "opacity?"), ("anchor", "anchor?")]),
     ("scrollPosition", &[("id", "binding")]),
     ("presentationDetentSelection", &[("selection", "binding")]),

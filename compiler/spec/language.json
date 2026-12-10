@@ -1323,9 +1323,12 @@
       "fields": { "x": "number", "y": "number" }
     },
     "cutout": {
-      "$comment": "`.cutout(diameter:x:y:over:scale:dx:dy:)`: a circle `diameter` across cut out of the view, background included, so what is behind it shows through (a real gap, never a painted one): its centre at (x, y) from the view's top leading corner, the view's own centre where either is left out, and it may reach past the view's edges. With `over`, the circle follows a view's `.scrollLinked(over:scale:x:y:)` about its centre: as the nearest enclosing scroll moves through `over` it ends `scale` its size and (dx, dy) away, linear and clamped. Nothing is measured: the geometry is declared. The web masks the view (`mask-image`, a scroll-driven animation for `over`); Compose clears the circle in the view's own offscreen layer.",
+      "$comment": "`.cutout(diameter:x:y:over:scale:dx:dy:)`, `.cutout(width:height:corner:x:y:…)`: a circle `diameter` across, or a box `width` by `height` rounded `corner` (half its shorter side, a capsule, without one), cut out of the view, background included, so what is behind it shows through (a real gap, never a painted one): its centre at (x, y) from the view's top leading corner, the view's own centre where either is left out, and it may reach past the view's edges. With `over`, the hole follows a view's `.scrollLinked(over:scale:x:y:)` about its centre: as the nearest enclosing scroll moves through `over` it ends `scale` its size and (dx, dy) away, linear and clamped. Nothing is measured: the geometry is declared. The web masks the view (`mask-image`, a scroll-driven animation for `over`); Compose clears the hole in the view's own offscreen layer.",
       "fields": {
-        "diameter": "number",
+        "diameter": "number?",
+        "width": "number?",
+        "height": "number?",
+        "corner": "number?",
         "x": "number?",
         "y": "number?",
         "over": "range?",

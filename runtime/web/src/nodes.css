@@ -6600,6 +6600,40 @@ a.bl-button[aria-disabled="true"] {
   -webkit-mask-image: var(--bl-cut-mask);
   mask-image: var(--bl-cut-mask);
 }
+/* A rounded box (`width`, `height`, `corner`): its shape (`--bl-cut-shape`, an SVG rect that scales with its tile) excluded from a
+   full layer, the tile `--bl-cut-w` by `--bl-cut-h` as the scroll link scales it, placed by its corner (`--bl-cut-px`, `--bl-cut-py`). */
+.bl-cutout.bl-cutout-box {
+  --bl-cut-mask: var(--bl-cut-shape), linear-gradient(#000 0 0);
+  -webkit-mask-size:
+    calc(var(--bl-cut-w) * var(--bl-cut-s)) calc(var(--bl-cut-h) * var(--bl-cut-s)),
+    100% 100%;
+  mask-size:
+    calc(var(--bl-cut-w) * var(--bl-cut-s)) calc(var(--bl-cut-h) * var(--bl-cut-s)),
+    100% 100%;
+  -webkit-mask-position:
+    left var(--bl-cut-px) top var(--bl-cut-py),
+    0 0;
+  mask-position:
+    left var(--bl-cut-px) top var(--bl-cut-py),
+    0 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.bl-cutout.bl-cutout-box:dir(rtl) {
+  -webkit-mask-position:
+    right var(--bl-cut-px) top var(--bl-cut-py),
+    0 0;
+  mask-position:
+    right var(--bl-cut-px) top var(--bl-cut-py),
+    0 0;
+}
+/* A mask makes the view a stacking context, which the browser paints after the views in flow around it: a ZStack holding a cutout
+   keeps its layers in their order (what is written later is drawn over), each a stacking context of its own. */
+.bl-z:has(.bl-cutout) > * {
+  isolation: isolate;
+}
 .bl-cutout:dir(rtl) {
   --bl-cut-at: right calc(var(--bl-cut-x, 50%) + var(--bl-cut-dx)) top var(--bl-cut-cy);
 }

@@ -241,3 +241,9 @@ test("a shared card sits across the frame where its author put it, kept inside i
   #expect(storyCardLead(StoryShared(id: "p", x: 0.95, scale: 0.6)) == "40%")
   #expect(storyCardLead(StoryShared(id: "p", x: 0.5, scale: 1.0)) == "0%")
 }
+
+test("the LIVE pill's box is declared, so its gap is cut out of the ring at the pill's own size and place") {
+  // 28.5 by 13 with its 2 gap: the 32.5 by 17 the pill took in its 2 border, on the box's foot.
+  #expect(STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0 == 32.5)
+  #expect(STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0 == 17.0)
+}
