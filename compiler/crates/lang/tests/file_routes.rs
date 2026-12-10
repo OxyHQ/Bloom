@@ -258,6 +258,14 @@ fn a_tabs_folder_is_one_screen_and_its_tabs() {
         assert!(text.contains(part), "no {part:?} in\n{text}");
     }
     assert!(!text.contains("@tab(\"/@:username\")\n  case followers"), "{text}");
+    // What each case draws, for a web build that loads a route's screen with it: the layouts, the tabs view, the screen.
+    let table = bloom_lang::file_routes::route_views(&root.join("Sources/App/app"), false);
+    assert_eq!(table.root, "home");
+    let of = |case: &str| table.views.get(case).map(|v| v.join(" > ")).unwrap_or_default();
+    assert_eq!(of("home"), "RootLayout > HomeScreen");
+    assert_eq!(of("followers"), "RootLayout > Followers");
+    assert_eq!(of("profileMedia"), "RootLayout > ProfileTabs > ProfileMedia");
+    assert_eq!(of("lane"), "RootLayout > ProfileTabs > LaneFrame > Lane");
     let _ = fs::remove_dir_all(root);
 }
 

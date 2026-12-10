@@ -624,6 +624,47 @@ pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, 
     Ok(Parts { routes: enum_text, screen, root_view: state.root_view, root_case: order[0].case.clone() })
 }
 
+/// The views each case's arm of `RouteScreen` draws, outermost first: its folders' layouts, its tabs view and the layouts inside it,
+/// and its screen. A web build puts each screen in a chunk of its own and loads the views of the routes the page's address names
+/// before it draws the app (`bloom build web`).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct RouteViews {
+    /// The case of the route at `/`, the stack's root.
+    pub root: String,
+    /// Each case's views.
+    pub views: BTreeMap<String, Vec<String>>,
+}
+
+/// [`RouteViews`] of a routes folder; a folder with problems names none (its build has already failed).
+pub fn route_views(dir: &Path, app_root: bool) -> RouteViews {
+    let mut routes = Vec::new();
+    let mut problems = Vec::new();
+    let mut state = Walk { app_root, root_view: None, tabs: Vec::new() };
+    walk(dir, &[], &[], None, &mut routes, &mut problems, &mut state);
+    if !problems.is_empty() {
+        return RouteViews::default();
+    }
+    let root = routes
+        .iter()
+        .find(|r| r.segments.is_empty() && !r.not_found)
+        .map(|r| r.case.clone())
+        .unwrap_or_default();
+    let views = routes
+        .iter()
+        .map(|route| {
+            let mut views = Vec::new();
+            if let Some(group) = route.tabs.and_then(|at| state.tabs.get(at)) {
+                views.extend(group.layouts.iter().cloned());
+                views.push(group.name.clone());
+            }
+            views.extend(route.layouts.iter().cloned());
+            views.push(route.screen.name.clone());
+            (route.case.clone(), views)
+        })
+        .collect();
+    RouteViews { root, views }
+}
+
 const BUILTIN_VALUES: &[&str] = &["String", "Int", "Double", "Float", "Bool", "[String]"];
 
 fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: bool) -> (String, String) {

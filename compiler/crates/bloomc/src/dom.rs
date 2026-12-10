@@ -24,6 +24,7 @@ use crate::project::Package;
 use crate::site::{Site, escape};
 
 mod cache;
+mod route_chunks;
 pub(crate) use cache::DomCache;
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
@@ -62,6 +63,7 @@ const result = await Bun.build({
   target: 'browser',
   format: 'esm',
   splitting: true,
+  metafile: true,
   minify: !dev,
   define: { __DEV__: String(dev), 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
   plugins: [
@@ -121,6 +123,29 @@ if (!result.success) {
   process.exit(1);
 }
 for (const output of result.outputs) console.log(`  ${output.path.split('/').pop()}  ${(output.size / 1024).toFixed(1)} KiB`);
+// The chunks the page asks for with its entry (`<link rel="modulepreload">`, `preload.json`): those the entry imports, and those of the
+// views the root route draws (`preload-roots.json`, the modules `bloom build` made lazy), each with the chunks it imports.
+const outputs = result.metafile?.outputs ?? {};
+const roots = await Bun.file('preload-roots.json').json().catch(() => []);
+const preload = new Set();
+const follow = (key) => {
+  for (const { path, kind } of outputs[key]?.imports ?? []) {
+    const next = `./${path.replace(/^\.\//, '')}`;
+    if (kind === 'import-statement' && outputs[next] && !preload.has(next)) {
+      preload.add(next);
+      follow(next);
+    }
+  }
+};
+follow('./entry.js');
+for (const [key, output] of Object.entries(outputs)) {
+  if (roots.some((root) => root in output.inputs) && !preload.has(key)) {
+    preload.add(key);
+    follow(key);
+  }
+}
+preload.delete('./entry.js');
+await Bun.write('preload.json', JSON.stringify([...preload].map((key) => key.slice(2))));
 "#;
 
 /// What `--renderer dom` builds.
@@ -146,23 +171,40 @@ pub fn normalize_base(base: &str) -> String {
 /// faces ([`index_html_for`]).
 #[cfg(test)]
 pub fn index_html(site: &Site) -> String {
-    index_html_for(site, "", &[])
+    index_html_for(site, "", &[], &[])
 }
 
-/// The same page for a stylesheet that starts with `stylesheet`'s font faces: its text face is preloaded with it, and the
-/// catalog of the page's locale (`catalogs`: each locale's file) is asked for with the page ([`CATALOG_BOOT`]).
-pub(crate) fn index_html_for(site: &Site, stylesheet: &str, catalogs: &[(String, String)]) -> String {
+/// The same page for a stylesheet that starts with `stylesheet`'s font faces: its text face is preloaded with it, the
+/// catalog of the page's locale (`catalogs`: each locale's file) is asked for with the page ([`CATALOG_BOOT`]), and so are the
+/// chunks the entry imports and those of the root route's screen (`preload`), which would otherwise wait for the file that imports them.
+pub(crate) fn index_html_for(
+    site: &Site,
+    stylesheet: &str,
+    catalogs: &[(String, String)],
+    preload: &[String],
+) -> String {
     let boot = if catalogs.is_empty() {
         String::new()
     } else {
         format!("<script>{}</script>", CATALOG_BOOT.replace("/*SOURCES*/{}", &catalog_sources(catalogs)))
     };
+    let modules: String = preload
+        .iter()
+        .map(|chunk| format!("<link rel=\"modulepreload\" href=\"{}{chunk}\">", site.base))
+        .collect();
     let entry = format!(
-        "{}{boot}<script type=\"module\" src=\"{}entry.js\"></script>",
+        "{}{boot}<script type=\"module\" src=\"{}entry.js\"></script>{modules}",
         text_face_preload(&site.base, stylesheet),
         site.base
     );
     index_html_with(site, &entry)
+}
+
+/// A chunk the bundler writes (`chunk-1a2b3c4d.js`): the only names the page's head takes from its list.
+fn is_chunk_name(name: &str) -> bool {
+    name.strip_prefix("chunk-")
+        .and_then(|rest| rest.strip_suffix(".js"))
+        .is_some_and(|hash| !hash.is_empty() && hash.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 /// Each locale's catalog file, as a JS object (`{"en":"locales/en.1a2b3c4d.json",…}`).
@@ -202,11 +244,13 @@ pub(crate) fn text_face_preload(base: &str, stylesheet: &str) -> String {
         .and_then(|v| v.split([',', ';', '}']).next())
         .map(|f| f.trim().trim_matches(['"', '\'']).to_string())
         .filter(|f| !f.is_empty() && f != "Inter");
-    let faces = stylesheet.lines().take_while(|l| l.starts_with("@font-face"));
+    let faces: Vec<&str> = stylesheet.lines().take_while(|l| l.starts_with("@font-face")).collect();
+    // The text face's Latin subset when the app packs the whole face too (the Latin is what a page's text draws in).
+    let subset = faces.iter().any(|r| r.contains("font-family:Inter;") && r.contains("unicode-range:"));
     let mut out = String::new();
     let mut text_face = false;
     for rule in faces {
-        let inter = rule.contains("font-family:Inter;");
+        let inter = rule.contains("font-family:Inter;") && (!subset || rule.contains("unicode-range:"));
         let title = display.as_deref().is_some_and(|f| rule.contains(&format!("font-family:{f};")));
         // One file of the text face (its variable font, or its regular cut); each cut of the display face.
         if !(inter && !text_face) && !title {
@@ -526,6 +570,7 @@ pub(crate) fn page_files(
     entry_file: &Path,
     view: &str,
     catalogs: Option<&[(String, String)]>,
+    route_views: Option<&route_chunks::RouteViews>,
 ) -> Result<Vec<(String, String)>, String> {
     let root = &package.root;
     let base = mirror_base(package)?;
@@ -557,9 +602,12 @@ pub(crate) fn page_files(
                 "import {{ registerCatalog, registerCatalogSources, loadCatalog, preferredLocale }} from \"./{std_at}.bloom/std/Bloom/runtime\";\nregisterCatalogSources({});\nconst booted = (globalThis as {{ __bloomCatalog?: Promise<[string, unknown]> }}).__bloomCatalog;\nconst catalog: Promise<unknown> = booted ? booted.then(([locale, strings]) => registerCatalog(locale, strings)) : loadCatalog(preferredLocale());\n",
                 catalog_sources(sources)
             ),
-            format!(
-                "catalog.catch(() => {{}}).then(() => mount({view}, document.getElementById(\"root\")!));"
-            ),
+            match route_views.filter(|views| !views.is_empty()) {
+                Some(views) => route_chunks::entry_mount(views, view),
+                None => format!(
+                    "catalog.catch(() => {{}}).then(() => mount({view}, document.getElementById(\"root\")!));"
+                ),
+            },
         ),
     };
     // `App(version:, build:)` of Package.bloom, where `Bundle.main` reads it (the defaults the Android
@@ -611,6 +659,9 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         return Ok(false);
     };
     prepare_runtime(package, &out)?;
+    // Each route's screen in a chunk of its own, loaded with the page when the address draws it.
+    let split = route_chunks::split(package, &out, &mirror_base(package)?)?;
+    write(&out.join("preload-roots.json"), &format!("{:?}", split.root_modules))?;
     // Each locale's catalog, a file of its own (`locales/<locale>.<hash>.json`): the page loads the one it shows.
     let catalogs: Vec<(String, String, String)> = crate::library::catalog_files(root)?
         .into_iter()
@@ -621,7 +672,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         })
         .collect();
     let sources: Vec<(String, String)> = catalogs.iter().map(|(l, u, _)| (l.clone(), u.clone())).collect();
-    for (path, text) in page_files(package, options, &entry_file, &view, Some(&sources))? {
+    for (path, text) in page_files(package, options, &entry_file, &view, Some(&sources), Some(&split.views))?
+    {
         write(&out.join(path), &text)?;
     }
     let app = &package.manifest.app;
@@ -646,6 +698,18 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     if !status.success() {
         return Err("the DOM build's bundle failed".into());
     }
+    // The chunks the page asks for with its entry (the bundler's list, `preload.json`).
+    let preload: Vec<String> = std::fs::read_to_string(out.join("preload.json"))
+        .ok()
+        .map(|text| {
+            text.split('"')
+                .skip(1)
+                .step_by(2)
+                .filter(|name| is_chunk_name(name))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
     for js in std::fs::read_dir(&dist).map_err(|e| e.to_string())?.flatten() {
         if std::fs::read_to_string(js.path()).unwrap_or_default().contains(NO_REACT) {
             return Err(format!(
@@ -681,7 +745,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     for (_, url, json) in &catalogs {
         write(&dist.join(url), json)?;
     }
-    write(&dist.join("index.html"), &index_html_for(&site, &faces, &sources))?;
+    write(&dist.join("index.html"), &index_html_for(&site, &faces, &sources, &preload))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -736,7 +800,16 @@ struct Face {
     bytes: &'static [u8],
     packed: &'static [&'static str],
     weight: &'static str,
+    /// The SHA-256 of Bloom's TrueType file of the face (`runtime/assets/fonts/`, which the Android build packs): an app that packs
+    /// that very file is served [`Face::bytes`], already WOFF2, in place of its own copy encoded again.
+    ttf_sha256: &'static str,
+    /// What [`Face::bytes`] holds when it is a subset of the TrueType file (Inter's is its Latin, 48 KB of 880): an app that packs
+    /// the whole face has it after the subset, which the browser loads only for a letter outside this range.
+    subset: Option<&'static str>,
 }
+
+/// Inter's Latin, the range of Bloom's `InterVariable.woff2` (Google Fonts' `latin` subset).
+const LATIN: &str = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+FEFF";
 
 /// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face. The names a packed file
 /// may have are the ones the Android runtime reads (`InterVariable.ttf` or `Inter.ttf`, and the two display faces).
@@ -747,6 +820,8 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/InterVariable.woff2"),
         packed: &["InterVariable", "Inter"],
         weight: "100 900",
+        ttf_sha256: "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
+        subset: Some(LATIN),
     },
     Face {
         family: "BlomusModernus",
@@ -754,6 +829,8 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.woff2"),
         packed: &["BlomusModernus-Regular"],
         weight: "400",
+        ttf_sha256: "771f6ff1689c0f8d93576367fd8d119ac43abdeb700553dc86e4d8880dac900a",
+        subset: None,
     },
     Face {
         family: "BlomusModernus",
@@ -761,6 +838,8 @@ const FACES: &[Face] = &[
         bytes: include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Bold.woff2"),
         packed: &["BlomusModernus-Bold"],
         weight: "700",
+        ttf_sha256: "9755e0072037e16cf08dbeeb62540875c8612360d0023aad37af9591b0ebc0cb",
+        subset: None,
     },
 ];
 
@@ -786,6 +865,12 @@ pub(crate) fn font_faces(
             let path = Path::new(file.as_str());
             path.file_stem().and_then(|s| s.to_str()).is_some_and(|stem| face.packed.contains(&stem))
         });
+        // The app packs Bloom's own file: Bloom's WOFF2 of it, and where that is a subset, the app's whole face after it.
+        let bloom_own = own.is_some_and(|file| {
+            std::fs::read(root.join(file))
+                .is_ok_and(|bytes| bloom_ir::sha256::hex_digest(&bytes) == face.ttf_sha256)
+        });
+        let own = own.filter(|_| !bloom_own || face.subset.is_some());
         if let Some(file) = own {
             let from = root.join(file);
             let to = dist.join("fonts");
@@ -813,10 +898,15 @@ pub(crate) fn font_faces(
                 "@font-face{{font-family:{};src:url(fonts/{name}) format('{format}');font-weight:{};font-display:swap}}\n",
                 face.family, face.weight
             ));
-            continue;
+            if !bloom_own {
+                continue;
+            }
         }
+        // After the whole face, so the browser takes the subset first for the letters it holds (the last rule is tried first).
+        let range =
+            face.subset.filter(|_| bloom_own).map(|r| format!(";unicode-range:{r}")).unwrap_or_default();
         faces.push_str(&format!(
-            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
+            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap{range}}}\n",
             face.family, face.file, face.weight
         ));
         let to = dist.join(face.file);
@@ -1068,6 +1158,20 @@ mod tests {
         assert!(APPLICATION_CSS.contains("--bl-unconsumed-safe-top: 0px;"));
     }
 
+    /// The chunks the entry imports, and the root route's, are asked for with the page, after the entry and under the base; a name the
+    /// bundler's list holds that is no chunk of its is left out.
+    #[test]
+    fn the_page_asks_for_the_entry_s_chunks_with_it() {
+        let preload = ["chunk-ab12cd34.js".to_string()];
+        let page = index_html_for(&Site::plain("Gemies", "app"), "", &[], &preload);
+        assert!(
+            page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\">"),
+            "{page}"
+        );
+        assert!(super::is_chunk_name("chunk-ab12cd34.js"));
+        assert!(!super::is_chunk_name("chunk-\"><script>.js") && !super::is_chunk_name("entry.js"));
+    }
+
     /// The app's own fonts are declared as they are (`App(fonts:)`), in place of Bloom's install, and the display face
     /// only where a stylesheet names it.
     #[test]
@@ -1201,6 +1305,64 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// An app that packs Bloom's own files (Gemies packs `InterVariable.ttf` and the display face for Android) is served Bloom's WOFF2
+    /// of them: the display face as it is (its WOFF2 is the whole face, 10 KB under an encoding of the app's copy), the text face as its
+    /// Latin subset (48 KB) declared after the app's whole face (366 KB), which the browser loads only for a letter outside the Latin.
+    #[test]
+    fn an_app_that_packs_blooms_own_faces_is_served_blooms_web_files() {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/assets/fonts");
+        for face in FACES {
+            let ttf = face.file.replace(".woff2", ".ttf");
+            let bytes = std::fs::read(fonts.join(&ttf)).unwrap();
+            assert_eq!(
+                bloom_ir::sha256::hex_digest(&bytes),
+                face.ttf_sha256,
+                "{ttf}: its hash is the one FACES holds"
+            );
+        }
+        let root = std::env::temp_dir().join(format!("bloom-dom-bloom-fonts-{}", std::process::id()));
+        let dist = root.join("dist");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("assets/fonts")).unwrap();
+        std::fs::create_dir_all(&dist).unwrap();
+        let packed: Vec<String> =
+            ["InterVariable.ttf", "BlomusModernus-Regular.ttf", "BlomusModernus-Bold.ttf"]
+                .iter()
+                .map(|f| {
+                    std::fs::copy(fonts.join(f), root.join("assets/fonts").join(f)).unwrap();
+                    format!("assets/fonts/{f}")
+                })
+                .collect();
+        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, None).unwrap();
+        let lines: Vec<&str> = faces.lines().collect();
+        assert!(lines[0].contains("font-family:Inter;src:url(fonts/InterVariable.ttf)"), "{faces}");
+        assert!(
+            lines[1].starts_with("@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2')"),
+            "{faces}"
+        );
+        assert!(lines[1].contains(";unicode-range:U+0000-00FF,"), "{faces}");
+        assert!(
+            faces.contains("font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2)"),
+            "{faces}"
+        );
+        assert!(!faces.contains("fonts/BlomusModernus"), "{faces}");
+        assert!(!dist.join("fonts/BlomusModernus-Bold.ttf").exists());
+        // The page preloads the Latin subset, never the whole face.
+        let links = text_face_preload("/", &faces);
+        assert!(
+            links.contains("href=\"/InterVariable.woff2\"") && !links.contains("fonts/InterVariable"),
+            "{links}"
+        );
+        // A file of the same name that is not Bloom's is the app's own face, served as it is.
+        std::fs::write(root.join("assets/fonts/BlomusModernus-Bold.ttf"), b"another face").unwrap();
+        let faces = font_faces(&root, &packed, ".x{font-family:BlomusModernus}", &dist, None).unwrap();
+        assert!(
+            faces.contains("url(fonts/BlomusModernus-Bold.ttf) format('truetype');font-weight:700"),
+            "{faces}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A build serves an app's TrueType face as WOFF2 (encoded once into the cache), and a file the encoder refuses as it is.
     #[test]
     fn a_build_serves_the_apps_faces_as_woff2() {
@@ -1208,8 +1370,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let (dist, cache) = (root.join("dist"), root.join("cache"));
         std::fs::create_dir_all(root.join("fonts")).unwrap();
-        let face = include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf");
-        std::fs::write(root.join("fonts/BlomusModernus-Regular.ttf"), face).unwrap();
+        // A face of the app's own (Bloom's file with four bytes after its tables, so it is not Bloom's: that one is served Bloom's WOFF2).
+        let mut face = include_bytes!("../../../../runtime/assets/fonts/BlomusModernus-Regular.ttf").to_vec();
+        face.extend_from_slice(&[0; 4]);
+        std::fs::write(root.join("fonts/BlomusModernus-Regular.ttf"), &face).unwrap();
         std::fs::write(root.join("fonts/InterVariable.ttf"), "not a font").unwrap();
         let packed = ["fonts/BlomusModernus-Regular.ttf".to_string(), "fonts/InterVariable.ttf".to_string()];
         let faces =

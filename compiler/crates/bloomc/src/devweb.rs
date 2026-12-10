@@ -636,7 +636,7 @@ fn build_site(package: &Package, options: &DevOptions) -> Result<Site, String> {
         ..package.options(false)
     };
     let mut virtual_sources = fixed_sources();
-    for (id, text) in dom::page_files(package, &dom_options, &entry_file, &view, None)? {
+    for (id, text) in dom::page_files(package, &dom_options, &entry_file, &view, None, None)? {
         virtual_sources.push((id, text));
     }
     let virtual_ids: BTreeSet<String> = virtual_sources.iter().map(|(id, _)| id.clone()).collect();
@@ -848,7 +848,7 @@ fn commit(site: &mut Site, session: &str, staged: Staged, started: Instant) -> O
     site.modules.extend(staged.modules);
     // The entry (the routes, the catalogs, the app's info) is the page's own: one that changed reloads.
     let mut reason = None;
-    match dom::page_files(&site.package, &site.options, &site.entry_file, &site.view, None) {
+    match dom::page_files(&site.package, &site.options, &site.entry_file, &site.view, None, None) {
         Ok(files) => {
             for (id, text) in files {
                 let unchanged = site.modules.get(&id).is_some_and(|m| m.js_source_is(&site.env, &id, &text));

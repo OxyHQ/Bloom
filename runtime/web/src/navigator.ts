@@ -551,6 +551,11 @@ function stackAtAddress(): readonly Route[] {
     : [{ kind: root }, named];
 }
 
+/** The cases of the stack the page's address names: the routes a web build loads before it draws (`route-views.ts`); none before the table is installed. */
+export function routesAtAddress(): readonly string[] {
+  return table ? stackAtAddress().map((route) => route.kind) : [];
+}
+
 /** Where a case with `@redirect` sends: the route its path names (`/` is the root), or none for a case that does not redirect. */
 function redirectOf(route: Route): Route | undefined {
   const to = installed().redirects?.[route.kind];
