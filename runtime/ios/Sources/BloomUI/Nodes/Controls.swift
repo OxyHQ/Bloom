@@ -197,9 +197,9 @@ public struct Button<Label: View>: View {
 
   public var body: some View {
     let m = metrics
-    // A squircle is the continuous (superellipse) corner, a rounded box the circular one, both 30 % of the height; the rest a capsule.
+    // A squircle is the continuous (superellipse) corner, a rounded box the circular one, both 27.4 % of the height (17 of 62); the rest a capsule.
     let shape = RoundedRectangle(
-      cornerRadius: cornerRadius ?? (buttonShape == .squircle || buttonShape == .rounded ? m.height * 0.3 : 9999),
+      cornerRadius: cornerRadius ?? (buttonShape == .squircle || buttonShape == .rounded ? m.height * 0.274 : 9999),
       style: buttonShape == .squircle ? .continuous : .circular
     )
     let iconShape = label is Text ? nil : buttonShape
@@ -258,8 +258,19 @@ public struct Button<Label: View>: View {
 
   public func size(_ size: Tokens.ButtonSize) -> Self { var b = self; b.explicitSize = size; return b }
   public func style(_ style: Tokens.ButtonStyle) -> Self { var b = self; b.explicitStyle = style; return b }
-  /// `.tint(.danger)`: the button's tone (its fill's role and its label's).
-  public func tint(_ tone: Tokens.Tone) -> Self { var b = self; b.tone = tone; return b }
+  /// `.tint(.danger)`: the button's tone (its fill's role and its label's). `.tint(.inverse)`: the theme's text colour as the fill and its
+  /// background as the label, in the scheme in scope (the web's `.bl-inverted`, Android's `inverted`).
+  public func tint(_ tint: Tokens.ButtonTint) -> Self {
+    var b = self
+    if tint == .inverse {
+      b.tone = .neutral
+      b.fillOverride = BloomColor(.foreground)
+      b.inkOverride = BloomColor(.background)
+    } else {
+      b.tone = Tokens.Tone(rawValue: tint.rawValue)
+    }
+    return b
+  }
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var b = self; b.action = action; return b }
 }
 

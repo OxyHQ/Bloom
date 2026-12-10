@@ -11452,6 +11452,12 @@ impl<'a> Emitter<'a> {
                 ("ScrollArea" | "ScrollView", "keyboardTaps", _) => continue,
                 // A button's press is its own on Compose already: a `clickable` inside a pressable row consumes the tap.
                 ("Button", "stopPropagation", _) => continue,
+                // `.tint(.inverse)`: the theme's text colour as the fill and its background as the label, the runtime's `inverted`.
+                ("Button", "tint", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "inverse") =>
+                {
+                    args.push("inverted = true".into());
+                    continue;
+                }
                 // A character's motion and live badge are the agent's avatar's; a picture's avatar draws the still one, as the DOM's does.
                 ("Avatar", "live" | "liveBadge", _) => continue,
                 // Without a cap an auto-growing editor measures all its lines.

@@ -520,6 +520,18 @@
     ],
     "buttonShape": ["pill", "circle", "squircle", "rounded", "fit"],
     "buttonSize": ["compact", "regular", "large", "xs", "sm", "md", "lg", "xl"],
+    "buttonTint": [
+      "neutral",
+      "accent",
+      "vivid",
+      "support",
+      "action",
+      "success",
+      "warning",
+      "danger",
+      "info",
+      "inverse"
+    ],
     "fabShape": ["circle", "rounded", "squircle"],
     "fieldShape": ["rounded", "pill"],
     "linkTone": ["primary", "secondary", "text"],
@@ -2942,7 +2954,7 @@
       ],
       "densities": ["default", "compact"],
       "size": "buttonSize",
-      "tint": "tone",
+      "tint": "buttonTint",
       "style": "buttonStyle",
       "shape": "buttonShape"
     },

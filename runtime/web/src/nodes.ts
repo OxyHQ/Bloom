@@ -386,9 +386,14 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
         insert(layer, view);
       },
       style: (v: Value<string>) => bind(v, setStyle),
+      // `.tint(.inverse)`: the theme's text colour as the fill and its background as the label, in the scheme in scope (`.bl-inverted`,
+      // the paint `.inverted()` draws too); any other tint is a tone's palette.
       tint: (v: Value<string>) => {
         toned = true;
-        bind(v, setTone);
+        bind(v, (tint) => {
+          e.classList.toggle('bl-inverted', tint === 'inverse');
+          setTone(tint === 'inverse' ? 'neutral' : tint);
+        });
         settleLink();
       },
       // `.linkTone(.primary)`: a plain button drawn as a link, its ink the accent, the secondary text or the reading colour.

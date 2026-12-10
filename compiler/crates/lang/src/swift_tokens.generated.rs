@@ -43,6 +43,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("buttonShape", &[("pill", "pill"), ("circle", "circle"), ("squircle", "squircle"), ("rounded", "rounded"), ("fit", "fit")]),
     ("buttonSize", &[("compact", "compact"), ("regular", "regular"), ("large", "large"), ("xs", "xs"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl")]),
     ("buttonStyle", &[("solid", "solid"), ("subtle", "subtle"), ("outline", "outline"), ("plain", "plain"), ("glass", "glass"), ("glassProminent", "glassProminent")]),
+    ("buttonTint", &[("neutral", "neutral"), ("accent", "accent"), ("vivid", "vivid"), ("support", "support"), ("action", "action"), ("success", "success"), ("warning", "warning"), ("danger", "danger"), ("info", "info"), ("inverse", "inverse")]),
     ("callControlSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("callMode", &[("voice", "voice"), ("video", "video")]),
     ("cardBorder", &[("none", "none"), ("hairline", "hairline"), ("thin", "thin"), ("medium", "medium")]),

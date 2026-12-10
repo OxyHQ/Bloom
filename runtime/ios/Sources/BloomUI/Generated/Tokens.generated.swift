@@ -628,6 +628,23 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .solid }
   }
 
+  /// `buttonTint`: 10 token(s).
+  public enum ButtonTint: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case neutral = "neutral"
+    case accent = "accent"
+    case vivid = "vivid"
+    case support = "support"
+    case action = "action"
+    case success = "success"
+    case warning = "warning"
+    case danger = "danger"
+    case info = "info"
+    case inverse = "inverse"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .neutral }
+  }
+
   /// `callControlSize`: 3 token(s).
   public enum CallControlSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"
