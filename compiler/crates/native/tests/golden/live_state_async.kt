@@ -55,7 +55,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
   LaunchedEffect(Unit) { bloomCatching {
     readProfile()
   } }
-  LaunchedEffect(chosen) { bloomCatching {
+  BloomTask({ chosen }) { bloomCatching {
     run {
       val u = user
       if (u != null) {

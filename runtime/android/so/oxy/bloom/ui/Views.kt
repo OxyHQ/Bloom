@@ -629,8 +629,13 @@ fun <T> VirtualList(
   }
 }
 
-/** A row of a [VirtualList] under its key. */
-class KeyedRow<T>(val value: T, override val id: String) : Identifiable
+/**
+ * A row of a [VirtualList] under its key. Equal when its value and key are: a list given equal items again (its parent recomposed, a new
+ * list of the same rows) hands each row an equal one, and the row's composition is skipped, as Compose skips a composable whose stable
+ * arguments are equal. A plain class was a new value each time, and every row on screen recomposed with its list (a feed row, 3.4 ms).
+ */
+@androidx.compose.runtime.Immutable
+data class KeyedRow<T>(val value: T, override val id: String) : Identifiable
 
 @Composable
 private fun <T : Identifiable> IdentifiedVirtualList(
@@ -947,8 +952,12 @@ private const val LIST_FOOTER = "\u0000bloom:footer"
 private const val LIST_EMPTY = "\u0000bloom:empty"
 private const val LIST_STICKY = "\u0000bloom:sticky"
 
-/** What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). */
-class VirtualListRow<T>(val item: T, val index: Long)
+/**
+ * What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). Equal when both are, and stable, so a
+ * row handed an equal one again is skipped (see [KeyedRow]).
+ */
+@androidx.compose.runtime.Immutable
+data class VirtualListRow<T>(val item: T, val index: Long)
 
 // ---- text and images -----------------------------------------------------------------
 

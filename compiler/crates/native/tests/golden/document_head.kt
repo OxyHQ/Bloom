@@ -14,6 +14,6 @@ inline fun Profile(name: String, bio: String?, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(name)
   }
-  BloomDocumentTitle("${name} · Mention")
+  BloomDocumentTitle { "${name} · Mention" }
 }
 

@@ -42,7 +42,7 @@ fun Counted(modifier: Modifier = Modifier) {
 @Composable
 fun Loaded(id: String, modifier: Modifier = Modifier) {
   Text(id, modifier = modifier)
-  LaunchedEffect(id) { bloomCatching {
+  BloomTask({ id }) { bloomCatching {
   } }
 }
 

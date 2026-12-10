@@ -23,7 +23,7 @@ fun BootMilestone(name: String, modifier: Modifier = Modifier) {
     }
   } }
   EmptyView(modifier = modifier)
-  LaunchedEffect(name) { bloomCatching {
+  BloomTask({ name }) { bloomCatching {
     count = Math.addExact(count, 1L)
   } }
   OnChange(count) { _, _ ->

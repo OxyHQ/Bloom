@@ -7554,25 +7554,37 @@ impl<'a> Emitter<'a> {
                 // Android has no document, so they draw nothing.
                 "documentTitle" => {
                     if let Some(title) = call.args.first() {
-                        let _ = writeln!(effects, "{p}BloomDocumentTitle({})", self.expr(&title.value));
+                        // The title read in a scope of its own (`BloomDocumentTitle { … }`): a state it reads recomposes the title, not the view.
+                        let _ = writeln!(effects, "{p}BloomDocumentTitle {{ {} }}", self.expr(&title.value));
                     }
                 }
                 "documentMeta" | "documentLink" | "documentLanguage" | "documentStructuredData" => {}
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
-                    // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.
+                    // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes. `v` is read in the runtime's
+                    // `BloomTask`, a scope of its own: a state it reads (a pager's page in front) recomposes the effect, not the view.
                     let key = call
                         .args
                         .iter()
                         .find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"))
-                        .map_or_else(|| "Unit".to_string(), |a| self.expr(&a.value));
+                        .map(|a| self.expr(&a.value));
                     // A `return` in it (`if isCancelled(error) { return }`) leaves the effect's
-                    // lambda, not the composable around it: `return@LaunchedEffect`.
-                    let saved = self.return_label.replace("LaunchedEffect".into());
+                    // lambda, not the composable around it: `return@LaunchedEffect` (`return@BloomTask`).
+                    let label = if key.is_some() { "BloomTask" } else { "LaunchedEffect" };
+                    let saved = self.return_label.replace(label.into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     self.return_label = saved;
-                    let _ =
-                        write!(effects, "{p}LaunchedEffect({key}) {{ bloomCatching {{\n{inner}{p}}} }}\n");
+                    let _ = match key {
+                        Some(key) => {
+                            write!(
+                                effects,
+                                "{p}BloomTask({{ {key} }}) {{ bloomCatching {{\n{inner}{p}}} }}\n"
+                            )
+                        }
+                        None => {
+                            write!(effects, "{p}LaunchedEffect(Unit) {{ bloomCatching {{\n{inner}{p}}} }}\n")
+                        }
+                    };
                 }
                 "onChange" => {
                     let of = call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default();

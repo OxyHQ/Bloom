@@ -19,6 +19,15 @@ private tailrec fun Context.hostActivity(): Activity? = when (this) {
   else -> null
 }
 
+/**
+ * The title `title` reads, read here, in a scope of its own: a state it reads (the page in front) recomposes this alone, not the view the
+ * modifier is on (`.documentTitle(head(current).title)`).
+ */
+@Composable
+fun BloomDocumentTitle(title: () -> String?) {
+  BloomDocumentTitle(title())
+}
+
 /** The activity's title is `title` while this is composed; `null` claims nothing. */
 @Composable
 fun BloomDocumentTitle(title: String?) {

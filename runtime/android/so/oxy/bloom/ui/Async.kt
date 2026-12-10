@@ -54,6 +54,16 @@ inline fun bloomCatching(block: () -> Unit) {
   }
 }
 
+/**
+ * `.task(id: v)`: the effect, restarted (the old one cancelled) when `v` changes, `v` read here, in a scope of its own: a state the id
+ * reads (the page in front of a pager, `current`) recomposes this effect alone when it changes, not the whole view that declares it.
+ * Read in the view's body, as `LaunchedEffect(v)` read it, Clips recomposed its whole screen (7 ms on the Pixel) at every page change.
+ */
+@Composable
+fun BloomTask(id: () -> Any?, block: suspend CoroutineScope.() -> Unit) {
+  androidx.compose.runtime.LaunchedEffect(id(), block = block)
+}
+
 @PublishedApi
 internal fun logAsyncError(e: Throwable) {
   android.util.Log.w("Bloom", "a view's async work threw", e)
