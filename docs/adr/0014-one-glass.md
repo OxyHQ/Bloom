@@ -64,7 +64,7 @@ content, nothing behind it read, no rim.
 
 ### Android
 
-The same design in the one Kotlin modifier (`Modifier.bloomGlass`, `Material.kt`, the Lens: a RuntimeShader over the screen's recorded
+The same design in the one Kotlin modifier (`Modifier.glass(value, corner, refraction, island, over)`, `Material.kt`; its old names are gone, `glass_one.rs`; the Lens: a RuntimeShader over the screen's recorded
 backdrop), Kyant's way: the backdrop recorded once into a shared layer and drawn shifted under each island through the effect chain (vibrancy ⇒
 blur ⇒ lens), rebuilt only when what it reads changes; the cache the Android runtime keeps for its lenses lives inside it. It already refracts;
 a control's press shows no light there either (its pool, lift and rim glare are 0, `prepareLensState`). To do with the Android runtime's owner: the rim as above (in place of its edge sheen),

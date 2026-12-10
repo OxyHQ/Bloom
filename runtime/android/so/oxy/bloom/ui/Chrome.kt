@@ -7,6 +7,9 @@
 // ends clear of it, as Bloom's `Screen` pads a scroll under its floating top toolbar and bar.
 package so.oxy.bloom.ui
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import so.oxy.bloom.glassmenu.render.GlassScroll
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -1853,9 +1856,10 @@ private fun ScreenChromeLayers(
     ) {
       if (showsBottomToolbar || backdrop != null) {
         val viewport = if (showsBottomToolbar && !overlaysBottomToolbar) Modifier.footPadding { reserve() } else Modifier
-        Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport)) { content() }
+        // Every scroll of the screen's content marks the page moving: its glass is cheaper until it rests (`GlassScroll`).
+        Box(Modifier.fillMaxSize().then(edgeMask).recordScreenBackdrop(backdrop).then(viewport).nestedScroll(GlassScroll.connection)) { content() }
       } else {
-        Box(Modifier.fillMaxSize().then(edgeMask)) { content() }
+        Box(Modifier.fillMaxSize().then(edgeMask).nestedScroll(GlassScroll.connection)) { content() }
       }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand) {

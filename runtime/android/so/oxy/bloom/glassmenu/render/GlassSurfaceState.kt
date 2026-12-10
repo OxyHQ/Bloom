@@ -31,6 +31,8 @@ class GlassSurfaceState {
   var refractionScale = 1f
   // Magnification of the content about the shape's centre (1 = none). A convex lens uses a value above 1.
   var magnify = 1f
+  // The sweep's progress across the glass (0 to 1), below 0 none: a strip of light crossing an island once as it appears.
+  var sweep = -1f
   // Width of the refraction band in dp. 0 = the default band (min(extent * 0.25, 20 dp)). The menu never sets it.
   var lensBand = 0f
   // The trigger drawn as several shapes (a group of glasses), in its place: empty, the trigger is its one rect.

@@ -12,8 +12,8 @@ shadow outside), and its look is the theme's tokens (`--glass-*`, `paint.ts`, li
 
 | | Web (DOM) | Android (Kotlin) | iOS (SwiftUI) |
 | --- | --- | --- | --- |
-| The material | `.bl-glass` (`::before` the body: `--glass-filter` and `--bl-lens` under the tint; `::after` the rim: `--glass-rim-light`, added light) | `Modifier.bloomGlass` → `bloomLens` (`Material.kt`, the Lens: a RuntimeShader over the screen's recorded backdrop) | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
-| A group | one island: the group is the glass, its Buttons draw none (`nodes.css`) | `ButtonGroup` draws `bloomGlass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule, plain buttons in it |
+| The material | `.bl-glass` (`::before` the body: `--glass-filter` and `--bl-lens` under the tint; `::after` the rim: `--glass-rim-light`, added light) | `Modifier.glass(value, corner, refraction, island, over)` (`Material.kt`; the flat one is `flatMaterial`): Kyant's lens (`GlassShaders.kt`: bevel and bend, dispersion, a 45° rim of added light, a sweep) over the screen's recorded backdrop | `MaterialPaint` (`Material.swift`): `.glassEffect(.regular…)`, the system's Liquid Glass on iOS 26+, an opaque theme colour before |
+| A group | one island: the group is the glass, its Buttons draw none (`nodes.css`) | `ButtonGroup` draws `glass` once, `ChromeButton` none in a group | `ToolbarGroup`: one `glassEffect` capsule, plain buttons in it |
 | Fallbacks | reduced transparency, more contrast, forced colours: the opaque body (`--glass-solid`) and a hairline, no backdrop | below API 33 or a software canvas: the semantic body | reduced transparency or more contrast: `.identity` glass over the solid fill |
 
 The flat material (`.bl-material`: a solid, subtle or outline button, a switch's track, a field, a card) is no glass: its fill, nothing behind

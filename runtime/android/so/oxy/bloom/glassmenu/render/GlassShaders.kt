@@ -136,46 +136,17 @@ float nativeGaussianTail(float value) {
     float q = x * x;
     return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
 }
-float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
-    float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
-    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
-    return profile * clamp(depth / aa + 0.5, 0.0, 1.0)
-        * clamp((height - depth) / aa + 0.5, 0.0, 1.0);
-}
-float nativeHighlightAngular(float alignment, float threshold) {
-    return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
-}
-float nativeHighlightBias(float coverage, float bias) {
-    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
-}
 float nativeGlassShapeCoverage(float3 field) {
     float aa = max(abs(field.y) + abs(field.z), 0.0001);
     return clamp(.5 - field.x / aa, 0.0, 1.0);
 }
-float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density) {
-    float a = shiftedDistance / (5.0 * density) * .7071067811865476;
-    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * .7071067811865476;
-    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0) * .06 * coverage;
-}
-float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
-    float height, float angle, float curvature) {
-    float depth = -signedDistance;
-    if (depth < -5.0) return 0.0;
-    float2 normal = normalize(gradient);
-    float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
-    float alignment = dot(normal, float2(sin(angle), -cos(angle)));
-    float direct = nativeHighlightStrip(depth, height, curvature, aa);
-    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
-    float spread = cos(1.3962634015954636);
-    float diffuseSpread = cos(1.3962634015954636 * 0.65);
-    float key = direct * nativeHighlightAngular(alignment, spread);
-    float fill = direct * nativeHighlightAngular(-alignment, spread);
-    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
-    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
-    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
-        + nativeHighlightBias(diffuseFill, 11.333333333333334);
-}
 """
+// The glass, Kyant's lens (AndroidLiquidGlass, Apache-2.0, © 2025 Kyant: `RoundedRectRefractionWithDispersionShaderString`
+// and `DefaultHighlightShaderString`, rewritten here over Bloom's own field): what is behind is sampled shifted along the
+// shape's normal by `circleMap(1 - depth / lensHeight) · lensAmount` inside the rim's bevel, the colour channels spread a
+// little where the rim curves (dispersion), then the vibrancy (saturation) and the tint; the rim is a thin specular line of
+// added light, `|dot(normal, 45°)|`, full at the top left and 60 % at the bottom right; a sweep is a strip of added light
+// crossing once (`sweep`, 0 to 1; below 0 none). No frost veil, no dark ring: the body is the backdrop, clear.
 const val GlassMaterialShader = """
 uniform shader content;
 uniform float2 nodeOrigin;
@@ -185,20 +156,25 @@ uniform float lensHeight;
 uniform float lensAmount;
 uniform float outerHeight;
 uniform float outerAmount;
+uniform float dispersion;
 uniform float4 face;
 uniform float4 faceFill;
 uniform float4 tint;
-uniform float highlightAlpha;
 uniform float rimAlpha;
+uniform float rimWidth;
+uniform float sweep;
 uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
 uniform float rimLift;
 uniform float magnify;
 """ + FieldFunctions + EdgeFunctions + """
-float glassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
-    float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
-    return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
+float circleMap(float x) {
+    return 1.0 - sqrt(max(1.0 - x * x, 0.0));
+}
+float glassDisplacement(float signedDistance, float height, float amount) {
+    float u = clamp(-signedDistance / height, 0.0, 1.0);
+    return circleMap(1.0 - u) * amount;
 }
 float3 glassSample(float2 coord) {
     half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
@@ -216,12 +192,6 @@ float3 glassFace(float3 sampled) {
     color = mix(color, faceFill.rgb, faceFill.a);
     return mix(color, tint.rgb, tint.a);
 }
-float3 glassVibrant(float3 c) {
-    return float3(
-        dot(float3(1.1201999187, -.1894000024, -.0189999994), c),
-        dot(float3(-.0562999994, .9870999455, -.0190999992), c),
-        dot(float3(-.0562999994, -.1893000007, 1.1574000120), c)) + .1471000016;
-}
 half4 main(float2 coord) {
     float2 p = coord + nodeOrigin;
     float2 magOffset = float2(0.0);
@@ -229,54 +199,57 @@ half4 main(float2 coord) {
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
-    float ring = 0.0;
-    if (depth < 22.0 * density) {
-        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
-        ring = nativeGlassRingCoverage(shifted, coverage, density);
-    }
-    // Bloom: no stroke outside the shape. The key and fill strokes drew a line just outside the top and
-    // bottom edges (where the normal faces up or down), ending in a blob where the edge turns; the
-    // glass's edge is its rim and light, inside the shape.
     if (coverage <= 0.0) return half4(0.0);
 
-    float3 original = glassSample(coord + magOffset);
-    float3 filtered = original;
-    if (coverage > 0.0) {
-        float2 grad = field.yz;
-        if (lensHeight > 0.0 && depth < lensHeight) {
-            filtered = glassSample(coord + magOffset + glassDisplacement(field.x, 1.0 / lensHeight, lensAmount) * grad);
+    float2 at = coord + magOffset;
+    float3 filtered = float3(0.0);
+    float2 grad = field.yz;
+    if (lensHeight > 0.0 && depth < lensHeight) {
+        float d = glassDisplacement(field.x, lensHeight, lensAmount);
+        float2 refracted = at + d * grad;
+        if (dispersion > 0.0) {
+            // Kyant's dispersion: strongest where the rim turns (the corners), red and blue either side of green.
+            float2 local = p - center;
+            float spread = dispersion * abs(local.x * local.y) / max(halfSize.x * halfSize.y, 1.0);
+            float2 shift = d * grad * spread;
+            filtered = float3(glassSample(refracted + shift).r, glassSample(refracted).g, glassSample(refracted - shift).b);
+        } else {
+            filtered = glassSample(refracted);
         }
-        float weight = clamp((field.x + density) / density, 0.0, 1.0) * .6;
-        if (outerHeight > 0.0 && weight > 0.0) {
-            float3 outer = glassSample(coord + magOffset + glassDisplacement(field.x, 1.0 / outerHeight, outerAmount) * grad);
-            filtered = mix(filtered, outer, weight);
-        }
+    } else {
+        filtered = glassSample(at);
+    }
+    float weight = clamp((field.x + density) / density, 0.0, 1.0) * .6;
+    if (outerHeight > 0.0 && weight > 0.0) {
+        float3 outer = glassSample(at + glassDisplacement(field.x, outerHeight, outerAmount) * grad);
+        filtered = mix(filtered, outer, weight);
     }
 
     float4 covered = float4(glassFace(filtered), 1.0) * coverage;
-    covered.rgb *= 1.0 - ring;
-    covered.a = covered.a * (1.0 - ring) + ring;
 
     float pool = 0.0;
-    if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {
+    if (press.w > 0.0 || pressLift > 0.0) {
         float2 v = p - press.xy;
         pool = exp(-dot(v, v) / (2.0 * press.z * press.z));
-        covered.rgb += (pressLift + pool * press.w) * coverage * covered.a;
+        covered.rgb += (pressLift + pool * press.w) * coverage;
     }
 
-    float mask = 0.0;
+    // The rim: Kyant's highlight, lit along the 45° diagonal from the top left (60 % on the far side), added light.
     float aa = max(abs(field.y) + abs(field.z), .0001);
-    float strip = 0.0;
-    if (depth < 9.0 * density) {
-        strip = nativeHighlightStrip(depth, density, .75, aa);
-        float directional = nativeCasdfHighlightCoverage(field.x, field.yz, density, 0.0, .75) * highlightAlpha;
-        mask = clamp(max(directional, strip * rimAlpha), 0.0, 1.0);
+    if (rimAlpha > 0.0 && depth < rimWidth + 2.0) {
+        float strip = clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((rimWidth - depth) / aa + 0.5, 0.0, 1.0);
+        float lit = dot(nativeGlassSafeNormal(grad), float2(-.7071067811865476, -.7071067811865476));
+        float light = lit > 0.0 ? lit : -.6 * lit;
+        covered.rgb += float3(rimAlpha * light * strip * coverage + rimLift * (.45 + .55 * pool) * strip);
     }
-    if (mask > 0.0) {
-        float3 actual = covered.rgb + (1.0 - covered.a) * original;
-        float3 light = clamp(glassVibrant(actual), float3(-.75), float3(1.2));
-        covered = float4(light * mask + covered.rgb * (1.0 - mask), mask + covered.a * (1.0 - mask));
-        covered.rgb += (rimLift * (.45 + .55 * pool)) * strip;
+    // The sweep: a soft diagonal strip of light crossing the island once, left to right.
+    if (sweep >= 0.0) {
+        float2 local = p - center;
+        float span = halfSize.x + halfSize.y;
+        float x = (local.x + local.y * .45) / max(span, 1.0);
+        float c = mix(-1.4, 1.4, sweep);
+        float band = exp(-(x - c) * (x - c) / .02);
+        covered.rgb += float3(.22 * band * coverage);
     }
     return half4(covered * surfaceOpacity);
 }

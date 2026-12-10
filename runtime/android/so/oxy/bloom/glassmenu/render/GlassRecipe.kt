@@ -10,9 +10,10 @@ class GlassRecipe(
   val tintAlpha: Float = 0f,
 ) {
   companion object {
-    val ControlDark = GlassRecipe(1.3f, .125f, 1.125f, .4f, 0f)
+    // At rest Kyant's vibrancy alone (saturation 1.5, no levels, no veil): the lens is clear.
+    val ControlDark = GlassRecipe(1.5f, 0f, 1f, 0f, 0f)
     val MenuDark = GlassRecipe(1.3f, .125f, 1.125f, .65f, 0f, tint = .042f, tintAlpha = .7f)
-    val ControlLight = GlassRecipe(1.2f, .4f, 1.03f, 0f, .2f)
+    val ControlLight = GlassRecipe(1.5f, 0f, 1f, 0f, 0f)
     val MenuLight = GlassRecipe(1.2f, .4f, 1.03f, 0f, .2f, tint = .975f, tintAlpha = .5f)
   }
 }

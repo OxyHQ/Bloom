@@ -32,6 +32,7 @@ import so.oxy.bloom.glassmenu.records.GlassAbsorbRecord
 import so.oxy.bloom.glassmenu.records.GlassMenuConfigRecord
 import so.oxy.bloom.glassmenu.records.GlassTriggerConfigRecord
 import so.oxy.bloom.glassmenu.render.GlassRenderer
+import so.oxy.bloom.glassmenu.render.GlassScroll
 import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.glassmenu.render.SharedStills
 import kotlin.math.max
@@ -372,6 +373,8 @@ private class PageLens(private val density: Float, context: android.content.Cont
     override fun invalidate() = wake()
   }
   private val wakeOnFrame = Runnable { wake() }
+  // The page starts or stops scrolling: drawn again, cheaper while it moves (`GlassScroll`).
+  private val scrolled = Runnable { wake() }.also { GlassScroll.listen(it) }
 
   fun draw(
     scope: DrawScope,
@@ -446,6 +449,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
     if (lazyRenderer.isInitialized()) renderer.release()
     live.discardDisplayList()
     waker.removeCallbacks(wakeOnFrame)
+    GlassScroll.forget(scrolled)
   }
 
   // What a lens at rest looks like: lenses that agree on all of it draw the same pixels.
@@ -488,7 +492,8 @@ private fun rememberLensTrigger(value: GlassValue, refraction: Boolean): GlassTr
   val tint = value.tint
   return remember(value.material, tint, value.tintOpacity, refraction) {
     GlassTriggerConfigRecord(
-      blur = value.material.lensBlur,
+      // Kyant's lens is clear: a little blur at most (his button's 2 dp), never the old frost.
+      blur = min(value.material.lensBlur, LENS_BLUR),
       refraction = if (refraction) 1f else 0f,
       tintColor = tint?.let { android.graphics.Color.valueOf(it.toArgb()) },
       tintOpacity = if (tint == null) null else value.tintOpacity?.value ?: LENS_FILL_TINT,
@@ -570,7 +575,8 @@ fun FloatingRegion(content: @Composable () -> Unit) {
 private fun Modifier.windowGlass(value: GlassValue, corner: Dp, refraction: Boolean): Modifier = composed {
   val view = LocalView.current
   val density = LocalDensity.current.density
-  val surface = remember { WindowSurface(density) }
+  val still = remember(view.context) { GlassLite.of(view.context).still }
+  val surface = remember { WindowSurface(density).also { if (refraction && !still) it.sweepFrom = android.os.SystemClock.uptimeMillis() } }
   surface.dark = LocalDark.current
   surface.trigger = rememberLensTrigger(value, refraction)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
@@ -645,6 +651,9 @@ private fun Modifier.windowGlass(value: GlassValue, corner: Dp, refraction: Bool
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class WindowSurface(val density: Float) {
   val jelly = GlassJelly()
+  /** When its sweep started ([android.os.SystemClock.uptimeMillis]), 0 for none: a refracting island sweeps once as it
+   * appears in a bar, unless the device or the reader spares it ([GlassLite.still]). */
+  var sweepFrom = 0L
   val renderer = GlassRenderer(density, density * FIELD_STEP)
   val state = GlassSurfaceState()
   val content = RenderNode("BloomMaterial.windowContent").apply { clipToBounds = false }
@@ -713,8 +722,12 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     setWillNotDraw(false)
   }
 
+  // The page starts or stops scrolling: the glass is drawn again, cheaper while it moves (`GlassScroll`).
+  private val scrolled = Runnable { invalidate() }
+
   fun add(surface: WindowSurface) {
     if (surfaces.isEmpty()) {
+      GlassScroll.listen(scrolled)
       root.addView(this, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
       backdrop.register(this) { surfaces.firstOrNull()?.base ?: android.graphics.Color.BLACK }
     }
@@ -729,6 +742,7 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
       for (lens in bandLenses) lens.release()
       bandLenses.clear()
       warm.discardDisplayList()
+      GlassScroll.forget(scrolled)
       backdrop.unregister(this)
       root.removeView(this)
       byRoot.remove(root)
@@ -760,6 +774,7 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
       if (rect.width() < 1f || rect.height() < 1f || !surface.visible()) continue
       val state = surface.state
       prepareLensState(state, surface.jelly, rect.left, rect.top, rect.width(), rect.height(), surface.corner, surface.dark, surface.trigger, menu, surface.density)
+      state.sweep = sweepOf(surface)
       if (sampledRegion(surface, state)) bandOf[surface] = Rect(region)
     }
     joinBands()
@@ -785,6 +800,19 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
       canvas.restoreToCount(save)
     }
     canvas.restore()
+  }
+
+  /** The surface's sweep now (0 to 1), -1 once it has crossed (or never started); asks the next frame while it runs. */
+  private fun sweepOf(surface: WindowSurface): Float {
+    if (surface.sweepFrom == 0L) return -1f
+    val t = (android.os.SystemClock.uptimeMillis() - surface.sweepFrom).toFloat() / SWEEP_MS
+    if (t >= 1f) {
+      surface.sweepFrom = 0L
+      return -1f
+    }
+    postInvalidateOnAnimation()
+    // The DOM's easing, cubic-bezier(0.22, 1, 0.36, 1), close enough as an ease-out cubic.
+    return 1f - (1f - t) * (1f - t) * (1f - t)
   }
 
   /**
@@ -940,6 +968,12 @@ private fun prepareLensState(
   state.pressLift = 0f
   state.rimLift = 0f
 }
+
+/** The most a glass blurs what is behind it at rest, in dp (Kyant's button: 2). */
+private const val LENS_BLUR = 2f
+
+/** The sweep: one pass of a strip of light across an island as it appears in a bar (the DOM's `SWEEP_MS`). */
+private const val SWEEP_MS = 650L
 
 /** `LENS_FILL_TINT`: a solid control's tint over its lens (`src/floating/lens/lens-tint.ts`). */
 private const val LENS_FILL_TINT = 0.8f

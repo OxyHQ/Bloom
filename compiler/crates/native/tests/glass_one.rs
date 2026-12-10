@@ -68,3 +68,36 @@ fn every_glass_is_the_one_glass() {
         "the group's island bends"
     );
 }
+
+/// The lens shader is compiled on the device, where a uniform the renderer sets and the shader does not declare throws: every
+/// uniform `GlassRenderer` sets on the material is declared, and every one the material declares is set.
+#[test]
+fn the_lens_shader_declares_what_the_renderer_sets() {
+    let render =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/glassmenu/render");
+    let shaders = std::fs::read_to_string(render.join("GlassShaders.kt")).unwrap();
+    let renderer = std::fs::read_to_string(render.join("GlassRenderer.kt")).unwrap();
+    let declared = |name: &str| {
+        shaders.lines().any(|l| {
+            let l = l.trim();
+            l.starts_with("uniform ")
+                && (l.ends_with(&format!(" {name};")) || l.contains(&format!(" {name}[")))
+        })
+    };
+    // `material.setFloatUniform("name", …)`, the name on the call's line or the next.
+    let set: Vec<&str> = renderer
+        .split("material.setFloatUniform(")
+        .skip(1)
+        .filter_map(|rest| rest.trim_start().strip_prefix('"')?.split('"').next())
+        .collect();
+    assert!(set.contains(&"lensHeight") && set.contains(&"sweep"), "{set:?}");
+    for name in &set {
+        assert!(declared(name), "the renderer sets `{name}`, which the material shader does not declare");
+    }
+    let header = shaders.split("const val GlassMaterialShader = \"\"\"").nth(1).unwrap();
+    let header = header.split("\"\"\" +").next().unwrap();
+    for line in header.lines().map(str::trim).filter(|l| l.starts_with("uniform float")) {
+        let name = line.trim_end_matches(';').rsplit(' ').next().unwrap();
+        assert!(set.contains(&name), "the material declares `{name}`, which the renderer never sets");
+    }
+}
