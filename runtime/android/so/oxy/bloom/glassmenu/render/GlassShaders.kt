@@ -147,7 +147,7 @@ float nativeGlassShapeCoverage(float3 field) {
 // and `DefaultHighlightShaderString`, rewritten here over Bloom's own field): what is behind is sampled shifted along the
 // shape's normal by `circleMap(1 - depth / lensHeight) · lensAmount` inside the rim's bevel, the colour channels spread a
 // little where the rim curves (dispersion), then the vibrancy (saturation) and the tint; the rim is a thin specular line of
-// added light, `|dot(normal, 45°)|`, full at the top left and 60 % at the bottom right; a sweep is a strip of added light
+// added light, `|dot(normal, 45°)|`, full at the top left and at the bottom right; a sweep is a strip of added light
 // crossing once (`sweep`, 0 to 1; below 0 none). No frost veil, no dark ring: the body is the backdrop, clear.
 const val GlassMaterialShader = """
 uniform shader content;
@@ -236,12 +236,12 @@ half4 main(float2 coord) {
         covered.rgb += (pressLift + pool * press.w) * coverage;
     }
 
-    // The rim: Kyant's highlight, lit along the 45° diagonal from the top left (60 % on the far side), added light.
+    // The rim: Kyant's highlight, `|dot(normal, 45°)|`: full at the top left and the bottom right, added light.
     float aa = max(abs(field.y) + abs(field.z), .0001);
     if (rimAlpha > 0.0 && depth < rimWidth + 2.0) {
         float strip = clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((rimWidth - depth) / aa + 0.5, 0.0, 1.0);
         float lit = dot(nativeGlassSafeNormal(grad), float2(-.7071067811865476, -.7071067811865476));
-        float light = lit > 0.0 ? lit : -.6 * lit;
+        float light = abs(lit);
         covered.rgb += float3(rimAlpha * light * strip * coverage + rimLift * (.45 + .55 * pool) * strip);
     }
     // The sweep: a soft diagonal strip of light crossing the island once, left to right.

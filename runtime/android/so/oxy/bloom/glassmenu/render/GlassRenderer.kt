@@ -239,10 +239,11 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val refraction = if (moving) 0f else mix(trigger.refraction, config.refraction) * state.refractionScale
     val extent = min(union.width(), union.height()) / density
     // At rest Kyant's lens (AndroidLiquidGlass's `lens(height, amount)`): a control 12 dp of bevel bending 24 dp, a bar
-    // 24 and 24, the bevel never deeper than the corner; the menu's wider band as it opens.
+    // 16 bending 32 (his glass bottom bar's), the bend twice the bevel, the bevel never deeper than the corner; the menu's
+    // wider band as it opens. The web's lens takes the same numbers (`glass.ts`).
     val radius = min(state.radiusX, state.radiusY)
     val restHeight = min(if (extent < BarExtent) ControlLensHeight else BarLensHeight, max(radius / density, 1f)) * density
-    val restAmount = LensAmount * density
+    val restAmount = restHeight * LensAmount
     val menuHeight = min(extent * .25f, 20f) * density
     val menuAmount = min(extent * .5f, 60f) * density
     val outerHeight = max(16f, extent * .2f) * density
@@ -253,9 +254,10 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     material.setFloatUniform("outerHeight", outerHeight)
     material.setFloatUniform("outerAmount", -outerAmount * refraction)
     material.setFloatUniform("dispersion", refraction * (1f - t))
-    // Kyant's highlight: white at half strength, a hairline (half a dp, never under a pixel).
+    // Kyant's highlight: white at the light's full strength (his shader draws `color * intensity` with the colour's alpha set to 1),
+    // a line `ceil(0.5 dp)` px wide inside the outline.
     material.setFloatUniform("rimAlpha", (RimAlpha * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
-    material.setFloatUniform("rimWidth", max(1f, .5f * density))
+    material.setFloatUniform("rimWidth", kotlin.math.ceil(.5f * density))
     material.setFloatUniform("sweep", state.sweep)
     material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     material.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
@@ -400,11 +402,12 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9f, 10f, 11f, 12f, 13f, 14f, 15f, 16f,
       20f, 24f, 28f, 32f, 36f, 40f, 48f, 56f, 64f,
     )
-    const val RimAlpha = .5f
+    const val RimAlpha = 1f
     /** Kyant's lens: a control's bevel and a bar's (dp), the bend (dp), and the shorter side from which a glass is a bar. */
     const val ControlLensHeight = 12f
-    const val BarLensHeight = 24f
-    const val LensAmount = 24f
+    const val BarLensHeight = 16f
+    /** The bend, × the bevel. */
+    const val LensAmount = 2f
     const val BarExtent = 56f
   }
 }
