@@ -97,6 +97,14 @@ export function compareStrings(a: string, b: string, locale: string): number {
   return a.localeCompare(b, locale || undefined);
 }
 
+/** `localizedStandardContains`'s text: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the page's language. */
+export function foldedForSearch(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLocaleLowerCase();
+}
+
 export function trimStart(s: string): string {
   return s.trimStart();
 }

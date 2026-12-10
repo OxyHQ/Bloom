@@ -62,6 +62,7 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 - `func truncated(to length: Int, ellipsis: String = "…") -> String`: At most `length` characters, with `ellipsis` in place of the rest.
 - `func trimmingStart() -> String`: Leading whitespace removed.
 - `func trimmingEnd() -> String`: Trailing whitespace removed.
+- `func localizedStandardContains(_ other: String) -> Bool`: Whether `other` is in this string, ignoring case and accents (Foundation's `localizedStandardContains`, how a search box matches what was typed): «reunion» finds «Reunión», «ECOLE» finds «école». An empty `other` is in no string.
 - `func paddingStart(to length: Int, with pad: String = " ") -> String`: Padded at the start with `pad`'s characters to `length` characters.
 - `func paddingEnd(to length: Int, with pad: String = " ") -> String`: Padded at the end with `pad`'s characters to `length` characters.
 - `var capitalized: String`: The first character upper-cased.

@@ -140,6 +140,10 @@ fun String.trimmingStart(): String {
 fun String.trimmingEnd(): String {
   return trimEnd(this)
 }
+fun String.localizedStandardContains(other: String): Boolean {
+  val needle = foldedForSearch(other)
+  return !needle.isEmpty() && foldedForSearch(this).contains(needle)
+}
 fun String.paddingStart(to: Long, with: String = " "): String {
   val length = to
   val pad = with
