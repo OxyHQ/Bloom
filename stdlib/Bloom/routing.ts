@@ -129,7 +129,8 @@ export function navigationHref<R>(route: R): string {
   return routePath(route as Route, installed());
 }
 
-export function navigationPush<R>(route: R): void {
+/** A navigation's transition (`push(route, transition:)`): this renderer has one change of screen, its driver's, whatever is asked. */
+export function navigationPush<R>(route: R, _transition?: unknown): void {
   installed().driver.push(route as Route);
 }
 
@@ -193,7 +194,7 @@ export function navigationComplete<T>(_value: T): void {
   notHere('complete(_:)');
 }
 
-export function navigationReplace<R>(route: R): void {
+export function navigationReplace<R>(route: R, _transition?: unknown): void {
   installed().driver.replace(route as Route);
 }
 

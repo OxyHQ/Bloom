@@ -614,15 +614,37 @@ object Navigation {
 /** Whether the screen this is drawn in is the one in front (a covered screen is not). */
 val LocalRouteInFront = staticCompositionLocalOf { true }
 
-/** Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. */
-fun push(route: Any) {
+/**
+ * Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is accepted and Android plays its own push for every
+ * one: a `.sweep` is drawn on the web alone (`runtime/web/src/sweep.ts`, docs/sweep-transition.md).
+ */
+fun push(route: Any, @Suppress("UNUSED_PARAMETER") transition: NavigationTransition = NavigationTransition__automatic) {
   Navigation.target()?.push(route)
 }
 
-/** Goes to `route` in place of the screen in front. */
-fun replace(route: Any) {
+/** Goes to `route` in place of the screen in front, with `transition` as [push] takes it. */
+fun replace(route: Any, @Suppress("UNUSED_PARAMETER") transition: NavigationTransition = NavigationTransition__automatic) {
   Navigation.target()?.replace(route)
 }
+
+/** How a navigation's screen change is drawn (`NavigationTransition.kind`): Bloom's own, or a sweep. */
+enum class NavigationTransitionKind { automatic, sweep }
+
+/** Where a sweep comes from: a side of the screen (`leading`/`trailing` follow the writing), or a ring out of the pressed control. */
+enum class SweepEdge { top, bottom, leading, trailing, center }
+
+/** How the screen changes on one navigation (`push(route, transition:)`); the standard library's `NavigationTransition`. */
+data class NavigationTransition(
+  val kind: NavigationTransitionKind = NavigationTransitionKind.automatic,
+  val from: SweepEdge = SweepEdge.top,
+)
+
+/** `NavigationTransition.automatic`: the standard library's static members are top-level here, named `Type__member` (as `TabBadge__dot`). */
+val NavigationTransition__automatic: NavigationTransition get() = NavigationTransition()
+
+/** `NavigationTransition.sweep(from: .bottom)`. */
+fun NavigationTransition__sweep(from: SweepEdge = SweepEdge.top): NavigationTransition =
+  NavigationTransition(NavigationTransitionKind.sweep, from)
 
 /**
  * `push(href: "/p/42")`, `replace(href:)`: goes to an address as expo-router's router does, from a view or from any function. A path the app has a route

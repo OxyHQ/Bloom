@@ -47,11 +47,38 @@ public final class BloomRouter: ObservableObject {
   }
 }
 
-/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`.
-@MainActor public func push<R: Hashable>(_ route: R) { BloomRouter.current?.push(AnyHashable(route)) }
+/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is accepted and iOS plays its own push for every
+/// one: a `.sweep` is drawn on the web alone (`runtime/web/src/sweep.ts`, docs/sweep-transition.md).
+@MainActor public func push<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
+  BloomRouter.current?.push(AnyHashable(route))
+}
 
-/// Goes to `route` in place of the screen in front.
-@MainActor public func replace<R: Hashable>(_ route: R) { BloomRouter.current?.replace(AnyHashable(route)) }
+/// Goes to `route` in place of the screen in front, with `transition` as `push` takes it.
+@MainActor public func replace<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
+  BloomRouter.current?.replace(AnyHashable(route))
+}
+
+/// How a navigation's screen change is drawn (`NavigationTransition.kind`): Bloom's own, or a sweep.
+public enum NavigationTransitionKind: Sendable, Equatable { case automatic, sweep }
+
+/// Where a sweep comes from: a side of the screen (`leading`/`trailing` follow the writing), or a ring out of the pressed control.
+public enum SweepEdge: Sendable, Equatable { case top, bottom, leading, trailing, center }
+
+/// How the screen changes on one navigation (`push(route, transition:)`); the standard library's `NavigationTransition`.
+public struct NavigationTransition: Sendable, Equatable {
+  public let kind: NavigationTransitionKind
+  public let from: SweepEdge
+
+  public init(kind: NavigationTransitionKind, from: SweepEdge) {
+    self.kind = kind
+    self.from = from
+  }
+
+  /// Bloom's own change of screen.
+  public static var automatic: NavigationTransition { NavigationTransition(kind: .automatic, from: .top) }
+  /// The screen turns behind a band of colour from `from`.
+  public static func sweep(from: SweepEdge = .top) -> NavigationTransition { NavigationTransition(kind: .sweep, from: from) }
+}
 
 /// Back to the screen under this one (or closes the sheet in front).
 @MainActor public func dismiss() { BloomRouter.current?.back() }

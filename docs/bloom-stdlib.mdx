@@ -3182,13 +3182,39 @@ A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"h
 
 The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).  A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the tab bar is kept once it has been shown, as a tab navigator keeps its tabs. `.onScreenFocus` runs each time a screen is in front again, and its end each time the screen is covered.
 
-### `func push<R>(_ route: R)`
+### `func push<R>(_ route: R, transition: NavigationTransition = .automatic)`
 
-Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`.
+Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's own (the toolbars turn into the next screen's), or one the app chooses for this navigation alone, such as `.sweep(from: .top)`.
 
-### `func replace<R>(_ route: R)`
+### `func replace<R>(_ route: R, transition: NavigationTransition = .automatic)`
 
-Goes to `route` in place of the screen in front.
+Goes to `route` in place of the screen in front, with `transition` as `push` takes it.
+
+### `enum NavigationTransitionKind`
+
+How a navigation's screen change is drawn (`push(route, transition:)`): Bloom's own, or a sweep (`.sweep`).
+
+- `case automatic`
+- `case sweep`
+
+### `enum SweepEdge`
+
+Where a sweep comes from: a side of the screen (`leading` and `trailing` follow the writing), or `center`, a ring that opens from the control that was pressed.
+
+- `case top`
+- `case bottom`
+- `case leading`
+- `case trailing`
+- `case center`
+
+### `struct NavigationTransition: Equatable`
+
+How the screen changes on one navigation. `.automatic` is Bloom's own change and the default of every `push`; `.sweep(from:)` turns the screen behind a band of colour that crosses it (Liquid Glass UI's Sweep), for the one step that changes everything (signing in, paying, opening the product), never for every link: it takes the whole screen for under two seconds, and a press, a scroll or a key ends it. On the web it is drawn with WebGL inside a view transition; under reduced motion, without WebGL or view transitions, and on Android and iOS, the screen changes as it always does (docs/sweep-transition.md).
+
+- `let kind: NavigationTransitionKind`
+- `let from: SweepEdge`: Where a sweep comes from.
+- `static var automatic: NavigationTransition`: Bloom's own change of screen.
+- `static func sweep(from: SweepEdge = .top) -> NavigationTransition`: The screen turns behind a band of colour from `from` (a ring out of the pressed control with `.center`).
 
 ### `func dismiss()`
 

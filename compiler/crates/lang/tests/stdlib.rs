@@ -1226,3 +1226,43 @@ public struct Window: View {
         out.code
     );
 }
+
+/// `push(route, transition:)`: a navigation chooses how its screen changes. `.automatic` is the default of every `push`, so a bare
+/// `push(route)` is as it was; `.sweep(from:)` reaches the runtime's `navigationPush` as the standard library's struct, its edge a case.
+#[test]
+fn a_navigation_chooses_its_transition() {
+    let program = r#"public enum Route: Routable {
+  case home
+  case paid
+}
+
+public struct Pay: View {
+  public var body: some View {
+    VStack {
+      Button("Pay") { push(Route.paid, transition: .sweep(from: .center)) }
+      Button("Open") { replace(Route.paid, transition: .sweep()) }
+      Button("Plain") { push(Route.paid, transition: .automatic) }
+      Button("Home") { push(Route.home) }
+    }
+  }
+}
+"#;
+    let root = package("navigation-transition", &[("Sources/Model/Pay.bloom", program)]);
+    let path = root.join("Sources/Model/Pay.bloom");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let options = Options { root: Some(repo), ..Options::default() };
+    let out = compile(program, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    for expected in [
+        r#"push("paid", (NavigationTransition$$sweep)("center"))"#,
+        r#"replace("paid", (NavigationTransition$$sweep)())"#,
+        r#"push("paid", NavigationTransition$$get$automatic())"#,
+        r#"push("home")"#,
+    ] {
+        assert!(out.code.contains(expected), "{expected}\n{}", out.code);
+    }
+    // An edge the enum has not is no edge.
+    let wrong = program.replace(".sweep(from: .center)", ".sweep(from: .sideways)");
+    let out = compile(&wrong, &path.to_string_lossy(), &options);
+    assert!(!out.diagnostics.is_empty(), "{}", out.code);
+}

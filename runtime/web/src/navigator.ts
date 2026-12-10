@@ -47,6 +47,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
+import type { NavigationTransitionValue } from './sweep';
 import { dockAt, scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
 import { navigateTo } from './navigation';
@@ -599,12 +600,91 @@ function addressOf(entry: HistoryEntry): string {
   return routePath(routeOfEntry(entry)) + fragmentOf(entry);
 }
 
-export function navigationPush<R>(route: R): void {
-  front().push(asRoute(route));
+export function navigationPush<R>(route: R, transition?: NavigationTransitionValue): void {
+  turning(transition, () => front().push(asRoute(route)));
 }
 
-export function navigationReplace<R>(route: R): void {
-  front().replace(asRoute(route));
+export function navigationReplace<R>(route: R, transition?: NavigationTransitionValue): void {
+  turning(transition, () => front().replace(asRoute(route)));
+}
+
+/**
+ * The transition a `push(route, transition:)` or `replace` asked for, held while the stack moves (it commits at once), with the control it was
+ * pressed from (read now: the press is the event being handled). `.automatic`, or none, is Bloom's own change of screen (`morph.ts`).
+ */
+let asked:
+  | { readonly transition: NavigationTransitionValue; readonly control: Element | null }
+  | undefined;
+
+function turning(transition: NavigationTransitionValue | undefined, move: () => void): void {
+  if (transition?.kind !== 'sweep' || globalThis.document === undefined) {
+    move();
+    return;
+  }
+  asked = { transition, control: pressedControl() };
+  try {
+    move();
+  } finally {
+    asked = undefined;
+  }
+}
+
+/** The control a navigation was pressed from: the target of the event being handled (a press calls `push` inside it), else what has the focus. */
+function pressedControl(): Element | null {
+  const doc = globalThis.document;
+  const target = (globalThis as { event?: Event }).event?.target;
+  const hit =
+    target instanceof Element
+      ? (target.closest('button, a[href], [role="button"], [role="slider"], [role="tab"]') ??
+        target)
+      : null;
+  if (hit && hit !== doc.documentElement && hit !== doc.body) return hit;
+  const active = doc.activeElement;
+  return active && active !== doc.body && active !== doc.documentElement ? active : null;
+}
+
+let sweeper: typeof import('./sweep') | undefined;
+let sweeperLoading: Promise<typeof import('./sweep')> | undefined;
+/** How long a first sweep waits for its module (it is loaded on the first one, not with the page) before the screen changes without it. */
+const SWEEP_LOAD_WAIT = 300;
+
+/**
+ * Changes the screen behind a sweep (`sweep.ts`), the module loaded on the first one; `otherwise` where none plays (reduced motion, no WebGL,
+ * no view transitions, the module not there in time). `current` is whether the change is still the stack's: a later one has applied its own.
+ */
+function sweepOr(
+  apply: () => void,
+  turn: NonNullable<typeof asked>,
+  otherwise: () => void,
+  current: () => boolean,
+): void {
+  const play = (module: typeof import('./sweep')) => {
+    if (current() && !module.sweepScreen(apply, turn.transition, turn.control)) otherwise();
+  };
+  if (sweeper) {
+    play(sweeper);
+    return;
+  }
+  let settled = false;
+  const fallBack = () => {
+    if (settled) return;
+    settled = true;
+    if (current()) otherwise();
+  };
+  const timer = setTimeout(fallBack, SWEEP_LOAD_WAIT);
+  sweeperLoading ??= import('./sweep').then((module) => (sweeper = module));
+  sweeperLoading.then(
+    (module) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      play(module);
+    },
+    () => {
+      clearTimeout(timer);
+      fallBack();
+    },
+  );
 }
 
 /**
@@ -943,10 +1023,13 @@ export function navigationRoot<R>(
       options?.onChange?.(serializeHistory(next));
       syncPathname();
     };
-    if (sameScreen) {
-      drawn = after.key;
-      apply();
-    } else morph(apply);
+    // A navigation that asked for a sweep turns behind it where one can play (`sweep.ts`), else as any other.
+    const turn = asked;
+    asked = undefined;
+    const change = sameScreen ? apply : () => morph(apply);
+    if (sameScreen) drawn = after.key;
+    if (turn) sweepOr(apply, turn, change, () => latest === next);
+    else change();
   };
 
   const screens = el('div', 'bl-navigation-screens');

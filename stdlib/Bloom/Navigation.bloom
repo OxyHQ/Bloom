@@ -97,8 +97,8 @@
 
 extern module "./routing" {
   private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View
-  private func navigationPush<R>(_ route: R)
-  private func navigationReplace<R>(_ route: R)
+  private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
+  private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
   private func navigationPresent<R, T>(_ route: R) async throws -> T?
   private func navigationComplete<T>(_ value: T)
@@ -189,11 +189,44 @@ public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], a
   navigationRoot(tabs, sheets, action, destination)
 }
 
-/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`.
-public func push<R>(_ route: R) { navigationPush(route) }
+/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's
+/// own (the toolbars turn into the next screen's), or one the app chooses for this navigation alone, such as `.sweep(from: .top)`.
+public func push<R>(_ route: R, transition: NavigationTransition = .automatic) { navigationPush(route, transition) }
 
-/// Goes to `route` in place of the screen in front.
-public func replace<R>(_ route: R) { navigationReplace(route) }
+/// Goes to `route` in place of the screen in front, with `transition` as `push` takes it.
+public func replace<R>(_ route: R, transition: NavigationTransition = .automatic) { navigationReplace(route, transition) }
+
+/// How a navigation's screen change is drawn (`push(route, transition:)`): Bloom's own, or a sweep (`.sweep`).
+public enum NavigationTransitionKind {
+  case automatic
+  case sweep
+}
+
+/// Where a sweep comes from: a side of the screen (`leading` and `trailing` follow the writing), or `center`, a ring that opens from the
+/// control that was pressed.
+public enum SweepEdge {
+  case top
+  case bottom
+  case leading
+  case trailing
+  case center
+}
+
+/// How the screen changes on one navigation. `.automatic` is Bloom's own change and the default of every `push`; `.sweep(from:)` turns the
+/// screen behind a band of colour that crosses it (Liquid Glass UI's Sweep), for the one step that changes everything (signing in, paying,
+/// opening the product), never for every link: it takes the whole screen for under two seconds, and a press, a scroll or a key ends it.
+/// On the web it is drawn with WebGL inside a view transition; under reduced motion, without WebGL or view transitions, and on Android and
+/// iOS, the screen changes as it always does (docs/sweep-transition.md).
+public struct NavigationTransition: Equatable {
+  public let kind: NavigationTransitionKind
+  /// Where a sweep comes from.
+  public let from: SweepEdge
+
+  /// Bloom's own change of screen.
+  public static var automatic: NavigationTransition { NavigationTransition(kind: .automatic, from: .top) }
+  /// The screen turns behind a band of colour from `from` (a ring out of the pressed control with `.center`).
+  public static func sweep(from: SweepEdge = .top) -> NavigationTransition { NavigationTransition(kind: .sweep, from: from) }
+}
 
 /// Back to the screen under this one (or closes the sheet in front). On an expo-router app that
 /// registers no stack, expo-router's `router.back()`.
