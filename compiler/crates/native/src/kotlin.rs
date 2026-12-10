@@ -7205,6 +7205,12 @@ impl<'a> Emitter<'a> {
                         layout.push(format!(".bloomOnDoubleTap{at}({action})"));
                     }
                 }
+                // `.help("…")`: the view's tooltip, shown by a hold, and its spoken description (`Help.kt`).
+                "help" if !node_owns(chain.name, name) => {
+                    if let Some(a) = call.args.first() {
+                        layout.push(format!(".bloomHelp({})", self.expr(&a.value)));
+                    }
+                }
                 // `.onVisible { visible in … }`, `.onVisible(0.6) { … }`: whether the view is on screen past that share of it
                 // (`bloomOnVisible`, half without one).
                 "onVisible" if !node_owns(chain.name, name) => {

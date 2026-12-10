@@ -260,3 +260,16 @@ fn whether_a_view_is_on_screen_is_drawn_with_its_threshold() {
     );
     assert!(!wrong.diagnostics.is_empty(), "a threshold is a number");
 }
+
+#[test]
+fn a_views_help_is_drawn_and_is_words() {
+    let source = "public struct Sample: View {\n  var saved: Bool = false\n  public var body: some View {\n    VStack {\n      Text(\"share\").help(\"Share this post\")\n      Text(\"save\").help(saved ? \"Remove\" : none)\n    }\n  }\n}\n";
+    let out = build("help", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$help("), "{}", out.code);
+    let wrong = build(
+        "help-number",
+        "public struct Sample: View {\n  public var body: some View {\n    Text(\"x\").help(3)\n  }\n}\n",
+    );
+    assert!(!wrong.diagnostics.is_empty(), "help is words");
+}

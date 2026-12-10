@@ -652,6 +652,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPinchEnded",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
+    // What the view does, in a tooltip and its description (`help.ts`).
+    "help",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",
@@ -3080,6 +3082,7 @@ mod tests {
             "keyframes.ts",
             "alia-voice.ts",
             "gestures.ts",
+            "help.ts",
         ]
         .map(|file| std::fs::read_to_string(format!("{dir}/{file}")).expect(file));
         for name in super::MODIFIERS {

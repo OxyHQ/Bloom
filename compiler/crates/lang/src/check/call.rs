@@ -4511,6 +4511,15 @@ impl Checker<'_> {
                 self.token_arg(value, &ui::str_set("axis"), &name.name);
                 continue;
             }
+            // `.help("Share this post")`: words (a tooltip and the view's description), or `none` for none.
+            if name.name == "help" && index == 0 {
+                let words = Ty::Option(Box::new(Ty::Str));
+                let found = self.boundary(value, Some(&words));
+                if !self.coerce(&found, &words) {
+                    self.mismatch(value.span, &found, &words);
+                }
+                continue;
+            }
             // `.onVisible(0.6) { visible in … }`: the share of the view that is on screen when it counts as visible.
             if name.name == "onVisible" && index == 0 && call.trailing.is_some() {
                 let found = self.boundary(value, Some(&Ty::Float));

@@ -1,0 +1,14 @@
+// What a control does, in a tooltip and its description: written, computed, or none.
+
+public struct Toolbar: View {
+  var saved: Bool = false
+  let onSave: () -> Void
+
+  public var body: some View {
+    HStack {
+      Button(Icon(.share)).label("Share").help("Share this post")
+      Button(Icon(.bookmark)).label("Save").onPress { onSave() }.help(saved ? "Remove from saved" : "Save for later")
+      Text("plain").help(none)
+    }
+  }
+}
