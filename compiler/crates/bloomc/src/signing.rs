@@ -139,21 +139,46 @@ pub(crate) fn release_key(package: &Package) -> Result<ReleaseKey, String> {
 /// The ABIs a store release carries unless `$BLOOM_ANDROID_ABIS` names others: all four of Android's.
 const STORE_ABIS: &str = "armeabi-v7a,arm64-v8a,x86,x86_64";
 
+/// The ABI every other build carries when neither `$BLOOM_ANDROID_ABIS` nor a device names one: every phone's since 2019
+/// (Google Play has asked for it since then).
+const TRY_ABI: &str = "arm64-v8a";
+
+/// `configured` (`$BLOOM_ANDROID_ABIS`, comma-separated) as a list, each one of Android's four, once.
+fn parse_abis(configured: &str) -> Result<Vec<String>, String> {
+    let mut abis: Vec<String> = Vec::new();
+    for abi in configured.split(',').map(str::trim) {
+        if !STORE_ABIS.split(',').any(|known| known == abi) {
+            return Err(format!("unknown Android ABI `{abi}`; choose from {STORE_ABIS}"));
+        }
+        if !abis.iter().any(|seen| seen == abi) {
+            abis.push(abi.to_string());
+        }
+    }
+    Ok(abis)
+}
+
+/// The ABIs a build that is not a store release carries (`bloom build android`, `--release`, `bloom run android`, `bloom dev
+/// android`): `configured` (`$BLOOM_ANDROID_ABIS`) when set; else, for a build installed on a device, the first of the device's
+/// own (`ro.product.cpu.abilist`, its preferred first) that Android apps are built for; else [TRY_ABI]. Every ABI's native
+/// libraries are in an APK built for all of them, and a live audio room's WebRTC is 7 to 17 MB of them in each (Mention's APK
+/// was 67 MB with all four, 27 MB with one).
+pub(crate) fn build_abis(configured: Option<&str>, device: Option<&str>) -> Result<String, String> {
+    if let Some(configured) = configured.filter(|c| !c.trim().is_empty()) {
+        return Ok(parse_abis(configured)?.join(","));
+    }
+    let listed = device.into_iter().flat_map(|list| list.split(',')).map(str::trim);
+    let own = listed.into_iter().find(|abi| STORE_ABIS.split(',').any(|known| known == *abi));
+    Ok(own.unwrap_or(TRY_ABI).to_string())
+}
+
 pub(crate) fn store_release(
     package: &Package,
     android: &Path,
     mut build: impl FnMut(&str, &str, &str) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
     let configured = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| STORE_ABIS.into());
-    let mut abis = Vec::new();
-    for abi in configured.split(',').map(str::trim) {
-        if !STORE_ABIS.split(',').any(|known| known == abi) {
-            return Err(format!("unknown Android ABI `{abi}`; choose from {STORE_ABIS}"));
-        }
-        if !abis.contains(&abi) {
-            abis.push(abi);
-        }
-    }
+    let abis = parse_abis(&configured)?;
+    let abis: Vec<&str> = abis.iter().map(String::as_str).collect();
     let arch = abis.join(",");
     build("bundleRelease", &arch, "-PbloomAbiSplits=false")?;
     build("assembleRelease", &arch, "-PbloomAbiSplits=true")?;
@@ -283,6 +308,25 @@ fn apksigner() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_that_is_not_a_store_release_carries_one_abi() {
+        // Nothing named: arm64-v8a.
+        assert_eq!(build_abis(None, None).unwrap(), "arm64-v8a");
+        assert_eq!(build_abis(Some(" "), None).unwrap(), "arm64-v8a");
+        // For a device: its first ABI an app is built for (a Pixel lists only arm64-v8a; an x86_64 emulator also runs arm64 code).
+        assert_eq!(build_abis(None, Some("arm64-v8a")).unwrap(), "arm64-v8a");
+        assert_eq!(build_abis(None, Some("x86_64,arm64-v8a")).unwrap(), "x86_64");
+        assert_eq!(build_abis(None, Some("arm64-v8a,armeabi-v7a,armeabi")).unwrap(), "arm64-v8a");
+        assert_eq!(build_abis(None, Some("armeabi,mips")).unwrap(), "arm64-v8a");
+        assert_eq!(build_abis(None, Some("")).unwrap(), "arm64-v8a");
+        // `$BLOOM_ANDROID_ABIS` wins, each once, and only Android's four.
+        assert_eq!(
+            build_abis(Some("x86_64, arm64-v8a,x86_64"), Some("arm64-v8a")).unwrap(),
+            "x86_64,arm64-v8a"
+        );
+        assert!(build_abis(Some("mips"), None).unwrap_err().contains("unknown Android ABI `mips`"));
+    }
 
     #[test]
     fn a_certificate_digest_reads_with_or_without_separators() {

@@ -7,6 +7,7 @@ use bloom_lang::package::TargetKind;
 use crate::project::{CheckOptions, Package};
 
 /// How a build runs.
+#[derive(Clone)]
 pub struct Mode {
     pub release: bool,
     /// Write the native project and stop, without building it (`--generate`).

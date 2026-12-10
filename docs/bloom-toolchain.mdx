@@ -459,7 +459,7 @@ modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json
 |---|---|
 | `BLOOM_STORE` | the content-addressed store |
 | `BLOOM_BUN` | the bun binary |
-| `BLOOM_ANDROID_ABIS` | Gradle's `reactNativeArchitectures` (default `x86_64`) |
+| `BLOOM_ANDROID_ABIS` | the native Android build's ABIs (default: all four for `--store`, else the device's or arm64-v8a); a React host's `reactNativeArchitectures` (default `x86_64`) |
 | `BLOOM_LINK` | `name=path,…`: first-party packages from a checkout, for working on Bloom itself. A `.tgz` is installed as is; a directory as it packs (its `pack:local` script when it has one, as the compiler's carries the addon the checkout built, else `bun pm pack`), never copied, so the checkout's examples and their `.bloom/build/` stay out. A rebuilt checkout is installed again on the next build. |
 | `BLOOM_KEYSTORES` | where the signing keystores live (default `~/.bloom/keystores/`) |
 | `BLOOM_ANDROID_KEYSTORE`, `…_PASSWORD`, `BLOOM_ANDROID_KEY_ALIAS` | a release keystore of your own (CI) |

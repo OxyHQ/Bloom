@@ -204,19 +204,35 @@ fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<Pa
         });
     }
     let variant = if release { "release" } else { "debug" };
+    // One ABI's native libraries, not all four's: the device's when the build is installed on one (`bloom run`, `bloom dev`).
+    let configured = std::env::var("BLOOM_ANDROID_ABIS").ok();
+    let device_abis = mode.device.as_deref().and_then(device_abis);
+    let abis = crate::signing::build_abis(configured.as_deref(), device_abis.as_deref())?;
+    let architectures = format!("-PbloomArchitectures={abis}");
+    println!("bloom: android {variant} build for {abis}");
     if release {
-        invoke(&[":app:assembleRelease"])?;
+        invoke(&[":app:assembleRelease", &architectures])?;
     } else if mode.dev {
-        invoke(&[":app:assembleDebug"])?;
+        invoke(&[":app:assembleDebug", &architectures])?;
     } else {
         // A development build to try (`bloom build android`, `bloom run android`): not debuggable, so it runs at the speed it will ship at.
-        invoke(&[":app:assembleDebug", "-PbloomDebuggable=false"])?;
+        invoke(&[":app:assembleDebug", "-PbloomDebuggable=false", &architectures])?;
     }
     let from = dir.join(format!("app/build/outputs/apk/{variant}/app-{variant}.apk"));
     let to = dist.join(format!("{}.apk", package.manifest.name));
     fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
     keep_mapping(dir, dist, variant, &package.manifest.name)?;
     Ok(to)
+}
+
+/// The ABIs the device `serial` runs, its preferred first (`ro.product.cpu.abilist`); none when adb cannot ask it.
+fn device_abis(serial: &str) -> Option<String> {
+    let out = Command::new("adb")
+        .args(["-s", serial, "shell", "getprop", "ro.product.cpu.abilist"])
+        .output()
+        .ok()?;
+    let listed = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !listed.is_empty()).then_some(listed)
 }
 
 /// The R8 mapping of the build just made, kept beside its APK (`<Name>.mapping.txt`) and under its map id
@@ -375,6 +391,14 @@ pub(crate) fn build(package: &Package, platform: &str, mode: &Mode) -> Result<bo
 }
 
 pub(crate) fn run(package: &Package, platform: &str, mode: &Mode) -> Result<bool, String> {
+    // The device first: an Android build carries only its ABI's native libraries.
+    let chosen;
+    let mode = if platform == "android" && !mode.generate {
+        chosen = Mode { device: Some(device(mode)?), ..mode.clone() };
+        &chosen
+    } else {
+        mode
+    };
     let artifact = product(package, platform, mode, true)?.ok_or("no installable application was built")?;
     let id = application_id(package);
     match platform {
