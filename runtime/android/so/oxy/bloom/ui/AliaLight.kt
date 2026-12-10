@@ -250,7 +250,9 @@ fun Modifier.bloomAliaLight(corner: Dp? = Corner.full, paused: Boolean = false):
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return this
   return composed {
     val dark = LocalDark.current
-    val travelling = !paused && ValueAnimator.areAnimatorsEnabled()
+    // It travels only on the screen in front (a tab kept behind another, a screen under a pushed one, keeps its place): each step is a
+    // frame of the window, and a light nobody sees cost every frame its GPU time.
+    val travelling = !paused && ValueAnimator.areAnimatorsEnabled() && LocalRouteInFront.current
     val rim = remember(dark) { AliaRim(dark) }
     // The milliseconds into the orbit. A light that stops keeps its place and goes on from it.
     var elapsed by remember { mutableLongStateOf(RestMillis) }

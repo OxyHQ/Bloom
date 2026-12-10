@@ -1176,10 +1176,12 @@ fun Text(
   selectable: Boolean = false,
   // `.tracking(0.5)`: a letter spacing in points (the DOM's px), in place of an em token.
   trackingPoints: Double? = null,
+  // `.underline()`: the line under the text (a pressable "Terms" in a paragraph of its own), as a run's.
+  underline: Boolean = false,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
-  if (link != null) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+  if (link != null || underline) style = style.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
   if (tracking != null) style = style.copy(letterSpacing = tracking.em)
   if (trackingPoints != null) style = style.copy(letterSpacing = trackingPoints.trackingSp())
   if (weight != null) style = style.copy(fontWeight = weight)
@@ -2251,7 +2253,8 @@ private fun popScale(t: Float): Float = when {
 fun Action(
   icon: IconData,
   label: String,
-  count: Long? = null,
+  // A whole number of the action's (likes) or an amount (a balance's), drawn as the count's compact text.
+  count: Number? = null,
   active: Boolean = false,
   tint: Tone = Tone.primary,
   popOnActivate: Boolean = false,
@@ -2272,7 +2275,7 @@ fun Action(
   val pressed by interaction.collectIsPressedAsState()
   val pop = remember { androidx.compose.animation.core.Animatable(1f) }
   var pressedOn by remember { mutableStateOf(false) }
-  val shown = count?.takeIf { it != 0L || look.showZero }
+  val shown = count?.let { kotlin.math.round(it.toDouble()).toLong() }?.takeIf { it != 0L || look.showZero }
   /** The count's text a press found, which the count rolls from once the press changes it. */
   var pressedText by remember { mutableStateOf<String?>(null) }
   // The pop plays when a press turns the action on (not when the props arrive on).

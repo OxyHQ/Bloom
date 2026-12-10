@@ -347,6 +347,9 @@ struct Emitter<'a> {
     /// The methods of the view being emitted (its composable's local functions): one named as a
     /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
     view_methods: HashSet<String>,
+    /// The view's methods' parameters (`func sectionHeader(_ title:, action:, heading:, onAction:)`): a call names its arguments past a
+    /// default left out, and a trailing closure fills its own parameter.
+    view_method_params: HashMap<String, Vec<ParamInfo>>,
     /// The indent of a view effect's body (`.onAppear`, `.onDisappear`, `effect`): its top-level
     /// `defer`s are its cleanup, run when the effect leaves (TS returns them from `useEffect`).
     effect_body: Option<usize>,
@@ -1112,6 +1115,7 @@ impl<'a> Emitter<'a> {
             runs_mode: false,
             run_lets: HashSet::new(),
             view_methods: HashSet::new(),
+            view_method_params: HashMap::new(),
             effect_body: None,
             modifier_content: None,
             owner_generics: Vec::new(),
@@ -4516,12 +4520,25 @@ impl<'a> Emitter<'a> {
             })
             .collect();
         let saved_methods = std::mem::replace(&mut self.view_methods, methods);
+        let params: HashMap<String, Vec<ParamInfo>> = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f) => Some((
+                    f.name.name.clone(),
+                    f.params.iter().map(|p| crate::param_info(p, f.func)).collect(),
+                )),
+                _ => None,
+            })
+            .collect();
+        let saved_params = std::mem::replace(&mut self.view_method_params, params);
         let saved = std::mem::replace(&mut self.in_view, true);
         let previous_bindings = std::mem::take(&mut self.binding_props);
         let text = self.view_text_in(vis, v);
         self.binding_props = previous_bindings;
         self.in_view = saved;
         self.view_methods = saved_methods;
+        self.view_method_params = saved_params;
         text
     }
 
@@ -11898,9 +11915,9 @@ impl<'a> Emitter<'a> {
             return self.args_by(None, call);
         }
         let params: Option<Vec<ParamInfo>> = self
-            .decls
-            .funcs
+            .view_method_params
             .get(callee)
+            .or_else(|| self.decls.funcs.get(callee))
             .or_else(|| self.decls.views.get(callee))
             .or_else(|| self.decls.structs.get(callee))
             .cloned();

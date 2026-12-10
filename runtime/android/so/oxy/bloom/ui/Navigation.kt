@@ -1185,6 +1185,17 @@ private fun <T : Any> TabPages(
       val shown = route in composed || near || route == nav.selected
       if (shown && route !in composed) androidx.compose.runtime.SideEffect { if (route !in composed) composed.add(route) }
       if (shown) {
+        // A page kept but out of sight (not the one in front, nor beside it while a finger moves the pages) keeps its composition and
+        // state and is neither measured nor drawn: the pager would otherwise lay out and draw every kept page at each of its passes.
+        val awake = Modifier.layout { measurable, constraints ->
+          val near = kotlin.math.abs(page - (pager.currentPage + pager.currentPageOffsetFraction)) < 1.5f
+          if (near || pager.isScrollInProgress && kotlin.math.abs(page - pager.targetPage) <= 1) {
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+          } else {
+            layout(constraints.maxWidth, constraints.maxHeight) {}
+          }
+        }
         val outer = LocalLayerVisible.current
         val inFront = route == nav.selected
         val visible = remember(route, outer) { { outer() && nav.selected == route } }
@@ -1195,7 +1206,7 @@ private fun <T : Any> TabPages(
           LocalLayerVisible provides visible,
           LocalBarReplaced provides own,
         ) {
-          saved("tab:$route") { Screen { draw(nav.shown(route)) } }
+          Box(awake.fillMaxSize()) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
         }
       } else {
         Box(Modifier.fillMaxSize())
