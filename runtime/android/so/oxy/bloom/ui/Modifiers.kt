@@ -618,16 +618,14 @@ fun Modifier.bloomScale(value: Double): Modifier = graphicsLayer {
 }
 
 /**
- * `.allowsHitTesting(false)`: no press reaches the view or what it holds (the DOM's `pointer-events: none`); `true` and `.children`
- * (the view's own presses and its children's) are Compose's default.
+ * `.allowsHitTesting(false)`: the view takes no touch and what is behind it does (SwiftUI's, the DOM's `pointer-events: none`): it adds
+ * no pointer input, so Compose's hit test goes past it to the views under it and its parent's gestures see the touch as it is. It
+ * used to consume every touch on its way down, which blocked what was behind (a story's drawing over the canvas left no sticker to
+ * move) and its parent's drags. A child with presses of its own still takes them: Compose cannot keep a touch from a child without
+ * consuming it for everyone. `true` and `.children` are Compose's default.
  */
-fun Modifier.bloomAllowsHitTesting(value: Any? = true): Modifier =
-  if (value != false) this
-  else pointerInput(Unit) {
-    awaitPointerEventScope {
-      while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
-    }
-  }
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.bloomAllowsHitTesting(value: Any? = true): Modifier = this
 
 /** Keep decorative content visible while omitting it from the accessibility tree. */
 fun Modifier.bloomAccessibilityHidden(hidden: Boolean): Modifier =

@@ -797,6 +797,26 @@ struct StorySliderSticker: View {
     actions.slide?(itemId, overlay.id, dragged)
   }
 
+  /// The track: the fill to the emoji, the average's mark beside a reader's emoji once they slid (the author's emoji is the
+  /// average), the emoji.
+  func track(_ at: Double, _ shown: StoryStickerState, _ emoji: String) -> View {
+    ZStack {
+      ProgressBar(at, 1.0).tint(.vivid).trackTint(.black.opacity(0.1)).decorative().frame(width: .full)
+      if let average = shown.value != none ? shown.average : none {
+        ZStack {}
+        .frame(width: STORY_SLIDER_MARK, height: STORY_SLIDER_TRACK)
+        .background(.black.opacity(0.55))
+        .corner(.full)
+        .layerAlignment(x: average, y: 0.5)
+        .accessibilityHidden(true)
+      }
+      Text(emoji).font("28").layerAlignment(x: at, y: 0.5).accessibilityHidden(true)
+    }
+    .frame(width: .full, height: STORY_SLIDER_TRACK)
+    .onLayout { e in trackWidth = e.nativeEvent.layout.width }
+    .label(overlay.text ?? emoji)
+  }
+
   var body: some View {
     let shown = storyStickerShown(overlay.sticker.state, live: actions.state?(overlay.id), local: local)
     // On the author's own story the emoji stands at the average (Instagram's); a reader's where they left it.
@@ -806,24 +826,15 @@ struct StorySliderSticker: View {
     StoryStickerCard(
       content: VStack(alignment: .center, spacing: .sm) {
         if let question = overlay.text, !question.isEmpty { StoryStickerTitle(words: question) }
-        ZStack {
-          ProgressBar(at, 1.0).tint(.vivid).trackTint(.black.opacity(0.1)).decorative().frame(width: .full)
-          // The average's mark beside a reader's emoji, once they slid (the author's emoji is the average).
-          if let average = shown.value != none ? shown.average : none {
-            ZStack {}
-            .frame(width: STORY_SLIDER_MARK, height: STORY_SLIDER_TRACK)
-            .background(.black.opacity(0.55))
-            .corner(.full)
-            .layerAlignment(x: average, y: 0.5)
-            .accessibilityHidden(true)
-          }
-          Text(emoji).font("28").layerAlignment(x: at, y: 0.5).accessibilityHidden(true)
+        // The track takes a drag only where the reader can slide it: elsewhere (an editor's canvas, the author's own story) its drag
+        // would keep the touch from what moves the sticker.
+        if interactive && !own {
+          track(at, shown, emoji)
+          .drag(.horizontal) { d in move(d.x) }
+          .onDragEnded { _ in release() }
+        } else {
+          track(at, shown, emoji)
         }
-        .frame(width: .full, height: STORY_SLIDER_TRACK)
-        .onLayout { e in trackWidth = e.nativeEvent.layout.width }
-        .drag(.horizontal) { d in move(d.x) }
-        .onDragEnded { _ in release() }
-        .label(overlay.text ?? emoji)
         if own, let count = shown.responders {
           StoryStickerResponders(count: count, onPress: { actions.responses?(itemId, overlay.id) })
         }
