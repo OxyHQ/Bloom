@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -261,5 +262,39 @@ private fun SelectChevron(diameter: Dp, color: Color) {
       lineTo(12f * unit, 7f * unit)
     }
     drawPath(path, color, style = Stroke(width = 2f * unit, cap = StrokeCap.Round))
+  }
+}
+
+/**
+ * `SettingsValue(text)`: a settings row's value field (Bloom's `SettingsValueField`): 32 tall, 202 wide (it gives way to the row's
+ * title), corner 10, 6 in, on the settings palette's tertiary fill (the popover's), its text one line in `body-regular`, 4 from the
+ * start, in the foreground or, `muted` (a value not set yet), the secondary text; `icon` a 20 glyph before it in the secondary text.
+ * The row it trails owns the press.
+ */
+@Composable
+fun SettingsValue(
+  text: String,
+  icon: IconData? = null,
+  muted: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier
+      .heightIn(min = 32.dp, max = 32.dp)
+      .widthIn(min = 180.dp, max = 202.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .background(Colors.popover)
+      .padding(horizontal = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    if (icon != null) GlyphOf(icon, 20.dp, Colors.muted)
+    BasicText(
+      text,
+      Modifier.padding(start = 4.dp),
+      style = rampStyle(Font.bodyRegular, if (muted) Colors.muted else Colors.foreground),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }

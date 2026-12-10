@@ -743,6 +743,9 @@ const NODES: &[&str] = &[
     "Shape",
     "Toggle",
     "Checkbox",
+    // A value chosen along a track (`Slider.kt`), and a settings row's value field (`Settings.kt`).
+    "Slider",
+    "SettingsValue",
     "TextField",
     "Search",
     "SecureField",
@@ -892,6 +895,7 @@ fn owns_label(node: &str, name: &str) -> bool {
                 | "Sparkline"
                 | "SkeletonGroup"
                 | "Toggle"
+                | "Slider"
                 | "TrustBadge"
                 | "TypingBubble"
                 | "AgentAvatar"
@@ -908,7 +912,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox", "disabled")
+            | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             | ("GroupedSectionItem", "disabled")
@@ -989,6 +993,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
+        // A slider's colours are the theme's roles, its rail and thumb a rung of the space scale.
+        ("Slider", "fillTint" | "trackTint" | "thumbTint") => "Colors",
+        ("Slider", "thickness" | "thumbSize") => "Space",
         ("SpinnerIcon", "size") => "IconSize",
         ("Shape", "size") => "Space",
         ("FollowButton", "size") => "FollowButtonSize",
@@ -10459,6 +10466,19 @@ impl<'a> Emitter<'a> {
             if node == "DatePicker" && *name == "bounds" {
                 for (param, a) in ["minDate", "maxDate"].iter().zip(m.args.iter()) {
                     args.push(format!("{param} = {}", self.expr(&a.value)));
+                }
+                continue;
+            }
+            // `Slider`'s own `.bounds(min, max)`, `.step(_)` and `.keyboardStep(_)`: numbers, an `Int` widened.
+            if node == "Slider" && *name == "bounds" {
+                for (param, a) in ["min", "max"].iter().zip(m.args.iter()) {
+                    args.push(format!("{param} = ({}).toDouble()", self.expr(&a.value)));
+                }
+                continue;
+            }
+            if node == "Slider" && matches!(*name, "step" | "keyboardStep") {
+                if let Some(a) = arg {
+                    args.push(format!("{name} = ({}).toDouble()", self.expr(&a.value)));
                 }
                 continue;
             }

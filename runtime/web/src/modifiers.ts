@@ -2027,6 +2027,15 @@ export const m$step = /* @__PURE__ */ ownModifier('step');
 export const m$hourFormat = /* @__PURE__ */ ownModifier('hourFormat');
 export const m$locale = /* @__PURE__ */ ownModifier('locale');
 export const m$onPressDay = /* @__PURE__ */ ownModifier('onPressDay');
+// A slider's own (`slider.ts`): what a key moves it, its thumb's side, its fill's, rail's and thumb's colours, whether its value is shown
+// over the thumb, what it is given where a drag comes to rest, and how its value is written.
+export const m$keyboardStep = /* @__PURE__ */ ownModifier('keyboardStep');
+export const m$thumbSize = /* @__PURE__ */ ownModifier('thumbSize');
+export const m$fillTint = /* @__PURE__ */ ownModifier('fillTint');
+export const m$thumbTint = /* @__PURE__ */ ownModifier('thumbTint');
+export const m$showsValue = /* @__PURE__ */ ownModifier('showsValue');
+export const m$onCommit = /* @__PURE__ */ ownModifier('onCommit');
+export const m$valueFormat = /* @__PURE__ */ ownModifier('valueFormat');
 export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');

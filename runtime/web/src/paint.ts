@@ -587,6 +587,46 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       };
     }),
   );
+  // A settings row's value (`SettingsValueField`): the field on the popover's fill, its text the foreground's (muted: the muted one); 202
+  // wide, 180 in the narrow layout (`valueCompact`).
+  needs(
+    ['bl-settings-value'],
+    '.bl-settings-value{box-sizing:border-box;display:flex;align-items:center;gap:2px;height:32px;flex:0 1 202px;width:202px;min-width:0;' +
+      'border-radius:10px;padding:0 6px;background:var(--popover)}' +
+      '.bl-settings-value-text{flex-shrink:1;min-width:0;padding-inline-start:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;' +
+      'font-size:14px;line-height:20px;font-weight:400;color:var(--foreground)}' +
+      '.bl-settings-value-muted>.bl-settings-value-text{color:var(--muted-foreground)}' +
+      '.bl-settings-value-icon{flex:none;width:20px;height:20px;color:var(--muted-foreground)}' +
+      // The narrow layout's (a phone's settings): the field takes 180 and the row's title the rest.
+      '@media (max-width:599px){.bl-settings-value{flex:0 0 180px;width:180px}}',
+  );
+  // A slider (`slider/Slider.tsx`'s `resolveSliderPaint`): the accent's fill and dot (500 to 600, left to right and top to bottom), its drop,
+  // the dragged thumb's accent edge and shadow, the value bubble's button shadow; and its rules (`slider.css`), only on a page that draws one.
+  needs(
+    ['bl-slider'],
+    [
+      moded(atDepth(0), (mode) => {
+        const theme = options.theme(mode);
+        const { accent } = resolveButtonRamps(theme);
+        // A ramp's `rgb(r g b)` at an opacity (`withAlpha`).
+        const faded = (c: string, a: number) =>
+          c.startsWith('rgb(') && !c.includes('/') ? c.replace(/\)$/, ` / ${a})`) : c;
+        return {
+          '--bl-slider-gradient': `linear-gradient(90deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
+          '--bl-slider-dot-gradient': `linear-gradient(180deg, ${accent[500]} 0%, ${accent[600]} 100%)`,
+          '--bl-slider-fill-shadow': `inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 2px ${faded(accent[700]!, 0.16)}`,
+          '--bl-slider-accent': accent[500]!,
+          '--bl-slider-drag-shadow': `0 3px 8px ${faded(accent[600]!, 0.22)}`,
+          '--bl-slider-bubble-shadow': BUTTON_SHADOW[mode],
+          '--bl-slider-bubble-lifted':
+            mode === 'dark'
+              ? '0 1px 1px 0 rgba(0, 0, 0, 0.14), 0 4px 4px 0 rgba(0, 0, 0, 0.1)'
+              : '0 1px 1px 0 rgba(0, 0, 0, 0.04), 0 4px 4px 0 rgba(0, 0, 0, 0.02)',
+        };
+      }),
+      options.asset?.('slider.css') ?? '',
+    ].join('\n'),
+  );
   // A select's trigger (`select/Select.web.tsx`): Bloom's menu palette, its fill on the material.
   needs(
     ['bl-select'],

@@ -1,0 +1,187 @@
+/* `Slider` (`slider.ts`, the kit's `slider/Slider.tsx`): a column of its label over its track, as wide as it is offered. */
+.bl-slider {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  --bl-slider-at: 0;
+  --bl-slider-rail-h: 6px;
+  --bl-slider-thumb: 20px;
+}
+.bl-slider-label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+/* The track: one grid cell, 32 for the rail's lane and 32 over it for the bubble; the lane and the thumb's column are laid in it. */
+.bl-slider-track {
+  display: grid;
+  grid-template: 32px / minmax(0, 1fr);
+  padding-top: 32px;
+  touch-action: none;
+  cursor: default;
+}
+.bl-slider[data-no-value] > .bl-slider-track {
+  padding-top: 0;
+}
+.bl-slider-lane,
+.bl-slider-column {
+  grid-area: 1 / 1;
+}
+.bl-slider-lane {
+  display: flex;
+  align-items: center;
+}
+.bl-slider-rail {
+  flex: 1;
+  display: flex;
+  height: var(--bl-slider-rail-h);
+  border-radius: 9999px;
+  background: var(--bl-slider-track-tint, var(--surface));
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
+  transition: background-color 150ms ease;
+}
+@media (hover: hover) {
+  .bl-slider:not([aria-disabled="true"]) > .bl-slider-track:hover .bl-slider-rail {
+    background: var(--bl-slider-track-tint, var(--popover));
+  }
+}
+.bl-slider-fill {
+  width: calc(var(--bl-slider-at) * 100%);
+  border-radius: inherit;
+  background: var(
+    --bl-slider-fill-tint,
+    var(--bl-slider-tone, var(--bl-slider-gradient, var(--primary)))
+  );
+  box-shadow: var(--bl-slider-fill-shadow, none);
+}
+/* The thumb's column: the bubble over the thumb, centred at the value's share of the cell, its thumb on the rail's centre. */
+.bl-slider-column {
+  position: relative;
+  inset-inline-start: calc(var(--bl-slider-at) * 100%);
+  justify-self: start;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: calc((32px - var(--bl-slider-thumb)) / 2);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+[dir="rtl"] .bl-slider-column,
+.bl-slider-column:dir(rtl) {
+  transform: translateX(50%);
+}
+.bl-slider[data-no-value] .bl-slider-bubble {
+  display: none;
+}
+.bl-slider-thumb {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bl-slider-thumb);
+  height: var(--bl-slider-thumb);
+  border-radius: 9999px;
+  border: 1px solid var(--input);
+  background: var(--card);
+  box-shadow:
+    var(--bl-slider-thumb-shadow, 0 2px 4px rgba(0, 0, 0, 0.1)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  outline: none;
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}
+@media (hover: hover) {
+  .bl-slider:not([aria-disabled="true"]) > .bl-slider-track:hover .bl-slider-thumb {
+    border-color: var(--border);
+  }
+}
+.bl-slider[data-dragging] .bl-slider-thumb {
+  border-color: var(--bl-slider-accent, var(--primary));
+  box-shadow: var(--bl-slider-drag-shadow, 0 3px 8px rgba(0, 0, 0, 0.22));
+}
+.bl-slider-thumb:focus-visible:not([data-pointer]) {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--bl-slider-accent, var(--primary)),
+    0 2px 4px rgba(0, 0, 0, 0.1);
+}
+.bl-slider-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(
+    --bl-slider-thumb-tint,
+    var(--bl-slider-tone, var(--bl-slider-dot-gradient, var(--primary)))
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transition: filter 150ms ease;
+}
+.bl-slider[data-dragging] .bl-slider-dot,
+.bl-slider-thumb:focus-visible .bl-slider-dot {
+  filter: brightness(1.1);
+}
+/* The value: a 28 tall chip (at least 32 wide, 8 in), its arrow a bordered square turned under it, lifted 2 while dragged or focused. */
+.bl-slider-bubble {
+  box-sizing: border-box;
+  display: grid;
+  grid-template: minmax(0, 1fr) / auto;
+  place-items: center;
+  height: 28px;
+  min-width: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--input);
+  background: var(--card);
+  box-shadow: var(--bl-slider-bubble-shadow, 0 1px 2px rgba(0, 0, 0, 0.05));
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+.bl-slider-bubble-text,
+.bl-slider-arrow {
+  grid-area: 1 / 1;
+}
+.bl-slider-bubble-text {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+.bl-slider-arrow {
+  width: 8px;
+  height: 8px;
+  border-right: 1px solid var(--input);
+  border-bottom: 1px solid var(--input);
+  background: var(--card);
+  /* Laid in the chip's cell at its foot, then 4.5 below it and turned: it covers the chip's edge with its own two sides. */
+  align-self: end;
+  transform: translateY(4.5px) rotate(45deg);
+}
+.bl-slider[data-dragging] .bl-slider-bubble,
+.bl-slider:has(.bl-slider-thumb:focus-visible) .bl-slider-bubble {
+  transform: translateY(-2px);
+  box-shadow: var(
+    --bl-slider-bubble-lifted,
+    0 1px 1px rgba(0, 0, 0, 0.04),
+    0 4px 4px rgba(0, 0, 0, 0.02)
+  );
+}
+.bl-slider[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.bl-slider[aria-disabled="true"],
+.bl-slider[aria-disabled="true"] * {
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-slider * {
+    transition: none !important;
+  }
+}

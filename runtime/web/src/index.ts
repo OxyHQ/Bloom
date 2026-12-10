@@ -92,6 +92,7 @@ export {
 } from './suggestion-list';
 export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } from './gallery';
 export { Option, Segmented } from './segmented';
+export { Slider } from './slider';
 export { Pager } from './pager';
 export { m$layerAlignment, m$onPressingChanged } from './gestures';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
@@ -117,6 +118,7 @@ export {
   ScrollView,
   SettingsSection,
   SettingsSelect,
+  SettingsValue,
   Spacer,
   SpinnerIcon,
   Text,

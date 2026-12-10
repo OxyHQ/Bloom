@@ -167,6 +167,9 @@ pub(crate) const NODES: &[&str] = &[
     "CommandItem",
     // The full-screen media viewer `.fullScreenCover` presents (`gallery.ts`).
     "Gallery",
+    // A value chosen along a track (`slider.ts`), and a settings row's value field (`nodes.ts`).
+    "Slider",
+    "SettingsValue",
     // A segmented control and its options (`segmented.ts`).
     "Segmented",
     "Option",
@@ -447,6 +450,14 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "bounds",
     "unavailable",
     "step",
+    // A slider's own (`Slider`): its keys' step, its thumb, its colours, its value shown, its commit and its value's words.
+    "keyboardStep",
+    "thumbSize",
+    "fillTint",
+    "thumbTint",
+    "showsValue",
+    "onCommit",
+    "valueFormat",
     "hourFormat",
     "locale",
     "invalid",

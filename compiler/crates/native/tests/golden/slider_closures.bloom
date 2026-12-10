@@ -1,0 +1,20 @@
+/// A slider of a feed's ranking: its value written as it moves, saved where it rests, its words over its thumb; and a settings row's
+/// value field, muted while not set.
+struct HalfLife: View {
+  @State private var hours: Double = 24.0
+  @State private var committed: Double = 0.0
+
+  var body: some View {
+    VStack {
+      Slider($hours, "Half-life")
+      .bounds(6, 72)
+      .step(1)
+      .onCommit { value in committed = value }
+      .valueFormat { v in "\(v.rounded()) h" }
+      .tint(.success)
+      .fillTint(.primary)
+      .disabled(committed > 48.0)
+      SettingsValue(committed == 0.0 ? "Not set" : "\(committed)").muted(committed == 0.0).icon(.user)
+    }
+  }
+}

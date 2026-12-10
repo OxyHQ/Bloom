@@ -827,6 +827,35 @@ export function SettingsSection(
   });
 }
 
+/**
+ * A settings row's value (`settings-modal`'s `SettingsValueField`): a 32 tall field, 202 wide (180 in the narrow layout; it gives way to the row's title), corner 10,
+ * 6 in, on the popover's fill, its text one line (4 in from the start) in the foreground, or in the muted colour while `.muted` (a value
+ * not set yet); `.icon` a 20 glyph before it in the muted colour. The row it trails owns the press.
+ */
+export function SettingsValue(text: Value<string | null | undefined>): BloomElement {
+  const e: BloomElement = el('div', 'bl-settings-value');
+  const t = el('span', 'bl-settings-value-text');
+  bind(text, (v) => {
+    t.textContent = v ?? '';
+  });
+  e.appendChild(t);
+  return own(e, {
+    muted: (v: Value<boolean> = true) =>
+      bind(v, (m) => e.classList.toggle('bl-settings-value-muted', !!m)),
+    icon: (glyph: Value<string | null | undefined>) => {
+      let mark: BloomElement | null = null;
+      bind(glyph, (path) => {
+        mark?.remove();
+        mark = path ? Icon(path) : null;
+        if (mark) {
+          mark.classList.add('bl-settings-value-icon');
+          e.insertBefore(mark, t);
+        }
+      });
+    },
+  });
+}
+
 /** An admonition (`admonition/Admonition.tsx`): its type's glyph, tint and edge, then its text. */
 export function Admonition(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-admonition bl-material');
