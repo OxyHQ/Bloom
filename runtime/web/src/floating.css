@@ -18,7 +18,6 @@
   max-width: calc(100vw - 32px);
   overflow: clip;
   overflow-clip-margin: 1px;
-  box-shadow: var(--bl-menu-shadow);
   color: var(--bl-menu-text);
   outline: none;
 }

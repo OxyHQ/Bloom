@@ -181,7 +181,8 @@ describe('Mention opens its compact sidebar as Gemies does (one AiChatShell, the
         expect(pane.get('margin-block')).toBe('12px');
         expect(pane.get('--bl-panel-gap')).toBe('12px');
         expect(pane.get('--bl-card-radius')).toBe('24px');
-        expect(pane.get('box-shadow')).toContain('0 8px 32px');
+        // The card's shadow is the floating elevation (`--surface-elevation-floating`, the spec's role).
+        expect(pane.get('box-shadow')).toContain('0 4px 8px 0');
         expect(pane.get('transition')).toMatch(/transform 200ms ease-out/);
         expect(l.get('shield')!.get('display')).toBe('block');
         expect(l.get('shield')!.get('inset-inline-start')).toBe('min(272px, 86%)');

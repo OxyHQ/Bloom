@@ -3548,10 +3548,8 @@ html.bl-root-chat > body {
   z-index: -1;
   pointer-events: none;
   background: var(--surface);
-  border-inline-end: 1px solid var(--border);
-  box-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.02),
-    0 4px 24px rgba(0, 0, 0, 0.06);
+  border-inline-end: 1px solid var(--surface-hairline);
+  box-shadow: var(--surface-elevation-m);
   opacity: 0;
 }
 @supports (animation-timeline: scroll(root inline)) {
@@ -4663,11 +4661,11 @@ html.bl-root-chat > body {
 /* The capsule is round the title's text: a glass-like pill with a hairline, under the visual when the layout is stacked. */
 .bl-top-toolbar[data-title-appearance="capsule"] .bl-top-toolbar-title-text {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border: 1px solid var(--surface-hairline);
   border-radius: 9999px;
   padding: 6px 14px;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  box-shadow: var(--surface-elevation-s);
 }
 
 /* A centred title is centred over the toolbar's width (the panel's), never between whatever the two sides hold: three columns, the side
@@ -5048,8 +5046,8 @@ html.bl-root-chat > body {
   border-radius: 16px;
   background: var(--bloom-surface-raised, light-dark(var(--card), var(--popover)));
   box-shadow:
-    0 1px 1px rgb(0 0 0 / 5%),
-    0 0 0 0.5px rgb(0 0 0 / 4%);
+    var(--surface-elevation-s),
+    0 0 0 0.5px var(--surface-hairline);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -5588,7 +5586,7 @@ html.bl-root-chat > body {
       height: var(--deck-cover);
       border-radius: 24px;
       pointer-events: none;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 14%, transparent);
+      box-shadow: inset 0 0 0 1px var(--surface-hairline);
       animation: bl-deck-rim linear both;
       animation-timeline: --bloom-deck;
       animation-range: 0px var(--deck-opening);
@@ -5629,8 +5627,8 @@ html.bl-root-chat > body {
   border-radius: 24px;
   background: var(--bloom-surface-raised, var(--card));
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 6%),
-    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 9%, transparent);
+    var(--surface-elevation-s),
+    inset 0 0 0 1px var(--surface-hairline);
 }
 .bl-suggestion-button {
   display: flex;
@@ -5781,8 +5779,8 @@ html.bl-root-chat > body {
 /* The drawer's card carries its own shadow while it is slid over the sidebar. */
 .bl-chat-shell[data-open="true"] > .bl-chat-pane {
   box-shadow:
-    0 8px 32px rgb(0 0 0 / 16%),
-    0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent);
+    var(--surface-elevation-floating),
+    0 0 0 1px var(--surface-hairline);
 }
 @media (min-width: 768px) {
   .bl-chat-shell[data-open="true"] > .bl-chat-pane {
@@ -7971,7 +7969,6 @@ html:not(.bl-bounded, #root.bl-bounded)
   flex-direction: column;
   padding: 0;
   border-color: transparent;
-  box-shadow: none;
   background: none;
 }
 /*end*/
@@ -7987,11 +7984,10 @@ html:not(.bl-bounded, #root.bl-bounded)
   width: 300px;
   max-width: 100%;
   padding: 16px;
-  border: 1px solid var(--bl-menu-border, var(--border));
+  /* Bloom's glass (`.bl-glass`, the menus' surface): its body and rim are its edge, it casts no shadow. The border keeps its room. */
+  border: 1px solid transparent;
   border-radius: 16px;
-  /* Bloom's glass (`.bl-glass`, the menus' surface) in the menu palette's fill, resolved where the card is: in the colour it wears. */
   --bl-fill: var(--bl-menu-surface, var(--card));
-  box-shadow: var(--bl-menu-shadow, none);
   color: var(--bl-menu-text, var(--foreground));
 }
 /* A bare panel (`.padded(false)`) leaves the card to be its own surface: in the colour it wears (a person's own), which the card's content inherits. */
@@ -8003,7 +7999,6 @@ html:not(.bl-bounded, #root.bl-bounded)
   border: 0;
   border-radius: 0;
   background: none;
-  box-shadow: none;
 }
 .bl-hover-card-panel:not(.bl-hover-card-bare) .bl-user-card::before,
 .bl-hover-card-panel:not(.bl-hover-card-bare) .bl-user-card::after {
@@ -8893,9 +8888,6 @@ button.bl-heatmap-cell:focus-visible {
   padding: 8px 8px 12px;
   border: 0;
   color: var(--foreground);
-  box-shadow:
-    0 1px 1px 0 rgb(0 0 0 / 0.04),
-    0 4px 4px 0 rgb(0 0 0 / 0.02);
 }
 /* `CalendarMonth`: a 326 card (15 + 7 × 32 + 6 × 12 + 15), 16 round, 15 in, the header 20 above the grid. */
 .bl-date-picker-month {
