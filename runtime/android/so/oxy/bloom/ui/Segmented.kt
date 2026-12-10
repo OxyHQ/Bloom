@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -74,7 +75,8 @@ fun <T> Segmented(
 
 /**
  * One choice of the control it is in: its [label], chosen while the selection holds [value]. [leadingView] is drawn before the label
- * (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
+ * (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack. A
+ * [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here.
  */
 @Composable
 fun <T> Option(
@@ -83,7 +85,14 @@ fun <T> Option(
   modifier: Modifier = Modifier,
   leadingView: (@Composable () -> Unit)? = null,
   iconOnly: Boolean = false,
+  disabled: Boolean = false,
 ) {
+  val picker = LocalPickerCollector.current
+  if (picker != null) {
+    LocalPickerPass.current
+    picker.options.add(PickerOption(value, label, disabled))
+    return
+  }
   val scope = LocalSegmented.current ?: return
   val chosen = scope.selection.get() == value
   val fill by animateColorAsState(if (chosen && !scope.plain) Colors.card else Color.Transparent, tween(200), label = "segment")
@@ -92,7 +101,8 @@ fun <T> Option(
       .height(scope.rung.height.dp)
       .clip(CircleShape)
       .background(fill)
-      .selectable(selected = chosen, role = Role.RadioButton) { scope.selection.set(value) }
+      .selectable(selected = chosen, enabled = !disabled, role = Role.RadioButton) { scope.selection.set(value) }
+      .then(if (disabled) Modifier.alpha(0.5f) else Modifier)
       .then(if (iconOnly && leadingView != null) Modifier.semantics { contentDescription = label } else Modifier)
       .padding(horizontal = scope.rung.padding.dp),
     contentAlignment = Alignment.Center,

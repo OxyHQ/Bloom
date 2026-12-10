@@ -952,7 +952,7 @@ pub const MODIFIERS: &[(&str, &[&str])] = &[
     ("onCopy", &["value"]),
     ("onRemove", &["value"]),
     ("separatorView", &["value"]),
-    ("hoverMenu", &["value"]),
+    ("hoverMenu", &["children"]),
     ("days", &["value"]),
     ("endDate", &["value"]),
     ("levels", &["value"]),

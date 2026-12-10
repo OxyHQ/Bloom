@@ -3537,7 +3537,7 @@ Modifiers:
 - [`.prefix()`](bloom-language-modifiers.mdx#prefix) `(value: Child)`: What leads it (an avatar, a favicon).
 - [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`: A link: an anchor on the web, opened on native unless `.onPress` is set.
 - [`.active()`](bloom-language-modifiers.mdx#active) `(value: boolean | undefined)`: The current page: announced as such, not pressable.
-- [`.hoverMenu()`](bloom-language-modifiers.mdx#hovermenu) `(value: BreadcrumbHoverMenu)`: A menu of its children under the pointer (the web).
+- [`.hoverMenu()`](bloom-language-modifiers.mdx#hovermenu) `{ Item(…) … }`: A menu of related pages, under the pointer resting on the item on the web, on a long press on Android.
 
 And every universal modifier.
 

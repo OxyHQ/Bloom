@@ -140,3 +140,23 @@ fn a_breadcrumb_item_takes_its_link_and_a_list_row_is_wrapped_in_one() {
     }
     assert!(out.code.contains("m$link(BreadcrumbItem(") || out.code.contains("m$link(m$"), "{}", out.code);
 }
+
+#[test]
+fn a_breadcrumb_item_takes_its_hover_menu_of_rows() {
+    let source = r#"public struct Trail: View {
+  var body: some View {
+    Breadcrumb(
+      BreadcrumbItem("Payments").link("/payments").hoverMenu {
+        Item("Payouts").onPress { }
+        Item("Balances").onPress { }
+      },
+      BreadcrumbItem("pi_1").active(true),
+    )
+  }
+}
+"#;
+    let out = build("hover_menu", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$hoverMenu("), "{}", out.code);
+    eprintln!("{}", out.code);
+}

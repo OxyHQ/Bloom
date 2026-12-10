@@ -70,6 +70,11 @@ export interface FloatingOptions {
    * goes, a press outside closes it and goes on to what it was aimed at, a press on the anchor leaves it open, and there is no morph.
    */
   readonly anchored?: AnchoredPlacement;
+  /**
+   * A press on the anchor closes the panel and goes on to what it was aimed at (a breadcrumb item's hover menu: the item keeps its own
+   * press). Elsewhere a press outside a menu is swallowed as always.
+   */
+  readonly anchorPresses?: boolean;
 }
 
 /** Where a popover goes against its anchor. */
@@ -412,7 +417,8 @@ export function openFloating(o: FloatingOptions): Floating {
     if (open[open.length - 1] !== panel || panel.contains(event.target as Node | null)) return;
     // A popover's anchor is where its owner works (the text a suggestion list hangs from): a press there leaves it open.
     if (anchored && anchor.contains(event.target as Node | null)) return;
-    if (!card && !anchored) swallowClickOf();
+    const onAnchor = o.anchorPresses === true && anchor.contains(event.target as Node | null);
+    if (!card && !anchored && !onAnchor) swallowClickOf();
     o.dismiss();
   };
   doc().addEventListener('pointerdown', onPressOutside, true);

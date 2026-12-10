@@ -12,13 +12,34 @@
 // (`.onPress`; with a link, a plain click runs the press in place of the opening), the current page (`.active(true)`) is announced as
 // such and pressable by nothing, and an item that is neither is the secondary text. A trail too long for its row scrolls sideways; with
 // `.collapses()` it folds its earliest ancestors into a `…` button that lists them (`listbox.ts`), keeping the current page readable.
+// `.hoverMenu { Item(…) … }` gives an item a menu of related pages (Bloom's menu, `menu.ts`'s panel) that opens while the pointer rests
+// on it, without taking its press.
 
 import { bind, type Child, doc, el, insert } from './core';
 import { GLYPHS } from './icons.generated';
 import { RiMoreLine } from './glyphs.generated';
 import { type Listbox, openListbox } from './listbox';
+import { type MenuPanel, menuPanel } from './menu';
 import { type BloomElement, Icon, own } from './nodes';
 import { $v, callback, onCleanup, untrack, type Value } from './reactive';
+
+/** A hover menu's waits (the kit's `HOVER_CARD_OPEN_DELAY` and `HOVER_CARD_CLOSE_DELAY`) and its width. */
+const HOVER_OPEN_DELAY = 400;
+const HOVER_CLOSE_DELAY = 150;
+const HOVER_MENU_WIDTH = 240;
+
+/** A mouse and a pen hover; a touch "hover" is the first half of a tap. */
+const hovers = (event: Event): boolean => (event as PointerEvent).pointerType !== 'touch';
+
+/** Keyboard focus only: a click focuses what it lands on too, and that is the item's press, not a preview. */
+function focusVisible(target: EventTarget | null): boolean {
+  try {
+    return (target as Element | null)?.matches?.(':focus-visible') ?? false;
+  } catch {
+    // An engine without `:focus-visible` throws on the selector.
+    return false;
+  }
+}
 
 /** The rungs a breadcrumb draws (`xl` is drawn as `lg`). */
 const rung = (size: string | null | undefined): string =>
@@ -73,6 +94,8 @@ export function BreadcrumbItem(title: Value<unknown>): BloomElement {
   let press: (() => unknown) | undefined;
   let current = false;
   let disabled = false;
+  /** `.hoverMenu { … }`: the menu of related pages the pointer resting on the item opens. */
+  let hover: MenuPanel | null = null;
   const remake = () => {
     const tag = current ? 'span' : href != null ? 'a' : press ? 'button' : 'span';
     if (control.localName !== tag) {
@@ -90,6 +113,10 @@ export function BreadcrumbItem(title: Value<unknown>): BloomElement {
     else control.removeAttribute('aria-disabled');
     if (tag === 'button') (control as unknown as HTMLButtonElement).disabled = disabled;
     e.classList.toggle('bl-breadcrumb-current', current);
+    if (hover) {
+      control.setAttribute('aria-haspopup', 'menu');
+      control.setAttribute('aria-expanded', hover.isOpen() ? 'true' : 'false');
+    }
   };
   // One listener on the item: the control may be remade, and a click on it reaches here.
   e.addEventListener('click', (event) => {
@@ -155,9 +182,101 @@ export function BreadcrumbItem(title: Value<unknown>): BloomElement {
           for (const n of ['xs', 'sm', 'md', 'lg'])
             e.classList.toggle(`bl-breadcrumb-${n}`, n === rung(s));
         }),
+      hoverMenu: (...rows: Child[]) => {
+        if (hover) return;
+        hover = hoverMenuOf(
+          e,
+          () => control,
+          rows,
+          () => press != null || href != null,
+        );
+        remake();
+      },
     },
     'breadcrumbItem',
   );
+}
+
+/**
+ * A breadcrumb item's hover menu (the kit's `HoverNavigation`: `DropdownMenu activation="hover"`): Bloom's menu of `rows`, opened
+ * while the pointer rests on the item (`HOVER_OPEN_DELAY`) or keyboard focus lands on it, and kept while the pointer travels onto it;
+ * it closes `HOVER_CLOSE_DELAY` after the pointer leaves both, and at once on a press of the item that does something (the press goes
+ * where it goes). ArrowDown and ArrowUp move focus into it. A touch opens nothing: a tap is the item's press.
+ */
+function hoverMenuOf(
+  item: HTMLElement,
+  control: () => HTMLElement,
+  rows: Child[],
+  acts: () => boolean,
+): MenuPanel {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const hold = () => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+  };
+  const dismiss = () => {
+    hold();
+    menu.hide();
+  };
+  const menu = menuPanel(rows, {
+    anchor: item,
+    control,
+    dismiss,
+    closedWithOwner: () => hold(),
+    minWidth: HOVER_MENU_WIDTH,
+    anchorPresses: true,
+  });
+  menu.panel.style.width = `${HOVER_MENU_WIDTH}px`;
+  const schedule = (open: boolean, delay: number) => {
+    hold();
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (open) menu.show();
+      else menu.hide();
+    }, delay);
+  };
+  const focusedInside = () => menu.panel.contains(doc().activeElement);
+  item.addEventListener('pointerenter', (event) => {
+    if (hovers(event)) schedule(true, HOVER_OPEN_DELAY);
+  });
+  item.addEventListener('pointerleave', (event) => {
+    if (hovers(event) && !focusedInside()) schedule(false, HOVER_CLOSE_DELAY);
+  });
+  item.addEventListener('pointerdown', () => {
+    if (acts()) dismiss();
+  });
+  item.addEventListener('focusin', (event) => {
+    if (focusVisible(event.target)) schedule(true, HOVER_OPEN_DELAY);
+  });
+  item.addEventListener('focusout', (event) => {
+    const next = (event as FocusEvent).relatedTarget as globalThis.Node | null;
+    if (next && (item.contains(next) || menu.panel.contains(next))) return;
+    schedule(false, HOVER_CLOSE_DELAY);
+  });
+  item.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      hold();
+      const to = event.key === 'ArrowDown' ? 'first' : 'last';
+      if (menu.isOpen()) menu.land(to);
+      else menu.show(to);
+      return;
+    }
+    if (acts() && (event.key === 'Enter' || event.key === ' ')) dismiss();
+  });
+  menu.panel.addEventListener('pointerenter', hold);
+  menu.panel.addEventListener('pointerleave', (event) => {
+    if (hovers(event) && !focusedInside()) schedule(false, HOVER_CLOSE_DELAY);
+  });
+  menu.panel.addEventListener('focusin', hold);
+  menu.panel.addEventListener('focusout', (event) => {
+    const next = (event as FocusEvent).relatedTarget as globalThis.Node | null;
+    if (next && (menu.panel.contains(next) || item.contains(next))) return;
+    schedule(false, HOVER_CLOSE_DELAY);
+  });
+  onCleanup(hold);
+  return menu;
 }
 
 /**

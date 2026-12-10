@@ -596,8 +596,13 @@ keeps the table at least that wide, its frame scrolling it sideways in a narrowe
 is a `nav` around an `ol`, a chevron before each item but the first; an item is an anchor with `.link`, a button with
 `.onPress` (with both, a plain click runs the press in place of the opening), the current page with `.active(true)`;
 the trail scrolls sideways when it is too long, and with `.collapses()` folds its earliest ancestors into a `…` button
-that lists them. `BreadcrumbItem(…).hoverMenu` is B0960 for now. `Fill { … }` lays its children over one another as large
-as the view it is in, and `ListItem(…).link(href)` is wrapped in the anchor a stack or a text is.
+that lists them. `BreadcrumbItem(…).hoverMenu { Item(…) … }` is a menu of related pages (Bloom's menu, its rows and keys)
+that opens while the pointer rests on the item (400 ms, closing 150 ms after it leaves the item and the menu, ArrowDown
+moving into it) without taking the item's press; a touch opens nothing. `Fill { … }` lays its children over one another
+as large as the view it is in, and `ListItem(…).link(href)` is wrapped in the anchor a stack or a text is. Android draws
+`Table`, `Breadcrumb` and `Picker` too (`Table.kt`, `Breadcrumb.kt`, `Picker.kt`): the same tracks, `fr` shares and
+`fit` columns, the same trail and its fold, and the picker's pill and list are the select family's (`SettingsSelect`'s);
+a long press opens a breadcrumb item's `.hoverMenu`.
 
 **What a whole app needs** (Mention's web, `docs/bloom-gaps/g15-dom-web.md` in Mention): the same `.bloom` that
 builds for Android builds for the web with no patch, so a piece Kotlin draws is drawn here with the same model.

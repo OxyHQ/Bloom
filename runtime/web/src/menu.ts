@@ -211,29 +211,42 @@ function isSpace(key: string): boolean {
   return key === ' ' || key === 'Spacebar';
 }
 
-/**
- * A menu (`Menu(trigger) { rows }`): `trigger` opens it, and its rows are what it presents.
- * `.presented($open)` binds whether it is open; `.label` names it (its trigger, and the panel).
- */
-export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
-  // `TriggerSlot`'s wrapper: what the panel is placed against.
-  const wrapper: BloomElement = el('div', 'bl-menu-trigger');
-  insert(wrapper, trigger);
-  const control = (wrapper.firstElementChild as HTMLElement | null) ?? wrapper;
-  if (!(control instanceof HTMLButtonElement) && control.tabIndex < 0) {
-    control.tabIndex = 0;
-    if (!control.hasAttribute('role')) control.setAttribute('role', 'button');
-    control.addEventListener('keydown', (event) => {
-      if (event.defaultPrevented || event.target !== control) return;
-      if (event.key === 'Enter' || isSpace(event.key)) {
-        event.preventDefault();
-        control.click();
-      }
-    });
-  }
-  control.setAttribute('aria-haspopup', 'menu');
-  control.setAttribute('aria-expanded', 'false');
+/** What a menu's panel is opened for: the box it is placed against, the control it belongs to, and its closing. */
+export interface MenuPanelOptions {
+  /** The box the panel is placed against (`TriggerSlot`'s wrapper). */
+  readonly anchor: HTMLElement;
+  /** The control that opens it: told it is expanded, and given focus back as the panel closes. */
+  readonly control: () => HTMLElement;
+  /** The person closed it (a press outside, Escape, a row chosen): its owner closes it. */
+  readonly dismiss: () => void;
+  /** It closed with the layer it is in; `dismissed` when the person closed that layer. */
+  readonly closedWithOwner: (dismissed: boolean) => void;
+  /** Its least width (the menu's floor, 266, by default). */
+  readonly minWidth?: number;
+  /** A press on the anchor closes it and goes on to the anchor (a hover menu's item keeps its press). */
+  readonly anchorPresses?: boolean;
+}
 
+/** A menu's panel: its rows, shown against its anchor and hidden. */
+export interface MenuPanel {
+  readonly panel: HTMLElement;
+  /** Shows it; `edge` is where keyboard focus lands (none for a pointer's open). */
+  show(edge?: 'first' | 'last' | null): void;
+  hide(): void;
+  /** Whether it is shown. */
+  isOpen(): boolean;
+  /** Moves keyboard focus to its first or last enabled row. */
+  land(to: 'first' | 'last'): void;
+  /** Where keyboard focus lands when it next shows (a keyboard's open, through its owner's binding or not). */
+  prepare(edge: 'first' | 'last'): void;
+}
+
+/**
+ * The panel of a menu (`Menu`'s, a breadcrumb item's hover menu): its rows, placed against `anchor` (`floating.ts`), its
+ * submenus one level deep, the choice of a row (its section's selection, else its own action) and the keys inside it.
+ */
+export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
+  const { anchor } = o;
   const panel = el('div', 'bl-floating bl-menu bl-material bl-live bl-surface');
   panel.setAttribute('role', 'menu');
   panel.setAttribute('aria-label', 'Menu');
@@ -245,30 +258,30 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
   let waitingForAnchor: MutationObserver | undefined;
   let tintObserver: MutationObserver | undefined;
   const syncTint = () => {
+    const control = o.control();
     const tint =
       control.ownerDocument.defaultView
         ?.getComputedStyle(control)
         .getPropertyValue('--bl-trigger-menu-surface')
-        .trim() || wrapper.closest<HTMLElement>('.bl-menu')?.style.getPropertyValue('--bl-fill');
+        .trim() || anchor.closest<HTMLElement>('.bl-menu')?.style.getPropertyValue('--bl-fill');
     if (tint) panel.style.setProperty('--bl-fill', tint);
     else panel.style.removeProperty('--bl-fill');
   };
-  let binding: readonly [Value<boolean>, (open: boolean) => unknown] | null = null;
-  /** Where focus lands as the menu opens: a keyboard open's edge, or nowhere (a pointer's). */
-  let edge: 'first' | 'last' | null = null;
 
   const land = (to: 'first' | 'last') => {
     const items = enabledRows(panel);
     (to === 'first' ? items[0] : items[items.length - 1])?.focus({ preventScroll: true });
   };
-  const show = () => {
+  let pendingEdge: 'first' | 'last' | null = null;
+  const show = (edge: 'first' | 'last' | null = null) => {
+    if (edge) pendingEdge = edge;
     if (floating) return;
     // A controlled menu may already be open while its dialog is still detached.
     // Take the anchor's actual modal rank only once the trigger is on the page.
-    if (!wrapper.isConnected) {
+    if (!anchor.isConnected) {
       if (!waitingForAnchor) {
         waitingForAnchor = new MutationObserver(() => {
-          if (wrapper.isConnected) show();
+          if (anchor.isConnected) show();
         });
         waitingForAnchor.observe(doc().body, { childList: true, subtree: true });
       }
@@ -279,26 +292,28 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     for (const section of panel.querySelectorAll<SectionElement>('.bl-menu-section'))
       section.$mark?.();
     syncTint();
+    const control = o.control();
     const Observer = control.ownerDocument.defaultView?.MutationObserver;
     if (Observer) {
       tintObserver = new Observer(syncTint);
       tintObserver.observe(control, { attributes: true, attributeFilter: ['class', 'style'] });
     }
     floating = openFloating({
-      anchor: wrapper,
+      anchor,
       trigger: control,
       panel,
-      minWidth: MIN_WIDTH,
-      dismiss: () => setOpen(false),
+      minWidth: o.minWidth ?? MIN_WIDTH,
+      ...(o.anchorPresses ? { anchorPresses: true } : {}),
+      dismiss: o.dismiss,
       closeWithOwner: (dismissed) => {
         hide();
-        if (dismissed) void binding?.[1](false);
+        o.closedWithOwner(dismissed);
       },
     });
     control.setAttribute('aria-expanded', 'true');
     list.scrollTop = 0;
-    if (edge) land(edge);
-    edge = null;
+    if (pendingEdge) land(pendingEdge);
+    pendingEdge = null;
   };
   // The submenu shown in place of the menu's rows, and the row it came from.
   let level: { readonly node: HTMLElement; readonly from: Row } | null = null;
@@ -348,38 +363,8 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     tintObserver = undefined;
     floating?.close();
     floating = null;
-    control.setAttribute('aria-expanded', 'false');
+    o.control().setAttribute('aria-expanded', 'false');
   };
-  const setOpen = (open: boolean) => {
-    if (binding) void binding[1](open);
-    else if (open) show();
-    else hide();
-  };
-
-  // A dropdown trigger toggles. Enter and Space press it (a keyboard open lands on the first
-  // row); ArrowDown and ArrowUp open it too, and move focus into a menu the pointer opened.
-  control.addEventListener('click', () => {
-    if ((control as HTMLButtonElement).disabled) return;
-    if (!floating && keyboard) edge = 'first';
-    keyboard = false;
-    setOpen(!floating);
-  });
-  let keyboard = false;
-  control.addEventListener('keydown', (event) => {
-    if (event.defaultPrevented) return;
-    if (event.key === 'Enter' || isSpace(event.key)) {
-      if (!floating) keyboard = true;
-      return;
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const to = event.key === 'ArrowDown' ? 'first' : 'last';
-    if (floating) land(to);
-    else {
-      edge = to;
-      setOpen(true);
-    }
-  });
 
   // Choosing: the row's action (its section's selection, else its own), then the menu closes
   // unless the row keeps it open.
@@ -393,7 +378,7 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     const section = selectionOf(row);
     if (section && row.$tag !== undefined) void section.$selection?.[1](row.$tag);
     else void row.$run?.();
-    if (!row.$keepOpen) setOpen(false);
+    if (!row.$keepOpen) o.dismiss();
   };
   list.addEventListener('click', choose);
   // The keys inside the open menu: arrows (wrapping), Home and End, Enter and Space.
@@ -425,15 +410,91 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
     event.preventDefault();
     items[next]?.focus();
   });
-  // The view going away closes it (no dismissal: its binding is left as it is).
+  // The view going away closes it (no dismissal: its owner's binding is left as it is).
   onCleanup(hide);
+  return {
+    panel,
+    show,
+    hide,
+    isOpen: () => floating !== null,
+    land,
+    prepare: (edge) => {
+      pendingEdge = edge;
+    },
+  };
+}
+
+/**
+ * A menu (`Menu(trigger) { rows }`): `trigger` opens it, and its rows are what it presents.
+ * `.presented($open)` binds whether it is open; `.label` names it (its trigger, and the panel).
+ */
+export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
+  // `TriggerSlot`'s wrapper: what the panel is placed against.
+  const wrapper: BloomElement = el('div', 'bl-menu-trigger');
+  insert(wrapper, trigger);
+  const control = (wrapper.firstElementChild as HTMLElement | null) ?? wrapper;
+  if (!(control instanceof HTMLButtonElement) && control.tabIndex < 0) {
+    control.tabIndex = 0;
+    if (!control.hasAttribute('role')) control.setAttribute('role', 'button');
+    control.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.target !== control) return;
+      if (event.key === 'Enter' || isSpace(event.key)) {
+        event.preventDefault();
+        control.click();
+      }
+    });
+  }
+  control.setAttribute('aria-haspopup', 'menu');
+  control.setAttribute('aria-expanded', 'false');
+
+  let binding: readonly [Value<boolean>, (open: boolean) => unknown] | null = null;
+  const setOpen = (open: boolean) => {
+    if (binding) void binding[1](open);
+    else if (open) menu.show();
+    else menu.hide();
+  };
+  const menu = menuPanel(rows, {
+    anchor: wrapper,
+    control: () => control,
+    dismiss: () => setOpen(false),
+    closedWithOwner: (dismissed) => {
+      if (dismissed) void binding?.[1](false);
+    },
+  });
+  const { panel } = menu;
+
+  // A dropdown trigger toggles. Enter and Space press it (a keyboard open lands on the first
+  // row); ArrowDown and ArrowUp open it too, and move focus into a menu the pointer opened.
+  control.addEventListener('click', () => {
+    if ((control as HTMLButtonElement).disabled) return;
+    const opening = !menu.isOpen();
+    if (opening && keyboard) menu.prepare('first');
+    keyboard = false;
+    setOpen(opening);
+  });
+  let keyboard = false;
+  control.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Enter' || isSpace(event.key)) {
+      if (!menu.isOpen()) keyboard = true;
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const to = event.key === 'ArrowDown' ? 'first' : 'last';
+    if (menu.isOpen()) menu.land(to);
+    else {
+      menu.prepare(to);
+      setOpen(true);
+    }
+  });
 
   return own(wrapper, {
     presented: (b: readonly [Value<boolean>, (open: boolean) => unknown]) => {
       binding = b;
       bind(b[0], (open) => {
-        if (open) show();
-        else hide();
+        if (open) menu.show();
+        else menu.hide();
       });
     },
     label: (v: Value<string | null | undefined>) =>

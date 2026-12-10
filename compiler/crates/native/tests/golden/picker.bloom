@@ -1,0 +1,21 @@
+// A select: its choice bound, a placeholder, a disabled option, a size and its list presented both ways.
+
+public struct Country: View {
+  @State private var country: String? = none
+  @State private var status = "all"
+  @State private var open = false
+
+  public var body: some View {
+    VStack {
+      Picker($country, Option("es", "Spain"), Option("fr", "France").disabled()).placeholder("Choose").size(.sm).presented($open)
+      Picker($status) {
+        Option("all", "All statuses")
+        for value in ["succeeded", "canceled"] {
+          Option(value, value)
+        }
+      }
+      .disabled(false)
+      .label("Status")
+    }
+  }
+}

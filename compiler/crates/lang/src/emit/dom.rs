@@ -695,9 +695,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "width",
     "share",
     "sort",
-    // A breadcrumb folded into a menu, and what sits between its items (`breadcrumb.ts`).
+    // A breadcrumb folded into a menu, what sits between its items, and an item's menu of related pages (`breadcrumb.ts`).
     "collapses",
     "separatorView",
+    "hoverMenu",
 ];
 
 /// The nodes `.link(href)` is drawn on: a stack, a text and a list row (the anchor wraps the element they are).

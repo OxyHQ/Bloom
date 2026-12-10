@@ -2203,9 +2203,11 @@ export const m$minWidth = /* @__PURE__ */ ownModifier('minWidth');
 export const m$width = /* @__PURE__ */ ownModifier('width');
 export const m$share = /* @__PURE__ */ ownModifier('share');
 export const m$sort = /* @__PURE__ */ ownModifier('sort');
-// A breadcrumb's own (`breadcrumb.ts`): its trail folded into a menu when too long, and what sits between its items.
+// A breadcrumb's own (`breadcrumb.ts`): its trail folded into a menu when too long, what sits between its items, and an item's
+// menu of related pages.
 export const m$collapses = /* @__PURE__ */ ownModifier('collapses');
 export const m$separatorView = /* @__PURE__ */ ownModifier('separatorView');
+export const m$hoverMenu = /* @__PURE__ */ ownModifier('hoverMenu');
 export const m$showsInfo = /* @__PURE__ */ ownModifier('showsInfo');
 export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
 export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');

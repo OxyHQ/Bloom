@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,7 +106,9 @@ fun SettingsSection(
 
 /**
  * The native settings field and its choices (settings-select-parts, select/Select): a menu under the control, checked at
- * the current choice, or the single-choice sheet for a long list or `.menuStyle(.sheet)`.
+ * the current choice, or the single-choice sheet for a long list or `.menuStyle(.sheet)`. It is `Picker`'s pill and list too:
+ * [placeholder] is what the pill says (in the quiet ink) while no choice holds the value, [itemDisabled] a choice that is faded and
+ * chooses nothing, [presented] whether the list is open, both ways.
  */
 @Composable
 fun <T, V> SettingsSelect(
@@ -121,22 +122,26 @@ fun <T, V> SettingsSelect(
   size: ControlSize = ControlSize.md,
   disabled: Boolean = false,
   menuStyle: MenuStyle = MenuStyle.platform,
+  placeholder: String? = null,
+  itemDisabled: (T) -> Boolean = { false },
+  presented: Binding<Boolean>? = null,
   modifier: Modifier = Modifier,
 ) {
   val value = selection.get()
-  val display by remember(items, value, itemValue, itemLabel) {
-    derivedStateOf { items.firstOrNull { itemValue(it) == value }?.let(itemLabel) ?: value.toString() }
-  }
+  val chosen = items.firstOrNull { itemValue(it) == value }
+  val display = chosen?.let(itemLabel) ?: placeholder ?: value.toString()
   val enabled = !disabled && LocalFieldControl.current?.disabled != true
-  var open by rememberSaveable(enabled) { mutableStateOf(false) }
+  var own by rememberSaveable(enabled) { mutableStateOf(false) }
+  val open = presented?.get() ?: own
+  val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
   val geometry = when (size) {
     ControlSize.xs -> SelectGeometry.xs
     ControlSize.sm -> SelectGeometry.sm
     ControlSize.md -> SelectGeometry.md
     ControlSize.lg, ControlSize.xl -> SelectGeometry.lg
   }
-  val show = { open = true }
-  val ink = if (enabled) Colors.foreground else Colors.textTertiary
+  val show = { setOpen(true) }
+  val ink = if (!enabled) Colors.textTertiary else if (chosen == null && placeholder != null) Colors.muted else Colors.foreground
   // The pill: on the glass menu the menu's own anchor takes the tap, so it is not a button of its own there.
   val pill: @Composable (Boolean) -> Unit = { interactive ->
     Row(
@@ -169,10 +174,10 @@ fun <T, V> SettingsSelect(
   }
   // The engine's glass menu where the device draws it: the current choice checked, the panel grown out of the control.
   if (enabled && menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG && supportsGlassMenu()) {
-    GlassMenu(trigger = { pill(false) }, presented = null, label = label, modifier = modifier) {
+    GlassMenu(trigger = { pill(false) }, presented = presented, label = label, modifier = modifier) {
       for (item in items) {
         val option = itemValue(item)
-        Item(itemLabel(item), checked = option == value, onPress = { selection.set(option) })
+        Item(itemLabel(item), checked = option == value, disabled = itemDisabled(item), onPress = { selection.set(option) })
       }
     }
     return
@@ -183,24 +188,24 @@ fun <T, V> SettingsSelect(
   // A short list is a menu under the control (Apple's picker in menu mode): the current choice checked, grown out of the
   // control, closed by Back or a press outside. A long list is a sheet to scroll.
   if (menuStyle != MenuStyle.sheet && items.size <= AnchoredMenuGeometry.LONG) {
-    AnchoredMenu(open = open && enabled, onOpenChange = { open = it }, label = label) {
+    AnchoredMenu(open = open && enabled, onOpenChange = setOpen, label = label) {
       Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap)) {
-        for (item in items) SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
-          open = false
+        for (item in items) SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled && !itemDisabled(item)) {
+          setOpen(false)
           selection.set(it)
         }
       }
     }
   } else {
-    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = { open = it }, label = label) {
+    BloomSheet(maxWidth = SheetGeometry.pickerWidth, open = open && enabled, onOpenChange = setOpen, label = label) {
       Text(label, font = Font.title2Semibold, modifier = Modifier.padding(vertical = 8.dp))
       LazyColumn(
         modifier = Modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(MenuGeometry.rowGap),
       ) {
         items(items, key = { itemValue(it).toString() }) { item ->
-          SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled) {
-            open = false
+          SelectRow(item, itemValue, itemLabel, value, geometry.font, enabled && !itemDisabled(item)) {
+            setOpen(false)
             selection.set(it)
           }
         }
@@ -232,7 +237,7 @@ private fun <T, V> SelectRow(
       .padding(horizontal = MenuGeometry.rowInset, vertical = MenuGeometry.rowBlock),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(itemLabel(item), font = font, lines = 1, modifier = Modifier.weight(1f))
+    Text(itemLabel(item), font = font, foreground = if (enabled) null else Colors.textTertiary, lines = 1, modifier = Modifier.weight(1f))
     if (chosen) Icon(Icons.check, foreground = Colors.muted, modifier = Modifier.size(MenuGeometry.tick))
   }
 }

@@ -758,6 +758,18 @@ const NODES: &[&str] = &[
     "Option",
     // Pages side by side, swiped one at a time (`Pager.kt`).
     "Pager",
+    // A select's pill and its list of options (`Picker.kt`).
+    "Picker",
+    // A table of columns and rows (`Table.kt`).
+    "Table",
+    "TableHeader",
+    "TableColumn",
+    "TableBody",
+    "TableRow",
+    "TableCell",
+    // A trail of pages to the current one (`Breadcrumb.kt`).
+    "Breadcrumb",
+    "BreadcrumbItem",
     // Sections that open and close under their headings (`Accordion.kt`).
     "Accordion",
     "AccordionItem",
@@ -937,6 +949,8 @@ fn owns_label(node: &str, name: &str) -> bool {
                 | "AgentAvatar"
                 | "AgentAvatarSelection"
                 | "DeckHandle"
+                // A select's `.label` names its pill and its list.
+                | "Picker"
         )
 }
 
@@ -951,6 +965,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider" | "RadioIndicator", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            // A select's disabled state is its pill's (no press, the quiet ink), an option's its row's (faded, chooses nothing),
+            // a breadcrumb item's its own (no press, half its ink).
+            | ("Picker" | "Option" | "BreadcrumbItem", "disabled")
             | ("GroupedSectionItem", "disabled")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
@@ -984,6 +1001,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
         ("HStack" | "VStack", "justify") => "Justify",
+        // A table column's (or cell's) width: a rung of the space scale or `.fit`; its alignment across; its sort order.
+        ("TableColumn" | "TableCell", "width") => "Length",
+        ("TableColumn" | "TableCell", "alignment" | "align") => "HAlign",
+        ("TableColumn", "sort") => "TableSort",
         // A settings section's label inset, a rung of the space scale.
         ("SettingsSection", "inset") => "Space",
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
@@ -7083,10 +7104,18 @@ impl<'a> Emitter<'a> {
         // these, of a TrustBadge (which it makes a button), of a menu's `Item` (its row) and of a
         // grouped section's row (its chevron and pressed paint are the row's) is the node's own
         // `onPress`. A list row's press is its own (its pressed presence), not the view's.
-        let pressable =
-            !matches!(chain.name, "Button" | "FAB" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
-                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"))
-                && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
+        let pressable = !matches!(
+            chain.name,
+            "Button"
+                | "FAB"
+                | "Action"
+                | "TrustBadge"
+                | "Item"
+                | "GroupedSectionItem"
+                | "BreadcrumbItem"
+                | "TableRow"
+        ) && !(chain.name == "Row" && !self.decls.views.contains_key("Row"))
+            && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -11225,6 +11254,12 @@ impl<'a> Emitter<'a> {
                     let inner = self.view_stmt(&a.value, indent + 1, None);
                     format!("{{\n{inner}{p}}}")
                 }
+                // A breadcrumb item's `.hoverMenu { … }`: the rows of the menu a long press opens, a composable lambda.
+                ("BreadcrumbItem", "hoverMenu", None) if m.trailing.is_some() => {
+                    let c = m.trailing.as_deref().unwrap_or_else(|| unreachable!());
+                    let inner = self.view_block(&c.body, indent + 1, None);
+                    format!("{{\n{inner}{p}}}")
+                }
                 // `.trailing { … }`: a builder of views, a composable lambda.
                 (_, "trailing", None) if m.trailing.is_some() => {
                     let c = m.trailing.as_deref().unwrap_or_else(|| unreachable!());
@@ -11258,6 +11293,37 @@ impl<'a> Emitter<'a> {
                     Some(c) => self.closure(c),
                     None => arg.map(|a| self.press_action(&a.value)).unwrap_or_default(),
                 },
+                // A column's or a cell's width written as a token (`"120"`, `.fit`): a rung of the space scale, or `Length.fit`.
+                ("TableColumn" | "TableCell", "width", Some(a))
+                    if let ExprKind::Str { parts, .. } = &a.value.kind
+                        && let [StrPart::Text(t)] = parts.as_slice() =>
+                {
+                    token_value(length_or_space("Length", t), t)
+                }
+                // `.sort(.descending) { … }`: the column's order, and what pressing its header does.
+                ("TableColumn", "sort", Some(a)) => {
+                    let action = match m.trailing.as_deref() {
+                        Some(c) => Some(self.closure(c)),
+                        None => m.args.get(1).map(|b| self.press_action(&b.value)),
+                    };
+                    if let Some(action) = action {
+                        args.push(format!("onSort = {action}"));
+                    }
+                    self.token_or_expr(node, name, &a.value)
+                }
+                // A table body's empty band: a view, or a string in the band's type.
+                ("TableBody", "emptyState", Some(a)) => {
+                    if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                        self.view_arg(&a.value, indent)
+                    } else {
+                        let text = self.expr(&a.value);
+                        args.push(format!("emptyStateText = {text}"));
+                        continue;
+                    }
+                }
+                // What sits between a breadcrumb's items, and a column's or a breadcrumb item's leading view.
+                ("Breadcrumb", "separatorView", Some(a))
+                | ("TableColumn" | "BreadcrumbItem", "prefix", Some(a)) => self.view_arg(&a.value, indent),
                 // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
                 // drawn as the list's first or last item, or in place of its rows when it has none.
                 ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {

@@ -16,6 +16,7 @@ import {
   m$disabled,
   m$emptyState,
   m$error,
+  m$hoverMenu,
   m$link,
   m$minWidth,
   m$multiple,
@@ -30,6 +31,7 @@ import {
   m$width,
 } from '../modifiers';
 import { $r, $signal } from '../reactive';
+import { Item } from '../menu';
 import { Option } from '../segmented';
 import { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from '../table';
 import { TextField } from '../text-field';
@@ -251,6 +253,63 @@ test('a collapsing trail folds its earliest ancestors and keeps the current page
   expect(collapsedAncestorCount([80, 80, 80], 400, 28, 20)).toBe(0);
   expect(collapsedAncestorCount([80, 80, 80, 200], 300, 28, 20)).toBe(2);
   expect(collapsedAncestorCount([80], 10, 28, 20)).toBe(0);
+});
+
+test('a breadcrumb item opens its hover menu while the pointer rests on it, and its press closes it', async () => {
+  jest.useFakeTimers();
+  try {
+    const chose: string[] = [];
+    const pressed: string[] = [];
+    const page = inPage(() =>
+      Breadcrumb(
+        m$hoverMenu(
+          m$onPress(m$link(BreadcrumbItem('Payments'), '/payments'), () =>
+            pressed.push('payments'),
+          ),
+          m$onPress(Item('Payouts'), () => chose.push('payouts')),
+          m$onPress(Item('Balances'), () => chose.push('balances')),
+        ),
+        m$active(BreadcrumbItem('pi_1'), true),
+      ),
+    );
+    const item = page.app.querySelector<HTMLElement>('.bl-breadcrumb-item')!;
+    const label = item.querySelector<HTMLElement>('.bl-breadcrumb-label')!;
+    expect(label.getAttribute('aria-haspopup')).toBe('menu');
+    expect(label.getAttribute('aria-expanded')).toBe('false');
+    const menu = () => document.querySelector<HTMLElement>('.bl-menu[role="menu"]');
+    // A touch "hover" is the start of a tap: nothing opens.
+    item.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'touch' }));
+    jest.advanceTimersByTime(500);
+    expect(menu()).toBeNull();
+    // The pointer resting on it opens it after the wait, not before.
+    item.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    jest.advanceTimersByTime(300);
+    expect(menu()).toBeNull();
+    jest.advanceTimersByTime(150);
+    expect(menu()).not.toBeNull();
+    expect(label.getAttribute('aria-expanded')).toBe('true');
+    expect(menu()!.style.width).toBe('240px');
+    // Leaving the item for the menu keeps it; leaving both closes it after the close wait.
+    item.dispatchEvent(Object.assign(new Event('pointerleave'), { pointerType: 'mouse' }));
+    menu()!.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    jest.advanceTimersByTime(200);
+    expect(label.getAttribute('aria-expanded')).toBe('true');
+    // A row is chosen as in any menu, and the menu closes.
+    menu()!.querySelectorAll<HTMLElement>('.bl-menu-item')[1]!.click();
+    expect(chose).toEqual(['balances']);
+    expect(label.getAttribute('aria-expanded')).toBe('false');
+    // Open again: a press of the item does what it does and closes the menu.
+    item.dispatchEvent(Object.assign(new Event('pointerenter'), { pointerType: 'mouse' }));
+    jest.advanceTimersByTime(450);
+    expect(label.getAttribute('aria-expanded')).toBe('true');
+    item.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    label.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    expect(pressed).toEqual(['payments']);
+    expect(label.getAttribute('aria-expanded')).toBe('false');
+    page.dispose();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("a fill holds its children in one cell, and its rules are the page stylesheet's", () => {

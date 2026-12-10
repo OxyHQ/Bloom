@@ -5226,11 +5226,11 @@ What sits between items, in place of the chevron.
 
 ### `hoverMenu`
 
-A menu of its children under the pointer (the web).
+A menu of related pages: its rows (`Item`s), under the pointer resting on the item on the web, on a long press on Android.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.hoverMenu(value: BreadcrumbHoverMenu)`
+- Parameters: children (a builder)
+- Signature: `.hoverMenu { Item(…) … }`
 - Taken by: [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem)
 
 ### `days`
