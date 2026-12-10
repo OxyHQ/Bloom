@@ -26,3 +26,9 @@ cc = "1.2"
 
 [dev-dependencies]
 tree-sitter = "0.27.2"
+
+# A workspace of its own: the grammar's Rust binding is published alone and is not one of the
+# compiler's crates, and without this table Cargo takes the repository root's workspace (or, from a
+# worktree under the shared checkout, that checkout's) for its own and refuses it, so the pre-push
+# hook's `cargo fmt --manifest-path tools/tree-sitter-bloom/Cargo.toml` failed.
+[workspace]
