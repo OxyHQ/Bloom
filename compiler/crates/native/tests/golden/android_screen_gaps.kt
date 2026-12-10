@@ -93,6 +93,9 @@ fun ScreenGaps(modifier: Modifier = Modifier) {
     pick(chosen)
 })
         Text("Fades", modifier = Modifier.bloomMotion(opacity = (if (busy) 0.5 else 1.0), animation = Motion.fade, key = busy))
+        Text("Hover", modifier = Modifier.bloomOnHover({ 
+    busy = true
+}, null))
       }
     }
     VirtualList(listOf("a", "b"), row = { row__ ->

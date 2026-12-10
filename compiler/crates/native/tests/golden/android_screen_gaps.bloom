@@ -67,6 +67,7 @@ public struct ScreenGaps: View {
             pick(chosen)
           }
           Text("Fades").opacity(busy ? "half" : "opaque").animation(.fade, busy)
+          Text("Hover").onHover({ busy = true }, none)
         }
       }
       .refreshable({ refreshing: refreshing, onRefresh: {

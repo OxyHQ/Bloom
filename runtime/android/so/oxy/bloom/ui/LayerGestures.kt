@@ -55,6 +55,26 @@ fun Modifier.bloomOnPressingChanged(action: (Boolean) -> Unit): Modifier = compo
 }
 
 /**
+ * `.onHover(enter, leave)`: [enter] when a pointer comes over the view (a mouse, a stylus held above the screen), [leave] when it
+ * goes; a finger never hovers. It reads the pointer before the view does and consumes nothing.
+ */
+fun Modifier.bloomOnHover(enter: (() -> Unit)?, leave: (() -> Unit)? = null): Modifier = composed {
+  val over by rememberUpdatedState(enter)
+  val out by rememberUpdatedState(leave)
+  pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) {
+        when (awaitPointerEvent(PointerEventPass.Initial).type) {
+          androidx.compose.ui.input.pointer.PointerEventType.Enter -> over?.invoke()
+          androidx.compose.ui.input.pointer.PointerEventType.Exit -> out?.invoke()
+          else -> {}
+        }
+      }
+    }
+  }
+}
+
+/**
  * `.layerAlignment(x:y:)`: in a ZStack the layer fills the stack and its view sits at that fraction of it, the view's own point at
  * the same fractions meeting it (Compose's [BiasAlignment]: 0 the leading or top edge, 1 the trailing or bottom one), so it never
  * leaves the stack. The layer takes no press of its own: only its view does.
