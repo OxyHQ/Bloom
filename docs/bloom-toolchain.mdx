@@ -89,7 +89,7 @@ The values are checked by `Package.bloom`'s own evaluator, and each error points
 - **Assets** are `assets/`: its `.ttf`/`.otf` are `fonts:` and its `.png`/`.jpg`/`.webp` `resources:` (the icon and splash aside) unless `app` names them.
   An app packs no fonts for Bloom's own faces: Inter (the text) and BlomusModernus (the titles: the ramp's title steps and a
   heading) are every app's, on the web and Android. A file it packs under one of their names (`InterVariable.ttf` or `Inter.ttf`,
-  `BlomusModernus-Regular.ttf`, `BlomusModernus-Bold.ttf`) is its face in their place; a view never names a face (B0509).
+  `BlomusModernus-Regular.ttf`, `BlomusModernus-Bold.ttf`) is its face in their place; a view never names a face (B0510).
 - **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), read as the package's catalogs
   (B0840, the web's and Android's registered strings). A `Resources/Localizable/` folder is read instead when it is there.
 

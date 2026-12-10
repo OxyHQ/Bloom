@@ -4696,7 +4696,7 @@ impl Checker<'_> {
         // heading; an app that wants other faces packs them (`bloom.json`'s `app.fonts`, `assets/fonts/`).
         if modifier == "font" && names_display_face(value) {
             self.report(
-                Diagnostic::error("B0509", value.span, "a view does not name its face: Bloom's `Text` sets the display face")
+                Diagnostic::error("B0510", value.span, "a view does not name its face: Bloom's `Text` sets the display face")
                     .label("the display face, named by hand")
                     .help("make the text a title: a title step (`.font(.title1)`, `.largeTitle`, `.display1`…) or a heading (`.headingLevel(1)`); an app that wants another face packs it under Bloom's file name (`assets/fonts/BlomusModernus-Regular.ttf`, `bloom.json`'s `app.fonts`)")
                     .docs(ui::token_docs(set)),

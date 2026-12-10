@@ -1,4 +1,4 @@
-//! A view never names Bloom's display face: `.font(.display)` is B0509. Bloom's `Text` sets the display face itself, for the
+//! A view never names Bloom's display face: `.font(.display)` is B0510. Bloom's `Text` sets the display face itself, for the
 //! titles of the ramp and a heading; an app that wants another face packs it (`bloom.json`'s `app.fonts`).
 
 use bloom_lang::{Options, compile};
@@ -18,7 +18,7 @@ fn the_display_face_named_by_hand_is_an_error() {
         assert!(
             problems
                 .iter()
-                .any(|p| p.contains("B0509") && p.contains("Bloom's `Text` sets the display face")),
+                .any(|p| p.contains("B0510") && p.contains("Bloom's `Text` sets the display face")),
             "{chain}: {problems:#?}"
         );
     }
