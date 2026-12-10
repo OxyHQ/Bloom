@@ -948,6 +948,36 @@ impl Emitter<'_> {
                 .collect::<Vec<_>>();
             return format!("PortablePowerSelector({})", args.join(", "));
         }
+        // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials, the runtime's own parameters.
+        if name == "Avatar"
+            && !self.decls.views.contains_key(name)
+            && let [source, options] = call.args.as_slice()
+            && source.label.is_none()
+            && options.label.is_none()
+            && let ExprKind::Record(entries) = &options.value.kind
+        {
+            let (mut person, mut initials) = (None, None);
+            for entry in entries {
+                match entry {
+                    RecordEntry::Field { key, value } if key.name == "name" => {
+                        person = Some(self.expr(value))
+                    }
+                    RecordEntry::Field { key, value } if key.name == "initials" => {
+                        initials = Some(self.expr(value))
+                    }
+                    RecordEntry::Field { key, .. } => {
+                        return self.unsupported(key.span, format!("the avatar option `{}`", key.name));
+                    }
+                    RecordEntry::Spread(value) => {
+                        return self.unsupported(value.span, "a spread avatar option");
+                    }
+                }
+            }
+            let source = self.expr(&source.value);
+            let person = person.unwrap_or_else(|| "nil".into());
+            let initials = initials.map(|i| format!(", initials: {i}")).unwrap_or_default();
+            return format!("Avatar({source}, {person}{initials})");
+        }
         if name == "Item" {
             return format!("BloomMenuItem({})", self.args(call));
         }

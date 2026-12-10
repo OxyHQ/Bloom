@@ -1,0 +1,12 @@
+/// `Avatar(url, { name: n })`: the fallback disc's name (and initials), as the runtime takes them.
+public struct AvatarOptions: View {
+  let url: String?
+  let name: String
+
+  public var body: some View {
+    HStack {
+      Avatar(url, { name: name })
+      Avatar(url, { name: name, initials: "AB" }).size(.sm)
+    }
+  }
+}
