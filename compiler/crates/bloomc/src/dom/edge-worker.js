@@ -110,7 +110,10 @@ function createWorker(config) {
     // (`no-cache`), as it does the build's own page, and an origin's `no-store` stays. The origin's shared lifetime
     // (`s-maxage`, `stale-while-revalidate`) is the edge's, kept on the document's parts (`documentOf`), never on the page.
     const control = (headers['cache-control'] ?? '').toLowerCase();
-    const served = { ...headers, 'cache-control': /no-store/.test(control) ? 'no-store' : 'no-cache' };
+    const served = {
+      ...headers,
+      'cache-control': /no-store/.test(control) ? 'no-store' : 'no-cache',
+    };
     if (!own && code === 404) served['x-robots-tag'] = 'noindex';
     return htmlPage(merge(shell, parts), code, served, found.vary);
   }
