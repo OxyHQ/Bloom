@@ -242,7 +242,7 @@ function field(
     e.classList.toggle('bl-tf-invalid', invalid);
     if (reveal) (reveal.firstChild as HTMLButtonElement).disabled = off;
     if (clear) (clear as HTMLButtonElement).disabled = off;
-    if (searchToggle) searchToggle.disabled = off;
+    if (searchToggle) (searchToggle as HTMLButtonElement).disabled = off;
   };
 
   // The value: the binding's, written by typing; what the binding holds after the write stays.
@@ -380,7 +380,7 @@ function field(
     clear.setAttribute('data-testid', 'searchTextInputClearBtn');
     // Bloom's button lets its click reach the shell (`stopPropagation` is off), which focuses the input.
     clear.addEventListener('click', () => {
-      if (clear?.disabled) return;
+      if ((clear as HTMLButtonElement | null)?.disabled) return;
       if (onClear) void onClear();
       input.focus();
     });
