@@ -678,6 +678,19 @@ impl Checker<'_> {
                     };
                 }
                 match self.type_names.get(&name.name).cloned() {
+                    // `LiveList<Message>(key: …)`: the class's `init`, its type arguments the ones written (as the inferred
+                    // `LiveList(key: …)` is, never a struct's memberwise literal).
+                    Some(TypeName::Def(def)) if self.out.defs[def].class.is_some() => {
+                        // Met before the arguments, so a closure among them is checked with them (`{ $0.id }`).
+                        let written = Ty::Adt(def, args);
+                        self.call_expected.insert(expr.id, written.clone());
+                        let ty = self.construct_class(expr, call, def, &name.name);
+                        self.call_expected.remove(&expr.id);
+                        if !self.unify(&ty, &written) {
+                            self.mismatch(expr.span, &ty, &written);
+                        }
+                        written
+                    }
                     Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Struct(_)) => {
                         self.construct(expr, call, def, args, expected, false)
                     }

@@ -610,6 +610,7 @@ fn is_atom(expr: &Expr) -> bool {
             | ExprKind::Force(_)
             | ExprKind::List(_)
             | ExprKind::Binding(_)
+            | ExprKind::TypeApply { .. }
     )
 }
 
@@ -4582,7 +4583,11 @@ impl<'a> Emitter<'a> {
                 out.f(new).s("))] as const");
                 out
             }
-            ExprKind::TypeApply { .. } => Frag::of("undefined"),
+            // `LiveList<Message>(…)`'s callee: the class's `init` (`LiveList$$init`), as the inferred `LiveList(…)`'s is.
+            ExprKind::TypeApply { .. } => match self.ck.names.get(&expr.id) {
+                Some(NameRes::Local(local)) => Frag::of(self.local_name(*local)),
+                _ => Frag::of("undefined"),
+            },
             // `.environment(\\.k, v)`: the key itself.
             ExprKind::KeyPath { .. } if self.ck.env_key_paths.contains_key(&expr.id) => {
                 Frag::of(self.local_name(self.ck.env_key_paths[&expr.id]))
