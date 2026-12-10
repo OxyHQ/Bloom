@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Post: Equatable, Sendable {
+nonisolated public struct Post: Equatable, Sendable {
   public let id: String
   public let text: String
   public var likes: Int
@@ -89,7 +89,7 @@ public struct Composer: View {
   }
 }
 
-public struct Feed: Sendable, Equatable {
+nonisolated public struct Feed: Sendable, Equatable {
   var count: Int
 
   public init(count: Int = 0) {
@@ -97,7 +97,7 @@ public struct Feed: Sendable, Equatable {
   }
 }
 
-func refresh(_ feed: Feed) async -> Feed {
+nonisolated func refresh(_ feed: Feed) async -> Feed {
   return Feed(count: feed.count + 1)
 }
 

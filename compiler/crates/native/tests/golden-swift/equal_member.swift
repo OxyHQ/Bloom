@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-struct Post: Sendable, Equatable {
+nonisolated struct Post: Sendable, Equatable {
   let id: String
   let likes: Int
 

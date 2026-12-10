@@ -11,7 +11,7 @@ public protocol Titled {
   func badge(_ count: Int) -> String
 }
 
-public struct Post: Sendable, Equatable {
+nonisolated public struct Post: Sendable, Equatable {
   public let id: String
   public let text: String
 
@@ -21,7 +21,7 @@ public struct Post: Sendable, Equatable {
   }
 }
 
-extension Post: Titled {
+nonisolated extension Post: Titled {
 
   public var title: String {
     return text
@@ -32,7 +32,7 @@ extension Post: Titled {
   }
 }
 
-public enum PrefKey: CaseIterable, Equatable, Sendable {
+nonisolated public enum PrefKey: CaseIterable, Equatable, Sendable {
   case likes
   case replies
 
@@ -50,7 +50,7 @@ func label<T: Titled>(_ item: T) -> String {
   return item.badge(1)
 }
 
-func firstIndex<T: Equatable>(_ items: [T], of item: T) -> Int? {
+nonisolated func firstIndex<T: Equatable>(_ items: [T], of item: T) -> Int? {
   var index = 0
   for candidate in items {
     if candidate == item {
@@ -65,7 +65,7 @@ func describe(_ item: any Titled) -> String {
   return "\(item.id): \(item.title)"
 }
 
-public struct Codec<T> {
+nonisolated public struct Codec<T> {
   public let name: String
 
   public init(name: String) {
@@ -73,10 +73,10 @@ public struct Codec<T> {
   }
 }
 
-extension Post {
+nonisolated extension Post {
 }
 
-public struct Page<T> {
+nonisolated public struct Page<T> {
   public let items: [T]
 
   public init(items: [T]) {
@@ -84,14 +84,14 @@ public struct Page<T> {
   }
 }
 
-extension Page {
+nonisolated extension Page {
 
   public static func codec(_ item: T.Type) -> Page<T>.Type {
     return Codec(name: "page of \(item.name)")
   }
 }
 
-public struct API: Sendable, Equatable {
+nonisolated public struct API: Sendable, Equatable {
   public let base: String
 
   public init(base: String) {
@@ -103,7 +103,7 @@ public struct API: Sendable, Equatable {
   }
 }
 
-func codecName<T: Codable>(_ value: T) -> String {
+nonisolated func codecName<T: Codable>(_ value: T) -> String {
   return T.self.name
 }
 

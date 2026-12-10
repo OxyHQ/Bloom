@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-struct Notice: Sendable, Equatable {
+nonisolated struct Notice: Sendable, Equatable {
   let type: String
   let body: String
   let from: String?
@@ -31,7 +31,7 @@ struct Notice: Sendable, Equatable {
   }
 }
 
-func line(_ notice: Notice) -> String {
+nonisolated func line(_ notice: Notice) -> String {
   return "\(notice.type): \(notice.body)"
 }
 
@@ -51,7 +51,7 @@ public struct NoticeRow: View {
   }
 }
 
-func make(_ type: String, _ body: String) -> Notice {
+nonisolated func make(_ type: String, _ body: String) -> Notice {
   return Notice(type: type, body: body)
 }
 
@@ -77,7 +77,7 @@ public struct Composer: View {
   }
 }
 
-func label(_ n: Int) -> String {
+nonisolated func label(_ n: Int) -> String {
   let view = "row \(n)"
   return view
 }

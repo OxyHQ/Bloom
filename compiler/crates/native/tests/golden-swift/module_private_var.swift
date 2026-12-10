@@ -21,7 +21,7 @@ import struct SwiftUI.Spacer
 
 nonisolated(unsafe) private var globalShowChannelInfo: (() -> Void)? = nil
 
-public func showChannelInfo() {
+nonisolated public func showChannelInfo() {
   globalShowChannelInfo?()
 }
 

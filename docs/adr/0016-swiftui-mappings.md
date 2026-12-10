@@ -31,6 +31,10 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
 | Bloom's `Animation`, `Keyframe`, `KeyframeTrack` | `BloomAnimation`, `BloomKeyframe`, `BloomKeyframeTrack` (`Renames.swift`: SwiftUI has its own) |
 | `String(localized:locale:)` | Bloom's catalogs (`Localization.swift`), never Foundation's bundle lookup |
 | a static value Swift cannot prove `Sendable`, a module-level `let` whose inferred type is not | `nonisolated(unsafe)` (Bloom code runs on the main actor), unless the type is the main actor's |
+| isolation | Bloom code runs on one thread, as on the web and Android: each app module's declarations are the main actor's by default (Swift 6.2's `defaultIsolation(MainActor.self)`) and a nonisolated async function runs on its caller's actor (`NonisolatedNonsendingByDefault`); a struct, an enum, their extensions, a module-level value and a free function that names no class, protocol or view of the program are `nonisolated` (any code may use them) |
+| `actor` | a main-actor `final class`: its serialised, reentrant methods on one thread, so nothing crosses an actor boundary Swift would check |
+| an `EnvironmentKey` default the program makes (`DeckChannel()`) | made on the main actor (`bloomMainActorValue`); a function-typed key is `@MainActor` |
+| `push`, `replace`, `dismiss` | callable from any of the program's code (they assert the main actor) |
 
 ### The runtime
 

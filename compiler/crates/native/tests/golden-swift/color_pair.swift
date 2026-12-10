@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-let GOLD: BloomColor = BloomColor(light: BloomColor(hex: "#9b6b00"), dark: BloomColor(hex: "#e5b544"))
+nonisolated let GOLD: BloomColor = BloomColor(light: BloomColor(hex: "#9b6b00"), dark: BloomColor(hex: "#e5b544"))
 
 public struct GoldCheck: View {
   let tail: BloomColor

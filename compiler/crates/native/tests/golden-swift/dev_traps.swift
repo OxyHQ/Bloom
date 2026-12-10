@@ -4,18 +4,18 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func first(_ xs: [String]) -> String {
+nonisolated public func first(_ xs: [String]) -> String {
   return xs[0]
 }
 
-public func maybe(_ xs: [String], _ i: Int) -> String? {
+nonisolated public func maybe(_ xs: [String], _ i: Int) -> String? {
   return xs.element(at: i)
 }
 
-public func holes(_ xs: [Int?]) -> Int {
+nonisolated public func holes(_ xs: [Int?]) -> Int {
   return xs[0] ?? -1
 }
 
-public func forced(_ name: String?) -> Int {
+nonisolated public func forced(_ name: String?) -> Int {
   return name!.count
 }

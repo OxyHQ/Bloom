@@ -20,7 +20,7 @@ import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
 /// A user's id: a `String` at run time, a type of its own to the checker.
-public struct UserID: Codable, Equatable, Hashable, Sendable {
+nonisolated public struct UserID: Codable, Equatable, Hashable, Sendable {
   public let raw: String
 
   public init(raw: String) {
@@ -41,35 +41,35 @@ public struct UserID: Codable, Equatable, Hashable, Sendable {
   }
 }
 
-public func userID(_ raw: String) -> UserID {
+nonisolated public func userID(_ raw: String) -> UserID {
   return UserID(raw: raw)
 }
 
-public func rawOf(_ id: UserID) -> String {
+nonisolated public func rawOf(_ id: UserID) -> String {
   return id.raw
 }
 
-public func rawOfOptional(_ id: UserID?) -> String? {
+nonisolated public func rawOfOptional(_ id: UserID?) -> String? {
   return id?.raw
 }
 
-public func sameUser(_ a: UserID, _ b: UserID) -> Bool {
+nonisolated public func sameUser(_ a: UserID, _ b: UserID) -> Bool {
   return a == b
 }
 
-public func sameUsers(_ a: [UserID], _ b: [UserID]) -> Bool {
+nonisolated public func sameUsers(_ a: [UserID], _ b: [UserID]) -> Bool {
   return a == b
 }
 
-public func guests(_ ids: [UserID]) -> Int {
+nonisolated public func guests(_ ids: [UserID]) -> Int {
   return ids.filter { $0.isGuest }.count
 }
 
-public func encodedUser(_ id: UserID) -> String {
+nonisolated public func encodedUser(_ id: UserID) -> String {
   return JSON.encode(UserID.self, id)
 }
 
-public func decodedUser(_ text: String) -> UserID? {
+nonisolated public func decodedUser(_ text: String) -> UserID? {
   return try? JSON.decode(UserID.self, from: text)
 }
 

@@ -42,16 +42,16 @@ public struct Badge: View {
   }
 }
 
-public func salary(a: Int?, b: Int?) -> String {
+nonisolated public func salary(a: Int?, b: Int?) -> String {
   let amount = a != nil && b != nil ? "\(a!)–\(b!)" : (a != nil ? "\(a!)+" : (b != nil ? "Up to \(b!)" : nil))
   return amount ?? ""
 }
 
-func place(_ s: String) -> String {
+nonisolated func place(_ s: String) -> String {
   return s.uppercased()
 }
 
-public func parts(location: String?, title: String) -> [String] {
+nonisolated public func parts(location: String?, title: String) -> [String] {
   let items = [location != nil ? place(location!) : nil, title]
   return items.compactMap { $0 }
 }

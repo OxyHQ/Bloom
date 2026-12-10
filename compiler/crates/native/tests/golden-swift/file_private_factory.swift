@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-private struct PositionedBubble: Sendable, Equatable {
+nonisolated private struct PositionedBubble: Sendable, Equatable {
   let number: Int
 
   fileprivate init(number: Int) {
@@ -27,7 +27,7 @@ private struct PositionedBubble: Sendable, Equatable {
   }
 }
 
-private struct EmptyMarker: Sendable, Equatable {
+nonisolated private struct EmptyMarker: Sendable, Equatable {
 
   fileprivate init() {}
 }

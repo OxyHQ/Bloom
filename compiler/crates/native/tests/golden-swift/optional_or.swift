@@ -4,18 +4,18 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func handle(_ username: String?, _ handle: String?) -> String? {
+nonisolated public func handle(_ username: String?, _ handle: String?) -> String? {
   return bloomOr(username, handle)
 }
 
-func open(_ url: String) -> String {
+nonisolated func open(_ url: String) -> String {
   return url
 }
 
-public func link(_ apply: String?, _ source: String?, _ canonical: String, _ alt: String) -> String {
+nonisolated public func link(_ apply: String?, _ source: String?, _ canonical: String, _ alt: String) -> String {
   return open(bloomOr(apply, (bloomOr(source, (canonical.isEmpty ? alt : canonical)))))
 }
 
-public func label(_ name: String?, _ nick: String?) -> String {
+nonisolated public func label(_ name: String?, _ nick: String?) -> String {
   return (bloomOr(name, nick)) ?? "anonymous"
 }

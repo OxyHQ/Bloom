@@ -19,12 +19,12 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public func f(_ x: Int? = nil) -> Int {
+nonisolated public func f(_ x: Int? = nil) -> Int {
   let x = x ?? 0
   return x
 }
 
-public func g(_ items: [Int], _ limit: Int) -> [Int] {
+nonisolated public func g(_ items: [Int], _ limit: Int) -> [Int] {
   var limit = limit
   if limit > items.count {
     limit = items.count
@@ -35,7 +35,7 @@ public func g(_ items: [Int], _ limit: Int) -> [Int] {
   }.prefix(limit))
 }
 
-public func pair(_ point: (Int, Int)?) -> Int {
+nonisolated public func pair(_ point: (Int, Int)?) -> Int {
   let point = point ?? (0, 0)
   let (x, y) = point
   return x + y

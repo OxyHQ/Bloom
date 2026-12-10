@@ -4,12 +4,12 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum SettingsLink: String, CaseIterable, Codable, Sendable, Equatable {
+nonisolated public enum SettingsLink: String, CaseIterable, Codable, Sendable, Equatable {
   case general
   case deviceAccess = "device-access"
 }
 
-public enum Priority: Int, Codable, Sendable, Equatable {
+nonisolated public enum Priority: Int, Codable, Sendable, Equatable {
   case low = 3
   case normal
   case high = 9

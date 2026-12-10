@@ -9,8 +9,36 @@ import Foundation
 /// `languageCode` is optional; Bloom's `current` honours `prefer(_:)`.)
 public struct BloomLocale: Equatable, Hashable, Sendable, Codable {
   public let identifier: String
+  /// The clock its times are written in: the language's own (`nil`), or a `HourCycle`.
+  public let hourCycle: HourCycle?
 
-  public init(identifier: String) { self.identifier = identifier }
+  public init(identifier: String, hourCycle: HourCycle? = nil) {
+    self.identifier = identifier
+    self.hourCycle = hourCycle
+  }
+
+  /// The hours of a clock (Swift's `Locale.HourCycle`; Intl's `hourCycle`): `.oneToTwelve` is
+  /// "6:30 PM" in every language, `.zeroToTwentyThree` "18:30".
+  public enum HourCycle: String, Sendable, Hashable, Codable, CaseIterable {
+    /// 0 to 11, with the AM/PM (Intl's `h11`).
+    case zeroToEleven
+    /// 1 to 12, with the AM/PM (Intl's `h12`).
+    case oneToTwelve
+    /// 0 to 23 (Intl's `h23`).
+    case zeroToTwentyThree
+    /// 1 to 24 (Intl's `h24`).
+    case oneToTwentyFour
+
+    /// Intl's name of the cycle.
+    var intlName: String {
+      switch self {
+      case .zeroToEleven: "h11"
+      case .oneToTwelve: "h12"
+      case .zeroToTwentyThree: "h23"
+      case .oneToTwentyFour: "h24"
+      }
+    }
+  }
 
   /// The locale strings are shown in: the one set with `prefer`, else the device's.
   public static var current: BloomLocale { BloomLocale(identifier: preferredLocale()) }
@@ -44,6 +72,10 @@ public struct BloomLocale: Equatable, Hashable, Sendable, Codable {
   /// The locale as Foundation's.
   public var foundationLocale: Foundation.Locale { Foundation.Locale(identifier: identifier) }
 }
+
+/// The name `Locale.HourCycle` had before types nested.
+@available(*, deprecated, renamed: "BloomLocale.HourCycle")
+public typealias HourCycle = BloomLocale.HourCycle
 
 private struct Localization {
   var preferred: String?

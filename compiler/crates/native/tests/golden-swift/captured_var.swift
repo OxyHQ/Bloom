@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Tagged {
+nonisolated public struct Tagged {
   let tags: [String]
   let actions: OrderedDictionary<String, () -> Void>
 
@@ -29,7 +29,7 @@ public struct Tagged {
   }
 }
 
-public func tagged(_ tags: [String], run: @escaping (String) -> Void) -> Tagged {
+nonisolated public func tagged(_ tags: [String], run: @escaping (String) -> Void) -> Tagged {
   var handlers: OrderedDictionary<String, () -> Void> = [:]
   let add = { (tag: String) in
     handlers[tag] = { run(tag) }
@@ -39,7 +39,7 @@ public func tagged(_ tags: [String], run: @escaping (String) -> Void) -> Tagged 
   return Tagged(tags: rows, actions: handlers)
 }
 
-public func total(_ tags: [String]) -> Int {
+nonisolated public func total(_ tags: [String]) -> Int {
   var count = 0
   _ = tags.map { t in
     count += t.count

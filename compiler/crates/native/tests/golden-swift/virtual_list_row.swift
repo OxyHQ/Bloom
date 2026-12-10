@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Person: Identifiable, Sendable, Equatable {
+nonisolated public struct Person: Identifiable, Sendable, Equatable {
   public let id: String
   public let name: String
 

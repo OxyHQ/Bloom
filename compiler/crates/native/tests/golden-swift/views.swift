@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public enum Filter: Equatable, Sendable {
+nonisolated public enum Filter: Equatable, Sendable {
   case all
   case unread
 }

@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Handle: Equatable, Sendable {
+nonisolated public struct Handle: Equatable, Sendable {
   public let raw: String
 
   public init(raw: String) {
@@ -16,7 +16,7 @@ public struct Handle: Equatable, Sendable {
   }
 }
 
-public struct Box<T> {
+nonisolated public struct Box<T> {
   public let value: T
 
   public init(value: T) {
@@ -24,7 +24,7 @@ public struct Box<T> {
   }
 }
 
-public struct Wrapped: Equatable, Sendable {
+nonisolated public struct Wrapped: Equatable, Sendable {
   public let handle: Handle
 
   public init(handle: Handle) {
@@ -32,7 +32,7 @@ public struct Wrapped: Equatable, Sendable {
   }
 }
 
-public struct Account: Equatable, Sendable {
+nonisolated public struct Account: Equatable, Sendable {
   public let handle: Handle
   public let followers: Int
 
@@ -42,42 +42,42 @@ public struct Account: Equatable, Sendable {
   }
 }
 
-public func handle(_ raw: String) -> Handle {
+nonisolated public func handle(_ raw: String) -> Handle {
   return Handle(raw: raw)
 }
 
-public func raw(_ h: Handle) -> String {
+nonisolated public func raw(_ h: Handle) -> String {
   return h.raw
 }
 
-public func rawMaybe(_ a: Account?) -> String? {
+nonisolated public func rawMaybe(_ a: Account?) -> String? {
   return a?.handle.raw
 }
 
-public func same(_ a: Handle, _ b: Handle) -> Bool {
+nonisolated public func same(_ a: Handle, _ b: Handle) -> Bool {
   return a == b
 }
 
-public func sameWrapped(_ a: Wrapped, _ b: Wrapped) -> Bool {
+nonisolated public func sameWrapped(_ a: Wrapped, _ b: Wrapped) -> Bool {
   return a == b && a.handle.raw == b.handle.raw
 }
 
-public func sameAccount(_ a: Account, _ b: Account) -> Bool {
+nonisolated public func sameAccount(_ a: Account, _ b: Account) -> Bool {
   return a == b
 }
 
-public func boxed(_ n: Int) -> Box<Int> {
+nonisolated public func boxed(_ n: Int) -> Box<Int> {
   return Box(value: n)
 }
 
-public func unboxed(_ b: Box<Int>) -> Int {
+nonisolated public func unboxed(_ b: Box<Int>) -> Int {
   return b.value + 1
 }
 
-public func renamed(_ a: Account) -> Account {
+nonisolated public func renamed(_ a: Account) -> Account {
   return Account(handle: Handle(raw: "new"), followers: a.followers)
 }
 
-public func shorts(_ hs: [Handle]) -> [String] {
+nonisolated public func shorts(_ hs: [Handle]) -> [String] {
   return hs.map { $0.short }
 }

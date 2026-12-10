@@ -50,8 +50,9 @@
 // - `String.capitalized`: Foundation's capitalizes every word.
 //
 // Spellings the emitter must keep (no rename, but Swift needs them written out):
-// - `Date.formatted(_:locale:now:)`, `Double.formatted(digits:locale:)`, `Int.formatted(locale:)`:
-//   pass at least one argument (`formatted()` alone is Foundation's own).
+// - `Date.formatted(_:date:time:locale:timeZone:now:)`, `Double.formatted(digits:locale:)`, `Int.formatted(locale:)`:
+//   pass at least one argument (`formatted()` alone is Foundation's own). `Date.formatted(date:time:)` with those two
+//   alone is Foundation's too (Swift prefers it, having no defaulted parameters): write `locale:` as well (`""`).
 // - `String.compare(_:locale:)`: always pass `locale:` (`""` for the device's), else
 //   Foundation's `compare(_:)` answers with a `ComparisonResult`.
 // - `fatal()` traps (`fatalError`) instead of throwing.

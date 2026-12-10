@@ -44,4 +44,25 @@ extension View {
     FractionFrameLayout(width: width.share, height: height.share) { self }
   }
 }
+/// At most `share` of the room it is offered (`.frame(maxWidth: "4/5")`): the child takes what it needs up to that.
+struct MaxFractionLayout: Layout {
+  let share: Double
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let cap: CGFloat? = proposal.width.map { $0 * CGFloat(share) }
+    return child.sizeThatFits(ProposedViewSize(width: cap ?? proposal.width, height: proposal.height))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+  }
+}
+
+extension View {
+  /// `.frame(maxWidth: "4/5")`: no wider than that share of the parent.
+  public func bloomFrame(minWidth: Double? = nil, maxWidth: BloomFraction) -> some View {
+    MaxFractionLayout(share: maxWidth.share) { self.frame(minWidth: minWidth.map { CGFloat($0) }) }
+  }
+}
 #endif

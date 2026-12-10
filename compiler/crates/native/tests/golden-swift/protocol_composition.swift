@@ -14,7 +14,7 @@ public protocol Counted {
 
 public typealias NamedCounted = Named & Counted
 
-public struct Tag: Named, Counted, Sendable, Equatable {
+nonisolated public struct Tag: Named, Counted, Sendable, Equatable {
   public let name: String
   public let count: Int
 
@@ -32,7 +32,7 @@ func label2<T: Named & Counted>(_ x: T) -> String {
   return "\(x.name) \(x.count)"
 }
 
-func label3<T: NamedCounted>(_ x: T) -> String {
+nonisolated func label3<T: NamedCounted>(_ x: T) -> String {
   return "\(x.name) \(x.count)"
 }
 

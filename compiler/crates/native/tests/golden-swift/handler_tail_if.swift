@@ -19,14 +19,14 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-func note(_ s: String) {
+nonisolated func note(_ s: String) {
 }
 
-func work(_ id: String) async {
+nonisolated func work(_ id: String) async {
   note(id)
 }
 
-public enum Mode: Sendable, Equatable {
+nonisolated public enum Mode: Sendable, Equatable {
   case on
   case off
 }

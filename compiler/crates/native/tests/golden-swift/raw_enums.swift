@@ -4,19 +4,19 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum Tab: String, Sendable, Equatable {
+nonisolated public enum Tab: String, Sendable, Equatable {
   case home
   case search = "srch"
   case profile
 }
 
-public enum Level: Int, Sendable, Equatable {
+nonisolated public enum Level: Int, Sendable, Equatable {
   case low = 1
   case mid
   case high = 10
 }
 
-public func pick(_ s: String, _ n: Int) -> String {
+nonisolated public func pick(_ s: String, _ n: Int) -> String {
   let tab = Tab(rawValue: s) ?? .home
   let level = Level(rawValue: n) ?? .low
   switch tab {

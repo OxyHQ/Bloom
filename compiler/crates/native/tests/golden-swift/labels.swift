@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Point: Equatable, Sendable {
+nonisolated public struct Point: Equatable, Sendable {
   public var x: Double
   public var y: Double
 
@@ -14,22 +14,22 @@ public struct Point: Equatable, Sendable {
   }
 }
 
-extension Point {
+nonisolated extension Point {
 
   func moved(by dx: Double, _ dy: Double = 0.0) -> Point {
     return Point(x: self.x + dx, y: self.y + dy)
   }
 }
 
-func move(_ p: Point, to other: Point) -> Point {
+nonisolated func move(_ p: Point, to other: Point) -> Point {
   return other
 }
 
-func handle(of name: String, in domain: String = "oxy.so") -> String {
+nonisolated func handle(of name: String, in domain: String = "oxy.so") -> String {
   return "@\(name)@\(domain)"
 }
 
-func demo() -> String {
+nonisolated func demo() -> String {
   let p = move(Point(x: 0.0, y: 0.0).moved(by: 2.0), to: Point(x: 1.0, y: 1.0))
   return "\(p.x) \(handle(of: "ada")) \(handle(of: "bob", in: "mention.earth"))"
 }

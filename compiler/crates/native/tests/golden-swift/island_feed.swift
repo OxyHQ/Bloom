@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Post: Codable, Equatable, Sendable {
+nonisolated public struct Post: Codable, Equatable, Sendable {
   public let id: String
   public var likes: Int
 
@@ -35,7 +35,7 @@ public struct Post: Codable, Equatable, Sendable {
   }
 }
 
-public struct Intent: Codable, Equatable, Sendable {
+nonisolated public struct Intent: Codable, Equatable, Sendable {
   public let kind: String
   public let postId: String
 

@@ -417,3 +417,18 @@ extension JSONValue: Codable {
     }
   }
 }
+
+// Time.bloom's and JSON.bloom's names for the lenient reads (`value?.string`, `json?.object`), as the standard library declares them:
+// the same as the `…Value` accessors above.
+extension JSONValue {
+  public var string: String? { stringValue }
+  public var number: Double? { numberValue }
+  /// The number when it is a whole one (`3`, not `3.5`).
+  public var int: Int? {
+    guard let n = numberValue, n.rounded(.towardZero) == n, abs(n) < 9.007_199_254_740_992e15 else { return nil }
+    return Int(n)
+  }
+  public var bool: Bool? { boolValue }
+  public var array: [JSONValue]? { arrayValue }
+  public var object: OrderedDictionary<String, JSONValue>? { objectValue }
+}

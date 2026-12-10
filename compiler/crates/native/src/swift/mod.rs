@@ -704,7 +704,16 @@ impl<'a> Emitter<'a> {
             ItemKind::Fn(f) if self.is_hook(&f.name.name) => self.hook_struct(vis, f),
             ItemKind::Fn(f) => {
                 let attrs = self.attrs(&item.modifiers, &[]);
-                format!("{attrs}{}", self.func(vis, f, false, 0, None))
+                let text = self.func(vis, f, false, 0, None);
+                // A function that draws no view is no actor's (the module's default is the main actor's, ADR 0016): an actor may call
+                // it, and an async one runs on its caller's actor.
+                let draws =
+                    f.ret.as_ref().is_some_and(|t| stores_view(t) || self.source_of(t.span).contains("View"))
+                        || f.params.iter().any(|p| self.source_of(p.ty.span).contains("View"))
+                        || attrs.contains("@MainActor")
+                        || text.starts_with("@ViewBuilder")
+                        || self.program_witnesses.is_none_or(|w| w.main_actor_fns.contains(&f.name.name));
+                if draws { format!("{attrs}{text}") } else { format!("{attrs}nonisolated {text}") }
             }
             ItemKind::View(v) => self.view_decl(vis, v),
             ItemKind::Const(c) if self.environment_key(c).is_some() => {
@@ -752,6 +761,8 @@ impl<'a> Emitter<'a> {
                         _ => "",
                     },
                 };
+                // A module-level value is no actor's: Swift proves a `Sendable` one safe (`nonisolated`), the others are unchecked.
+                let unsafe_global = if unsafe_global.is_empty() { "nonisolated " } else { unsafe_global };
                 format!("{unsafe_global}{vis}{word} {}{ty} = {value}\n", kw(&c.name.name))
             }
             ItemKind::Extension(x) => self.extension(x),
@@ -779,7 +790,7 @@ impl<'a> Emitter<'a> {
     /// scale (`sizes.avatarSize.card`). A length (`space`, `iconSize`, `avatarSize`, `corner`, `length`) and a `leading`
     /// are points (`Double`), a `color` the colour its text names (`BloomColor(css:)`).
     fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
-        let mut out = format!("{vis}enum {} {{\n", kw(name));
+        let mut out = format!("nonisolated {vis}enum {} {{\n", kw(name));
         for entry in scales {
             let RecordEntry::Field { key: scale, value } = entry else {
                 self.unsupported(entry.value().span, "a spread in `defineTokens`");
@@ -862,8 +873,14 @@ impl<'a> Emitter<'a> {
         let value = self.expr(&default.value);
         let name = kw(&c.name.name);
         let key = format!("{}EnvironmentKey", crate::upper_first(&c.name.name));
-        // A main-actor function is Sendable; any other default Swift cannot prove so is unchecked (Bloom reads it on the main actor).
+        // A main-actor function is Sendable; any other default Swift cannot prove so is unchecked (Bloom reads it on the main actor),
+        // and a default the program makes (a model's `init`, the main actor's) is made there (`bloomMainActorValue`).
         let unchecked = if ty.starts_with("@MainActor ") { "" } else { "nonisolated(unsafe) " };
+        let value = if unchecked.is_empty() || !matches!(default.value.kind, ExprKind::Call(_)) {
+            value
+        } else {
+            format!("bloomMainActorValue {{ {value} }}")
+        };
         Some(format!(
             "public struct {key}: EnvironmentKey {{\n  {unchecked}public static let defaultValue: {ty} = {value}\n}}\n\nextension EnvironmentValues {{\n  public var {name}: {ty} {{\n    get {{ self[{key}.self] }}\n    set {{ self[{key}.self] = newValue }}\n  }}\n}}\n"
         ))
@@ -932,7 +949,9 @@ impl<'a> Emitter<'a> {
         }
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
         let saved = self.enter_type(&s.name.name, !vis.is_empty() && vis != "private ", &conforms);
-        let mut out = format!("{attrs}{vis}struct {}{generics}{head} {{\n", kw(&s.name.name));
+        // A value is no actor's (the module's default is the main actor's, ADR 0016): any code may make and read it.
+        let iso = if attrs.contains("@MainActor") { "" } else { "nonisolated " };
+        let mut out = format!("{attrs}{iso}{vis}struct {}{generics}{head} {{\n", kw(&s.name.name));
         let vis = Self::synthesized_visibility(vis);
         let members: Vec<TypeMember> = s.surface.as_ref().map(|b| b.members.clone()).unwrap_or_default();
         let has_init =
@@ -1234,7 +1253,7 @@ impl<'a> Emitter<'a> {
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
         let indirect = if recursive { "indirect " } else { "" };
         let saved = self.enter_type(&e.name.name, vis == "public ", &conforms);
-        let mut out = format!("{vis}{indirect}enum {}{generics}{head} {{\n", kw(&e.name.name));
+        let mut out = format!("nonisolated {vis}{indirect}enum {}{generics}{head} {{\n", kw(&e.name.name));
         for v in &e.variants {
             if v.payload.is_empty() {
                 let value =
@@ -1382,7 +1401,11 @@ impl<'a> Emitter<'a> {
     fn extension(&mut self, x: &ExtensionDecl) -> String {
         let conforms = self.conformances(&x.body.conformances);
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
-        let mut out = format!("extension {}{head} {{\n", x.name.name);
+        // An extension of a value of the program (a struct's, an enum's) is no actor's, as the value is.
+        let value_type =
+            self.decls.structs.contains_key(&x.name.name) || self.decls.enums.contains_key(&x.name.name);
+        let iso = if value_type { "nonisolated " } else { "" };
+        let mut out = format!("{iso}extension {}{head} {{\n", x.name.name);
         let saved = self.enter_type(&x.name.name, false, &conforms);
         for m in &x.body.members {
             out.push_str(&self.type_member(m, 1, false));
@@ -1431,8 +1454,10 @@ impl<'a> Emitter<'a> {
         let generics = self.generics(&c.generics, &[]);
         let conforms = self.conformances(&c.body.conformances);
         let head = if conforms.is_empty() { String::new() } else { format!(": {}", conforms.join(", ")) };
+        // A Bloom `actor` is the main actor's class (ADR 0016): Bloom code runs on one thread, as on the web and Android, so its
+        // serialised, reentrant methods are those of a main-actor class, and nothing crosses an actor boundary Swift would check.
         let word = if c.actor {
-            "actor"
+            "final class"
         } else if modifiers.is_final {
             "final class"
         } else {
@@ -1440,7 +1465,8 @@ impl<'a> Emitter<'a> {
         };
         let mut out = format!("{observable}{attrs}{vis}{word} {}{generics}{head} {{\n", kw(&c.name.name));
         let saved = self.enter_type(&c.name.name, vis == "public ", &conforms);
-        let was_main = std::mem::replace(&mut self.main_actor_type, attrs.contains("@MainActor"));
+        // A class is the main actor's (the module's default, ADR 0016), an actor's too.
+        let was_main = std::mem::replace(&mut self.main_actor_type, true);
         for m in &c.body.members {
             out.push_str(&self.type_member(m, 1, true));
         }
@@ -1808,6 +1834,9 @@ pub(crate) struct Witnesses {
     /// The program's aliases of a function type (`typealias ClaimsDecoder = (String) -> TokenClaims?`): a parameter of one is
     /// `@escaping`, as one written as the function type is.
     pub(crate) fn_aliases: HashSet<String>,
+    /// The program's free functions that must run on the main actor (the module's default, ADR 0016): one whose text names a class
+    /// or a protocol of the program (the main actor's) or a view, or that calls such a function. The others are `nonisolated`.
+    pub(crate) main_actor_fns: HashSet<String>,
 }
 
 impl Witnesses {
@@ -1818,6 +1847,8 @@ impl Witnesses {
         let mut child_views = HashSet::new();
         let mut builder_slots = std::collections::HashMap::new();
         let mut fn_aliases = HashSet::new();
+        let mut main_types: HashSet<String> = HashSet::new();
+        let mut free_fns: Vec<(String, String)> = Vec::new();
         fn note(thrown: &mut HashSet<String>, f: &FnDecl) {
             if let Some(Throws { ty: Some(t), .. }) = &f.throws
                 && let Some(n) = crate::type_name(t)
@@ -1897,12 +1928,53 @@ impl Witnesses {
             {
                 fn_aliases.insert(a.name.name.clone());
             }
+            match &item.kind {
+                ItemKind::Class(c) => {
+                    main_types.insert(c.name.name.clone());
+                }
+                ItemKind::Protocol(p) => {
+                    main_types.insert(p.name.name.clone());
+                }
+                ItemKind::View(v) => {
+                    main_types.insert(v.name.name.clone());
+                }
+                _ => {}
+            }
             if let ItemKind::Protocol(p) = &item.kind {
                 let reqs = p.requirements.iter().map(|r| r.name().name.clone()).collect();
                 protocols.insert(p.name.name.clone(), (public, reqs));
             }
             if public && !matches!(item.kind, ItemKind::Fn(_) | ItemKind::Const(_) | ItemKind::Extension(_)) {
                 public_types.insert(item.kind.name().name.clone());
+            }
+        }
+        for file in program.modules.iter().flat_map(|m| m.files.iter()) {
+            for item in &file.ast.items {
+                if let ItemKind::Fn(f) = &item.kind {
+                    let (a, b) = (item.span.start as usize, item.span.end as usize);
+                    let text = file.source.get(a..b.min(file.source.len())).unwrap_or("").to_string();
+                    free_fns.push((f.name.name.clone(), text));
+                }
+            }
+        }
+        main_types.insert("View".into());
+        let mut main_actor_fns: HashSet<String> = HashSet::new();
+        for (name, text) in &free_fns {
+            if main_types.iter().any(|t| mentions_word_in(text, t)) || text.contains("@MainActor") {
+                main_actor_fns.insert(name.clone());
+            }
+        }
+        loop {
+            let before = main_actor_fns.len();
+            for (name, text) in &free_fns {
+                if !main_actor_fns.contains(name)
+                    && main_actor_fns.iter().any(|f| f != name && mentions_call(text, f))
+                {
+                    main_actor_fns.insert(name.clone());
+                }
+            }
+            if main_actor_fns.len() == before {
+                break;
             }
         }
         for file in program.modules.iter().flat_map(|m| m.files.iter()) {
@@ -1916,7 +1988,7 @@ impl Witnesses {
                 }
             }
         }
-        Witnesses { public_types, thrown, child_views, builder_slots, protocols, fn_aliases }
+        Witnesses { public_types, thrown, child_views, builder_slots, protocols, fn_aliases, main_actor_fns }
     }
 }
 
@@ -2141,4 +2213,37 @@ fn tuple_field(t: &TypeExpr) -> Option<(&TypeExpr, usize)> {
         _ => false,
     };
     (items.len() >= 2 && items.iter().all(same)).then_some((first, items.len()))
+}
+
+/// Whether `text` names `word` as a whole identifier.
+fn mentions_word_in(text: &str, word: &str) -> bool {
+    let bytes = text.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut from = 0;
+    while let Some(at) = text[from..].find(word) {
+        let start = from + at;
+        let end = start + word.len();
+        if (start == 0 || !ident(bytes[start - 1])) && (end >= bytes.len() || !ident(bytes[end])) {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
+/// Whether `text` calls the free function `name` (`name(`, not `.name(` of a member).
+fn mentions_call(text: &str, name: &str) -> bool {
+    let bytes = text.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut from = 0;
+    while let Some(at) = text[from..].find(name) {
+        let start = from + at;
+        let end = start + name.len();
+        let before_ok = start == 0 || (!ident(bytes[start - 1]) && bytes[start - 1] != b'.');
+        if before_ok && bytes.get(end) == Some(&b'(') {
+            return true;
+        }
+        from = end;
+    }
+    false
 }

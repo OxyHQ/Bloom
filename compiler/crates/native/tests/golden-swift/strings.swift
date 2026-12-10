@@ -4,18 +4,18 @@ import Foundation
 import Bloom
 import BloomUI
 
-func greeting(_ name: String, _ n: Int) -> String {
+nonisolated func greeting(_ name: String, _ n: Int) -> String {
   return "Hello, \(name)! You have \(n) new \"posts\".\n"
 }
 
-func length(_ s: String) -> Int {
+nonisolated func length(_ s: String) -> Int {
   return s.count
 }
 
-func shout(_ s: String) -> String {
+nonisolated func shout(_ s: String) -> String {
   return s.uppercased() + "!"
 }
 
-func path(_ a: String, _ b: String) -> String {
+nonisolated func path(_ a: String, _ b: String) -> String {
   return "\(a)\\\(b)"
 }

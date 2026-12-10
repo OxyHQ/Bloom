@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-func row(action: @escaping () -> Void, label: @escaping () -> String) -> String {
+nonisolated func row(action: @escaping () -> Void, label: @escaping () -> String) -> String {
   return label()
 }
 
@@ -41,7 +41,7 @@ public struct Pane: View {
   }
 }
 
-public enum Session: Sendable, Equatable {
+nonisolated public enum Session: Sendable, Equatable {
   case signedOut
   case signedIn
 }

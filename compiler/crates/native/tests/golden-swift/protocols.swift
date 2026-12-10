@@ -9,7 +9,7 @@ public protocol Titled {
   func badge(_ count: Int) -> String
 }
 
-public struct Note: Sendable, Equatable {
+nonisolated public struct Note: Sendable, Equatable {
   public let text: String
 
   public init(text: String) {
@@ -17,7 +17,7 @@ public struct Note: Sendable, Equatable {
   }
 }
 
-extension Note: Titled {
+nonisolated extension Note: Titled {
 
   public var title: String {
     return text
@@ -36,7 +36,7 @@ func describe(_ item: any Titled) -> String {
   return item.title
 }
 
-func firstIndex<T: Equatable>(_ items: [T], of item: T) -> Int? {
+nonisolated func firstIndex<T: Equatable>(_ items: [T], of item: T) -> Int? {
   var index = 0
   for candidate in items {
     if candidate == item {
@@ -47,7 +47,7 @@ func firstIndex<T: Equatable>(_ items: [T], of item: T) -> Int? {
   return nil
 }
 
-public struct Page<T> {
+nonisolated public struct Page<T> {
   public let items: [T]
 
   public init(items: [T]) {

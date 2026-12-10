@@ -4,12 +4,12 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum Role: BloomCaseCodable, Equatable, Sendable {
+nonisolated public enum Role: BloomCaseCodable, Equatable, Sendable {
   case reader
   case editor
 }
 
-public struct Profile: Codable, Equatable, Sendable {
+nonisolated public struct Profile: Codable, Equatable, Sendable {
   public let id: String
   public let name: String
   public let bio: String?

@@ -4,14 +4,14 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func isDigits(_ s: String) -> Bool {
+nonisolated public func isDigits(_ s: String) -> Bool {
   guard let digits = try? BloomRegex("\\d+") else {
     return false
   }
   return s.wholeMatch(of: digits) != nil
 }
 
-public func validPattern(_ pattern: String) -> String {
+nonisolated public func validPattern(_ pattern: String) -> String {
   do {
     _ = try BloomRegex(pattern)
     return "valid"
@@ -20,42 +20,42 @@ public func validPattern(_ pattern: String) -> String {
   }
 }
 
-public func firstHandle(_ s: String) -> String? {
+nonisolated public func firstHandle(_ s: String) -> String? {
   guard let handle = try? BloomRegex("@(\\w+)") else {
     return nil
   }
   return s.firstMatch(of: handle)?.group(1)
 }
 
-public func handles(_ s: String) -> [String] {
+nonisolated public func handles(_ s: String) -> [String] {
   guard let handle = try? BloomRegex("@(\\w+)") else {
     return []
   }
   return s.matches(of: handle).compactMap { $0.group(1) }
 }
 
-public func hasNumber(_ s: String) -> Bool {
+nonisolated public func hasNumber(_ s: String) -> Bool {
   guard let digit = try? BloomRegex("[0-9]") else {
     return false
   }
   return s.contains(digit)
 }
 
-public func squeezed(_ s: String) -> String {
+nonisolated public func squeezed(_ s: String) -> String {
   guard let spaces = try? BloomRegex("\\s+") else {
     return s
   }
   return s.replacing(spaces, with: " ")
 }
 
-public func fields(_ s: String) -> [String] {
+nonisolated public func fields(_ s: String) -> [String] {
   guard let separator = try? BloomRegex("\\s*,\\s*") else {
     return []
   }
   return s.split(separator: separator)
 }
 
-public func optionalGroups(_ s: String) -> [String?] {
+nonisolated public func optionalGroups(_ s: String) -> [String?] {
   guard let pair = try? BloomRegex("(a)|(b)") else {
     return []
   }

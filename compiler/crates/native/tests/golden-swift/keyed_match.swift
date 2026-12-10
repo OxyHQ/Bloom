@@ -6,7 +6,7 @@ import BloomUI
 
 /// A `match` over a fieldless enum whose arms read, or patch, the field named like
 /// their case is one keyed access: `prefs[key]`, `{ [key]: value }`.
-struct Prefs: Sendable, Equatable {
+nonisolated struct Prefs: Sendable, Equatable {
   let likes: Bool
   let boosts: Bool
   let follows: Bool
@@ -18,13 +18,13 @@ struct Prefs: Sendable, Equatable {
   }
 }
 
-enum Key: Sendable, Equatable {
+nonisolated enum Key: Sendable, Equatable {
   case likes
   case boosts
   case follows
 }
 
-func isOn(_ prefs: Prefs, _ key: Key) -> Bool {
+nonisolated func isOn(_ prefs: Prefs, _ key: Key) -> Bool {
   switch key {
   case .likes:
     return prefs.likes
@@ -35,7 +35,7 @@ func isOn(_ prefs: Prefs, _ key: Key) -> Bool {
   }
 }
 
-func patch(_ key: Key, _ value: Bool) -> Partial<Prefs> {
+nonisolated func patch(_ key: Key, _ value: Bool) -> Partial<Prefs> {
   switch key {
   case .likes:
     return Prefs.patch(likes: value)
@@ -47,7 +47,7 @@ func patch(_ key: Key, _ value: Bool) -> Partial<Prefs> {
 }
 
 /// An arm that reads another field: the tests stay.
-func crossed(_ prefs: Prefs, _ key: Key) -> Bool {
+nonisolated func crossed(_ prefs: Prefs, _ key: Key) -> Bool {
   switch key {
   case .likes:
     return prefs.boosts
@@ -59,7 +59,7 @@ func crossed(_ prefs: Prefs, _ key: Key) -> Bool {
 }
 
 /// Two receivers: the tests stay.
-func either(_ a: Prefs, _ b: Prefs, _ key: Key) -> Bool {
+nonisolated func either(_ a: Prefs, _ b: Prefs, _ key: Key) -> Bool {
   switch key {
   case .likes:
     return a.likes

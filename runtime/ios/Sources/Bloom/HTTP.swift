@@ -257,3 +257,222 @@ public struct URLSessionTransport: HTTPTransport {
     return HTTPReply(status: http.statusCode, text: text, headers: OrderedDictionary(headers))
   }
 }
+
+// MARK: - A file's byte range PUT to storage
+
+extension HTTPClient {
+  /// One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:` URL a
+  /// picker, the camera or the recorder gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header of the
+  /// caller's and no credentials (no cookies), as the URL signs exactly the part's length; a redirect is not followed. The range is
+  /// uploaded from a file (URLSession streams it, never holding it whole) and `onProgress` hears how many bytes were sent. The status
+  /// is the caller's to read (a 403 is an expired URL to ask again for); a network failure, the `timeout` (seconds without progress)
+  /// or `cancellation` (or the task's cancellation, as `CancellationError`) throws.
+  ///
+  ///     let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize)
+  ///     if reply.status == 403 { … ask for a fresh URL … }
+  public static func putFileRange(
+    _ url: BloomURL,
+    file: BloomURL,
+    start: Int,
+    end: Int,
+    timeout: Double = 300.0,
+    cancellation: TaskSignal? = nil,
+    onProgress: ((Int) -> Void)? = nil,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    guard let target = Foundation.URL(string: url.absoluteString) else { throw URLError(.badURL) }
+    guard let source = putRangeFileURL(file) else { throw URLError(.fileDoesNotExist) }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    let length = max(0, end - start)
+    let whole = (try? FileManager.default.attributesOfItem(atPath: source.path)[.size] as? Int) ?? -1
+    // The whole file is uploaded as it is; a part is copied out first (a temporary file URLSession streams from).
+    var upload = source
+    var temporary: Foundation.URL?
+    if !(start == 0 && whole == length) {
+      let part = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-part-\(UUID().uuidString.lowercased())")
+      temporary = part
+      do {
+        // Off the caller's actor (the main one, for a screen's upload): a part is megabytes.
+        try await Task.detached { try copyRange(of: source, start: start, end: end, to: part, cancellation: cancellation) }.value
+        try Task.checkCancellation()
+      } catch {
+        try? FileManager.default.removeItem(at: part)
+        throw error
+      }
+      upload = part
+    }
+    defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+
+    var request = URLRequest(url: target, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout > 0 ? timeout : 60)
+    request.httpMethod = "PUT"
+    request.httpShouldHandleCookies = false
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpCookieStorage = nil
+    configuration.urlCredentialStorage = nil
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = timeout > 0 ? timeout : 60
+    let progress = PutRangeProgress(report: onProgress, isolation: isolation)
+    let delegate = PutRangeDelegate(onProgress: progress)
+    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    defer { session.finishTasksAndInvalidate() }
+    let task = session.uploadTask(with: request, fromFile: upload)
+    let unsubscribe = cancellation?.onCancel { task.cancel() }
+    defer { unsubscribe?() }
+    let (data, response): (Data, URLResponse)
+    do {
+      (data, response) = try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+          delegate.begin(continuation)
+          task.resume()
+        }
+      } onCancel: {
+        task.cancel()
+      }
+    } catch {
+      await progress.drain()
+      if cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      throw error
+    }
+    await progress.drain()
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    var headers: [(String, String)] = []
+    for (name, value) in http.allHeaderFields {
+      headers.append((String(describing: name).lowercased(), String(describing: value)))
+    }
+    headers.sort { $0.0 < $1.0 }
+    var text = String(decoding: data, as: UTF8.self)
+    if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+    return HTTPResponse(status: http.statusCode, headers: OrderedDictionary(headers), text: text)
+  }
+
+  /// The local file a `putFileRange` reads: a `file:` URL, or a bare path.
+  static func putRangeFileURL(_ file: BloomURL) -> Foundation.URL? {
+    let text = file.absoluteString
+    if text.hasPrefix("/") { return Foundation.URL(fileURLWithPath: text) }
+    guard let url = Foundation.URL(string: text), url.isFileURL else { return nil }
+    return url
+  }
+
+  /// Bytes `start..<end` of `source` written to `destination`, a slice at a time (never held whole); `cancellation` stops it between
+  /// slices. A file shorter than `end` throws.
+  static func copyRange(
+    of source: Foundation.URL, start: Int, end: Int, to destination: Foundation.URL, cancellation: TaskSignal? = nil
+  ) throws {
+    let length = max(0, end - start)
+    let reader = try FileHandle(forReadingFrom: source)
+    defer { try? reader.close() }
+    guard FileManager.default.createFile(atPath: destination.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+    let writer = try FileHandle(forWritingTo: destination)
+    defer { try? writer.close() }
+    try reader.seek(toOffset: UInt64(max(0, start)))
+    var copied = 0
+    while copied < length {
+      try cancellation?.checkCancellation()
+      try Task.checkCancellation()
+      let slice = try reader.read(upToCount: min(1 << 20, length - copied)) ?? Data()
+      if slice.isEmpty { throw CocoaError(.fileReadCorruptFile) }
+      try writer.write(contentsOf: slice)
+      copied += slice.count
+    }
+  }
+}
+
+/// A caller's progress closure, called from URLSession's delegate queue (as Android calls it from its I/O thread).
+/// A caller's progress closure, called back on the caller's actor (the main one, for a screen), never with fewer bytes than before.
+private final class PutRangeProgress: @unchecked Sendable {
+  private let report: ((Int) -> Void)?
+  private let isolation: (any Actor)?
+  private let delivered = Locked(-1)
+
+  init(report: ((Int) -> Void)?, isolation: (any Actor)?) {
+    self.report = report
+    self.isolation = isolation
+  }
+
+  private let pending = Locked<[Task<Void, Never>]>([])
+
+  /// From URLSession's delegate queue: `sent` handed to the caller on its actor.
+  func sent(_ bytes: Int) {
+    guard report != nil else { return }
+    let hop = Task { await self.deliver(bytes, isolation: self.isolation) }
+    pending.withLock { $0.append(hop) }
+  }
+
+  /// Returns once every count sent so far has reached the caller: none arrives after `putFileRange` returns.
+  func drain() async {
+    let hops = pending.withLock { all -> [Task<Void, Never>] in
+      defer { all = [] }
+      return all
+    }
+    for hop in hops { await hop.value }
+  }
+
+  private func deliver(_ bytes: Int, isolation: isolated (any Actor)?) {
+    // The hops may arrive out of order: a count below the last is dropped.
+    let newer = delivered.withLock { last -> Bool in
+      if bytes <= last { return false }
+      last = bytes
+      return true
+    }
+    if newer { report?(bytes) }
+  }
+}
+
+/// One `putFileRange`'s delegate: the bytes sent, no redirect followed, the answer's body, and its end once.
+private final class PutRangeDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private struct State {
+    var continuation: CheckedContinuation<(Data, URLResponse), any Error>?
+    var body = Data()
+    var response: URLResponse?
+  }
+
+  private let state = Locked(State())
+  private let onProgress: PutRangeProgress
+
+  init(onProgress: PutRangeProgress) { self.onProgress = onProgress }
+
+  func begin(_ continuation: CheckedContinuation<(Data, URLResponse), any Error>) {
+    state.withLock { $0.continuation = continuation }
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+    totalBytesExpectedToSend: Int64
+  ) {
+    onProgress.sent(Int(totalBytesSent))
+  }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+  ) {
+    state.withLock { $0.response = response }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    state.withLock { $0.body.append(data) }
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+    let (continuation, body, response) = state.withLock { s -> (CheckedContinuation<(Data, URLResponse), any Error>?, Data, URLResponse?) in
+      defer { s.continuation = nil }
+      return (s.continuation, s.body, s.response ?? task.response)
+    }
+    if let error {
+      continuation?.resume(throwing: error)
+    } else if let response {
+      continuation?.resume(returning: (body, response))
+    } else {
+      continuation?.resume(throwing: URLError(.badServerResponse))
+    }
+  }
+}

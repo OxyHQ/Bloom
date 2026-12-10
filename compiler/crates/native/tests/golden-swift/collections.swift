@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-struct Seen {
+nonisolated struct Seen {
   let ids: OrderedSet<String>
   let counts: Map<Int, String>
 
@@ -29,24 +29,24 @@ struct Seen {
   }
 }
 
-func build(_ ids: [String]) -> Seen {
+nonisolated func build(_ ids: [String]) -> Seen {
   return Seen(ids: OrderedSet(ids), counts: Map([(1, "one"), (2, "two")]))
 }
 
-func empty() -> Map<String, Int> {
+nonisolated func empty() -> Map<String, Int> {
   return Map()
 }
 
-func mark(_ seen: Seen, _ id: String) -> Seen {
+nonisolated func mark(_ seen: Seen, _ id: String) -> Seen {
   let ids = seen.ids.contains(id) ? seen.ids.removing(id) : seen.ids.inserting(id)
   return Seen(ids: ids, counts: seen.counts.setting(seen.ids.count, id).removing(0))
 }
 
-func name(_ seen: Seen, _ n: Int) -> String {
+nonisolated func name(_ seen: Seen, _ n: Int) -> String {
   return seen.counts.get(n) ?? "?"
 }
 
-func total(_ seen: Seen) -> Int {
+nonisolated func total(_ seen: Seen) -> Int {
   var sum = 0
   for (key, value) in seen.counts {
     sum += key + value.count
@@ -80,6 +80,6 @@ public struct Tags: View {
   }
 }
 
-func joined(_ a: [Int], _ b: [Int]) -> [Int] {
+nonisolated func joined(_ a: [Int], _ b: [Int]) -> [Int] {
   return ([0] + a + b.filter { x in x > 1 } + [9])
 }

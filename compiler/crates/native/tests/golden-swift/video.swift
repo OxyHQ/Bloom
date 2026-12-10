@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct Clip: Codable, Equatable, Sendable {
+nonisolated public struct Clip: Codable, Equatable, Sendable {
   let video: String
   let poster: String
 

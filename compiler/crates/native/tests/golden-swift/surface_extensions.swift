@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Post: Equatable, Sendable {
+nonisolated public struct Post: Equatable, Sendable {
   public let id: String
   public var likes: Int
   public var isLiked: Bool
@@ -62,7 +62,7 @@ extension Int {
   }
 }
 
-public func demo(_ post: Post) -> String {
+nonisolated public func demo(_ post: Post) -> String {
   let next = post.liked(true)
   let title = "id".padded(to: 4)
   let blank = "  ".isBlank

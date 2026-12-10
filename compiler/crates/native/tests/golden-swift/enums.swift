@@ -4,24 +4,24 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum Tone: CaseIterable, Equatable, Sendable {
+nonisolated public enum Tone: CaseIterable, Equatable, Sendable {
   case primary
   case muted
   case error
 }
 
-public enum Media: Equatable, Sendable {
+nonisolated public enum Media: Equatable, Sendable {
   case empty
   case image(url: String, aspect: Double)
   case video(String)
 }
 
-public indirect enum Tree: Sendable, Equatable {
+nonisolated public indirect enum Tree: Sendable, Equatable {
   case leaf(Int)
   case node(Tree, Tree)
 }
 
-func describe(_ m: Media) -> String {
+nonisolated func describe(_ m: Media) -> String {
   switch m {
   case .empty:
     return "nothing"
@@ -32,7 +32,7 @@ func describe(_ m: Media) -> String {
   }
 }
 
-func weight(_ t: Tree) -> Int {
+nonisolated func weight(_ t: Tree) -> Int {
   switch t {
   case .leaf(let n):
     return n
@@ -41,7 +41,7 @@ func weight(_ t: Tree) -> Int {
   }
 }
 
-func grade(_ n: Int) -> String {
+nonisolated func grade(_ n: Int) -> String {
   switch n {
   case 0:
     return "none"
@@ -52,7 +52,7 @@ func grade(_ n: Int) -> String {
   }
 }
 
-func isImage(_ m: Media) -> Bool {
+nonisolated func isImage(_ m: Media) -> Bool {
   switch m {
   case .image(_, _):
     return true
@@ -61,7 +61,7 @@ func isImage(_ m: Media) -> Bool {
   }
 }
 
-extension Tone {
+nonisolated extension Tone {
 
   var title: String {
     switch self {

@@ -5,7 +5,7 @@ import Bloom
 import BloomUI
 import Observation
 
-public struct Item: Equatable, Sendable {
+nonisolated public struct Item: Equatable, Sendable {
   public let id: String
   public var done: Bool
 

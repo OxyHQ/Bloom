@@ -118,8 +118,11 @@ private final class CancellationWaiter: @unchecked Sendable {
 extension Task where Failure == any Error {
   /// Starts `work` now; it receives the task's cancellation signal, which fires when the task
   /// is cancelled (`cancel()`).
+  /// Started in an actor (or on the main actor), `work` is that actor's, as Swift's own `Task { }` is: it may read what the actor holds.
   @discardableResult
-  public static func run(_ work: sending @escaping @isolated(any) (TaskSignal) async throws -> Success) -> Task<Success, any Error> {
+  public static func run(
+    @_inheritActorContext _ work: sending @escaping @isolated(any) (TaskSignal) async throws -> Success
+  ) -> Task<Success, any Error> {
     Task {
       let signal = TaskSignal()
       return try await withTaskCancellationHandler {
@@ -340,4 +343,14 @@ public func actorIsolatedAsync<A, T>(_ actor: A, _ work: () async -> T, isolatio
 /// `actorIsolatedAsync` for a method that throws.
 public func actorIsolatedAsyncThrowing<A, T>(_ actor: A, _ work: () async throws -> T, isolation: isolated (any Actor)? = #isolation) async throws -> T {
   try await work()
+}
+
+/// A value made on the main actor where Swift wants a nonisolated one: an `EnvironmentKey`'s default that is a model of the program
+/// (`DeckChannel()`, the main actor's class). Bloom code runs on the main actor, and SwiftUI reads an environment's default there; the
+/// isolation is asserted, then the function is called as it is.
+public func bloomMainActorValue<T>(_ make: @MainActor () -> T) -> T {
+  if Thread.isMainThread {
+    return withoutActuallyEscaping(make) { make in unsafeBitCast(make, to: (() -> T).self)() }
+  }
+  return DispatchQueue.main.sync { withoutActuallyEscaping(make) { make in unsafeBitCast(make, to: (() -> T).self)() } }
 }

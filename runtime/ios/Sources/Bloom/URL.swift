@@ -61,6 +61,12 @@ public struct BloomURL: Hashable, Sendable, CustomStringConvertible {
   /// `text` as an absolute URL, or `none` when it is not one.
   public static func parse(_ text: String) -> BloomURL? { ParsedURL.parse(text, base: nil).map(BloomURL.init(parsed:)) }
 
+  /// `URL(string: text)` (URL.bloom's): the address `text` is, else nil, as `parse`.
+  public init?(string: String) {
+    guard let url = BloomURL.parse(string) else { return nil }
+    self = url
+  }
+
   /// `text` resolved against `base` (`"../a"`, `"/b"`, `"?c=1"`), or `none`.
   public static func resolve(_ text: String, against base: BloomURL) -> BloomURL? {
     ParsedURL.parse(text, base: base.parsed).map(BloomURL.init(parsed:))

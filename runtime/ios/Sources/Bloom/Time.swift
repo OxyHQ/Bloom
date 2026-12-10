@@ -8,6 +8,17 @@ import Foundation
 
 extension Date {
   /// The instant `ms` milliseconds after 1970 (what JS APIs and many servers send).
+  public init(millisecondsSince1970 ms: Double) { self.init(timeIntervalSince1970: ms / 1000.0) }
+
+  /// The instant `text` names, read by `strategy` (`try? Date(text, strategy: .iso8601)`), as
+  /// `Date.parse(iso8601:)` reads it; throws a `DateParseError` when it names none. (Foundation's
+  /// `Date(_:strategy:)` takes its own, stricter, strategies.)
+  public init(_ text: String, strategy: DateParseStrategy) throws {
+    guard let date = Date.parse(iso8601: text) else { throw DateParseError(text: text) }
+    self = date
+  }
+
+  /// The instant `ms` milliseconds after 1970 (what JS APIs and many servers send).
   public static func fromMilliseconds(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000.0) }
 
   /// The instant an ISO 8601 string names (`2026-11-26T18:30:00Z`, `2026-11-26`), or `none`.
@@ -38,19 +49,39 @@ extension Date {
   /// Whether this instant is after `other`.
   public func isAfter(_ other: Date) -> Bool { self > other }
 
-  /// The date written for a person in `locale` (`""`: the device's), relative to `now` for
-  /// `.relative` and `.abbreviated`; the same text as the JS runtime's `Intl`.
-  /// (Always pass the format: `formatted()` alone is Foundation's own.)
-  public func formatted(_ format: DateFormat = .dateTime(.medium, .short), locale: String = "", now: Date = Date()) -> String {
-    switch format {
+  /// The date written for a person in `locale` (`""`: the preferred one) and `timeZone` (`""`:
+  /// the device's; an IANA name, `"UTC"`, `"Asia/Tokyo"`): in `format`, or, with `date:` or
+  /// `time:`, in those styles (Swift's `formatted(date: .abbreviated, time: .shortened)`).
+  /// `.relative`, `.relativeTime` and `.abbreviated` are relative to `now`. The same text as the
+  /// JS runtime's `Intl` and Android's ICU. (Always pass an argument: `formatted()` alone is
+  /// Foundation's own, and so is `formatted(date:time:)` with those two alone, which Swift prefers
+  /// over this one: write `locale:` too, `""` for the preferred one.)
+  public func formatted(
+    _ format: DateFormat = .dateTime,
+    date: DateStyle? = nil,
+    time: TimeStyle? = nil,
+    locale: String = "",
+    timeZone: String = "",
+    now: Date = Date()
+  ) -> String {
+    if date != nil || time != nil {
+      return formatDate(millisecondsSince1970, locale, (date ?? .omitted).intlName, (time ?? .omitted).intlName, timeZone)
+    }
+    switch format.kind {
     case .relative:
       return relativeText(timeIntervalSince1970 - now.timeIntervalSince1970, locale, "long")
+    case .relativeUnits(let presentation, let style):
+      return relativeUnitsText(timeIntervalSince1970 - now.timeIntervalSince1970, locale, style.intlName, presentation == .numeric)
     case .abbreviated:
       return abbreviatedText(now.timeIntervalSince1970 - timeIntervalSince1970)
-    case .dateTime(let date, let time):
-      return formatDate(millisecondsSince1970, locale, date.rawValue, time.rawValue, "")
     case .iso8601:
       return iso8601
+    case .fields:
+      let fields =
+        format.fields.isEmpty
+        ? ["year": "numeric", "month": "numeric", "day": "numeric", "hour": "numeric", "minute": "2-digit"]
+        : format.fields
+      return formatDateFields(millisecondsSince1970, locale, fields, timeZone)
     }
   }
 
@@ -60,25 +91,240 @@ extension Date {
   }
 }
 
-/// How much of a date or a time a format shows.
-public enum DateStyle: String, Sendable, Hashable, CaseIterable {
-  case omitted
-  case short
-  case medium
-  case long
-  case full
+/// How `Date(_:strategy:)` reads a date's text.
+public enum DateParseStrategy: Sendable, Hashable {
+  /// ISO 8601 (`2026-11-26T18:30:00Z`), as JS's `Date.parse` reads it.
+  case iso8601
 }
 
-/// How `Date.formatted(_:)` writes a date.
-public enum DateFormat: Sendable, Hashable {
-  /// "2 minutes ago", "in 3 days", "yesterday".
-  case relative
-  /// "2m", "3h", "4d": the short form timelines use.
+/// Text `Date(_:strategy:)` could not read as a date.
+public struct DateParseError: Error, Equatable, Hashable, Sendable {
+  public let text: String
+
+  public init(text: String) { self.text = text }
+}
+
+/// How much of a date `formatted(date:time:)` shows (Swift's `Date.FormatStyle.DateStyle`).
+public enum DateStyle: Sendable, Hashable, CaseIterable {
+  /// No date.
+  case omitted
+  /// "11/26/2026": the numeric date with the full year, as Swift writes it (Intl's numeric
+  /// `year`, `month` and `day`, not its `short` style's "11/26/26").
+  case numeric
+  /// "Nov 26, 2026" (Intl's `medium`).
   case abbreviated
-  /// The date and the time, each in its style.
-  case dateTime(DateStyle, DateStyle)
+  /// "November 26, 2026" (Intl's `long`).
+  case long
+  /// "Thursday, November 26, 2026" (Intl's `full`).
+  case complete
+
+  /// The style as `formatDate` takes it.
+  var intlName: String {
+    switch self {
+    case .omitted: "omitted"
+    case .numeric: "numeric"
+    case .abbreviated: "medium"
+    case .long: "long"
+    case .complete: "full"
+    }
+  }
+}
+
+/// How much of a time `formatted(date:time:)` shows (Swift's `Date.FormatStyle.TimeStyle`).
+public enum TimeStyle: Sendable, Hashable, CaseIterable {
+  /// No time.
+  case omitted
+  /// "6:30 PM" (Intl's `short`).
+  case shortened
+  /// "6:30:00 PM" (Intl's `medium`).
+  case standard
+  /// "6:30:00 PM UTC" (Intl's `long`).
+  case complete
+
+  /// The style as `formatDate` takes it.
+  var intlName: String {
+    switch self {
+    case .omitted: "omitted"
+    case .shortened: "short"
+    case .standard: "medium"
+    case .complete: "long"
+    }
+  }
+}
+
+/// A field's digits: "6" or "06" (Intl's `numeric` and `2-digit`).
+public enum DigitStyle: Sendable, Hashable, CaseIterable {
+  case defaultDigits
+  case twoDigits
+
+  var intlName: String { self == .twoDigits ? "2-digit" : "numeric" }
+}
+
+/// Whether and how an hour shows its AM/PM (Swift's `Date.FormatStyle.Symbol.Hour.AMPMStyle`),
+/// in a locale whose clock has one: a 24-hour locale's hour has none.
+public enum AMPMStyle: Sendable, Hashable, CaseIterable {
+  /// No AM/PM: "6", in the locale's clock.
+  case omitted
+  /// The AM/PM: "6 PM" (Intl writes one width of it, the locale's).
+  case narrow
+  /// The AM/PM: "6 PM".
+  case abbreviated
+  /// The AM/PM: "6 PM" (Intl writes one width of it, the locale's).
+  case wide
+}
+
+/// How an hour is written (Swift's `Date.FormatStyle.Symbol.Hour`): its digits, and its AM/PM.
+/// The hour is in the locale's clock, as Swift's is ("6 PM" in English, "18" in Spanish); a
+/// style's `.locale(_:)` with a `Locale.HourCycle` chooses another.
+public struct HourStyle: Sendable, Hashable {
+  let digits: String
+  let amPM: AMPMStyle
+
+  /// "6 PM", or "18" in a 24-hour locale ("6" with `.omitted`).
+  public static func defaultDigits(amPM: AMPMStyle) -> HourStyle { HourStyle(digits: "numeric", amPM: amPM) }
+  /// "06 PM", or "18" in a 24-hour locale ("06" with `.omitted`).
+  public static func twoDigits(amPM: AMPMStyle) -> HourStyle { HourStyle(digits: "2-digit", amPM: amPM) }
+  /// "6", or "18" in a 24-hour locale: no AM/PM.
+  public static var defaultDigitsNoAMPM: HourStyle { HourStyle(digits: "numeric", amPM: .omitted) }
+  /// "06", or "18" in a 24-hour locale: no AM/PM.
+  public static var twoDigitsNoAMPM: HourStyle { HourStyle(digits: "2-digit", amPM: .omitted) }
+}
+
+/// How a month is written (Swift's `Date.FormatStyle.Symbol.Month`).
+public enum MonthStyle: Sendable, Hashable, CaseIterable {
+  /// "11" (Intl's `numeric`).
+  case defaultDigits
+  /// "11" padded: "01" (Intl's `2-digit`).
+  case twoDigits
+  /// "November" (Intl's `long`).
+  case wide
+  /// "Nov" (Intl's `short`).
+  case abbreviated
+  /// "N" (Intl's `narrow`).
+  case narrow
+
+  var intlName: String {
+    switch self {
+    case .defaultDigits: "numeric"
+    case .twoDigits: "2-digit"
+    case .wide: "long"
+    case .abbreviated: "short"
+    case .narrow: "narrow"
+    }
+  }
+}
+
+/// How a weekday is written (Swift's `Date.FormatStyle.Symbol.Weekday`).
+public enum WeekdayStyle: Sendable, Hashable, CaseIterable {
+  /// "Thursday" (Intl's `long`).
+  case wide
+  /// "Thu" (Intl's `short`).
+  case abbreviated
+  /// "T" (Intl's `narrow`).
+  case narrow
+
+  var intlName: String {
+    switch self {
+    case .wide: "long"
+    case .abbreviated: "short"
+    case .narrow: "narrow"
+    }
+  }
+}
+
+/// How a relative date names its distance (Swift's `Date.RelativeFormatStyle.Presentation`).
+public enum RelativePresentation: Sendable, Hashable, CaseIterable {
+  /// Always a number: "1 day ago", "in 1 day" (Intl's `numeric: "always"`).
+  case numeric
+  /// A word where the language has one: "yesterday", "tomorrow", "now" (Intl's `numeric: "auto"`).
+  case named
+}
+
+/// How long a relative date's unit is written (Swift's `Date.RelativeFormatStyle.UnitsStyle`).
+public enum RelativeUnitsStyle: Sendable, Hashable, CaseIterable {
+  /// "3 minutes ago" (Intl's `long`).
+  case wide
+  /// "3 min. ago" (Intl's `short`).
+  case abbreviated
+  /// "3m ago" (Intl's `narrow`).
+  case narrow
+
+  var intlName: String {
+    switch self {
+    case .wide: "long"
+    case .abbreviated: "short"
+    case .narrow: "narrow"
+    }
+  }
+}
+
+/// How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.relativeTime`,
+/// `.abbreviated`, `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl
+/// writes them for the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English,
+/// "26 nov" in Spanish).
+public struct DateFormat: Sendable, Hashable {
+  enum Kind: Sendable, Hashable {
+    case relative
+    case relativeUnits(RelativePresentation, RelativeUnitsStyle)
+    case abbreviated
+    case iso8601
+    case fields
+  }
+
+  let kind: Kind
+  /// Intl's options for `.fields` (and the standard library's `locale`, `hourCycle`, `amPM`).
+  let fields: [String: String]
+
+  /// "2 minutes ago", "in 3 days", "yesterday".
+  public static var relative: DateFormat { DateFormat(kind: .relative, fields: [:]) }
+  /// "8 days ago", "3 min. ago" (Swift's `.relative(presentation:unitsStyle:)`, named apart from
+  /// `.relative`): the largest unit the distance reaches (seconds under 45, minutes under 45,
+  /// hours under 22, days under 26, months under 320, then years: no weeks). `.numeric` always
+  /// writes the number ("1 day ago"), `.named` a word where the language has one ("yesterday").
+  public static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat {
+    DateFormat(kind: .relativeUnits(presentation, unitsStyle), fields: [:])
+  }
+  /// "2m", "3h", "4d": the short form timelines use.
+  public static var abbreviated: DateFormat { DateFormat(kind: .abbreviated, fields: [:]) }
   /// `2026-11-26T18:30:00.000Z`.
-  case iso8601
+  public static var iso8601: DateFormat { DateFormat(kind: .iso8601, fields: [:]) }
+  /// The fields named after it (`.dateTime.year().month().day()`); with none, the numeric date and
+  /// the time ("11/26/2026, 6:30 PM").
+  public static var dateTime: DateFormat { DateFormat(kind: .fields, fields: [:]) }
+
+  /// The year: "2026" ("26" with `.twoDigits`).
+  public func year(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("year", style.intlName) }
+  /// The month, "Nov" by default.
+  public func month(_ style: MonthStyle = .abbreviated) -> DateFormat { field("month", style.intlName) }
+  /// The day of the month: "26".
+  public func day(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("day", style.intlName) }
+  /// The weekday, "Thu" by default.
+  public func weekday(_ style: WeekdayStyle = .abbreviated) -> DateFormat { field("weekday", style.intlName) }
+  /// The hour, in the locale's clock ("6 PM", "18"); `.defaultDigits(amPM:)` and
+  /// `.twoDigits(amPM:)` choose its digits and whether it shows its AM/PM.
+  public func hour(_ style: HourStyle? = nil) -> DateFormat {
+    guard let style else { return field("hour", "numeric") }
+    let hour = field("hour", style.digits)
+    return style.amPM == .omitted ? hour.field("amPM", "omitted") : hour
+  }
+  /// The minute: "30".
+  public func minute(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("minute", style.intlName) }
+  /// The second: "05".
+  public func second(_ style: DigitStyle = .defaultDigits) -> DateFormat { field("second", style.intlName) }
+  /// Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`;
+  /// its hour cycle, if it has one, is the clock:
+  /// `.locale(BloomLocale(identifier: "en", hourCycle: .zeroToTwentyThree))` is "18:30".
+  public func locale(_ locale: BloomLocale) -> DateFormat {
+    let written = field("locale", locale.identifier)
+    guard let cycle = locale.hourCycle else { return written }
+    return written.field("hourCycle", cycle.intlName)
+  }
+
+  func field(_ name: String, _ value: String) -> DateFormat {
+    var fields = self.fields
+    fields[name] = value
+    return DateFormat(kind: .fields, fields: fields)
+  }
 }
 
 /// Bloom's `DateComponents`: the calendar fields of a date, all present (`month` 1–12,
@@ -114,6 +360,22 @@ func relativeText(_ seconds: Double, _ locale: String, _ style: String) -> Strin
   if size < 2629800.0 { return f(seconds / 604800.0, "week") }
   if size < 31557600.0 { return f(seconds / 2629800.0, "month") }
   return f(seconds / 31557600.0, "year")
+}
+
+/// "8 days ago": `.relativeTime`'s steps (Time.bloom's, the kit's `formatRelativeTime`), no weeks;
+/// within 45 seconds no time at all ("now"; "in 0 seconds" numerically).
+func relativeUnitsText(_ seconds: Double, _ locale: String, _ style: String, _ numeric: Bool) -> String {
+  let size = Swift.abs(seconds)
+  func write(_ value: Double, _ unit: String) -> String {
+    let n = Double(value.bloomRounded())
+    return numeric ? formatRelativeNumeric(n, unit, locale, style) : formatRelative(n, unit, locale, style)
+  }
+  if size < 45.0 { return write(0.0, "second") }
+  if size < 2700.0 { return write(seconds / 60.0, "minute") }
+  if size < 79200.0 { return write(seconds / 3600.0, "hour") }
+  if size < 2_246_400.0 { return write(seconds / 86400.0, "day") }
+  if size < 27_648_000.0 { return write(seconds / 2_592_000.0, "month") }
+  return write(seconds / 31_536_000.0, "year")
 }
 
 /// "now", "5m", "3h", "2d", "4w", "1y": how long ago, in a timeline's short form.

@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public func total(_ n: Int) -> Int {
+nonisolated public func total(_ n: Int) -> Int {
   var sum = 0
   for i in 0 ..< n {
     sum += i
@@ -33,20 +33,20 @@ public func total(_ n: Int) -> Int {
   return sum
 }
 
-public func squares(_ n: Int) -> [Int] {
+nonisolated public func squares(_ n: Int) -> [Int] {
   return (0 ..< n).map { i in i * i }
 }
 
-public func indices(_ n: Int) -> [Int] {
+nonisolated public func indices(_ n: Int) -> [Int] {
   return Array(0 ..< n)
 }
 
-public func window(_ xs: [Int], from: Int) -> [Int] {
+nonisolated public func window(_ xs: [Int], from: Int) -> [Int] {
   let span = from ..< xs.count
   return span.filter { $0 % 2 == 0 }
 }
 
-public func countdown(_ n: Int) -> Int {
+nonisolated public func countdown(_ n: Int) -> Int {
   var left = n
   var turns = 0
   for _ in 0 ..< left {

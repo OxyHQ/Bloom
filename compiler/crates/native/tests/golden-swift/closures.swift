@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Counter {
+nonisolated public struct Counter {
   public let onChange: (Int) -> Void
   public let format: (Int) -> String
 
@@ -14,25 +14,25 @@ public struct Counter {
   }
 }
 
-func apply(_ xs: [Int], _ f: @escaping (Int) -> Int) -> [Int] {
+nonisolated func apply(_ xs: [Int], _ f: @escaping (Int) -> Int) -> [Int] {
   return xs.map(f)
 }
 
-func doubled(_ xs: [Int]) -> [Int] {
+nonisolated func doubled(_ xs: [Int]) -> [Int] {
   return xs.map { $0 * 2 }
 }
 
-func labels(_ xs: [Int]) -> [String] {
+nonisolated func labels(_ xs: [Int]) -> [String] {
   return xs.map { n in
     let half = n / 2
     "\(n) is \(half) twice"
   }
 }
 
-func make() -> Counter {
+nonisolated func make() -> Counter {
   return Counter(onChange: { n in print("now \(n)") }, format: { n in "#\(n)" })
 }
 
-func sum(_ xs: [Int]) -> Int {
+nonisolated func sum(_ xs: [Int]) -> Int {
   return xs.reduce(0) { acc, x in acc + x }
 }

@@ -5,7 +5,7 @@ import Bloom
 import BloomUI
 
 /// A file-route table as `bloom` writes it from `app/`: a plain case, a required, an optional and a catch-all parameter.
-public enum Route: Routable, Sendable, Equatable {
+nonisolated public enum Route: Routable, Sendable, Equatable {
   case home
   case post(id: String)
   case agents(id: String?)

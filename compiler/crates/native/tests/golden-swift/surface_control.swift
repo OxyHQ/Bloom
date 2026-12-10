@@ -4,18 +4,18 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum Load: Sendable, Equatable {
+nonisolated public enum Load: Sendable, Equatable {
   case loading
   case failed(message: String)
   case ready(count: Int)
 }
 
-enum APIError: Error, Sendable, Equatable {
+nonisolated enum APIError: Error, Sendable, Equatable {
   case offline
   case status(code: Int)
 }
 
-public func describe(_ load: Load) -> String {
+nonisolated public func describe(_ load: Load) -> String {
   switch load {
   case .loading:
     return "…"
@@ -28,14 +28,14 @@ public func describe(_ load: Load) -> String {
   }
 }
 
-public func first(_ names: [String]) -> String {
+nonisolated public func first(_ names: [String]) -> String {
   guard let name = names.first else {
     return "nobody"
   }
   return name
 }
 
-public func total(_ counts: [Int]) -> Int {
+nonisolated public func total(_ counts: [Int]) -> Int {
   var sum = 0
   for count in counts {
     sum += count
@@ -47,14 +47,14 @@ public func total(_ counts: [Int]) -> Int {
   return sum
 }
 
-func check(code: Int) throws(APIError) -> Int {
+nonisolated func check(code: Int) throws(APIError) -> Int {
   if code >= 500 {
     throw APIError.status(code: code)
   }
   return code
 }
 
-public func status(_ code: Int) -> String {
+nonisolated public func status(_ code: Int) -> String {
   do {
     let ok = try check(code: code)
     return "ok \(ok)"
@@ -63,6 +63,6 @@ public func status(_ code: Int) -> String {
   }
 }
 
-public func maybe(_ code: Int) -> Int? {
+nonisolated public func maybe(_ code: Int) -> Int? {
   return try? check(code: code)
 }

@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Item: Sendable, Equatable {
+nonisolated public struct Item: Sendable, Equatable {
   var id: String
   var uri: String?
   var name: String?
@@ -16,7 +16,7 @@ public struct Item: Sendable, Equatable {
   }
 }
 
-public func items(names: [String]?, uris: [String]) -> [Item] {
+nonisolated public func items(names: [String]?, uris: [String]) -> [Item] {
   let all: [Item] = ({
     if let names = names {
       return names.map { n in (Item(id: n, uri: nil, name: n)) }
@@ -26,7 +26,7 @@ public func items(names: [String]?, uris: [String]) -> [Item] {
   return all
 }
 
-public struct Row: Sendable, Equatable {
+nonisolated public struct Row: Sendable, Equatable {
   var id: String
   var label: String?
 
@@ -36,7 +36,7 @@ public struct Row: Sendable, Equatable {
   }
 }
 
-public func rows(_ ids: [String]) -> Int {
+nonisolated public func rows(_ ids: [String]) -> Int {
   let all = ({
     if ids.isEmpty {
       return []

@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Room: Sendable, Equatable {
+nonisolated public struct Room: Sendable, Equatable {
   public let status: String?
 
   public init(status: String? = nil) {
@@ -12,11 +12,11 @@ public struct Room: Sendable, Equatable {
   }
 }
 
-func take(_ status: String) -> String {
+nonisolated func take(_ status: String) -> String {
   return status
 }
 
-public func shown(_ room: Room?) -> String {
+nonisolated public func shown(_ room: Room?) -> String {
   if (room != nil) {
     return take((room!.status != nil) ? room!.status! : "scheduled")
   }

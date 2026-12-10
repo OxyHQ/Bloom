@@ -8,7 +8,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Draft: Equatable, Sendable {
+nonisolated public struct Draft: Equatable, Sendable {
   var q: String
   var cursor: String?
 
@@ -18,7 +18,7 @@ public struct Draft: Equatable, Sendable {
   }
 }
 
-public struct Page<T> {
+nonisolated public struct Page<T> {
   var items: [T]
   var more: Bool
 
@@ -28,22 +28,22 @@ public struct Page<T> {
   }
 }
 
-public func searched(_ draft: Draft, _ text: String) -> Draft {
+nonisolated public func searched(_ draft: Draft, _ text: String) -> Draft {
   let next = fatal("unsupported")
   return next
 }
 
-public func cleared(_ draft: Draft) -> String {
+nonisolated public func cleared(_ draft: Draft) -> String {
   let next = fatal("unsupported")
   return next.q
 }
 
-public func ended(_ page: Page<Int>) -> Page<Int> {
+nonisolated public func ended(_ page: Page<Int>) -> Page<Int> {
   let last = fatal("unsupported")
   return last
 }
 
-public func tagged(_ draft: Draft) -> String {
+nonisolated public func tagged(_ draft: Draft) -> String {
   let extra = fatal("unsupported")
   return extra.tag
 }

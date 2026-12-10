@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-struct Point: Sendable, Equatable {
+nonisolated struct Point: Sendable, Equatable {
   let x: Int
   let y: Int
 
@@ -14,13 +14,13 @@ struct Point: Sendable, Equatable {
   }
 }
 
-enum Shape: Sendable, Equatable {
+nonisolated enum Shape: Sendable, Equatable {
   case empty
   case circle(center: Point, radius: Double)
   case polygon([Point])
 }
 
-struct Tree: Sendable, Equatable {
+nonisolated struct Tree: Sendable, Equatable {
   let label: String
   let children: [Tree]
 
@@ -30,51 +30,51 @@ struct Tree: Sendable, Equatable {
   }
 }
 
-func samePoint(_ a: Point, _ b: Point) -> Bool {
+nonisolated func samePoint(_ a: Point, _ b: Point) -> Bool {
   return a == b
 }
 
-func moved(_ a: Point, _ b: Point) -> Bool {
+nonisolated func moved(_ a: Point, _ b: Point) -> Bool {
   return a != b
 }
 
-func sameShape(_ a: Shape, _ b: Shape) -> Bool {
+nonisolated func sameShape(_ a: Shape, _ b: Shape) -> Bool {
   return a == b
 }
 
-func sameMaybe(_ a: Point?, _ b: Point?) -> Bool {
+nonisolated func sameMaybe(_ a: Point?, _ b: Point?) -> Bool {
   return a == b
 }
 
-func samePair(_ a: (Int, Point), _ b: (Int, Point)) -> Bool {
+nonisolated func samePair(_ a: (Int, Point), _ b: (Int, Point)) -> Bool {
   return a == b
 }
 
-func sameScores(_ a: OrderedDictionary<String, Int>, _ b: OrderedDictionary<String, Int>) -> Bool {
+nonisolated func sameScores(_ a: OrderedDictionary<String, Int>, _ b: OrderedDictionary<String, Int>) -> Bool {
   return a == b
 }
 
-func sameResult(_ a: BloomResult<Point, String>, _ b: BloomResult<Point, String>) -> Bool {
+nonisolated func sameResult(_ a: BloomResult<Point, String>, _ b: BloomResult<Point, String>) -> Bool {
   return a == b
 }
 
-func sameTree(_ a: Tree, _ b: Tree) -> Bool {
+nonisolated func sameTree(_ a: Tree, _ b: Tree) -> Bool {
   return a == b
 }
 
 /// An operand that is not a path is read once.
-func isOrigin(_ p: Point) -> Bool {
+nonisolated func isOrigin(_ p: Point) -> Bool {
   return p == Point(x: 0, y: 0)
 }
 
-func present(_ onPress: (() -> Void)?) -> Bool {
+nonisolated func present(_ onPress: (() -> Void)?) -> Bool {
   return onPress != nil
 }
 
-func sameId(_ a: Int, _ b: Int?) -> Bool {
+nonisolated func sameId(_ a: Int, _ b: Int?) -> Bool {
   return a == b
 }
 
-func samePointMaybe(_ a: Point, _ b: Point?) -> Bool {
+nonisolated func samePointMaybe(_ a: Point, _ b: Point?) -> Bool {
   return a == b
 }

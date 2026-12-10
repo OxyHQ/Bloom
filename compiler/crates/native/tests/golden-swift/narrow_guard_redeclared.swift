@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func label(_ a: Int?) -> String? {
+nonisolated public func label(_ a: Int?) -> String? {
   let amount: String? = a != nil ? "x\(a!)" : nil
   if amount == nil {
     return nil
@@ -12,7 +12,7 @@ public func label(_ a: Int?) -> String? {
   return "\(amount!)!"
 }
 
-public func total(_ values: [Int]?) -> Int {
+nonisolated public func total(_ values: [Int]?) -> Int {
   var sum = 0
   let xs = values
   guard let ys = xs else {

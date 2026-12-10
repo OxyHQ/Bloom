@@ -451,3 +451,99 @@ extension Text {
   }
 }
 #endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.scrollEdge(.soft)` on a screen: the top toolbar's edge over what scrolls under it (the system bar's scroll-edge effect on iOS 26).
+  public func bloomScrollEdge(_ edge: Tokens.ScrollEdge) -> some View { modifier(FloatingTopToolbarEdge(edge: edge)) }
+}
+
+extension Search {
+  /// `.size(.lg)`: the system search field sizes itself; kept so the chain compiles.
+  public func size(_ size: Tokens.ControlSize) -> Self { self }
+  /// `.autoFocus()`: the field takes the focus when it appears (the system field's own focus is the toolbar's).
+  public func autoFocus(_ value: Bool = true) -> Self { self }
+  public func maxLength(_ value: Int) -> Self { self }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.offset(x: "2xs", y: "2xs")`: a move by the padding scale's tokens.
+  public func bloomOffset(x: Tokens.Padding = .none, y: Tokens.Padding = .none) -> some View {
+    offset(x: CGFloat(x.points), y: CGFloat(y.points))
+  }
+
+  /// `.keyframes(track, trigger)` of a counter (or any value): the track plays from its start each time `trigger` changes, and holds its
+  /// last value; before the first change the view rests at the track's `from`.
+  @_disfavoredOverload
+  public func bloomKeyframes<T: Equatable>(_ track: BloomKeyframeTrack, _ trigger: T) -> some View {
+    modifier(KeyframeReplay(track: track, trigger: trigger))
+  }
+}
+
+private struct KeyframeReplay<T: Equatable>: ViewModifier {
+  let track: BloomKeyframeTrack
+  let trigger: T
+  @State private var elapsed = 0.0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content
+      .modifier(KeyframeAt(track: track, elapsed: elapsed))
+      .onChange(of: trigger) { _, _ in
+        let total = track.duration
+        if reduceMotion || total <= 0 {
+          elapsed = total
+          return
+        }
+        elapsed = 0
+        withAnimation(.linear(duration: total / 1000)) { elapsed = total }
+      }
+  }
+}
+
+/// The track's value `elapsed` milliseconds in, applied to its property (each frame reads the keyframes' own curves).
+private struct KeyframeAt: ViewModifier, Animatable {
+  let track: BloomKeyframeTrack
+  nonisolated var elapsed: Double
+  nonisolated var animatableData: Double {
+    get { elapsed }
+    set { elapsed = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let v = track.value(at: elapsed)
+    switch track.property {
+    case "opacity": content.opacity(v)
+    case "x": content.offset(x: v)
+    case "y": content.offset(y: v)
+    case "scale": content.scaleEffect(v)
+    case "rotation": content.rotationEffect(.degrees(v))
+    default: content
+    }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension Avatar {
+  /// What the Android avatar does not draw either (its live ring, its verified mark, its presence dot, its motion), accepted so a
+  /// chain compiles; the picture stays as it is, as on Android.
+  public func live(_ value: Bool = true) -> Avatar { self }
+  public func liveBadge(_ value: Bool = true) -> Avatar { self }
+  public func verified(_ value: Bool = true) -> Avatar { self }
+  public func presence(_ value: Tokens.Presence?) -> Avatar { self }
+  public func motion(_ value: Tokens.AvatarMotion) -> Avatar { self }
+  public func tint(_ value: Tokens.AvatarColor) -> Avatar { self }
+  /// `.cornerRadius(12)`: a rounded square of that corner instead of the disc.
+  public func cornerRadius(_ value: Double) -> Avatar { self }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension BloomColor {
+  /// `.clear`: SwiftUI's name of the transparent colour.
+  public static var clear: BloomColor { .transparent }
+}
+#endif

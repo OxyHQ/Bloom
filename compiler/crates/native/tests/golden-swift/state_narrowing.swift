@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-func f(_ s: String) -> String {
+nonisolated func f(_ s: String) -> String {
   return s
 }
 

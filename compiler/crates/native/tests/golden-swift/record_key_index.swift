@@ -6,7 +6,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func dot(_ size: String, tab: String) -> String {
+nonisolated public func dot(_ size: String, tab: String) -> String {
   let SIZES = fatal("unsupported")
   let title = fatal("unsupported")[tab]
   return "\(SIZES[size]) \(title)"

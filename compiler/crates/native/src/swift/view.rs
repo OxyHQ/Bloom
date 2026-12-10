@@ -1215,6 +1215,15 @@ impl Emitter<'_> {
                     // A view passed to a slot of a view's synthesised `init` (`emptyAction: emptyAction`, a view-typed
                     // prop of the caller) is the slot's `@ViewBuilder` closure's content, never the view itself: Swift
                     // finds no overload for a value where the closure goes.
+                    // A builder the caller holds (`content: content` of its own `content: () -> View` prop) is passed as it is.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))
+                        && matches!(
+                            self.file.checked.types.get(&a.value.id),
+                            Some(bloom_lang::backend::Ty::Fn(_))
+                        ) =>
+                    {
+                        self.expr(&a.value)
+                    }
                     _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
                         format!("{{ {} }}", self.view_arg(&a.value, indent))
                     }
@@ -1401,6 +1410,14 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
         && let Some(share) = text.strip_suffix('%').and_then(|n| n.parse::<f64>().ok())
     {
         return share.is_finite().then(|| format!("BloomFraction({:?})", share / 100.0));
+    }
+    // `"4/5"`: the same share written as a fraction.
+    if modifier == "frame"
+        && let Some((a, b)) = text.split_once('/')
+        && let (Ok(a), Ok(b)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>())
+        && b != 0.0
+    {
+        return Some(format!("BloomFraction({:?})", a / b));
     }
     let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;

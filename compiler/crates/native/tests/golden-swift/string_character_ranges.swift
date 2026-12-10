@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func segments(_ text: String, _ start: Int, _ end: Int) -> [String] {
+nonisolated public func segments(_ text: String, _ start: Int, _ end: Int) -> [String] {
   let stored = start ..< end
   return [text.slice(start), text.slice(0, end), text.slice(0, through: end), text.slice(start, end), text.slice(start, through: end), text.slice(stored)]
 }

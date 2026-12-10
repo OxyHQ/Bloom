@@ -49,13 +49,16 @@ public final class BloomRouter: ObservableObject {
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is accepted and iOS plays its own push for every
 /// one: a `.sweep` is drawn on the web alone (`runtime/web/src/sweep.ts`, docs/sweep-transition.md).
-@MainActor public func push<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
-  BloomRouter.current?.push(AnyHashable(route))
+/// Callable from any of the program's code (an `@Observable` model's method too): Bloom code runs on the main actor, which this asserts.
+public func push<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
+  nonisolated(unsafe) let target = AnyHashable(route)
+  MainActor.assumeIsolated { BloomRouter.current?.push(target) }
 }
 
 /// Goes to `route` in place of the screen in front, with `transition` as `push` takes it.
-@MainActor public func replace<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
-  BloomRouter.current?.replace(AnyHashable(route))
+public func replace<R: Hashable>(_ route: R, transition: NavigationTransition = .automatic) {
+  nonisolated(unsafe) let target = AnyHashable(route)
+  MainActor.assumeIsolated { BloomRouter.current?.replace(target) }
 }
 
 /// `NavigationLink(Route.home) { Text("…") }`: its content, which pushes `route` when pressed (Android's
@@ -99,7 +102,7 @@ public struct NavigationTransition: Sendable, Equatable {
 }
 
 /// Back to the screen under this one (or closes the sheet in front).
-@MainActor public func dismiss() { BloomRouter.current?.back() }
+public func dismiss() { MainActor.assumeIsolated { BloomRouter.current?.back() } }
 
 /// Whose tab bar the navigation draws.
 public enum BloomTabBarStyle: Sendable { case bloom, system }

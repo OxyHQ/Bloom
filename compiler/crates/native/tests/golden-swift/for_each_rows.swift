@@ -19,12 +19,12 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public enum Pref: BloomCaseCodable, Sendable {
+nonisolated public enum Pref: BloomCaseCodable, Sendable {
   case likes
   case mentions
 }
 
-public struct Item: Sendable, Equatable {
+nonisolated public struct Item: Sendable, Equatable {
   let id: String
   let title: String
 

@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct User: Sendable, Equatable {
+nonisolated public struct User: Sendable, Equatable {
   let name: String
 
   public init(name: String) {
@@ -27,30 +27,30 @@ public struct User: Sendable, Equatable {
   }
 }
 
-public func first(_ xs: [String]) -> String {
+nonisolated public func first(_ xs: [String]) -> String {
   return xs[0]
 }
 
-public func lastName(_ users: [User]) -> String {
+nonisolated public func lastName(_ users: [User]) -> String {
   if users.isEmpty {
     return ""
   }
   return users[users.count - 1].name
 }
 
-public func maybe(_ xs: [String], _ i: Int) -> String {
+nonisolated public func maybe(_ xs: [String], _ i: Int) -> String {
   return xs.element(at: i) ?? "none"
 }
 
-public func nested(_ grid: [[Int]]) -> Int {
+nonisolated public func nested(_ grid: [[Int]]) -> Int {
   return grid[0][1]
 }
 
-public func holes(_ xs: [Int?]) -> Int {
+nonisolated public func holes(_ xs: [Int?]) -> Int {
   return xs[0] ?? -1
 }
 
-public func lookup(_ d: OrderedDictionary<String, Int>, _ key: String) -> Int {
+nonisolated public func lookup(_ d: OrderedDictionary<String, Int>, _ key: String) -> Int {
   return d[key] ?? 0
 }
 

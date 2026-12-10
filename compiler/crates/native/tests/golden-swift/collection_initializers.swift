@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public func groupedIndexes(_ keys: [String]) -> [[Int]] {
+nonisolated public func groupedIndexes(_ keys: [String]) -> [[Int]] {
   var rows = [[Int]]()
   var byKey = OrderedDictionary<String, Int>()
   for key in keys {

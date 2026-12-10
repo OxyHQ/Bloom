@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Author: Equatable, Hashable, Sendable {
+nonisolated public struct Author: Equatable, Hashable, Sendable {
   public let name: String
   public let handle: String
 
@@ -14,7 +14,7 @@ public struct Author: Equatable, Hashable, Sendable {
   }
 }
 
-public struct Post: Identifiable, Equatable, Sendable {
+nonisolated public struct Post: Identifiable, Equatable, Sendable {
   public let id: String
   public let author: Author
   public var likes: Int
@@ -31,13 +31,13 @@ public struct Post: Identifiable, Equatable, Sendable {
 }
 
 /// A post liked: `var` is a copy, changed in place.
-public func liked(_ post: Post) -> Post {
+nonisolated public func liked(_ post: Post) -> Post {
   var copy = post
   copy.likes += 1
   return copy
 }
 
-func total(_ posts: [Post]) -> Int {
+nonisolated func total(_ posts: [Post]) -> Int {
   var sum = 0
   for p in posts {
     sum += p.likes
@@ -45,4 +45,4 @@ func total(_ posts: [Post]) -> Int {
   return sum
 }
 
-let origin = Author(name: "Ada", handle: "ada")
+nonisolated let origin = Author(name: "Ada", handle: "ada")

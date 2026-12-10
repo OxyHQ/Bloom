@@ -4,19 +4,19 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum APIError: Error, Equatable, Sendable {
+nonisolated public enum APIError: Error, Equatable, Sendable {
   case offline
   case status(Int)
 }
 
-func fetch(_ ok: Bool) throws(APIError) -> Int {
+nonisolated func fetch(_ ok: Bool) throws(APIError) -> Int {
   guard ok else {
     throw .offline
   }
   return 200
 }
 
-func load(_ ok: Bool) -> String {
+nonisolated func load(_ ok: Bool) -> String {
   do {
     let code = try fetch(ok)
     return "ok \(code)"
@@ -27,12 +27,12 @@ func load(_ ok: Bool) -> String {
   }
 }
 
-func maybe(_ ok: Bool) -> Int {
+nonisolated func maybe(_ ok: Bool) -> Int {
   let value = try? fetch(ok)
   return value ?? -1
 }
 
-func counted(_ log: [String]) -> Int {
+nonisolated func counted(_ log: [String]) -> Int {
   var n = 0
   defer {
     print("counted \(n)")

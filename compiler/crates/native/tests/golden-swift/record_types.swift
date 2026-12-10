@@ -10,7 +10,7 @@ import BloomUI
 
 typealias Point = Never
 
-struct Labelled: Sendable, Equatable {
+nonisolated struct Labelled: Sendable, Equatable {
   let x: Int
   let y: Int
   let label: String
@@ -22,15 +22,15 @@ struct Labelled: Sendable, Equatable {
   }
 }
 
-func extent(_ p: Point) -> Int {
+nonisolated func extent(_ p: Point) -> Int {
   return p.x + p.y
 }
 
-func describe(_ item: Never) -> String {
+nonisolated func describe(_ item: Never) -> String {
   return item.subtitle ?? item.title
 }
 
-public func uses() -> Int {
+nonisolated public func uses() -> Int {
   let a = extent(.with { o1 in o1.x = 1; o1.y = 2 })
   let b = extent(Labelled(x: 3, y: 4, label: "c"))
   let c: Never = fatal("unsupported")

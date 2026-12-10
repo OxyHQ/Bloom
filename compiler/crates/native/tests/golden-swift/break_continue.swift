@@ -4,13 +4,13 @@ import Foundation
 import Bloom
 import BloomUI
 
-public enum Kind: Sendable, Equatable {
+nonisolated public enum Kind: Sendable, Equatable {
   case skip
   case stop
   case keep
 }
 
-public func firstKeys(_ xs: [String?]) -> [String] {
+nonisolated public func firstKeys(_ xs: [String?]) -> [String] {
   var out: [String] = []
   for x in xs {
     if x == nil {
@@ -24,7 +24,7 @@ public func firstKeys(_ xs: [String?]) -> [String] {
   return out
 }
 
-public func pairs(_ grid: [[Int]], _ target: Int) -> Int {
+nonisolated public func pairs(_ grid: [[Int]], _ target: Int) -> Int {
   var found = 0
   outer: for row in grid {
     for cell in row {
@@ -40,7 +40,7 @@ public func pairs(_ grid: [[Int]], _ target: Int) -> Int {
   return found
 }
 
-public func countdown(_ n: Int) -> Int {
+nonisolated public func countdown(_ n: Int) -> Int {
   var i = n
   var seen = 0
   while i > 0 {
@@ -53,7 +53,7 @@ public func countdown(_ n: Int) -> Int {
   return seen
 }
 
-public func kept(_ kinds: [Kind]) -> Int {
+nonisolated public func kept(_ kinds: [Kind]) -> Int {
   var count = 0
   for (index, kind) in kinds.enumerated() {
     switch kind {

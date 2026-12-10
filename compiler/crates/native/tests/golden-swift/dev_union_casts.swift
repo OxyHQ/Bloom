@@ -4,14 +4,14 @@ import Foundation
 import Bloom
 import BloomUI
 
-private let TABS = ["videos", "following"]
+nonisolated private let TABS = ["videos", "following"]
 
 public typealias Tab = String
 
-public func forced(_ raw: String) -> Tab {
+nonisolated public func forced(_ raw: String) -> Tab {
   return (raw as! Tab)
 }
 
-public func all() -> [Tab] {
+nonisolated public func all() -> [Tab] {
   return TABS
 }

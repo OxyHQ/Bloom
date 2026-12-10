@@ -21,7 +21,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-struct Style: Sendable, Equatable {
+nonisolated struct Style: Sendable, Equatable {
   let gap: Int
   let tone: String
   let label: String
@@ -33,7 +33,7 @@ struct Style: Sendable, Equatable {
   }
 }
 
-struct Card: Sendable, Equatable {
+nonisolated struct Card: Sendable, Equatable {
   let style: Style
   let title: String
 
@@ -43,24 +43,24 @@ struct Card: Sendable, Equatable {
   }
 }
 
-func base() -> Style {
+nonisolated func base() -> Style {
   return Style(label: "base")
 }
 
-func loud(_ style: Style) -> Style {
+nonisolated func loud(_ style: Style) -> Style {
   return fatal("unsupported")
 }
 
-func card(_ title: String) -> Card {
+nonisolated func card(_ title: String) -> Card {
   return Card(style: Style(gap: 4, label: title), title: title)
 }
 
-func patch() -> Partial<Style> {
+nonisolated func patch() -> Partial<Style> {
   return {
   }
 }
 
-func meta(_ id: Int) -> String {
+nonisolated func meta(_ id: Int) -> String {
   let attributes = fatal("unsupported")
   return "\(attributes.id)"
 }

@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public struct Event: Sendable, Equatable {
+nonisolated public struct Event: Sendable, Equatable {
   let revision: Int
   let title: String?
 
@@ -14,22 +14,22 @@ public struct Event: Sendable, Equatable {
   }
 }
 
-public func revision(_ event: Event?) -> Int {
+nonisolated public func revision(_ event: Event?) -> Int {
   return event!.revision
 }
 
-public func title(_ event: Event) -> String {
+nonisolated public func title(_ event: Event) -> String {
   return event.title!.uppercased()
 }
 
-public func sum(_ a: Int?, _ b: Int?) -> Int {
+nonisolated public func sum(_ a: Int?, _ b: Int?) -> Int {
   return a! + b!
 }
 
-public func not(_ flag: Bool?) -> Bool {
+nonisolated public func not(_ flag: Bool?) -> Bool {
   return !flag!
 }
 
-public func differs(_ a: Int?, _ b: Int) -> Bool {
+nonisolated public func differs(_ a: Int?, _ b: Int) -> Bool {
   return a! != b
 }

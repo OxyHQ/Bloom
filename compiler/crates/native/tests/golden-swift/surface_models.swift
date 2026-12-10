@@ -20,7 +20,7 @@ import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 import Observation
 
-public struct Post: Equatable, Sendable {
+nonisolated public struct Post: Equatable, Sendable {
   public let id: String
   public var likes: Int
   public var isLiked: Bool

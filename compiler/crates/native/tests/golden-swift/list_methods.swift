@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-struct Post: Sendable, Equatable {
+nonisolated struct Post: Sendable, Equatable {
   let id: String
   let tags: [String]
   let likes: Int
@@ -31,31 +31,31 @@ struct Post: Sendable, Equatable {
   }
 }
 
-func tags(_ posts: [Post]) -> [String] {
+nonisolated func tags(_ posts: [Post]) -> [String] {
   return posts.flatMap { p in p.tags }
 }
 
-func liked(_ posts: [Post]) -> Bool {
+nonisolated func liked(_ posts: [Post]) -> Bool {
   return posts.contains { p in p.likes > 0 } && !posts.allSatisfy { p in p.tags.isEmpty }
 }
 
-func page(_ posts: [Post], _ at: Int) -> [Post] {
+nonisolated func page(_ posts: [Post], _ at: Int) -> [Post] {
   return posts[at ..< at + 10]
 }
 
-func place(_ ids: [String], _ id: String) -> Int {
+nonisolated func place(_ ids: [String], _ id: String) -> Int {
   return ids.firstIndex(of: id) ?? -1
 }
 
-func numbered(_ ids: [String]) -> [String] {
+nonisolated func numbered(_ ids: [String]) -> [String] {
   return ids.enumerated().map { ($0.offset, $0.element) }.map { (i, id) in "\(i + 1). \(id)" }
 }
 
-func pairs(_ ids: [String]) -> [(Int, String)] {
+nonisolated func pairs(_ ids: [String]) -> [(Int, String)] {
   return ids.enumerated().map { ($0.offset, $0.element) }
 }
 
-func longest(_ ids: [String]) -> Int {
+nonisolated func longest(_ ids: [String]) -> Int {
   var best = 0
   for (i, id) in ids.enumerated() {
     best = id.count > best ? i : best

@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct OptionRecord: Sendable, Equatable {
+nonisolated public struct OptionRecord: Sendable, Equatable {
   let value: String
   let label: String
 

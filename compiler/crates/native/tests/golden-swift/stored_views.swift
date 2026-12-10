@@ -19,7 +19,7 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-public struct SettingsOption {
+nonisolated public struct SettingsOption {
   let title: String
   let icon: any View
   let badges: [any View]

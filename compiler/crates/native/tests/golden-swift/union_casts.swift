@@ -19,35 +19,35 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-private let TABS = ["videos", "following", "live"]
+nonisolated private let TABS = ["videos", "following", "live"]
 
 public typealias Tab = String
 
-public func tab(_ raw: String) -> Tab {
+nonisolated public func tab(_ raw: String) -> Tab {
   return ((raw as? Tab)) ?? "videos"
 }
 
-public func routed(_ params: OrderedDictionary<String, String>) -> Tab? {
+nonisolated public func routed(_ params: OrderedDictionary<String, String>) -> Tab? {
   return (params["tab"] as? Tab)
 }
 
-public func forced(_ raw: String) -> Tab {
+nonisolated public func forced(_ raw: String) -> Tab {
   return (raw as! Tab)
 }
 
-public func first() -> Tab {
+nonisolated public func first() -> Tab {
   return TABS[0]
 }
 
-public func all() -> [Tab] {
+nonisolated public func all() -> [Tab] {
   return TABS
 }
 
-public func price(_ amount: Double) -> String {
+nonisolated public func price(_ amount: Double) -> String {
   return "$\(amount.formatted(fractionDigits: 2))"
 }
 
-public func score(_ value: Int?) -> String? {
+nonisolated public func score(_ value: Int?) -> String? {
   return value?.formatted(fractionDigits: 1)
 }
 

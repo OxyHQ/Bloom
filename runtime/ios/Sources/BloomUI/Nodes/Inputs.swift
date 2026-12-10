@@ -19,7 +19,7 @@ enum BloomInputMetrics {
 
 /// The shell every text input here sits in: the input fill (the error's subtle fill when invalid), a capsule for `.shape(.pill)`,
 /// else 12 round; a disabled one fades to half and takes no input.
-private struct BloomFieldShell: ViewModifier {
+struct BloomFieldShell: ViewModifier {
   let shape: Tokens.FieldShape
   let invalid: Bool
   let disabled: Bool
@@ -67,7 +67,7 @@ private func bloomTextContentType(_ type: Tokens.ContentType?) -> UITextContentT
 }
 #endif
 
-private func bloomSubmitLabel(_ label: Tokens.SubmitLabel?) -> SubmitLabel {
+func bloomSubmitLabel(_ label: Tokens.SubmitLabel?) -> SubmitLabel {
   switch label {
   case .go: .go
   case .next: .next
@@ -158,7 +158,7 @@ public struct SecureField: View {
 }
 
 /// The keyboard's capitalisation, its suggestions and the autofill hint.
-private struct BloomSecureTraits: ViewModifier {
+struct BloomSecureTraits: ViewModifier {
   let capitalization: Tokens.Autocapitalize?
   let correction: Bool?
   let content: Tokens.ContentType?

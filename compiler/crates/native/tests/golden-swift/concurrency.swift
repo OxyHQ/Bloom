@@ -4,7 +4,7 @@ import Foundation
 import Bloom
 import BloomUI
 
-public actor Counter {
+public final class Counter {
   var count = 0
 
   public func increment() -> Int {
@@ -13,7 +13,7 @@ public actor Counter {
   }
 }
 
-func wait() async {
+nonisolated func wait() async {
   try? await sleep(for: Duration.milliseconds(10.0))
 }
 
