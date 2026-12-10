@@ -4,8 +4,10 @@
 let package = Package(
   name: "BloomSocial",
   platforms: [.iOS(17), .android(26), .web],
+  // BloomUI's bases (the one mute control, `MediaParts`' MuteButton).
+  dependencies: [.package("BloomUI", path: "..")],
   targets: [
-    .module("Stories"),
+    .module("Stories", dependencies: ["BloomUI"]),
     .tests("StoriesTests", dependencies: ["Stories"]),
   ]
 )

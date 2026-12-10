@@ -15,6 +15,8 @@
 // (`storyLiked`), so its people need not change while it is open (the tray and the ring button hand it the people as they were when
 // it opened).
 
+import MediaParts
+
 /// The quick reactions over the reply field.
 public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
 /// The author row's picture: 32.
@@ -164,7 +166,6 @@ public struct StoryViewer: View {
       onBack: { back() },
       onHold: { down in hold(down) },
       onBare: { bare = true },
-      onMute: { audio.toggleMuted() },
       onClose: { onClose() },
       onSend: { send(user, user.items[itemOf(index)]) },
       onReacting: { reacting = !reacting },
@@ -236,7 +237,6 @@ struct StoryPage: View {
   let onBack: () -> Void
   let onHold: (Bool) -> Void
   let onBare: () -> Void
-  let onMute: () -> Void
   let onClose: () -> Void
   let onSend: () -> Void
   let onReacting: () -> Void
@@ -374,11 +374,9 @@ struct StoryPage: View {
         ) : videoMS) : storyDurationMS(shown),
         restart: restart,
         menu: menu,
-        muted: muted,
         // ✕ beside ⋯ on every screen, as Instagram's (a drag down closes a phone's too).
         closes: true,
         onEnd: { if shown.kind != .video { onForward() } },
-        onMute: onMute,
         onClose: onClose,
         onMenu: onMenu,
         onShared: { if let post = shown.shared { openShared(post) } },
@@ -472,11 +470,9 @@ struct StoryChrome: View {
   let durationMS: Double
   let restart: Int
   let menu: [StoryMenuAction]
-  let muted: Bool
   /// Draws close (a wide window's; on a phone a drag down closes, as the presentation's own).
   let closes: Bool
   let onEnd: () -> Void
-  let onMute: () -> Void
   let onClose: () -> Void
   let onMenu: (String) -> Void
   /// The line under the name of a shared post ("Watch full clip") pressed.
@@ -590,17 +586,12 @@ struct StoryChrome: View {
         .grow()
         .shrink(.normal)
         if storyHasSound(shown) {
-          Button(Icon(muted ? .volumeMute : .volumeUp).foregroundStyle(.white))
-          .iconOnly()
-          .style(.plain)
-          .tint(.neutral)
-          .label(
-            muted ? String(localized: "stories.unmute", defaultValue: "Turn sound on") : String(
-              localized: "stories.mute",
-              defaultValue: "Turn sound off",
-            ),
+          // The app's one mute control (BloomUI's MuteButton, plain in the story's chrome): the sound of every video of the app.
+          MuteButton(
+            mute: String(localized: "stories.mute", defaultValue: "Turn sound off"),
+            unmute: String(localized: "stories.unmute", defaultValue: "Turn sound on"),
+            look: .plain,
           )
-          .onPress { onMute() }
         }
         if !menu.isEmpty {
           Menu(
