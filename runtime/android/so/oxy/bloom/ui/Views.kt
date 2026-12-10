@@ -1622,12 +1622,14 @@ fun Button(
   shape: ButtonShape = ButtonShape.pill,
   decoration: (@Composable () -> Unit)? = null,
   colors: Pair<Color, Color>? = null,
+  // `.onLongPress { }`: a hold runs it and not the press.
+  onLongPress: (() -> Unit)? = null,
 ) {
   val (font, weight) = buttonType(size)
   Button(
     content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
-    colors = colors,
+    colors = colors, onLongPress = onLongPress,
   )
 }
 
@@ -1694,6 +1696,8 @@ fun Button(
   // `.colors(background, foreground)`: a brand's own fill and label over the palette's, solid, with no edge; on, the fill
   // darkens as a press does (the DOM's `.bl-colors`: 92 % of the fill over black).
   colors: Pair<Color, Color>? = null,
+  // `.onLongPress { }`: a hold runs it (with the platform's haptic) and not the press, as on any other view.
+  onLongPress: (() -> Unit)? = null,
 ) {
   // A label-only button lets the menu own the hit target and its accessibility action.
   val trigger = LocalTriggerPress.current
@@ -1782,7 +1786,7 @@ fun Button(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
       .then(
-        if (press == null) Modifier else Modifier.clickable(enabled = !loading, interactionSource = null, indication = null, onClick = press),
+        Modifier.bloomNodePress(press, onLongPress, enabled = !loading),
       )
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier),
@@ -2019,14 +2023,7 @@ fun GroupedSectionItem(
   val press = if (onPress != null || onLongPress != null) {
     Modifier
       .graphicsLayer { alpha = if (disabled) 0.5f else if (pressed) 0.6f else 1f }
-      .combinedClickable(
-        enabled = !disabled,
-        interactionSource = source,
-        indication = null,
-        role = androidx.compose.ui.semantics.Role.Button,
-        onLongClick = onLongPress,
-        onClick = { onPress?.invoke() },
-      )
+      .bloomNodePress(onPress, onLongPress, enabled = !disabled, interactionSource = source, role = androidx.compose.ui.semantics.Role.Button)
   } else Modifier
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
@@ -2253,6 +2250,8 @@ fun Action(
   loading: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
+  // `.onLongPress { }`: a hold runs it (a reaction picker over the like) and not the press.
+  onLongPress: (() -> Unit)? = null,
 ) {
   val format = LocalCountFormat.current
   val look = LocalEngagementLook.current
@@ -2278,11 +2277,16 @@ fun Action(
   val body = modifier
     .clip(RoundedCornerShape(50))
     .background(if (pressed) wash else Color.Transparent)
-    .clickable(interactionSource = interaction, indication = null, enabled = !loading) {
-      pressedOn = !active
-      if (rollCount) pressedText = shown?.let(format)
-      onPress?.invoke()
-    }
+    .bloomNodePress(
+      {
+        pressedOn = !active
+        if (rollCount) pressedText = shown?.let(format)
+        onPress?.invoke()
+      },
+      onLongPress,
+      enabled = !loading,
+      interactionSource = interaction,
+    )
     .semantics { contentDescription = label }
   val glyphBox: @Composable () -> Unit = {
     Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {

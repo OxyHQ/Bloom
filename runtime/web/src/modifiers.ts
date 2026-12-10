@@ -1054,10 +1054,12 @@ export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
  * `.onDoubleTap { }`: a second tap within the platform's double-tap window. With a `.onPress` on the same view
  * the two are one gesture: its tap waits out the window (as React Native's deferred single tap does) and runs when
  * no second one came; a double tap alone runs at once. The browser counts the taps (`click`'s `detail`).
+ * `.onDoubleTap { point in … }` is given where the second tap was, from the view's top leading corner (`point.x`,
+ * `point.y`, px): a heart drawn where a reel was liked.
  */
 export function m$onDoubleTap(
   node: Node,
-  action: Value<(() => unknown) | undefined | null>,
+  action: Value<((point: readonly [x: number, y: number]) => unknown) | undefined | null>,
 ): BloomElement {
   const e = element(node);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1071,7 +1073,10 @@ export function m$onDoubleTap(
         timer = undefined;
         event.stopImmediatePropagation();
         const run = $v(action);
-        if (run) void run();
+        if (run) {
+          const box = e.getBoundingClientRect();
+          void run([event.clientX - box.left, event.clientY - box.top]);
+        }
         return;
       }
       // The first tap of a view that has a press waits for the window; one with none has nothing to wait for.

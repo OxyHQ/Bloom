@@ -73,6 +73,8 @@ fun ItemRow(
   active: Boolean = false,
   highlighted: Boolean = false,
   onPress: (() -> Unit)? = null,
+  // `.onLongPress { }`: a hold runs it and not the press.
+  onLongPress: (() -> Unit)? = null,
   leadingView: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
@@ -87,7 +89,7 @@ fun ItemRow(
   val pressed by interaction.collectIsPressedAsState()
   val presence = when {
     disabled -> 0.5f
-    pressed && onPress != null -> 0.6f
+    pressed && (onPress != null || onLongPress != null) -> 0.6f
     else -> 1f
   }
   val fill = when {
@@ -98,8 +100,8 @@ fun ItemRow(
   }
   val shape = RoundedCornerShape(8.dp)
   var row = modifier.alpha(presence)
-  row = if (onPress != null) {
-    row.clickable(interactionSource = interaction, indication = null, enabled = !disabled, role = Role.Button) { onPress() }
+  row = if (onPress != null || onLongPress != null) {
+    row.bloomNodePress(onPress, onLongPress, enabled = !disabled, interactionSource = interaction, role = Role.Button)
       .semantics {
         if (title != null) contentDescription = title
         if (selected != null) this.selected = selected

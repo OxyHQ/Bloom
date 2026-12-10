@@ -94,7 +94,16 @@ export { Gallery, type GalleryLabels, type GalleryMedia, m$fullScreenCover } fro
 export { Option, Segmented } from './segmented';
 export { Slider } from './slider';
 export { Pager } from './pager';
-export { m$layerAlignment, m$onPressingChanged } from './gestures';
+export {
+  type DragValue,
+  m$drag,
+  m$layerAlignment,
+  m$onDragEnded,
+  m$onPinchEnded,
+  m$onPressingChanged,
+  m$pinch,
+  type PinchValue,
+} from './gestures';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
 export { DatePicker, TimeField } from './date-picker';

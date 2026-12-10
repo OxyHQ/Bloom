@@ -82,14 +82,7 @@ fun ListItem(
     .clip(shape)
     .background(fill)
   row = if (pressable) {
-    row.combinedClickable(
-      interactionSource = interaction,
-      indication = null,
-      enabled = !disabled,
-      role = Role.Button,
-      onLongClick = onLongPress,
-      onClick = { onPress?.invoke() },
-    )
+    row.bloomNodePress(onPress, onLongPress, enabled = !disabled, interactionSource = interaction, role = Role.Button)
       .semantics {
         if (name.isNotEmpty()) contentDescription = name
         if (active) selected = true

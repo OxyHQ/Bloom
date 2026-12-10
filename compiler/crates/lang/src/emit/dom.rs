@@ -645,6 +645,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A press held and let go, and a layer placed by a fraction of its stack (`gestures.ts`).
     "onPressingChanged",
     "layerAlignment",
+    // A finger dragging the view and two pinching it, as they move and where they let go (`gestures.ts`).
+    "drag",
+    "onDragEnded",
+    "pinch",
+    "onPinchEnded",
     // A pager's turn between its pages (`pager.ts`); a meter that fills over a time, paused in place (`display.ts`).
     "pageTransition",
     "timer",

@@ -1,0 +1,27 @@
+// A card dragged sideways and flung away past a speed, a photo pinched, a heart drawn where a reel was double-tapped, and a
+// hold on the nodes that press as themselves (a button, a list row, an engagement action).
+
+public struct Gestures: View {
+  @State var offset: Double = 0
+  @State var zoom: Double = 1
+  let onIntent: (String) -> Void
+  let onHeart: (Double, Double) -> Void
+
+  public var body: some View {
+    VStack(spacing: .md) {
+      Text("card")
+        .drag(.horizontal) { d in offset = d.x }
+        .onDragEnded { d in if abs(d.velocityX) > 800 { onIntent("dismiss") } else { offset = 0 } }
+      Text("sheet").onDragEnded { d in if d.y > 120 { onIntent("close") } }
+      Text("photo")
+        .pinch { p in zoom = p.scale }
+        .onPinchEnded { p in zoom = max(1, min(4, p.scale)) }
+      Text("reel")
+        .onPress { onIntent("pause") }
+        .onDoubleTap { point in onHeart(point.x, point.y) }
+      Text("heart").onDoubleTap { point in onHeart(point.x, point.y) }
+      Button("Share") { onIntent("share") }.onLongPress { onIntent("copy") }
+      ListItem("Row").onPress { onIntent("open") }.onLongPress { onIntent("menu") }
+    }
+  }
+}

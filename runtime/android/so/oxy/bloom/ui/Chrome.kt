@@ -802,12 +802,19 @@ private fun BarActionButton(action: BarAction) {
 
 /** The same floating action as NavigationStack, including a view supplied by BottomBar.action. */
 @Composable
-fun FAB(modifier: Modifier = Modifier, label: String? = null, onPress: (() -> Unit)? = null, content: @Composable () -> Unit) {
+fun FAB(
+  modifier: Modifier = Modifier,
+  label: String? = null,
+  onPress: (() -> Unit)? = null,
+  // `.onLongPress { }`: a hold runs it and not the press.
+  onLongPress: (() -> Unit)? = null,
+  content: @Composable () -> Unit,
+) {
   val side = ChromeMetrics.barHeight
   Row(
     modifier.height(side).defaultMinSize(minWidth = side)
       .bloomGlass(GlassValue.regular.tint(Colors.primary).interactive(), side * ChromeMetrics.fabCorner)
-      .clickable(enabled = onPress != null, role = Role.Button, interactionSource = remember { MutableInteractionSource() }, indication = null) { onPress?.invoke() }
+      .bloomNodePress(onPress, onLongPress, interactionSource = remember { MutableInteractionSource() }, role = Role.Button)
       .semantics { if (label != null) contentDescription = label }
       .padding(horizontal = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

@@ -7022,7 +7022,7 @@ impl<'a> Emitter<'a> {
         let mut env_provides: Vec<String> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
-        // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
+        // tap), or, with none, a hold alone. A press of
         // these, of a TrustBadge (which it makes a button), of a menu's `Item` (its row) and of a
         // grouped section's row (its chevron and pressed paint are the row's) is the node's own
         // `onPress`. A list row's press is its own (its pressed presence), not the view's.
@@ -7047,6 +7047,17 @@ impl<'a> Emitter<'a> {
                     None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
             );
+        // `.onDoubleTap { point in … }`: the runtime's `onDoubleTapAt`, given where the second tap was (dp, from the view's top
+        // leading corner), as `(x: Double, y: Double)`.
+        let double_tap_at = chain.mods.iter().any(|(name, call)| {
+            *name == "onDoubleTap"
+                && (call.trailing.as_deref().is_some_and(|c| c.params.len() == 1)
+                    || call.args.first().is_some_and(|a| {
+                        matches!(&a.value.kind, ExprKind::Closure(c) if c.params.len() == 1)
+                            || matches!(self.ty_of(&a.value), Some(Ty::Fn(f)) if f.params.len() == 1)
+                    }))
+        });
+        let double_tap_name = if double_tap_at { "onDoubleTapAt" } else { "onDoubleTap" };
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
         // `.pressFade(…)`: the view's own press at that opacity while pressed (React Native's
         // TouchableOpacity; its `activeOpacity`, 0.2, without one).
@@ -7190,7 +7201,19 @@ impl<'a> Emitter<'a> {
                 }
                 "onDoubleTap" if pressable => {
                     if !has_press && let Some(action) = &double_tap {
-                        layout.push(format!(".bloomOnDoubleTap({action})"));
+                        let at = if double_tap_at { "At" } else { "" };
+                        layout.push(format!(".bloomOnDoubleTap{at}({action})"));
+                    }
+                }
+                // `.drag { d in … }` (`.drag(.horizontal) { … }`) with `.onDragEnded { d in … }`, and `.pinch { p in … }` with
+                // `.onPinchEnded { p in … }`: one gesture each (`LayerGestures.kt`), written where the first of its pair is.
+                "drag" | "onDragEnded" | "pinch" | "onPinchEnded" if !node_owns(chain.name, name) => {
+                    let pinch = matches!(*name, "pinch" | "onPinchEnded");
+                    let (moving, ended) =
+                        if pinch { ("pinch", "onPinchEnded") } else { ("drag", "onDragEnded") };
+                    let first = chain.mods.iter().find(|(n, _)| *n == moving || *n == ended);
+                    if first.is_some_and(|(_, c)| std::ptr::eq(*c, *call)) {
+                        layout.push(self.gesture_modifier(&chain.mods, pinch, moving, ended));
                     }
                 }
                 // `.keyboardShortcut("k", .command, .textFields)`: a key of a physical keyboard that presses the view (the runtime's
@@ -7502,7 +7525,7 @@ impl<'a> Emitter<'a> {
                         && press.ends_with(')')
                     {
                         press.pop();
-                        press.push_str(&format!(", onDoubleTap = {action})"));
+                        press.push_str(&format!(", {double_tap_name} = {action})"));
                     }
                     if let Some(label) = &hint
                         && press.ends_with(')')
@@ -8748,6 +8771,47 @@ impl<'a> Emitter<'a> {
         let span = a.value.span;
         self.unsupported(span, "a token in a `.when(…)` variant, until the checker types the variant's view");
         true
+    }
+
+    /// `.bloomDrag(axis, onChange, onEnded)` or `.bloomPinch(onChange, onEnded)`: a chain's drag (or pinch) and what it is told where
+    /// it ends, one gesture of the runtime's (`LayerGestures.kt`). A drag's axis is `.drag(.horizontal) { … }`'s first argument.
+    fn gesture_modifier(&mut self, mods: &[(&str, &Call)], pinch: bool, moving: &str, ended: &str) -> String {
+        let handler = |this: &mut Self, name: &str| -> Option<String> {
+            let (_, call) = mods.iter().find(|(n, _)| *n == name)?;
+            Some(match call.trailing.as_deref() {
+                Some(c) => this.closure(c),
+                None => call.args.last().map(|a| this.expr(&a.value))?,
+            })
+        };
+        let mut args = Vec::new();
+        if !pinch
+            && let Some((_, call)) = mods.iter().find(|(n, _)| *n == moving)
+            && call.trailing.is_some()
+            && let Some(a) = call.args.first()
+        {
+            let axis = self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                _ => None,
+            });
+            match axis.as_deref() {
+                Some(axis @ ("horizontal" | "vertical")) => args.push(format!("axis = \"{axis}\"")),
+                Some(_) => {
+                    self.unsupported(a.value.span, "a drag's axis other than `.horizontal` or `.vertical`");
+                }
+                None => args.push(format!("axis = {}", self.expr(&a.value))),
+            }
+        }
+        if let Some(action) = handler(self, moving) {
+            args.push(format!("onChange = {action}"));
+        }
+        if let Some(action) = handler(self, ended) {
+            args.push(format!("onEnded = {action}"));
+        }
+        format!(".bloom{}({})", if pinch { "Pinch" } else { "Drag" }, args.join(", "))
     }
 
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
@@ -10770,6 +10834,18 @@ impl<'a> Emitter<'a> {
             // A TrustBadge's press is a button's tap: no hold or double tap of its own.
             if node == "TrustBadge" && matches!(*name, "onLongPress" | "onDoubleTap") {
                 self.unsupported(m.callee.span, format!("`.{name}` on a TrustBadge"));
+                continue;
+            }
+            // A node that presses as itself takes a hold as its own `onLongPress` (`bloomNodePress`); a menu's row does not, and no
+            // node takes a double tap: a parameter the runtime does not have would not compile.
+            if (*name == "onLongPress" && node == "Item")
+                || (*name == "onDoubleTap"
+                    && matches!(
+                        node,
+                        "Button" | "FAB" | "Action" | "Item" | "GroupedSectionItem" | "Row" | "ListItem"
+                    ))
+            {
+                self.unsupported(m.callee.span, format!("`.{name}` on {node}"));
                 continue;
             }
             let value = match (node, *name, arg) {

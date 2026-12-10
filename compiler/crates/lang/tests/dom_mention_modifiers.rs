@@ -219,3 +219,30 @@ fn a_vector_mark_is_drawn() {
     assert!(out.code.contains("SVGIcon(\"M0 0H10V4Z\", \"0 0 10 4\")"), "{}", out.code);
     assert!(out.code.contains("m$foreground("), "{}", out.code);
 }
+
+#[test]
+fn a_drag_a_pinch_and_a_double_taps_point_are_drawn_and_typed() {
+    let source = "public struct Sample: View {\n  @State var x: Double = 0\n  @State var zoom: Double = 1\n  public var body: some View {\n    VStack {\n      Text(\"card\").drag(.horizontal) { d in x = d.x }.onDragEnded { d in x = d.velocityX.rounded() }\n      Text(\"photo\").pinch { p in zoom = p.scale }.onPinchEnded { p in zoom = p.velocity }\n      Text(\"reel\").onDoubleTap { point in x = point.y }\n    }\n  }\n}\n";
+    let out = build("gestures", source);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for call in
+        ["m$drag(", "\"horizontal\"", "m$onDragEnded(", "m$pinch(", "m$onPinchEnded(", "m$onDoubleTap("]
+    {
+        assert!(out.code.contains(call), "{call}: {}", out.code);
+    }
+    // The labelled tuples are arrays at run time: `d.velocityX` is `d[2]`, `p.velocity` is `p[1]`, `point.y` is `point[1]`.
+    for read in ["d[0]", "d[2]", "p[0]", "p[1]", "point[1]"] {
+        assert!(out.code.contains(read), "{read}: {}", out.code);
+    }
+}
+
+#[test]
+fn a_drags_axis_is_one_of_the_axis_tokens() {
+    let source = "public struct Sample: View {\n  public var body: some View {\n    Text(\"card\").drag(.sideways) { d in }\n  }\n}\n";
+    let out = build("gesture-axis", source);
+    assert!(
+        out.diagnostics.iter().any(|d| d.message.contains("sideways") || d.code == "B0502"),
+        "{:#?}",
+        out.diagnostics
+    );
+}

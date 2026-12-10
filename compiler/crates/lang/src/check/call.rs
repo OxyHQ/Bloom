@@ -4505,6 +4505,12 @@ impl Checker<'_> {
                 self.boundary(value, Some(&ty));
                 continue;
             }
+            // `.drag(.horizontal) { d in … }`: the one axis the finger moves the view along (an `axis` token), the other left to the
+            // scroll under it. (The spec's first parameter is a React motion value; a closure there is the drag's own.)
+            if name.name == "drag" && index == 0 && call.trailing.is_some() {
+                self.token_arg(value, &ui::str_set("axis"), &name.name);
+                continue;
+            }
             match kind {
                 ParamKind::Token(set) => self.token_arg(value, &set, &name.name),
                 ParamKind::TokenOrPoints(set) => self.points_arg(value, &set, &name.name),
@@ -6134,6 +6140,13 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
         };
         return (arity <= params.len()).then(|| fn_of(params.into_iter().take(arity).collect(), Ty::Unknown));
     }
+    // A gesture's value, on any view (`gestures.ts`, `LayerGestures.kt`): `.onDoubleTap { point in … }` the point tapped, from the
+    // view's top leading corner; `.drag { d in … }` and `.onDragEnded { d in … }` how far the finger has moved since it went down
+    // and how fast (points a second); `.pinch { p in … }` and `.onPinchEnded { p in … }` the fingers' spread as a factor of where
+    // it began and how fast it changes (a second). Labelled tuples, so `d.velocityY` reads as written on every backend.
+    if let Some(value) = gesture_value(modifier) {
+        return (arity <= 1).then(|| fn_of(if arity == 1 { vec![value] } else { Vec::new() }, Ty::Unknown));
+    }
     let value = match kind {
         "slider" => Ty::Float,
         "rangeSlider" => Ty::List(Box::new(Ty::Float)),
@@ -6149,6 +6162,17 @@ fn modifier_closure(kind: &str, modifier: &str, arity: usize, recv: &Ty) -> Opti
         return None;
     }
     Some(fn_of(params.into_iter().take(arity).collect(), Ty::Unknown))
+}
+
+/// The value a gesture modifier's closure is given (`modifier_closure`), none for any other modifier.
+fn gesture_value(modifier: &str) -> Option<Ty> {
+    let tuple = |labels: &[&str]| Ty::Tuple(vec![Ty::Float; labels.len()], Labels::of(labels));
+    match modifier {
+        "onDoubleTap" => Some(tuple(&["x", "y"])),
+        "drag" | "onDragEnded" => Some(tuple(&["x", "y", "velocityX", "velocityY"])),
+        "pinch" | "onPinchEnded" => Some(tuple(&["scale", "velocity"])),
+        _ => None,
+    }
 }
 
 /// A closure's expected type: these positional parameters, giving `ret`.

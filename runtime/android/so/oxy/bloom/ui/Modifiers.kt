@@ -431,7 +431,8 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
  * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
- * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
+ * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap;
+ * `onDoubleTapAt` (`.onDoubleTap { point in … }`) is given where that tap went down, in dp from the view's top leading corner.
  * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
  * is no press at all, as React Native's host without an `onPress`.
  * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
@@ -444,7 +445,8 @@ fun Modifier.bloomOnPress(
   onDoubleTap: (() -> Unit)? = null,
   pressFade: Float? = null,
   onClickLabel: String? = null,
-): Modifier = if (action == null && onLongPress == null && onDoubleTap == null) this else composed {
+  onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
+): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
@@ -460,14 +462,31 @@ fun Modifier.bloomOnPress(
     )
     Modifier.graphicsLayer { this.alpha = alpha }
   } else Modifier
-  if (onLongPress == null && onDoubleTap == null) {
+  // Where the last press went down (px), read before the click does and consuming nothing: the point `onDoubleTapAt` is given.
+  val lastDown = remember { floatArrayOf(0f, 0f) }
+  val density = LocalDensity.current.density
+  val doubleTap: (() -> Unit)? = onDoubleTapAt?.let { at ->
+    { at(Pair((lastDown[0] / density).toDouble(), (lastDown[1] / density).toDouble())) }
+  } ?: onDoubleTap
+  val downs = if (onDoubleTapAt == null) Modifier else Modifier.pointerInput(Unit) {
+    awaitPointerEventScope {
+      while (true) {
+        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+        event.changes.firstOrNull { it.pressed && !it.previousPressed }?.let {
+          lastDown[0] = it.position.x
+          lastDown[1] = it.position.y
+        }
+      }
+    }
+  }
+  if (onLongPress == null && doubleTap == null) {
     then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
       anchor()
       action?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
-    then(faded).onPlaced { placed[0] = it }.combinedClickable(
+    then(faded).onPlaced { placed[0] = it }.then(downs).combinedClickable(
       interactionSource = source,
       indication = null,
       onClickLabel = onClickLabel,
@@ -479,7 +498,7 @@ fun Modifier.bloomOnPress(
           hold()
         }
       },
-      onDoubleClick = onDoubleTap,
+      onDoubleClick = doubleTap,
     ) {
       anchor()
       action?.invoke()
@@ -640,6 +659,35 @@ fun Modifier.bloomLiveRegion(assertive: Boolean = false): Modifier = semantics {
   liveRegion = if (assertive) LiveRegionMode.Assertive else LiveRegionMode.Polite
 }
 
+/**
+ * A node's own press with its `.onLongPress { }` (a `Button`'s, a list row's, a `FAB`'s): Compose's `clickable`, or with a hold its
+ * `combinedClickable`, the hold with the platform's haptic, as [bloomOnPress] gives any other view. Neither: no press at all.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomNodePress(
+  onPress: (() -> Unit)?,
+  onLongPress: (() -> Unit)?,
+  enabled: Boolean = true,
+  interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+  role: androidx.compose.ui.semantics.Role? = null,
+): Modifier = if (onPress == null && onLongPress == null) this else composed {
+  val tick = rememberLongPressTick()
+  if (onLongPress == null) {
+    clickable(enabled = enabled, interactionSource = interactionSource, indication = null, role = role) { onPress?.invoke() }
+  } else {
+    combinedClickable(
+      enabled = enabled,
+      interactionSource = interactionSource,
+      indication = null,
+      role = role,
+      onLongClick = {
+        tick()
+        onLongPress()
+      },
+    ) { onPress?.invoke() }
+  }
+}
+
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
@@ -658,6 +706,17 @@ fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
 fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
   val run by androidx.compose.runtime.rememberUpdatedState(action)
   pointerInput(Unit) { detectTapGestures(onDoubleTap = { run() }) }
+}
+
+/**
+ * `.onDoubleTap { point in … }` on a view with no `.onPress`: the double tap alone, given where its second tap went down (dp, from the
+ * view's top leading corner: a heart drawn where a reel was liked); a single tap passes through.
+ */
+fun Modifier.bloomOnDoubleTapAt(action: (Pair<Double, Double>) -> Unit): Modifier = composed {
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  pointerInput(Unit) {
+    detectTapGestures(onDoubleTap = { at -> run(Pair((at.x / density).toDouble(), (at.y / density).toDouble())) })
+  }
 }
 
 /** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */

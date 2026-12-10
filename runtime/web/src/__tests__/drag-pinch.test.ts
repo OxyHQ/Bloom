@@ -1,0 +1,239 @@
+/** @jest-environment jsdom */
+// `.drag`, `.onDragEnded`, `.pinch`, `.onPinchEnded` and the point of `.onDoubleTap` on the DOM (`gestures.ts`): what each is told as
+// the pointers move and where they let go, the click a drag ends with, and what the browser keeps of a touch (`touch-action`). jsdom
+// has no layout: the views' boxes are stubbed where a point is read; the feel of a drag is checked on a device.
+
+import { m$drag, m$onDragEnded, m$onPinchEnded, m$pinch } from '../gestures';
+import { m$onDoubleTap, m$onPress } from '../modifiers';
+import { mount } from '../core';
+import { Text, VStack } from '../nodes';
+import { $signal } from '../reactive';
+
+// jsdom has no PointerEvent: a mouse event with a pointer's id, kind and primacy stands in.
+class TestPointerEvent extends MouseEvent {
+  readonly pointerId: number;
+  readonly isPrimary: boolean;
+  readonly pointerType: string;
+  constructor(
+    type: string,
+    init: MouseEventInit & { pointerId?: number; isPrimary?: boolean; pointerType?: string },
+  ) {
+    super(type, { bubbles: true, cancelable: true, ...init });
+    this.pointerId = init.pointerId ?? 1;
+    this.isPrimary = init.isPrimary ?? true;
+    this.pointerType = init.pointerType ?? 'touch';
+  }
+}
+
+function mounted(build: () => unknown): { view: HTMLElement; dispose: () => void } {
+  const host = document.body.appendChild(document.createElement('div'));
+  const stop = mount(build as never, host);
+  return {
+    view: host.firstElementChild as HTMLElement,
+    dispose: () => {
+      stop();
+      host.remove();
+    },
+  };
+}
+
+/** A pointer event at (x, y), `ms` after the last. */
+function pointer(
+  target: EventTarget,
+  type: string,
+  x: number,
+  y: number,
+  init: { pointerId?: number; pointerType?: string; ms?: number } = {},
+): void {
+  jest.advanceTimersByTime(init.ms ?? 16);
+  target.dispatchEvent(
+    new TestPointerEvent(type, {
+      clientX: x,
+      clientY: y,
+      pointerId: init.pointerId,
+      pointerType: init.pointerType,
+    }),
+  );
+}
+
+beforeEach(() => jest.useFakeTimers({ now: 1000 }));
+afterEach(() => jest.useRealTimers());
+
+describe('drag', () => {
+  it('tells how far the finger went and how fast, along its axis, and where it let go', () => {
+    const changes: (readonly number[])[] = [];
+    const ends: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onDragEnded(
+        m$drag(VStack(Text('card')), 'horizontal', (d: readonly number[]) => changes.push(d)),
+        (d: readonly number[]) => ends.push(d),
+      ),
+    );
+    pointer(view, 'pointerdown', 10, 10);
+    // Inside the touch's slop: nothing yet.
+    pointer(document, 'pointermove', 15, 11);
+    expect(changes).toEqual([]);
+    pointer(document, 'pointermove', 30, 12, { ms: 20 });
+    pointer(document, 'pointermove', 60, 14, { ms: 20 });
+    expect(changes.at(-1)?.slice(0, 2)).toEqual([50, 0]);
+    // 50 px in the last 100 ms (10 at the press, 60 now, 56 ms apart): 893 px a second; the other axis reads 0.
+    expect(changes.at(-1)?.[2]).toBeCloseTo(892.86, 1);
+    expect(changes.at(-1)?.[3]).toBe(0);
+    pointer(document, 'pointerup', 60, 14, { ms: 10 });
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.slice(0, 2)).toEqual([50, 0]);
+    expect(ends[0]?.[2]).toBeGreaterThan(0);
+    dispose();
+  });
+
+  it('leaves a move across its axis to the scroll', () => {
+    const changes: unknown[] = [];
+    const { view, dispose } = mounted(() =>
+      m$drag(VStack(Text('card')), 'horizontal', (d: unknown) => changes.push(d)),
+    );
+    pointer(view, 'pointerdown', 10, 10);
+    pointer(document, 'pointermove', 12, 30);
+    pointer(document, 'pointermove', 60, 40);
+    expect(changes).toEqual([]);
+    pointer(document, 'pointerup', 60, 40);
+    dispose();
+  });
+
+  it('keeps the click it ends with from the view’s press, and a still tap presses', () => {
+    const press = jest.fn();
+    const { view, dispose } = mounted(() =>
+      m$drag(m$onPress(VStack(Text('card')), press), () => {}),
+    );
+    pointer(view, 'pointerdown', 10, 10, { pointerType: 'mouse' });
+    pointer(document, 'pointermove', 40, 10, { pointerType: 'mouse' });
+    pointer(document, 'pointerup', 40, 10, { pointerType: 'mouse' });
+    view.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(press).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    pointer(view, 'pointerdown', 10, 10, { pointerType: 'mouse' });
+    pointer(document, 'pointerup', 10, 10, { pointerType: 'mouse' });
+    view.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(press).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('ends at no speed where the browser cancels it', () => {
+    const ends: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onDragEnded(
+        m$drag(VStack(Text('card')), () => {}),
+        (d: readonly number[]) => ends.push(d),
+      ),
+    );
+    pointer(view, 'pointerdown', 0, 0);
+    pointer(document, 'pointermove', 0, 40);
+    pointer(document, 'pointercancel', 0, 40);
+    expect(ends).toEqual([[0, 40, 0, 0]]);
+    dispose();
+  });
+
+  it('keeps the scroll the view does not move along, and the axis can change', async () => {
+    const [axis, setAxis] = $signal<string>('horizontal');
+    const { view, dispose } = mounted(() => m$drag(VStack(Text('card')), axis, () => {}));
+    expect(view.style.touchAction).toBe('pan-y');
+    setAxis('vertical');
+    jest.runOnlyPendingTimers();
+    await Promise.resolve();
+    expect(view.style.touchAction).toBe('pan-x');
+    dispose();
+    const both = mounted(() => m$drag(VStack(Text('card')), () => {}));
+    expect(both.view.style.touchAction).toBe('none');
+    expect(both.view.style.userSelect).toBe('none');
+    both.dispose();
+  });
+});
+
+describe('pinch', () => {
+  it('tells the fingers’ spread as a factor of where it began, and ends when one lets go', () => {
+    const scales: (readonly number[])[] = [];
+    const ends: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchEnded(
+        m$pinch(VStack(Text('photo')), (p: readonly number[]) => scales.push(p)),
+        (p: readonly number[]) => ends.push(p),
+      ),
+    );
+    expect(view.style.touchAction).toBe('pan-x pan-y');
+    pointer(view, 'pointerdown', 100, 100, { pointerId: 1 });
+    pointer(view, 'pointerdown', 200, 100, { pointerId: 2 });
+    pointer(document, 'pointermove', 300, 100, { pointerId: 2, ms: 50 });
+    expect(scales.at(-1)?.[0]).toBe(2);
+    // From 1 to 2 in 50 ms: 20 a second.
+    expect(scales.at(-1)?.[1]).toBeCloseTo(20, 5);
+    pointer(document, 'pointerup', 300, 100, { pointerId: 2 });
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.[0]).toBe(2);
+    pointer(document, 'pointerup', 100, 100, { pointerId: 1 });
+    expect(ends).toHaveLength(1);
+    dispose();
+  });
+
+  it('takes a trackpad’s pinch (a wheel with Ctrl) and ends it once it rests', () => {
+    const scales: number[] = [];
+    const ends: number[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onPinchEnded(
+        m$pinch(VStack(Text('photo')), (p: readonly number[]) => scales.push(p[0] ?? 0)),
+        (p: readonly number[]) => ends.push(p[0] ?? 0),
+      ),
+    );
+    const wheel = new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, cancelable: true });
+    view.dispatchEvent(wheel);
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(scales[0]).toBeCloseTo(Math.E, 5);
+    // A plain wheel is the scroll's.
+    const scroll = new WheelEvent('wheel', { deltaY: 40, cancelable: true });
+    view.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    jest.advanceTimersByTime(149);
+    expect(ends).toEqual([]);
+    jest.advanceTimersByTime(2);
+    expect(ends[0]).toBeCloseTo(Math.E, 5);
+    dispose();
+  });
+
+  it('turns a drag into a pinch when a second finger comes down', () => {
+    const ends: (readonly number[])[] = [];
+    const scales: number[] = [];
+    const { view, dispose } = mounted(() =>
+      m$pinch(
+        m$onDragEnded(
+          m$drag(VStack(Text('photo')), () => {}),
+          (d: readonly number[]) => ends.push(d),
+        ),
+        (p: readonly number[]) => scales.push(p[0] ?? 0),
+      ),
+    );
+    expect(view.style.touchAction).toBe('none');
+    pointer(view, 'pointerdown', 0, 0, { pointerId: 1 });
+    pointer(document, 'pointermove', 0, 30, { pointerId: 1 });
+    pointer(view, 'pointerdown', 100, 30, { pointerId: 2 });
+    expect(ends).toEqual([[0, 30, 0, 0]]);
+    pointer(document, 'pointermove', 50, 30, { pointerId: 2 });
+    expect(scales.at(-1)).toBe(0.5);
+    dispose();
+  });
+});
+
+describe('double tap', () => {
+  it('is given the point of the second tap, from the view’s top leading corner', () => {
+    const points: (readonly number[])[] = [];
+    const { view, dispose } = mounted(() =>
+      m$onDoubleTap(VStack(Text('reel')), (p: readonly [number, number]) => points.push(p)),
+    );
+    view.getBoundingClientRect = () => ({ left: 20, top: 100 }) as DOMRect;
+    view.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 50, clientY: 150 }),
+    );
+    view.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 2, clientX: 60, clientY: 140 }),
+    );
+    expect(points).toEqual([[40, 40]]);
+    dispose();
+  });
+});
