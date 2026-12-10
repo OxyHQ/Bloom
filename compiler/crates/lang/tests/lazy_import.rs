@@ -97,10 +97,20 @@ fn preload_takes_a_lazy_view() {
 }
 
 #[test]
-fn the_dom_renderer_reports_a_lazy_view() {
+fn the_dom_renderer_loads_a_lazy_view_when_it_is_drawn() {
     let app = App::new("dom");
     let out = app.compile_with(HOST);
-    assert!(codes(&out).iter().any(|c| c == "B0960"), "{:?}", out.diagnostics);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    // The view's module is imported when it is drawn, never with this file's (the bundler splits it out).
+    assert!(
+        out.code.contains("const Panel = $lazy(\"Panel\", () => import(\"./Panel.bloom\"));"),
+        "{}",
+        out.code
+    );
+    assert!(!out.code.contains("from \"./Panel"), "{}", out.code);
+    // The content is shown once the lazy view has loaded, the placeholder until then, and `preload` asks for it.
+    assert!(out.code.contains("$deferred(() => "), "{}", out.code);
+    assert!(out.code.contains("$preload(Panel)"), "{}", out.code);
 }
 
 #[test]

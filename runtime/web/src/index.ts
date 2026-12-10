@@ -49,6 +49,7 @@ export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
+export { $deferred, $lazy, $preload, type LazyComponent } from './route-views';
 export {
   $pathname,
   $redirect,

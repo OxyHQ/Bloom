@@ -1103,21 +1103,26 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
+        // `import lazy { Panel } from "./Panel"`: each view a loader (`$lazy`, the runtime's `route-views.ts`) whose module is
+        // imported when the view is first drawn (in a `Deferred`) or `preload`ed, so the bundler puts it in a chunk of its own.
         if import.lazy {
-            if !self.dom_errors() {
-                return Frag::default();
+            let ImportKind::Named(specs) = &import.kind else { return Frag::default() };
+            let lazy = self.dom_import("$lazy");
+            let source = if std::path::Path::new(&import.source).extension().is_none() {
+                format!("{}.bloom", import.source)
+            } else {
+                import.source.clone()
+            };
+            let mut out = Frag::at(import.span, "");
+            for spec in specs {
+                out.s(&format!(
+                    "const {} = {lazy}({}, () => import({}));\n",
+                    js_name(&spec.local().name),
+                    string_literal(&spec.name.name),
+                    string_literal(&source)
+                ));
             }
-            self.diagnostics.push(
-                crate::diagnostic::Diagnostic::error(
-                    "B0960",
-                    import.span,
-                    "the DOM renderer does not draw a lazy view (`import lazy`) yet",
-                )
-                .label("not drawn by the DOM renderer")
-                .help("import the module as it is, or add lazy views to the DOM runtime (ADR 0004)")
-                .toolchain("the-dom-renderer"),
-            );
-            return Frag::default();
+            return out;
         }
         // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
@@ -6836,10 +6841,10 @@ impl<'a> Emitter<'a> {
             CallRes::New(def) => Frag::of(format!("new {}()", self.ck.defs[def].name)),
             // `Deferred { … }` outside a view: React's `Suspense` (a view's is the DOM's, `dom_call`).
             CallRes::Deferred => self.dom_react_only(call.callee.span, "`Deferred` outside a view"),
-            // `preload(X)`: the lazy view's loader, started (`lazyView`'s, memoised).
+            // `preload(X)`: the lazy view's module, asked for now (`$preload`, memoised by its loader).
             CallRes::Preload => {
-                self.import_name(LANGUAGE, "preload");
-                let mut out = Frag::at(call.callee.span, "preload(");
+                let preload = self.dom_import("$preload");
+                let mut out = Frag::at(call.callee.span, format!("{preload}("));
                 if let Some(arg) = call.args.first() {
                     out.f(self.expr(&arg.value));
                 }

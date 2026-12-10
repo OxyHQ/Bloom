@@ -2130,9 +2130,45 @@ impl Emitter<'_> {
         }
         Some(match res {
             // A lazy view loads through React's `lazy` and `Suspense` (`import lazy`).
-            CallRes::Deferred | CallRes::Preload => {
-                let what = if res == CallRes::Deferred { "`Deferred`" } else { "`preload`" };
-                return Some(self.dom_unsupported(call.callee.span, format!("{what} (a lazy view's)")));
+            // `Deferred { Panel(…) } placeholder: { … }`: the content, shown once each lazy view in it has loaded (`$deferred`).
+            CallRes::Deferred => {
+                let content_end = call.trailing.as_ref().map_or(u32::MAX, |c| c.span.end);
+                if let Some(after) =
+                    call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "after"))
+                {
+                    return Some(self.dom_unsupported(after.span, "`Deferred(after:)`"));
+                }
+                let content = match &call.trailing {
+                    Some(closure) => self.dom_branch(&closure.body),
+                    None => Frag::of("() => null"),
+                };
+                let placeholder = call.args.iter().find_map(|arg| match (&arg.label, &arg.value.kind) {
+                    (Some(label), ExprKind::Closure(closure))
+                        if label.name == "placeholder" && arg.span.start >= content_end =>
+                    {
+                        Some(closure)
+                    }
+                    _ => None,
+                });
+                let deferred = self.dom_import("$deferred");
+                let mut out = Frag::at(call.callee.span, format!("{deferred}("));
+                out.f(content);
+                if let Some(placeholder) = placeholder {
+                    out.s(", ");
+                    out.f(self.dom_branch(&placeholder.body));
+                }
+                out.s(")");
+                out
+            }
+            // `preload(Panel)`: the lazy view's module, asked for now (`$preload`).
+            CallRes::Preload => {
+                let preload = self.dom_import("$preload");
+                let mut out = Frag::at(call.callee.span, format!("{preload}("));
+                if let Some(arg) = call.args.first() {
+                    out.f(self.expr(&arg.value));
+                }
+                out.s(")");
+                out
             }
             CallRes::Node(ctor) => {
                 if matches!(ctor, "Composer" | "ChatComposer")

@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 
 import { installRoutes, mount, Text } from '../index';
-import { $lazyView, loadRouteViews, loadViews } from '../route-views';
+import { $deferred, $lazy, $lazyView, $preload, loadRouteViews, loadViews } from '../route-views';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -64,5 +64,41 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       settings: ['AddressSettings'],
     });
     expect(loaded.sort()).toEqual(['AddressHome', 'AddressPost']);
+  });
+
+  it('draws a Deferred placeholder until its lazy views load, then the content; preload asks for a module once', async () => {
+    let loads = 0;
+    let arrive: (module: Record<string, unknown>) => void = () => {};
+    const Panel = $lazy<{ title: string }>('Panel', () => {
+      loads++;
+      return new Promise((resolve) => (arrive = resolve));
+    });
+    const root = document.getElementById('root')!;
+    mount(
+      () =>
+        $deferred(
+          () => Panel({ title: 'Settings' }),
+          () => Text('Loading'),
+        ),
+      root,
+    );
+    expect(root.textContent).toBe('Loading');
+    $preload(Panel);
+    expect(loads).toBe(1);
+    arrive({ Panel: (props: { title: string }) => Text(props.title) });
+    await settle();
+    await settle();
+    expect(root.textContent).toBe('Settings');
+    // Loaded, a Deferred shows its content in the same frame.
+    const again = document.createElement('div');
+    mount(
+      () =>
+        $deferred(
+          () => Panel({ title: 'Again' }),
+          () => Text('Loading'),
+        ),
+      again,
+    );
+    expect(again.textContent).toBe('Again');
   });
 });
