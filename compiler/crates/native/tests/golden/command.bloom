@@ -1,0 +1,31 @@
+// The command palette: groups of commands with an icon, a subtitle, keywords, a shortcut's hint, a disabled one, its search's words,
+// presented both ways; and a shortcut's key caps.
+
+public struct Palette: View {
+  @State private var open = false
+  @State private var query = ""
+  let places = ["Home", "Payments"]
+
+  public var body: some View {
+    VStack {
+      Button("Commands") { open = true }
+      Kbd("Mod+K")
+      Kbd("g h").size(.sm)
+      Command(
+        CommandGroup("Go to") {
+          for place in places {
+            CommandItem(place).id("go:\(place)").icon(.home).keywords(["page", place]).onPress { open = false }
+          }
+        },
+        CommandGroup("Actions") {
+          CommandItem("Search").subtitle("Find an object").shortcut("/").icon(.search).onPress { query = "" }
+          CommandItem("Archive").disabled(true)
+        },
+      )
+      .placeholder("Type a command")
+      .emptyLabel("Nothing found")
+      .query($query)
+      .presented($open)
+    }
+  }
+}

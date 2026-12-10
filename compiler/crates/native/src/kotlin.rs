@@ -788,6 +788,12 @@ const NODES: &[&str] = &[
     "Pager",
     // A select's pill and its list of options (`Picker.kt`).
     "Picker",
+    // The command palette: a search field over the commands it filters (`Command.kt`).
+    "Command",
+    "CommandGroup",
+    "CommandItem",
+    // A shortcut's hint, a pill for each chord (`Kbd.kt`).
+    "Kbd",
     // A table of columns and rows (`Table.kt`).
     "Table",
     "TableHeader",
@@ -996,6 +1002,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A select's disabled state is its pill's (no press, the quiet ink), an option's its row's (faded, chooses nothing),
             // a breadcrumb item's its own (no press, half its ink).
             | ("Picker" | "Option" | "BreadcrumbItem", "disabled")
+            // A palette command's second line and its disabled state are its row's (shown, skipped, takes no press).
+            | ("CommandItem", "subtitle" | "disabled")
             | ("GroupedSectionItem", "disabled")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
@@ -7152,6 +7160,7 @@ impl<'a> Emitter<'a> {
                 | "Item"
                 | "GroupedSectionItem"
                 | "BreadcrumbItem"
+                | "CommandItem"
                 | "TableRow"
         ) && !(chain.name == "Row" && !self.decls.views.contains_key("Row"))
             && !(chain.name == "ListItem" && !self.decls.views.contains_key("ListItem"));
