@@ -243,6 +243,14 @@
   text-align: start;
   white-space: normal;
 }
+.bl-video-endscreen-card > .bl-button-label {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+  padding: 0;
+}
 .bl-video-endscreen-poster {
   width: 100%;
   aspect-ratio: 16 / 9;
