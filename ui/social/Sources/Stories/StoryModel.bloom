@@ -140,13 +140,19 @@ public func storyCardAspect(_ shared: StoryShared) -> Double {
   return min(1.0, max(STORY_RATIO, shared.aspect ?? STORY_RATIO))
 }
 
+/// The top of the frame a shared card keeps clear, as a share of its height: the author row and the progress over it (0.11).
+public let STORY_CARD_SAFE_TOP = 0.11
+
 /// Where `.layerAlignment(y:)` puts the shared card so its centre sits at `shared.y`: the card's height as a share of the 9:16
-/// frame is its width share × 9/16 over its own shape, and a layer's own point at the same fraction meets the frame's.
+/// frame is its width share × 9/16 over its own shape, and a layer's own point at the same fraction meets the frame's. Its top
+/// never rises into the author's row (`STORY_CARD_SAFE_TOP`).
 public func storyCardBias(_ shared: StoryShared) -> Double {
   let width = Double(Int((min(1.0, max(0.3, shared.scale)) * 20.0).rounded())) / 20.0
   let height = min(1.0, width * STORY_RATIO / storyCardAspect(shared))
   if height >= 1.0 { return 0.5 }
-  return min(1.0, max(0.0, (shared.y - height / 2.0) / (1.0 - height)))
+  let wanted = (shared.y - height / 2.0) / (1.0 - height)
+  let lowest = STORY_CARD_SAFE_TOP / (1.0 - height)
+  return min(1.0, max(lowest, max(0.0, wanted)))
 }
 
 /// A clip's length as its card shows it: "0:41", "12:05".
