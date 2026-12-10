@@ -461,6 +461,24 @@ impl Emitter<'_> {
                 args.sort_by_key(|(at, _)| *at);
                 format!("{t}({})", args.into_iter().map(|(_, a)| a).collect::<Vec<_>>().join(", "))
             }
+            // A choice of a select (`SettingsSelect(title, binding, [{ value, label }, …])`): the runtime's `SettingsChoice`.
+            Some(t) if t == "{ value: String, label: String }" || t == "{ label: String, value: String }" => {
+                let mut value = None;
+                let mut label = None;
+                for entry in entries {
+                    if let RecordEntry::Field { key, value: v } = entry {
+                        match key.name.as_str() {
+                            "value" => value = Some(self.expr(v)),
+                            "label" => label = Some(self.expr(v)),
+                            _ => {}
+                        }
+                    }
+                }
+                match (value, label) {
+                    (Some(value), Some(label)) => format!("SettingsChoice(value: {value}, label: {label})"),
+                    _ => self.unsupported(e.span, "a spread select choice"),
+                }
+            }
             _ => self.unsupported(e.span, "a record literal not typed by a struct"),
         }
     }

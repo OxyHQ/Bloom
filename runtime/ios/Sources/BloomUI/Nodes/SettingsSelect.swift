@@ -1,6 +1,18 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
+/// One of a `SettingsSelect`'s choices written as a record (`{ value: "wifi", label: "Wi-Fi" }`): the value the binding
+/// holds and the words the field shows (the compiler passes `value: \.value, label: \.label`).
+public struct SettingsChoice: Hashable, Sendable {
+  public let value: String
+  public let label: String
+
+  public init(value: String, label: String) {
+    self.value = value
+    self.label = label
+  }
+}
+
 /// A compact single-choice field in a settings row. The binding remains owned by its caller.
 public struct SettingsSelect<Item>: View {
   let title: String
