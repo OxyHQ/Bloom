@@ -34,6 +34,8 @@ extern module "./browser-window" {
   private func browserOpen(_ url: String) -> Bool
   /// The page's `location.origin`; `none` off the web or when it is opaque.
   private func pageOrigin() -> String?
+  /// The fragment of the page's address, without its `#`; `none` off the web or when it has none.
+  private func pageFragment() -> String?
   private func popupOpen(_ name: String, _ width: Int, _ height: Int) -> Int
   private func popupNavigate(_ id: Int, _ url: String) -> Bool
   private func popupClose(_ id: Int)
@@ -75,6 +77,11 @@ public struct Browser {
   /// is not the default), as a browser compares origins. `none` off the web, and for a page whose
   /// origin is opaque (a `file:` page).
   public static var origin: String? { pageOrigin() }
+
+  /// The fragment of the page's address, without its `#` (`cs=…` of `/c/cs_1#cs=…`), read as it is now. A page
+  /// handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the
+  /// fragment. `none` off the web, and when the address has none.
+  public static var fragment: String? { pageFragment() }
 }
 
 /// What a popup did: posted this page a message, or closed.

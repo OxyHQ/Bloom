@@ -96,6 +96,17 @@ export function pageOrigin(): string | undefined {
   return typeof origin === 'string' && origin !== '' && origin !== 'null' ? origin : undefined;
 }
 
+/**
+ * The fragment of the page's address without its `#` (`location.hash`); `undefined` off the web and
+ * when the address has none (an empty `#` included).
+ */
+export function pageFragment(): string | undefined {
+  const hash = (globalThis as { location?: { hash?: unknown } }).location?.hash;
+  if (typeof hash !== 'string') return undefined;
+  const fragment = hash.startsWith('#') ? hash.slice(1) : hash;
+  return fragment === '' ? undefined : fragment;
+}
+
 /** Opens an empty popup named `name`, centred over the page: its handle, or -1 when blocked. */
 export function popupOpen(name: string, width: number, height: number): number {
   const win = host();

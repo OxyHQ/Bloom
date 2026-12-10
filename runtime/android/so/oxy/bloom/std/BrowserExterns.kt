@@ -53,6 +53,9 @@ internal suspend fun shareOut(url: String, title: String, text: String): String 
 /** There is no page on Android: `Browser.origin` is `none`. */
 internal fun pageOrigin(): String? = null
 
+/** There is no page address on Android: `Browser.fragment` is `none`. */
+internal fun pageFragment(): String? = null
+
 @Suppress("UNUSED_PARAMETER")
 internal fun popupOpen(name: String, width: Long, height: Long): Long = -1L
 

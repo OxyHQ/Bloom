@@ -11,6 +11,7 @@
 import { appIsForeground, observeAppForeground } from '../../stdlib/Bloom/app-lifecycle';
 import {
   browserOpen,
+  pageFragment,
   pageOrigin,
   popupClose,
   popupIsClosed,
@@ -218,6 +219,26 @@ describe('Browser.origin', () => {
     expect(pageOrigin()).toBeUndefined();
     delete (globalThis as { location?: unknown }).location;
     expect(pageOrigin()).toBeUndefined();
+  });
+});
+
+describe('Browser.fragment', () => {
+  afterEach(() => {
+    delete (globalThis as { location?: unknown }).location;
+  });
+
+  it("is the page's fragment without its #", () => {
+    (globalThis as { location?: unknown }).location = { hash: '#cs=cs_test_secret' };
+    expect(pageFragment()).toBe('cs=cs_test_secret');
+  });
+
+  it('is none for an empty fragment and off the web', () => {
+    (globalThis as { location?: unknown }).location = { hash: '' };
+    expect(pageFragment()).toBeUndefined();
+    (globalThis as { location?: unknown }).location = { hash: '#' };
+    expect(pageFragment()).toBeUndefined();
+    delete (globalThis as { location?: unknown }).location;
+    expect(pageFragment()).toBeUndefined();
   });
 });
 
