@@ -3,7 +3,9 @@
 # Brings the shared checkout up to the upstream branch without losing anyone's work. Run it from
 # the shared checkout after you push (and before rebuilding the shared dev binary):
 #
-#   scripts/sync-shared-checkout.sh [upstream]        (default origin/bloom)
+#   scripts/sync-shared-checkout.sh [upstream]        (default: the branch's upstream, else origin/bloom)
+#
+# The same script (and scripts/check-stale-worktree.mjs) lives in Bloom, Mention, Gemies and oxy.
 #
 # 1. Backs up the working tree's diff and its untracked files' list (BLOOM_SYNC_BACKUP_DIR, else
 #    $TMPDIR/bloom-sync).
@@ -13,7 +15,7 @@
 # 3. Moves the branch to the result keeping the working tree's own hunks: each file someone is
 #    editing is merged three ways (their copy, the old HEAD's, the new HEAD's); a file nobody edits
 #    takes the new version; a merge that conflicts leaves that file as it was and says so.
-# 4. Regenerates the DOM runtime's generated stylesheet modules from the tree, then runs
+# 4. Regenerates the DOM runtime's generated stylesheet modules from the tree (in Bloom), then runs
 #    scripts/check-stale-worktree.mjs, whose verdict is this script's exit status.
 #
 # It never stashes (the stash stack is everyone's) and never touches a file that changed while it ran.
@@ -26,7 +28,7 @@ if [ -z "${BLOOM_SYNC_COPY:-}" ]; then
   BLOOM_SYNC_COPY=$copy exec bash "$copy" "$@"
 fi
 
-upstream=${1:-origin/bloom}
+upstream=${1:-$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || echo origin/bloom)}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 
@@ -123,4 +125,8 @@ else
   echo "sync-shared-checkout: no bun, so runtime/web's generated modules were taken from $upstream, not regenerated." >&2
 fi
 runner=$(command -v bun || command -v node)
-"$runner" scripts/check-stale-worktree.mjs --upstream "$upstream" .
+if [ -f scripts/check-stale-worktree.mjs ]; then
+  "$runner" scripts/check-stale-worktree.mjs --upstream "$upstream" .
+else
+  echo "sync-shared-checkout: no scripts/check-stale-worktree.mjs at $upstream, so nothing checked the tree for stale copies." >&2
+fi
