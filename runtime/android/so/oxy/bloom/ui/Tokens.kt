@@ -66,7 +66,7 @@ enum class FollowButtonSize(val control: ControlSize) { sm(ControlSize.sm), md(C
 enum class ButtonShape { pill, circle, squircle, rounded, fit }
 
 /**
- * A Button's size (ADR 0015, the spec's `buttonSize`): `compact` 32, `regular` 44 (a touch screen's; every button's unless it says) and `large`
+ * A Button's size (ADR 0015, the spec's `buttonSize`): `compact` 28, `regular` 44 (a touch screen's; every button's unless it says) and `large`
  * 52, then the older rungs it still draws (24, 32, 36, 44, 56).
  */
 enum class ButtonSize { compact, regular, large, xs, sm, md, lg, xl }

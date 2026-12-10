@@ -141,11 +141,12 @@ public struct Button<Label: View>: View {
   struct Metrics { let height: CGFloat, padding: CGFloat, labelPadding: CGFloat, font: Tokens.Font, weight: Tokens.Weight }
   /// Its size's, whatever its style (glass never changes it).
   var metrics: Metrics { Self.metrics(for: side) }
-  /// Bloom's Button scale (ADR 0015) on a touch screen: compact 32, regular 44, large 52; then the older rungs.
+  /// Bloom's Button scale (ADR 0015) on a touch screen: compact 28 (its target 44 past its box), regular 44, large 52; then the older rungs.
   static func metrics(for size: Tokens.ButtonSize) -> Metrics {
     switch size {
     case .xs: Metrics(height: 24, padding: 8, labelPadding: 2, font: .caption1, weight: .semibold)
-    case .compact, .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
+    case .compact: Metrics(height: 28, padding: 8, labelPadding: 2, font: .body, weight: .medium)
+    case .sm: Metrics(height: 32, padding: 8, labelPadding: 2, font: .body, weight: .medium)
     case .md: Metrics(height: 36, padding: 8, labelPadding: 4, font: .body, weight: .medium)
     case .regular: Metrics(height: 44, padding: 8, labelPadding: 4, font: .body, weight: .medium)
     case .lg: Metrics(height: 44, padding: 12, labelPadding: 4, font: .headline, weight: .medium)

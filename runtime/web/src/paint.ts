@@ -446,7 +446,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     }
   }
   buttonRules = false;
-  // Button sizes (ADR 0015): `compact` (32, its glyph 16), `regular` (36, 44 under touch: `--bl-control-regular`) and `large` (44, 52 under
+  // Button sizes (ADR 0015): `compact` (28, its glyph 16), `regular` (36, 44 under touch: `--bl-control-regular`) and `large` (44, 52 under
   // touch), each its rung's type and room, then the older rungs. `--bl-btn-height` is the height a shape's corners are measured from
   // (`--bl-btn-h` is the palette's hover fill).
   const BUTTON_RUNGS: Record<

@@ -43,7 +43,7 @@ Glass UI and Kyant entries of `NOTICE` for them (Liquid Glass UI stays for `swee
 
 ### One Button (phase 2)
 
-`Button` is the one control that presses. Sizes: `compact` (32, glyph 16, a 44 target under touch), `regular` (36 under a fine pointer, 44
+`Button` is the one control that presses. Sizes: `compact` (28, glyph 16, a 44 target under touch that reaches past its box and takes no room, as Android's `clickable` does; the owner's parity call, 2026-12-10), `regular` (36 under a fine pointer, 44
 under touch: every Button's unless it says, a `ButtonGroup`'s too) and `large` (44, 52 under touch, glyph 24); the older rungs (`xs` … `xl`)
 still draw until the apps have moved. Styles `solid`, `glass`, `subtle`, `outline`, `plain` (`glassProminent` is glass tinted); glass never
 changes the size. Shapes `pill`, `circle`, `squircle` (CSS `corner-shape: squircle`, Bloom's superellipse table on Android, the continuous

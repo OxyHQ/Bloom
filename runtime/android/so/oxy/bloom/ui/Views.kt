@@ -1760,6 +1760,8 @@ fun Button(
   onLongPress: (() -> Unit)? = null,
   // A height of its own in place of its rung's (the FAB's: the bar's height), its corners following it.
   height: Dp? = null,
+  // Its side room in place of its rung's, where the row that lays it out says (a post's action: the original EngagementBar's 6).
+  padding: Dp? = null,
 ) {
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
@@ -1815,12 +1817,13 @@ fun Button(
     on && linkInk == null && neutral && style == ButtonStyle.plain -> Colors.foreground
     else -> restFg
   }
-  // Bloom's Button scale (ADR 0015): compact 32, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
+  // Bloom's Button scale (ADR 0015): compact 28, regular 44 and large 52 on a touch screen (the web's under touch), then the older rungs
   // 24, 32, 36, 44, 56; each side's padding plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
   // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (rung, sidePad) = when (size) {
     ButtonSize.xs -> 24.dp to 10.dp
-    ButtonSize.compact, ButtonSize.sm -> 32.dp to 10.dp
+    ButtonSize.compact -> 28.dp to 10.dp
+    ButtonSize.sm -> 32.dp to 10.dp
     ButtonSize.md -> 36.dp to 12.dp
     ButtonSize.regular, ButtonSize.lg -> 44.dp to 12.dp
     ButtonSize.large -> 52.dp to 16.dp
@@ -1840,7 +1843,7 @@ fun Button(
   val corner = if (shape == ButtonShape.squircle || shape == ButtonShape.rounded) h * (ROUNDED_PERCENT / 100f) else Dp.Infinity
   // A link: the label's own line box and no side padding (the kit's `isLink`); it has no fill to round.
   val bare = isLink && !square
-  val padX = if (bare) 0.dp else sidePad
+  val padX = if (bare) 0.dp else padding ?: sidePad
   val geometry = when {
     square -> Modifier.size(h)
     bare -> Modifier
@@ -2168,11 +2171,12 @@ fun GroupedSectionItem(
 
 // ---- the post's action bar -----------------------------------------------------------
 // A post's actions (ADR 0015): each is Bloom's Button, plain and compact, its ink the neutral tint at rest and its tone's when on
-// (`selected`); the bar lays them out, bled by the compact Button's side padding (10) so the first glyph lines up with the content,
+// (`selected`); the bar lays them out at the original EngagementBar's row (each action its glyph and 2 above and below, 6 of room
+// each side, 4 between glyph and count), bled by those 6 so the first glyph lines up with the content,
 // and sizes their glyph (Bloom's EngagementBar rungs: 20 at `md`) and their 13 tabular count; the pop when a press turns one on, and
 // the count's roll.
 
-private const val ENGAGEMENT_BLEED = 10
+private const val ENGAGEMENT_BLEED = 6
 private const val ENGAGEMENT_COUNT_GAP = 4
 private const val ROLL_DISTANCE = 10
 
@@ -2374,8 +2378,10 @@ fun Action(
     label = label,
     modifier = modifier,
     onLongPress = onLongPress,
-    // A column's action (a video's) is as tall as its glyph over its count (a line of 18 and 4 above and below).
-    height = if (look.vertical) look.icon.dp + (ENGAGEMENT_COUNT_GAP + 26).dp else null,
+    // A column's action (a video's) is as tall as its glyph over its count (a line of 18 and 4 above and below); a row's, the original
+    // EngagementBar's: its glyph and 2 above and below, 6 of room each side.
+    height = if (look.vertical) look.icon.dp + (ENGAGEMENT_COUNT_GAP + 26).dp else look.icon.dp + 4.dp,
+    padding = if (look.vertical) null else ENGAGEMENT_BLEED.dp,
   )
 }
 

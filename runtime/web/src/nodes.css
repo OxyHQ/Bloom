@@ -1,13 +1,13 @@
-/* Bloom's control scale (docs/control-sizing.mdx, ADR 0015): a Button is `compact` (32), `regular` (36 under a fine pointer, 44 under touch:
+/* Bloom's control scale (docs/control-sizing.mdx, ADR 0015): a Button is `compact` (28), `regular` (36 under a fine pointer, 44 under touch:
    every app's default, a toolbar's circles and search, a glass button) or `large` (44, 52 under touch); a compact button's target is 44 under
-   touch, its paint 32. The older rungs (`xs` 24, `sm` 32, `md` 36, `lg` 44) stay for the controls not yet on the scale. A button's own sizes are
+   touch, past its box (it takes 28 of room, as Android's `clickable` widens a target without moving the layout), its paint 28. The older rungs (`xs` 24, `sm` 32, `md` 36, `lg` 44) stay for the controls not yet on the scale. A button's own sizes are
    the generated `.bl-button-<size>` rules, which read these. */
 :where(:root) {
   --bl-control-xs: 24px;
   --bl-control-sm: 32px;
   --bl-control-md: 36px;
   --bl-control-lg: 44px;
-  --bl-control-compact: 32px;
+  --bl-control-compact: 28px;
   --bl-control-regular: 36px;
   --bl-control-large: 44px;
   --bl-control-fab: 62px;
@@ -709,11 +709,22 @@
   --bl-btn-spinner: 16px;
 }
 /* The finger targets the whole button. Its material layers keep the authored
-   height, centered in the target, as in button/Button.web.tsx. */
+   height, centered in the target, as in button/Button.web.tsx. A compact button takes only its own room: its target reaches past its box to 44
+   (its label's `::after`, centred on the button), as Android's `clickable` widens a small target without moving the layout. */
 @media (pointer: coarse) {
-  .bl-button {
+  .bl-button-compact {
+    position: relative;
+  }
+  .bl-button-compact > .bl-button-label::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc((100% - 44px) / 2)) min(0px, calc((100% - 44px) / 2));
+  }
+  .bl-button:not(.bl-button-compact) {
     min-width: 44px;
     min-height: 44px;
+  }
+  .bl-button {
     border-color: transparent;
     box-shadow: none;
   }
@@ -6810,9 +6821,10 @@ html:not(.bl-bounded, #root.bl-bounded)
   --bl-frame-bottom: 0px;
 }
 
-/* `ActionBar` and `Action` (`Views.kt`, ADR 0015): each action is a Button (plain, compact: its height, padding, ink, press and focus are the
-   Button's), the bar lays them out, bled by the compact Button's padding and its label's (8 + 2) so the first glyph lines up with the content,
-   and sets their glyph's size (`--bl-act-icon`, the original `EngagementBar`'s rungs: 20 at `md`); the count is tabular, semibold when on. */
+/* `ActionBar` and `Action` (`Views.kt`, ADR 0015): each action is a Button (plain, compact: its ink, press, focus and target are the
+   Button's), the bar lays them out at the original `EngagementBar`'s row: each action as tall as its glyph and 2 more each way (24 at `md`),
+   6 of room each side of its glyph and count (4 apart), the row bled by those 6 so the first glyph lines up with the content, and sets their
+   glyph's size (`--bl-act-icon`: 20 at `md`) and the count (13, tabular, semibold when on). The compact Button's target reaches past its box. */
 /*needs:bl-actionbar*/
 .bl-actionbar {
   --bl-act-icon: 20px;
@@ -6820,8 +6832,18 @@ html:not(.bl-bounded, #root.bl-bounded)
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: calc(100% + 20px);
-  margin-inline: -10px;
+  width: calc(100% + 12px);
+  margin-inline: -6px;
+}
+.bl-actionbar .bl-action {
+  --bl-btn-height: calc(var(--bl-act-icon) + 4px);
+  --bl-btn-label-pad: 0px;
+  height: var(--bl-btn-height);
+  padding: 0 6px;
+  gap: 4px;
+}
+.bl-actionbar .bl-action > .bl-button-label {
+  gap: 4px;
 }
 .bl-actionbar-row {
   display: flex;
@@ -6836,7 +6858,9 @@ html:not(.bl-bounded, #root.bl-bounded)
   margin-inline: 0;
 }
 .bl-button-group > .bl-actionbar .bl-action {
+  --bl-btn-height: var(--bl-group-h);
   height: var(--bl-group-h);
+  padding: 0 12px;
 }
 .bl-actionbar-trailing {
   display: flex;
