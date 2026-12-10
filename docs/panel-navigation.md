@@ -117,7 +117,8 @@ no address bar: the system's Back goes to the active panel's stack (the page's, 
   saved for each viewer and synced) owns the places instead: `NavigationPanel(scroll:, onScroll:)` hands it each place as it is written (a screen left, the page hidden, an entry dropped) and
   restores from what it holds, so a reload, another device or another viewer's workspace comes back to them. On Android each stack holds its screens' saved state by entry.
 - **Motion.** A screen fades in as the chat's entrances do (150 ms, ease-out, off under reduced motion); `data-direction` on `.bl-navigation-screens` says `forward`, `back`
-  or `replace` (the first screen has none). On Android the stack's slide runs per stack.
+  or `replace` (the first screen has none). On Android the stack's slide runs per stack. A navigation can choose another transition for itself:
+  `push(route, transition: .sweep(from: .top))` turns the screen behind a band of colour on the web (`docs/sweep-transition.md`); Android and iOS play their own.
 - **Accessibility.** The stack has a polite live region that says the new screen's title; the focus goes to the screen that came in when the person was in that stack (or in
   no control: the link they pressed is gone), never taking it from a field in another panel; a link to the screen in front is `aria-current="page"` (Android: "Current
   page"); each stack is one traversal group on Android.

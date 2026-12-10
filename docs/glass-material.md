@@ -95,7 +95,7 @@ sample calls no `glassEffect` at all. Imitating it in Compose with AndroidLiquid
 | Rim | Kyant's highlight: `ceil(0.5 dp)` px inside the outline, white × `|dot(n, 45°)|` with his widened corner normal, added. Android: his `DefaultHighlightShaderString` verbatim, his stroke and mask blur drawn in the shader, at his paint's alpha 0.5. Web: a canvas picture per corner radius at the device's pixels, drawn as a nine-slice | Kyant |
 | Tint | the surface's fill at 0.4 (`--glass-clear` 55 % of a 0.72 fill); a prominent glass button its colour at 0.78 | Kyant's tabs (0.4) and tinted button (0.75) |
 | Panels | menus, sheets, dialogs frost under the same rim: their content comes first | Liquid Glass UI's frosted cards |
-| Shadow, press light, sweep | none: the owner's calls. The page sweep is not built | — |
+| Shadow, press light, sweep | none: the owner's calls. The page sweep is a navigation's transition, not the material (`docs/sweep-transition.md`) | — |
 | Rest, caching | nothing runs at rest; maps and rims baked once and kept (memory and storage); no lens while scrolling | Liquid Glass UI (loop only while moving, no picture during a scroll) |
 | iOS | the system's glass | Kotlin's page and sample |
 
@@ -145,7 +145,6 @@ press, the focus), then keeps its place and draws no frame (`wakeOnInteraction`)
 
 | What | Value | Cost |
 | --- | --- | --- |
-| Page sweep (Liquid Glass UI's `sweepPage`) | a sign-in or a payment as one wave | WebGL2 + a picture of the page + View Transitions, 1.5–2.7 s; a separate piece, not the material |
 | A WebGL glass on the web (Liquid Glass UI's engine) | its rim lighting, mirrored surroundings, Safari and Firefox | Bloom would rasterise the page itself and re-take it as it changes |
 | Measuring the backdrop's brightness (Kyant's adaptive luminance) | the tint flips over dark or light content | reading the backdrop back, which the web cannot do cheaply |
 | Shared-lens tab selection, gooey popups, droplet search | delight | per-frame while moving |
