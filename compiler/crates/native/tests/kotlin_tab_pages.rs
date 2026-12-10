@@ -107,7 +107,7 @@ fn a_settle_reads_the_tabs_as_they_are_now_and_ticks() {
     assert!(pages.contains("val paged = latestPaged.value"), "{pages}");
     assert!(pages.contains("val lead = latestLead.value"), "{pages}");
     assert!(pages.contains("if (PagerSettle.ticks(before, page, dragged)) tick.value()"), "{pages}");
-    assert!(pages.contains("DragInteraction.Start) dragged = true"), "{pages}");
+    assert!(pages.contains("DragInteraction.Start) {\n          dragged = true"), "{pages}");
     // The pages changing under the pager keep the tab chosen in front.
     assert!(pages.contains("LaunchedEffect(paged.map { it.route }, lead)"), "{pages}");
 }
@@ -126,10 +126,32 @@ fn a_swipe_a_page_scroller_started_is_that_scrollers() {
         pages.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)"),
         "{pages}"
     );
-    // The down is watched, never consumed.
+    // The down is watched, never consumed; only a lift after the pager dragged is.
     let fresh = &pages[pages.find("val freshGesture").unwrap()..];
     let fresh = &fresh[..fresh.find("val composed").unwrap()];
-    assert!(!fresh.contains("consume()"), "{fresh}");
+    assert_eq!(fresh.matches("consume()").count(), 1, "{fresh}");
+    assert!(
+        fresh.contains("if (PagerTaps.swallowsLift(dragsAtDown, pagerDrags[0])) change.consume()"),
+        "{fresh}"
+    );
+}
+
+/// A swipe that moved the pages presses nothing under the finger: the lift is consumed in the pass before the pages' (Initial), so a
+/// press there never runs (a swipe right on a video post opened the camera and pressed the post, Clips opening under the camera).
+#[test]
+fn a_swipe_that_moved_the_pages_presses_nothing() {
+    let navigation = runtime("Navigation.kt");
+    let pages = function(&navigation, "private fun <T : Any> TabPages(");
+    assert!(pages.contains("pagerDrags[0]++"), "{pages}");
+    assert!(
+        pages
+            .contains("awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }"),
+        "{pages}"
+    );
+    assert!(
+        runtime("PagerGestures.kt")
+            .contains("fun swallowsLift(dragsAtDown: Int, dragsNow: Int): Boolean = dragsNow > dragsAtDown")
+    );
 }
 
 /// Nothing the pages' offset moves is read in composition: a page's place beside the one in front and whether it is measured are derived

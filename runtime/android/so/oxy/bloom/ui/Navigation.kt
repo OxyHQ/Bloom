@@ -1206,6 +1206,8 @@ private fun <T : Any> TabPages(
   // The values the pager's long-lived effects read as they are now: the tabs a page is (Profile becomes one once the session says who
   // the reader is) and the leading page. Captured at their first run, a settle compared the pager with the tabs of the first frame, never
   // matched again, and the tab chosen stayed Home whatever page the finger left in front (the bar's plate on Home over Notifications).
+  // How many drags the pager has started: a lift after one is no tap ([PagerTaps]).
+  val pagerDrags = remember { intArrayOf(0) }
   val latestPaged = rememberUpdatedState(paged)
   val latestLead = rememberUpdatedState(lead)
   val latestLeadingOpen = rememberUpdatedState(leadingOpen)
@@ -1234,7 +1236,12 @@ private fun <T : Any> TabPages(
     // Whether a finger moved the pages since they last came to rest (a settle it made is felt; one a press or the app made is not).
     var dragged = false
     launch {
-      pager.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) dragged = true }
+      pager.interactionSource.interactions.collect {
+        if (it is androidx.compose.foundation.interaction.DragInteraction.Start) {
+          dragged = true
+          pagerDrags[0]++
+        }
+      }
     }
     var before = pager.settledPage
     androidx.compose.runtime.snapshotFlow { pager.settledPage }.collect { page ->
@@ -1286,11 +1293,20 @@ private fun <T : Any> TabPages(
         androidx.compose.ui.unit.Velocity(gestures.afterFling(available.x), 0f)
     }
   }
-  // Each finger down decides again (seen before any child, never consumed: a tap still reaches what it lands on).
+  // Each finger down decides again (seen before any child, never consumed: a tap still reaches what it lands on). A lift after the pager
+  // dragged is consumed before the pages see it ([PagerTaps]): a press under the finger never runs after a swipe moved the pages.
   val freshGesture = Modifier.pointerInput(gestures) {
     awaitEachGesture {
-      awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+      val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
       gestures.down()
+      val dragsAtDown = pagerDrags[0]
+      while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+        if (!change.pressed) {
+          if (PagerTaps.swallowsLift(dragsAtDown, pagerDrags[0])) change.consume()
+          break
+        }
+      }
     }
   }
   val composed = remember { mutableStateListOf<Any>() }

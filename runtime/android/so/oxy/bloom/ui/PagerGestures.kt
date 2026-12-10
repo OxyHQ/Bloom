@@ -39,6 +39,16 @@ internal class PageGestureOwner {
   fun afterFling(availableX: Float): Float = if (owner == Owner.Inner) availableX else 0f
 }
 
+internal object PagerTaps {
+  /**
+   * Whether a finger's lift must not reach the pages as a tap: the pager started a drag of its own since the finger went down
+   * ([dragsAtDown] then, [dragsNow] at the lift). A swipe right on a video post opened the camera and also pressed the post (Clips
+   * opened under the camera), as Android's views get ACTION_CANCEL once their parent intercepts; the lift is consumed before the pages
+   * see it, so no press of theirs runs after a drag.
+   */
+  fun swallowsLift(dragsAtDown: Int, dragsNow: Int): Boolean = dragsNow > dragsAtDown
+}
+
 internal object PagerSettle {
   /** Whether a settle is felt (the selection's tick): a finger moved the pages and they came to rest on another page. */
   fun ticks(before: Int, after: Int, dragged: Boolean): Boolean = dragged && before != after

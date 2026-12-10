@@ -5,6 +5,7 @@
 import so.oxy.bloom.ui.BarPlate
 import so.oxy.bloom.ui.PageGestureOwner
 import so.oxy.bloom.ui.PagerSettle
+import so.oxy.bloom.ui.PagerTaps
 import so.oxy.bloom.ui.TabAddresses
 
 sealed interface Route {
@@ -51,6 +52,10 @@ fun main() {
   // A tap: nothing moved.
   owner.down()
   check("a tap's fling", owner.afterFling(0f), 0f)
+
+  // A lift after the pager dragged is no tap; a tap (no drag since the down) still is.
+  check("a swipe that moved the pages", PagerTaps.swallowsLift(dragsAtDown = 3, dragsNow = 4), true)
+  check("a tap", PagerTaps.swallowsLift(dragsAtDown = 3, dragsNow = 3), false)
 
   // A settle is felt when a finger moved the pages to another page; a press's or the app's slide is not, nor a swipe back to the same page.
   check("swiped to the next page", PagerSettle.ticks(1, 2, dragged = true), true)
