@@ -27,7 +27,8 @@
 //   no style. The fallback and the content are the column's children, one at a time.
 
 import { type Child, bind, el, insert } from './core';
-import { type BloomElement, own } from './nodes';
+import { m$style } from './modifiers';
+import { type BloomElement, Button, own } from './nodes';
 import {
   $v,
   type Catcher,
@@ -241,11 +242,13 @@ function defaultFallback(
   bind(words.message, (value) => {
     text.textContent = value ?? WORDS.message;
   });
-  const button = el('button', 'bl-error-retry');
-  button.type = 'button';
+  // Bloom's Button (ADR 0015): solid, in the accent.
+  const label = document.createTextNode('');
   bind(words.retryLabel, (value) => {
-    button.textContent = value ?? WORDS.retry;
+    label.textContent = value ?? WORDS.retry;
   });
+  const button = m$style(Button(label), 'solid');
+  button.classList.add('bl-error-retry');
   button.addEventListener('click', () => current.retry());
   box.append(heading, text, button);
   return box;

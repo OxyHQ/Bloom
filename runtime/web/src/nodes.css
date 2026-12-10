@@ -22,7 +22,7 @@
 /* The DOM runtime's nodes, after Bloom's own components on the web (each rule names its source).
    Paints are the generated variables: a surface's `--bl-fill` and what its children sit on
    (`--bl-surface`), a button's palette (`--bl-btn-*`), a switch's (`--bl-switch-*`). */
-:where(.bl-button, .bl-switch, .bl-select, .bl-dialog-backdrop, .bl-dialog-close) {
+:where(.bl-button, .bl-switch, .bl-select, .bl-dialog-backdrop) {
   font: inherit;
   color: inherit;
   border: 0;
@@ -1243,10 +1243,7 @@
 .bl-tf > .bl-search-cancel {
   position: absolute;
   inset-inline-end: 0;
-  width: var(--bl-bottom-toolbar-control-size);
-  height: var(--bl-bottom-toolbar-control-size);
   z-index: 30;
-  border-radius: 50%;
 }
 .bl-tf > .bl-search-cancel[hidden] {
   display: none;
@@ -1345,58 +1342,9 @@
 .bl-tf-invalid > .bl-tf-glyph {
   color: var(--bl-tf-icon-invalid);
 }
-/* A plain neutral icon button (`Button`, `appearance="plain"`): the reveal eye and the clear ✕. */
-.bl-tf-action {
-  display: flex;
-  flex: 0 1 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  position: relative;
-  padding: 1px 0;
-  appearance: none;
-  border: 0 solid transparent;
-  border-radius: 9999px;
-  box-sizing: border-box;
-  overflow: clip;
-  overflow-clip-margin: 1px;
-  isolation: isolate;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  white-space: nowrap;
-  user-select: none;
-  color: var(--bl-tf-action-fg);
-  transition:
-    background-color var(--bl-tf-ms) ease,
-    border-color var(--bl-tf-ms) ease,
-    box-shadow var(--bl-tf-ms) ease,
-    color var(--bl-tf-ms) ease;
-}
-.bl-tf-action:hover:not(:disabled) {
-  background-color: var(--bl-tf-action-h);
-  color: var(--bl-tf-action-hfg);
-}
-.bl-tf-action:active:not(:disabled) {
-  background-color: var(--bl-tf-action-a);
-}
-.bl-tf-action:disabled {
-  color: var(--bl-tf-action-dfg);
-  cursor: default;
-}
-.bl-tf-action:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-.bl-tf-action-row {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-}
+/* A field's actions are Bloom's Button (`text-field.ts`, ADR 0015): the clear ✕ keeps its room after the text. */
 .bl-tf-action-icon {
   display: flex;
-  flex: 0 0 auto;
 }
 .bl-tf-action-icon > svg {
   /* A collapsed search's toggle sits on the field's own box, where no action sets a glyph size: the field's icon size draws it. */
@@ -1404,10 +1352,7 @@
   height: var(--bl-tf-glyph, var(--bl-tf-icon-size));
 }
 .bl-tf-clear {
-  width: 28px;
-  height: 28px;
   margin-inline-start: var(--bl-tf-trail);
-  --bl-tf-glyph: 16px;
 }
 .bl-tf-reveal {
   display: flex;
@@ -1416,16 +1361,13 @@
   z-index: 20;
 }
 .bl-tf-reveal > .bl-tf-action {
-  color: var(--bl-tf-icon);
-}
-.bl-tf-reveal > .bl-tf-action:hover:not(:disabled) {
-  color: var(--bl-tf-text);
+  --bl-btn-fg: var(--bl-tf-icon);
 }
 .bl-tf-invalid > .bl-tf-reveal > .bl-tf-action {
-  color: var(--bl-tf-icon-invalid);
+  --bl-btn-fg: var(--bl-tf-icon-invalid);
 }
 .bl-tf-disabled > .bl-tf-reveal > .bl-tf-action {
-  color: var(--bl-tf-icon-disabled);
+  --bl-btn-fg: var(--bl-tf-icon-disabled);
 }
 /*end*/
 
@@ -2003,8 +1945,6 @@
   position: relative;
   z-index: 1;
   flex-shrink: 0;
-  width: var(--bl-control-regular);
-  height: var(--bl-control-regular);
 }
 .bl-top-toolbar-search .bl-tf {
   min-height: var(--bl-control-regular);
@@ -7256,24 +7196,6 @@ html:not(.bl-bounded, #root.bl-bounded)
   line-height: 22px;
   color: var(--muted-foreground);
 }
-.bl-error-retry {
-  appearance: none;
-  border: 0;
-  border-radius: 9999px;
-  padding: 10px 24px;
-  font: inherit;
-  font-weight: 600;
-  color: var(--primary-foreground);
-  background: var(--primary);
-  cursor: pointer;
-}
-.bl-error-retry:active {
-  opacity: 0.7;
-}
-.bl-error-retry:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 /*end*/
 
 /*needs:bl-command*/
@@ -7592,32 +7514,6 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-toast-action,
 .bl-toast-close {
   flex: none;
-  cursor: pointer;
-  border-radius: 8px;
-  color: var(--muted-foreground);
-}
-.bl-toast-action {
-  padding: 4px 8px;
-  font-size: 14px;
-  line-height: 20px;
-  font-weight: 500;
-  color: var(--primary-text);
-}
-.bl-toast-close {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-}
-.bl-toast-action:hover,
-.bl-toast-close:hover {
-  background: var(--muted);
-}
-.bl-toast-action:focus-visible,
-.bl-toast-close:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 @keyframes bl-toast-in {
   from {

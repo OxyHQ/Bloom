@@ -22,9 +22,9 @@
 import { glass as makeGlass } from './glass';
 import { doc, el } from './core';
 import { $env, environmentValues, taker } from './environment';
-import { m$glass } from './modifiers';
+import { m$glass, m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
-import type { BloomElement } from './nodes';
+import { type BloomElement, Button } from './nodes';
 import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
@@ -100,21 +100,27 @@ function keyboardOf(
 const setAttr = (e: Element, name: string, value: string | null | undefined) =>
   value == null ? e.removeAttribute(name) : e.setAttribute(name, value);
 
-/** A plain neutral icon button (`Button appearance="plain" iconOnly`). */
-function actionButton(cls: string, path: string, size?: number): HTMLButtonElement {
-  const b = el('button', `bl-tf-action${cls ? ` ${cls}` : ''}`);
-  b.type = 'button';
-  // Bloom's button: its content row, and the icon's own box (`ButtonIcon`) around the glyph.
-  const row = el('span', 'bl-tf-action-row');
+/**
+ * A field's action (the clear ✕, the reveal eye, a collapsed search's toggle, a floating search's cancel): Bloom's Button (ADR 0015),
+ * icon-only, round, plain (`glass` for the floating search's cancel), compact unless it says; its glyph in a box it swaps (`setActionGlyph`).
+ */
+function actionButton(
+  cls: string,
+  path: string,
+  size?: number,
+  style: 'plain' | 'glass' = 'plain',
+  rung: 'compact' | 'regular' = 'compact',
+): BloomElement {
   const box = el('span', 'bl-tf-action-icon');
   box.setAttribute('aria-hidden', 'true');
   box.appendChild(glyph(path, size));
-  row.appendChild(box);
-  b.appendChild(row);
+  const b = m$iconOnly(m$shape(m$size(m$style(Button(box), style), rung), 'circle'));
+  b.classList.add('bl-tf-action');
+  if (cls) b.classList.add(cls);
   return b;
 }
 /** Swaps a button's glyph (the reveal eye). */
-function setActionGlyph(b: HTMLButtonElement, path: string): void {
+function setActionGlyph(b: HTMLElement, path: string): void {
   b.querySelector('.bl-tf-action-icon')?.replaceChildren(glyph(path));
 }
 
@@ -162,7 +168,7 @@ function field(
   makeGlass(paint);
   const rest = el('div', 'bl-tf-rest');
   let glass: HTMLElement | undefined;
-  let cancelSearch: HTMLButtonElement | null = null;
+  let cancelSearch: BloomElement | null = null;
   const ring = el('div', 'bl-tf-ring');
 
   // The adornments, each in its place in the row (`arrange`).
@@ -172,8 +178,8 @@ function field(
   let suffix: Element | null = null;
   let trailing: Element | null = null;
   let reveal: HTMLElement | null = null;
-  let clear: HTMLButtonElement | null = null;
-  let searchToggle: HTMLButtonElement | null = null;
+  let clear: BloomElement | null = null;
+  let searchToggle: BloomElement | null = null;
   // `.floatingLabel()`: the label drawn in the field, over the input, in place of the placeholder (the old kit's `FloatingLabelInput`).
   let floatingLabel: HTMLElement | null = null;
   const arrange = () =>
@@ -235,7 +241,7 @@ function field(
     e.classList.toggle('bl-tf-disabled', off);
     e.classList.toggle('bl-tf-invalid', invalid);
     if (reveal) (reveal.firstChild as HTMLButtonElement).disabled = off;
-    if (clear) clear.disabled = off;
+    if (clear) (clear as HTMLButtonElement).disabled = off;
     if (searchToggle) searchToggle.disabled = off;
   };
 
@@ -392,8 +398,7 @@ function field(
       if (mode === 'floating' && !glass) {
         glass = m$glass(el('div', 'bl-search-input-plate'));
         paint.replaceWith(glass);
-        cancelSearch = actionButton('bl-search-cancel', RiCloseLine, 20);
-        m$glass(cancelSearch);
+        cancelSearch = actionButton('bl-search-cancel', RiCloseLine, 20, 'glass', 'regular');
         cancelSearch.setAttribute('aria-label', TEXT_FIELD_WORDS.close);
         cancelSearch.hidden = true;
         cancelSearch.addEventListener('pointerdown', (event) => event.preventDefault());
@@ -582,7 +587,7 @@ function field(
     };
     handlers.collapsible = (mode: Value<boolean | string> = true) => {
       if (!searchToggle) {
-        searchToggle = actionButton('bl-search-toggle', RiSearchLine, 20);
+        searchToggle = actionButton('bl-search-toggle', RiSearchLine, 20, 'plain', 'regular');
         searchToggle.addEventListener('click', (event) => {
           event.stopPropagation();
           const next = !e.hasAttribute('data-search-open');

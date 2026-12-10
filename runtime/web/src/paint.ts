@@ -536,10 +536,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
         return {
           // The panel: the floating material over the page's own fill.
           '--bl-dialog-fill': translucentTint(page.surface),
-          // Its top toolbar's actions (`ToolbarActions`' group): a surface a level up from the page.
-          '--bl-dialog-action-fill': translucentTint(
-            resolveSurfaceLayer(page.theme, page.surface, 1).fill,
-          ),
         };
       }),
       options.asset?.('dialog.css') ?? '',
@@ -714,15 +710,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     const insetOf = (size: keyof typeof geometry) =>
       Math.max(0, (geometry[size].height - textField.textFieldText(size).lineHeight) / 2);
     const p = textField.resolveTextFieldPalette(step.theme, step.surface, false, insetOf('md'));
-    const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
-    const action = resolveButtonPalette(
-      'plain',
-      step.theme,
-      'neutral',
-      undefined,
-      layer.fill,
-      'surface',
-    );
     const vars: Record<string, string> = {
       '--bl-tf-bg': translucentTint(compositeOnto(p.background, step.surface)),
       '--bl-tf-bg-invalid': translucentTint(compositeOnto(p.backgroundInvalid, step.surface)),
@@ -736,11 +723,6 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       '--bl-tf-icon-disabled': p.iconDisabled,
       '--bl-tf-icon-invalid': p.iconInvalid,
       '--bl-tf-hint': p.hint,
-      '--bl-tf-action-fg': action.rest.foreground,
-      '--bl-tf-action-h': action.hover.background,
-      '--bl-tf-action-hfg': action.hover.foreground,
-      '--bl-tf-action-a': action.active.background,
-      '--bl-tf-action-dfg': action.disabled.foreground,
     };
     for (const size of TEXT_FIELD_SIZES) {
       vars[`--bl-tf-ph-${size}`] = textField.resolveTextFieldPalette(

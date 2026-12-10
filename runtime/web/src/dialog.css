@@ -159,30 +159,9 @@
   opacity: var(--bl-dialog-collapse, 0);
 }
 .bl-dialog-bar > .bl-dialog-actions {
-  --bl-fill: var(--bl-dialog-action-fill);
   position: absolute;
   top: 10px;
   right: 12px;
-  border-radius: 9999px;
-}
-.bl-dialog-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 9999px;
-  background: none;
-  color: var(--foreground);
-  cursor: pointer;
-  --bl-icon: 20px;
-}
-.bl-dialog-close:focus-visible {
-  outline: 2px solid var(--ring, currentColor);
-  outline-offset: 2px;
 }
 .bl-dialog-body {
   flex: 1 1 auto;

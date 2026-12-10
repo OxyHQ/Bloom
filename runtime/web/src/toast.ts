@@ -26,7 +26,8 @@ import {
   RiErrorWarningFill,
   RiInformationFill,
 } from './glyphs.generated';
-import { Icon } from './nodes';
+import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
+import { Button, Icon } from './nodes';
 import { spinnerGlyph } from './spinner';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
 
@@ -173,10 +174,12 @@ function fill(entry: Entry): void {
   if (options.description) body.appendChild(text('p', 'bl-toast-description', options.description));
   parts.push(body);
   if (options.action) {
-    const action = document.createElement('button');
-    action.type = 'button';
-    action.className = 'bl-toast-action';
-    action.textContent = options.action;
+    // Bloom's Button (ADR 0015): plain, compact, in the accent.
+    const action = m$size(
+      m$style(Button(document.createTextNode(options.action)), 'plain'),
+      'compact',
+    );
+    action.classList.add('bl-toast-action');
     action.addEventListener('click', () => {
       // The toast goes with its action, as a sonner action does; the action runs first.
       try {
@@ -188,11 +191,11 @@ function fill(entry: Entry): void {
     parts.push(action);
   }
   if (options.dismissible !== false) {
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'bl-toast-close';
+    const close = m$iconOnly(
+      m$shape(m$size(m$style(Button(glyph(RiCloseLine, 16)), 'plain'), 'compact'), 'circle'),
+    );
+    close.classList.add('bl-toast-close');
     close.setAttribute('aria-label', TEXT_FIELD_WORDS.close);
-    close.appendChild(glyph(RiCloseLine, 16));
     close.addEventListener('click', () => dismiss(entry.key));
     parts.push(close);
   }

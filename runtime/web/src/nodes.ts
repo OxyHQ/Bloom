@@ -10,7 +10,7 @@ import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
-import { m$frame } from './modifiers';
+import { m$frame, m$iconOnly, m$shape, m$style } from './modifiers';
 import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
@@ -1312,20 +1312,18 @@ export function dialogSurface(
     bar = el('div', 'bl-dialog-bar');
     const small = el('h2', 'bl-dialog-bar-title');
     small.id = `${id}-title`;
-    // The close action (`DialogHeader`'s, through `ToolbarActions`): an icon button in a group
-    // whose material is a surface one level up from the panel's.
+    // The close action (`DialogHeader`'s, through `ToolbarActions`): Bloom's Button, a glass circle with the close glyph (ADR 0015),
+    // at the bar's trailing end.
     const group = el('div', 'bl-dialog-actions');
-    makeGlass(group);
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'More actions');
-    const close = el('button', 'bl-dialog-close');
-    (close as HTMLButtonElement).type = 'button';
-    group.appendChild(close);
-    close.setAttribute('aria-label', 'Close');
     const glyph = el('span', 'bl-icon');
     glyph.setAttribute('aria-hidden', 'true');
     glyph.appendChild(svg(24, 24, CLOSE_PATH));
-    close.appendChild(glyph);
+    const close = m$iconOnly(m$shape(m$style(Button(glyph), 'glass'), 'circle'));
+    close.classList.add('bl-dialog-close');
+    close.setAttribute('aria-label', 'Close');
+    group.appendChild(close);
     close.addEventListener('click', dismiss);
     bar.append(small, group);
     const large = el('div', 'bl-dialog-title-block');
