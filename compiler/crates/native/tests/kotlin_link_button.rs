@@ -30,7 +30,7 @@ fn a_website_button_is_one_row_of_its_views_and_opens_its_link() {
     assert!(text.contains("Button(content = { ButtonRow {\n"), "{text}");
     assert!(
         text.contains(
-            "style = ButtonStyle.plain, linkTone = LinkTone.primary, size = ControlSize.sm, link = site)"
+            "style = ButtonStyle.plain, linkTone = LinkTone.primary, size = ButtonSize.sm, link = site)"
         ),
         "{text}"
     );
