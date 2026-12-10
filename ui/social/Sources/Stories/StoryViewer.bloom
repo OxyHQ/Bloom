@@ -498,8 +498,9 @@ struct StoryChrome: View {
             }
           }
         }
+        // The name's column takes the row's room, so the sound, the menu and close sit at its trailing edge.
+        .grow()
         .shrink(.normal)
-        Spacer()
         if shown.kind == .video {
           Button(Icon(muted ? .volumeMute : .volumeUp).foregroundStyle(.white))
           .iconOnly()
@@ -539,6 +540,7 @@ struct StoryChrome: View {
           .onPress { onClose() }
         }
       }
+      .frame(width: .full)
     }
     .padding(.horizontal, .md)
     .padding(.top, .sm)
