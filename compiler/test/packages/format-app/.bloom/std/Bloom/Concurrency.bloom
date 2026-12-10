@@ -12,6 +12,11 @@
 //
 //     let upload = Task.run { signal in try await api.perform(.post, "media", json: body, cancellation: signal) }
 //     upload.cancel()
+//
+// A deadline is `withTimeout`: the work's result, or a `TimeoutError` once the time is up first (the
+// work is then cancelled, and its result, should it still come, dropped):
+//
+//     let outcome = try await withTimeout(.seconds(12)) { signal in await boot(cancellation: signal) }
 
 extern module "./runtime" {
   private func sleepMs(_ ms: Double, _ signal: TaskSignal?) async throws
@@ -20,6 +25,7 @@ extern module "./runtime" {
   private func isCancellation(_ error: Error) -> Bool
   private func channel<T>() -> Channel<T>
   private func refreshRun(_ state: Binding<Bool>, _ action: () async -> Unit) -> Binding<Bool>
+  private func settlesWithin<T>(_ ms: Double, _ handle: TaskHandle<T>) async throws -> Bool
   private func actorQueue<A, T>(_ actor: A, _ work: () async throws -> T) async throws -> T
   @extern("actorQueue") private func actorQueueSync<A, T>(_ actor: A, _ work: () throws -> T) async throws -> T
 }
@@ -43,6 +49,26 @@ public func sleep(for duration: Duration, cancellation: TaskSignal? = none) asyn
 
 /// Whether `error` is a task's cancellation (not a failure to report).
 public func isCancelled(_ error: Error) -> Bool { isCancellation(error) }
+
+/// What `withTimeout` throws when its deadline passes before the work ends.
+public struct TimeoutError: Error, Equatable {
+  /// The deadline that passed.
+  public let duration: Duration
+}
+
+/// `work`'s result, or a `TimeoutError` once `duration` has passed first. At the deadline `work`'s
+/// signal fires (it is cancelled, as `Task.cancel()` does) and its result, should it still come, is
+/// dropped: the caller goes on at once, even when the work ignores its signal. What `work` throws
+/// before the deadline reaches the caller.
+public func withTimeout<T>(_ duration: Duration, _ work: (TaskSignal) async throws -> T) async throws -> T {
+  let running = Task.run(work)
+  let settled = try await settlesWithin(duration.milliseconds, running.handle)
+  if !settled {
+    running.cancel()
+    throw TimeoutError(duration: duration)
+  }
+  return try await running.value()
+}
 
 /// Work started now, which runs on until it ends or is cancelled.
 public struct Task<Success> {

@@ -22,6 +22,7 @@ extern module "./runtime" {
   private func compareStrings(_ a: String, _ b: String, _ locale: String) -> Int
   private func trimStart(_ s: String) -> String
   private func trimEnd(_ s: String) -> String
+  private func foldedForSearch(_ s: String) -> String
   private func sortedBy<T>(_ xs: [T], _ before: (T, T) -> Bool) -> [T]
   private func uniqueStrings(_ xs: [String]) -> [String]
   private func arrayOfRange(_ from: Int, _ to: Int, _ step: Int) -> [Int]
@@ -147,6 +148,13 @@ extension String {
 
   /// Trailing whitespace removed.
   public func trimmingEnd() -> String { trimEnd(self) }
+
+  /// Whether `other` is in this string, ignoring case and accents (Foundation's `localizedStandardContains`, how a search box
+  /// matches what was typed): «reunion» finds «Reunión», «ECOLE» finds «école». An empty `other` is in no string.
+  public func localizedStandardContains(_ other: String) -> Bool {
+    let needle = foldedForSearch(other)
+    return !needle.isEmpty && foldedForSearch(self).contains(needle)
+  }
 
   /// Padded at the start with `pad`'s characters to `length` characters.
   public func paddingStart(to length: Int, with pad: String = " ") -> String { padStart(self, length, pad) }

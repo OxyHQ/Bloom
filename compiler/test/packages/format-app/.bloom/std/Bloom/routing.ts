@@ -1,14 +1,7 @@
-// The standard library's navigation primitives (`Navigation.bloom`): the app's route table and
-// the navigator that draws it. `bloom build` writes the table from the app's `Routable` enum
-// and installs one of two navigators with it:
-//
-// - a Bloom build (`bloom build android`): the Bloom router (`router.ts`), Bloom's own stack,
-//   tabs, sheets and deep links over react-native-screens, with no Expo underneath;
-// - the Expo path (the web, `--with-expo`): expo-router's file routes (`routing-expo.ts`),
-//   which `bloom` writes under `.bloom/build/app/`.
-//
-// This file names neither: Metro bundles every `require` it sees, so the navigator a build
-// does not use never reaches its bundle.
+// The standard library's navigation primitives (`Navigation.bloom`) for a renderer with no navigator of its own. The DOM
+// (`bloom build web`, `bloom dev web`) draws them with its navigator (`navigator.ts`, which every build resolves
+// `./routing` to), and Android with the Kotlin runtime's stack; what is left here is the route table's paths and a React
+// root that a test of a module reaches only through the stand-in React module (`bloom test`).
 
 // An ES import, not `require`: a `require` resolves a package's CommonJS build, and
 // Bloom's must load as the rest of the app loads it.
@@ -136,7 +129,8 @@ export function navigationHref<R>(route: R): string {
   return routePath(route as Route, installed());
 }
 
-export function navigationPush<R>(route: R): void {
+/** A navigation's transition (`push(route, transition:)`): this renderer has one change of screen, its driver's, whatever is asked. */
+export function navigationPush<R>(route: R, _transition?: unknown): void {
   installed().driver.push(route as Route);
 }
 
@@ -144,13 +138,63 @@ export function navigationPush<R>(route: R): void {
  * `NavigationLink(route) { … }`: the DOM and the native host draw it (an `<a href>`, a pressable that pushes). This renderer draws no link
  * of its own: a `Button` whose action is `push(route)` is its stand-in.
  */
-export function navigationLink<R>(_route: R, _content: unknown): never {
+export function navigationLink<R>(_route: R, _content: unknown, _newPanel?: boolean): never {
   throw new Error(
     'Bloom: NavigationLink is drawn by the DOM and the native host; on this renderer use a Button that calls push(route)',
   );
 }
 
-export function navigationReplace<R>(route: R): void {
+/**
+ * `TabContent(of: route) { … }`: the DOM and the native host keep each tab's screen; this renderer has no tabs of its own, so the
+ * route's content is drawn as it is. The export is what lets a test reach a module whose views use `TabContent`.
+ */
+export function navigationTabContent<R>(route: R, content: (route: R) => Child): Child {
+  return content(route);
+}
+
+/**
+ * Panels, Forward and go(delta) are the DOM's and the native host's: each panel has a history of its own there (`docs/panel-navigation.mdx`). The React router's one
+ * stack has no Forward, and this renderer draws no panel.
+ */
+const notHere = (name: string): never => {
+  throw new Error(
+    `Bloom: ${name} is drawn by the DOM and the native host; the React router has one stack and no Forward`,
+  );
+};
+
+export function navigationPanel(..._args: unknown[]): never {
+  return notHere('NavigationPanel');
+}
+
+export function navigationForward(): void {
+  notHere('goForward()');
+}
+
+export function navigationGo(_delta: number): void {
+  notHere('go(_:)');
+}
+
+export function navigationCanGoForward(): boolean {
+  return false;
+}
+
+export function navigationHistorySnapshot(): never {
+  return notHere('navigationHistory()');
+}
+
+export function navigationOpenPanel<R>(_route: R): boolean {
+  return false;
+}
+
+export function navigationPresent<R>(_route: R): Promise<never> {
+  return notHere('present(_:)');
+}
+
+export function navigationComplete<T>(_value: T): void {
+  notHere('complete(_:)');
+}
+
+export function navigationReplace<R>(route: R, _transition?: unknown): void {
   installed().driver.replace(route as Route);
 }
 

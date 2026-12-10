@@ -11,6 +11,8 @@
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from './text';
+// Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
+import { localeChanged, trackLocale } from './locale-signal';
 
 // ---- strings ----------------------------------------------------------------
 //
@@ -94,7 +96,15 @@ export function repeatString(s: string, count: number): string {
 }
 
 export function compareStrings(a: string, b: string, locale: string): number {
-  return a.localeCompare(b, locale || undefined);
+  return a.localeCompare(b, locale || preferredLocale());
+}
+
+/** `localizedStandardContains`'s text: its accents taken off (decomposed, the combining marks dropped) and lower-cased in the page's language. */
+export function foldedForSearch(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLocaleLowerCase();
 }
 
 export function trimStart(s: string): string {
@@ -111,7 +121,7 @@ export function formatNumber(
   minFraction: number,
   maxFraction: number,
 ): string {
-  return n.toLocaleString(locale || undefined, {
+  return n.toLocaleString(locale || preferredLocale(), {
     minimumFractionDigits: minFraction,
     maximumFractionDigits: maxFraction,
   });
@@ -128,11 +138,11 @@ export function formatCurrency(
   const options: Intl.NumberFormatOptions = { style: 'currency', currency };
   if (minFraction >= 0) options.minimumFractionDigits = minFraction;
   if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
-  return n.toLocaleString(locale || undefined, options);
+  return n.toLocaleString(locale || preferredLocale(), options);
 }
 
 export function formatCompact(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale || undefined, {
+  return new Intl.NumberFormat(locale || preferredLocale(), {
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(n);
@@ -295,7 +305,7 @@ export function formatDate(
     if (time !== 'omitted') options.timeStyle = time as Intl.DateTimeFormatOptions['timeStyle'];
   }
   if (timeZone) options.timeZone = timeZone;
-  return new Intl.DateTimeFormat(locale || undefined, options).format(ms);
+  return new Intl.DateTimeFormat(locale || preferredLocale(), options).format(ms);
 }
 
 /**
@@ -314,7 +324,7 @@ export function formatDateFields(
   const all: Intl.DateTimeFormatOptions = { ...fields };
   if (hourCycle) all.hourCycle = hourCycle as Intl.DateTimeFormatOptions['hourCycle'];
   if (timeZone) all.timeZone = timeZone;
-  const format = new Intl.DateTimeFormat(styleLocale || locale || undefined, all);
+  const format = new Intl.DateTimeFormat(styleLocale || locale || preferredLocale(), all);
   if (amPM !== 'omitted') return format.format(ms);
   // The parts without the day period, and the space that set it apart.
   const parts = format.formatToParts(ms);
@@ -330,8 +340,21 @@ export function formatDateFields(
 }
 
 export function formatRelative(value: number, unit: string, locale: string, style: string): string {
-  return new Intl.RelativeTimeFormat(locale || undefined, {
+  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
     numeric: 'auto',
+    style: style as Intl.RelativeTimeFormatStyle,
+  }).format(value, unit as Intl.RelativeTimeFormatUnit);
+}
+
+/** `formatRelative` always with the number (`numeric: "always"`): "1 day ago", never "yesterday". */
+export function formatRelativeNumeric(
+  value: number,
+  unit: string,
+  locale: string,
+  style: string,
+): string {
+  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
+    numeric: 'always',
     style: style as Intl.RelativeTimeFormatStyle,
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
 }
@@ -401,12 +424,31 @@ export function dateFromParts(
     : new Date(year, month - 1, day, hour, minute, second).getTime();
 }
 
+// The device's locale and time zone, read once and again only when the browser says its languages changed: making an
+// `Intl.DateTimeFormat` to ask is a fraction of a millisecond on a phone, and every date a feed row formats asked (45 ms of
+// a Mention page's first load on the Pixel). A time zone changed under an open page is read again with the next language change
+// or the next time the page comes back to the front.
+let deviceOptions: Intl.ResolvedDateTimeFormatOptions | undefined;
+let listening = false;
+function resolvedDeviceOptions(): Intl.ResolvedDateTimeFormatOptions {
+  if (!listening) {
+    listening = true;
+    const forget = () => {
+      deviceOptions = undefined;
+    };
+    globalThis.addEventListener?.('languagechange', forget);
+    globalThis.document?.addEventListener?.('visibilitychange', forget);
+  }
+  deviceOptions ??= Intl.DateTimeFormat().resolvedOptions();
+  return deviceOptions;
+}
+
 export function currentLocale(): string {
-  return Intl.DateTimeFormat().resolvedOptions().locale;
+  return resolvedDeviceOptions().locale;
 }
 
 export function currentTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return resolvedDeviceOptions().timeZone;
 }
 
 // ---- URL ----------------------------------------------------------------------
@@ -623,6 +665,74 @@ export async function request(
 }
 
 /**
+ * `HTTPClient.download`: `request`, its body (when the status is 200–299) saved as a file the browser downloads under `name` (an `<a download>`
+ * over a `blob:` URL, as `saveFile` does), typed `mimeType` or the response's own type; the bytes stay a `Blob`, never text. `text` is
+ * `'saved'` once handed to the browser (a browser says nothing of where the person put it); for any other status it is the body, read whole,
+ * and nothing is saved.
+ */
+export async function requestDownload(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  name: string,
+  mimeType: string,
+): Promise<HTTPReply> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  const timer = timeoutMs > 0 ? setTimeout(abort, timeoutMs) : undefined;
+  try {
+    const response = await fetch(url, { method, headers, body, signal: controller.signal });
+    const out: Record<string, string> = {};
+    response.headers.forEach((value, key) => {
+      out[key] = value;
+    });
+    if (response.status < 200 || response.status > 299) {
+      return { status: response.status, text: await response.text(), headers: out };
+    }
+    const doc = (globalThis as { document?: Document }).document;
+    if (!doc?.body) throw new Error('Bloom: nowhere to save a file here (no DOM)');
+    const received = await response.blob();
+    const blob = mimeType ? new Blob([received], { type: mimeType }) : received;
+    const link = doc.createElement('a');
+    const href = URL.createObjectURL(blob);
+    link.href = href;
+    link.download = name;
+    link.style.display = 'none';
+    doc.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Revoking at once can cancel the download the click has only just queued.
+    setTimeout(() => URL.revokeObjectURL(href), 0);
+    return { status: response.status, text: 'saved', headers: out };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
+ * A request that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive`, which the browser sends even while the
+ * page is torn down (a report flushed on `visibilitychange` or `pagehide`), with its headers, unlike `navigator.sendBeacon`.
+ * Nothing of the answer is read and a failure (a network error, a body past the browser's 64 KB keepalive budget) is dropped.
+ */
+export function requestKeepalive(
+  method: string,
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  body: string | undefined,
+): void {
+  try {
+    fetch(url, { method, headers, body, keepalive: true }).catch(() => undefined);
+  } catch {
+    // A `fetch` that throws before it starts (no `fetch`, a refused URL) is the failure dropped.
+  }
+}
+
+/**
  * `request`, the body handed to `onChunk` as it arrives: text a chunk at a time (decoded as a stream,
  * so a character is never split), over `fetch`'s `ReadableStream`. A status outside 200–299 has its
  * body read whole into `text`, and `onChunk` is never called. A `fetch` with no stream body (React
@@ -737,6 +847,57 @@ export async function requestUpload(
       reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
     };
     xhr.send(form);
+  });
+}
+
+/**
+ * `HTTPClient.putFileRange`: bytes `start..<end` of the file at `fileURL` (a `blob:` URL a picker gave) PUT to `url`, an absolute presigned URL,
+ * over `XMLHttpRequest` (its upload events are the progress `fetch` has none of). Nothing else rides along: no header of the caller's, no
+ * credentials (the URL signs exactly the part's length). `onProgress` hears the bytes sent; the status is the caller's to read, and a network
+ * failure, the timeout or an aborted `signal` throws.
+ */
+export async function requestPutRange(
+  url: string,
+  fileURL: string,
+  start: number,
+  end: number,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  onProgress: (sent: number) => void,
+): Promise<HTTPReply> {
+  const blob = await (await fetch(fileURL)).blob();
+  const part = blob.slice(start, end);
+  return new Promise<HTTPReply>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.withCredentials = false;
+    if (timeoutMs > 0) xhr.timeout = timeoutMs;
+    const abort = () => xhr.abort();
+    signal?.addEventListener('abort', abort);
+    const done = () => signal?.removeEventListener('abort', abort);
+    xhr.upload.onprogress = (event) => onProgress(event.loaded);
+    xhr.onload = () => {
+      done();
+      if (xhr.status >= 200 && xhr.status < 300) onProgress(part.size);
+      resolve({ status: xhr.status, text: xhr.responseText, headers: {} });
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new Error('network error'));
+    };
+    xhr.ontimeout = () => {
+      done();
+      reject(new Error('timeout'));
+    };
+    xhr.onabort = () => {
+      done();
+      reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    };
+    if (signal?.aborted) {
+      abort();
+      return;
+    }
+    xhr.send(part);
   });
 }
 
@@ -879,6 +1040,18 @@ export function spawn<T>(work: (signal: AbortSignal) => Promise<T>): TaskHandle<
   // An unawaited task's failure is not an unhandled rejection: it is read through `value`.
   value.catch(() => undefined);
   return { value, signal: controller.signal, cancel: () => controller.abort() };
+}
+
+/** Whether `handle` ends (with a value or a throw) within `ms`: `withTimeout`'s race. */
+export function settlesWithin<T>(ms: number, handle: TaskHandle<T>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), Math.max(0, ms));
+    const settle = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    handle.value.then(settle, settle);
+  });
 }
 
 export function awaitAll<T>(values: readonly Promise<T>[]): Promise<readonly T[]> {
@@ -1091,15 +1264,44 @@ export function bundleBuild(): number {
 
 /** A window the desktop's way fits: 768 CSS pixels wide (the web's `md`) and a fine pointer. */
 const REGULAR = '(min-width: 768px) and (pointer: fine)';
+/** A window wide enough for panels side by side: 1024 CSS pixels (the web's `lg`, where `AppShell` docks its sidebar). */
+const WIDE = '(min-width: 1024px)';
+
+type Media = (query: string) => MediaQueryList;
 
 export function viewportRegular(): boolean {
-  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
   return match ? match(REGULAR).matches : false;
 }
 
+export function viewportWide(): boolean {
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  return match ? match(WIDE).matches : false;
+}
+
+/** The window's own listener (`Viewport.update`), which each threshold a view asks `viewportFits` about also tells. */
+let viewportChanged: (() => void) | undefined;
+/** One media query for each threshold asked, kept for the window's life. */
+const fitQueries = new Map<number, MediaQueryList>();
+
 export function observeViewport(onChange: () => void): void {
-  const match = (globalThis as { matchMedia?: (query: string) => MediaQueryList }).matchMedia;
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  viewportChanged = onChange;
   match?.(REGULAR).addEventListener('change', onChange);
+  match?.(WIDE).addEventListener('change', onChange);
+}
+
+/** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
+export function viewportFits(width: number): boolean {
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  if (!match) return true;
+  let query = fitQueries.get(width);
+  if (!query) {
+    query = match(`(min-width: ${width}px)`);
+    query.addEventListener('change', () => viewportChanged?.());
+    fitQueries.set(width, query);
+  }
+  return query.matches;
 }
 
 export function isDevelopment(): boolean {
@@ -1126,16 +1328,108 @@ export function subscribeLocale(listener: () => void): () => void {
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
   catalogs.set(locale, catalog as Catalog);
+  if (bootCatalog) return;
+  bootCatalog = catalog as Catalog;
+  // The page's first strings: its root says their language (`<html lang>`, `dir`) from the start.
+  localeChanged(currentPreferred());
 }
 
+/**
+ * Where each locale's catalog is, relative to the page's base (`bloom build web` writes one file per locale, `en`'s and
+ * the language's strings folded into each): the page loads the one of its locale before it is drawn, and another when
+ * `Locale.prefer` names it.
+ */
+let catalogSources: Readonly<Record<string, string>> | undefined;
+/** The first catalog registered: what a key shows while the preferred locale's catalog loads. */
+let bootCatalog: Catalog | undefined;
+const catalogLoads = new Map<string, Promise<void>>();
+/** The locale the page's catalog was last chosen for, which the page's head loads first on the next visit. */
+const LOCALE_KEY = 'bloom.locale';
+
+export function registerCatalogSources(sources: Readonly<Record<string, string>>): void {
+  catalogSources = sources;
+}
+
+/** The catalog file's locale for `locale`: its own, its language's, else `en`'s. */
+function catalogFor(locale: string): string | undefined {
+  if (!catalogSources) return undefined;
+  const language = locale.split('-')[0] ?? locale;
+  return [locale, language, 'en'].find((l) => catalogSources?.[l] !== undefined);
+}
+
+/** Loads the catalog of `locale` when it is not loaded (the views reading the locale are told once it is). */
+export function loadCatalog(locale: string): Promise<void> {
+  const name = catalogFor(locale);
+  if (name === undefined || catalogs.has(name) || typeof fetch !== 'function')
+    return Promise.resolve();
+  const loading = catalogLoads.get(name);
+  if (loading) return loading;
+  const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
+  const load = fetch(`${base}${catalogSources?.[name]}`)
+    .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))))
+    .then((catalog: unknown) => {
+      registerCatalog(name, catalog);
+      // The strings of the locale shown: everything that read them draws again with them.
+      if (catalogFor(currentPreferred()) === name) announceLocale();
+    })
+    .catch(() => {
+      // Offline or gone: the strings stay as they are, and the next preference asks again.
+      catalogLoads.delete(name);
+    });
+  catalogLoads.set(name, load);
+  return load;
+}
+
+/** Each `setPreferredLocale`'s turn: a preference whose catalog is still loading when another is made is not applied. */
+let preferring = 0;
+
+/**
+ * `Locale.prefer`: strings are shown in `locale` from now on. Its catalog is loaded first when the page has none of it, and the
+ * locale changes once it is there, so every string and format changes in one frame, never through the fallback's words.
+ */
 export function setPreferredLocale(locale: string): void {
-  const before = preferredLocale();
-  preferred = locale || undefined;
-  if (preferredLocale() !== before) for (const listener of [...localeListeners]) listener();
+  const next = locale || undefined;
+  const turn = ++preferring;
+  const shown = next ?? currentLocale();
+  if (catalogSources) {
+    try {
+      globalThis.localStorage?.setItem(LOCALE_KEY, shown);
+    } catch {
+      // No storage: the next visit starts from the device's locale.
+    }
+    const name = catalogFor(shown);
+    if (name !== undefined && !catalogs.has(name) && typeof fetch === 'function') {
+      // Offline or gone, it is applied all the same, its strings the fallback's.
+      void loadCatalog(shown).then(() => {
+        if (turn === preferring) applyPreferredLocale(next);
+      });
+      return;
+    }
+  }
+  applyPreferredLocale(next);
 }
 
-export function preferredLocale(): string {
+function applyPreferredLocale(next: string | undefined): void {
+  const before = currentPreferred();
+  preferred = next;
+  if (currentPreferred() !== before) announceLocale();
+}
+
+/** The locale changed, or its strings arrived: the renderer's readers and the views' subscriptions draw again. */
+function announceLocale(): void {
+  localeChanged(currentPreferred());
+  for (const listener of [...localeListeners]) listener();
+}
+
+/** The locale strings are shown in, read where no renderer tracks it. */
+function currentPreferred(): string {
   return preferred ?? currentLocale();
+}
+
+/** The locale strings are shown in: the one `Locale.prefer` set, else the device's. A binding that reads it draws again when it changes. */
+export function preferredLocale(): string {
+  trackLocale();
+  return currentPreferred();
 }
 
 function lookup(
@@ -1147,7 +1441,7 @@ function lookup(
   const language = locale.split('-')[0] ?? locale;
   const general = catalogs.get(language)?.[key];
   if (general !== undefined) return general;
-  return catalogs.get('en')?.[key];
+  return catalogs.get('en')?.[key] ?? bootCatalog?.[key];
 }
 
 /** The string for `key` in the preferred locale, its `{name}`s replaced; the key itself when missing. */
@@ -1158,11 +1452,17 @@ export function localize(
   inLocale?: string,
   defaultValue?: string,
 ): string {
-  const locale = inLocale ?? preferredLocale();
-  const found = lookup(key, locale);
+  // Read even with a locale given: a catalog that arrives, or a new preference, draws the string again wherever it was made.
+  trackLocale();
+  const locale = inLocale ?? currentPreferred();
+  // A package's key under its name (`OxyServices::notifications.title`, the compiler's for a package's own strings): its entry there
+  // (the package's own where an app's entry of the same key replaced it), else the key alone.
+  const at = key.indexOf('::');
+  const own = at < 0 ? key : key.slice(at + 2);
+  const found = lookup(key, locale) ?? (at < 0 ? undefined : lookup(own, locale));
   let text: string;
   // A key no catalog has: its default (filled as a catalog's string is), else the key itself.
-  if (found === undefined) text = defaultValue ?? key;
+  if (found === undefined) text = defaultValue ?? own;
   else if (typeof found === 'string') text = found;
   else {
     // A count of exactly 0 takes a `zero` form where the catalog has one, in every language
@@ -1173,7 +1473,7 @@ export function localize(
         : count === 0 && found.zero !== undefined
           ? 'zero'
           : pluralCategory(count, locale);
-    text = found[category] ?? found.other ?? key;
+    text = found[category] ?? found.other ?? own;
   }
   return text.replace(
     /\{(\w+)\}/g,
@@ -1268,15 +1568,17 @@ export function actorQueue<A, T>(actor: A, work: () => T | Promise<T>): Promise<
  * `.refreshable { … }`'s binding: a pull writes `true`, which sets the view's refreshing
  * state and runs the action; its end (or failure) clears the state, ending the spinner.
  */
-export function refreshRun(
-  state: readonly [boolean, (value: boolean) => void],
+export function refreshRun<V extends boolean | (() => boolean)>(
+  state: readonly [V, (value: boolean) => void],
   action: () => Promise<void> | void,
-): readonly [boolean, (value: boolean) => void] {
+): readonly [V, (value: boolean) => void] {
+  // The binding's value, or (on the DOM) a getter of it, read when the pull lands.
   const [refreshing, set] = state;
+  const now = () => (typeof refreshing === 'function' ? refreshing() : refreshing);
   return [
     refreshing,
     (next) => {
-      if (!next || refreshing) return;
+      if (!next || now()) return;
       set(true);
       Promise.resolve()
         .then(action)

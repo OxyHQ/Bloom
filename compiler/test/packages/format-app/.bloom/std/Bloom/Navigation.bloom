@@ -24,6 +24,10 @@
 // `struct Logo: View { let home: Routable; var body: some View { NavigationLink(home) { Text("Gemies") } } }`, which the
 // app draws as `Logo(home: Route.feed)`.
 //
+// Each panel of a window (a Deck, a split) has a navigator of its own: `NavigationPanel(id:, active:, …) { NavigationStack(…) }` keeps a history for the stacks in it (Back,
+// `goForward()`, `go(_:)`, a serializable `NavigationHistory`), a link opens in the panel it is drawn in or, with `newPanel: true`, in a new one, and the browser's address bar
+// is the active panel's. A page of one stack needs none of it (docs/panel-navigation.md).
+//
 // The routes are the enum's cases: `bloom build` reads the enum from the module graph and
 // writes the router's route table from it (each case a route, its associated values the
 // route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
@@ -50,23 +54,64 @@
 //     }
 //
 // The pattern is a path: segments between `/`, each a literal (`details`), a value (`:id`) or a literal prefix and a value (`@:handle`:
-// `:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once; every label is in the path, except
-// an Optional last one, which a path may leave off (not after a prefix). A case's address is its pattern, the `@` written as it is (never
+// `:` ends the prefix and starts the value's label). Every `:label` is one of the case's labels, once. A label the path does not name is the address's
+// query (`@route("/feeds/view")` over `case feedView(descriptor: String)` is `/feeds/view?descriptor=trending`): an Optional one may be left off, any other is
+// required, and an address without it names no case; an Optional last value may also be left off the path (not after a prefix). The DOM reads and writes the
+// query; a Kotlin table is given a link's path alone, so it opens such a case only when its query values are all Optional (`null`), and its `href` is the path.
+// A case's address is its pattern, the `@` written as it is (never
 // `%40`), the values percent-encoded; a link written `%40pepe` is read as `@pepe`. A path names the case that matches it, the cases tried by how
 // fixed their first segment is: a literal one (`settings`, `agents/:id`) first, then a prefix and a value (`@:handle`), then a bare value
 // (`/:slug`), fewer values first, then as declared. So a static route wins over a dynamic one and `/@pepe` is never taken for a static
 // route (a case's name has no `@`). It is read by the native Kotlin host (`Navigation.open`, `href`, `gemies://@pepe` and `https://gemies.ai/@pepe`
 // links: `App(schemes:, links:)`'s filters admit every path) and the DOM's navigator (the address bar, `pushState`, `popstate`, a reload).
 // The React router (`--with-expo`, the React Native build) does not read it, and `bloom build` says so.
+//
+// `@redirect("/")` above a case makes it an address and not a screen of its own (`/deck` of an app that turns a mode on and goes home): once the case's screen has
+// appeared (the app's effect on it runs) the stack replaces its entry with the route the path names, as expo-router's `Redirect` does, so no entry of the redirecting
+// case is left in the stack or the browser's history. A page opened at it starts with that entry alone (nothing under it, no tape seeded in the browser), so the
+// browser's Back leaves the app as at any first page. The case has no values and the path is a route's (`/` the root, a query allowed). The DOM reads it; Android has
+// no address bar, so the case is an ordinary one there, drawn with its own screen.
+//
+// `@tab("/@:handle")` above a case makes it a tab of the screen at that address (its values the case's): the stack moving between two cases whose tab
+// addresses are the same once their values are filled in (`/@pepe` and `/@pepe/media`) keeps the screen drawn and changes only its `TabContent`, so a
+// view around the tabs (a profile's banner, its summary, its strip) is neither rebuilt nor read again. Each tab is still an entry and an address: Back
+// returns to the tab before, a reload and a link open the tab they name. The screen is drawn by the arm of its first case, so the cases of one screen share
+// an arm (`case .profilePosts, .profileMedia:`). The DOM and Android read it.
+//
+// A screen's route values are reactive inputs: the screen reads them where it uses them (`.task(id: id)`), so it can stay while its address changes. A
+// `replace` with the case in front is the same entry at its new address (Clips following the reel in front): the same screen, its values changed in place,
+// no history step. `@reuse` above a case (`@reuse struct WatchScreen: View` in file routes) makes a push of another address of it over the screen in front
+// a new entry drawn by that same screen (Watch's next video: Back gives the video before back, the player stays); any other case pushed again is a screen
+// of its own over the one before. The DOM and Android read it (`docs/panel-navigation.md`).
+//
+// A last segment `*rest` is a catch-all: the rest of the path, one segment or more, as a `[String]` value (`@route("/docs/*rest")` over
+// `case docs(rest: [String])` is `/docs/guides/start`). It is tried after the other routes of its rank, and one at the top (`/*path`) after every other.
+//
+// File routes (ADR 0010): with `routes: "app"` on its target in `Package.bloom`, the files of the target's `app/` folder are the routes. The toolchain
+// writes this enum (each file's address as its `@route`, a screen that only draws `Redirect(to:)` as `@redirect`) and `RouteScreen(route:)` from them
+// into `Routes.generated.bloom`: `index.bloom` is `/`, `p/[id].bloom` is `/p/:id`, `@[handle].bloom` is `/@:handle`, `docs/[...rest].bloom` is
+// `/docs/*rest`, a group `(shop)/` adds no segment, `_layout.bloom` is the view around its folder's screens (`let content: View`), `_tabs.bloom` the
+// same view kept while the stack moves between its folder's screens (its tabs: each case gets `@tab`, and `content` is `TabContent`), and `+not-found.bloom`
+// any other address. A file's one non-`private` view is its screen, which names the case (`PostScreen` is `Route.post`); its stored properties
+// without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: [Tab<R>], _ sheets: [R], _ action: Tab<R>?, _ destination: (R) -> View) -> View
-  private func navigationPush<R>(_ route: R)
-  private func navigationReplace<R>(_ route: R)
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> Tab<R>?, _ destination: (R) -> View) -> View
+  private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
+  private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
+  private func navigationPresent<R, T>(_ route: R) async throws -> T?
+  private func navigationComplete<T>(_ value: T)
   private func navigationCanGoBack() -> Bool
   private func navigationHref<R>(_ route: R) -> String
-  private func navigationLink<R>(_ route: R, _ content: View) -> View
+  private func navigationLink<R>(_ route: R, _ content: View, _ newPanel: Bool) -> View
+  private func navigationTabContent<R>(_ route: R, _ content: (R) -> View) -> View
+  private func navigationForward()
+  private func navigationGo(_ delta: Int)
+  private func navigationCanGoForward() -> Bool
+  private func navigationHistorySnapshot() -> NavigationHistory
+  private func navigationOpenPanel<R>(_ route: R) -> Bool
+  private func navigationPanel(_ id: String, _ active: (() -> Bool)?, _ source: String?, _ state: (() -> NavigationHistory?)?, _ onChange: ((NavigationHistory) -> Unit)?, _ openPanel: ((String) -> Unit)?, _ scroll: (() -> [String: [Int]]?)?, _ onScroll: (([String: [Int]]) -> Unit)?, _ content: () -> View) -> View
 }
 
 /// An enum whose cases are the app's screens: `NavigationStack`'s routes.
@@ -95,34 +140,130 @@ public struct TabBadge: Equatable {
   public func tinted(_ tone: TabBadgeTone) -> TabBadge { TabBadge(count: count, tone: tone) }
 }
 
-/// A page of the tab bar: its route (a case without associated values), its title and its icon (a
-/// Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity").
+/// A person's picture in a destination's glyph place (an app's Profile: the reader's own avatar), a tab's (`Tab(…).avatar(…)`) or a sidebar row's
+/// (`SidebarNavItem(avatar:)`): Bloom's `Avatar`, round, as big as the glyph it stands for. `url` is the picture; without one, the initial of `name`
+/// on its tint; with neither, Bloom's empty avatar (nobody signed in). `loading` while the person is still being read: a skeleton disc. Selected,
+/// it stays as it is: the row's fill or the tab's pill says so, as for any glyph.
+public struct DestinationAvatar: Equatable {
+  public let url: String?
+  public var name: String? = none
+  public var loading: Bool = false
+}
+
+/// A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new
+/// there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app
+/// draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the
+/// navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))`
+/// draws a person's picture in the glyph's place.
 public struct Tab<R> {
   public let route: R
   public let title: String
   public let icon: String
   public var marker: TabBadge? = none
+  public var action: (() -> Void)? = none
+  public var picture: DestinationAvatar? = none
 
   /// The tab with a badge on it (`none` takes it off).
-  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge) }
+  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge, action: action, picture: picture) }
+
+  /// The tab whose press runs `action` instead of selecting it.
+  public func onSelect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
+
+  /// The tab with a person's picture in its glyph's place (`DestinationAvatar`: its `url`, else the initial of its `name`, else Bloom's empty avatar; a
+  /// skeleton disc while `loading`); `none` gives the glyph back.
+  public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as
 /// sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:`
 /// is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).
-public func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View {
-  navigationRoot(tabs, sheets, action, destination)
+///
+/// A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's
+/// Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen
+/// that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read
+/// again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves
+/// the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the
+/// tab bar is kept once it has been shown, as a tab navigator keeps its tabs. `.onScreenFocus` runs each time a screen is in front again, and its
+/// end each time the screen is covered.
+///
+/// The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an
+/// unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.
+///
+/// `leading:` is a page before the first tab on Android and iOS, as Instagram's camera before its Home: a swipe towards the start on the
+/// first tab uncovers it, following the finger, and a fling or the half way settles it open or back; Back, or a swipe towards the end,
+/// returns to the first tab, and the tab bar is not drawn over it. `leadingOpen` is whether it is settled open (true only once the page
+/// rests in front, never while it is peeked at), and setting it opens or closes it: a page that runs a camera starts it on true and
+/// lets it go on false. The web draws no leading page (its first tab takes the swipe as before).
+public func NavigationStack<R>(
+  root: R,
+  tabs: [Tab<R>] = [],
+  sheets: [R] = [],
+  action: Tab<R>? = none,
+  leading: View? = none,
+  leadingOpen: Binding<Bool>? = none,
+  destination: (R) -> View,
+) -> View {
+  navigationRoot({ tabs }, { sheets }, { action }, destination)
 }
 
-/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`.
-public func push<R>(_ route: R) { navigationPush(route) }
+/// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's
+/// own (the toolbars turn into the next screen's), or one the app chooses for this navigation alone, such as `.sweep(from: .top)`.
+public func push<R>(_ route: R, transition: NavigationTransition = .automatic) { navigationPush(route, transition) }
 
-/// Goes to `route` in place of the screen in front.
-public func replace<R>(_ route: R) { navigationReplace(route) }
+/// Goes to `route` in place of the screen in front, with `transition` as `push` takes it.
+public func replace<R>(_ route: R, transition: NavigationTransition = .automatic) { navigationReplace(route, transition) }
+
+/// How a navigation's screen change is drawn (`push(route, transition:)`): Bloom's own, or a sweep (`.sweep`).
+public enum NavigationTransitionKind {
+  case automatic
+  case sweep
+}
+
+/// Where a sweep comes from: a side of the screen (`leading` and `trailing` follow the writing), or `center`, a ring that opens from the
+/// control that was pressed.
+public enum SweepEdge {
+  case top
+  case bottom
+  case leading
+  case trailing
+  case center
+}
+
+/// How the screen changes on one navigation. `.automatic` is Bloom's own change and the default of every `push`; `.sweep(from:)` turns the
+/// screen behind a band of colour that crosses it (Liquid Glass UI's Sweep), for the one step that changes everything (signing in, paying,
+/// opening the product), never for every link: it takes the whole screen for under two seconds, and a press, a scroll or a key ends it.
+/// On the web it is drawn with WebGL inside a view transition; under reduced motion, without WebGL or view transitions, and on Android and
+/// iOS, the screen changes as it always does (docs/sweep-transition.md).
+public struct NavigationTransition: Equatable {
+  public let kind: NavigationTransitionKind
+  /// Where a sweep comes from.
+  public let from: SweepEdge
+
+  /// Bloom's own change of screen.
+  public static var automatic: NavigationTransition { NavigationTransition(kind: .automatic, from: .top) }
+  /// The screen turns behind a band of colour from `from` (a ring out of the pressed control with `.center`).
+  public static func sweep(from: SweepEdge = .top) -> NavigationTransition { NavigationTransition(kind: .sweep, from: from) }
+}
 
 /// Back to the screen under this one (or closes the sheet in front). On an expo-router app that
 /// registers no stack, expo-router's `router.back()`.
 public func dismiss() { navigationBack() }
+
+/// Presents `route` (its sheet when the stack lists it in `sheets:`, else pushed over the screen in front) and returns the value its
+/// screen completes with (`complete(value)`), or `none` once the screen goes another way: Back, a drag down, the backdrop, Escape,
+/// `dismiss()`, a replace. The value's type is the one the call is given (`let files: [FileRef]? = await present(Route.filePicker)`), as
+/// SwiftUI's presented flows and Expo's awaited routes hand a result back to the screen that opened them. A route the stack shows without opening a screen over the one in front (a tab chosen) returns `none` at once.
+public func present<R, T>(_ route: R) async -> T? {
+  do {
+    return try await navigationPresent(route)
+  } catch {
+    return none
+  }
+}
+
+/// Inside a screen opened with `present(route)`: closes it, back to the screen under it, and its `present` returns `value`. With no
+/// presentation open it is `dismiss()`.
+public func complete<T>(_ value: T) { navigationComplete(value) }
 
 /// Whether `dismiss()` has somewhere to go back to: a screen under this one, a tab other than the
 /// first, or (with no stack registered) expo-router's history.
@@ -136,6 +277,80 @@ public func href<R>(_ route: R) -> String { navigationHref(route) }
 /// ⌘/Ctrl-click and a middle click open it in a new tab, and a plain click goes there without a reload; focus, hover and a press show as a
 /// button's do. On Android it is a pressable of the same look as a toolbar button's (a small scale and dimming while it is held), read to a screen reader
 /// as a button, that pushes the route. `route` is any route (`Route.post(id: "42")`, or a `Routable` a library view was given): that view needs not know the app's enum.
-public func NavigationLink<R>(_ route: R, _ content: () -> View) -> View {
-  navigationLink(route, content())
+public func NavigationLink<R>(_ route: R, newPanel: Bool = false, _ content: () -> View) -> View {
+  navigationLink(route, content(), newPanel)
+}
+
+/// The tab in front of a tabs view: `content` drawn for the stack's route in front, when the stack moves to another tab of the same view (cases
+/// with one `@tab` address, as file routes' `_tabs.bloom` writes them). The view around it stays: the stack keeps the screen while it moves between its
+/// tabs (each tab is still an entry of the history and an address, so Back returns to the tab before and a link opens the tab it names). With a value
+/// that is no route (`TabContent(of: feed) { key in … }`, the key a screen's own strip chooses), the tabs are that view's own: drawn again with another
+/// value, it draws `content` for it. Each tab is kept once it is drawn: another tab chosen covers it, and choosing it again (its strip, Back) shows it as
+/// it was left, its state and data, where it was scrolled to, nothing drawn or read again, no `.task` run again; `.onScreenFocus` in it runs each time it
+/// is the tab shown (say which tab is shown there, not in a `.task`). A view the screen built once and hands to each tab (a profile's summary and strip)
+/// goes with the tab shown and never moves. The switch is at once: the tab chosen is in place in the frame the choice reaches it (a tab drawn the first
+/// time shows its own skeleton there, never the tab before), with no motion on the web, so the head and the strip a screen draws in each tab stay as
+/// they were and only the tab's content changes (on Android it fades in over the one before). `route` is the route the screen was drawn with: `content`
+/// is given the one in front.
+///
+/// ```swift
+/// case .profilePosts, .profileMedia:
+///   ProfileTabs(username: username) { TabContent(of: route) { tab in ProfileTab(route: tab) } }
+/// ```
+public func TabContent<R>(of route: R, content: (R) -> View) -> View {
+  navigationTabContent(route, content)
+}
+
+/// One screen of a history: its `key` is unique in the history (a screen's scroll place is kept by it) and its `path` is the address the app's routes name
+/// (`/post/42`), so a history is plain data: it is saved as JSON and draws the same screens when it is read back.
+public struct HistoryEntry: Codable, Equatable {
+  public let key: String
+  public let path: String
+}
+
+/// The history of one stack (`NavigationPanel`'s `state:`): its entries, oldest first, and the place of the screen in front. Back moves the place down, Forward up,
+/// and a push throws away what is ahead of the place. A host (a Deck) saves it with its panel and hands it back to restore the panel's screens.
+public struct NavigationHistory: Codable, Equatable {
+  public let entries: [HistoryEntry]
+  public let index: Int
+}
+
+/// Forward to the screen Back left, in the stack this is called from; nothing when there is none.
+public func goForward() { navigationForward() }
+
+/// `delta` screens along the stack's history: `go(-2)` is back twice, `go(1)` forward once; the history's ends stop it.
+public func go(_ delta: Int) { navigationGo(delta) }
+
+/// Whether `goForward()` has somewhere to go: Back left a screen ahead of the one in front.
+public func canGoForward() -> Bool { navigationCanGoForward() }
+
+/// The history of the stack this is called from, as plain data to save (`NavigationPanel`'s `onChange` gives it on every change).
+public func navigationHistory() -> NavigationHistory { navigationHistorySnapshot() }
+
+/// Opens `route` in a new panel of the host (a Deck's `openPanel`); `false`, and nothing opened, when the panel has no host that can.
+public func openInNewPanel<R>(_ route: R) -> Bool { navigationOpenPanel(route) }
+
+/// A panel's stacks: every `NavigationStack` drawn in `content` keeps a history of its own (its screens, Back, Forward, scroll places), so the panels of a window navigate
+/// apart; without a panel a stack is the page's own, which the browser's history follows. Panels are for a shell that draws several (a Deck, a split).
+///
+/// - `id` names the panel (unique in the window, the same each time it is made again): it scopes its keys and scroll places.
+/// - `active` says whether the person is in this panel (a closure, read where the panel draws: a panel made again for each change would lose its screens). The active panel shows its screen in the browser's address bar and gets the browser's Back and Forward; the
+///   others never touch the address.
+/// - `source` is the path its stack starts from when it has no history yet (`/explore`); the app's root without one.
+/// - `state` and `onChange` keep the history where the host wants it. With `state` (a closure over the host's own state: a Deck's observable panel) the history is
+///   controlled: the stack draws what it returns and `onChange` asks to change it, so the host stores what it is given and the stack draws it back; `none` starts from
+///   `source`. With `onChange` alone the panel keeps its own history and tells the host each time (to save it). `NavigationHistory` is plain data.
+/// - `openPanel` opens a path in a new panel (the Deck's add): what `NavigationLink(…, newPanel: true)`, a ⌘/Ctrl-click on a link and `openInNewPanel(route)` call.
+/// - `scroll` and `onScroll` keep where each screen of the stack was scrolled to, by the entry's `key` (the pixels of each of its scrollers), where the host keeps the panel. `scroll` (a closure over
+///   the host's state) gives the places to put a screen back at when it is drawn, `none` for none held; `onScroll` is told all of them each time one is written (a screen left, the page
+///   hidden), so a reload, another device or another viewer's workspace restores them. Without `scroll` the session's own places are the ones restored. The DOM reads them; Android's
+///   stacks keep each screen's saved state by entry and read neither.
+///
+///     NavigationPanel(id: panel.id, active: { deck.active == panel.id }, source: panel.source,
+///                     state: { panel.history }, onChange: { h in panel.history = h }, openPanel: { path in deck.add(path) },
+///                     scroll: { panel.places }, onScroll: { p in panel.places = p }) {
+///       NavigationStack(root: Route.feed) { route in screen(route) }
+///     }
+public func NavigationPanel(id: String, active: (() -> Bool)? = none, source: String? = none, state: (() -> NavigationHistory?)? = none, onChange: ((NavigationHistory) -> Unit)? = none, openPanel: ((String) -> Unit)? = none, scroll: (() -> [String: [Int]]?)? = none, onScroll: (([String: [Int]]) -> Unit)? = none, content: () -> View) -> View {
+  navigationPanel(id, active, source, state, onChange, openPanel, scroll, onScroll, content)
 }

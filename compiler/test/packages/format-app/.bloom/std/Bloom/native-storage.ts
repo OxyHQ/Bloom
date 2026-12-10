@@ -1,14 +1,6 @@
-// The native modules a store keeps its values in (`kv`: expo-sqlite, `secure`: expo-secure-store,
-// `file`: expo-file-system), required where a store first needs one. On the web this module is
-// `native-storage.web.ts`, which requires none, so a web bundle never carries them.
-export function nativeStorageModule(kind: string): unknown {
-  switch (kind) {
-    case 'kv':
-      return require('expo-sqlite');
-    case 'secure':
-      return require('expo-secure-store');
-    case 'file':
-      return require('expo-file-system');
-  }
+// The native modules a store would keep its values in: none. The web keeps them in `localStorage` (`stores.ts`), and
+// Android's stores are the Kotlin runtime's, so no JavaScript build carries expo-sqlite, expo-secure-store or
+// expo-file-system (the React Native build that required them is gone).
+export function nativeStorageModule(_kind: string): unknown {
   return undefined;
 }

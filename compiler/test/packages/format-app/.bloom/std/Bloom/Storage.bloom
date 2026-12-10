@@ -1,4 +1,4 @@
-// Bloom (I/O): `KeyValueStore`, `SecureStore` and `FileStore`.
+// Bloom (I/O): `KeyValueStore`, `SecureStore`, `FileStore` and `SessionStore`.
 //
 //     let prefs = KeyValueStore(name: "settings")
 //     prefs.setBool(true, for: "notifications.likes")
@@ -97,6 +97,18 @@ public struct SecureStore: Equatable {
   public let name: String
 }
 
+/// Small values for this visit only: the web's `sessionStorage`, which belongs to the tab (a reload keeps them, another tab
+/// never sees them, closing the tab ends them), and memory for the app's process on Android and iOS, never written to the
+/// device. A payment link's open session or an operation key written before its request, which must survive a reload of
+/// the tab but not outlive it, belong here. A browser that refuses storage (a sandboxed frame) keeps them in memory for
+/// the page's life.
+///
+///     let visit = SessionStore(name: "checkout")
+///     visit.setValue(OpenSession.self, open, for: "link:\(linkId)")
+public struct SessionStore: Equatable {
+  public let name: String
+}
+
 /// Larger values (documents, caches of responses), by path within the app's storage.
 public struct FileStore: Equatable {
   public let name: String
@@ -162,6 +174,49 @@ extension KeyValueStore {
 
   /// Every key of the store.
   public var keys: [String] { keysOf("kv", self.name) }
+
+  /// Removes every key of the store.
+  public func clear() {
+    for key in self.keys { self.remove(key) }
+  }
+}
+
+extension SessionStore {
+  /// The string at `key`, or `none`.
+  public func string(_ key: String) -> String? { get("session", self.name, key) }
+
+  /// The boolean at `key`, or `none`.
+  public func bool(_ key: String) -> Bool? { self.string(key).map { $0 == "true" } }
+
+  /// The integer at `key`, or `none`.
+  public func int(_ key: String) -> Int? { self.string(key).flatMap { $0.toInt() } }
+
+  /// Stores `value` at `key`.
+  public func set(_ value: String, for key: String) { put("session", self.name, key, value) }
+
+  /// Stores a boolean at `key`.
+  public func setBool(_ value: Bool, for key: String) { put("session", self.name, key, value ? "true" : "false") }
+
+  /// The `T` stored at `key` (as JSON), or `none` when absent or no longer decodable.
+  public func value<T>(_ codec: Codec<T>, for key: String) -> T? {
+    guard let text = self.string(key) else { return none }
+    do {
+      return try JSON.decode(codec, from: text)
+    } catch {
+      return none
+    }
+  }
+
+  /// Stores `value` at `key` as JSON.
+  public func setValue<T>(_ codec: Codec<T>, _ value: T, for key: String) {
+    put("session", self.name, key, JSON.encode(codec, value))
+  }
+
+  /// Removes `key`.
+  public func remove(_ key: String) { put("session", self.name, key, none) }
+
+  /// Every key of the store.
+  public var keys: [String] { keysOf("session", self.name) }
 
   /// Removes every key of the store.
   public func clear() {

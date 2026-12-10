@@ -66,6 +66,34 @@ extern module "./runtime" {
     _ timeoutMs: Double,
     _ onProgress: (Double) -> Void,
   ) async throws -> HTTPReply
+  /// Bytes `start..<end` of the file at `fileURL` PUT to `url`, an absolute presigned URL, with nothing of the caller's (no header, no
+  /// credentials), streamed, not read whole. `onProgress` hears the bytes sent.
+  private func requestPutRange(
+    _ url: String,
+    _ fileURL: String,
+    _ start: Int,
+    _ end: Int,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ onProgress: (Int) -> Void,
+  ) async throws -> HTTPReply
+  /// `request` whose body, when the status is 200–299, is saved as a file the person keeps (`HTTPClient.download`): the web downloads it
+  /// (a `blob:` URL the browser saves), Android asks where to put it (the Storage Access Framework) and copies the body there. The bytes
+  /// never cross into Bloom as text. The reply's `text` is `"saved"` once saved (or handed to the browser), empty when the person backed
+  /// out of the system's dialog; for a status outside 200–299 it is the body, read whole, and nothing is saved.
+  private func requestDownload(
+    _ method: String,
+    _ url: String,
+    _ headers: [String: String],
+    _ body: String?,
+    _ signal: TaskSignal?,
+    _ timeoutMs: Double,
+    _ name: String,
+    _ mimeType: String,
+  ) async throws -> HTTPReply
+  /// `request` that outlives the page (`HTTPClient.beacon`): `fetch`'s `keepalive` on the web, a request the process sends on
+  /// elsewhere; nothing of its answer is read, and a failure is dropped.
+  private func requestKeepalive(_ method: String, _ url: String, _ headers: [String: String], _ body: String?)
   private func stringifyJSON(_ value: JSONValue, _ indent: Int) -> String
   private func parseJSON(_ text: String) -> JSONValue
   private func errorStatus(_ error: Error) -> Int?
@@ -236,17 +264,21 @@ extension HTTPClient {
     self.baseURL.appending(path: path).appendingQuery(query)
   }
 
-  /// One request; throws an `HTTPError` unless its status is 200–299.
+  /// One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's
+  /// polling frames), or none.
   public func send(
     _ method: HTTPMethod,
     _ path: String,
     query: [String: String] = [:],
     json body: JSONValue? = none,
+    text plain: String? = none,
     cancellation: TaskSignal? = none,
   ) async throws -> HTTPResponse {
     let target = self.url(path, query: query)
-    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
-    let text = body.map { stringifyJSON($0, 0) }
+    let base = body != none
+      ? self.headers.setting("content-type", "application/json")
+      : (plain != none ? self.headers.setting("content-type", "text/plain;charset=UTF-8") : self.headers)
+    let text = body.map { stringifyJSON($0, 0) } ?? plain
     let seen = self.refreshGeneration()
     var reply = try await request(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), text, cancellation, self.timeoutSeconds * 1000.0)
     if reply.status == 401 {
@@ -333,6 +365,63 @@ extension HTTPClient {
     return response
   }
 
+  /// One part of a file PUT straight to storage (a presigned multipart upload's part): bytes `start..<end` of `file` (a `file:`,
+  /// `content:` or `blob:` URL a picker gave) sent to `url`, an absolute presigned URL. Nothing else rides along, no header and no
+  /// credentials, as the URL signs exactly the part's length; a redirect is not followed. The bytes are streamed, not held whole, and
+  /// `onProgress` hears how many were sent. The status is the caller's to read (a 403 is an expired URL to ask again for); a network
+  /// failure, the `timeout` (seconds) or `cancellation` throws.
+  ///
+  ///     let reply = try await HTTPClient.putFileRange(partURL, file: document.url, start: 0, end: partSize)
+  ///     if reply.status == 403 { … ask for a fresh URL … }
+  public static func putFileRange(
+    _ url: URL,
+    file: URL,
+    start: Int,
+    end: Int,
+    timeout: Double = 300.0,
+    cancellation: TaskSignal? = none,
+    onProgress: ((Int) -> Void)? = none,
+  ) async throws -> HTTPResponse {
+    let report = onProgress ?? { sent in }
+    let reply = try await requestPutRange(url.absoluteString, file.absoluteString, start, end, cancellation, timeout * 1000.0, report)
+    return HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+  }
+
+  /// `GET path` saved as a file the person keeps (a PDF, an export): the request goes with the client's headers and its authorizer, a 401
+  /// refreshes once as `send` does, and the body is saved under `name` as the MIME type `type` (the response's own when empty), without
+  /// reading it into Bloom: the web downloads it, Android asks where to save it and copies the body there. True once saved, false when the
+  /// person backs out of the system's dialog; throws an `HTTPError` (and saves nothing) unless the status is 200–299, and the platform's
+  /// error on a network failure, a timeout, a cancellation or a place with nowhere to save (a server, a test).
+  ///
+  ///     if try await api.download("v1/quotes/\(id)/pdf", name: "\(number).pdf", type: "application/pdf") { toast(saved) }
+  public func download(
+    _ path: String,
+    query: [String: String] = [:],
+    name: String,
+    type: String = "",
+    cancellation: TaskSignal? = none,
+  ) async throws -> Bool {
+    let target = self.url(path, query: query)
+    let seen = self.refreshGeneration()
+    var reply = try await requestDownload("GET", target.absoluteString, await self.authorizedHeaders("GET", target, self.headers), none, cancellation, self.timeoutSeconds * 1000.0, name, type)
+    // A 401 saved nothing, so the request can go again.
+    if reply.status == 401 {
+      if try await self.refreshed(seen) {
+        reply = try await requestDownload("GET", target.absoluteString, await self.authorizedHeaders("GET", target, self.headers), none, cancellation, self.timeoutSeconds * 1000.0, name, type)
+      }
+    }
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(
+        status: reply.status,
+        body: reply.text,
+        message: "GET \(target.absoluteString): \(reply.status)",
+        response: response,
+      )
+    }
+    return reply.text == "saved"
+  }
+
   /// `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent
   /// events or a newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
   public func streamLines(
@@ -383,6 +472,19 @@ extension HTTPClient {
     cancellation: TaskSignal? = none,
   ) async throws {
     let _ = try await self.send(method, path, json: body, cancellation: cancellation)
+  }
+
+  /// A request that outlives the page (`method`: `POST` by default): what a report flushed as the page hides or closes is sent with
+  /// (an analytics batch). On the web `fetch`'s `keepalive`, so the browser still sends it while the page is torn down, with
+  /// the client's headers and the authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry); elsewhere an
+  /// ordinary request the app's process sends on. Its answer is not read, a 401 is not refreshed and a failure is dropped:
+  /// it returns once the request is handed to the platform. A browser takes at most 64 KB of keepalive bodies at a time.
+  ///
+  ///     AppLifecycle.onChange { front in if !front { Task { await api.beacon("telemetry", json: batch) } } }
+  public func beacon(_ path: String, method: HTTPMethod = .post, query: [String: String] = [:], json body: JSONValue? = none) async {
+    let target = self.url(path, query: query)
+    let base = body == none ? self.headers : self.headers.setting("content-type", "application/json")
+    requestKeepalive(verb(method), target.absoluteString, await self.authorizedHeaders(verb(method), target, base), body.map { stringifyJSON($0, 0) })
   }
 }
 

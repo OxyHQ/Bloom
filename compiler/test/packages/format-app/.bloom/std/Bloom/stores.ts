@@ -3,12 +3,12 @@
 // Apart from `runtime.ts`, so a library that keeps no store never reaches them. Not
 // `storage.ts`: a case-blind file system (macOS, Windows) reads that as `Storage.ts`.
 
-// The native store modules, by platform (`native-storage.web.ts` requires none).
+// The native store modules: none on the web (`native-storage.ts`), where the values live in `localStorage`.
 import { nativeStorageModule } from './native-storage';
 
 // ---- storage ------------------------------------------------------------------
 
-/** Where a store's strings live: `kv` (`KeyValueStore`), `secure` (`SecureStore`), `file` (`FileStore`). */
+/** Where a store's strings live: `kv` (`KeyValueStore`), `secure` (`SecureStore`), `file` (`FileStore`), `raw` (`RawLocalStorage`). */
 export type StorageBackend = {
   get(name: string, key: string): string | undefined;
   set(name: string, key: string, value: string | undefined): void;
@@ -31,6 +31,58 @@ function webStorage(prefix: string): StorageBackend | undefined {
         if (k?.startsWith(start)) out.push(k.slice(start.length));
       }
       return out;
+    },
+  };
+}
+
+/**
+ * `session` (`SessionStore`): the tab's `sessionStorage`, under `bloom.session:<name>:<key>`. Reaching it can throw (a
+ * sandboxed frame's `SecurityError`), and so can a write (the quota): then the value stays in memory for the page's life.
+ */
+function sessionWebStorage(): StorageBackend | undefined {
+  let ss: Storage | undefined;
+  try {
+    ss = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+  } catch {
+    return undefined;
+  }
+  if (!ss) return undefined;
+  const store = ss;
+  const full = (name: string, key: string) => `bloom.session:${name}:${key}`;
+  const kept = memoryStorage();
+  const missing = new Set<string>();
+  return {
+    get: (name, key) => {
+      const at = full(name, key);
+      if (missing.has(at)) return kept.get(name, key);
+      try {
+        return store.getItem(at) ?? undefined;
+      } catch {
+        return kept.get(name, key);
+      }
+    },
+    set: (name, key, value) => {
+      const at = full(name, key);
+      try {
+        if (value === undefined) store.removeItem(at);
+        else store.setItem(at, value);
+        missing.delete(at);
+        kept.set(name, key, undefined);
+      } catch {
+        missing.add(at);
+        kept.set(name, key, value);
+      }
+    },
+    keys: (name) => {
+      const start = `bloom.session:${name}:`;
+      const out = new Set<string>(kept.keys(name));
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k?.startsWith(start)) out.add(k.slice(start.length));
+        }
+      } catch {}
+      return [...out];
     },
   };
 }
@@ -260,10 +312,63 @@ export function setStorageBackend(kind: string, backend: StorageBackend): void {
   backends[kind] = backend;
 }
 
+/**
+ * `raw` (`RawLocalStorage`): `localStorage` under each key exactly as given, the store's name
+ * ignored, so a key is shared with the origin's other code. Reaching `localStorage` can throw (a
+ * sandboxed frame's `SecurityError`), and so can a write (the quota): then the value stays in memory.
+ */
+function rawWebStorage(): StorageBackend | undefined {
+  let ls: Storage | undefined;
+  try {
+    ls = (globalThis as { localStorage?: Storage }).localStorage;
+  } catch {
+    return undefined;
+  }
+  if (!ls) return undefined;
+  const store = ls;
+  const kept = new Map<string, string | undefined>();
+  return {
+    get: (_name, key) => {
+      if (kept.has(key)) return kept.get(key);
+      try {
+        return store.getItem(key) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    set: (_name, key, value) => {
+      try {
+        if (value === undefined) store.removeItem(key);
+        else store.setItem(key, value);
+        kept.delete(key);
+      } catch {
+        kept.set(key, value);
+      }
+    },
+    keys: () => {
+      const out: string[] = [];
+      try {
+        for (let i = 0; i < store.length; i++) {
+          const k = store.key(i);
+          if (k !== null) out.push(k);
+        }
+      } catch {}
+      return out;
+    },
+  };
+}
+
 function backend(kind: string): StorageBackend {
   let found = backends[kind];
   if (!found) {
-    found = webStorage(`bloom.${kind}`) ?? nativeStorage(kind) ?? memoryStorage();
+    // Off the web `raw` is the key-value store under the name it is given (`bloom.raw`).
+    // `session` is the tab's on the web and memory elsewhere: no native module keeps it.
+    found =
+      kind === 'raw'
+        ? (rawWebStorage() ?? backend('kv'))
+        : kind === 'session'
+          ? (sessionWebStorage() ?? memoryStorage())
+          : (webStorage(`bloom.${kind}`) ?? nativeStorage(kind) ?? memoryStorage());
     backends[kind] = found;
   }
   return found;
@@ -294,7 +399,7 @@ const nativeKinds: Record<string, boolean> = {};
  * (`setStorageBackend`, a test's or an app's own, wins).
  */
 export function storageIsNative(kind: string): boolean {
-  if (kind in backends) return false;
+  if (kind in backends || kind === 'session') return false;
   let native = nativeKinds[kind];
   if (native === undefined) {
     native = false;
