@@ -493,3 +493,32 @@ fn a_program_of_the_storage_module_is_written_bloom_storages_stores() {
         !without.iter().any(|p| p.starts_with("so/oxy/bloom/storage/") || p.ends_with("StorageExterns.kt"))
     );
 }
+
+/// An observed `var isMuted` beside `func setMuted(_:)` (the standard library's `AudioSession`): Kotlin names the property's setter
+/// `setMuted`, the same JVM method as the function's, so the setter takes another JVM name (the compile failed with a platform
+/// declaration clash); a `var muted` beside `func setMuted(_:)` is the plain case.
+#[test]
+fn an_is_property_beside_its_setter_function_takes_another_jvm_name() {
+    let root = std::env::temp_dir().join(format!("bloom-native-is-setter-{}", std::process::id()));
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Setters\",\n  platforms: [.android(26)],\n  targets: [.module(\"Sound\")]\n)\n",
+        ),
+        (
+            "Sources/Sound/Session.bloom",
+            "@Observable\npublic final class Session {\n  public private(set) var isMuted: Bool = false\n  public private(set) var isLoud: Bool = false\n  public init() {}\n  public func setMuted(_ muted: Bool) { isMuted = muted }\n  public func toggleLoud() { isLoud = !isLoud }\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("  @set:JvmName(\"setIsMuted\\$field\")\n  var isMuted"), "{text}");
+    assert!(!text.contains("JvmName(\"setIsLoud"), "{text}");
+}

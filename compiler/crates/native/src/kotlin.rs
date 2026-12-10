@@ -3720,18 +3720,24 @@ impl<'a> Emitter<'a> {
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
                 // `var identifier` beside `func setIdentifier(_:)` (or `let x` beside `func getX()`):
-                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged.
+                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged. Kotlin names
+                // an `isMuted` property's setter `setMuted` (its getter stays `isMuted`), so `func setMuted(_:)`
+                // beside `var isMuted` is that clash too.
                 let cap = capitalize(&field.name);
-                let clashes = |prefix: &str, arity: usize| {
+                let set_cap = match field.name.strip_prefix("is") {
+                    Some(rest) if rest.starts_with(|c: char| c.is_ascii_uppercase()) => rest.to_string(),
+                    _ => cap.clone(),
+                };
+                let clashes = |prefix: &str, named: &str, arity: usize| {
                     members.iter().any(|f| {
                         matches!(&f.kind, TypeMemberKind::Func(g)
-                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{cap}") && g.params.len() == arity)
+                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{named}") && g.params.len() == arity)
                     })
                 };
-                if *mutable && clashes("set", 1) {
+                if *mutable && clashes("set", &set_cap, 1) {
                     let _ = writeln!(body, "  @set:JvmName(\"set{cap}\\$field\")");
                 }
-                if clashes("get", 0) {
+                if clashes("get", &cap, 0) {
                     let _ = writeln!(body, "  @get:JvmName(\"get{cap}\\$field\")");
                 }
                 body.push_str(&self.stored(

@@ -79,10 +79,12 @@ const GESTURE_MS = 1000;
 /** A gesture on the page: from now on it may start sound; a saved sound comes back at once. */
 function gestured(event: Event): void {
   if (unlocked || !activated()) return;
+  const was = audioMuted();
   unlocked = true;
   unlockedBy = { target: event.target, at: Date.now() };
   stopWatching();
-  notify();
+  // Nothing to bring back (the person never chose sound): nothing changed, nothing is drawn again under the finger.
+  if (audioMuted() !== was) notify();
 }
 
 /** Whether the press running now is the gesture that just unlocked the page (the same target, within a second). */

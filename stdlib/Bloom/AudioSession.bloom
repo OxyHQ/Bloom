@@ -29,17 +29,13 @@ public final class AudioSession {
   /// The app's one session.
   public static let shared: AudioSession = AudioSession.followingRuntime()
 
-  /// What the runtime said last (stored under names of their own: a Kotlin `isMuted` would claim the JVM's `setMuted`).
-  private var soundOff: Bool = audioSessionMuted()
-  private var heldBack: Bool = audioSessionLocked()
-
   /// Whether media plays without sound now: the person's choice, or a platform that will not start sound yet (a page not touched, a
   /// phone on silent).
-  public var isMuted: Bool { soundOff }
+  public private(set) var isMuted: Bool = audioSessionMuted()
 
   /// The person chose sound but the platform holds it back until they act (the web before a gesture, a refused sound; a phone on
   /// silent): the unmute affordance says so.
-  public var isLocked: Bool { heldBack }
+  public private(set) var isLocked: Bool = audioSessionLocked()
 
   public init() {}
 
@@ -55,9 +51,13 @@ public final class AudioSession {
     readSession()
   }
 
+  /// Only what changed is written: a view that reads the session draws again only when it changes (a gesture that unlocks a page
+  /// with nothing to bring back draws nothing, so the press it begins keeps its button).
   func readSession() {
-    soundOff = audioSessionMuted()
-    heldBack = audioSessionLocked()
+    let muted = audioSessionMuted()
+    let locked = audioSessionLocked()
+    if muted != isMuted { isMuted = muted }
+    if locked != isLocked { isLocked = locked }
   }
 
   static func followingRuntime() -> AudioSession {
