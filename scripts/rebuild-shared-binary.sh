@@ -99,7 +99,7 @@ trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"' 
 
 # 1. The shared checkout up to origin/bloom, and nothing stale in it.
 cd "$shared"
-say "syncing $shared…"
+say "syncing ${shared}…"
 bash scripts/sync-shared-checkout.sh
 runner="$(command -v bun || command -v node)"
 "$runner" scripts/check-stale-worktree.mjs --upstream origin/bloom .
@@ -115,7 +115,7 @@ if [[ -f "$stamp" ]]; then
 fi
 
 # 3. The build, from this checkout.
-say "building Bloom ${head:0:9} from $shared into $target…"
+say "building Bloom ${head:0:9} from ${shared} into ${target}…"
 touch compiler/crates/lang/build.rs
 CARGO_TARGET_DIR="$target" cargo build -p bloomc -p bloom_native --bins --locked --offline
 {
