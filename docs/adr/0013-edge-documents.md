@@ -143,7 +143,8 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   (`routeChunks`, the bundler's lists by route, the route with the most fixed segments first). The entry waits only for the screen in
   front: the stack builds the root under a pushed screen when Back uncovers it.
 - **Other screens come before they are opened, never during the first load.** A link pointed at, pressed or focused asks for its
-  route at once; once the page has loaded and the pictures in the window have come, the tab bar's, the stack's and the page's links'
+  route at once; once the page has loaded and its first screen has settled (the pictures in the window in, and no file come in for a
+  second: a screen's data is often several answers one after another), the tab bar's, the stack's and the page's links'
   routes are asked for, then the `import lazy` views. Each route is asked for with every chunk it imports
   (`route-chunks.<hash>.json`, named in the head), so none waits for the file that imports it. Saving data keeps only the first.
 - **The page paints before its stylesheet.** Its colours, fonts and the roots' rules are in the head (`bloom-first-paint`); the

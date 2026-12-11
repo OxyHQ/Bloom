@@ -30,6 +30,9 @@ pub(crate) use cache::DomCache;
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
 
+/// What every copy of React defines (its element's tag): a bundle that holds it carries React, whatever imported it.
+const REACT_ELEMENT: &str = "Symbol.for(\"react.transitional.element\")";
+
 /// The module React's packages and the language's React root (`Embed`, a native view's host) are on the DOM: each
 /// of their names a function that throws [`NO_REACT`] when it is called. The bundle loads it in their place, and so
 /// does `bloom test` (a module the standard library generates for a native module imports them and never calls them).
@@ -859,9 +862,18 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     // The chunks a page asks for with its entry (the bundler's lists, `preload.json`): the shell's, and each route's.
     let preload = route_chunks::Preload::read(&out.join("preload.json"));
     for js in std::fs::read_dir(&dist).map_err(|e| e.to_string())?.flatten() {
-        if std::fs::read_to_string(js.path()).unwrap_or_default().contains(NO_REACT) {
+        let text = std::fs::read_to_string(js.path()).unwrap_or_default();
+        if text.contains(NO_REACT) {
             return Err(format!(
                 "{}: the DOM build reaches React (a module it draws calls a React API)",
+                js.path().display()
+            ));
+        }
+        // A copy of React carried inside a module (not imported, so the line above never sees it): the paint engine carried one, with
+        // the React kit's contexts, on every page until 2026-12-11.
+        if text.contains(REACT_ELEMENT) {
+            return Err(format!(
+                "{}: the DOM build carries a copy of React (`{REACT_ELEMENT}`)",
                 js.path().display()
             ));
         }

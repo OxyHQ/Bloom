@@ -2,7 +2,7 @@
 // layout and tabs view through `$lazyView`, and the entry loads the views of the screen the page's address draws before it mounts the
 // app (so the first frame is the screen, as when everything was one file). The page asks for that screen's chunks with its entry (the
 // build's page names the root route's, the Worker another address's: ADR 0013). Another address's views are asked for before it is
-// opened: when a link to it is pointed at, pressed or focused, and, once the page has loaded and the pictures in the window have come,
+// opened: when a link to it is pointed at, pressed or focused, and, once the page has loaded and its first screen has settled (its pictures and data in),
 // those of the tab bar, of the stack under the screen and of the links on the page; never while the first screen is still loading, so
 // on a slow link no chunk takes the bandwidth of the screen's pictures. Each is asked for with every chunk it imports
 // (`route-chunks.<hash>.json`), so none waits for the file that imports it. A view drawn before its chunk is there draws nothing until it
@@ -234,16 +234,42 @@ function picturesLoading(): boolean {
   return false;
 }
 
-/** The longest the page waits for the pictures in the window before it asks for other screens. */
-const QUIET_LIMIT_MS = 10000;
+/** The longest the page waits for its first screen to settle before it asks for other screens. */
+const QUIET_LIMIT_MS = 15000;
+/** How long no file may have come in (a chunk, a picture, an answer of the app's API) for the page to be settled. */
+const QUIET_MS = 1000;
 
-/** `then` once the page has loaded and the pictures in the window have come (or [`QUIET_LIMIT_MS`] went by), at an idle moment. */
+/** When the last of the page's files came in: every resource the page loads, as the browser reports it. */
+let lastResource = 0;
+let watching = false;
+function watchResources(): void {
+  if (watching) return;
+  watching = true;
+  lastResource = globalThis.performance?.now() ?? 0;
+  const Observer = (globalThis as { PerformanceObserver?: typeof PerformanceObserver })
+    .PerformanceObserver;
+  // Without resource timing, the pictures in the window are what is waited for.
+  if (!Observer) return;
+  try {
+    new Observer((list) => {
+      for (const entry of list.getEntries())
+        lastResource = Math.max(lastResource, entry.startTime + entry.duration);
+    }).observe({ type: 'resource' });
+  } catch {}
+}
+
+/**
+ * `then` once the page has loaded and its first screen has settled: the pictures in the window have come and no file has come in for
+ * [`QUIET_MS`] (the screen's data, often several answers one after another), or [`QUIET_LIMIT_MS`] went by; at an idle moment.
+ */
 function afterFirstScreen(then: () => void): void {
   const doc = globalThis.document;
+  watchResources();
   const started = globalThis.performance?.now() ?? 0;
   const wait = () => {
     const now = globalThis.performance?.now() ?? started;
-    if (picturesLoading() && now - started < QUIET_LIMIT_MS) return void setTimeout(wait, 250);
+    const busy = picturesLoading() || now - lastResource < QUIET_MS;
+    if (busy && now - started < QUIET_LIMIT_MS) return void setTimeout(wait, 250);
     idle(then);
   };
   if (!doc || doc.readyState === 'complete') wait();
@@ -277,7 +303,7 @@ let preloading = false;
 
 /**
  * Other addresses' views, asked for before they are opened: at once, those of a link pointed at, pressed or focused; once the page has
- * loaded and the pictures in the window have come (never while the first screen is loading: on a slow link the ~200 chunks of every
+ * loaded and its first screen has settled (its pictures and its data in; never while the first screen is loading: on a slow link the ~200 chunks of every
  * other screen took the bandwidth of its pictures and held its largest paint 10 s, mention.org on a throttled 4G, 2026-12-11), those of
  * the tab bar, of the stack under the screen (Back) and of the page's links (again after each press), and then each `import lazy` view
  * not drawn yet, so a sheet or a dialog opens on its content, never its placeholder. A reader who asked to save data gets only the first.

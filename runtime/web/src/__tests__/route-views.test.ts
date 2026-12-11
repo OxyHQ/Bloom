@@ -163,7 +163,10 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       .getElementById('about-label')!
       .dispatchEvent(new Event('pointerover', { bubbles: true }));
     expect(order).toEqual(['IdlePost', 'IdleAbout']);
-    for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 210));
+    // Not before the page has settled (no file has come in for a second).
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(order).toEqual(['IdlePost', 'IdleAbout']);
+    for (let i = 0; i < 8; i++) await new Promise((resolve) => setTimeout(resolve, 210));
     // Once the page has loaded: the stack's root and the tab bar's (home), the links' (settings; another site's is none), then the lazy views.
     expect(order).toEqual(['IdlePost', 'IdleAbout', 'IdleHome', 'IdleSettings', 'sheet']);
     expect(order).not.toContain('IdleHelp');
