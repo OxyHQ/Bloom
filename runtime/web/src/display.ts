@@ -1128,8 +1128,8 @@ function sparklinePoints(
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
-/** The SVG path of d3's `curveMonotoneX` through `points` (Fritsch-Carlson), or straight segments. */
-function linePath(points: readonly Pt[], curved: boolean): string {
+/** The SVG path of a monotone cubic through `points` (Fritsch-Carlson), or straight segments: a sparkline's, and a chart plot's lines. */
+export function linePath(points: readonly Pt[], curved: boolean): string {
   const n = points.length;
   if (n === 0) return '';
   const first = points[0]!;

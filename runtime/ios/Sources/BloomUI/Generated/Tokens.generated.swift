@@ -408,16 +408,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .solid }
   }
 
-  /// `areaVariant`: 3 token(s).
-  public enum AreaVariant: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case stacked = "stacked"
-    case overlap = "overlap"
-    case percent = "percent"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .stacked }
-  }
-
   /// `arrowsPlacement`: 3 token(s).
   public enum ArrowsPlacement: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case header = "header"
@@ -825,6 +815,16 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .start }
+  }
+
+  /// `chartPlotStyle`: 3 token(s).
+  public enum ChartPlotStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case stacked = "stacked"
+    case overlap = "overlap"
+    case line = "line"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .stacked }
   }
 
   /// `chartShape`: 2 token(s).

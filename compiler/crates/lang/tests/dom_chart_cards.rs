@@ -1,6 +1,7 @@
 //! BloomUI's chart cards (`ui/Sources/ChartCards`) drawn on the DOM with no B0960. `BarListCard` is composed of Bloom's nodes: a
 //! `Card`, the underline `Tabs` without their own baseline (the header row draws the rule), a `Meter` behind each row's label and
-//! value at the chart series' colour, a `LinearGradient` fading the collapsed list and Bloom's `Button` to show the rest. All in
+//! value at the chart series' colour, a `LinearGradient` fading the collapsed list and Bloom's `Button` to show the rest. The area and
+//! tokens cards are composed around the language's `ChartPlot`, their axes' labels and legend in stacks beside and under it. All in
 //! flow: no offset, margin, absolute box or stacking order.
 
 use std::path::{Path, PathBuf};
@@ -60,6 +61,25 @@ fn the_bar_list_card_is_composed_of_blooms_nodes_in_flow() {
 }
 
 #[test]
+fn the_area_and_tokens_cards_draw_with_the_chart_plot_in_flow() {
+    for file in ["AreaChartCard.bloom", "TokensChartCard.bloom", "ChartParts.bloom"] {
+        let out = compiled(file);
+        assert!(out.diagnostics.is_empty(), "{file}: {:#?}", out.diagnostics);
+        for out_of_flow in ["m$offset", "m$position", "m$zIndex", "m$margin"] {
+            assert!(!out.code.contains(out_of_flow), "{file} {out_of_flow}: {}", out.code);
+        }
+    }
+    let area = compiled("AreaChartCard.bloom");
+    assert!(area.code.contains("export function AreaChartCard("), "{}", area.code);
+    assert!(area.code.contains("ChartPlot("), "{}", area.code);
+    assert!(area.code.contains("m$gridLines("), "{}", area.code);
+    assert!(area.code.contains("Picker("), "{}", area.code);
+    let tokens = compiled("TokensChartCard.bloom");
+    assert!(tokens.code.contains("m$palette("), "{}", tokens.code);
+    assert!(tokens.code.contains("m$style("), "{}", tokens.code);
+}
+
+#[test]
 fn the_numbers_are_plain_functions() {
     let out = compiled("ChartFormat.bloom");
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
@@ -70,6 +90,22 @@ fn the_numbers_are_plain_functions() {
         "barListTop",
         "barListFraction",
         "barListVisibleCount",
+    ] {
+        assert!(out.code.contains(&format!("export function {name}(")), "{name}: {}", out.code);
+    }
+}
+
+#[test]
+fn the_scales_are_plain_functions() {
+    let out = compiled("ChartScale.bloom");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for name in [
+        "chartNiceTicks",
+        "chartStack",
+        "chartOverlap",
+        "chartFraction",
+        "chartAxisLabelIndices",
+        "chartDeltaLabel",
     ] {
         assert!(out.code.contains(&format!("export function {name}(")), "{name}: {}", out.code);
     }

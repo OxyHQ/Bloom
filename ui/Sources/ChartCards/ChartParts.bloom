@@ -1,0 +1,157 @@
+// What the cartesian chart cards compose around Bloom's `ChartPlot`: the header's number and delta chip, the period pill (a static
+// label, or a picker of periods), the axes' labels and the legend. All flow: the Y axis is a column beside the plot as tall as it, its
+// labels spread from the top grid line to the floor; the X axis a row under it, its labels spread from the plot's leading edge to the
+// card's.
+
+/// The theme's chart colour `n` (1 … 9, wrapping): `chart1` … `chart9`.
+public func chartColorRole(_ n: Int) -> ColorRole {
+  switch ((n - 1) % 9 + 9) % 9 {
+  case 0: return .chart1
+  case 1: return .chart2
+  case 2: return .chart3
+  case 3: return .chart4
+  case 4: return .chart5
+  case 5: return .chart6
+  case 6: return .chart7
+  case 7: return .chart8
+  default: return .chart9
+  }
+}
+
+/// A chart card's period: its id and the words its pill shows.
+public struct ChartRangeOption: Equatable {
+  public let id: String
+  public let label: String
+}
+
+/// The height of a Y axis label's line: each label centres on its grid line.
+let CHART_TICK_LINE: Double = 18.0
+/// The Y axis' width beside the plot, its labels' trailing edge 8 in from the plot.
+let CHART_Y_AXIS_WIDTH: Double = 44.0
+
+/// The left column of a chart card's header: the label (the hovered category's while one is) over the number and its delta chip,
+/// which keeps its room but hides while a category is hovered.
+public struct ChartHeadline: View {
+  public let label: String
+  public let value: String
+  public var delta: ChartDelta? = none
+  public var hovering: Bool = false
+  /// The number's size: title 1 (the area chart's), or title 2 (the tokens card's).
+  public var large: Bool = true
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      Text(label).font(.body).weight(.medium).foreground(.muted).lines(1)
+      HStack(alignment: .center, spacing: .sm) {
+        Text(value)
+          .font(large ? "title-1" : "title-2")
+          .weight(.medium)
+          .foreground(.foreground)
+          .monospacedDigit()
+          .lines(1)
+          .shrink(.never)
+        if let delta {
+          Chip(Text(delta.label))
+            .style(.subtle)
+            .tint(delta.tone == .positive ? .success : delta.tone == .negative ? .danger : .neutral)
+            .size(.md)
+            .opacity(hovering ? .transparent : .opaque)
+            .accessibilityHidden(hovering)
+        }
+      }
+    }
+    .shrink(.normal)
+  }
+}
+
+/// The period pill: a static label with its calendar glyph.
+public struct ChartRangePill: View {
+  public let label: String
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: "6") {
+      Icon(.calendar).size(.sm).foreground(.muted)
+      Text(label).font(.body).weight(.medium).foreground(.foreground).lines(1)
+    }
+    .padding(.leading, .sm)
+    .padding(.trailing, "10")
+    .frame(height: "3xl")
+    .background(.mutedFill)
+    .border(.border, .thin)
+    .corner("10")
+    .shrink(.never)
+  }
+}
+
+/// The Y axis beside a plot `height` tall whose grid lines are inset `inset` from its top and floor: `ticks` bottom to top, each
+/// written by `format` at the trailing end, centred on its line.
+public struct ChartYAxis: View {
+  public let ticks: [Double]
+  public let format: (Double) -> String
+  public let height: Double
+
+  public var body: some View {
+    VStack(alignment: .trailing, spacing: .none) {
+      for tick in ticks.reversed() {
+        Text(format(tick))
+          .font("xs")
+          .leading("18px")
+          .foreground(.textTertiary)
+          .monospacedDigit()
+          .lines(1)
+          .frame(height: CHART_TICK_LINE)
+      }
+    }
+    .justify(.between)
+    .padding(.trailing, .sm)
+    .frame(width: CHART_Y_AXIS_WIDTH, height: height)
+    .shrink(.never)
+  }
+}
+
+/// The X axis under a plot: the labels at `indices` of `labels`, the first at the plot's leading edge, the last at its trailing one,
+/// those between spread evenly.
+public struct ChartXAxis: View {
+  public let labels: [String]
+  public let indices: [Int]
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .sm) {
+      for index in indices {
+        Text(labels[index]).font("sm").foreground(.textTertiary).lines(1).shrink(.never)
+      }
+    }
+    .justify(indices.count > 1 ? .between : .center)
+    .frame(width: .full)
+  }
+}
+
+/// One legend item: the series' swatch, its label and its value.
+public struct ChartLegendItem: Equatable {
+  public let label: String
+  public let value: String
+  public let hue: Int
+}
+
+/// The legend: a centred row that wraps, 16 between items and 4 between lines; each a 12 swatch with a 4 corner, its label (body
+/// regular, muted) and its value (body medium, tabular), 6 apart.
+public struct ChartLegend: View {
+  public let items: [ChartLegendItem]
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .lg) {
+      for item in items {
+        HStack(alignment: .center, spacing: "6") {
+          Shape("square").fill(chartColorRole(item.hue)).size(.md).corner(.xs).shrink(.never)
+          Text(item.label).font(.body).foreground(.muted).lines(1).shrink(.normal)
+          Text(item.value).font(.body).weight(.medium).foreground(.foreground).monospacedDigit().lines(1).shrink(.never)
+        }
+        .shrink(.normal)
+      }
+    }
+    .wrap()
+    .verticalSpacing(.xs)
+    .justify(.center)
+    .frame(width: .full)
+  }
+}

@@ -1,0 +1,26 @@
+// A cartesian chart's plot: stacked bands under a dashed grid, the hovered category through its binding; and a line with its idle
+// days dashed, in the theme's sixth chart colour.
+let PLOT_INSET: Double = 9.0
+let PLOT_HEIGHT: Double = 167.0
+
+public struct ChartPlots: View {
+  @State private var hovered: Int? = none
+  let lines: [[Double]]
+  let tokens: [Double]
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      ChartPlot(lines, $hovered)
+        .style(.stacked)
+        .gridLines([0.0, 0.5, 1.0])
+        .padding(.vertical, PLOT_INSET)
+        .frame(width: .full, height: PLOT_HEIGHT)
+        .label("Requests stacked area chart")
+      ChartPlot([tokens])
+        .style(.line)
+        .shape(.sharp)
+        .palette(6)
+        .frame(width: .full, height: PLOT_HEIGHT)
+    }
+  }
+}

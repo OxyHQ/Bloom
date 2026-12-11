@@ -1,0 +1,208 @@
+// AreaChartCard: a multi-series area chart, composition over time, in three looks: stacked, overlapping, or stacked to 100%.
+//
+//     @State private var period = "30"
+//
+//     AreaChartCard(
+//       title: "Requests by application",
+//       ranges: [
+//         AreaRange(id: "7", label: "Last 7 days", data: week, series: apps, delta: 0.052),
+//         AreaRange(id: "30", label: "Last 30 days", data: month, series: apps),
+//       ],
+//       defaultRange: period,
+//       onRangeChange: { period = $0 },
+//       format: { $0.formatted() },
+//     )
+//
+//   card     the card fill, a 16 corner, 16 in at the top and sides and 12 at the foot, 16 between its parts
+//   header   the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip, 2 apart; at the trailing
+//            end the period pill (`range`) or a picker of periods (`ranges`), 12 from it
+//   plot     Bloom's `ChartPlot`, 167 tall, its grid lines 9 in from its top and floor and its last category 6 in from its trailing
+//            edge: four nice ticks (`0 · 4.5K · 9K · 13.5K`; the 100% chart pins `0%` … `100%` in quarters) as dashed lines in the muted
+//            fill, each series' band (stacked unless `overlap`) fading down from its colour, its top 2 thick in the colour's emphasis
+//   Y axis   a 44 column beside it, the ticks in 12 type (compact numbers) at its trailing end, 8 from the plot, each on its line
+//   X axis   4 under the plot, the categories in 13 type, at most five: the first, the last and an even stride between
+//   legend   under it, centred and wrapping: each series' swatch, label and total (its value at the hovered category)
+//
+// Hovering a category (the pointer, or a finger pressed and drawn across the plot) puts its label in the header and its total in the
+// number (its first series' value when the series overlap), hides the delta chip and moves the legend to its values; leaving the plot
+// clears it. Choosing another period clears it too.
+
+/// One series of an `AreaChartCard`: the key of its values in each point, and its label.
+public struct AreaSeries: Equatable {
+  public let key: String
+  public let label: String
+}
+
+/// One category of an `AreaChartCard`: its label and each series' value by its key (a missing one is 0).
+public struct AreaPoint: Equatable {
+  public let label: String
+  public let values: [String: Double]
+}
+
+/// A selectable period of an `AreaChartCard`: its pill's id and label, and the data, series and delta it shows.
+public struct AreaRange: Equatable {
+  public let id: String
+  public let label: String
+  public let data: [AreaPoint]
+  public let series: [AreaSeries]
+  /// The change against the previous period, as a ratio (`0.052` is "+5.2%").
+  public var delta: Double? = none
+}
+
+/// How an area chart's series lie: stacked, overlapping from the floor, or stacked to a 100% total.
+public enum AreaChartVariant: Equatable {
+  case stacked
+  case overlap
+  case percent
+}
+
+/// The plot's height, its grid lines' inset from its top and floor (half a tick's line, so each label centres on its line), and the
+/// room after its last category.
+let AREA_PLOT_HEIGHT: Double = 167.0
+let AREA_PLOT_INSET: Double = 9.0
+let AREA_PLOT_TRAILING: Double = 6.0
+/// The categories the X axis writes at most.
+let AREA_AXIS_LABELS = 5
+
+/// A multi-series area chart card: a header, Bloom's `ChartPlot` between its axes, and a legend.
+public struct AreaChartCard: View {
+  /// The header's label at rest ("Visitors" by default).
+  public var title: String? = none
+  /// The categories, when there are no `ranges`.
+  public var data: [AreaPoint] = []
+  /// The series, when there are no `ranges`.
+  public var series: [AreaSeries] = []
+  /// The change against the previous period, when there are no `ranges`.
+  public var delta: Double? = none
+  public var variant: AreaChartVariant = .stacked
+  /// A static period pill ("Last 30 days"), when there are no `ranges`.
+  public var range: String? = none
+  /// Selectable periods: the pill is a picker, and each period brings its own data, series and delta.
+  public var ranges: [AreaRange]? = none
+  /// The period chosen first (the first by default).
+  public var defaultRange: String? = none
+  public var onRangeChange: ((String) -> Void)? = none
+  /// How the header and the legend write a value: grouped, up to three decimals, by default.
+  public var format: ((Double) -> String)? = none
+  /// How the Y axis writes a tick: compact numbers (percents for the 100% chart) by default.
+  public var formatAxisValue: ((Double) -> String)? = none
+  /// The plot's name for assistive tech ("<title> stacked area chart: <series>" by default).
+  public var accessibilityLabel: String? = none
+
+  @State private var chosenRange: String = defaultRange ?? ""
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let current = ranges?.first(where: { $0.id == chosenRange }) ?? ranges?.first
+    let points = current?.data ?? data
+    let shown = current?.series ?? series
+    let change = current?.delta ?? delta
+    let raw = shown.map { s in points.map { $0.values[s.key] ?? 0.0 } }
+    let bands = variant == .overlap ? chartOverlap(raw) : chartStack(raw, expand: variant == .percent)
+    let peak = chartPeak(bands)
+    let ticks = variant == .percent ? [0.0, 0.25, 0.5, 0.75, 1.0] : chartNiceTicks(0.0, peak, tickCount: 4)
+    let low = ticks.first ?? 0.0
+    let high = ticks.last ?? 0.0
+    let lines = bands.map { band in band.upper.map { chartFraction($0, min: low, max: high) } }
+    let at = hovered.flatMap { $0 >= 0 && $0 < points.count ? $0 : none }
+    let heading = title ?? String(localized: "chartCards.visitors", defaultValue: "Visitors")
+    Card {
+      VStack(alignment: .leading, spacing: .lg) {
+        header(points: points, raw: raw, at: at, heading: heading, change: change)
+        HStack(alignment: .top, spacing: .none) {
+          ChartYAxis(ticks: ticks, format: tick, height: AREA_PLOT_HEIGHT)
+          VStack(alignment: .leading, spacing: .xs) {
+            ChartPlot(lines, $hovered)
+              .style(variant == .overlap ? .overlap : .stacked)
+              .gridLines(ticks.map { chartFraction($0, min: low, max: high) })
+              .padding(.vertical, AREA_PLOT_INSET)
+              .padding(.trailing, AREA_PLOT_TRAILING)
+              .frame(width: .full, height: AREA_PLOT_HEIGHT)
+              .label(accessibilityLabel ?? describe(heading, shown))
+            ChartXAxis(labels: points.map { $0.label }, indices: chartAxisLabelIndices(points.count, maxLabels: AREA_AXIS_LABELS))
+          }
+          .grow()
+          .shrink(.normal)
+        }
+        .frame(width: .full)
+        ChartLegend(items: legend(shown, raw: raw, at: at)).padding(.bottom, .xs)
+      }
+      .padding(.top, .lg)
+      .padding(.horizontal, .lg)
+      .padding(.bottom, .md)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// A value as the header and the legend write it.
+  func written(_ value: Double) -> String {
+    if let format { return format(value) }
+    return chartFormatNumber(value)
+  }
+
+  /// A Y tick as the axis writes it.
+  func tick(_ value: Double) -> String {
+    if let formatAxisValue { return formatAxisValue(value) }
+    return variant == .percent ? chartPercentTick(value) : chartCompactNumber(value)
+  }
+
+  /// Another period chosen: its data shows, nothing hovered.
+  func chooseRange(_ id: String) {
+    chosenRange = id
+    hovered = none
+    onRangeChange?(id)
+  }
+
+  /// The plot's name: what kind of chart, of what, and its series.
+  func describe(_ heading: String, _ shown: [AreaSeries]) -> String {
+    let names = shown.map { $0.label }.joined(separator: ", ")
+    if variant == .percent {
+      return String(localized: "chartCards.percentAreaChart", args: ["title": heading, "series": names], defaultValue: "{title} 100% stacked area chart: {series}")
+    }
+    if variant == .overlap {
+      return String(localized: "chartCards.areaChart", args: ["title": heading, "series": names], defaultValue: "{title} area chart: {series}")
+    }
+    return String(localized: "chartCards.stackedAreaChart", args: ["title": heading, "series": names], defaultValue: "{title} stacked area chart: {series}")
+  }
+
+  /// Each series' legend item: its total, or its value at the hovered category.
+  func legend(_ shown: [AreaSeries], raw: [[Double]], at: Int?) -> [ChartLegendItem] {
+    var items: [ChartLegendItem] = []
+    for (index, s) in shown.enumerated() {
+      let values = raw[index]
+      let value = at.map { values[$0] } ?? values.reduce(0.0) { $0 + $1 }
+      items.append(ChartLegendItem(label: s.label, value: written(value), hue: index + 1))
+    }
+    return items
+  }
+
+  /// The header: the headline at the leading end, the period at the trailing end.
+  func header(points: [AreaPoint], raw: [[Double]], at: Int?, heading: String, change: Double?) -> View {
+    let overlap = variant == .overlap
+    let firstSeries = raw.first ?? []
+    let total = raw.reduce(0.0) { sum, values in values.reduce(sum) { $0 + $1 } }
+    let resting = overlap ? firstSeries.reduce(0.0) { $0 + $1 } : total
+    let value = at.map { i in overlap ? (firstSeries.count > i ? firstSeries[i] : 0.0) : raw.reduce(0.0) { $0 + $1[i] } } ?? resting
+    let label = at.map { points[$0].label } ?? heading
+    return HStack(alignment: .top, spacing: .md) {
+      ChartHeadline(label: label, value: written(value), delta: change.map { chartDeltaLabel($0) }, hovering: at != none)
+        .grow()
+      if let ranges, !ranges.isEmpty {
+        let chosen = (ranges.first(where: { $0.id == chosenRange }) ?? ranges[0]).id
+        Picker(Binding(get: chosen, set: { chooseRange($0) })) {
+          for r in ranges {
+            Option(r.id, r.label)
+          }
+        }
+        .label(String(localized: "chartCards.changePeriod", defaultValue: "Change period"))
+        .size(.sm)
+        .shrink(.never)
+      } else if let range {
+        ChartRangePill(label: range)
+      }
+    }
+    .frame(width: .full)
+  }
+}

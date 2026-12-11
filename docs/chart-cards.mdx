@@ -1,12 +1,12 @@
 ---
 title: Chart cards
-description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list under tabs, on the web and Android from one source.
+description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart and the daily tokens line, on the web and Android from one source, over one drawing primitive (ChartPlot).
 order: 100
 ---
 
 # Chart cards
 
-The chart cards are one BloomUI module (`ui/Sources/ChartCards`, `import ChartCards`): the kit's dashboard cards, ported from their code into ordinary Bloom, one source the DOM and Compose draw. A card is composed of Bloom's own nodes (`Card`, `Tabs`, `Meter`, `Button`, `Text`), in flow; the numbers it writes and the ratios it draws are plain functions with their tests (`ui/Tests/ChartCardsTests`).
+The chart cards are one BloomUI module (`ui/Sources/ChartCards`, `import ChartCards`): the kit's dashboard cards, ported from their code into ordinary Bloom, one source the DOM and Compose draw. A card is composed of Bloom's own nodes (`Card`, `Tabs`, `Meter`, `Picker`, `Chip`, `Button`, `Text`) and one drawing primitive of the language, `ChartPlot`, in flow; the numbers it writes, the scales, ticks and stacking it draws are plain functions with their tests (`ui/Tests/ChartCardsTests`).
 
 ## BarListCard
 
@@ -64,10 +64,113 @@ The functions: `chartShareLabel`, `chartGroupThousands`, `barListTotal`, `barLis
 
 Theme roles only: the card fill (`card`), the text (`foreground`, `muted`, `textTertiary`), the rule (`mutedFill`) and the series (`chart2`, `chart2Active`, the second of the theme's nine chart colours, as the kit's list took). The nine chart series and their emphasis are colour roles of the language (`chart1` … `chart9`, `chart1Active` … `chart9Active`), drawn on the web from `--chart-<n>` and `--chart-<n>-active`, on Android and iOS from the theme's chart palette.
 
+## AreaChartCard
+
+A multi-series area chart, composition over time: stacked (`.stacked`, the default), overlapping from the floor (`.overlap`) or stacked to 100% (`.percent`).
+
+```swift
+import ChartCards
+
+@State private var period = "30"
+
+AreaChartCard(
+  title: "Requests by application",
+  ranges: [7, 30, 90].map { days in
+    AreaRange(
+      id: "\(days)",
+      label: "Last \(days) days",
+      data: usage.days(days).map { day in AreaPoint(label: day.label, values: day.requestsByApplication) },
+      series: applications.map { AreaSeries(key: $0.id, label: $0.name) },
+      delta: usage.trend(days),
+    )
+  },
+  defaultRange: period,
+  onRangeChange: { period = $0 },
+  format: { $0.formatted() },
+  accessibilityLabel: "Requests by application",
+)
+
+// One period, its pill static, the series overlapping.
+AreaChartCard(
+  title: "Total requests",
+  data: byDay.map { AreaPoint(label: $0.label, values: ["requests": $0.requests, "errors": $0.errors]) },
+  series: [AreaSeries(key: "requests", label: "Requests"), AreaSeries(key: "errors", label: "Errors")],
+  variant: .overlap,
+  range: "Last 30 days",
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `title` | "Visitors" | The header's label at rest. |
+| `data`, `series` | `[]` | The categories (`AreaPoint(label:, values:)`, each series' value by its key, a missing one 0) and the series (`AreaSeries(key:, label:)`), when there are no `ranges`. |
+| `delta` | `none` | The change against the previous period as a ratio, when there are no `ranges`. |
+| `variant` | `.stacked` | `.stacked`, `.overlap` or `.percent`. |
+| `range` | `none` | A static period pill, when there are no `ranges`. |
+| `ranges` | `none` | Selectable periods (`AreaRange(id:, label:, data:, series:, delta:)`): the pill is a `Picker`. |
+| `defaultRange`, `onRangeChange` | the first | The period chosen first, and what the screen hears when another is chosen. |
+| `format` | grouped, up to 3 decimals | How the header and the legend write a value. |
+| `formatAxisValue` | compact numbers | How the Y axis writes a tick (percents for `.percent`). |
+| `accessibilityLabel` | "<title> stacked area chart: <series>" | The plot's name. |
+
+The header's number is the period's total (the first series' when they overlap); the legend each series' total. Hovering a category (the pointer, or a finger pressed and drawn across the plot) shows its label and its total, hides the delta chip and moves the legend to its values; leaving the plot clears it, and so does choosing another period.
+
+### The geometry
+
+- **Card:** the card fill, a 16 corner, 16 in at the top and sides and 12 at the foot, 16 between header, plot and legend.
+- **Header:** the label (body medium, muted) over the number (title 1 medium, tabular) and its delta chip (Bloom's `Chip`, subtle, success or danger: "+5.2%", "-5%", "0.0%"), 2 apart; at the trailing end, 12 from it, the period: a static pill (a calendar glyph and the label, 32 tall, a 10 corner, the muted fill and the border) or a `Picker` of the periods.
+- **Plot:** `ChartPlot`, 167 tall, its grid lines 9 in from its top and floor and its last category 6 in from its trailing edge. Four nice ticks for an automatic axis (`chartNiceTicks`: 0 · 4.5K · 9K · 13.5K for a peak of 12,200), quarters for `.percent`.
+- **Y axis:** a 44 column beside the plot, as tall as it, its labels (12 type, the tertiary text, compact numbers) in 18 lines at its trailing end, 8 from the plot, spread from the top grid line to the floor, so each centres on its line.
+- **X axis:** 4 under the plot, the categories in 13 type, at most five (`chartAxisLabelIndices`: the first, the last, an even stride between), spread from the plot's leading edge to the card's.
+- **Legend:** centred, wrapping, 16 between items and 4 between lines: a 12 swatch (a 4 corner, the series' chart colour), the label (body regular, muted) and the value (body medium, tabular), 6 apart.
+
+## TokensChartCard
+
+Daily token usage: a sharp line over a fading area, every run of idle days (zero) a dashed baseline, the plot across the card's whole width.
+
+```swift
+TokensChartCard(
+  title: "Tokens per day",
+  data: days.map { TokensPoint(label: $0.label, value: $0.inputTokens + $0.outputTokens) },
+  format: { $0.formatted() },
+  startLabel: days.first?.label,
+  endLabel: "Today",
+  accessibilityLabel: "Tokens per day",
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `data` | | One `TokensPoint(label:, value:)` per day, left to right; zero is an idle day. |
+| `title` | "Tokens" | The header's label at rest. |
+| `headline` | the sum | The number at rest. |
+| `format` | "667.7M tokens" | How the number is written, at rest and hovered. |
+| `startLabel`, `endLabel` | the first day's, "Today" | The labels under the plot's edges. |
+| `accessibilityLabel` | "<title> line chart: <day> <value>, …" | The plot's name. |
+
+- **Card:** the card fill, a 20 corner, 12 in at the top and the foot only.
+- **Header:** 16 in, 4 from the top: the label (body medium, muted) over the number (title 2 medium, tabular), 2 apart.
+- **Plot:** `ChartPlot(…).style(.line).shape(.sharp).palette(6)`, 173 tall and the card's whole width, its floor 2 in, the categories edge to edge, `[0, nice max]` from five nice ticks; the area fades from the theme's sixth chart colour at 32% to nothing, the line 2 thick in it, a run of zeros 5 5 dashed in the tertiary text.
+- **Axis:** 8 under the plot, 16 in: the start and end labels (caption 2 medium, the tertiary text).
+
+Hovering picks the nearest day: its label and value in the header, the cursor and the dot (the tertiary text on an idle day) on it; outside the plot it clears.
+
+## ChartPlot
+
+The one drawing primitive the cards need, a node of the language drawn by the DOM (`chart-plot.ts`, an SVG) and by Compose (`ChartPlot.kt`, a canvas): `ChartPlot(series, $hovered)`. `series` is each series' line as fractions of the plot's height (0 its floor, 1 its top), one value per category; the cards scale and stack the data in `.bloom` (`chartNiceTicks`, `chartStack`, `chartOverlap`, `chartFraction`) and hand it the result. The categories run edge to edge across its content box: its `.padding` insets the plot, and a dot or a line may reach into the padding.
+
+- `.style(.stacked)` (each band on the series before it), `.overlap` (each from the floor) or `.line` (one fill under each line, its zeros dashed).
+- `.shape(.curved)` (a monotone cubic, never past a point) or `.sharp`.
+- `.gridLines([fractions])`: a 1 dashed (4 4) line across at each, in the muted fill.
+- `.palette(n)`: the first series' chart colour (`chart<n>`), the next series the next.
+- `hovered` (`Binding<Int?>`): the nearest category to the pointer, or to a finger pressed and drawn across the plot; `none` once it leaves (or the finger lifts). The screen may set it too. At the hovered category: a 1 dashed (4 4) cursor in the border colour from the plot's top to its floor, and a 4 round dot per series in its colour's emphasis, ringed 2 in the card fill.
+
+A band fills with its series' colour fading down (55% to 4% at 60% stacked, 40% to 4% overlapping, 32% to nothing under a line), its top 2 thick in the colour's emphasis (in the colour itself under a line). The plot is drawn once it has its size, before its first paint, and again when its size, data or look changes.
+
 ## Where it draws
 
 - **Web (DOM):** everything.
-- **Android (Compose):** everything: `Meter` takes `.barCorner`, `Tabs` takes `.separator(.none)`.
-- **iOS (SwiftUI):** the nodes are drawn there (`Tabs` with `.separator`, the chart roles resolve from the theme), but no iOS app imports the module yet, so it is not checked on iOS.
+- **Android (Compose):** everything: `ChartPlot.kt` draws the plot in a canvas and reads the pointer and a finger; `Meter` takes `.barCorner`, `Tabs` `.separator(.none)`.
+- **iOS (SwiftUI):** not yet: the SwiftUI runtime does not draw `ChartPlot` (the language's chart roles and `Tabs(…).separator` it does), and no iOS app imports the module.
 
-Not ported: the list's per-row colour and icon, the single-ink look (`mono`), the summary tiles under the list (`stats`) and a controlled tab (`defaultTab`, `onTabChange`), which no consumer uses; the bars growing in on mount and the chevron's turn (Compose plays no rotation under an animation yet), which snap.
+Not ported: what no consumer uses: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The motion snaps: the bars growing in, the series revealing left to right and morphing on a change, the number rolling to its value, the tokens plot's sweep and its pulsing dot, and the chevron's turn. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.
