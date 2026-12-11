@@ -4,6 +4,7 @@
 // are one design from one `.bloom`. Their rules are `nodes.css`'s (`/*needs:bl-…*/`, kept by a page that
 // draws the node).
 
+import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
@@ -610,7 +611,10 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
   img.loading = 'lazy';
   e.appendChild(img);
   bind(source, (src) => {
-    img.src = pictureURL(src);
+    const url = pictureURL(src);
+    // The picture the page preloads (the server's LCP hint) loads at once and first (`media-first-paint.ts`).
+    loadPicture(img, url);
+    img.src = url;
   });
   let loaded: ((size: { readonly width: number; readonly height: number }) => unknown) | undefined;
   img.addEventListener('load', () => {

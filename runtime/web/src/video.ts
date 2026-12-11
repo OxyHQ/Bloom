@@ -29,6 +29,7 @@ import {
   toggleAudioMuted,
 } from './audio-session';
 import { bind, el } from './core';
+import { afterFirstLoad, loadPicture, savesData } from './media-first-paint';
 import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
@@ -375,6 +376,8 @@ export function videoPager(on: boolean): void {
 export function videoWarm(model: VideoModel, on: boolean): void {
   const lease = leaseOf(model);
   lease.warm = Math.max(0, lease.warm + (on ? 1 : -1));
+  // A reader who saves data loads a video's file when they play it, never ahead (`media-first-paint.ts`).
+  if (lease.warm > 0 && savesData()) return;
   if (lease.warm > 0) {
     if (lease.player) lease.player.element.preload = 'auto';
     else if (counted() < limit()) acquire(lease, false);
@@ -1107,8 +1110,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   );
   const setPoster = (p: UrlLike) => {
     const text = urlText(p);
-    if (text) image.src = text;
-    else image.removeAttribute('src');
+    if (text) {
+      // The poster the page preloads (the server's LCP hint) loads at once and first (`media-first-paint.ts`).
+      loadPicture(image, text);
+      image.src = text;
+    } else image.removeAttribute('src');
     showPoster();
   };
   if (poster !== undefined) bind(poster, setPoster);
@@ -1180,7 +1186,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
         observer = undefined;
         autoplaying = !!on;
         if (!on || typeof IntersectionObserver === 'undefined') return;
-        observer = new IntersectionObserver(
+        const watching = new IntersectionObserver(
           (entries) => {
             for (const entry of entries) {
               onScreen = entry.isIntersecting;
@@ -1191,12 +1197,21 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
               // started (in the dock, or as its page left a narrow window) stays paused as its page shows it again.
               const kept = lease?.kept ?? false;
               if (entry.isIntersecting) {
-                if (!held && !(kept && lease?.played && !lease.wantsPlay)) videoPlay(model);
+                if (held || (kept && lease?.played && !lease.wantsPlay)) continue;
+                // A kept player already playing plays on; any other starts once the page's first load is done, never before (its file would
+                // compete with the first screen's), and not on its own when the reader saves data (`media-first-paint.ts`).
+                if (lease?.wantsPlay) videoPlay(model);
+                else if (!savesData()) {
+                  void afterFirstLoad().then(() => {
+                    if (autoplaying && onScreen && !held && observer === watching) videoPlay(model);
+                  });
+                }
               } else if (!kept) videoPause(model);
             }
           },
           { threshold: 0.6 },
         );
+        observer = watching;
         observer.observe(e);
         onCleanup(() => observer?.disconnect());
       }),

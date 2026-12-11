@@ -44,6 +44,7 @@ import {
   videoWarm,
 } from '../video';
 import { audioMuted, resetAudioSession } from '../audio-session';
+import { afterFirstLoad, resetMediaFirstPaint } from '../media-first-paint';
 
 class Model extends Observable {
   isMuted = false;
@@ -195,6 +196,9 @@ test('`.autoplay` plays while the video is on screen and pauses off it', async (
   expect(seen).toHaveLength(1);
   expect(seen[0]?.options.threshold).toBe(0.6);
   seen[0]?.callback([{ isIntersecting: true }]);
+  // Not before the page's first load is done (`media-first-paint.ts`): its file would compete with the first screen's.
+  expect(model.isPlaying).toBe(false);
+  await afterFirstLoad();
   expect(model.isPlaying).toBe(true);
   seen[0]?.callback([{ isIntersecting: false }]);
   expect(model.isPlaying).toBe(false);
@@ -626,6 +630,7 @@ test('the next video swapped in place keeps the view, its box and so its full sc
     return Promise.resolve();
   };
   observers[0]?.([{ isIntersecting: true }]);
+  await afterFirstLoad();
   await Promise.resolve();
   const first = host.querySelector('video');
   expect(first?.getAttribute('src')).toBe('https://x/one.mp4');
@@ -846,4 +851,68 @@ test('one player in two views: the latest drawn shows its element, the same elem
   dock.dispose();
   page.dispose();
   videoKeep(model, false);
+});
+
+test('`.autoplay` does not start a video on its own for a reader who saves data, and a warm player loads nothing ahead', async () => {
+  const seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+  const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+    constructor(callback: (e: { isIntersecting: boolean }[]) => void) {
+      seen.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  };
+  Object.defineProperty(navigator, 'connection', {
+    configurable: true,
+    get: () => ({ saveData: true }),
+  });
+  try {
+    const model = new Model('https://x/saver.mp4');
+    const { host, dispose } = mounted(() => m$autoplay(Video(model, 'https://x/saver.jpg')));
+    seen[0]?.([{ isIntersecting: true }]);
+    await afterFirstLoad();
+    await Promise.resolve();
+    expect(model.isPlaying).toBe(false);
+    // Its poster stays until the reader plays it.
+    expect(host.querySelector<HTMLImageElement>('.bl-video-poster')?.getAttribute('src')).toBe(
+      'https://x/saver.jpg',
+    );
+    // A warm player would take a decoder and load its file paused: none is made.
+    const warm = new Model('https://x/warm.mp4');
+    videoAttach(warm);
+    const made = jest.spyOn(document, 'createElement');
+    videoWarm(warm, true);
+    expect(made.mock.calls.filter(([tag]) => tag === 'video')).toHaveLength(0);
+    made.mockRestore();
+    videoWarm(warm, false);
+    dispose();
+  } finally {
+    delete (navigator as { connection?: unknown }).connection;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+  }
+});
+
+test('the poster the page preloads (the server’s LCP hint) loads at once and first, any other lazily', () => {
+  const link = document.createElement('link');
+  link.rel = 'preload';
+  link.setAttribute('as', 'image');
+  link.href = 'https://x/lcp.jpg';
+  document.head.appendChild(link);
+  resetMediaFirstPaint();
+  try {
+    const first = mounted(() => Video('https://x/a.mp4', 'https://x/lcp.jpg'));
+    const lcp = first.host.querySelector<HTMLImageElement>('.bl-video-poster');
+    expect(lcp?.loading).toBe('eager');
+    expect(lcp?.getAttribute('fetchpriority')).toBe('high');
+    const other = mounted(() => Video('https://x/b.mp4', 'https://x/other.jpg'));
+    const lazy = other.host.querySelector<HTMLImageElement>('.bl-video-poster');
+    expect(lazy?.loading).toBe('lazy');
+    expect(lazy?.hasAttribute('fetchpriority')).toBe(false);
+    first.dispose();
+    other.dispose();
+  } finally {
+    link.remove();
+    resetMediaFirstPaint();
+  }
 });
