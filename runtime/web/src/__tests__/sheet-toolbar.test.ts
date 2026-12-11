@@ -43,7 +43,7 @@ function present(content: () => Node) {
   return { open, panel, dispose: () => (dispose(), app.remove()) };
 }
 
-test("a sheet that holds a screen draws its grabber as the top of the screen's toolbar, right above the title, and no block of its own", async () => {
+test("a sheet that holds a screen: the grabber is the sheet toolbar's row above the body, the screen's toolbar the row right under it", async () => {
   const sheet = present(() =>
     BottomSheet(
       m$topToolbar(VStack(Text('Rows')), m$toolbar(TopToolbar('Replies'), Button(Text('Sort')))),
@@ -52,25 +52,30 @@ test("a sheet that holds a screen draws its grabber as the top of the screen's t
   try {
     await flush();
     const panel = sheet.panel();
+    // The panel's first row: the sheet's own toolbar, the grabber's strip alone, out of the body, so nothing scrolls under the grabber.
+    const bare = panel.firstElementChild as HTMLElement;
+    expect(bare.classList.contains('bl-sheet-toolbar')).toBe(true);
+    expect(bare.hidden).toBe(false);
+    expect(bare.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
+    expect(bare.nextElementSibling?.classList.contains('bl-dialog-body')).toBe(true);
+    // Right under it, the screen's toolbar: the first row of the body (nothing between them), its title, its action and the sheet's close.
     const toolbar = panel.querySelector<HTMLElement>(
       '.bl-sheet-content .bl-top-toolbar-screen > .bl-top-toolbar',
     )!;
-    // The grabber is the toolbar's first child, the row (the title, the actions, the sheet's close) right after it: one header.
-    expect(toolbar.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
-    expect(
-      toolbar.firstElementChild?.nextElementSibling?.classList.contains('bl-top-toolbar-row'),
-    ).toBe(true);
-    expect(toolbar.hasAttribute('data-grabber')).toBe(true);
+    expect(toolbar.hasAttribute('data-sheet-header')).toBe(true);
+    expect(toolbar.querySelector('.bl-top-toolbar-grabber')).toBeNull();
     expect(toolbar.querySelector('.bl-top-toolbar-title-name')?.textContent).toBe('Replies');
     expect(
       [...toolbar.querySelectorAll('.bl-top-toolbar-trailing > button')].map(
         (b) => b.getAttribute('aria-label') ?? b.textContent,
       ),
     ).toEqual(['Sort', 'Close']);
-    // One grabber in the sheet, and the sheet's own bare toolbar steps aside.
     expect(panel.querySelectorAll('.bl-top-toolbar-grabber')).toHaveLength(1);
-    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(true);
     expect(panel.querySelector('.bl-sheet-grip')).toBeNull();
+    // A screen's content pads itself in a sheet: nothing of the sheet's between the strip and the screen's toolbar.
+    expect(STYLESHEET).toContain(
+      '.bl-sheet-root:has(.bl-sheet-content :is(.bl-top-toolbar-screen,.bl-bottom-toolbar-screen)) .bl-dialog-body>.bl-dialog-content{flex:1 0 auto;padding:0}',
+    );
   } finally {
     sheet.dispose();
   }
@@ -103,12 +108,11 @@ test('a sheet with no toolbar of its own shows just the grabber, in its bare Top
   }
 });
 
-test('a hidden drag indicator and a full-screen sheet draw no grabber, and a screen that comes in later takes it from the bare toolbar', async () => {
+test('a hidden drag indicator and a full-screen sheet draw no grabber, and a screen that comes in later is the row under it', async () => {
   const hidden = present(() => m$dragIndicator(BottomSheet(Text('Story')), 'hidden'));
   try {
     await flush();
     const panel = hidden.panel();
-    expect(panel.querySelector('.bl-top-toolbar-grabber')).toBeNull();
     expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(true);
   } finally {
     hidden.dispose();
@@ -116,7 +120,9 @@ test('a hidden drag indicator and a full-screen sheet draw no grabber, and a scr
   const full = present(() => m$sizing(BottomSheet(Text('Camera')), 'full-screen'));
   try {
     await flush();
-    expect(full.panel().querySelector('.bl-top-toolbar-grabber')).toBeNull();
+    expect(full.panel().querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(
+      true,
+    );
   } finally {
     full.dispose();
   }
@@ -129,9 +135,9 @@ test('a hidden drag indicator and a full-screen sheet draw no grabber, and a scr
     holder.replaceChildren(m$topToolbar(VStack(Text('Rows')), TopToolbar('Share')));
     await flush();
     expect(
-      panel.querySelector('.bl-top-toolbar-screen > .bl-top-toolbar > .bl-top-toolbar-grabber'),
+      panel.querySelector('.bl-top-toolbar-screen > .bl-top-toolbar[data-sheet-header]'),
     ).not.toBeNull();
-    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(true);
+    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(false);
   } finally {
     later.dispose();
   }
@@ -164,12 +170,13 @@ test('a drag on the header (the grabber or the title, not its controls) drags th
   }
 });
 
-test("the grabber's strip is the toolbar's first row: the room the toolbar reserves counts it, and nothing pads between it and the title", () => {
+test("the grabber's strip is the sheet toolbar's own row with no edge over it, and nothing pads between it and the screen's toolbar", () => {
   expect(dialogCss).toContain(
     '.bl-top-toolbar[data-grabber] {\n  display: flex;\n  flex-direction: column;',
   );
+  // The screen's toolbar under it is the sheet's handle; the content scrolls under that row only, its edge from the row's own top.
   expect(dialogCss).toMatch(
-    /\.bl-top-toolbar-screen:has\(> \.bl-top-toolbar\[data-grabber\]\) \{\s+--bl-top-toolbar-inset: calc\(\s+var\(--bl-toolbar-grabber\) \+\s+var\(--bl-top-toolbar-row\)/,
+    /\.bl-top-toolbar\[data-sheet-header\] \{\s+pointer-events: auto;\s+touch-action: none;/,
   );
   // The strip is the grabber's own box (its pill drawn inside), not a margin, a gap or a padding of the toolbar's.
   const toolbarRules = dialogCss.match(/\.bl-top-toolbar\[data-grabber\] \{[^}]*\}/)![0];
