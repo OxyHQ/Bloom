@@ -2685,11 +2685,52 @@ html.bl-root-chat > body {
     backdrop-filter: none;
   }
 }
-/* Alia's aqua light while a voice is heard (`.aliaVoice()`, `alia-voice.ts`): an SVG over the view that reaches past its edge. */
-.bl-alia-voice {
+/* Alia's aqua light while a voice is heard (`.aliaVoice()`, `alia-voice.ts`): like the spectrum, the surface's own `::after`,
+   over its body and under what it holds, sized to its material and centred on it; its drawing is one SVG image a frame
+   (`--bl-voice-image`), set out past the edge as the layer's border image (`--bl-voice-pad`, ink: no scroll). It takes the
+   layer from the spectrum while it shows. The accent and the scheme are registered colours, so the browser resolves the
+   theme's role and `light-dark()` on the view for the runtime to read. */
+@property --bl-voice-accent {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --bl-voice-dark {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: black;
+}
+:where(.bl-alia-voiced) {
+  position: relative;
+  isolation: isolate;
+}
+.bl-alia-voiced.bl-alia-voiced:not(#bl-alia-unlit)::after {
+  content: "";
   position: absolute;
-  overflow: visible;
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  box-sizing: border-box;
+  width: var(--bl-voice-w, 0px);
+  height: var(--bl-voice-h, 0px);
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 0;
+  border: 0 solid transparent;
+  border-radius: 0;
   pointer-events: none;
+  translate: -50% -50%;
+  transform: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: none;
+  mask: none;
+  border-image-source: var(--bl-voice-image, none);
+  border-image-slice: 0 fill;
+  border-image-width: 0;
+  border-image-outset: var(--bl-voice-pad, 0px);
+  border-image-repeat: stretch;
 }
 
 /* The display nodes (`display.ts`; Kotlin's `ui/Display.kt`): Skeleton, Badge, Chip, EmptyState, Avatar. A tone

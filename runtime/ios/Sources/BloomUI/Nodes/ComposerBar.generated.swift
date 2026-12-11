@@ -4,42 +4,42 @@
 import Foundation
 import Bloom
 
-public let controlSize = 36
+nonisolated public let controlSize = 36
 
-public let capsuleInset = 4
+nonisolated public let capsuleInset = 4
 
-public let outerDiscSize = controlSize + 2 * capsuleInset
+nonisolated public let outerDiscSize = controlSize + 2 * capsuleInset
 
-public let controlEdge: Double = Double(controlSize)
+nonisolated public let controlEdge: Double = Double(controlSize)
 
-public let outerDiscEdge: Double = Double(outerDiscSize)
+nonisolated public let outerDiscEdge: Double = Double(outerDiscSize)
 
-public let compactInputHeight = 52
+nonisolated public let compactInputHeight = 52
 
-public let pillInset: Double = Double((compactInputHeight - controlSize) / 2)
+nonisolated public let pillInset: Double = Double((compactInputHeight - controlSize) / 2)
 
-public let islandEdge: Double = Double(compactInputHeight)
+nonisolated public let islandEdge: Double = Double(compactInputHeight)
 
-public let inlineInputLineHeight = 20
+nonisolated public let inlineInputLineHeight = 20
 
-public let inlineInputInset = 8
+nonisolated public let inlineInputInset = 8
 
-public let inlineInputGap = 10
+nonisolated public let inlineInputGap = 10
 
-public let innerGap = 2
+nonisolated public let innerGap = 2
 
-public let outerGap = 6
+nonisolated public let outerGap = 6
 
-public let actionTransitionMS = 220
+nonisolated public let actionTransitionMS = 220
 
-public func composerLineLimit(_ autoGrow: Bool, _ lines: Int) -> Int {
+nonisolated public func composerLineLimit(_ autoGrow: Bool, _ lines: Int) -> Int {
   if !autoGrow || lines < 1 {
     return 1
   }
   return lines
 }
 
-public enum ComposerAction: String, Sendable, Equatable {
+nonisolated public enum ComposerAction: String, Sendable, Equatable {
   case send
   case microphone
   case empty
@@ -47,7 +47,7 @@ public enum ComposerAction: String, Sendable, Equatable {
   case stop
 }
 
-public func composerAction(_ hasContent: Bool, _ hasMicrophone: Bool, _ voiceActive: Bool, _ stopping: Bool, _ hasEmptyAction: Bool) -> ComposerAction {
+nonisolated public func composerAction(_ hasContent: Bool, _ hasMicrophone: Bool, _ voiceActive: Bool, _ stopping: Bool, _ hasEmptyAction: Bool) -> ComposerAction {
   if stopping {
     return .stop
   }

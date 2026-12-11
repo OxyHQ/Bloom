@@ -479,7 +479,7 @@ fn hand_made_button(chain: &Chain) -> Option<Problem> {
     })
 }
 
-/// `VStack {}.frame(width: .full, height: .full).aliaLight(.full)`: Alia's light on an empty layer laid over a control. The light is
+/// `VStack {}.frame(width: .full, height: .full).aliaLight(.full)` (or `.aliaVoice(…)`): Alia's light on an empty layer laid over a control. The light is
 /// part of the surface it lights (`.aliaLight()` on the `Button`, the `Composer`, the card itself), drawn on that surface's own shape:
 /// its material's size under a finger, its corner, its press. A layer of its own guesses that shape and drifts from it.
 fn light_on_a_stand_in(chain: &Chain) -> Option<Problem> {
@@ -487,15 +487,15 @@ fn light_on_a_stand_in(chain: &Chain) -> Option<Problem> {
     if !matches!(chain.kind, "stack" | "zstack") || !chain.children.is_empty() || !chain.has("frame") {
         return None;
     }
-    let m = chain.modifiers.iter().find(|m| m.name == "aliaLight")?;
+    let m = chain.modifiers.iter().find(|m| m.name == "aliaLight" || m.name == "aliaVoice")?;
     Some(Problem {
         span: m.span,
-        message: "Alia's light on an empty layer: `.aliaLight` lights the surface it is on".into(),
-        help: Some(
-            "put `.aliaLight(…)` on the surface itself (the Button, the Composer, the card), which draws it on its own shape, size and press"
-                .into(),
-        ),
-        docs: vec![Doc::modifier("aliaLight")],
+        message: format!("Alia's light on an empty layer: `.{}` lights the surface it is on", m.name),
+        help: Some(format!(
+            "put `.{}(…)` on the surface itself (the Button, the Composer, the card), which draws it on its own shape, size and press",
+            m.name
+        )),
+        docs: vec![Doc::modifier(m.name)],
     })
 }
 

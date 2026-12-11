@@ -239,11 +239,10 @@ function faceOf(control: HTMLElement, width: number, height: number): HTMLElemen
     copy.style.transition = 'none';
     if (shown.maskPosition) copy.style.maskPosition = shown.maskPosition;
   }
-  for (const part of face.querySelectorAll(
-    ':scope > .bl-alia-light, :scope > svg, :scope > .bl-button-decoration',
-  ))
+  for (const part of face.querySelectorAll(':scope > svg, :scope > .bl-button-decoration'))
     part.remove();
-  face.classList.remove('bl-sheet-glass-origin', 'bl-glass', 'bl-alia-lit');
+  // Its lights are its own layer (`::after`): the copy carries neither.
+  face.classList.remove('bl-sheet-glass-origin', 'bl-glass', 'bl-alia-lit', 'bl-alia-voiced');
   face.removeAttribute('id');
   face.removeAttribute('tabindex');
   face.setAttribute('aria-hidden', 'true');

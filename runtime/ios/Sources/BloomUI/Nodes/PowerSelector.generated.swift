@@ -42,7 +42,7 @@ public struct PortablePowerSelector: View {
           .bloomForeground(.muted)
         }
       }
-      DetentTrack($level, labels, onCommit)
+      DetentTrack($level, labels, { onCommit() })
       .bloomForeground(.primary)
       .bloomLabel(title)
     }

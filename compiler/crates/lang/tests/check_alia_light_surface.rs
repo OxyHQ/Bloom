@@ -17,6 +17,7 @@ fn a_light_on_an_empty_layer_is_refused() {
         "ZStack { VStack {}.frame(width: .full, height: .full).aliaLight(.full) }",
         "ZStack { ZStack {}.frame(maxWidth: .full, maxHeight: .full).aliaLight() }",
         "ZStack { HStack {}.frame(width: .full).aliaLight(.xl, true) }",
+        "ZStack { VStack {}.frame(width: .full, height: .full).corner(.full).aliaVoice(-1.0, true, \"alia\") }",
     ] {
         let found = errors(body);
         assert!(
@@ -32,6 +33,7 @@ fn a_light_on_an_empty_layer_is_refused() {
 fn a_light_on_the_surface_itself_is_the_way() {
     for body in [
         "Button(\"Ask Alia\").style(.glass).onPress { }.aliaLight(.full, true)",
+        "Button(\"Ask Alia\").style(.glass).onPress { }.aliaVoice(-1.0, true, \"alia\")",
         "Composer($draft, { layout: \"pill\", expandOnFocus: true }).aliaLight()",
         "VStack { Text(\"Card\") }.padding(.md).corner(.xl).background(.card).aliaLight(.xl)",
     ] {

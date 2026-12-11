@@ -93,12 +93,12 @@ struct PortableMessageAction<EmptyAction: View>: View {
     } else if message.isEmpty && !hasAttachments, let empty = emptyAction {
       HStack(alignment: .center, spacing: .xs) {
         if let microphone = onMicrophone {
-          PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
+          PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: { microphone() })
         }
-        empty
+        AnyView(empty)
       }
     } else if message.isEmpty && !hasAttachments, let microphone = onMicrophone {
-      PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: microphone)
+      PortableMicrophone(label: microphoneLabel, disabled: disabled || busy, edge: edge, onPress: { microphone() })
     } else if let send = onSubmit {
       Button(Icon(.arrowUp))
       .style(.glass)
@@ -110,23 +110,8 @@ struct PortableMessageAction<EmptyAction: View>: View {
     }
   }
 
-  init(message: String, hasAttachments: Bool, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?, @ViewBuilder emptyAction: () -> EmptyAction?) {
+  init(message: String, hasAttachments: Bool, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }) {
     self.emptyAction = emptyAction()
-    self.message = message
-    self.hasAttachments = hasAttachments
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.microphoneLabel = microphoneLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.edge = edge
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.onMicrophone = onMicrophone
-  }
-
-  init(message: String, hasAttachments: Bool, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Bool, busy: Bool, edge: Double, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, onMicrophone: (() -> Void)?) where EmptyAction == EmptyView {
-    self.emptyAction = nil
     self.message = message
     self.hasAttachments = hasAttachments
     self.sendLabel = sendLabel
@@ -167,30 +152,29 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   let outside: Outside?
   let recordingRow: RecordingRow?
   let hasAttachments: Bool
-  // Alia's light on the composer's own card (`Composer(…).aliaLight()`, `portable_composer.rs`), with the card's corner.
-  var lit: Bool = false
-  var litPaused: Bool = false
+  var lit: Bool
+  var litPaused: Bool
 
   public var body: some View {
     if layout == "pill" && expandOnFocus {
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
-          outside
+          AnyView(outside)
         }
         VStack(alignment: .leading, spacing: .none) {
           if let above = above {
-            above
+            AnyView(above)
           }
           if let recordingRow = recordingRow {
-            recordingRow
+            AnyView(recordingRow)
           } else {
             ComposerFocusLayout(PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1), HStack(alignment: .center, spacing: .xs) {
                 if let mode = modeControl {
-                  mode
+                  AnyView(mode)
                 }
               }, PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction }), HStack(alignment: .center, spacing: .xs) {
                 if let leading = leading {
-                  leading
+                  AnyView(leading)
                 } else if let accessory = onAccessory {
                   Button(accessoryLabel)
                   .style(.plain)
@@ -210,31 +194,31 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     } else if layout == "pill" && (onAccessory != nil || leading != nil || modeControl != nil) {
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
-          outside
+          AnyView(outside)
         }
         VStack(alignment: .leading, spacing: .none) {
           if let above = above {
-            above
+            AnyView(above)
           }
           if let recordingRow = recordingRow {
-            recordingRow
+            AnyView(recordingRow)
           } else {
             PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
             .bloomFrame(width: .full)
             HStack(alignment: .center, spacing: .xs) {
               if let leading = leading {
-                leading
+                AnyView(leading)
               } else if let accessory = onAccessory {
                 Button(accessoryLabel)
                 .style(.plain)
                 .bloomOnPress { accessory() }
               }
               if let mode = modeControl {
-                mode
+                AnyView(mode)
               }
               Spacer(minLength: 0).bloomGrow()
               if let extra = trailing {
-                extra
+                AnyView(extra)
               }
               PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
             }
@@ -255,7 +239,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         .bloomGrow()
         .bloomShrink(.normal)
         if let extra = trailing {
-          extra
+          AnyView(extra)
         }
         PortableMessageAction(message: draft, hasAttachments: hasAttachments, sendLabel: sendLabel, stopLabel: stopLabel, microphoneLabel: microphoneLabel, disabled: disabled, busy: busy, edge: controlEdge, onSubmit: onSubmit, onStop: onStop, onMicrophone: onMicrophone, emptyAction: { emptyAction })
       }
@@ -268,13 +252,13 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     } else {
       VStack(alignment: .leading, spacing: .xs) {
         if let outside = outside {
-          outside
+          AnyView(outside)
         }
         if let recordingRow = recordingRow {
-          recordingRow
+          AnyView(recordingRow)
           .bloomPadding(.all, pillInset)
-          .bloomGlass()
           .bloomCorner(.xxxl)
+          .bloomGlass()
           .bloomAliaLight(lit ? .xxxl : nil, litPaused)
           .bloomFrame(minHeight: Double(compactInputHeight))
           .bloomFrame(width: .full)
@@ -282,17 +266,17 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           HStack(alignment: .bottom, spacing: .xs) {
             VStack(alignment: .leading, spacing: .none) {
               if let above = above {
-                above
+                AnyView(above)
               }
               HStack(alignment: .bottom, spacing: .xs) {
                 if let leading = leading {
-                  leading
+                  AnyView(leading)
                 }
                 PortableMessageEditor(draft: $draft, placeholder: placeholder, lineLimit: autoGrow && maxLines > 1 ? maxLines : 1)
                 .bloomGrow()
                 .bloomShrink(.normal)
                 if let extra = trailing {
-                  extra
+                  AnyView(extra)
                 }
               }
             }
@@ -312,7 +296,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading? = { Optional<EmptyView>.none }, @ViewBuilder modeControl: () -> ModeControl? = { Optional<EmptyView>.none }, @ViewBuilder compactModeControl: () -> CompactModeControl? = { Optional<EmptyView>.none }, @ViewBuilder trailing: () -> Trailing? = { Optional<EmptyView>.none }, @ViewBuilder emptyAction: () -> EmptyAction? = { Optional<EmptyView>.none }, @ViewBuilder above: () -> Above? = { Optional<EmptyView>.none }, @ViewBuilder outside: () -> Outside? = { Optional<EmptyView>.none }, @ViewBuilder recordingRow: () -> RecordingRow? = { Optional<EmptyView>.none }) {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -321,246 +305,6 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.above = above()
     self.outside = outside()
     self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Leading == EmptyView {
-    self.leading = nil
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where ModeControl == EmptyView {
-    self.leading = leading()
-    self.modeControl = nil
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where CompactModeControl == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = nil
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Trailing == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = nil
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where EmptyAction == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = nil
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Above == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = nil
-    self.outside = outside()
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder recordingRow: () -> RecordingRow?) where Outside == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = nil
-    self.recordingRow = recordingRow()
-    self._draft = draft
-    self.layout = layout
-    self.autoGrow = autoGrow
-    self.expandOnFocus = expandOnFocus
-    self.maxLines = maxLines
-    self.placeholder = placeholder
-    self.sendLabel = sendLabel
-    self.stopLabel = stopLabel
-    self.disabled = disabled
-    self.busy = busy
-    self.onSubmit = onSubmit
-    self.onStop = onStop
-    self.accessoryLabel = accessoryLabel
-    self.onAccessory = onAccessory
-    self.microphoneLabel = microphoneLabel
-    self.onMicrophone = onMicrophone
-    self.hasAttachments = hasAttachments
-    self.lit = lit
-    self.litPaused = litPaused
-  }
-
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?) where RecordingRow == EmptyView {
-    self.leading = leading()
-    self.modeControl = modeControl()
-    self.compactModeControl = compactModeControl()
-    self.trailing = trailing()
-    self.emptyAction = emptyAction()
-    self.above = above()
-    self.outside = outside()
-    self.recordingRow = nil
     self._draft = draft
     self.layout = layout
     self.autoGrow = autoGrow
