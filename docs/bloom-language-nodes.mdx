@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (451), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (450), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -135,7 +135,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [settingsValue](#settingsvalue) | `SettingsValue` | `@oxy.so/bloom-language/settings` |
 | [radioIndicator](#radioindicator) | `RadioIndicator` | `@oxy.so/bloom-language/settings` |
 | [settingsSelect](#settingsselect) | `SettingsSelect` | `@oxy.so/bloom-language/settings` |
-| [settingsTextField](#settingstextfield) | `SettingsTextField` | `@oxy.so/bloom-language/settings` |
 | [settingsDateField](#settingsdatefield) | `SettingsDateField` | `@oxy.so/bloom-language/settings` |
 | [datePicker](#datepicker) | `DatePicker` | `@oxy.so/bloom-language/date-picker` |
 | [dateRangePicker](#daterangepicker) | `DateRangePicker` | `@oxy.so/bloom-language/date-picker` |
@@ -2675,25 +2674,6 @@ Modifiers:
 - [`.menuStyle()`](bloom-language-modifiers.mdx#menustyle) `(value: MenuStyle)`: How its choices open: `platform` (the default), a `dropdown` or a `sheet`.
 
 And every universal modifier.
-
-### `settingsTextField`
-
-- `SettingsTextField(label: string, text: Binding<string>)`: A settings text field: its name and the committed text (a commit writes the binding).
-
-Imported from `@oxy.so/bloom-language/settings`.
-
-Modifiers:
-
-- [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
-- [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
-- [`.keyboard()`](bloom-language-modifiers.mdx#keyboard) `(value: Keyboard)`
-- [`.contentType()`](bloom-language-modifiers.mdx#contenttype) `(value: ContentType)`: What the system autofills it with.
-- [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`
-- [`.savedToast()`](bloom-language-modifiers.mdx#savedtoast) `(value?: boolean)`: The modal's saved toast on a commit (shown by default).
-- [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
-- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
-
-Takes only the modifiers above (no universal modifiers).
 
 ### `settingsDateField`
 

@@ -78,6 +78,32 @@ It is pure flow (stacks, their spacing, padding and frames): the dialog is the l
 
 How each platform presents is the module's platform alternatives, which the compiler picks: `SettingsPresentation.bloom` (push the settings route) and `.web.bloom` (present the dialog), `SettingsDialogScreen.bloom` (the list or the page as a screen) and `.web.bloom` (open the dialog and leave the address), `SettingsDialog.bloom` (nothing) and `.web.bloom` (the dialog), `SettingsDialogRowSurface.bloom` and `.web.bloom` (the web adds the hover wash and the focus ring).
 
+## SettingsTextField
+
+A settings row's text field, the kit's own: Bloom's small `TextField` (32 tall), 202 wide, that edits a draft and commits it on
+Return or when the caret leaves, and only when the draft differs from the last commit, so focusing in and out says nothing. A commit
+says "Saved" (a toast) unless `savedToast` is off; a new `value` from the screen replaces the draft.
+
+```swift
+import SettingsDialog
+
+SettingsTextField(label: "Name", value: account.name, onCommit: { name in save(name) })
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `label` | | Its name (the row's label). |
+| `value` | | The committed value. |
+| `onCommit` | `none` | Told the new value when a changed draft is committed. |
+| `placeholder` | `none` | Drawn while it is empty. |
+| `icon` | `none` | A glyph before the text. |
+| `keyboard` | `.default` | The keyboard it brings up. |
+| `disabled` | `false` | |
+| `savedToast` | `true` | Whether a commit says "Saved". |
+
+It is the language's `TextField` on every platform, so the web and Android draw it; iOS when it draws the text field.
+
 ## Tests
 
-`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, an action row, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.
+`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, an action row, the search, a
+settings field's commit). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.

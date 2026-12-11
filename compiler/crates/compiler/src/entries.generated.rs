@@ -483,7 +483,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("SettingsModal", "@oxy.so/bloom-language/settings-modal"),
     ("SettingsSection", "@oxy.so/bloom-language/settings"),
     ("SettingsSelect", "@oxy.so/bloom-language/settings"),
-    ("SettingsTextField", "@oxy.so/bloom-language/settings"),
     ("SettingsValue", "@oxy.so/bloom-language/settings"),
     ("Shape", "@oxy.so/bloom-language/core"),
     ("SharedMediaGrid", "@oxy.so/bloom-language/chat"),

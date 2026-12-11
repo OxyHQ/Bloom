@@ -4093,20 +4093,6 @@
       "size": "controlSize",
       "params": { "width": ["space"] }
     },
-    "settingsTextField": {
-      "constructors": ["SettingsTextField"],
-      "universal": false,
-      "modifiers": [
-        "icon",
-        "placeholder",
-        "keyboard",
-        "contentType",
-        "disabled",
-        "savedToast",
-        "testID",
-        "id"
-      ]
-    },
     "settingsDateField": {
       "constructors": ["SettingsDateField"],
       "universal": false,
@@ -5896,7 +5882,6 @@
     "SettingsValue": ["string"],
     "RadioIndicator": ["boolean"],
     "SettingsSelect": ["string", "binding", "value"],
-    "SettingsTextField": ["string", "binding"],
     "SettingsDateField": ["string", "binding"],
     "DatePicker": ["binding"],
     "DateRangePicker": ["binding"],

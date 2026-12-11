@@ -1,0 +1,64 @@
+// SettingsTextField: a settings row's text field, the kit's own ported from its code. Bloom's small text field (32 tall), 202 wide, that
+// edits a draft and commits it on Return or when the caret leaves, and only when the draft differs from the last commit, so focusing
+// in and out says nothing. A commit says "Saved" (a toast) unless `savedToast` is off. A new value from the screen replaces the draft.
+//
+//     SettingsTextField(label: "Name", value: account.name, onCommit: { name in save(name) })
+
+/// What a settings field commits: its draft when it differs from the last commit, else nothing (focusing in and out says nothing).
+public func settingsCommit(draft: String, committed: String) -> String? { draft == committed ? none : draft }
+
+/// The field's width.
+let SETTINGS_TEXT_FIELD_WIDTH: Double = 202.0
+
+/// A settings row's text field: a draft committed on Return or on leaving it, when it changed.
+public struct SettingsTextField: View {
+  /// Its name (the row's label).
+  public let label: String
+  /// The committed value.
+  public let value: String
+  /// Told the new value when a changed draft is committed.
+  public var onCommit: ((String) -> Void)? = none
+  /// Drawn while it is empty.
+  public var placeholder: String? = none
+  /// A glyph before the text.
+  public var icon: Glyph? = none
+  /// The keyboard it brings up (`.emailAddress`, `.numeric`, `.phonePad`).
+  public var keyboard: Keyboard = .default
+  public var disabled: Bool = false
+  /// Whether a commit says "Saved".
+  public var savedToast: Bool = true
+
+  @State private var draft: String = value
+  @State private var committed: String = value
+  @State private var focused: Bool = false
+
+  func commit() {
+    guard let next = settingsCommit(draft: draft, committed: committed) else { return }
+    committed = next
+    onCommit?(next)
+    if savedToast { toast(String(localized: "settingsTextField.saved", defaultValue: "Saved"), type: "success") }
+  }
+
+  /// The caret leaving the field commits.
+  func focus(_ on: Bool) {
+    let left = focused && !on
+    focused = on
+    if left { commit() }
+  }
+
+  public var body: some View {
+    TextField($draft, label)
+      .size(.sm)
+      .placeholder(placeholder)
+      .icon(icon)
+      .keyboard(keyboard)
+      .disabled(disabled)
+      .focused(Binding(get: focused, set: { on in focus(on) }))
+      .onSubmit { commit() }
+      .frame(width: SETTINGS_TEXT_FIELD_WIDTH)
+      .onChange(of: value) { _, next in
+        draft = next
+        committed = next
+      }
+  }
+}
