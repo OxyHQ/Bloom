@@ -189,7 +189,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("AvatarFlightLayer", "@oxy.so/bloom-language/avatar-flight"),
     ("AvatarGroup", "@oxy.so/bloom-language/core"),
     ("Badge", "@oxy.so/bloom-language/core"),
-    ("BarListCard", "@oxy.so/bloom-language/chart-cards"),
     ("BoardDragHandle", "@oxy.so/bloom-language/project-board"),
     ("BookingBar", "@oxy.so/bloom-language/booking"),
     ("BookingCard", "@oxy.so/bloom-language/booking"),

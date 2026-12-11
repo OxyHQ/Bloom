@@ -364,11 +364,14 @@ private fun MeterTrack(
   valueText: String,
   decorative: Boolean = false,
   modifier: Modifier = Modifier,
+  corner: Dp? = null,
 ) {
+  // The track's and the fill's corner (`.barCorner`): half the thickness, a capsule, by default; the fill rounds its end as the DOM's.
+  val radius = RoundedCornerShape(corner ?: (thickness / 2))
   val shape = modifier
     .fillMaxWidth()
     .height(thickness)
-    .clip(RoundedCornerShape(thickness / 2))
+    .clip(radius)
     .background(track)
   Row(
     if (decorative) {
@@ -381,7 +384,7 @@ private fun MeterTrack(
       }
     },
   ) {
-    if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().background(fill))
+    if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().clip(radius).background(fill))
     if (fraction < 1f) Spacer(Modifier.weight(1f - fraction))
   }
 }
@@ -465,7 +468,8 @@ private fun ScrubbableMeter(
 /**
  * `Meter(value, total)`, `ProgressBar(value, total)`: the bar alone, [value] of [total] (1 by default), as wide as its room: the accent
  * over a neutral rail by default ([tint], [trackTint]), [thickness] high. [valueText] is what a screen reader says (the share by default);
- * [decorative] takes the bar out of the semantics, for one inside a control that names itself (a video's progress).
+ * [decorative] takes the bar out of the semantics, for one inside a control that names itself (a video's progress). [barCorner] is the
+ * track's and the fill's corner (`.barCorner`), half the thickness by default.
  */
 @Composable
 fun Meter(
@@ -476,6 +480,7 @@ fun Meter(
   thickness: Dp = 6.dp,
   valueText: String? = null,
   decorative: Boolean = false,
+  barCorner: Dp? = null,
   modifier: Modifier = Modifier,
   onScrub: ((Double) -> Unit)? = null,
 ) {
@@ -493,6 +498,7 @@ fun Meter(
     valueText ?: "${Math.round(fraction * 100)}%",
     decorative,
     modifier,
+    barCorner,
   )
 }
 
@@ -519,7 +525,7 @@ fun ProgressBar(
   onScrub: ((Double) -> Unit)? = null,
 ) {
   if (timer == null) {
-    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier, onScrub)
+    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier = modifier, onScrub = onScrub)
     return
   }
   val fill = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }

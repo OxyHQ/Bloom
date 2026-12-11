@@ -1,0 +1,50 @@
+import ChartCards
+
+test("a row's share is whole percents, under half a percent says so, and nothing is 0%") {
+  #expect(chartShareLabel(42.0, total: 100.0, locale: "en-US") == "42%")
+  #expect(chartShareLabel(1.0, total: 3.0, locale: "en-US") == "33%")
+  #expect(chartShareLabel(2.0, total: 3.0, locale: "en-US") == "67%")
+  #expect(chartShareLabel(1.0, total: 1000.0, locale: "en-US") == "<0.5%")
+  #expect(chartShareLabel(5.0, total: 1000.0, locale: "en-US") == "1%")
+  #expect(chartShareLabel(0.0, total: 10.0, locale: "en-US") == "0%")
+  #expect(chartShareLabel(3.0, total: 0.0, locale: "en-US") == "0%")
+  #expect(chartShareLabel(-2.0, total: 10.0, locale: "en-US") == "0%")
+}
+
+test("a share is written the locale's way (a no-break space before the sign in Spanish)") {
+  #expect(chartShareLabel(42.0, total: 100.0, locale: "es-ES") == "42\u{00A0}%")
+  #expect(chartShareLabel(1.0, total: 1000.0, locale: "es-ES") == "<0,5\u{00A0}%")
+}
+
+test("a value is a whole number grouped the locale's way") {
+  #expect(chartGroupThousands(1234567.8, locale: "en-US") == "1,234,568")
+  #expect(chartGroupThousands(1234567.8, locale: "de-DE") == "1.234.568")
+  #expect(chartGroupThousands(12.0, locale: "en-US") == "12")
+}
+
+test("the bars are measured against the top row, the shares against the total") {
+  let items = [
+    BarListItem(label: "Web", value: 60.0),
+    BarListItem(label: "iOS", value: 30.0),
+    BarListItem(label: "Android", value: 10.0),
+  ]
+  #expect(barListTotal(items) == 100.0)
+  #expect(barListTop(items) == 60.0)
+  #expect(barListFraction(60.0, top: 60.0) == 1.0)
+  #expect(barListFraction(30.0, top: 60.0) == 0.5)
+  #expect(barListFraction(-4.0, top: 60.0) == 0.0)
+}
+
+test("an empty or all-zero list draws no bar") {
+  #expect(barListTop([]) == 1.0)
+  #expect(barListTop([BarListItem(label: "None", value: 0.0)]) == 1.0)
+  #expect(barListFraction(0.0, top: 1.0) == 0.0)
+  #expect(barListTotal([]) == 0.0)
+}
+
+test("the first limit rows show until the list is expanded") {
+  #expect(barListVisibleCount(8, limit: 5, expanded: false) == 5)
+  #expect(barListVisibleCount(8, limit: 5, expanded: true) == 8)
+  #expect(barListVisibleCount(5, limit: 5, expanded: false) == 5)
+  #expect(barListVisibleCount(3, limit: 5, expanded: false) == 3)
+}

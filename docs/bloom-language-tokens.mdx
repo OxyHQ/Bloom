@@ -377,6 +377,7 @@ Taken by: [`.leading()`](bloom-language-modifiers.mdx#leading).
 | `'-0.02em'` | -0.02 |
 | `'-0.01em'` | -0.01 |
 | `'0.04em'` | 0.04 |
+| `'0.06em'` | 0.06 |
 | `'-0.5px'` |  |
 | `'-0.4px'` |  |
 | `'-0.2px'` |  |
@@ -436,14 +437,32 @@ Taken by: [`.tracking()`](bloom-language-modifiers.mdx#tracking).
 | `'page'` | page (the surface the view is on) |
 | `'surfaceFill'` | surfaceFill (the surface the view is on) |
 | `'raisedFill'` | raisedFill (the level above the surface the view is on) |
+| `'chart1'` | chart1 / var(--chart-1) |
+| `'chart2'` | chart2 / var(--chart-2) |
+| `'chart3'` | chart3 / var(--chart-3) |
+| `'chart4'` | chart4 / var(--chart-4) |
+| `'chart5'` | chart5 / var(--chart-5) |
+| `'chart6'` | chart6 / var(--chart-6) |
+| `'chart7'` | chart7 / var(--chart-7) |
+| `'chart8'` | chart8 / var(--chart-8) |
+| `'chart9'` | chart9 / var(--chart-9) |
+| `'chart1Active'` | chart1Active / var(--chart-1-active) |
+| `'chart2Active'` | chart2Active / var(--chart-2-active) |
+| `'chart3Active'` | chart3Active / var(--chart-3-active) |
+| `'chart4Active'` | chart4Active / var(--chart-4-active) |
+| `'chart5Active'` | chart5Active / var(--chart-5-active) |
+| `'chart6Active'` | chart6Active / var(--chart-6-active) |
+| `'chart7Active'` | chart7Active / var(--chart-7-active) |
+| `'chart8Active'` | chart8Active / var(--chart-8-active) |
+| `'chart9Active'` | chart9Active / var(--chart-9-active) |
 
-A colour token is a role above (on native the theme's colour named first, on the web the CSS variable), a role at an opacity of the [opacity](#opacity) scale (`'primary/10'`), or an app colour from `defineTokens({ color })`.
+A colour token is a role above (on native the theme's colour named first, on the web the CSS variable; `chart1` … `chart9` are the theme's nine chart series and `chart1Active` … `chart9Active` their emphasis), a role at an opacity of the [opacity](#opacity) scale (`'primary/10'`), or an app colour from `defineTokens({ color })`.
 
 Taken by: [`.background()`](bloom-language-modifiers.mdx#background), [`.borderColor()`](bloom-language-modifiers.mdx#bordercolor), [`.border()`](bloom-language-modifiers.mdx#border), [`.foreground()`](bloom-language-modifiers.mdx#foreground), [`.hoverForeground()`](bloom-language-modifiers.mdx#hoverforeground), [`.ringColor()`](bloom-language-modifiers.mdx#ringcolor), [`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor), [`.colors()`](bloom-language-modifiers.mdx#colors), [`.fill()`](bloom-language-modifiers.mdx#fill), [`.stroke()`](bloom-language-modifiers.mdx#stroke), [`.fade()`](bloom-language-modifiers.mdx#fade), [`.presentationBackground()`](bloom-language-modifiers.mdx#presentationbackground), [`.refreshable()`](bloom-language-modifiers.mdx#refreshable), [`.screenBackground()`](bloom-language-modifiers.mdx#screenbackground), [`.band()`](bloom-language-modifiers.mdx#band), [`.starTint()`](bloom-language-modifiers.mdx#startint), [`.countTint()`](bloom-language-modifiers.mdx#counttint), [`.emptyTint()`](bloom-language-modifiers.mdx#emptytint), [`.trackTint()`](bloom-language-modifiers.mdx#tracktint), [`.backdrop()`](bloom-language-modifiers.mdx#backdrop), [`.fillTint()`](bloom-language-modifiers.mdx#filltint), [`.thumbTint()`](bloom-language-modifiers.mdx#thumbtint), [`.iconForeground()`](bloom-language-modifiers.mdx#iconforeground), [`.activeTint()`](bloom-language-modifiers.mdx#activetint), [`.bubbleTint()`](bloom-language-modifiers.mdx#bubbletint), [`.contentTint()`](bloom-language-modifiers.mdx#contenttint), [`.placeholderTint()`](bloom-language-modifiers.mdx#placeholdertint), [`.senderTint()`](bloom-language-modifiers.mdx#sendertint).
 
 Taken by these nodes' own parameters: [edgeScrim](bloom-language-nodes.mdx#edgescrim) `.color()`.
 
-Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-language-nodes.mdx#rating), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [composerBanner](bloom-language-nodes.mdx#composerbanner), [barListCard](bloom-language-nodes.mdx#barlistcard), [contributionsCard](bloom-language-nodes.mdx#contributionscard), [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard), [lineChartCard](bloom-language-nodes.mdx#linechartcard), [stepsCard](bloom-language-nodes.mdx#stepscard), [tokensChartCard](bloom-language-nodes.mdx#tokenschartcard), [chatBackground](bloom-language-nodes.mdx#chatbackground), [typingDots](bloom-language-nodes.mdx#typingdots), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [placeListCard](bloom-language-nodes.mdx#placelistcard), [wishlistCard](bloom-language-nodes.mdx#wishlistcard), [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard), [swipeRow](bloom-language-nodes.mdx#swiperow).
+Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-language-nodes.mdx#rating), [meter](bloom-language-nodes.mdx#meter), [meterRing](bloom-language-nodes.mdx#meterring), [statBar](bloom-language-nodes.mdx#statbar), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [composerBanner](bloom-language-nodes.mdx#composerbanner), [contributionsCard](bloom-language-nodes.mdx#contributionscard), [heatmapChartCard](bloom-language-nodes.mdx#heatmapchartcard), [lineChartCard](bloom-language-nodes.mdx#linechartcard), [stepsCard](bloom-language-nodes.mdx#stepscard), [tokensChartCard](bloom-language-nodes.mdx#tokenschartcard), [chatBackground](bloom-language-nodes.mdx#chatbackground), [typingDots](bloom-language-nodes.mdx#typingdots), [callScreen](bloom-language-nodes.mdx#callscreen), [callMinimisedPill](bloom-language-nodes.mdx#callminimisedpill), [incomingCallScreen](bloom-language-nodes.mdx#incomingcallscreen), [incomingCallBanner](bloom-language-nodes.mdx#incomingcallbanner), [placeListCard](bloom-language-nodes.mdx#placelistcard), [wishlistCard](bloom-language-nodes.mdx#wishlistcard), [aiProfileCard](bloom-language-nodes.mdx#aiprofilecard), [swipeRow](bloom-language-nodes.mdx#swiperow).
 
 ### `colorRole`
 
@@ -478,6 +497,8 @@ Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring), [`.border()`](bloom-la
 | --- | --- |
 | `'transparent'` | 0 |
 | `'12.5'` | 0.125 |
+| `'14'` | 0.14 |
+| `'26'` | 0.26 |
 | `'31.4'` | 0.314 |
 | `'half'` | 0.5 |
 | `'opaque'` | 1 |

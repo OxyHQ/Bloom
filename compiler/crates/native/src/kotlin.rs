@@ -1118,6 +1118,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("TextField" | "SecureField", "shape") => "FieldShape",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
+        // `.separator(.none)`: the underline strip without its baseline (spec `groupedSeparator`, Tabs' params).
+        ("Tabs", "separator") => "GroupedSeparator",
         ("Card", "style") => "CardStyle",
         ("Card", "radius") => "Corner",
         ("Card", "elevation") => "CardElevation",
@@ -10083,7 +10085,7 @@ impl<'a> Emitter<'a> {
             let class = length_or_space(token_class(node, param), &token);
             return match token.split_once('/') {
                 Some((role, pct)) => {
-                    let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                    let alpha = opacity_fraction(pct).unwrap_or(1.0);
                     format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                 }
                 None => token_value(class, &token),
@@ -10100,7 +10102,7 @@ impl<'a> Emitter<'a> {
                 let class = length_or_space(token_class(node, param), token);
                 match token.split_once('/') {
                     Some((role, pct)) => {
-                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        let alpha = opacity_fraction(pct).unwrap_or(1.0);
                         format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                     }
                     None => token_value(class, token),
@@ -11609,10 +11611,7 @@ impl<'a> Emitter<'a> {
                     | ("Badge", "color" | "placement")
                     | ("Chip", "hue")
                     | ("EmptyState", "suggestions" | "suggestionsLabel")
-                    | (
-                        "Meter" | "ProgressBar",
-                        "indeterminate" | "barCorner" | "fillDuration" | "reveal" | "revealMotion"
-                    )
+                    | ("Meter" | "ProgressBar", "indeterminate" | "fillDuration" | "reveal" | "revealMotion")
                     | (
                         "MeterRing" | "ProgressRing",
                         "indeterminate" | "fillDuration" | "cap" | "content" | "onStop" | "progress"
@@ -11649,6 +11648,14 @@ impl<'a> Emitter<'a> {
                 if let Some(a) = arg {
                     let length = self.length_arg(&a.value);
                     args.push(format!("{name} = {length}"));
+                }
+                continue;
+            }
+            // `.barCorner(.sm)`: the track's and the fill's corner, a rung of the corner scale (half the thickness by default).
+            if matches!(node, "Meter" | "ProgressBar") && *name == "barCorner" {
+                if let Some(a) = arg {
+                    let corner = self.token_or_expr("Meter", "corner", &a.value);
+                    args.push(format!("barCorner = {corner}"));
                 }
                 continue;
             }
@@ -13597,7 +13604,7 @@ impl<'a> Emitter<'a> {
                 // A colour at an opacity (`"primary/10"`): the role's colour at that alpha.
                 match t.split_once('/') {
                     Some((role, pct)) if class == "Colors" => {
-                        let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                        let alpha = opacity_fraction(pct).unwrap_or(1.0);
                         format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                     }
                     _ => token_value(&class, t),
@@ -15531,6 +15538,8 @@ fn token_set_class(set: &str) -> String {
         "weight" | "fontWeight" => "Weight".into(),
         // `.textAlign`'s tokens are the runtime's `TextAlignment`.
         "textAlign" => "TextAlignment".into(),
+        // A ZStack's `.alignment("bottom")`, written as a string: the runtime's `Align`, as `.alignment(.bottom)` is.
+        "overlayAlignment" => "Align".into(),
         other => upper_first(other),
     }
 }

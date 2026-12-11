@@ -2368,10 +2368,10 @@ fn the_chat_composer_family_is_checked() {
 
 #[test]
 fn chart_cards_are_checked() {
-    let imports = "import { AreaChartCard, BarListCard, ChartCardSurface, ChartStatTiles, LineChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AreaChartCard, ChartCardSurface, ChartStatTiles, LineChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (d) => VStack(AreaChartCard({ data: d }).style('percent').shape('sharp'), BarListCard().tint('success'), ChartCardSurface(d).spacing('sm'), LineChartCard().shape('curved').tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'), ChartStatTiles(d).activeIndex([1, d]));\n",
+        "export const x = (d) => VStack(AreaChartCard({ data: d }).style('percent').shape('sharp'), ChartCardSurface(d).spacing('sm'), LineChartCard().shape('curved').tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'), ChartStatTiles(d).activeIndex([1, d]));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -2952,10 +2952,10 @@ fn the_agent_families_secondary_looks_are_checked() {
 
 #[test]
 fn the_other_secondary_looks_are_checked() {
-    let imports = "import { AiChatContainer, AiChatShell, BarListCard, CheckoutSheet, ComposerPill, FollowButton, ListingHeaderAction, RadarChartCard, ShelfSkeleton, Sparkline, StageBarsCard, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { AiChatContainer, AiChatShell, CheckoutSheet, ComposerPill, FollowButton, ListingHeaderAction, RadarChartCard, ShelfSkeleton, Sparkline, StageBarsCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), ShelfSkeleton().round().eyebrow(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), AiChatContainer(c).surface(false).floatingChrome(), RadarChartCard(o).legend('overlay'), Sparkline(s).shape('sharp').filled(), BarListCard(o).mono(), StageBarsCard(o).mono(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'), ComposerPill(b).frosted());\n",
+        "export const x = (b, c, o, s) => VStack(FollowButton(b).material('lens').iconOnly(), ListingHeaderAction('Save').iconOnly(), ShelfSkeleton().round().eyebrow(), AiChatShell(c, s).sidebarSurface('docked').sidebarScrollbarSide('start').surface(false), AiChatContainer(c).surface(false).floatingChrome(), RadarChartCard(o).legend('overlay'), Sparkline(s).shape('sharp').filled(), StageBarsCard(o).mono(), CheckoutSheet(o).methodTitleAlign('center').methodTitleVariant('title-2-bold'), ComposerPill(b).frosted());\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -3981,6 +3981,16 @@ fn a_tab_strips_open_tab_press_is_checked() {
     let output =
         compiled_with(names, "export const x = (b) => Tabs(b, TabItem('a', 'A')).pressOpenTab('top');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown pressOpenTab token 'top' for .pressOpenTab()");
+}
+
+#[test]
+fn a_tab_strips_baseline_is_checked() {
+    let names = "Tabs, TabItem";
+    let ok = compiled_with(names, "export const x = (b) => Tabs(b, TabItem('a', 'A')).separator('none');\n");
+    assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
+    let output =
+        compiled_with(names, "export const x = (b) => Tabs(b, TabItem('a', 'A')).separator('inset');\n");
+    assert_eq!(output.diagnostics[0].message, "Unknown groupedSeparator token 'inset' for .separator()");
 }
 
 #[test]

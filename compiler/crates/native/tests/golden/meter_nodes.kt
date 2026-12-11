@@ -20,6 +20,7 @@ fun MeterNodes(series: List<Double>, links: List<String>, modifier: Modifier = M
     SplitBar("Flow", 62.0, "In 620", "Out 380", tint = Colors.primary, trackTint = Colors.muted)
     ProgressBar(12.0, 48.0, tint = Colors.white, trackTint = Colors.white.copy(alpha = 0.25f), thickness = androidx.compose.ui.unit.Dp(3.0f), decorative = true)
     Meter(3.0, 5.0, valueText = "3 of 5")
+    Meter(0.4, tint = (if (on) Colors.chart2Active.copy(alpha = 0.5f) else Colors.chart2.copy(alpha = 0.14f)), trackTint = Colors.transparent, thickness = androidx.compose.ui.unit.Dp(36.0f), barCorner = Corner.sm, decorative = true)
     Sparkline(series, width = androidx.compose.ui.unit.Dp(50.0f), height = androidx.compose.ui.unit.Dp(24.0f), shape = ChartShape.sharp, tint = SparklineTone.positive, filled = false)
     Sparkline(series, foreground = Colors.primary)
     Sparkline(series)

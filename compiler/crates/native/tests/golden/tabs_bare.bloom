@@ -1,0 +1,18 @@
+// A tab strip without its own baseline: the card's header row around it draws the rule edge to edge (BarListCard).
+public struct Breakdown: View {
+  @State private var tab = "requests"
+
+  var body: some View {
+    HStack(alignment: .bottom, spacing: .md) {
+      Tabs($tab) {
+        TabItem("requests", "Requests")
+        TabItem("tokens", "Tokens")
+      }
+      .style(.underline)
+      .separator(.none)
+      .grow()
+      Text("Share").font("caption-1").tracking("0.06em").textCase(.uppercase).foreground(.textTertiary)
+    }
+    .border(.mutedFill, .thin, .bottom)
+  }
+}

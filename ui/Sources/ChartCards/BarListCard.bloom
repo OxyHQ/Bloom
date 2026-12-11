@@ -1,0 +1,248 @@
+// BarListCard: the analytics breakdown list (traffic by country, requests by application…), one list or several under tabs.
+//
+//     BarListCard(
+//       tabs: [
+//         BarListTab(id: "requests", label: "Requests", items: requests),
+//         BarListTab(id: "tokens", label: "Tokens", items: tokens),
+//       ],
+//       title: "By application",
+//       metricLabel: "Share",
+//       limit: 5,
+//     )
+//
+//   card     the card fill, a 16 corner, 4 above and 12 below its content, as tall as its content
+//   header   a rule edge to edge under it (the muted fill, 1 thick), 16 in at each side: the underline tabs (or, for one list, its title
+//            in body medium, 10 across and 8 above and below) at the leading end, the metric caption at the trailing end (caption 1
+//            medium, 0.06em tracking, upper case, the tertiary text, 10 above the rule); the tabs scroll when they outgrow the card,
+//            fading the edge that hides tabs
+//   rows     12 under the header, 4 apart, 8 in from the card's sides: 36 tall, an 8 corner, 10 in at each side, the label (body
+//            regular) at the leading end and the value (body medium, tabular figures) at the trailing end, 12 apart at least. Behind
+//            them a bar as wide as the row's share of the top row's value, the series colour (chart 2) at 14%, its emphasis at 26% under
+//            the pointer
+//   more     past `limit` rows the list fades over its last 44 into the card's fill behind an outline icon button (Bloom's Button,
+//            the chevron turned while open); pressing it shows every row, the button under the list
+//
+// A value prints as its share of the tab's total (whole percents, "<0.5%" under half a percent) or, with `metric: .value`, the value
+// itself (`format`, a whole number grouped the locale's way by default), with its share beside it when `showShares`.
+
+/// One row of a `BarListCard`: its label and its value.
+public struct BarListItem: Equatable {
+  public let label: String
+  public let value: Double
+}
+
+/// One list of a tabbed `BarListCard`: its tab's id and label, and its rows.
+public struct BarListTab: Equatable {
+  public let id: String
+  public let label: String
+  public let items: [BarListItem]
+}
+
+/// What a row's value prints: its share of the list's total, or the value itself.
+public enum BarListMetric: Equatable {
+  case share
+  case value
+}
+
+/// A breakdown list: one bar per row behind its label and value, several lists under tabs, the rows past `limit` behind a "more" button.
+public struct BarListCard: View {
+  /// The lists, each under its tab. For a single list, `items` and `title`.
+  public var tabs: [BarListTab]? = none
+  /// The rows of a single (untabbed) list.
+  public var items: [BarListItem] = []
+  /// The heading of a single list ("Breakdown" by default).
+  public var title: String? = none
+  /// The caption over the values ("Visitors" by default).
+  public var metricLabel: String? = none
+  /// Each row's share of its list's total (the default), or its value.
+  public var metric: BarListMetric = .share
+  /// With `metric: .value`, each row's share beside its value too.
+  public var showShares: Bool = false
+  /// How a value prints with `metric: .value`: a whole number grouped the locale's way by default.
+  public var format: ((Double) -> String)? = none
+  /// The rows shown before the "more" button.
+  public var limit: Int = 5
+
+  @State private var chosenTab: String = ""
+  @State private var expanded: Bool = false
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let lists = shownLists()
+    let current = lists.first(where: { $0.id == chosenTab }) ?? lists.first
+    Card {
+      VStack(alignment: .leading, spacing: .md) {
+        header(lists, current: current)
+        if let list = current { rows(list.items) }
+      }
+      .padding(.top, .xs)
+      .padding(.bottom, .sm)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// The lists the card shows: its tabs, or its one list under its title.
+  func shownLists() -> [BarListTab] {
+    if let tabs { return tabs }
+    return [BarListTab(id: "list", label: title ?? String(localized: "chartCards.breakdown", defaultValue: "Breakdown"), items: items)]
+  }
+
+  /// A tab chosen: its list shows from its first rows.
+  func choose(_ id: String) {
+    chosenTab = id
+    expanded = false
+    hovered = none
+  }
+
+  /// The metric caption at the header's trailing end, 10 above the rule.
+  func caption() -> View {
+    Text(metricLabel ?? String(localized: "chartCards.visitors", defaultValue: "Visitors"))
+      .font("caption-1")
+      .weight(.medium)
+      .tracking("0.06em")
+      .textCase(.uppercase)
+      .foreground(.textTertiary)
+      .lines(1)
+      .shrink(.never)
+      .padding(.bottom, "10")
+  }
+
+  /// The tabs (or the one list's title) and the caption, over a rule edge to edge.
+  func header(_ lists: [BarListTab], current: BarListTab?) -> View {
+    let chosen = current?.id ?? ""
+    let row = HStack(alignment: .bottom, spacing: .md) {
+      if tabs == none {
+        Text(current?.label ?? "")
+          .font(.body)
+          .weight(.medium)
+          .foreground(.foreground)
+          .lines(1)
+          .padding(.horizontal, "10")
+          .padding(.vertical, .sm)
+          .shrink(.normal)
+      } else {
+        Tabs(Binding(get: chosen, set: { choose($0) })) {
+          for tab in lists {
+            TabItem(tab.id, tab.label)
+          }
+        }
+        .style(.underline)
+        .separator(.none)
+        .grow()
+        .shrink(.normal)
+      }
+      caption()
+    }
+    .justify(.between)
+    .padding(.horizontal, .lg)
+    .frame(width: .full)
+    return row.border(.mutedFill, .thin, .bottom)
+  }
+
+  /// The collapsed list's last 44, fading into the card's fill.
+  func fade() -> View {
+    // In a box of its own: a gradient fills the box it is in, and the box is what the stack places at its foot.
+    VStack(alignment: .leading, spacing: .none) {
+      LinearGradient(colors: [.clear, .card], startPoint: .top, endPoint: .bottom)
+    }
+    .frame(width: .full, height: "44")
+    .allowsHitTesting(false)
+  }
+
+  /// The button that shows every row, or the first `limit` again.
+  func more(hidden: Int) -> View {
+    let label = expanded
+      ? String(localized: "chartCards.showFewer", defaultValue: "Show fewer")
+      : String(localized: "chartCards.showMore", args: ["count": "\(hidden)"], defaultValue: "Show {count} more")
+    return Button(Icon(.arrowDownS).rotation(expanded ? .half : .none))
+      .style(.outline)
+      .shape(.pill)
+      .size(.xs)
+      .iconOnly()
+      .label(label)
+      .accessibilityState(expanded: expanded)
+      .onPress { expanded = !expanded }
+  }
+
+  /// What a row's value prints, and its share beside it when it shows one.
+  func valueText(_ item: BarListItem, total: Double) -> String {
+    if metric == .share { return chartShareLabel(item.value, total: total) }
+    if let format { return format(item.value) }
+    return chartGroupThousands(item.value)
+  }
+
+  /// One row: its bar behind its label and value.
+  func row(_ item: BarListItem, index: Int, total: Double, top: Double) -> View {
+    let value = valueText(item, total: total)
+    let share: String? = metric == .value && showShares ? chartShareLabel(item.value, total: total) : none
+    let active = hovered == index
+    let line = HStack(alignment: .center, spacing: .md) {
+      Text(item.label).font(.body).foreground(.foreground).lines(1).shrink(.normal)
+      HStack(alignment: .center, spacing: .sm) {
+        Text(value).font(.body).weight(.medium).foreground(.foreground).monospacedDigit().lines(1)
+        if let share {
+          Text(share).font("caption-1").weight(.medium).foreground(.muted).monospacedDigit().lines(1)
+        }
+      }
+      .shrink(.never)
+    }
+    .justify(.between)
+    .padding(.horizontal, "10")
+    .frame(width: .full, height: "36")
+    // The bar behind the label and the value: a Meter as tall as the row, the series colour at 14% (its emphasis at 26% hovered).
+    let bar = Meter(barListFraction(item.value, top: top))
+      .tint(active ? "chart2Active/26" : "chart2/14")
+      .trackTint(.transparent)
+      .thickness("36")
+      .barCorner(.sm)
+      .decorative()
+      .frame(width: .full)
+    let stacked = ZStack {
+      bar
+      line
+    }
+    .alignment(.leading)
+    .frame(width: .full)
+    .onHover({ hovered = index }, { if hovered == index { hovered = none } })
+    if let share {
+      return stacked.label("\(item.label): \(value) (\(share))")
+    }
+    return stacked
+  }
+
+  /// The rows, the first `limit` faded under the "more" button until it is pressed.
+  func rows(_ items: [BarListItem]) -> View {
+    let total = barListTotal(items)
+    let top = barListTop(items)
+    let overflow = items.count > limit
+    let shown = Array(items[0..<barListVisibleCount(items.count, limit: limit, expanded: expanded)])
+    let list = VStack(alignment: .leading, spacing: .xs) {
+      for (index, item) in shown.enumerated() {
+        row(item, index: index, total: total, top: top)
+      }
+    }
+    .frame(width: .full)
+    if !overflow {
+      return list.padding(.horizontal, .sm)
+    }
+    if expanded {
+      return VStack(alignment: .center, spacing: .xs) {
+        list
+        more(hidden: items.count - limit)
+      }
+      .padding(.horizontal, .sm)
+      .frame(width: .full)
+    }
+    // The fade and the button over the list's foot, each at the bottom of the stack (the list sets its height).
+    return ZStack {
+      list
+      fade()
+      more(hidden: items.count - limit).padding(.bottom, .xs)
+    }
+    .alignment(.bottom)
+    .padding(.horizontal, .sm)
+    .frame(width: .full)
+  }
+}
