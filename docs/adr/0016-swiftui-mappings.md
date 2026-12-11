@@ -89,7 +89,8 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
 ## Consequences
 
 - Gemies and Mention are built for iOS from the same sources as Android and the web; `ios-apps.yml` builds and launches each, and an
-  app's step is required once it builds: Gemies' is (2026-12-10), Mention's too (2026-12-11, with Allo's SDK checked out beside it).
+  app's step is required once it builds: Gemies' is (2026-12-10); Mention builds and launches (2026-12-11, with Allo's SDK checked out
+  beside it), but its step still reports while iOS work is paused.
 - A new node is written once in Swift, its API read from its call sites in the generated Swift and its look ported from Kotlin.
 - The options records are typed by the runtime's struct, not by the program: a field the struct does not have fails in Swift's compile
   rather than in Bloom's checker.

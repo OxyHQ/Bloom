@@ -4,7 +4,8 @@ name: iOS apps
 # (Bloom's own Xcode project, nothing but Xcode), installed in an iPhone simulator, launched, checked to be still running
 # and photographed (scripts/ios-smoke.sh); a failure fails the job. Gemies and Mention (their `bloom` branches, laid out
 # as the owner's checkout, as their own android-kotlin-bloom.yml do, with Allo's SDK that Mention reads) go through the same
-# steps, and both must build and launch.
+# steps. Gemies must build and launch; Mention builds and launches too, but its step only reports while iOS work is paused (drop
+# `continue-on-error` and `BLOOM_IOS_REPORT` from it to make it required).
 #
 # The screenshots are the run's artifact `ios-screenshots`.
 on:
@@ -170,8 +171,11 @@ jobs:
           set -euo pipefail
           Bloom/scripts/ios-smoke.sh Gemies/packages/native "$RUNNER_TEMP/screenshots/gemies.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/gemies.log"
           echo "Gemies: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/gemies.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
-      # Mention builds and launches (ADR 0016): required too.
+      # Reported, not required, while iOS work is paused (it builds and launches: ADR 0016).
       - name: Mention
+        continue-on-error: true
+        env:
+          BLOOM_IOS_REPORT: '1'
         run: |
           set -euo pipefail
           Bloom/scripts/ios-smoke.sh Mention/.worktrees/app/packages/frontend "$RUNNER_TEMP/screenshots/mention.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/mention.log"
