@@ -177,5 +177,12 @@ extension View {
   public func bloomAliaLight(_ corner: Double, _ paused: Bool = false) -> some View {
     modifier(AliaLightModifier(corner: corner, paused: paused))
   }
+
+  /// `.aliaVoice(level, speaking, speaker)`: Alia's aqua light while a voice is heard. The DOM draws it on the surface's own layer
+  /// (`alia-voice.ts`); on iOS the Gemies SDK paints it in the control's decoration (`AliaLauncherPaint`), so the view is left as
+  /// it is here. A speaker written as `none` is no light on every backend.
+  public func bloomAliaVoice(_ level: Double = -1, _ speaking: Bool = true, _ speaker: String? = "alia") -> some View {
+    self
+  }
 }
 #endif

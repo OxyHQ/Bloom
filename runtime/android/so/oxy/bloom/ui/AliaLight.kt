@@ -297,3 +297,11 @@ fun Modifier.bloomAliaLight(corner: Dp? = Corner.full, paused: Boolean = false):
     }
   }
 }
+
+/**
+ * `.aliaVoice(level, speaking, speaker)`: Alia's aqua light while a voice is heard. The DOM draws it on the surface's own layer
+ * (`alia-voice.ts`); on Android the Gemies SDK paints it in the control's decoration (`AliaLauncherPaint`'s `aliaVoiceLight`),
+ * so the modifier leaves the view as it is here. A speaker written as `none` is no light on every backend.
+ */
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.bloomAliaVoice(level: Double = -1.0, speaking: Boolean = true, speaker: String? = "alia"): Modifier = this
