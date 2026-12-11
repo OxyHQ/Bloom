@@ -1290,6 +1290,8 @@ fn content_type(path: &str) -> &'static str {
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "txt" => "text/plain; charset=utf-8",
         "xml" => "application/xml",
+        // A library's WebAssembly (the engine a binding module loads): `instantiateStreaming` needs this type.
+        "wasm" => "application/wasm",
         _ => "application/octet-stream",
     }
 }

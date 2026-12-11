@@ -102,6 +102,7 @@ fn native_kotlin(package: &Package, source: &Path) -> Result<(), String> {
             ));
         }
         copy_tree(&from, source)?;
+        copy_jni_libs(&from, source)?;
     }
     // The same for the packages the app depends on by `path:`: their modules are compiled into the
     // program (`bloom_native::load_modules_for_target`), and so are the externs their `.native`
@@ -118,6 +119,35 @@ fn native_kotlin(package: &Package, source: &Path) -> Result<(), String> {
                 ));
             }
             copy_tree(kotlin, source)?;
+            copy_jni_libs(kotlin, source)?;
+        }
+    }
+    Ok(())
+}
+
+/// The prebuilt native libraries a `.native` target ships beside its Kotlin (`<kotlin>/jniLibs/<abi>/lib<name>.so`, the
+/// Android Gradle layout), copied into the application's `src/main/jniLibs`: the Kotlin loads them with
+/// `System.loadLibrary`, and Gradle packs each ABI's into the APK and the bundle. Only `.so` files are taken.
+fn copy_jni_libs(kotlin: &Path, source: &Path) -> Result<(), String> {
+    let from = kotlin.join("jniLibs");
+    if !from.is_dir() {
+        return Ok(());
+    }
+    let to = source.parent().map(|main| main.join("jniLibs")).ok_or("no src/main for the jniLibs")?;
+    let mut abis: Vec<_> = fs::read_dir(&from).map_err(io)?.collect::<Result<_, _>>().map_err(io)?;
+    abis.sort_by_key(|entry| entry.file_name());
+    for abi in abis {
+        if !abi.file_type().map_err(io)?.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(abi.path()).map_err(io)? {
+            let path = entry.map_err(io)?.path();
+            if path.extension().is_some_and(|e| e == "so") {
+                let dest = to.join(abi.file_name());
+                fs::create_dir_all(&dest).map_err(io)?;
+                fs::copy(&path, dest.join(path.file_name().unwrap_or_default()))
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            }
         }
     }
     Ok(())
@@ -140,10 +170,19 @@ fn native_swift(package: &Package, output: &Path, program: &bloom_native::Progra
             natives.push((name.clone(), swift.clone()));
         }
     }
+    let mut binaries: Vec<bloom_native::swift::project::BinaryLink> = Vec::new();
+    let mut copied: Vec<String> = Vec::new();
     for (name, swift) in natives {
         if !swift.is_dir() {
             continue;
         }
+        // The prebuilt libraries the target ships (`<swift>/<Lib>.xcframework`), copied into the package as binary targets.
+        let mut frameworks: Vec<std::path::PathBuf> = fs::read_dir(&swift)
+            .map_err(io)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_dir() && p.extension().is_some_and(|e| e == "xcframework"))
+            .collect();
+        frameworks.sort();
         for module in &program.modules {
             let imports = module.files.iter().any(|f| {
                 f.ast.imports.iter().any(|i| {
@@ -152,6 +191,21 @@ fn native_swift(package: &Package, output: &Path, program: &bloom_native::Progra
             });
             if !imports || module.files.is_empty() {
                 continue;
+            }
+            for framework in &frameworks {
+                let file = framework.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let stem = file.trim_end_matches(".xcframework").to_string();
+                let path = format!("Binaries/{file}");
+                if !copied.contains(&path) {
+                    let _ = fs::remove_dir_all(output.join(&path));
+                    copy_all(framework, &output.join(&path))?;
+                    copied.push(path.clone());
+                }
+                binaries.push(bloom_native::swift::project::BinaryLink {
+                    module: module.name.clone(),
+                    target: format!("{stem}Binary"),
+                    path,
+                });
             }
             let to = output.join("Sources").join(&module.name);
             fs::create_dir_all(&to).map_err(io)?;
@@ -165,6 +219,27 @@ fn native_swift(package: &Package, output: &Path, program: &bloom_native::Progra
             }
         }
     }
+    if !binaries.is_empty() {
+        crate::project::write(
+            &output.join("Package.swift"),
+            &bloom_native::swift::project::package_swift_with_binaries(program, &binaries),
+        )?;
+    }
+    Ok(())
+}
+
+/// A directory copied whole (an `.xcframework`: its slices, headers and `Info.plist`).
+fn copy_all(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(io)?;
+    for entry in fs::read_dir(from).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let (path, dest) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().map_err(io)?.is_dir() {
+            copy_all(&path, &dest)?;
+        } else {
+            fs::copy(&path, &dest).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
     Ok(())
 }
 
@@ -175,6 +250,10 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     for entry in entries {
         let (path, dest) = (entry.path(), to.join(entry.file_name()));
         if entry.file_type().map_err(io)?.is_dir() {
+            // A native target's prebuilt libraries go to `src/main/jniLibs` (`copy_jni_libs`), not among the sources.
+            if entry.file_name() == "jniLibs" {
+                continue;
+            }
             copy_tree(&path, &dest)?;
         } else if path.extension().is_some_and(|e| e == "kt" || e == "java") {
             fs::copy(&path, &dest).map_err(|e| format!("{}: {e}", path.display()))?;

@@ -884,6 +884,17 @@ Kotlin compiler checks the module against the interface. `bloom` also writes a b
   run it.
 - **The standard library** declares `BloomStorage`, the store under `KeyValueStore`,
   `SecureStore` and `FileStore`.
+- **Prebuilt libraries.** A native module may ship compiled code beside its sources (a Rust library,
+  Allo's `allo-engine`): `android/jniLibs/<abi>/lib<name>.so` (Gradle's layout: `arm64-v8a`,
+  `armeabi-v7a`, `x86_64`) is copied into the application's `src/main/jniLibs`, where the Kotlin
+  loads it with `System.loadLibrary("<name>")` and Gradle packs each ABI into the APK and the bundle;
+  `ios/<Lib>.xcframework` is copied into the iOS project's `Binaries/` and becomes the Swift package's
+  binary target `<Lib>Binary`, linked into each Bloom module that imports the native module. The
+  libraries are build outputs: the package's own script makes them before `bloom build`, and they are
+  not committed. On the web, a binding module's package carries its WebAssembly as an asset it imports
+  (`import url from './x.wasm' with { type: 'file' }`): `bloom build web` emits the file beside the
+  chunks and `new URL(url, import.meta.url)` finds it; `bloom dev web` and the deployed Worker serve it
+  as `application/wasm`.
 
 ## Binding modules
 

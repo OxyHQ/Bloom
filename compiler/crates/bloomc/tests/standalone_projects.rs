@@ -295,6 +295,77 @@ fn the_kotlin_of_a_native_target_is_copied_into_the_application() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A `.native` target may ship prebuilt libraries: `<kotlin>/jniLibs/<abi>/lib*.so` go to the Android application's
+/// `src/main/jniLibs` (never among the Kotlin sources), and `<swift>/<Lib>.xcframework` becomes a binary target of the
+/// iOS package that the importing module depends on (Allo's engine, a Rust library, is linked this way).
+#[test]
+fn a_native_target_ships_its_prebuilt_libraries() {
+    let dir = std::env::temp_dir().join(format!("bloom-native-libs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    command(&dir, &["new", "Travel", "--template", "package-app"]);
+    let app = dir.join("Travel");
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    fs::write(
+        app.join("Package.bloom"),
+        manifest
+            .replace("dependencies: [\"TravelKit\"]", "dependencies: [\"TravelKit\", \"Probe\"]")
+            .replace(
+                "    .module(\"TravelKit\"),",
+                "    .module(\"TravelKit\", dependencies: [\"Probe\"]),\n    .native(\"Probe\", kotlin: \"Native/Probe/kt\", swift: \"Native/Probe/ios\"),",
+            ),
+    )
+    .unwrap();
+    let kt = app.join("Native/Probe/kt/so/oxy/bloom/std");
+    fs::create_dir_all(&kt).unwrap();
+    fs::write(kt.join("Probe.kt"), "package so.oxy.bloom.std\n\nsuspend fun ping(): String = \"pong\"\n")
+        .unwrap();
+    for abi in ["arm64-v8a", "x86_64"] {
+        let libs = app.join("Native/Probe/kt/jniLibs").join(abi);
+        fs::create_dir_all(&libs).unwrap();
+        fs::write(libs.join("libprobe.so"), format!("ELF {abi}")).unwrap();
+        fs::write(libs.join("README.txt"), "not a library").unwrap();
+    }
+    let ios = app.join("Native/Probe/ios");
+    fs::create_dir_all(ios.join("ProbeLib.xcframework/ios-arm64")).unwrap();
+    fs::write(ios.join("ProbeLib.xcframework/Info.plist"), "<plist/>").unwrap();
+    fs::write(ios.join("ProbeLib.xcframework/ios-arm64/libprobe.a"), "!<arch>").unwrap();
+    fs::write(ios.join("Probe.swift"), "struct ProbeModule {}\n").unwrap();
+    fs::write(
+        app.join("Native/Probe/Probe.bloom"),
+        "extern native \"Probe\" {\n  @extern(\"ping\") public func ping() async throws -> String\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        app.join("Sources/TravelKit/Ping.bloom"),
+        "import Probe\n\npublic func probe() async -> String {\n  (try? await ping()) ?? \"none\"\n}\n",
+    )
+    .unwrap();
+
+    command(&app, &["build", "android", "--generate"]);
+    let main = app.join(".bloom/native/android/app/src/main");
+    for abi in ["arm64-v8a", "x86_64"] {
+        assert_eq!(
+            fs::read_to_string(main.join("jniLibs").join(abi).join("libprobe.so")).unwrap(),
+            format!("ELF {abi}")
+        );
+        assert!(!main.join("jniLibs").join(abi).join("README.txt").exists());
+    }
+    assert!(!main.join("kotlin/jniLibs").exists(), "the libraries are not sources");
+
+    command(&app, &["build", "ios", "--generate"]);
+    let project = app.join(".bloom/native/ios");
+    assert!(project.join("Binaries/ProbeLib.xcframework/ios-arm64/libprobe.a").is_file());
+    let package = fs::read_to_string(project.join("Package.swift")).unwrap();
+    assert!(
+        package.contains(".binaryTarget(name: \"ProbeLibBinary\", path: \"Binaries/ProbeLib.xcframework\")"),
+        "{package}"
+    );
+    let travel = package.lines().find(|l| l.contains(".target(name: \"TravelKit\"")).unwrap();
+    assert!(travel.contains("\"ProbeLibBinary\""), "{travel}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// The standard library's `Concurrency` is written in Bloom over the runtime's task classes, so an
 /// app that names `Task` links it as it links `Storage` (before, the project failed to compile with
 /// `Unresolved reference 'Task'`); a static function of a generic type is called by its lowered name.
