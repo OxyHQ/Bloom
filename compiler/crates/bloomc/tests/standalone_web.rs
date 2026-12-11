@@ -234,24 +234,69 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
     fs::write(
         app.join("Sources/Tabbed/App.bloom"),
-        "public enum Route: Routable {\n  case home\n  case search\n  case compose\n}\n\npublic struct App: View {\n  let titleOfHome = \"Home\"\n  public var body: some View {\n    NavigationStack(\n      root: Route.home,\n      tabs: [\n        Tab(route: Route.home, title: titleOfHome, icon: \"home\"),\n        Tab(route: Route.search, title: \"Search\", icon: \"search\"),\n      ],\n      action: Tab(route: Route.compose, title: \"Compose\", icon: \"add\"),\n    ) { route in\n      switch route {\n      case .home: Text(\"home\").title(\"Home\")\n      case .search: Text(\"search\").title(\"Search\")\n      case .compose: Text(\"compose\").title(\"Compose\")\n      }\n    }\n  }\n}\n",
+        "public enum Route: Routable {\n  case home\n  case search\n  case compose\n}\n\npublic struct App: View {\n  let titleOfHome = \"Home\"\n  public var body: some View {\n    NavigationStack(\n      root: Route.home,\n      tabs: [\n        Tab(route: Route.home, title: titleOfHome, icon: \"home\"),\n        Tab(route: Route.search, title: \"Search\", icon: \"search\"),\n      ],\n      action: FAB(Icon(.add)).label(\"Compose\").onPress { push(Route.compose) },\n    ) { route in\n      switch route {\n      case .home: Text(\"home\").title(\"Home\")\n      case .search: Text(\"search\").title(\"Search\")\n      case .compose: Text(\"compose\").title(\"Compose\")\n      }\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
+    assert!(entry.contains("import { RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"), "{entry}");
+    assert!(entry.contains("\"home\": [RiHomeLine, RiHomeFill]") && !entry.contains("\"add\": ["), "{entry}");
+    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// `BottomBar(tabs)`: a bar handed its tabs as a list (the one declaration an app gives its stack's tabs too) draws each by the glyph the
+/// build imports for the icon's name, wherever the `Tab(…)` is written.
+#[test]
+fn the_dom_build_draws_a_bottom_bar_from_a_list_of_tabs() {
+    let dir = std::env::temp_dir().join(format!("bloom-dom-bar-list-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Barred", "--template", "package-app"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Barred");
+    hand_written_routes(&app, "Barred");
+    fs::remove_dir_all(app.join("Tests")).ok();
+    let manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
+    let kept: Vec<&str> = manifest.lines().filter(|l| !l.contains(".tests(")).collect();
+    fs::write(app.join("Package.bloom"), kept.join("\n") + "\n").unwrap();
+    fs::write(
+        app.join("Sources/Barred/App.bloom"),
+        "public enum Route: Routable {\n  case home\n}\n\n/// The bar's destinations, declared once (a stack's tabs elsewhere take the same list).\nfunc barTabs() -> [Tab<String>] {\n  [\n    Tab(route: \"home\", title: \"Home\", icon: \"home\"),\n    Tab(route: \"alerts\", title: \"Alerts\", icon: \"notification3\"),\n  ]\n}\n\npublic struct App: View {\n  @State private var selected = \"home\"\n  public var body: some View {\n    NavigationStack(root: Route.home) { route in\n      BottomBar(barTabs())\n        .selection($selected)\n        .action(FAB(Icon(.quillPen)).label(\"New post\"))\n    }\n  }\n}\n",
     )
     .unwrap();
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
     assert!(
-        entry.contains("import { RiAddFill, RiAddLine, RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"),
-        "{entry}"
+        entry.contains("\"notification3\": [RiNotification3Line, RiNotification3Fill]"),
+        "the glyph of a tab written outside the stack was not imported: {entry}"
     );
-    assert!(
-        entry.contains("\"home\": [RiHomeLine, RiHomeFill]")
-            && entry.contains("\"add\": [RiAddLine, RiAddFill]"),
-        "{entry}"
-    );
+    let module = fs::read_dir(app.join(".bloom/build-dom"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .flat_map(|e| walk(&e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "ts"))
+        .map(|p| fs::read_to_string(p).unwrap_or_default())
+        .find(|text| text.contains("function barTabs()"))
+        .unwrap_or_else(|| panic!("no module draws the bar under {}", app.display()));
+    assert!(module.contains("...$barTabs(() => barTabs())"), "{module}");
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
-    assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
+    assert!(js.contains("bl-bottom-bar"), "the bar was not bundled");
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// Every file under `path` (itself when it is one).
+fn walk(path: &Path) -> Vec<std::path::PathBuf> {
+    if path.is_dir() {
+        fs::read_dir(path)
+            .map(|d| d.filter_map(|e| e.ok()).flat_map(|e| walk(&e.path())).collect())
+            .unwrap_or_default()
+    } else {
+        vec![path.to_path_buf()]
+    }
 }
 
 /// `.colorPreset`, `.colorScope` and `.seed` on the DOM (they were B0960): the page carries the presets and the

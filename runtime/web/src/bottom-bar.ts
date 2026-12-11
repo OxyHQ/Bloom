@@ -126,6 +126,51 @@ interface Destination {
 }
 type Selection = readonly [Value<string>, (route: string) => unknown];
 
+/** An icon's glyph paths by name (the outline, and the filled one a selected tab draws), as the build installs them (`installRoutes`). */
+let namedGlyphs: Readonly<Record<string, readonly [string, string?]>> = {};
+
+/** The glyphs the build imported for the icons the app's tabs name, by name: a bar handed its tabs as a list draws them by it. */
+export function installTabGlyphs(
+  glyphs: Readonly<Record<string, readonly [string, string?]>>,
+): void {
+  namedGlyphs = glyphs;
+}
+
+/** A tab as the standard library builds it (`Tab(route:title:icon:)` with `.badge(…)`, `.avatar(…)`), its route the bar's own name for it. */
+interface TabEntry {
+  readonly route: string;
+  readonly title: string;
+  readonly icon: string;
+  readonly marker?: TabBadgeValue | null;
+  readonly picture?: DestinationAvatarValue | null;
+}
+
+/**
+ * `BottomBar(tabs)`: the bar's tabs handed as a list (an app's one declaration of its destinations, which another shell gives a
+ * `NavigationStack(tabs:)`), read where they are drawn: the list's shape (how many tabs, their glyphs, which one is a picture) is the one
+ * it has as the bar is built, and each tab's title, route, badge and picture follow `tabs` (an unread count changes that tab alone, and
+ * the bar is not built again). Each glyph is the build's for the icon's name.
+ */
+export function barTabs(tabs: () => readonly TabEntry[]): Destination[] {
+  return untrack(tabs).map((tab, i) => {
+    const now = () => tabs()[i] ?? tab;
+    const [line, filled] = namedGlyphs[tab.icon] ?? namedGlyphs.info ?? ['', undefined];
+    // `icon: "avatar"` names no glyph: Bloom's empty avatar in its place, until `.avatar(…)` gives it a picture.
+    const avatar =
+      tab.picture != null || tab.icon === AVATAR_TAB
+        ? $r(() => now().picture ?? (tab.icon === AVATAR_TAB ? {} : undefined))
+        : undefined;
+    return barTab(
+      $r(() => now().title),
+      $r(() => now().route),
+      tab.icon === AVATAR_TAB ? AVATAR_TAB : line,
+      filled ?? line,
+      $r(() => now().marker),
+      avatar,
+    );
+  });
+}
+
 export function barTab(
   title: Value<string>,
   route: Value<string>,

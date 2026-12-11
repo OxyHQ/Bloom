@@ -96,7 +96,7 @@
 // without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> Tab<R>?, _ destination: (R) -> View) -> View
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View) -> View
   private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
@@ -181,7 +181,9 @@ public struct Tab<R> {
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as
 /// sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:`
-/// is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).
+/// is the bar's primary action beside it: a view, Bloom's `FAB` (its glyph, its label and its press), the same slot
+/// `BottomBar(…).action(…)` takes, so an app that draws its bar with `BottomBar` on one shell and with the stack's tabs on
+/// another declares its action once. It folds with the bar as the page scrolls down and comes back with it.
 ///
 /// A native stack, on every platform: the screens under the one in front stay as they were while they are covered (a push, the browser's
 /// Back and Forward, a link), out of sight, of the layout and of the accessibility tree, their sound and videos paused. Back shows the screen
@@ -203,7 +205,7 @@ public func NavigationStack<R>(
   root: R,
   tabs: [Tab<R>] = [],
   sheets: [R] = [],
-  action: Tab<R>? = none,
+  action: View? = none,
   leading: View? = none,
   leadingOpen: Binding<Bool>? = none,
   destination: (R) -> View,

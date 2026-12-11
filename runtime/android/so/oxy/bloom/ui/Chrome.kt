@@ -395,8 +395,11 @@ object ChromeMetrics {
   const val tabLabel = 9.5f
   val labelHeight = 13.dp
   val itemGap = 2.dp
-  /** AppShell's `gutter` (8 in Mention): the bar's inset from the window's sides. */
-  val barInset = 8.dp
+  /** The glass bar's inset from the window's sides: 12, the DOM's (`nodes.css`' glass `.bl-bottom-bar`, `BottomBar`'s `horizontalInset`). It was 8 here,
+   * so Android's capsule was 8 wider than the web's and its FAB 4 nearer the edge. */
+  val barInset = 12.dp
+  /** The bare bar's: 8, the DOM's navigation bar (`.bl-navigation-tabs > .bl-bottom-bar`). */
+  val bareBarInset = 8.dp
   /** The bar's maximum width (`BottomBar`'s `maxWidth`). */
   val barMaxWidth = 560.dp
   /** The action's distance from the bar. */
@@ -436,9 +439,6 @@ class BarItem(
 )
 
 enum class BottomBarStyle { glass, bare }
-
-/** The bar's primary action (Bloom's FAB beside the bar): its glyph and what it does. */
-class BarAction(val label: String, val icon: IconData, val onPress: () -> Unit)
 
 /** The bar's room above the window's bottom edge: the gesture area, never less than the edge gap. */
 @Composable
@@ -518,7 +518,8 @@ class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscro
  * Bloom's floating bottom bar: the tabs in one glass capsule (the window's lens: the content shows
  * through it as it scrolls under), the selected tab on a pill 4 in from the capsule's walls that
  * slides to a new tab, each tab its glyph (the selected one's filled form, in the accent colour)
- * over its label; and the action beside it, a squircle of the bar's height tinted in the accent.
+ * over its label; and the action beside it: the app's view (`NavigationStack(action:)`, Bloom's [FAB], a squircle of the bar's height tinted in
+ * the accent), the same one `BottomBar(…).action(…)` holds.
  * The bar takes the window's width less the gutter on each side, up to 560, the tabs `88` each at
  * most. A tab's press selects it, with the bar's haptic tick.
  *
@@ -530,7 +531,7 @@ fun FloatingBottomBar(
   items: List<BarItem>,
   selected: Int,
   onSelect: (Int) -> Unit,
-  action: BarAction? = null,
+  action: (@Composable () -> Unit)? = null,
   modifier: Modifier = Modifier,
   appearance: BottomBarStyle = BottomBarStyle.glass,
   folded: Boolean = false,
@@ -547,10 +548,11 @@ fun FloatingBottomBar(
   BoxWithConstraints(modifier.fillMaxWidth().padding(bottom = bottom), contentAlignment = Alignment.BottomCenter) {
     val row = min(maxWidth, m.barMaxWidth)
     val actionSpace = if (action != null) m.barHeight + m.actionGap else 0.dp
-    val navWidth = min(row - m.barInset * 2 - actionSpace, maxItem * items.size + m.rowPad * 2)
+    val inset = if (bare) m.bareBarInset else m.barInset
+    val navWidth = min(row - inset * 2 - actionSpace, maxItem * items.size + m.rowPad * 2)
     FloatingRegion {
       Row(
-        Modifier.width(row).padding(horizontal = m.barInset).height(if (action == null) railHeight else m.barHeight),
+        Modifier.width(row).padding(horizontal = inset).height(if (action == null) railHeight else m.barHeight),
         horizontalArrangement = Arrangement.Center,
         // The capsule and the action stand on the bar's foot: folded, the capsule keeps its foot and gives up its top.
         verticalAlignment = Alignment.Bottom,
@@ -578,7 +580,7 @@ fun FloatingBottomBar(
                   while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
               } else Modifier),
-          ) { BarActionButton(action) }
+          ) { action() }
         }
       }
     }
@@ -834,14 +836,8 @@ fun Modifier.bloomGlyphBadge(badge: TabBadge?, selected: Boolean = false): Modif
   )
 }
 
-/** The action beside the bar: a squircle of the bar's height, the accent's glass, its glyph on it. */
-@Composable
-private fun BarActionButton(action: BarAction) {
-  FAB(label = action.label, onPress = action.onPress) { GlyphOf(action.icon, 26.dp, Colors.onPrimary) }
-}
-
 /**
- * The same floating action as NavigationStack, including a view supplied by BottomBar.action: Bloom's Button (ADR 0015), the accent's
+ * The bar's floating action, the view `NavigationStack(action:)` and `BottomBar(…).action(…)` take alike: Bloom's Button (ADR 0015), the accent's
  * tinted glass, rounded 17 of the bar's height 62 (at least as wide), its views in a row with their glyphs at 26. It draws nothing of its own.
  */
 @Composable

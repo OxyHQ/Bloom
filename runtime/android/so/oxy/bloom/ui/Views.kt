@@ -305,6 +305,34 @@ fun ZStack(
 }
 
 /**
+ * `view.overlay(other, .top)`: `other` drawn over `view` at `alignment`, sized by it (given at most its size) and taking no room of its own,
+ * as SwiftUI's overlay and the web's (`position: absolute` over the view) draw it: Oxy's terms notice floating over the top of an app's shell.
+ * The view keeps the constraints it is given, so a shell that fills the window still does.
+ */
+@Composable
+fun BloomOverlay(
+  alignment: Align = Align.center,
+  modifier: Modifier = Modifier,
+  overlay: @Composable () -> Unit,
+  content: @Composable () -> Unit,
+) {
+  androidx.compose.ui.layout.Layout(
+    contents = listOf(content, overlay),
+    modifier = modifier,
+  ) { (contentMeasurables, overlayMeasurables), constraints ->
+    val placed = contentMeasurables.map { it.measure(constraints) }
+    val width = placed.maxOfOrNull { it.width } ?: constraints.minWidth
+    val height = placed.maxOfOrNull { it.height } ?: constraints.minHeight
+    val box = androidx.compose.ui.unit.IntSize(width, height)
+    val over = overlayMeasurables.map { it.measure(androidx.compose.ui.unit.Constraints(maxWidth = width, maxHeight = height)) }
+    layout(width, height) {
+      placed.forEach { it.place(0, 0) }
+      over.forEach { it.place(alignment.alignment.align(androidx.compose.ui.unit.IntSize(it.width, it.height), box, layoutDirection)) }
+    }
+  }
+}
+
+/**
  * A `ZStack` child that covers the stack's other children rather than sizing the stack (see
  * [ZStack]): `LinearGradient`'s. Any other parent data a child has (a row's weight) stays its own.
  */

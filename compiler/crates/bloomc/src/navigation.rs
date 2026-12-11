@@ -56,8 +56,9 @@ pub struct Table {
     pub root: String,
     pub sheets: Vec<String>,
     pub tabs: Vec<Tab>,
-    /// The icon of the bar's action, when the app writes it as a literal (the DOM's navigator needs its glyph).
-    pub action_icon: Option<String>,
+    /// The icons every `Tab(…, icon: "…")` of the package names where it is written (a list of tabs an app declares once, for a
+    /// `BottomBar(tabs)` and a `NavigationStack(tabs:)`): the DOM imports their glyphs too, so a bar drawn from such a list finds them.
+    pub written_icons: Vec<String>,
 }
 
 /// A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as every
@@ -129,7 +130,6 @@ struct Call {
     root: Expr,
     sheets: Vec<Expr>,
     tabs: Vec<Expr>,
-    action: Option<Expr>,
     file: std::path::PathBuf,
 }
 
@@ -138,6 +138,38 @@ fn list(e: Option<&Arg>) -> Vec<Expr> {
         Some(ExprKind::List(xs)) => xs.clone(),
         _ => Vec::new(),
     }
+}
+
+/// The icon names `Tab(…, icon: "…")` calls write as a literal, in every target's files, each once.
+fn written_tab_icons(package: &Package) -> Vec<String> {
+    let mut icons = Vec::new();
+    for target in package.targets_of(|_| true) {
+        for file in package.files(target) {
+            let source = std::fs::read_to_string(&file).unwrap_or_default();
+            if !source.contains("Tab(") {
+                continue;
+            }
+            let (ast, _, _) = bloom_lang::parse(&source, "");
+            walk_file(&ast, &mut |node| {
+                let Node::Expr(e) = node else { return };
+                let ExprKind::Call(c) = &e.kind else { return };
+                if !matches!(&c.callee.kind, ExprKind::Name(n) if n == "Tab") {
+                    return;
+                }
+                if let Some(icon) = c
+                    .args
+                    .iter()
+                    .find(|a| a.label.as_ref().is_some_and(|l| l.name == "icon"))
+                    .and_then(|a| string(&a.value))
+                {
+                    icons.push(icon);
+                }
+            });
+        }
+    }
+    icons.sort();
+    icons.dedup();
+    icons
 }
 
 fn find_call(package: &Package) -> Option<Call> {
@@ -161,7 +193,6 @@ fn find_call(package: &Package) -> Option<Call> {
                     root: root.value.clone(),
                     sheets: list(arg("sheets")),
                     tabs: list(arg("tabs")),
-                    action: arg("action").map(|a| a.value.clone()),
                     file: file.clone(),
                 });
             }
@@ -411,15 +442,7 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
     if strict && !tabs.is_empty() && !tabs.iter().any(|t| t.case == root) {
         return Err(format!("{at}: with `tabs:`, the root `.{root}` is one of the tabs"));
     }
-    let action_icon = call.action.as_ref().and_then(|a| match &a.kind {
-        ExprKind::Call(c) => c
-            .args
-            .iter()
-            .find(|arg| arg.label.as_ref().is_some_and(|l| l.name == "icon"))
-            .and_then(|arg| string(&arg.value)),
-        _ => None,
-    });
-    Ok(Some(Table { enum_name, cases, root, sheets, tabs, action_icon }))
+    Ok(Some(Table { enum_name, cases, root, sheets, tabs, written_icons: written_tab_icons(package) }))
 }
 
 /// The table as the DOM runtime's `installRoutes` takes it (`src/dom/navigator.ts`): the root case, each
