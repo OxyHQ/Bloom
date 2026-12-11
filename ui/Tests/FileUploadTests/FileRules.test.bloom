@@ -1,0 +1,42 @@
+import FileUpload
+
+test("a file's extension is its last part, lower-cased") {
+  #expect(fileExtension("Report.Final.PDF") == "pdf")
+  #expect(fileExtension("README") == "")
+}
+
+test("a file is refused for its extension, then for its size") {
+  let allowed = ["png", "jpg", "jpeg"]
+  #expect(fileRejection(name: "logo.PNG", size: 1000, allowed: allowed, maxBytes: 5000) == none)
+  #expect(fileRejection(name: "logo.gif", size: 1000, allowed: allowed, maxBytes: 5000) == FileRejection.unsupported)
+  #expect(fileRejection(name: "logo.jpg", size: 6000, allowed: allowed, maxBytes: 5000) == FileRejection.tooLarge)
+  #expect(fileRejection(name: "logo.jpg", size: none, allowed: allowed, maxBytes: 5000) == none)
+}
+
+test("the hint names the accepted types upper-cased, JPEG left to JPG") {
+  #expect(allowedTypesLabel(["pdf", "jpg", "jpeg", "png", "xlsx"]) == "PDF, JPG, PNG, XLSX")
+}
+
+test("a size reads in binary steps, one decimal under ten, never under 1 KB") {
+  #expect(formatFileSize(200) == "1 KB")
+  #expect(formatFileSize(319488) == "312 KB")
+  #expect(formatFileSize(2516582) == "2.4 MB")
+  #expect(formatFileSize(8388608) == "8 MB")
+  #expect(formatFileSize(15728640) == "15 MB")
+  #expect(formatFileSize(1503238554) == "1.4 GB")
+}
+
+test("the box is idle without a file, uploading below 100, uploaded at it") {
+  #expect(fileUploadPhase(hasFile: false, progress: 100.0) == FileUploadPhase.idle)
+  #expect(fileUploadPhase(hasFile: true, progress: 42.0) == FileUploadPhase.uploading)
+  #expect(fileUploadPhase(hasFile: true, progress: 100.0) == FileUploadPhase.complete)
+}
+
+test("a file's glyph is its kind's") {
+  let sheet: Glyph = .fileExcel2Line
+  let picture: Glyph = .fileImageLine
+  let document: Glyph = .fileTextLine
+  #expect(fileKindGlyph("sheet.xlsx") == sheet)
+  #expect(fileKindGlyph("shot.PNG") == picture)
+  #expect(fileKindGlyph("notes.pdf") == document)
+}

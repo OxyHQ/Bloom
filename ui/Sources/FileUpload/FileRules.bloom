@@ -1,0 +1,92 @@
+// What a file upload decides that has nothing to do with drawing: whether a file may be uploaded, how its size and the accepted types
+// read, which glyph names its kind and which phase the box is in. Each is a plain function with its tests (FileUploadTests).
+
+/// Why a file was refused.
+public enum FileRejection: Equatable {
+  /// Its extension is not one of the accepted ones.
+  case unsupported
+  /// It is larger than the most the box takes.
+  case tooLarge
+}
+
+/// What the box shows: the drop zone, a file uploading, or the file uploaded.
+public enum FileUploadPhase: Equatable {
+  case idle
+  case uploading
+  case complete
+}
+
+/// A file name's extension, lower-cased ("" when it has none).
+public func fileExtension(_ name: String) -> String {
+  let parts = name.components(separatedBy: ".")
+  if parts.count < 2 { return "" }
+  return parts.last?.lowercased() ?? ""
+}
+
+/// Why `name` (of `size` bytes, when known) may not be uploaded, or `none`: its extension must be one of `allowed` (without dots,
+/// any case) and its size at most `maxBytes`.
+public func fileRejection(name: String, size: Int?, allowed: [String], maxBytes: Int) -> FileRejection? {
+  let ext = fileExtension(name)
+  if !allowed.contains(where: { $0.lowercased() == ext }) { return .unsupported }
+  if let size, size > maxBytes { return .tooLarge }
+  return none
+}
+
+/// The accepted types as the hint reads them: upper-cased, comma-separated, JPEG left out (JPG says it).
+public func allowedTypesLabel(_ allowed: [String]) -> String {
+  allowed.filter { $0.lowercased() != "jpeg" }.map { $0.uppercased() }.joined(separator: ", ")
+}
+
+/// One decimal below ten of a unit, none at or above it.
+func fileSizeNumber(_ value: Double) -> String {
+  if value >= 10.0 { return "\(Int(value.rounded()))" }
+  let tenths = (value * 10.0).rounded() / 10.0
+  let whole = Double(Int(tenths))
+  return tenths == whole ? "\(Int(whole))" : "\(tenths)"
+}
+
+/// Bytes as a size: "312 KB", "2.4 MB", "15 MB", "1.4 GB" (binary steps, a floor of 1 KB: a 200-byte file reading "0 KB" looks like
+/// a failed upload).
+public func formatFileSize(_ bytes: Int) -> String {
+  let gb = Double(bytes) / 1073741824.0
+  if gb >= 1.0 { return "\(fileSizeNumber(gb)) GB" }
+  let mb = Double(bytes) / 1048576.0
+  if mb >= 1.0 { return "\(fileSizeNumber(mb)) MB" }
+  if bytes <= 0 { return "0 B" }
+  let kb = Int((Double(bytes) / 1024.0).rounded())
+  return "\(kb < 1 ? 1 : kb) KB"
+}
+
+/// The phase of a box showing `file` at `progress` (0 to 100).
+public func fileUploadPhase(hasFile: Bool, progress: Double) -> FileUploadPhase {
+  if !hasFile { return .idle }
+  return progress >= 100.0 ? .complete : .uploading
+}
+
+/// The glyph of a file's kind: a spreadsheet, a picture, or a document.
+public func fileKindGlyph(_ name: String) -> Glyph {
+  let ext = fileExtension(name)
+  if ext == "xlsx" || ext == "xls" || ext == "csv" { return .fileExcel2Line }
+  if ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "gif" || ext == "webp" || ext == "svg" { return .fileImageLine }
+  return .fileTextLine
+}
+
+/// The picker's type for an extension, as its MIME type names it (any document for one Bloom does not know).
+public func fileType(_ ext: String) -> UTType {
+  let mime: [String: String] = [
+    "pdf": "application/pdf",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "gif": "image/gif",
+    "webp": "image/webp",
+    "svg": "image/svg+xml",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv",
+    "txt": "text/plain",
+    "json": "application/json",
+    "zip": "application/zip",
+  ]
+  if let known = mime[ext.lowercased()], let type = UTType(mimeType: known) { return type }
+  return .item
+}

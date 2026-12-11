@@ -2294,15 +2294,6 @@
     "allowsCreate": ["value"],
     "onMaxReached": ["value"],
     "normalize": ["value"],
-    "file": ["value"],
-    "uploadProgress": ["value"],
-    "onFileSelected": ["value"],
-    "onUploadComplete": ["value"],
-    "onReject": ["value"],
-    "picker": ["value"],
-    "allowedExtensions": ["value"],
-    "maxBytes": ["value"],
-    "fileIcon": ["value"],
     "nativeControls": ["value"],
     "poster": ["value"],
     "videoGravity": ["videoGravity"],
@@ -4545,22 +4536,6 @@
       "tint": "accentTone",
       "size": "controlSize"
     },
-    "fileUpload": {
-      "constructors": ["FileUpload"],
-      "modifiers": [
-        "file",
-        "uploadProgress",
-        "onFileSelected",
-        "onUploadComplete",
-        "onReject",
-        "picker",
-        "allowedExtensions",
-        "maxBytes",
-        "fileIcon",
-        "disabled",
-        "labels"
-      ]
-    },
     "linearGradient": {
       "constructors": ["LinearGradient"],
       "modifiers": []
@@ -5923,7 +5898,6 @@
     "BreadcrumbItem": ["label"],
     "ActivityHeatmap": ["value"],
     "TagField": ["binding", "string?"],
-    "FileUpload": [],
     "LinearGradient": ["value", "value", "value"],
     "EdgeScrim": ["value"],
     "Video": ["value", "value?"],

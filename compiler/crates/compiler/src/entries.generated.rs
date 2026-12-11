@@ -294,7 +294,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("FeatureFilter", "@oxy.so/bloom-language/stay-filters"),
     ("Field", "@oxy.so/bloom-language/inputs"),
     ("FileMessage", "@oxy.so/bloom-language/chat"),
-    ("FileUpload", "@oxy.so/bloom-language/file-upload"),
     ("Fill", "@oxy.so/bloom-language/core"),
     ("FilterFooter", "@oxy.so/bloom-language/stay-filters"),
     ("FilterSection", "@oxy.so/bloom-language/stay-filters"),

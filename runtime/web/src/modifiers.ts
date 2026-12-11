@@ -475,6 +475,19 @@ export function m$border(
 }
 
 /**
+ * `.borderStyle(.dashed)`: the line of the view's `.border` (React Native's `borderStyle`): `dashed`, `dotted` or `solid` (the
+ * default). An attribute the stylesheet reads (`nodes.css`), so it holds over the border's own colour and width as they change.
+ */
+export function m$borderStyle(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bind(v, (line) => {
+    if (line === 'dashed' || line === 'dotted') e.setAttribute('data-bl-border-style', line);
+    else e.removeAttribute('data-bl-border-style');
+  });
+  return e;
+}
+
+/**
  * `.ring(.primary, .thick)`: a ring around the box, a box shadow with no blur and no offset (the kit's focus ring is
  * `0 0 0 2px`): it takes no room, and it is what `.when(.focused) { v in v.ring(…) }` records.
  */

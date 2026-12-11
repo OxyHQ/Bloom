@@ -1,0 +1,195 @@
+// FileUpload: a file's drop zone, the kit's upload box ported from its code. A press opens the platform's picker (Bloom's
+// DocumentPicker); on the web a file dragged in is taken too (Bloom's FileDrop). A file is checked (its extension, its size) and
+// handed to the screen, which uploads it and tells the box its progress.
+//
+//     @State private var file: PickedDocument? = none
+//     @State private var progress = 0.0
+//
+//     FileUpload(
+//       file: file,
+//       progress: progress,
+//       allowedExtensions: ["png", "jpg", "jpeg", "webp"],
+//       maxBytes: 5 * 1024 * 1024,
+//       label: "Logo",
+//       onFileSelected: { picked in upload(picked) },
+//       onReject: { message in toast(message, type: "error") },
+//     )
+//
+//   box        164 tall, the whole width, a 16 corner
+//   idle       the muted fill and a 2 dashed outline in the border colour (the primary under a pointer); a 40 disc on the raised fill
+//              with the 24 upload glyph (the foreground under a pointer, else the muted ink), 14 above the prompt (body medium, muted,
+//              "select" in the primary's text colour), 8 above the hint ("PDF, JPG, PNG, XLSX (max 8 MB)", body-2, muted); a refused
+//              file's message takes the prompt's place, in the error's text colour
+//   busy       the card's fill and a 2 outline in the input colour; the percentage in a pill (the primary, caption medium, tabular),
+//              then a 40 bordered disc with the file's glyph, 14 above its name (body medium, one line), 4 above "Uploading 2.4 MB..."
+//              or "Uploaded successfully!" (body-2, muted)
+//
+// Fully controlled: `file` is `none` for the drop zone; with `progress` below 100 it is uploading, at 100 uploaded (the screen clears
+// `file` when it is done).
+
+/// The box's height, its discs' edge.
+let FILE_UPLOAD_HEIGHT: Double = 164.0
+let FILE_UPLOAD_DISC: Double = 40.0
+
+/// A file's drop zone: a press picks a file (a drop too, on the web), checked and handed to the screen, which shows its upload.
+public struct FileUpload: View {
+  /// The file being uploaded, when there is one.
+  public var file: PickedDocument? = none
+  /// Its upload's progress, 0 to 100.
+  public var progress: Double = 0.0
+  /// The accepted extensions, without dots.
+  public var allowedExtensions: [String] = ["pdf", "jpg", "jpeg", "png", "xlsx"]
+  /// The most it takes, in bytes.
+  public var maxBytes: Int = 8388608
+  /// Its name ("Upload a file" by default).
+  public var label: String? = none
+  public var disabled: Bool = false
+  /// Told a file that passed the checks: upload it, and feed `file` and `progress` back.
+  public var onFileSelected: ((PickedDocument) -> Void)? = none
+  /// Told why a file was refused, in the person's words.
+  public var onReject: ((String) -> Void)? = none
+
+  @State private var hovered: Bool = false
+  @State private var rejection: String? = none
+
+  func rejectionMessage(_ why: FileRejection) -> String {
+    switch why {
+    case .unsupported:
+      return String(localized: "fileUpload.unsupported", args: ["types": allowedExtensions.map { $0.uppercased() }.joined(separator: ", ")], defaultValue: "Only {types} files are supported")
+    case .tooLarge:
+      return String(localized: "fileUpload.tooLarge", args: ["max": formatFileSize(maxBytes)], defaultValue: "That file is larger than {max}")
+    }
+  }
+
+  /// A file picked or dropped: checked, then handed over; a refused one's message shows for a moment and is told.
+  func take(_ picked: PickedDocument) {
+    if let why = fileRejection(name: picked.name, size: picked.size, allowed: allowedExtensions, maxBytes: maxBytes) {
+      let message = rejectionMessage(why)
+      rejection = message
+      onReject?(message)
+      picked.release()
+      Task {
+        try? await sleep(for: .milliseconds(2600))
+        if rejection == message { rejection = none }
+      }
+      return
+    }
+    onFileSelected?(picked)
+  }
+
+  func pick() {
+    if disabled || file != none { return }
+    Task {
+      guard let picked = (try? await DocumentPicker.pick(allowedExtensions.map { fileType($0) }))?.first else { return }
+      take(picked)
+    }
+  }
+
+  func idle() -> View {
+    VStack(alignment: .center, spacing: "14") {
+      VStack(alignment: .center, spacing: .none) {
+        Icon(.uploadCloud2Line).size(.lg).foreground(hovered && !disabled ? .foreground : .muted)
+      }
+      .justify(.center)
+      .frame(width: FILE_UPLOAD_DISC, height: FILE_UPLOAD_DISC)
+      .background(.raisedFill)
+      .corner(.full)
+      VStack(alignment: .center, spacing: .sm) {
+        if let rejection {
+          Text(rejection)
+            .font(.body)
+            .weight(.medium)
+            .foreground(.errorText)
+            .textAlign(.center)
+            .liveRegion(.assertive)
+        } else {
+          Text(
+            Text(String(localized: "fileUpload.prompt", defaultValue: "Drag and drop to upload or")).foreground(.muted),
+            Text(" "),
+            Text(String(localized: "fileUpload.select", defaultValue: "select")).foreground(.primaryText),
+          )
+          .font(.body)
+          .weight(.medium)
+          .textAlign(.center)
+        }
+        Text("\(allowedTypesLabel(allowedExtensions)) \(String(localized: "fileUpload.max", args: ["size": formatFileSize(maxBytes)], defaultValue: "(max {size})"))")
+          .font(.body2)
+          .foreground(.muted)
+          .textAlign(.center)
+      }
+    }
+  }
+
+  func busy(_ current: PickedDocument, _ phase: FileUploadPhase) -> View {
+    let percent = Int(min(100.0, max(0.0, progress)).rounded())
+    VStack(alignment: .center, spacing: .none) {
+      Text("\(percent)%")
+        .font(.caption1)
+        .weight(.medium)
+        .monospacedDigit()
+        .foreground(.onPrimary)
+        .padding(.horizontal, "6")
+        .padding(.vertical, .xxs)
+        .background(.primary)
+        .corner("6")
+      VStack(alignment: .center, spacing: .none) {
+        Icon(fileKindGlyph(current.name)).size(.lg).foreground(.muted)
+      }
+      .justify(.center)
+      .frame(width: FILE_UPLOAD_DISC, height: FILE_UPLOAD_DISC)
+      .background(.card)
+      .border(.input, .thin)
+      .corner(.full)
+      .padding(.top, .sm)
+      Text(current.name)
+        .font(.body)
+        .weight(.medium)
+        .lines(1)
+        .padding(.top, "14")
+      Text(
+        phase == .complete
+          ? String(localized: "fileUpload.uploaded", defaultValue: "Uploaded successfully!")
+          : String(localized: "fileUpload.uploading", args: ["size": formatFileSize(current.size ?? 0)], defaultValue: "Uploading {size}...")
+      )
+      .font(.body2)
+      .foreground(.muted)
+      .liveRegion(.polite)
+      .padding(.top, .xs)
+    }
+  }
+
+  public var body: some View {
+    let phase = fileUploadPhase(hasFile: file != none, progress: progress)
+    FileDrop(onDrop: { files in
+      if disabled || phase != .idle { return }
+      if let first = files.first { take(first) }
+    }) {
+      VStack(alignment: .center, spacing: .none) {
+        if let current = file, phase != .idle {
+          VStack(alignment: .center, spacing: .none) { busy(current, phase) }
+            .justify(.center)
+            .padding(.horizontal, .lg)
+            .frame(width: .full, height: FILE_UPLOAD_HEIGHT)
+            .background(.card)
+            .border(.input, .thick)
+            .corner(.lg)
+        } else {
+          VStack(alignment: .center, spacing: .none) { idle() }
+            .justify(.center)
+            .padding(.horizontal, .lg)
+            .frame(width: .full, height: FILE_UPLOAD_HEIGHT)
+            .background(.mutedFill)
+            .border(hovered && !disabled ? .primary : .border, .thick)
+            .borderStyle(.dashed)
+            .corner(.lg)
+            .opacity(disabled ? .half : .opaque)
+        }
+      }
+      .frame(width: .full)
+      .onHover({ hovered = true }, { hovered = false })
+      .onPress { pick() }
+      .label(label ?? String(localized: "fileUpload.label", defaultValue: "Upload a file"))
+      .accessibilityState(disabled: disabled, busy: phase != .idle)
+    }
+  }
+}

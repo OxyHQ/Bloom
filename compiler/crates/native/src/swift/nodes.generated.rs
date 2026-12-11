@@ -179,7 +179,6 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("FeatureFilter", &["style", "disabled"]),
     ("Field", &["description", "error", "required", "disabled", "multiple"]),
     ("FileMessage", &["style", "tint", "bubbleTint", "contentTint"]),
-    ("FileUpload", &["file", "uploadProgress", "onFileSelected", "onUploadComplete", "onReject", "picker", "allowedExtensions", "maxBytes", "fileIcon", "disabled", "labels"]),
     ("Fill", &[]),
     ("FilterFooter", &["loading"]),
     ("FilterSection", &["dividers"]),
