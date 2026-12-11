@@ -386,6 +386,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "sheet",
+    // A dialog presented from the view (`.dialog($open, Dialog(…))`, `nodes.ts`).
+    "dialog",
     // A popover against the view (`popover.ts`), and its offsets from it.
     "popover",
     "sideOffset",
@@ -458,6 +460,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "minimize",
     "sideGutter",
     "maxHeightRatio",
+    // Where a dialog presents: a card, a bottom sheet or a side sheet, from each breakpoint up (`dialog-placement.ts`).
+    "presentAt",
     "search",
     "collapsible",
     "backLabel",

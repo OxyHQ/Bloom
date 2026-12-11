@@ -9,7 +9,7 @@ import { glass } from './glass';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
-import type { BloomElement } from './nodes';
+import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
 import { $r, $v, effect, isGetter, onCleanup, type Value } from './reactive';
@@ -2308,6 +2308,26 @@ export const m$action = /* @__PURE__ */ ownModifier('action');
 export const m$minimize = /* @__PURE__ */ ownModifier('minimize');
 export const m$sideGutter = /* @__PURE__ */ ownModifier('sideGutter');
 export const m$maxHeightRatio = /* @__PURE__ */ ownModifier('maxHeightRatio');
+// Where a dialog presents, from each breakpoint up (`nodes.ts`, `dialog-placement.ts`).
+export const m$presentAt = /* @__PURE__ */ ownModifier('presentAt');
+
+/**
+ * `.dialog($open, Dialog(…))`: the dialog presented from the view while the binding holds, as `Dialog(…).presented($open)` beside it is.
+ * The view keeps its place and nothing is added to the flow: the dialog's place (its theme, its writing direction) is the view's.
+ */
+export function m$dialog(
+  node: Node,
+  presented: readonly [Value<boolean>, (open: boolean) => unknown] | Value<boolean>,
+  dialog: Node,
+): Node {
+  if (!(dialog instanceof HTMLElement)) return node;
+  const binding = Array.isArray(presented)
+    ? (presented as readonly [Value<boolean>, (open: boolean) => unknown])
+    : ([presented as Value<boolean>, () => undefined] as const);
+  if (node instanceof HTMLElement) (dialog as DialogAnchor).$source = node;
+  ownCall(dialog as BloomElement, 'presented', [binding]);
+  return node;
+}
 // A bottom sheet's widest (`sheet.ts`) and its gesture mode.
 export const m$maxWidth = /* @__PURE__ */ ownModifier('maxWidth');
 export const m$manualActivation = /* @__PURE__ */ ownModifier('manualActivation');

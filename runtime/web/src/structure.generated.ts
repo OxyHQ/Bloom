@@ -232,6 +232,19 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-sheet-root.bl-sheet-detents>.bl-dialog:is([data-dragging],[data-instant]){transition:none}
 .bl-sheet-below-top>.bl-dialog,.bl-sheet-below-top>.bl-dialog :not(.bl-sheet-toolbar,.bl-sheet-toolbar *,[data-sheet-header],[data-sheet-header] *){touch-action:pan-x}
 @media(prefers-reduced-motion:reduce){.bl-sheet-root.bl-sheet-detents>.bl-dialog{transition:none}}
+.bl-dialog-root[data-placement=bottom]>.bl-dialog{max-height:min(100%,var(--bl-dialog-max-height, 90dvh))}
+.bl-dialog>.bl-dialog-grabber{align-self:stretch;flex:none;touch-action:none}
+.bl-dialog-root:is([data-placement=left],[data-placement=right]){padding:0;align-items:stretch}
+.bl-dialog-root[data-placement=left]{justify-content:flex-start}
+.bl-dialog-root[data-placement=right]{justify-content:flex-end}
+.bl-dialog-root:is([data-placement=left],[data-placement=right])>.bl-dialog{width:min(var(--bl-dialog-width, 460px),calc(100% - 24px));max-width:none;height:100%;max-height:100%;animation:bl-dialog-side-in 280ms cubic-bezier(0.33,1,0.68,1) backwards}
+.bl-dialog-root[data-placement=left]>.bl-dialog{--bl-dialog-side: -100%;border-radius:0 28px 28px 0}
+.bl-dialog-root[data-placement=right]>.bl-dialog{--bl-dialog-side: 100%;border-radius:28px 0 0 28px}
+.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog{animation:bl-dialog-side-out 280ms cubic-bezier(0.33,1,0.68,1) both}
+.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog-backdrop,.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog::before,.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog::after,.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog>*{animation-duration:280ms}
+@keyframes bl-dialog-side-in{from{transform:translateX(var(--bl-dialog-side))}}
+@keyframes bl-dialog-side-out{to{transform:translateX(var(--bl-dialog-side))}}
+@media(prefers-reduced-motion:reduce){.bl-dialog-root:is([data-placement=left],[data-placement=right])>.bl-dialog,.bl-dialog-root:is([data-placement=left],[data-placement=right]).bl-leaving>.bl-dialog{animation-duration:1ms}}
 .bl-radio{box-sizing:border-box;flex:none;display:grid;place-items:center;width:var(--bl-radio-size, 16px);height:var(--bl-radio-size, 16px);border-radius:9999px}
 .bl-radio-surface,.bl-radio-marked,.bl-radio-dot{grid-area:1 / 1;border-radius:inherit;transition:opacity 200ms ease,transform 200ms ease}
 .bl-radio-surface,.bl-radio-marked{box-sizing:border-box;width:100%;height:100%}

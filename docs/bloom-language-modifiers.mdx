@@ -731,7 +731,7 @@ The action row: Bloom's `DialogAction`s, in order.
 
 ### `presentAt`
 
-Where it presents: `base`, and from each breakpoint `tiers` names up (Bloom's responsive placement).
+Where it presents: `base`, and from each breakpoint `tiers` names up (Bloom's responsive placement), resolved when it opens: `.center` the card, `.bottom` the bottom sheet, `.left`, `.right`, `.start` or `.end` a side sheet on that edge. `Dialog(details).presentAt(.bottom, { md: .right })`.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [dialogPlacement](bloom-language-tokens.mdx#dialogplacement); `{ sm, md, lg, xl }`, each [dialogPlacement](bloom-language-tokens.mdx#dialogplacement) (optional)

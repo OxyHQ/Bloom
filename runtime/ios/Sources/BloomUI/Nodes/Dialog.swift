@@ -164,6 +164,9 @@ public struct Dialog<Content: View>: View {
   public func bloomFrame(width: Tokens.Length? = nil, height: Tokens.Length? = nil) -> Self { self }
   /// `.presentAt(…)`, `.detached(…)`, `.sideGutter(…)`: a phone presents every dialog from the bottom, detached.
   public func presentAt(_ placement: Tokens.DialogPlacement) -> Self { self }
+  /// `.presentAt(.bottom, { md: .right })`: the placement from each breakpoint up (the web's and Android's side sheet and card); a phone
+  /// presents from the bottom whatever the map says.
+  public func presentAt(_ placement: Tokens.DialogPlacement, _ tiers: Any) -> Self { self }
   public func detached(_ value: Bool = true) -> Self { self }
   public func sideGutter(_ points: Double) -> Self { self }
 }

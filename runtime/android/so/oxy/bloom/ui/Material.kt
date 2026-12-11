@@ -119,8 +119,20 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
 
 /** A dialog owns its drawing layer. Its glass samples the presenting window, which never
  * contains this dialog; its content and controls remain together in the dialog's normal draw. */
-internal fun sheetShape(corner: Dp, detached: Boolean): Shape =
-  if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
+internal fun sheetShape(corner: Dp, detached: Boolean): Shape = panelShape(corner, if (detached) PanelEdge.none else PanelEdge.bottom)
+
+/**
+ * The window edge a floating panel is flush with: none (a card or a detached sheet, every corner round), the bottom (a sheet: its top
+ * corners), or a side (a side sheet: the corners away from it). The edge's own corners are the window's: none.
+ */
+internal enum class PanelEdge { none, bottom, left, right }
+
+internal fun panelShape(corner: Dp, edge: PanelEdge): Shape = when (edge) {
+  PanelEdge.none -> RoundedCornerShape(corner)
+  PanelEdge.bottom -> RoundedCornerShape(topStart = corner, topEnd = corner)
+  PanelEdge.left -> androidx.compose.foundation.shape.AbsoluteRoundedCornerShape(topRight = corner, bottomRight = corner)
+  PanelEdge.right -> androidx.compose.foundation.shape.AbsoluteRoundedCornerShape(topLeft = corner, bottomLeft = corner)
+}
 
 /**
  * A floating panel's glass (a sheet, a dialog, a popover, an anchored menu): the overlay's glass over the presenting window. [scrim] is how far
@@ -133,19 +145,28 @@ internal fun Modifier.bloomSheetGlass(
   detached: Boolean,
   scrim: () -> Float = { 0f },
   origin: () -> Offset?,
+): Modifier = bloomPanelGlass(presenter, corner, if (detached) PanelEdge.none else PanelEdge.bottom, scrim, origin)
+
+/** [bloomSheetGlass] for a panel flush with [edge] of the window (a side sheet's: its corners away from the edge). */
+internal fun Modifier.bloomPanelGlass(
+  presenter: View,
+  corner: Dp,
+  edge: PanelEdge,
+  scrim: () -> Float = { 0f },
+  origin: () -> Offset?,
 ): Modifier = composed {
   val root = presenter.rootView as? ViewGroup
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || root == null) {
-    return@composed background(Colors.background, sheetShape(corner, detached))
+    return@composed background(Colors.background, panelShape(corner, edge))
   }
-  bloomDialogGlass(root, corner, detached, scrim, origin)
+  bloomDialogGlass(root, corner, edge, scrim, origin)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Modifier.bloomDialogGlass(
   root: ViewGroup,
   corner: Dp,
-  detached: Boolean,
+  edge: PanelEdge,
   scrim: () -> Float,
   origin: () -> Offset?,
 ): Modifier = composed {
@@ -157,7 +178,15 @@ private fun Modifier.bloomDialogGlass(
   // A dialog, a sheet, a popover or an anchored menu: a floating panel, at the overlay's veil.
   val trigger = rememberLensTrigger(GlassValue.regular, overlay = true)
   val radius = corner.value * density
-  val corners = remember(detached, radius) { if (detached) null else listOf(radius, radius, 0f, 0f) }
+  // Physical corners, top-left, top-right, bottom-left, bottom-right (the shader's order); a card's are all the radius.
+  val corners = remember(edge, radius) {
+    when (edge) {
+      PanelEdge.none -> null
+      PanelEdge.bottom -> listOf(radius, radius, 0f, 0f)
+      PanelEdge.left -> listOf(0f, radius, 0f, radius)
+      PanelEdge.right -> listOf(radius, 0f, radius, 0f)
+    }
+  }
   val backdrop = remember(root) { GlassBackdrop.forRoot(root) }
   val lens = remember(backdrop, view) { backdrop.lens() }
   val renderer = remember(density) { GlassRenderer(density, density * FIELD_STEP) }
@@ -185,7 +214,7 @@ private fun Modifier.bloomDialogGlass(
     val position = origin()
     if (!sourceReady || !canvas.isHardwareAccelerated || position == null || !position.x.isFinite() ||
       !position.y.isFinite() || !backdrop.node.hasDisplayList()) {
-      drawOutline(sheetShape(corner, detached).createOutline(size, layoutDirection, this), base)
+      drawOutline(panelShape(corner, edge).createOutline(size, layoutDirection, this), base)
     } else {
       root.getLocationOnScreen(rootAt)
       val x = position.x - rootAt[0]

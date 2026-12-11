@@ -1,0 +1,18 @@
+// Where a dialog presents: from the bottom on a phone and as a side sheet from `md` (a model's details), and a dialog a view presents
+// (`.dialog($open, Dialog(…))`) from the bottom and as the centred card from `md`.
+public struct PlacedDialogs: View {
+  @State private var details = false
+  @State private var confirm = false
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Button("Details") { details = true }
+      Dialog(Text("Context window"))
+        .title("Model")
+        .presentAt(.bottom, { md: .right })
+        .presented($details)
+      Button("Delete") { confirm = true }
+        .dialog($confirm, Dialog(Text("This can't be undone.")).presentAt(.bottom, { md: .center }))
+    }
+  }
+}
