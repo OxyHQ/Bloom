@@ -117,7 +117,7 @@ fn the_apps_own_colour_is_painted_before_the_app_runs() {
     );
     assert!(
         html.contains(
-            r##"||'{"recipe":{"preset":"gemies"},"bg":["#d5f8c6","#001200"],"fg":["#062103","#d5f8c6"]}'"##
+            r##"||'{"recipe":{"preset":"gemies"},"bg":["#d5f8c6","#001200"],"fg":["#062103","#d5f8c6"],"vars":{"--surface":["##
         ),
         "{html}"
     );

@@ -32,6 +32,12 @@ pub fn page(name: &str) -> Option<PresetPage> {
         .map(|(_, [bl, bd, tl, td])| PresetPage { background: [bl, bd], text: [tl, td] })
 }
 
+/// The other roles a preset's page paints before any script runs (the runtime's `PREPAINT_VARS`), as the head's prepaint reads them: a JSON
+/// object of each role's light and dark colour (`{"--card":["rgb(…)","rgb(…)"],…}`).
+pub fn vars(name: &str) -> Option<&'static str> {
+    PRESET_VARS.iter().find(|(n, _)| *n == name).map(|(_, json)| *json)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +58,9 @@ mod tests {
         assert_eq!(blue.text, ["#001d33", "#e3efff"]);
         assert_eq!(page("gemies").unwrap().background, ["#d5f8c6", "#001200"]);
         assert_eq!(PRESET_PAGES.len(), 65);
+        // Each preset's other roles, Mention's card among them.
+        assert_eq!(PRESET_VARS.len(), PRESET_PAGES.len());
+        assert!(vars("blue").unwrap().contains("\"--card\":[\"rgb(247 249 255)\",\"rgb(20 55 84)\"]"));
+        assert_eq!(vars("nowhere"), None);
     }
 }

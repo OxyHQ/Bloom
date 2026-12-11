@@ -21,3 +21,6 @@ section: Performance
   its body as before.
 - A minified chunk that reads a compiler temp (`$t1`) no scope declares fails the build, and a test loads every chunk of a routed
   build alone in a fresh page (#1769's class of bug).
+- The page paints the app's colour in more than its background and text before any script runs: a preset's card, muted text,
+  border and accent (`App(colorPreset:)`, `vars` of the head's prepaint) on a first visit, and the page's own as the runtime saved
+  them on the next, so a server's first frame is drawn in the colour the app then shows.

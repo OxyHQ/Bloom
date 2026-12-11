@@ -172,9 +172,12 @@ impl Site {
             Some((_, page)) => (page.background[0].to_string(), page.background[1].to_string()),
             None => theme_background(css).unwrap_or(("#ffffff".into(), "#000000".into())),
         };
+        // The preset's other roles too (its card, muted text, border, accent: `vars`), so a server's first frame and the page are in the app's
+        // colour from the first paint (ADR 0013).
         let page_theme = preset.map(|(name, page)| {
+            let vars = bloom_lang::preset_pages::vars(name).map(|json| format!(",\"vars\":{json}")).unwrap_or_default();
             format!(
-                "{{\"recipe\":{{\"preset\":\"{name}\"}},\"bg\":[\"{}\",\"{}\"],\"fg\":[\"{}\",\"{}\"]}}",
+                "{{\"recipe\":{{\"preset\":\"{name}\"}},\"bg\":[\"{}\",\"{}\"],\"fg\":[\"{}\",\"{}\"]{vars}}}",
                 page.background[0], page.background[1], page.text[0], page.text[1]
             )
         });
@@ -688,10 +691,13 @@ mod tests {
         let css = ":root{--background:light-dark(rgb(247 235 240),rgb(31 3 29))}";
         let site = Site::of(Path::new("."), "Demo", &app, "/", css).unwrap();
         assert_eq!((site.theme_light.as_str(), site.theme_dark.as_str()), ("#e3efff", "#000f1e"));
-        assert_eq!(
-            site.page_theme.as_deref(),
-            Some(r##"{"recipe":{"preset":"blue"},"bg":["#e3efff","#000f1e"],"fg":["#001d33","#e3efff"]}"##)
+        let theme = site.page_theme.as_deref().unwrap();
+        assert!(
+            theme.starts_with(r##"{"recipe":{"preset":"blue"},"bg":["#e3efff","#000f1e"],"fg":["#001d33","#e3efff"],"vars":{"##),
+            "{theme}"
         );
+        // The card a server's first frame is drawn on is the preset's too.
+        assert!(theme.contains(r#""--card":["rgb(247 249 255)","rgb(20 55 84)"]"#), "{theme}");
         // `themeColor:` still wins for the browser's chrome; the page's own colour is the preset's.
         let named = AppSettings { theme_color: Some("#112233".into()), ..app };
         let site = Site::of(Path::new("."), "Demo", &named, "/", css).unwrap();

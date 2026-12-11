@@ -36,6 +36,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { minify, ruleLines } from './minify';
 import { VARIANT_PROPERTIES } from '../../src/variant-properties';
+import { PREPAINT_VARS } from '../../src/theme-prepaint';
 
 const here = import.meta.dir;
 const bloom = join(here, '../../../..');
@@ -650,6 +651,18 @@ ${(APP_COLOR_NAMES as string[])
     const light = buildTheme(name, 'light').colors;
     const dark = buildTheme(name, 'dark').colors;
     return `    (${JSON.stringify(name)}, [${[light.background, dark.background, light.text, dark.text].map((c) => JSON.stringify(hex(c))).join(', ')}]),`;
+  })
+  .join('\n')}
+];
+// The other roles a preset's page paints before any script runs (the runtime's \`PREPAINT_VARS\`), as the head's prepaint reads them: a JSON object of
+// each role's light and dark colour.
+pub const PRESET_VARS: &[(&str, &str)] = &[
+${(APP_COLOR_NAMES as string[])
+  .map((name) => {
+    const light = buildScopeVars(name, 'light') as Record<string, string>;
+    const dark = buildScopeVars(name, 'dark') as Record<string, string>;
+    const vars = Object.fromEntries(PREPAINT_VARS.map((role) => [role, [light[role], dark[role]]]));
+    return `    (${JSON.stringify(name)}, ${JSON.stringify(JSON.stringify(vars))}),`;
   })
   .join('\n')}
 ];

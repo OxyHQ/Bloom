@@ -10,7 +10,7 @@
 // shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
 import { isCovered, onCoveredChange } from './marks';
-import { markPageSettled, PAGE_THEME_KEY } from './theme-prepaint';
+import { markPageSettled, PAGE_THEME_KEY, PREPAINT_VARS } from './theme-prepaint';
 import { setPageChrome } from './browser-chrome';
 import * as engine from './paint-engine.generated';
 import { domStyleParts, modeRules, scopedModes } from './paint';
@@ -281,6 +281,8 @@ interface PageTheme {
   /** The page's background and text, light then dark. */
   bg?: [string, string];
   fg?: [string, string];
+  /** The other roles the page paints before any script runs ({@link PREPAINT_VARS}), light then dark. */
+  vars?: Record<string, [string, string]>;
 }
 
 function pageTheme(html: HTMLElement): PageTheme {
@@ -294,6 +296,16 @@ function pageTheme(html: HTMLElement): PageTheme {
     const dark = palette.theme('dark').colors;
     saved.bg = [light.background, dark.background];
     saved.fg = [light.text, dark.text];
+    const [lightVars, darkVars] = [palette.vars('light'), palette.vars('dark')] as Record<
+      string,
+      unknown
+    >[];
+    const vars: Record<string, [string, string]> = {};
+    for (const name of PREPAINT_VARS) {
+      const [l, d] = [lightVars?.[name], darkVars?.[name]];
+      if (typeof l === 'string' && typeof d === 'string') vars[name] = [l, d];
+    }
+    saved.vars = vars;
   }
   return saved;
 }
