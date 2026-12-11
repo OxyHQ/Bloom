@@ -50,7 +50,7 @@ import { morph } from './morph';
 import type { NavigationTransitionValue } from './sweep';
 import { dockAt, scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
-import { navigateTo } from './navigation';
+import { followAppLink, navigateTo, setLinkFollower } from './navigation';
 import { openURLAction } from './open-url';
 import {
   barTab,
@@ -713,6 +713,51 @@ export function navigationAddress(href: string, replacing = false): void {
   if (replacing) navigationReplace(route);
   else navigationPush(route);
 }
+
+/**
+ * A plain click on a link (`<a href>`) to an address of the app goes through the stack, as `NavigationLink`'s does, never as a load of
+ * the whole page: a primary click with no modifier key, on a link with no `target` or `download`, to this origin, whose path a route
+ * names (one no route names, another origin, a fragment of this same page, are the browser's). Every link of the page reaches it: one
+ * `.link(href)` draws (`m$link`, which keeps its click from the rows around it and asks here itself), and any other `<a>` (Markdown's,
+ * a bubble's, a page's own HTML) through the document, once the press handlers inside it had their turn.
+ */
+function followLink(event: MouseEvent, link: Element): boolean {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return false;
+  if (navigators.length === 0 || !table || link.hasAttribute('download')) return false;
+  if ((link.getAttribute('target') ?? '_self') !== '_self' || !link.hasAttribute('href'))
+    return false;
+  const at = globalThis.location;
+  let url: URL;
+  try {
+    url = new URL(link.getAttribute('href') ?? '', at?.href);
+  } catch {
+    return false;
+  }
+  if (!at || url.origin !== at.origin) return false;
+  // A fragment of the page it is on is the browser's (a jump within it).
+  if (url.hash !== '' && url.pathname === at.pathname && url.search === at.search) return false;
+  const path = `${url.pathname}${url.search}`;
+  if (routeOfPath(withoutBase(path)) === undefined) return false;
+  event.preventDefault();
+  navigationAddress(`${path}${url.hash}`);
+  return true;
+}
+
+setLinkFollower(followLink);
+// Any other link of the page: after the handlers on the way, so a press that took the click (`.onPress` on a `.link`) keeps it.
+globalThis.document?.addEventListener('click', (event) => {
+  const target = event.target;
+  const link = target instanceof Element ? target.closest('a[href]') : null;
+  if (link) followAppLink(event, link);
+});
 
 /** Back to the screen under this one. */
 export function navigationBack(): void {

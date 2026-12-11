@@ -121,3 +121,32 @@ export class Navigation {
 }
 // A Navigation is a function: `call`, `apply` and `bind` stay its own.
 Object.setPrototypeOf(Navigation.prototype, Function.prototype);
+
+/**
+ * The page's own router for a link to an address of the app (`navigator.ts` sets it once a stack is on the page): a plain click
+ * on an `<a href>` of this origin whose path the app has a route for moves the stack, as a `NavigationLink` does, in place of the
+ * browser's loading the page again. False when it did not take the click (another origin, a path no route names, no stack).
+ */
+type LinkFollower = (event: MouseEvent, link: Element) => boolean;
+
+interface FollowerSlot {
+  follow?: LinkFollower;
+}
+
+const FOLLOWER = Symbol.for('@oxy.so/bloom-language/link-follower');
+
+function followerSlot(): FollowerSlot {
+  const scope = globalThis as { [FOLLOWER]?: FollowerSlot };
+  scope[FOLLOWER] ??= {};
+  return scope[FOLLOWER];
+}
+
+/** Sets the page's link follower (the navigator's). */
+export function setLinkFollower(follow: LinkFollower | undefined): void {
+  followerSlot().follow = follow;
+}
+
+/** A click on `link`: the app's router takes it when it is a plain click on an address of the app (and prevents the browser's). */
+export function followAppLink(event: MouseEvent, link: Element): boolean {
+  return followerSlot().follow?.(event, link) ?? false;
+}

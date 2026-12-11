@@ -28,6 +28,7 @@ import { keyboardShortcut } from './shortcuts';
 import { drawConcentric, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
 import { refusedLink } from './open-url';
+import { followAppLink } from './navigation';
 
 type Css = Partial<Record<string, string>>;
 
@@ -1289,7 +1290,8 @@ export function m$documentStructuredData(
 /**
  * `.link(href)`: the view is a link to `href`, a real `<a href>` around it: the browser shows the address on hover, opens
  * it in a new tab on a middle click or a held modifier key, copies it from its menu, and a keyboard reaches it (Tab, Enter);
- * an address with a scheme (`https:`) opens in a tab of its own. The anchor takes no room (`display: contents`): the view is
+ * an address with a scheme (`https:`) on another origin opens in a tab of its own, and an address of the app (a path, or this
+ * origin's URL) a plain click follows through the app's router, with no load of the page (`navigator.ts`). The anchor takes no room (`display: contents`): the view is
  * laid out as it was, and the link has no ink of its own on a stack (a text is drawn as Bloom's inline link: the primary
  * ink, underlined, which its `.foreground()` replaces). With the view's own `.onPress { … }` a plain click runs that in
  * place of the opening (an app's own route) and the browser keeps the other clicks; `none` is no link. The compiler applies
@@ -1323,7 +1325,8 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
       return;
     }
     a.setAttribute('href', address);
-    if (/^https?:/i.test(address)) {
+    // An address of another origin opens in a tab of its own; one of this page's origin is the app's (below).
+    if (/^https?:/i.test(address) && !sameOrigin(address)) {
       a.setAttribute('target', '_blank');
       a.setAttribute('rel', 'noopener noreferrer');
     } else {
@@ -1344,9 +1347,23 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
     if (press && event.target === a && !isModifiedClick(event)) {
       event.preventDefault();
       press();
+      return;
     }
+    // With no press of its own, an address of the app goes through its router, not a load of the whole page (`navigator.ts`).
+    if (!press) followAppLink(event, a);
   });
   return a;
+}
+
+/** Whether `address` (with a scheme) is on the page's own origin. */
+function sameOrigin(address: string): boolean {
+  const at = globalThis.location;
+  if (!at) return false;
+  try {
+    return new URL(address).origin === at.origin;
+  } catch {
+    return false;
+  }
 }
 
 /**
