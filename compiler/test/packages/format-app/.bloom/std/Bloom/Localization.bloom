@@ -95,5 +95,61 @@ extension String {
   }
 }
 
+/// A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in each language an app ships under
+/// `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with
+/// no key in the app's catalogs.
+public enum CommonString {
+  case back
+  case cancel
+  case close
+  case retry
+  case done
+  case save
+  case delete
+  case edit
+  case share
+  case more
+  case remove
+  case search
+  case send
+  case copy
+  case add
+  case ok
+  case next
+  case loading
+  case failed
+  case noResults
+  case loadMore
+}
+
+extension String {
+  /// `word` in the current locale (English where Bloom has no translation).
+  public static func common(_ word: CommonString) -> String {
+    switch word {
+    case .back: return localize("bloom.back", [:], none, none, "Back")
+    case .cancel: return localize("bloom.cancel", [:], none, none, "Cancel")
+    case .close: return localize("bloom.close", [:], none, none, "Close")
+    case .retry: return localize("bloom.retry", [:], none, none, "Try again")
+    case .done: return localize("bloom.done", [:], none, none, "Done")
+    case .save: return localize("bloom.save", [:], none, none, "Save")
+    case .delete: return localize("bloom.delete", [:], none, none, "Delete")
+    case .edit: return localize("bloom.edit", [:], none, none, "Edit")
+    case .share: return localize("bloom.share", [:], none, none, "Share")
+    case .more: return localize("bloom.more", [:], none, none, "More")
+    case .remove: return localize("bloom.remove", [:], none, none, "Remove")
+    case .search: return localize("bloom.search", [:], none, none, "Search")
+    case .send: return localize("bloom.send", [:], none, none, "Send")
+    case .copy: return localize("bloom.copy", [:], none, none, "Copy")
+    case .add: return localize("bloom.add", [:], none, none, "Add")
+    case .ok: return localize("bloom.ok", [:], none, none, "OK")
+    case .next: return localize("bloom.next", [:], none, none, "Next")
+    case .loading: return localize("bloom.loading", [:], none, none, "Loading…")
+    case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")
+    case .noResults: return localize("bloom.noResults", [:], none, none, "No results")
+    case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")
+    }
+  }
+}
+
 /// Registers a catalog (`bloom build` registers the package's own at startup).
 public func registerLocalizations(_ locale: String, _ catalog: JSONValue) { registerCatalog(locale, catalog) }
