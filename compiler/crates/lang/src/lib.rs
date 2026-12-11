@@ -16,6 +16,7 @@ pub mod bindgen;
 pub mod bloomui;
 mod chains;
 mod check;
+pub mod chrome;
 mod codable;
 pub mod colours;
 mod composition;

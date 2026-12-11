@@ -403,6 +403,9 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
             emitted.entry(*index).or_default().push((state.path.clone(), output.code));
         }
     }
+    // B0520–B0528: a screen's chrome is Bloom's toolbar (`chrome.rs`), over the package's own files (its tests and a dependency's
+    // aside), all of them every time: whether a screen is pushed is the whole package's.
+    errors += chrome(package)?;
     save_cache(&cache_path, &entries)?;
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
     // The files not checked again are the cache's: say so, as "checked 0 of 8" reads as nothing
@@ -422,6 +425,39 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
     );
     let keys = entries.iter().map(|(path, entry)| (path.clone(), entry.key)).collect();
     Ok(Checked { ok: errors == 0, emitted, keys })
+}
+
+/// The chrome rules' errors over the package's own files, reported; their count.
+fn chrome(package: &Package) -> Result<usize, String> {
+    let root = std::path::absolute(&package.root).unwrap_or_else(|_| package.root.clone());
+    let mut files: Vec<(String, String, String)> = Vec::new();
+    for (index, target) in package.manifest.targets.iter().enumerate() {
+        if target.kind == TargetKind::Tests {
+            continue;
+        }
+        for path in package.files(index) {
+            if !own_source(package, &path) || path.to_string_lossy().ends_with(".test.bloom") {
+                continue;
+            }
+            let absolute = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
+            let relative =
+                absolute.strip_prefix(&root).unwrap_or(&absolute).to_string_lossy().replace('\\', "/");
+            let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            files.push((relative, shown(&path), source));
+        }
+    }
+    files.sort();
+    files.dedup_by(|a, b| a.0 == b.0);
+    let sources: Vec<bloom_lang::chrome::Source> = files
+        .iter()
+        .map(|(path, shown, source)| bloom_lang::chrome::Source { path, shown, source })
+        .collect();
+    let mut errors = 0;
+    for (_, diagnostics) in bloom_lang::chrome::check(&sources) {
+        report(&diagnostics);
+        errors += diagnostics.len();
+    }
+    Ok(errors)
 }
 
 #[cfg(test)]
@@ -568,5 +604,35 @@ mod tests {
         assert!(!run("app", ".app(\"App\")", written), "an app's written colour passed");
         assert!(run("library", ".module(\"App\")", written), "a library is not an app's views");
         assert!(run("token", ".app(\"App\")", named), "an app colour token is a colour by name");
+    }
+
+    /// B0520–B0528: a screen's chrome made by hand fails `bloom check`, an app's and a library's alike (an SDK's views are screens
+    /// too), and an allow line that says why keeps the exception.
+    #[test]
+    fn a_chrome_made_by_hand_fails_the_check() {
+        let options = CheckOptions { jobs: 2, tsc: false, allow_ts_imports: false, platforms: Vec::new() };
+        let run = |tag: &str, target: &str, view: &str| {
+            let root = std::env::temp_dir().join(format!("bloom-chrome-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            write(
+                &root.join("Package.bloom"),
+                &format!("let package = Package(\n  name: \"Chrome\",\n  platforms: [.web],\n  targets: [\n    {target},\n  ]\n)\n"),
+            )
+            .unwrap();
+            write(&root.join("Sources/App/Chat.bloom"), view).unwrap();
+            let ok = check_modules(&Package::load(&root).unwrap(), &options, true).unwrap().ok;
+            let _ = std::fs::remove_dir_all(&root);
+            ok
+        };
+        let spacer = "public struct Chat: View {\n  public var body: some View {\n    VStack {\n      ZStack {}.frame(width: .full, height: \"64\")\n      Text(\"x\")\n    }\n  }\n}\n";
+        let flow = "public struct Chat: View {\n  public var body: some View {\n    VStack {\n      Text(\"x\")\n    }\n  }\n}\n";
+        assert!(!run("app", ".app(\"App\")", spacer), "an app's spacer box passed");
+        assert!(!run("library", ".module(\"App\")", spacer), "a library's spacer box passed");
+        assert!(run("flow", ".app(\"App\")", flow), "the flow is no chrome rule's");
+        let allowed = format!("// bloom:allow B0527 the camera's controls over its viewfinder\n{spacer}");
+        assert!(
+            run("allowed", ".app(\"App\")", &allowed),
+            "an allow that says why did not keep its exception"
+        );
     }
 }

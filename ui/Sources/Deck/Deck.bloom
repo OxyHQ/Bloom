@@ -1,3 +1,4 @@
+// bloom:allow B0525 BloomUI draws the engagement panel's toolbar here: DeckSplitControls is the close that toolbar ends with
 // Deck: several different panels side by side, each a screen of its own with its own history (docs/adr/0009-deck.md), as Mention's original has them.
 //
 //     @State private var deck = DeckState(

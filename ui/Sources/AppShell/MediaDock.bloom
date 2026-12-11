@@ -1,3 +1,4 @@
+// bloom:allow B0525 the dock is no sheet: its close stops the kept video, beside Expand, and BloomUI draws it as the dock's own control
 // The shell's media dock: a video that keeps playing as the reader moves through the app, in the context column under its widgets (the
 // original Mention's Watch dock, `components/videos/WatchPlayerSurface.web.tsx`'s `WatchPlaybackProvider`, `WatchBrowseRail` and `WatchDock`).
 //
