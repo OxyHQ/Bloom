@@ -14,6 +14,7 @@
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
+import { pathSvg } from './svg-icon';
 import { $r, $v, onCleanup, type Value, callback } from './reactive';
 
 const prefersReducedMotion = (): boolean =>
@@ -376,8 +377,12 @@ export function DeckHandle(): BloomElement {
   const e: BloomElement = el('button', 'bl-deck-handle');
   (e as HTMLButtonElement).type = 'button';
   e.setAttribute('aria-roledescription', 'reorder handle');
-  e.innerHTML =
-    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-2 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10-14a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-2 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm2 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>';
+  e.appendChild(
+    pathSvg(
+      'M8 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm0 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-2 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm10-14a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm-2 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm2 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
+      18,
+    ),
+  );
   let name = '';
   let id = '';
   let move: ((index: number) => void) | undefined;

@@ -248,6 +248,38 @@ export function documentLink(rel: string, value: Value<string | null | undefined
   );
 }
 
+/** What `trustedTypes.createPolicy` gives: here only `createScript`. */
+type ScriptPolicy = { createScript(text: string): unknown };
+let structuredPolicy: ScriptPolicy | null | undefined;
+
+/**
+ * `json` as a structured-data script's text. A page that requires Trusted Types (`require-trusted-types-for 'script'`) refuses a plain
+ * string as any script's text, data blocks included, so the text goes through the runtime's own policy, `bloom-structured-data`, which
+ * passes only what parses as JSON (data, never code). Without Trusted Types, or where the page's policy names no such policy, the string.
+ */
+function structuredText(json: string): string {
+  if (structuredPolicy === undefined) {
+    const types = (
+      globalThis as {
+        trustedTypes?: { createPolicy(name: string, rules: ScriptPolicy): ScriptPolicy };
+      }
+    ).trustedTypes;
+    try {
+      structuredPolicy = types
+        ? types.createPolicy('bloom-structured-data', {
+            createScript: (text: string) => {
+              JSON.parse(text);
+              return text;
+            },
+          })
+        : null;
+    } catch {
+      structuredPolicy = null;
+    }
+  }
+  return (structuredPolicy ? structuredPolicy.createScript(json) : json) as string;
+}
+
 /** `.documentStructuredData(json)`: a `<script type="application/ld+json">` that is in the head while the view is. */
 export function documentStructuredData(json: Value<string | null | undefined>): void {
   if (typeof document === 'undefined') return;
@@ -270,7 +302,15 @@ export function documentStructuredData(json: Value<string | null | undefined>): 
       drawn = false;
       return;
     }
-    script.textContent = json;
+    try {
+      script.textContent = structuredText(json);
+    } catch {
+      // Not JSON, or a page whose Trusted Types allow no policy of the runtime's: no structured data rather than a broken page.
+      script.remove();
+      wanted = false;
+      drawn = false;
+      return;
+    }
     wanted = true;
     show();
   });

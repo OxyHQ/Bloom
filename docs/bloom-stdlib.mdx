@@ -1452,40 +1452,6 @@ The platform's proof of the genuine app.
 - `static var method: AppIntegrityMethod`: How this platform proves the app; `.unsupported` where nothing here can (the web, iOS for now).
 - `static func playIntegrityToken(cloudProjectNumber: String, requestHash: String) async throws -> String`: A Play Integrity standard token for the Google Cloud project `cloudProjectNumber` (digits) over `requestHash` (what the server's challenge says to bind, at most 500 characters). Throws `.unsupported` off Android.
 
-## ParentWindow
-
-Bloom (I/O): `ParentWindow`, the page that frames this one: the other side of a `WebContent` line, for a page an app embeds
-on purpose (Allo's frame, whose keys never reach the app that frames it).
-
-```swift
-let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { message in
-  if message.data["type"]?.string == "send" {
-    _ = ParentWindow.post(jsonObject(["type": String.encode("sent")]), to: message.origin)
-  }
-}
-
-```
-
-The web reads the window's `message` events whose source is its parent and whose origin is one of `allowedOrigins`
-(exact origins; nothing else is read), and posts to the parent at one origin, never `*`. A message is JSON both ways and
-travels as its JSON text, which `WebContent`'s `onMessage` reads on every platform. A page that is not framed (opened on
-its own) hears nothing and posts nothing. Android and iOS have no parent window: `isFramed` is false there.
-
-### `struct ParentMessage: Equatable`
-
-One message the framing page posted.
-
-- `let origin: String`: Its exact origin (`https://mention.earth`).
-- `let data: JSONValue`
-
-### `struct ParentWindow`
-
-The page that frames this one.
-
-- `static var isFramed: Bool`: Whether this page is framed by another.
-- `static func listen(allowedOrigins: [String], _ onMessage: (ParentMessage) -> Void) -> () -> Void`: Calls `onMessage` for each message the parent posts from one of `allowedOrigins`, from now on; returns the call that stops it. A message that is not JSON is dropped.
-- `static func post(_ message: JSONValue, to origin: String) -> Bool`: Posts `message` to the parent at `origin` (one of the origins it heard from): false when no parent frames this page.
-
 ## InstalledApps
 
 Bloom (I/O): `InstalledApps`, whether another app is on this device, for an app that hands a screen to its sibling when it is

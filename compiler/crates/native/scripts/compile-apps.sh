@@ -164,8 +164,6 @@ EOF
     printf '      if AppIntegrity.method == .playIntegrity {\n'
     printf '        let _ = try? await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")\n      }\n'
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
-    printf '      let stop = ParentWindow.listen(allowedOrigins: ["https://example.com"]) { m in let _ = ParentWindow.post(m.data, to: m.origin) }\n'
-    printf '      stop()\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"

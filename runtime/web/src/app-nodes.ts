@@ -7,6 +7,7 @@ import { marksAncestors, pageFlag } from './marks';
 import { Button, own, type BloomElement } from './nodes';
 import { Menu } from './menu';
 import { choice } from './choice';
+import { pathSvg } from './svg-icon';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, onCleanup } from './reactive';
@@ -232,7 +233,7 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
       icon.replaceChildren();
       if (!icon.isConnected || icon.parentNode !== e) e.prepend(icon);
       bind(path, (d) => {
-        icon.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+        icon.replaceChildren(pathSvg(String(d), 18));
       });
     },
     iconOnly: (v: Value<boolean> = true) =>
