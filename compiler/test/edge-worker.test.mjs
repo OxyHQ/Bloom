@@ -562,3 +562,126 @@ test('an address of web.notFound is a 404 though a route draws it, the body stil
   assert.equal((await plain.fetch(get('/clips'), assets())).status, 404);
   assert.equal((await plain.fetch(get('/clips/1'), assets())).status, 200);
 });
+
+/** The CSP source of an inline script, as a browser computes it. */
+async function scriptHash(body) {
+  const { createHash } = await import('node:crypto');
+  return `'sha256-${createHash('sha256').update(body).digest('base64')}'`;
+}
+
+test("web.security: every page carries a policy of its own origin, the listed sources and its scripts' hashes", async () => {
+  const worker = createWorker({
+    routes: ROUTES,
+    security: {
+      sensitive: false,
+      sources: [
+        ['connect-src', ['https://api.oxy.so', 'wss://api.oxy.so']],
+        ['img-src', ['https://cloud.oxy.so']],
+      ],
+    },
+  });
+  const files = assets();
+  const page = await worker.fetch(get('/p/1'), files);
+  assert.equal(page.status, 200);
+  const csp = page.headers.get('content-security-policy');
+  const own = await scriptHash('document.querySelectorAll("meta[name=theme-color]")');
+  assert.match(csp, /^default-src 'self'; /);
+  assert.ok(csp.includes(`script-src 'self' ${own};`), csp);
+  assert.ok(csp.includes("connect-src 'self' https://api.oxy.so wss://api.oxy.so;"), csp);
+  assert.ok(csp.includes("img-src 'self' data: https://cloud.oxy.so;"), csp);
+  for (const part of [
+    "script-src-attr 'none'",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "style-src 'self' 'unsafe-inline'",
+  ]) {
+    assert.ok(csp.includes(part), part);
+  }
+  assert.doesNotMatch(csp, /unsafe-eval/);
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.equal(page.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(
+    page.headers.get('strict-transport-security'),
+    'max-age=31536000; includeSubDomains; preload',
+  );
+  assert.equal(page.headers.get('cross-origin-opener-policy'), null);
+  assert.equal(page.headers.get('permissions-policy'), null);
+  // A file of the build: the same hardening, no policy (it is no page); the build's page is read once.
+  const script = await worker.fetch(get('/entry.js', { accept: '*/*' }), files);
+  assert.equal(script.headers.get('content-security-policy'), null);
+  assert.equal(script.headers.get('x-content-type-options'), 'nosniff');
+  await worker.fetch(get('/'), files);
+  // `/p/1` read the page once and `/` twice (the file, then the page), the policy once for all of them.
+  assert.equal(files.asked.filter((path) => path === '/').length, 4);
+  // A 404 page and a redirect carry them too.
+  const missing = await worker.fetch(get('/nowhere'), files);
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('content-security-policy'), csp);
+});
+
+test('web.security sensitive: no referrer, no form posts, every powerful feature off, files kept to the origin', async () => {
+  const worker = createWorker({ routes: ROUTES, security: { sensitive: true, sources: [] } });
+  const page = await worker.fetch(get('/'), assets());
+  const csp = page.headers.get('content-security-policy');
+  assert.ok(csp.includes("form-action 'none'"), csp);
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(
+    page.headers.get('permissions-policy'),
+    /publickey-credentials-get=\(\).*camera=\(\)/,
+  );
+  assert.equal(page.headers.get('cross-origin-resource-policy'), 'same-origin');
+  // The opener must survive: a sign-in popup answers its opener.
+  assert.equal(page.headers.get('cross-origin-opener-policy'), null);
+});
+
+test('web.security never hashes a script the document origin merges into the page', async () => {
+  origin(() =>
+    parts({
+      document: 'page',
+      head: '<script>alert(1)</script><script type="application/ld+json">{}</script>',
+    }),
+  );
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: ROUTES,
+    security: { sensitive: false, sources: [] },
+  });
+  const page = await worker.fetch(get('/p/1'), assets());
+  const html = await page.text();
+  assert.match(html, /<script>alert\(1\)<\/script>/);
+  const csp = page.headers.get('content-security-policy');
+  assert.ok(!csp.includes(await scriptHash('alert(1)')), csp);
+  assert.ok(
+    csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+    csp,
+  );
+});
+
+test('web.security: no page is served without its policy', async () => {
+  const worker = createWorker({ routes: ROUTES, security: { sensitive: false, sources: [] } });
+  const broken = {
+    asked: [],
+    ASSETS: { fetch: async () => new Response('', { status: 500 }) },
+  };
+  const answer = await worker.fetch(get('/p/1'), broken);
+  assert.equal(answer.status, 503);
+  assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
+  // It is read again on the next request, not kept failed.
+  const page = await worker.fetch(get('/p/1'), assets());
+  assert.equal(page.status, 200);
+  assert.ok(page.headers.get('content-security-policy'));
+});
+
+test('web.security reads a script whose end tag carries spaces, as HTML ends it', async () => {
+  const shell = SHELL.replace('</script></head>', '</script\n ></head>');
+  const worker = createWorker({ routes: ROUTES, security: { sensitive: false, sources: [] } });
+  const page = await worker.fetch(get('/p/1'), assets({ '/': [shell, 'text/html'] }));
+  const csp = page.headers.get('content-security-policy');
+  assert.ok(
+    csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+    csp,
+  );
+});

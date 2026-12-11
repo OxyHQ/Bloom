@@ -48,6 +48,16 @@
 // A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit` (the edge's copy), `stale` (the
 // edge's copy while it is asked for again), `miss` (the origin, then kept), `bypass` (the origin, not kept).
 // A `beta.` host is `noindex, nofollow` on every answer: the beta is for people who were given the address.
+//
+// Security headers (`web.security`): when the app writes it, every answer carries `X-Content-Type-Options: nosniff`,
+// `X-Frame-Options: DENY`, HSTS (a year, subdomains, preload) and a `Referrer-Policy`, and every page a Content Security
+// Policy: the page's own origin, the sources `web.security` lists per directive, and its scripts by hash: the SHA-256 of
+// each inline script of the build's own `index.html` (the theme's prepaint, the boot guard, the strings' catalog), read
+// once per isolate. A script the document origin merges into the head is never hashed, so it never runs. Styles keep
+// `'unsafe-inline'` (the runtime writes `<style>` elements). `sensitive` (an identity provider) adds no referrer, no form
+// posts, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy:
+// same-origin`. No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers the page that opened it through
+// `window.opener`, which that header severs.
 
 const PARTS = 'application/vnd.bloom.document+json';
 const HASHED = /^\/chunk-[a-z0-9]+\.js$/;
@@ -59,12 +69,41 @@ const GONE_SECONDS = 60;
 const OTHER_HOST_SECONDS = 60;
 /** What the origin's page says of itself that the page served keeps. */
 const RELAYED = ['cache-control', 'x-robots-tag', 'retry-after'];
+/** An identity provider's powerful features: every one off, WebAuthn included. */
+const SENSITIVE_PERMISSIONS = [
+  'publickey-credentials-get=()',
+  'publickey-credentials-create=()',
+  'camera=()',
+  'microphone=()',
+  'geolocation=()',
+  'payment=()',
+  'usb=()',
+  'serial=()',
+  'hid=()',
+  'bluetooth=()',
+  'display-capture=()',
+].join(', ');
 
 function createWorker(config) {
   const documents = config.documents ?? null;
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
+  const security = config.security ?? null;
+  /** This release's Content Security Policy, from its page's inline scripts: read once per isolate, again after a failure. */
+  let policy = null;
+
+  function policyOf(env, url) {
+    policy ??= (async () => {
+      const shell = await env.ASSETS.fetch(new Request(new URL('/', url)));
+      if (!shell.ok) throw new Error(`the build's page answered ${shell.status}`);
+      return contentSecurityPolicy(security, await inlineScriptHashes(await shell.text()));
+    })().catch((error) => {
+      policy = null;
+      throw error;
+    });
+    return policy;
+  }
 
   /**
    * Whether a route of the app answers `pathname`: an app with no route table is one page, which answers every address. An address of
@@ -334,8 +373,23 @@ function createWorker(config) {
   return {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
-      const response = await answer(request, env, ctx, url);
-      return finish(response, request, url);
+      if (!security) return finish(await answer(request, env, ctx, url), request, url);
+      let csp;
+      try {
+        csp = await policyOf(env, url);
+      } catch {
+        // No policy, no page: one served without its scripts' hashes would not start, and one without a policy is not served.
+        return finish(
+          secured(
+            text('Service unavailable', 503, { 'retry-after': '5', 'cache-control': 'no-store' }),
+            security,
+            null,
+          ),
+          request,
+          url,
+        );
+      }
+      return finish(secured(await answer(request, env, ctx, url), security, csp), request, url);
     },
   };
 }
@@ -482,6 +536,72 @@ function moved(location) {
     status: 301,
     headers: { location, 'cache-control': 'public, max-age=3600' },
   });
+}
+
+/** The page's Content Security Policy: its own origin, `web.security`'s sources and its inline scripts' `hashes`. */
+function contentSecurityPolicy(security, hashes) {
+  const directives = {
+    'default-src': ["'self'"],
+    // The build's page names its own `<base>`.
+    'base-uri': ["'self'"],
+    'form-action': [security.sensitive ? "'none'" : "'self'"],
+    'frame-ancestors': ["'none'"],
+    'object-src': ["'none'"],
+    'script-src': ["'self'", ...hashes],
+    'script-src-attr': ["'none'"],
+    'style-src': ["'self'", "'unsafe-inline'"],
+    'img-src': ["'self'", 'data:'],
+    'font-src': ["'self'", 'data:'],
+    'media-src': ["'self'"],
+    'connect-src': ["'self'"],
+  };
+  for (const [directive, sources] of security.sources ?? []) {
+    directives[directive] = [...new Set([...(directives[directive] ?? ["'self'"]), ...sources])];
+  }
+  return [
+    ...Object.entries(directives).map(([name, sources]) => `${name} ${sources.join(' ')}`),
+    'upgrade-insecure-requests',
+  ].join('; ');
+}
+
+/** The CSP sources of `html`'s inline scripts (none with a `src`, none of a data type such as JSON-LD): `'sha256-…'` each. */
+async function inlineScriptHashes(html) {
+  const hashes = new Set();
+  for (const [, attributes, body] of html.matchAll(
+    /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi,
+  )) {
+    if (/\bsrc\s*=/i.test(attributes)) continue;
+    const type = /\btype\s*=\s*(["']?)([^"'\s>]+)\1/i.exec(attributes)?.[2]?.toLowerCase();
+    if (
+      type &&
+      !['module', 'text/javascript', 'application/javascript', 'importmap'].includes(type)
+    )
+      continue;
+    const digest = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)),
+    );
+    hashes.add(`'sha256-${btoa(String.fromCharCode(...digest))}'`);
+  }
+  return [...hashes];
+}
+
+/** `response` with `web.security`'s headers: the policy on a page, the rest on every answer. */
+function secured(response, security, csp) {
+  const served = new Response(response.body, response);
+  const headers = served.headers;
+  if (csp && isHtml(served)) headers.set('content-security-policy', csp);
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('x-frame-options', 'DENY');
+  headers.set(
+    'referrer-policy',
+    security.sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',
+  );
+  headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains; preload');
+  if (security.sensitive) {
+    headers.set('permissions-policy', SENSITIVE_PERMISSIONS);
+    headers.set('cross-origin-resource-policy', 'same-origin');
+  }
+  return served;
 }
 
 function isHtml(response) {

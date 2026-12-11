@@ -44,11 +44,32 @@ pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
         .collect();
     let routes = routes.map_or(Value::Null, |r| Value::Array(r.into_iter().map(Value::from).collect()));
     let not_found = settings.not_found.iter().map(|a| Value::from(a.as_str())).collect();
+    let security = match &settings.security {
+        Some(s) => object([
+            ("sensitive", Value::Bool(s.sensitive)),
+            (
+                "sources",
+                Value::Array(
+                    s.sources
+                        .iter()
+                        .map(|(directive, sources)| {
+                            Value::Array(vec![
+                                directive.as_str().into(),
+                                Value::Array(sources.iter().map(|x| Value::from(x.as_str())).collect()),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]),
+        None => Value::Null,
+    };
     object([
         ("documents", documents),
         ("notFound", Value::Array(not_found)),
         ("redirects", Value::Array(redirects)),
         ("routes", routes),
+        ("security", security),
     ])
 }
 
@@ -107,20 +128,36 @@ mod tests {
             }),
             redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
             not_found: vec!["/clips".into()],
+            security: None,
         };
         let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()])));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"]});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
+    }
+
+    #[test]
+    fn the_security_settings_are_written_in() {
+        let settings = WebSettings {
+            security: Some(bloom_lang::layout::WebSecurity {
+                sensitive: true,
+                sources: vec![("connect-src".into(), vec!["https://api.oxy.so".into()])],
+            }),
+            ..WebSettings::default()
+        };
+        let worker = source(&config(&settings, None));
+        assert!(worker.contains(
+            "\"security\":{\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]]}"
+        ));
     }
 
     #[test]
     fn an_app_without_settings_or_routes_is_one_page() {
         let worker = source(&config(&WebSettings::default(), None));
         assert!(worker.contains(
-            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routes\":null});"
+            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routes\":null,\"security\":null});"
         ));
     }
 }

@@ -58,8 +58,21 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound"];
+const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
+/// What `web.security` says: `sensitive`, and each key of [`SECURITY_SOURCES`].
+const SECURITY_KEYS: &[&str] =
+    &["sensitive", "connect", "images", "media", "fonts", "scripts", "frames", "workers"];
+/// The keys of `web.security` that name where the page reaches beyond itself, and the CSP directive each one widens.
+pub const SECURITY_SOURCES: &[(&str, &str)] = &[
+    ("connect", "connect-src"),
+    ("images", "img-src"),
+    ("media", "media-src"),
+    ("fonts", "font-src"),
+    ("scripts", "script-src"),
+    ("frames", "frame-src"),
+    ("workers", "worker-src"),
+];
 /// What `modules` says of a module found in the folders.
 const MODULE_KEYS: &[&str] = &["native"];
 const DEPENDENCY_KEYS: &[&str] = &["from", "exact", "path", "npm"];
@@ -1020,6 +1033,54 @@ pub struct WebSettings {
     /// Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them
     /// 404 and `noindex`, the body still the app. In file-route syntax, in the order written.
     pub not_found: Vec<String>,
+    /// The security headers the Worker sends on every answer (a Content Security Policy with the hashes of the page's own
+    /// inline scripts, HSTS, framing, sniffing and referrer rules); none when `web.security` is not written.
+    pub security: Option<WebSecurity>,
+}
+
+/// `web.security`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WebSecurity {
+    /// An origin that holds a sign-in (an identity provider): no referrer, no form posts, every powerful feature off and
+    /// its files kept to itself (`Cross-Origin-Resource-Policy: same-origin`).
+    pub sensitive: bool,
+    /// The sources each directive adds to the page's own (`connect-src` → `https://api.example.com`), in
+    /// [`SECURITY_SOURCES`]' order, only the directives written.
+    pub sources: Vec<(String, Vec<String>)>,
+}
+
+/// Whether `source` is one a page may name in `web.security`: a scheme alone (`data:`, `blob:`, `https:`, `wss:`), or
+/// `https://` / `wss://` (`http://` / `ws://` only for `localhost`) with a host (its first label may be `*`) and a port.
+/// No keyword (`'unsafe-inline'`, `'unsafe-eval'`, a nonce): the Worker writes the page's own sources itself.
+fn security_source(source: &str) -> Result<(), String> {
+    if matches!(source, "data:" | "blob:" | "https:" | "wss:") {
+        return Ok(());
+    }
+    if source.contains('\'') {
+        return Err(format!(
+            "`{source}` is a keyword: the Worker allows the page's own scripts by their hashes, and nothing else"
+        ));
+    }
+    let (scheme, rest) = source.split_once("://").ok_or_else(|| format!("`{source}` is no source"))?;
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (rest, None),
+    };
+    let local = host == "localhost" || host == "127.0.0.1";
+    if !matches!(scheme, "https" | "wss") && !(local && matches!(scheme, "http" | "ws")) {
+        return Err(format!("`{source}`: a source is `https://` or `wss://` (`http://` only for localhost)"));
+    }
+    let label_ok = |l: &str| {
+        !l.is_empty() && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    };
+    let labels: Vec<&str> = host.split('.').collect();
+    let host_ok =
+        labels.iter().enumerate().all(|(at, l)| label_ok(l) || (at == 0 && *l == "*" && labels.len() > 2));
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.chars().all(|c| c.is_ascii_digit()));
+    if !host_ok || !port_ok {
+        return Err(format!("`{source}`: a source is a scheme, a lowercase host and a port, with no path"));
+    }
+    Ok(())
 }
 
 /// `web.documents`.
@@ -1202,7 +1263,65 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
             ),
         }
     }
+    if let Some(security) = value.get("security") {
+        settings.security = web_security_of(security, errors);
+    }
     settings
+}
+
+/// `web.security`, or none after naming its first mistake.
+fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecurity> {
+    let Kind::Object(members) = &value.kind else {
+        errors.push(
+            error("B0811", value.span, "`web.security` is an object")
+                .label(format!("this is {}", value.describe()))
+                .help("write `{ \"connect\": [\"https://api.example.com\"] }`"),
+        );
+        return None;
+    };
+    unknown_keys(members, SECURITY_KEYS, "`web.security`", errors);
+    let mut security = WebSecurity::default();
+    if let Some(sensitive) = value.get("sensitive") {
+        match sensitive.kind {
+            Kind::Bool(on) => security.sensitive = on,
+            _ => errors.push(
+                error("B0811", sensitive.span, "`web.security.sensitive` is true or false")
+                    .label(format!("this is {}", sensitive.describe())),
+            ),
+        }
+    }
+    for (key, directive) in SECURITY_SOURCES {
+        let Some(list) = value.get(key) else { continue };
+        let Kind::Array(items) = &list.kind else {
+            errors.push(
+                error("B0811", list.span, format!("`web.security.{key}` is a list of sources"))
+                    .label(format!("this is {}", list.describe()))
+                    .help("write `[\"https://api.example.com\"]`"),
+            );
+            continue;
+        };
+        let mut sources = Vec::new();
+        for item in items {
+            match item.as_str().map(|s| (s, security_source(s))) {
+                Some((source, Ok(()))) => {
+                    if !sources.iter().any(|s| s == source) {
+                        sources.push(source.to_string());
+                    }
+                }
+                Some((_, Err(message))) => {
+                    errors.push(error("B0811", item.span, message).label("this source"))
+                }
+                None => errors.push(
+                    error("B0811", item.span, format!("a source is a string, this is {}", item.describe()))
+                        .label("this source"),
+                ),
+            }
+        }
+        if !sources.is_empty() {
+            security.sources.push((directive.to_string(), sources));
+        }
+    }
+    Some(security)
 }
 
 #[cfg(test)]
@@ -1225,6 +1344,49 @@ mod web_tests {
             web_settings(r#"{ "web": { "notFound": ["/clips", "/clips/[id]/[index]"] } }"#).unwrap();
         assert_eq!(settings.not_found, vec!["/clips".to_string(), "/clips/[id]/[index]".to_string()]);
         assert_eq!(web_settings(r#"{ "name": "Shop" }"#).unwrap(), WebSettings::default());
+    }
+
+    #[test]
+    fn web_security_says_the_sources_beyond_the_page() {
+        let settings = web_settings(
+            r#"{ "web": { "security": { "sensitive": true,
+                 "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://api.oxy.so"],
+                 "images": ["data:", "https://*.oxy.so"], "fonts": [] } } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings.security,
+            Some(WebSecurity {
+                sensitive: true,
+                sources: vec![
+                    ("connect-src".into(), vec!["https://api.oxy.so".into(), "wss://api.oxy.so".into()]),
+                    ("img-src".into(), vec!["data:".into(), "https://*.oxy.so".into()]),
+                ],
+            })
+        );
+        assert_eq!(web_settings(r#"{ "web": {} }"#).unwrap().security, None);
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(
+            said(r#"{ "web": { "security": { "scripts": ["'unsafe-eval'"] } } }"#).contains("is a keyword")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "connect": ["http://api.oxy.so"] } } }"#)
+                .contains("`https://` or `wss://`")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "connect": ["https://api.oxy.so/v1"] } } }"#)
+                .contains("with no path")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "connect": ["https://a.b; script-src *"] } } }"#)
+                .contains("with no path")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "images": ["https://*.so"] } } }"#).contains("with no path")
+        );
+        assert!(said(r#"{ "web": { "security": { "sensitive": "yes" } } }"#).contains("true or false"));
+        assert!(said(r#"{ "web": { "security": { "style": [] } } }"#).contains("has no key \"style\""));
+        assert!(web_settings(r#"{ "web": { "security": { "connect": ["http://localhost:4100", "ws://localhost:4100"] } } }"#).is_ok());
     }
 
     #[test]

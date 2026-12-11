@@ -108,6 +108,73 @@
             "pattern": "^/"
           }
         },
+        "security": {
+          "description": "The security headers the Worker sends: on every answer `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS and a `Referrer-Policy`; on every page a Content Security Policy of the page's own origin, these sources and the SHA-256 of each inline script of the build's own page. Never `Cross-Origin-Opener-Policy` (a sign-in popup answers its opener).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sensitive": {
+              "description": "An origin that holds a sign-in (an identity provider): `Referrer-Policy: no-referrer`, `form-action 'none'`, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.",
+              "type": "boolean"
+            },
+            "connect": {
+              "description": "Sources `connect-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "images": {
+              "description": "Sources `img-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "media": {
+              "description": "Sources `media-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "fonts": {
+              "description": "Sources `font-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "scripts": {
+              "description": "Sources `script-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "frames": {
+              "description": "Sources `frame-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "workers": {
+              "description": "Sources `worker-src` adds to the page's own: `https://host` or `wss://host` (a first label may be `*`, a port is allowed, no path; `http://` only for localhost), or a scheme alone (`data:`, `blob:`, `https:`, `wss:`). No keyword: the page's own scripts are allowed by their hashes.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "redirects": {
           "description": "Addresses that moved, each to where it is now: 301, the query kept. Written as the file routes are (`/post/[id]`: one segment, `/docs/[...rest]`: the rest), the target naming the same values.",
           "type": "object",
