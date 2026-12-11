@@ -1,0 +1,78 @@
+---
+title: The sidebar's tree and team
+description: BloomUI's TreeSection (a labelled section of the sidebar's tree, its rows opening into rows, with their hover actions) and Sidebar's team switcher, on the web, Android and iOS from one source.
+order: 99
+---
+
+# The sidebar's tree and team
+
+Two parts of BloomUI's `Sidebar` module (`ui/Sources/Sidebar`, `import Sidebar`) that an app's own navigation puts in its sidebar: `TreeSection`, a labelled section of the sidebar's tree (the kit's `SidebarTreeSection`), and `SidebarTeam`, the active workspace's switcher at the sidebar's top (the kit's `team` with `teamPlacement="topToolbar"`). Both are composed in `.bloom` from nodes every backend draws: the web, Android and iOS draw them alike.
+
+## TreeSection
+
+```swift
+import Sidebar
+
+Sidebar(
+  state: sidebar, items: destinations, selected: current, onNavigate: go, size: .sm,
+  content: {
+    TreeSection(
+      label: "Applications",
+      items: apps.map { app in
+        TreeItem(
+          id: app.id, label: app.name,
+          leading: { Avatar(app.icon, { name: app.name }).size(.xs).shape(.squircle) },
+          href: "/apps/\(app.id)",
+          actions: { CopyIdButton(app) }, actionsOnHover: true,
+          children: tabs(app),
+          expanded: open[app.id] ?? (app.id == activeApp), onExpandedChange: { now in open[app.id] = now },
+        )
+      },
+      selected: currentTab, onSelect: { id in go(id) },
+      collapsible: true, actions: { NewApplicationButton() }, actionsOnHover: true,
+      loading: apps.loading, error: apps.failed ? "Could not load applications" : none, emptyLabel: "No applications yet",
+    )
+  },
+)
+```
+
+- **The heading** is the label in the tree's label step and the secondary text, 6 in like the rows' content, its `actions` at its end 4 in. A `collapsible` section's label is a disclosure: a chevron one step under the glyph, in the tertiary text, turned a quarter while open, that shows and hides the rows. The heading is 10 above the rows.
+- **Status**: while `loading`, "Loading…" (`loadingLabel`, in the app's language) in the tertiary text; an `error` in the error text, announced politely; with no rows, `emptyLabel`. Each in the tree's status step, 6 in, in place of the rows.
+- **Rows** (`TreeItem`) are 2 apart, each a full pill one step denser than the sidebar's own rows (`sidebarTreeMetrics(size)`: at `sm` a 16 glyph box, 4 above and below, `body-2` medium; at `md` 20, 5, `body` medium; at `lg` 22, 6, `headline` medium). A row is its glyph (`icon`, the secondary icon) or what leads it in the glyph's place (`leading`: an application's icon, a person's picture), 8, its label (the secondary text; the text colour while selected) over its `description`, then its `meta` chip and its `actions`. With an `href` it is a link (the web's anchor; the current page announced while selected); its press runs its `onPress`, then the section's `onSelect` with its key. Selected or hovered, the tertiary fill.
+- **Nesting**: a row with `children` has a disclosure before it (the glyph's box, 4 from the row), and its rows show under it, 16 further in, while it is open. When any row of a section opens into rows, every row keeps the lane, so the glyphs line up. A row is open by `expanded`; with `onExpandedChange` the app keeps that state (told each press of the disclosure), without it the section keeps it from `expanded`.
+- **Hover actions**: `actionsOnHover` (a row's, or the heading's) shows its actions while the pointer is over it or the keyboard is in it (`.onHover`: `:hover` and `:focus-within` on the web), on a window with a fine pointer (`Viewport.shared.regular`); on a touch screen they always show.
+
+Folders (`SidebarTreeFolder`), dragging rows and the quick search of the kit's tree are not ported.
+
+## The team switcher
+
+```swift
+Sidebar(
+  …,
+  team: SidebarTeam(
+    name: workspace.name,
+    avatar: DestinationAvatar(url: workspace.logo, name: workspace.name),
+    person: workspace.kind == "personal",
+    menuLabel: "Switch workspace",
+    menu: {
+      Section {
+        for node in workspaces {
+          Item(node.name).avatar(DestinationAvatar(url: node.logo, name: node.name), node.personal ? .circle : .squircle)
+            .subtitle(node.role).checked(node.id == workspace.id).onPress { switchTo(node) }
+        }
+      }
+      .title("Workspaces")
+      Section {
+        Item("Workspace settings").icon(.settings3).onPress { openSettings() }
+        Item("Create workspace").icon(.add).onPress { createWorkspace() }
+      }
+    },
+  ),
+)
+```
+
+The trigger is the team's picture (32; the squircle, or the circle for a person's own workspace, `person: true`; the skeleton disc while `avatar.loading`) centred in the lane the panel's controls share, so it stays put while the panel collapses, and, in the slot that clamps to nothing while it does, the team's name (`body` medium, one line) and a 16 up-and-down chevron in the tertiary text, 2 apart, 8 after the picture; at most 190 wide, a full pill, hovered a 2 ring in the border colour, focused the sidebar's primary ring. It opens the app's rows as Bloom's `Menu`, named by `menuLabel` ("<name> menu" without one). It takes the logo's place in the header row when the sidebar has no logo (the docked panel, the rail and the drawer alike), and sits under the row when it has one.
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/SidebarTests`: a row's name, when a section nests, the rows a section shows (`treeLines`: each row, then the rows it opens into while open, a level deeper), the tree's metrics, and the team menu's name.
