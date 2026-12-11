@@ -126,4 +126,7 @@ public struct SidebarMessages {
 
   /// `switchMode(label)`: "Switch to Deck".
   public func switchMode(_ label: String) -> String { "Switch to \(label)" }
+
+  /// `teamMenu(name)`: what the team's menu is called without its own `menuLabel` ("Acme menu").
+  public func teamMenu(_ name: String) -> String { "\(name) menu" }
 }

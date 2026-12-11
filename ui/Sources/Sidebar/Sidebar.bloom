@@ -6,12 +6,14 @@
 //       items: destinations, selected: current, onNavigate: go,
 //       contentAlignment: .center,        // the logo and the destinations as one block, centred in the room
 //       logo: SidebarLogo(icon: Mark(), label: "App", onPress: home),
+//       team: SidebarTeam(name: "Acme", avatar: DestinationAvatar(url: logo, name: "Acme"), menu: { WorkspaceRows() }),   // the workspace switcher
 //       modes: [standard, deck], mode: "standard", modesPresentation: .toggle, onModeChange: pick,
 //       footer: { collapsed in Account(collapsed: collapsed) },
 //     )
 //
 // Its three regions, as the kit has them:
-//   top      fixed: the logo (grouped with the destinations under `.center`), the mode switcher and the collapse control; 12 above, 12 between its parts, 12 below
+//   top      fixed: the logo (grouped with the destinations under `.center`) or the team's switcher in its place (under the logo when there is one), the mode
+//            switcher and the collapse control; 12 above, 12 between its parts, 12 below
 //   room     the destinations alone scroll, in the room between the top and the foot; a group (logo, destinations) is one block centred in it
 //   foot     fixed: the primary action, the secondary rows and the app's `footer`, 12 apart, 12 from the panel's bottom
 // Expanded the panel is `size`'s width with 12 across; collapsed (`state.collapsed`) the same 12 become 7 and the labels clamp to nothing, the glyphs staying where they are. The column's
@@ -25,6 +27,9 @@ public struct Sidebar: View {
   public var size: SidebarSize = .md
   public var contentAlignment: SidebarAlignment = .start
   public var logo: SidebarLogo? = none
+  /// The team at the top (`team`, `teamPlacement="topToolbar"`): the active workspace's switcher and its menu, in the logo's place when there is no logo, else
+  /// under the header row.
+  public var team: SidebarTeam? = none
   public var modes: [SidebarMode] = []
   public var mode: String? = none
   public var modesPresentation: SidebarModesPresentation = .segmented
@@ -56,7 +61,7 @@ public struct Sidebar: View {
     case .responsive:
       Group {
         SidebarPanel(
-          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
           modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
           onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
           mobile: false, collapsed: state.collapsed,
@@ -64,7 +69,7 @@ public struct Sidebar: View {
           .hidden()
           .when(.lg) { v in v.hidden(false) }
         SidebarPanel(
-          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+          state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
           modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
           onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
           mobile: true, collapsed: false,
@@ -73,21 +78,21 @@ public struct Sidebar: View {
       }
     case .docked:
       SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
         onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
           mobile: false, collapsed: state.collapsed,
       )
     case .drawer:
       SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
         onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
           mobile: true, collapsed: false,
       )
     case .rail:
       SidebarPanel(
-        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, modes: modes, mode: mode,
+        state: state, items: items, selected: selected, onNavigate: onNavigate, size: size, contentAlignment: contentAlignment, logo: logo, team: team, modes: modes, mode: mode,
         modesPresentation: modesPresentation, modesLabel: modesLabel, modesFromLg: modesFromLg, onModeChange: onModeChange, primaryAction: primaryAction, footer: footer,
         onClose: onClose, messages: messages, contentPadding: contentPadding, contextualTopToolbar: contextualTopToolbar, toolbar: toolbar, content: content,
           mobile: false, collapsed: true, held: true,
@@ -105,6 +110,9 @@ struct SidebarPanel: View {
   public var size: SidebarSize = .md
   public var contentAlignment: SidebarAlignment = .start
   public var logo: SidebarLogo? = none
+  /// The team at the top (`team`, `teamPlacement="topToolbar"`): the active workspace's switcher and its menu, in the logo's place when there is no logo, else
+  /// under the header row.
+  public var team: SidebarTeam? = none
   public var modes: [SidebarMode] = []
   public var mode: String? = none
   public var modesPresentation: SidebarModesPresentation = .segmented
@@ -153,10 +161,13 @@ struct SidebarPanel: View {
           contextual()
         } else {
           SidebarHeader(
-            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none, grouped: grouped, inlineModes: inlineModes,
+            state: state, size: size, mobile: mobile, collapsed: collapsed, held: held, onClose: onClose, logo: grouped ? none : logo, hasLogo: logo != none || team != none,
+            team: logo == none ? team : none, grouped: grouped, inlineModes: inlineModes,
             modes: modes, mode: mode, modesLabel: modesLabel ?? messages.mode, modesFromLg: modesFromLg, onModeChange: onModeChange, geometry: geometry, messages: messages,
           )
         }
+        // With a logo in the header row, the team is under it (the kit's identity under the row it does not lead).
+        if logo != none, let team { SidebarTeamSwitcher(team: team, collapsed: collapsed, geometry: geometry, messages: messages) }
         if let toolbar { toolbar(collapsed) }
         if modes.count > 0 && !inlineModes {
           if compactModes {
@@ -252,6 +263,8 @@ struct SidebarHeader: View {
   public let onClose: () -> Unit
   public let logo: SidebarLogo?
   public let hasLogo: Bool
+  /// The team in the logo's place (a sidebar without a logo): its switcher at the row's start.
+  public let team: SidebarTeam?
   public let grouped: Bool
   public let inlineModes: Bool
   public let modes: [SidebarMode]
@@ -268,6 +281,7 @@ struct SidebarHeader: View {
     if mobile {
       HStack(alignment: .center, spacing: .sm) {
         if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false) }
+        if let team { SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages) }
         Spacer()
         if inlineModes {
           SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)
@@ -278,6 +292,7 @@ struct SidebarHeader: View {
     } else if collapsed {
       VStack(alignment: .leading, spacing: .none) {
         if let logo { SidebarLogoView(logo: logo, collapsed: true, geometry: geometry) }
+        if let team { SidebarTeamSwitcher(team: team, collapsed: true, geometry: geometry, messages: messages) }
         Spacer()
         SidebarCollapseControl(state: state, collapsed: true, mobile: false, held: held, onClose: onClose, geometry: geometry, messages: messages)
       }
@@ -286,6 +301,7 @@ struct SidebarHeader: View {
       HStack(alignment: .center, spacing: .sm) {
         // Its own width, so the controls at the row's end keep theirs (a stretched mark took the whole row from them).
         if let logo { SidebarLogoView(logo: logo, collapsed: false, geometry: geometry, stretch: false) }
+        if let team { SidebarTeamSwitcher(team: team, collapsed: false, geometry: geometry, messages: messages) }
         Spacer()
         if inlineModes {
           SidebarModeToggle(modes: modes, value: mode, label: modesLabel, onChange: onModeChange, fromLg: modesFromLg, messages: messages)

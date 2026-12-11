@@ -1,0 +1,67 @@
+// The team at the top of the sidebar (kit `src/sidebar/SidebarTeamMenu.tsx` with `form="switcher"`, its trigger `SidebarIdentityMenu.tsx`'s `SwitcherTrigger`):
+// the active workspace and the menu that switches it.
+//
+//   trigger   the team's picture (32: `md`; the squircle, the circle for a person's own) and, in a slot that clamps to nothing while the panel collapses
+//             (`Collapsible`), its name (`body` medium, the text colour, one line, truncating) and the 16 up-and-down chevron in the tertiary text, 2 apart,
+//             8 after the picture; the picture centred in the lane the panel's controls share, expanded and collapsed, so it stays put while the panel morphs;
+//             a full pill, at most 190 wide; hovered, a 2 ring in the border colour round it (layout never moves), focused the sidebar's primary ring
+//   menu      the app's rows (`SidebarTeam.menu`), named by `menuLabel` ("<name> menu")
+//
+// Where it goes is the header row's: in the logo's place when the sidebar has none, under the header row when it has one (`SidebarPanel`).
+
+/// The team's picture in the switcher (the kit's `md` avatar).
+public let SIDEBAR_TEAM_AVATAR: Double = 32.0
+
+/// The switcher's widest (the kit's identity box, `maxWidth: 190`).
+let SIDEBAR_TEAM_MAX: Double = 190.0
+
+struct SidebarTeamSwitcher: View {
+  let team: SidebarTeam
+  let collapsed: Bool
+  let geometry: SidebarGeometry
+  let messages: SidebarMessages
+
+  var body: some View {
+    // The picture's inset: centred in the lane it shares with the controls (`(lane - 32) / 2`, none when the lane is narrower).
+    let lane = collapsed ? geometry.collapsedLane : geometry.expandedLane
+    let inset = max(0.0, (lane - SIDEBAR_TEAM_AVATAR) / 2.0)
+    Menu(
+      HStack(alignment: .center, spacing: .none) {
+        SidebarTeamPicture(team: team)
+        SidebarLabel(collapsed: collapsed) {
+          HStack(alignment: .center, spacing: "2xs") {
+            Text(team.name).font(.body).weight(.medium).foreground(.foreground).lines(1).shrink(.normal)
+            Icon(.expandUpDown).size(.sm).foreground(.textTertiary)
+          }
+          .padding(.leading, .sm)
+        }
+      }
+      .padding(.horizontal, inset)
+      .frame(maxWidth: SIDEBAR_TEAM_MAX)
+      .corner(.full)
+      .when(.hovered) { v in v.ring(.border, .thick) }
+      .when(.focused) { v in v.ring(.primary, .thick) }
+      .label(team.name)
+      .id("sidebar-team"),
+    ) {
+      team.menu()
+    }
+    .label(team.menuLabel ?? messages.teamMenu(team.name))
+  }
+}
+
+/// The team's picture: the skeleton disc while it loads, else Bloom's avatar in the team's silhouette (the initial of its name without a picture).
+struct SidebarTeamPicture: View {
+  let team: SidebarTeam
+
+  var body: some View {
+    let picture = team.avatar ?? DestinationAvatar(url: none, name: team.name)
+    if picture.loading {
+      Skeleton("circle").frame(width: SIDEBAR_TEAM_AVATAR, height: SIDEBAR_TEAM_AVATAR)
+    } else if team.person {
+      Avatar(picture.url ?? "", { name: picture.name ?? team.name }).size(.md).shape(.circle)
+    } else {
+      Avatar(picture.url ?? "", { name: picture.name ?? team.name }).size(.md).shape(.squircle)
+    }
+  }
+}
