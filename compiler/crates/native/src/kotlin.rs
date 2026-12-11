@@ -8479,23 +8479,26 @@ impl<'a> Emitter<'a> {
         if let Some((id, namespace)) = sheet.glass_id {
             args.push(format!("sourceID = {}, namespace = {}", self.expr(id), self.expr(namespace)));
         }
-        if let Some(transition) = sheet.glass_transition {
-            args.push(format!("transition = GlassTransition.{transition}"));
+        // A token each modifier took, as written or chosen by a condition (`.sizing(creating ? .fill : .content)`).
+        if let Some(transition) = &sheet.glass_transition {
+            let v = transition.render(&mut |c| self.expr(c), &|t| format!("GlassTransition.{t}"), true);
+            args.push(format!("transition = {v}"));
         }
-        if let Some(material) = sheet.material {
-            args.push(format!("material = SheetMaterial.{material}"));
+        if let Some(material) = &sheet.material {
+            let v = material.render(&mut |c| self.expr(c), &|t| format!("SheetMaterial.{t}"), true);
+            args.push(format!("material = {v}"));
         }
-        if !sheet.show_drag_indicator {
-            args.push("showDragIndicator = false".to_string());
+        if sheet.drag_indicator.always("visible") != Some(true) {
+            let v = sheet.drag_indicator.is("visible", &mut |c| self.expr(c), true);
+            args.push(format!("showDragIndicator = {v}"));
         }
-        if sheet.full_screen {
-            args.push("fullScreen = true".to_string());
+        if sheet.sizing.always("fullScreen") != Some(false) {
+            let v = sheet.sizing.is("fullScreen", &mut |c| self.expr(c), true);
+            args.push(format!("fullScreen = {v}"));
         }
-        if sheet.fill {
-            args.push("fill = true".to_string());
-        } else if let Some((cond, fills)) = sheet.fill_when {
-            let cond = self.expr(cond);
-            args.push(if fills { format!("fill = ({cond})") } else { format!("fill = !({cond})") });
+        if sheet.sizing.always("fill") != Some(false) {
+            let v = sheet.sizing.is("fill", &mut |c| self.expr(c), true);
+            args.push(format!("fill = {v}"));
         }
         match sheet.scrollable {
             None => {}

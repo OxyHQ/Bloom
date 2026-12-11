@@ -13,7 +13,8 @@ pub(crate) struct Presentation<'a> {
     pub on_dismiss: Option<&'a Expr>,
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
     pub detached: Option<Option<&'a Expr>>,
-    pub show_drag_indicator: bool,
+    /// `.dragIndicator(.hidden)`: whether the handle shows (`visible` or `hidden`, or a condition choosing).
+    pub drag_indicator: Chosen<'a>,
     /// `.presentationCornerRadius(34)`: the panel's corner, in points.
     pub corner_radius: Option<&'a Expr>,
     /// `.bleed()`: the content runs to the window's edges (no body padding, no width limit) and under the safe area (a camera's
@@ -22,28 +23,98 @@ pub(crate) struct Presentation<'a> {
     /// `.keyboardAvoiding(false)`: the keyboard rises over the sheet instead of lifting its foot (a story editor whose card stays put,
     /// its own tools padding the keyboard). An omitted argument means true, the default.
     pub keyboard_avoiding: Option<Option<&'a Expr>>,
-    pub material: Option<&'a str>,
+    pub material: Option<Chosen<'a>>,
     pub glass_id: Option<(&'a Expr, &'a Expr)>,
-    pub glass_transition: Option<&'a str>,
+    pub glass_transition: Option<Chosen<'a>>,
     /// `.presentationBackground(.card)`: the sheet's own fill.
     pub background: Option<&'a Expr>,
-    /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content.
-    pub fill: bool,
-    /// `.sizing(cond ? .fill : .content)` (either way round): the card fills its room while `cond` holds, the condition and whether its
-    /// truth means fill (a sheet that grows into a form, as the web's `.sizing` takes any expression).
-    pub fill_when: Option<(&'a Expr, bool)>,
+    /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content. `.sizing(.fullScreen)`: the
+    /// sheet is the window, edge to edge, with no corner and no handle; its content pads the safe area itself (SwiftUI's full-screen
+    /// cover), and a downward drag still closes it. `content` (the default) is as tall as its content.
+    pub sizing: Chosen<'a>,
     /// `.scrollable(false)`: the body owns its scroll (a list with its composer at the foot). An omitted argument means true.
     pub scrollable: Option<Option<&'a Expr>>,
     /// `.maxHeightRatio(0.7)`: the card's ceiling, a share of the window's height.
     pub max_height_ratio: Option<&'a Expr>,
-    /// `.sizing(.fullScreen)`: the sheet is the window, edge to edge, with no corner and no handle; its content pads the safe area
-    /// itself (SwiftUI's full-screen cover). A downward drag still closes it.
-    pub full_screen: bool,
     /// `.presentationDetents([.medium, .large, .fraction(0.3), .height(240)])`: the heights the sheet rests at, as written (empty: the
     /// sheet is as tall as its content, or its room).
     pub detents: Vec<Detent<'a>>,
     /// `.presentationDetents(…, selection: $detent)`: the binding of the detent it rests at, both ways.
     pub detent_selection: Option<&'a Expr>,
+}
+
+/// A token a native sheet's modifier takes (`.sizing(.fill)`, `.material(.flat)`), as written or chosen as the sheet is drawn by a
+/// condition between tokens (`.sizing(creating ? .fill : .content)`, nested, in parentheses). A modifier that took only a literal
+/// refused the condition, and the app's Android build with it.
+pub(crate) enum Chosen<'a> {
+    Token(&'static str),
+    When(&'a Expr, Box<Chosen<'a>>, Box<Chosen<'a>>),
+}
+
+impl<'a> Chosen<'a> {
+    /// `e` as one of `tokens` (each written name and the name it is: `("full-screen", "fullScreen")`), or a condition between them.
+    pub fn parse(e: &'a Expr, tokens: &[(&str, &'static str)], what: &str) -> Result<Self, String> {
+        match &e.kind {
+            ExprKind::Paren(inner) => Self::parse(inner, tokens, what),
+            ExprKind::Ternary(cond, then, otherwise) => Ok(Chosen::When(
+                cond,
+                Box::new(Self::parse(then, tokens, what)?),
+                Box::new(Self::parse(otherwise, tokens, what)?),
+            )),
+            _ => token(e)
+                .and_then(|t| tokens.iter().find(|(written, _)| *written == t))
+                .map(|(_, name)| Chosen::Token(name))
+                .ok_or_else(|| {
+                    let names: Vec<&str> = tokens.iter().map(|(_, n)| *n).collect();
+                    format!("{what} other than {} (or a condition choosing between them)", names.join(", "))
+                }),
+        }
+    }
+
+    /// Whether the choice is `token` whichever way it goes (`Some(true)`), never is (`Some(false)`), or depends on a condition.
+    pub fn always(&self, token: &str) -> Option<bool> {
+        match self {
+            Chosen::Token(t) => Some(*t == token),
+            Chosen::When(_, a, b) => match (a.always(token), b.always(token)) {
+                (Some(x), Some(y)) if x == y => Some(x),
+                _ => None,
+            },
+        }
+    }
+
+    /// The choice as the backend's expression: each token as `leaf` writes it, a condition as `if (c) a else b` (Kotlin) or
+    /// `(c ? a : b)` (Swift), its condition as `cond` writes it.
+    pub fn render(
+        &self,
+        cond: &mut dyn FnMut(&Expr) -> String,
+        leaf: &dyn Fn(&str) -> String,
+        kotlin: bool,
+    ) -> String {
+        match self {
+            Chosen::Token(t) => leaf(t),
+            Chosen::When(c, a, b) => {
+                let c = cond(c);
+                let (a, b) = (a.render(cond, leaf, kotlin), b.render(cond, leaf, kotlin));
+                if kotlin { format!("(if ({c}) {a} else {b})") } else { format!("({c} ? {a} : {b})") }
+            }
+        }
+    }
+
+    /// Whether it is `token`, as the backend's Boolean: `true`/`false` when it always or never is, else the condition's choice.
+    /// A choice between two branches that are and are not `token` is the condition itself (`(c)`, or `!(c)` the other way round).
+    pub fn is(&self, token: &str, cond: &mut dyn FnMut(&Expr) -> String, kotlin: bool) -> String {
+        match (self.always(token), self) {
+            (Some(b), _) => b.to_string(),
+            (None, Chosen::When(c, a, b)) if a.always(token).is_some() && b.always(token).is_some() => {
+                if a.always(token) == Some(true) {
+                    format!("({})", cond(c))
+                } else {
+                    format!("!({})", cond(c))
+                }
+            }
+            (None, _) => self.render(cond, &|t| (t == token).to_string(), kotlin),
+        }
+    }
 }
 
 /// One of `.presentationDetents`'s detents (the standard library's `PresentationDetent`).
@@ -124,7 +195,7 @@ impl<'a> Presentation<'a> {
             label: None,
             on_dismiss: None,
             detached: None,
-            show_drag_indicator: true,
+            drag_indicator: Chosen::Token("visible"),
             corner_radius: None,
             bleed: None,
             keyboard_avoiding: None,
@@ -132,11 +203,9 @@ impl<'a> Presentation<'a> {
             glass_id: None,
             glass_transition: None,
             background: None,
-            fill: false,
-            fill_when: None,
+            sizing: Chosen::Token("content"),
             scrollable: None,
             max_height_ratio: None,
-            full_screen: false,
             detents: Vec::new(),
             detent_selection: None,
         };
@@ -169,41 +238,36 @@ impl<'a> Presentation<'a> {
                     sheet.glass_id = Some((&id.value, &namespace.value));
                 }
                 "glassTransition" => {
-                    let Some(value @ ("matchedGeometry" | "materialize")) = first.and_then(token) else {
-                        return Err("unsupported glass sheet transition".into());
-                    };
-                    sheet.glass_transition = Some(value);
+                    let tokens = [("matchedGeometry", "matchedGeometry"), ("materialize", "materialize")];
+                    let first = first.ok_or("a glass sheet transition with no value")?;
+                    sheet.glass_transition = Some(Chosen::parse(first, &tokens, "a glass sheet transition")?);
                 }
                 "label" => sheet.label = first,
                 "detached" => sheet.detached = Some(first),
                 "material" => {
-                    let Some(material @ ("surface" | "flat")) = first.and_then(token) else {
-                        return Err("a native sheet material other than surface or flat".into());
-                    };
-                    sheet.material = Some(material);
+                    let tokens = [("surface", "surface"), ("flat", "flat")];
+                    let first = first.ok_or("a native sheet material with no value")?;
+                    sheet.material = Some(Chosen::parse(first, &tokens, "a native sheet material")?);
                 }
-                "dragIndicator" => match first.and_then(token) {
-                    Some("visible") => sheet.show_drag_indicator = true,
-                    Some("hidden") => sheet.show_drag_indicator = false,
-                    _ => return Err("a native sheet drag indicator other than visible or hidden".into()),
-                },
+                "dragIndicator" => {
+                    let tokens = [("visible", "visible"), ("hidden", "hidden")];
+                    let first = first.ok_or("a native sheet drag indicator with no value")?;
+                    sheet.drag_indicator = Chosen::parse(first, &tokens, "a native sheet drag indicator")?;
+                }
                 "presentationCornerRadius" => sheet.corner_radius = first,
                 "presentationBackground" => sheet.background = first,
                 "bleed" => sheet.bleed = Some(first),
                 "keyboardAvoiding" => sheet.keyboard_avoiding = Some(first),
-                "sizing" => match first.and_then(token) {
-                    Some("fill") => sheet.fill = true,
-                    Some("content") => sheet.fill = false,
-                    Some("fullScreen" | "full-screen") => sheet.full_screen = true,
-                    _ => match first.map(|e| &e.kind) {
-                        Some(ExprKind::Ternary(cond, yes, no)) => match (token(yes), token(no)) {
-                            (Some("fill"), Some("content")) => sheet.fill_when = Some((cond, true)),
-                            (Some("content"), Some("fill")) => sheet.fill_when = Some((cond, false)),
-                            _ => return Err("a native sheet sizing that chooses other than between fill and content".into()),
-                        },
-                        _ => return Err("a native sheet sizing other than fill, content, fullScreen or a choice of fill and content".into()),
-                    },
-                },
+                "sizing" => {
+                    let tokens = [
+                        ("content", "content"),
+                        ("fill", "fill"),
+                        ("fullScreen", "fullScreen"),
+                        ("full-screen", "fullScreen"),
+                    ];
+                    let first = first.ok_or("a native sheet sizing with no value")?;
+                    sheet.sizing = Chosen::parse(first, &tokens, "a native sheet sizing")?;
+                }
                 "scrollable" => sheet.scrollable = Some(first),
                 "maxHeightRatio" => sheet.max_height_ratio = first,
                 "presentationDetents" => {
