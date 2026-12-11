@@ -26,15 +26,20 @@
 //      which it keeps as `data-bloom-static-title`. Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
 //      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below).
 //    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
-//    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status;
-//    - the origin down, slow (5 s) or failing: the page, 503, `Retry-After: 30`, `noindex`, never cached;
+//    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status, when
+//      the origin answered it as a success or a 404/410; any other status (a 429 of a limiter, a 401, a 403 challenge) is
+//      the origin failing, below: a crawler must never read an empty app as the page;
+//    - the origin down, slow (5 s) or failing: the page, 503, `Retry-After` (the origin's, else 30), `noindex`, never
+//      cached; the edge's copy of the page instead while it is within the origin's `stale-if-error`;
 //    - anything else (robots.txt, a sitemap, ActivityPub, oEmbed…): relayed as it is.
 //    A page the origin says may be cached at the edge (`public, s-maxage`) is kept under the address it was asked at
 //    (`https://<the host this Worker answers><path>`), never under another host's: the edge's cache is the zone's, shared
 //    with the zone's own cache rules and with every other Worker in it, so a beta that kept `https://mention.org/p/1`
 //    would put its parts where `mention.org` reads its pages. On the documents host (production) that address is the
 //    public one, so purging it purges the page; another host (a `beta.`) keeps its copy at most `OTHER_HOST_SECONDS`,
-//    as nothing purges it. It is served stale within `stale-while-revalidate` while it is asked for again.
+//    as nothing purges it. It is served stale within `stale-while-revalidate` while it is asked for again, and past that
+//    within `stale-if-error` only when the origin fails (a deploy, a limiter): the reader and the crawler get the last
+//    page, not a 503.
 //
 // Every other method goes to the origin as it came (the build has no write surface), or to the assets without one.
 //
@@ -46,7 +51,8 @@
 // `X-Bloom-*` headers never reach the origin. Without the secret none is sent.
 //
 // A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit` (the edge's copy), `stale` (the
-// edge's copy while it is asked for again), `miss` (the origin, then kept), `bypass` (the origin, not kept).
+// edge's copy while it is asked for again), `error` (the edge's copy while the origin fails), `miss` (the origin, then
+// kept), `bypass` (the origin, not kept).
 // A `beta.` host is `noindex, nofollow` on every answer: the beta is for people who were given the address.
 //
 // Security headers (`web.security`): when the app writes it, every answer carries `X-Content-Type-Options: nosniff`,
@@ -160,7 +166,7 @@ function createWorker(config) {
     if (found.kind === 'failed') {
       return htmlPage(shell, 503, {
         'cache-control': 'no-store',
-        'retry-after': '30',
+        'retry-after': found.retryAfter ?? '30',
         'x-robots-tag': 'noindex',
       });
     }
@@ -205,43 +211,53 @@ function createWorker(config) {
         const age = (Date.now() - Number(hit.headers.get('x-bloom-stored-at'))) / 1000;
         const fresh = Number(hit.headers.get('x-bloom-fresh'));
         const stale = Number(hit.headers.get('x-bloom-stale'));
+        const error = Number(hit.headers.get('x-bloom-error')) || 0;
         if (age <= fresh + stale) {
           if (age > fresh) ctx?.waitUntil?.(ask().catch(() => undefined));
           return { kind: 'parts', ...(await hit.json()), cache: age > fresh ? 'stale' : 'hit' };
+        }
+        // Past its lifetime, within `stale-if-error`: the origin's answer, or the kept page when the origin fails.
+        if (age <= fresh + stale + error) {
+          const found = await ask();
+          if (found.kind !== 'failed') return found;
+          return { kind: 'parts', ...(await hit.json()), cache: 'error' };
         }
       }
     }
     return ask();
   }
 
-  /** How long the edge keeps a page: `[fresh, stale]` seconds, or none. */
+  /** How long the edge keeps a page: `[fresh, stale, error]` seconds (`error`: served only while the origin fails), or none. */
   function keeping(found) {
-    if (found.status === 404 || found.status === 410) return [GONE_SECONDS, 0];
+    if (found.status === 404 || found.status === 410) return [GONE_SECONDS, 0, 0];
     if (found.status !== 200) return null;
     const control = (found.headers['cache-control'] ?? '').toLowerCase();
     const shared = /(?:^|,)\s*s-maxage=(\d+)/.exec(control);
     if (!/(?:^|,)\s*public\b/.test(control) || !shared || /no-store|private/.test(control))
       return null;
     const stale = /(?:^|,)\s*stale-while-revalidate=(\d+)/.exec(control);
-    return [Number(shared[1]), stale ? Number(stale[1]) : 0];
+    const error = /(?:^|,)\s*stale-if-error=(\d+)/.exec(control);
+    return [Number(shared[1]), stale ? Number(stale[1]) : 0, error ? Number(error[1]) : 0];
   }
 
   /** How long this host keeps it: the documents host as the origin says, any other host at most `OTHER_HOST_SECONDS`. */
   function keptFor(keep, url) {
     if (!keep || !documents.host || url.host === documents.host) return keep;
     const fresh = Math.min(keep[0], OTHER_HOST_SECONDS);
-    return [fresh, Math.min(keep[1], OTHER_HOST_SECONDS - fresh)];
+    const stale = Math.min(keep[1], OTHER_HOST_SECONDS - fresh);
+    return [fresh, stale, Math.min(keep[2], OTHER_HOST_SECONDS - fresh - stale)];
   }
 
-  function stored(found, [fresh, stale]) {
+  function stored(found, [fresh, stale, error]) {
     const { status, headers, vary, parts } = found;
     return new Response(JSON.stringify({ status, headers, vary, parts }), {
       headers: {
         'content-type': 'application/json',
-        'cache-control': `public, max-age=${Math.max(1, fresh + stale)}`,
+        'cache-control': `public, max-age=${Math.max(1, fresh + stale + error)}`,
         'x-bloom-stored-at': String(Date.now()),
         'x-bloom-fresh': String(fresh),
         'x-bloom-stale': String(stale),
+        'x-bloom-error': String(error),
       },
     });
   }
@@ -282,6 +298,7 @@ function createWorker(config) {
   function classify(asked, request, url) {
     if (!asked) return { kind: 'failed' };
     const { response, body } = asked;
+    const failed = () => ({ kind: 'failed', retryAfter: retryAfterOf(response) });
     const type = (response.headers.get('content-type') ?? '').toLowerCase();
     const location = response.headers.get('location');
     if (response.status >= 300 && response.status < 400 && location) {
@@ -299,9 +316,9 @@ function createWorker(config) {
       try {
         parts = JSON.parse(new TextDecoder().decode(body));
       } catch {
-        return { kind: 'failed' };
+        return failed();
       }
-      if (!parts || typeof parts !== 'object') return { kind: 'failed' };
+      if (!parts || typeof parts !== 'object') return failed();
       const headers = {};
       for (const name of RELAYED) {
         const value = response.headers.get(name);
@@ -313,12 +330,16 @@ function createWorker(config) {
         .filter((v) => v && v.toLowerCase() !== 'x-bloom-document');
       return { kind: 'parts', status: response.status, headers, vary, parts };
     }
-    if (type.startsWith('text/html'))
-      return response.status >= 500 ? { kind: 'failed' } : { kind: 'shell' };
+    // An answer that is no document is the build's page only when the origin meant it (a success, or an address it has
+    // no page for): a limiter's 429, a 401, a challenge's 403 is the origin not answering, never an empty page with a 200.
+    const meant =
+      (response.status >= 200 && response.status < 300) ||
+      response.status === 404 ||
+      response.status === 410;
+    if (type.startsWith('text/html')) return meant ? { kind: 'shell' } : failed();
     const browser = (request.headers.get('accept') ?? '').toLowerCase().includes('text/html');
-    if (browser && /^application\/json\b/.test(type))
-      return response.status >= 500 ? { kind: 'failed' } : { kind: 'shell' };
-    if (response.status >= 500) return { kind: 'failed' };
+    if (browser && /^application\/json\b/.test(type)) return meant ? { kind: 'shell' } : failed();
+    if (response.status >= 500) return failed();
     return {
       kind: 'relay',
       response: new Response(body, { status: response.status, headers: relayHeaders(response) }),
@@ -426,6 +447,14 @@ function verifiedBot(request, env) {
   }
   const cf = request.cf ?? {};
   return Boolean(cf.verifiedBotCategory) || cf.botManagement?.verifiedBot === true;
+}
+
+/** The origin's `Retry-After` in seconds (1 to 3600), for the 503 a failing origin makes; none for a date or nonsense. */
+function retryAfterOf(response) {
+  const value = (response.headers.get('retry-after') ?? '').trim();
+  if (!/^\d{1,4}$/.test(value)) return undefined;
+  const seconds = Number(value);
+  return seconds >= 1 && seconds <= 3600 ? String(seconds) : undefined;
 }
 
 /** The headers of an answer that is passed on: all but the connection's own. */
