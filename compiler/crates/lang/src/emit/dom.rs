@@ -2534,6 +2534,16 @@ impl Emitter<'_> {
                         values.push(value);
                         continue;
                     }
+                    // `BottomBar(tabs)`: the tabs as a list (the one declaration an app hands its stack's tabs too), read where the bar draws
+                    // them: a getter, so a badge or a picture that changes changes that tab alone and the bar is not built again.
+                    if ctor == "BottomBar" && matches!(self.expr_ty(&arg.value), Ty::List(_)) {
+                        // Under a name of its own: an app's function of the same name (its list of tabs) is not shadowed.
+                        self.dom_import("barTabs as $barTabs");
+                        let mut tabs = Frag::of("...$barTabs(() => ");
+                        tabs.f(self.expr(&arg.value)).s(")");
+                        values.push(tabs);
+                        continue;
+                    }
                     if ctor == "BottomBar"
                         && let Some(((title, route, glyph, span), extras)) = bottom_tab_chain(&arg.value)
                     {

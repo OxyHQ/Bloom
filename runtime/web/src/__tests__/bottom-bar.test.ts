@@ -5,6 +5,7 @@ import {
   BottomBar,
   FAB,
   barTab,
+  barTabs,
   m$action,
   m$glyphBadge,
   m$label,
@@ -13,6 +14,7 @@ import {
   m$style,
   Text,
 } from '../index';
+import { installTabGlyphs } from '../bottom-bar';
 
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
 const painted = () => new Promise<void>((resolve) => setTimeout(resolve, 120));
@@ -193,6 +195,43 @@ test('a badge written from state comes, follows its count and goes with it', asy
   await Promise.resolve();
   expect(mark()).toBeNull();
   expect(activity.getAttribute('aria-label')).toBe('Activity');
+  bar.remove();
+});
+
+test('a bar handed its tabs as a list draws each by its glyph, and a badge and a picture that change change that tab alone', async () => {
+  installTabGlyphs({ home: ['M0 0', 'M1 0'], bell: ['M0 1', 'M1 1'] });
+  const [unread, setUnread] = $signal(0);
+  const [picture, setPicture] = $signal<{ url?: string; loading?: boolean }>({ loading: true });
+  let built = 0;
+  // An app's one declaration of its destinations (`BottomBar(tabs)`), the list a `NavigationStack(tabs:)` takes on another shell.
+  const tabs = () => {
+    built += 1;
+    return [
+      { route: 'home', title: 'Home', icon: 'home' },
+      {
+        route: 'activity',
+        title: 'Activity',
+        icon: 'bell',
+        marker: unread() > 0 ? { count: unread() } : null,
+      },
+      { route: 'you', title: 'Profile', icon: 'accountCircle', picture: picture() },
+    ];
+  };
+  const bar = BottomBar(...barTabs(tabs));
+  document.body.appendChild(bar);
+  const buttons = [...bar.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Activity', 'Profile']);
+  // The picture's place is the avatar's from the first frame (a skeleton while the person loads).
+  expect(buttons[2]?.querySelector('.bl-bottom-avatar')).not.toBeNull();
+  const first = built;
+  setUnread(4);
+  await Promise.resolve();
+  expect(buttons[1]?.querySelector('.bl-bottom-tab-badge')?.textContent).toBe('4');
+  setPicture({ url: 'https://example.com/me.png' });
+  await Promise.resolve();
+  // The same bar: its tabs are not built again, each reads the list where it draws it.
+  expect([...bar.querySelectorAll('[role="tab"]')]).toEqual(buttons);
+  expect(built).toBeGreaterThan(first);
   bar.remove();
 });
 

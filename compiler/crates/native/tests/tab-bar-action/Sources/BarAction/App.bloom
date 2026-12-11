@@ -1,0 +1,57 @@
+public enum Route: Routable {
+  case home
+  case clips
+  case compose
+}
+
+/// The bar's destinations, declared once: the stack's tabs take them with its routes, a `BottomBar` (another shell's bar) with its names.
+func barTabs<R>(_ route: (String) -> R) -> [Tab<R>] {
+  [
+    Tab(route: route("home"), title: "Home", icon: "home"),
+    Tab(route: route("clips"), title: "Clips", icon: "video"),
+  ]
+}
+
+func routeOf(_ name: String) -> Route {
+  name == "clips" ? Route.clips : Route.home
+}
+
+/// The bar's action, declared once: the stack's FAB and the `BottomBar`'s are this view.
+struct ComposeFAB: View {
+  let label: String
+
+  var body: some View {
+    FAB(Icon(.quillPen)).label(label).onPress { push(Route.compose) }
+  }
+}
+
+/// The stack's bar holds the app's own FAB (`action:`), the view `BottomBar(…).action(…)` takes: its glyph, its label and its press are
+/// the app's, read where they are drawn (a label that follows the screen in front).
+public struct App: View {
+  @State private var label = "New post"
+
+  public var body: some View {
+    NavigationStack(
+      root: Route.home,
+      tabs: barTabs { name in routeOf(name) },
+      action: ComposeFAB(label: label),
+    ) { route in
+      switch route {
+      case .home: Text("Home page")
+      case .clips: Text("Clips page")
+      case .compose: Text("Compose page")
+      }
+    }
+  }
+}
+
+/// The same destinations and action in a bar the app draws itself (a wide shell's compact bar).
+struct WideBar: View {
+  @State private var selected = "home"
+
+  var body: some View {
+    BottomBar(barTabs { name in name })
+      .selection($selected)
+      .action(ComposeFAB(label: "New post"))
+  }
+}

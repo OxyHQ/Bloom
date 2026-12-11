@@ -56,11 +56,11 @@ import {
   barTab,
   bareTabBar,
   BottomBar,
+  installTabGlyphs,
   type DestinationAvatarValue,
-  FAB,
   type TabBadgeValue,
 } from './bottom-bar';
-import { Icon, type BloomElement } from './nodes';
+import type { BloomElement } from './nodes';
 import {
   $derive,
   $r,
@@ -108,7 +108,7 @@ export interface RouteTable {
   }[];
 }
 
-/** A tab or the bar's action as the app writes it: `Tab(route:, title:, icon:)`. */
+/** A tab as the app writes it: `Tab(route:, title:, icon:)`. */
 export interface TabValue {
   readonly route: Route;
   readonly title: string;
@@ -134,6 +134,8 @@ let glyphs: TabGlyphs = {};
 export function installRoutes(next: RouteTable, icons: TabGlyphs = {}): void {
   table = next;
   glyphs = icons;
+  // A bar the app draws itself from a list of tabs (`BottomBar(tabs)`) finds its glyphs by the same names.
+  installTabGlyphs(icons);
 }
 
 function installed(): RouteTable {
@@ -899,7 +901,7 @@ type Given<T> = T | (() => T);
  * The stack: the front screen is drawn by `destination`, and drawn again only when the stack's front entry
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
  * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
- * (and `action`, the bar's button) under it; a pushed screen covers the bar, as it does on Android.
+ * (and `action`, the bar's primary action: the app's view, Bloom's FAB) under it; a pushed screen covers the bar, as it does on Android.
  * `sheets` are pushed like any route: the DOM has no sheet presentation of a route yet.
  *
  * `tabs` and `action` are read where they are drawn (the standard library hands functions that read them): a badge, a title, a picture or a
@@ -909,7 +911,7 @@ type Given<T> = T | (() => T);
 export function navigationRoot<R>(
   givenTabs: Given<readonly TabValue[]>,
   _sheets: Given<readonly R[]>,
-  givenAction: Given<TabValue | undefined>,
+  givenAction: Given<Node | null | undefined>,
   destination: (route: R) => Node,
 ): Node {
   const tabsOf = $derive(() =>
@@ -918,10 +920,10 @@ export function navigationRoot<R>(
       route: asRoute(tab.route),
     })),
   );
-  const actionOf = $derive(() => {
-    const action = typeof givenAction === 'function' ? givenAction() : givenAction;
-    return action && { ...action, route: asRoute(action.route) };
-  });
+  // The bar's action is a view the app built once (its FAB, whose glyph, label and press follow what they read by themselves): read untracked, so
+  // nothing it reads as it is handed over builds the bar again.
+  const actionOf = (): Node | undefined =>
+    untrack(() => (typeof givenAction === 'function' ? givenAction() : givenAction) ?? undefined);
   /** The tabs as they are now, read by no computation (where the stack decides what a route's screen is). */
   const tabsNow = () => untrack(tabsOf);
   track();
@@ -1315,10 +1317,9 @@ export function navigationRoot<R>(
   // The tab bar: built for the tabs' shape (how many, their glyphs, whether one is a picture, the action's), and only the bar again when that
   // changes; each tab's title, badge, picture and route follow the tabs where the bar draws them.
   const shape = $derive(() => {
-    const action = actionOf();
     return `${tabsOf()
       .map((tab) => `${tab.icon}${tab.picture != null ? '@' : ''}`)
-      .join('|')}${action ? `+${action.icon}` : ''}`;
+      .join('|')}`;
   });
   let bar: BloomElement | undefined;
   effect(() => {
@@ -1632,7 +1633,7 @@ function notFoundScreen(path: string): Node {
  */
 function tabBar(
   tabs: Getter<readonly TabValue[]>,
-  action: Getter<TabValue | undefined>,
+  action: () => Node | undefined,
   navigator: Navigator,
 ): BloomElement {
   const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
@@ -1669,16 +1670,9 @@ function tabBar(
       navigator.reset(tab.route);
     },
   ]);
-  const given = untrack(action);
-  if (given) {
-    const [line] = icon(given.icon);
-    const button = FAB(Icon(line));
-    bind(
-      $r(() => action()?.title ?? given.title),
-      (title) => button.setAttribute('aria-label', title),
-    );
-    button.addEventListener('click', () => navigator.push(untrack(action)?.route ?? given.route));
-    (bar.$own?.action as (content: Node) => void)(button);
-  }
+  // The bar's primary action (`NavigationStack(action:)`): the app's own view in the slot `BottomBar(…).action(…)` fills, so the stack's bar and a
+  // bar the app draws itself hold the same FAB, folding with the bar alike.
+  const given = action();
+  if (given) (bar.$own?.action as (content: Node) => void)(given);
   return bar;
 }

@@ -827,7 +827,8 @@ fun <T : Any> NavigationStack(
   root: T,
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
-  action: Tab<T>? = null,
+  // The bar's primary action (`action:`): the app's view, Bloom's FAB, beside the tabs; it folds with the bar.
+  action: (@Composable () -> Unit)? = null,
   tabBarStyle: BottomBarStyle = BottomBarStyle.glass,
   modifier: Modifier = Modifier,
   // The page before the first tab (`leading:`, a camera before Home) and whether it is settled open (`leadingOpen:`).
@@ -1180,7 +1181,7 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
 private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
-  action: Tab<T>?,
+  action: (@Composable () -> Unit)?,
   tabBarStyle: BottomBarStyle,
   saved: @Composable (Any, @Composable () -> Unit) -> Unit,
   draw: @Composable (Any) -> Unit,
@@ -1387,9 +1388,6 @@ private fun <T : Any> TabPages(
       }
     }
     val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon, tab.marker, tab.picture) } }
-    val bar = remember(action) {
-      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
-    }
     // Over the leading page no bar is drawn; while it is uncovered the bar fades with the first tab.
     val barShown = !restingOnLead
     if (replaced[nav.selected]?.value != true && barShown) {
@@ -1411,7 +1409,7 @@ private fun <T : Any> TabPages(
             else -> nav.push(tab.route)
           }
         },
-        action = bar,
+        action = action,
         appearance = tabBarStyle,
         modifier = Modifier.align(Alignment.BottomCenter).then(
           if (lead == 0) Modifier

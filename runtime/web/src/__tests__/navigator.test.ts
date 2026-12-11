@@ -13,6 +13,8 @@ import {
   routeOfPath,
   routePath,
 } from '../navigator';
+import { FAB } from '../bottom-bar';
+import { Icon } from '../nodes';
 import { traversed } from './traversal';
 
 /** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
@@ -44,7 +46,13 @@ const tabs = [
   { route: { kind: 'home' }, title: 'Home', icon: 'home' },
   { route: { kind: 'search' }, title: 'Search', icon: 'search' },
 ];
-const compose = { route: { kind: 'compose' }, title: 'Compose', icon: 'add' };
+/** The bar's action as an app hands it (`NavigationStack(action: FAB(Icon(.add)).label("Compose").onPress { push(.compose) })`): its own view. */
+const compose = () => {
+  const button = FAB(Icon('M4 4'));
+  button.setAttribute('aria-label', 'Compose');
+  button.addEventListener('click', () => navigationPush({ kind: 'compose' }));
+  return button;
+};
 
 // A screen reads its route's values where it draws them, as a compiled one does: a screen that stays for another address of its case draws the new ones.
 const screen = (route: { kind: string; [label: string]: unknown }) =>
@@ -377,7 +385,7 @@ describe('the tab bar', () => {
   });
 
   it('draws the tabs under the page, switches by replacing it, and the bar goes under a pushed screen', async () => {
-    const dispose = mount(() => navigationRoot(tabs, [], compose, screen), document.body);
+    const dispose = mount(() => navigationRoot(tabs, [], compose(), screen), document.body);
     try {
       await settle();
       expect(tabButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Home', 'Search']);

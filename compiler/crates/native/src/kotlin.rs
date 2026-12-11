@@ -6868,7 +6868,7 @@ impl<'a> Emitter<'a> {
 
     /// A modifier chain on a view value (`dot.padding(…)`): `Box(Modifier…) { dot() }`, its layout
     /// and paint modifiers on the box; any other is reported.
-    fn modified_view_value(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+    fn modified_view_value(&mut self, e: &Expr, indent: usize, mut outer: Option<&str>) -> Option<String> {
         let mut mods: Vec<(&str, &Call)> = Vec::new();
         let mut at = e;
         // A view a value's closure draws (`mode.icon(.md).frame(…)`) is the chain's base too: the call of a field that is no
@@ -6920,9 +6920,16 @@ impl<'a> Emitter<'a> {
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
         // `.glassID(id, scope)`: the view a presentation unfolds from (`BloomGlassSource`), as a node's.
         let mut glass_source: Option<(String, String)> = None;
+        // `shell.overlay(notice, .top)`: views drawn over the value at an alignment, sized by it and taking no room (`BloomOverlay`).
+        let mut overlays: Vec<&Call> = Vec::new();
         for (name, call) in mods.iter().rev() {
             match *name {
                 "bottomToolbar" if self.island.is_none() => screen_mods.push((name, call)),
+                "overlay"
+                    if matches!(call.args.first().and_then(|a| self.ty_of(&a.value)), Some(Ty::View(_))) =>
+                {
+                    overlays.push(call)
+                }
                 "glassID" => {
                     if let [id, namespace] = call.args.as_slice() {
                         glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));
@@ -6988,6 +6995,8 @@ impl<'a> Emitter<'a> {
         }
         // Read outermost first, Compose's order. A value that only presents is drawn as it is. A glass source takes the outer
         // modifier (its place in the parent) and holds the box of the rest.
+        // With an overlay, the parent's modifier is the overlay's box (it is what the parent lays out), not the value's.
+        let overlay_outer = if overlays.is_empty() { None } else { outer.take() };
         let base = if glass_source.is_some() { "Modifier" } else { outer.unwrap_or("Modifier") };
         let drawn = if layout.is_empty() && (outer.is_none() || glass_source.is_some()) {
             format!("{p}{n}\n")
@@ -7007,6 +7016,17 @@ impl<'a> Emitter<'a> {
         };
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome("", &screen_mods, drawn, indent) };
+        // Each overlay over what is drawn so far, the outermost last (the order the chain writes them).
+        let drawn = overlays.into_iter().fold(drawn, |drawn, call| {
+            let view = self.view_arg(&call.args[0].value, indent);
+            let alignment = call.args.get(1).map_or("Align.center".to_string(), |a| match &a.value.kind {
+                ExprKind::ImplicitMember(m) => format!("Align.{}", m.name),
+                _ => self.expr(&a.value),
+            });
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            let modifier = overlay_outer.map(|m| format!(", modifier = {m}")).unwrap_or_default();
+            format!("{p}BloomOverlay({alignment}{modifier}, overlay = {view}) {{\n{inner}{p}}}\n")
+        });
         let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
         Some(popover_decls + &drawn + &presentations)
     }
@@ -7240,7 +7260,15 @@ impl<'a> Emitter<'a> {
             };
         }
         if chain.name == "BottomBar" && !self.decls.views.contains_key(chain.name) {
-            let tabs = chain.call.args.iter().map(|arg| self.expr(&arg.value)).collect::<Vec<_>>().join(", ");
+            // `BottomBar(tabs)`: one list of tabs (an app's one declaration of its destinations, which a `NavigationStack(tabs:)` takes too) is the
+            // bar's list as it is; tabs written one by one are listed.
+            let tabs = match chain.call.args.as_slice() {
+                [only] if matches!(self.ty_of(&only.value), Some(Ty::List(_))) => self.expr(&only.value),
+                args => format!(
+                    "listOf({})",
+                    args.iter().map(|arg| self.expr(&arg.value)).collect::<Vec<_>>().join(", ")
+                ),
+            };
             let mut selection = "null".to_string();
             let mut style = "BottomBarStyle.glass".to_string();
             let mut action = String::new();
@@ -7258,7 +7286,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             return Some(format!(
-                "{}BottomBar(listOf({tabs}), {selection}, {style}, {modifier}{action})\n",
+                "{}BottomBar({tabs}, {selection}, {style}, {modifier}{action})\n",
                 pad(indent)
             ));
         }
@@ -10394,6 +10422,10 @@ impl<'a> Emitter<'a> {
                 // `leading:`, the page before the first tab (a camera before Home): a content the pager draws there.
                 ("NavigationStack", Some("leading")) => {
                     format!("leading = {}", self.view_arg(&a.value, indent))
+                }
+                // `action:`, the bar's primary action (Bloom's FAB beside the tabs): a content the bar draws, as `BottomBar(…).action(…)`'s.
+                ("NavigationStack", Some("action")) => {
+                    format!("action = {}", self.view_arg(&a.value, indent))
                 }
                 // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own
                 // label (drawn in its type, as the TypeScript runtime's `dividerLabel` reads it);

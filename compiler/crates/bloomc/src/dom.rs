@@ -987,10 +987,23 @@ fn prune_stylesheet(css: &str, bundle: &str) -> String {
 fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
     let mut imports = Vec::new();
     let mut icons = Vec::new();
-    let mut named: Vec<&str> =
-        table.tabs.iter().map(|t| t.icon.as_str()).chain(table.action_icon.as_deref()).collect();
+    // The bar's action is the app's own view (`NavigationStack(action: FAB(Icon(.add)))`): its glyph is imported where the view is built.
+    let mut named: Vec<&str> = table.tabs.iter().map(|t| t.icon.as_str()).collect();
     named.sort_unstable();
     named.dedup();
+    // The icons of the tabs written anywhere else (a list a `BottomBar(tabs)` draws), each of Bloom's set; a name that is not is left to
+    // the place that draws it (Android reads any name; a bar on the web draws the info glyph).
+    let written: Vec<&str> = table
+        .written_icons
+        .iter()
+        .map(String::as_str)
+        .filter(|name| {
+            !named.contains(name)
+                && (*name == "avatar"
+                    || bloom_lang::bloomui::icon_exists(&bloom_lang::bloomui::icon_component(name)))
+        })
+        .collect();
+    named.extend(written);
     for name in named {
         // `"avatar"`: the reader's avatar in the glyph's place (Mention's Profile tab), a disc the bar draws itself, as
         // Android does until there is a picture: no glyph of Bloom's set.
