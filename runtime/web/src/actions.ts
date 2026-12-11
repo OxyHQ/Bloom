@@ -21,8 +21,8 @@ const SIZES: Readonly<Record<string, readonly [number, number]>> = {
   xs: [12, 12],
   sm: [18, 12],
   md: [20, 13],
-  lg: [24, 13],
-  xl: [24, 13],
+  lg: [28, 13],
+  xl: [28, 13],
 };
 
 /**
