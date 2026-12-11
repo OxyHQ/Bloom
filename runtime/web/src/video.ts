@@ -117,6 +117,16 @@ function captionSource(url: string): Promise<string> {
   return source;
 }
 
+/** A cue's text without its markup: tags removed until none is left, so one that removing another joins is removed too. */
+function cueWords(text: string): string {
+  let words = text;
+  for (let before = ''; before !== words; ) {
+    before = words;
+    words = words.replace(/<[^>]*>/g, '');
+  }
+  return words;
+}
+
 /** The words of the cues showing on `track`, one per line: their markup (`<i>`, `<c.x>`, a voice) and entities read as text. */
 export function cueText(track: TextTrack | null | undefined): string {
   const cues = track?.activeCues;
@@ -130,7 +140,7 @@ export function cueText(track: TextTrack | null | undefined): string {
     const words =
       typeof cue.getCueAsHTML === 'function'
         ? (cue.getCueAsHTML().textContent ?? '')
-        : (cue.text ?? '').replace(/<[^>]*>/g, '');
+        : cueWords(cue.text ?? '');
     if (words.trim()) lines.push(words.trim());
   }
   return lines.join('\n');
