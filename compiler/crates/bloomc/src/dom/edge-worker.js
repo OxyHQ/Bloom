@@ -20,7 +20,8 @@
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
 //    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
-//      page. "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
+//      page (its `lang` on `<html>`, marked `data-bloom-lang="server"`, the content's language the runtime keeps over
+//      the app's own until the first navigation). "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
 //      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's,
 //      which it keeps as `data-bloom-static-title`. Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
@@ -480,6 +481,10 @@ function merge(shell, parts) {
           (_m, lead, quote) => `${lead}${quote}${lang}${quote}`,
         )
       : html.replace(/<html\b/i, `<html lang="${lang}"`);
+    // The content's language, the server's like its head: the runtime keeps it over the app's own while the page is at
+    // this address (`server-head.ts`), then the app's language is the page's again.
+    if (!/<html\b[^>]*\bdata-bloom-lang\s*=/i.test(html))
+      html = html.replace(/<html\b/i, '<html data-bloom-lang="server"');
   }
   const bodyAt = /<body\b[^>]*>/i.exec(html);
   if (typeof parts.noscript === 'string' && parts.noscript) {
