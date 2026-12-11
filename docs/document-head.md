@@ -39,9 +39,10 @@ Any view takes them (the screen's root is the usual one); a `Group` takes them t
 
 ## The server's head of the first address
 
-A page served through a document origin ([ADR 0013](adr/0013-edge-documents.md)) arrives with the head the server wrote for its address, each tag marked `data-bloom-head="server"` (the Worker keeps the app's own title as `data-bloom-static-title`). The server knows what the app does not (whether the page may be indexed, its canonical), so:
+A page served through a document origin ([ADR 0013](adr/0013-edge-documents.md)) arrives with the head the server wrote for its address, each tag marked `data-bloom-head="server"`; the page's one `<title>` is the server's, and the app's own title is in the build's entry (`__bloomApp.title`, `App(title:)`). The server knows what the app does not (whether the page may be indexed, its canonical), so:
 
-- **At that address the server's head is the page's.** A claim of something a server tag says (the title, a `meta` of the same name or property, a `link` of the same rel, structured data while the server's is there) is held, not shown. A claim of anything else shows at once.
+- **At that address the server's head is the page's.** A claim of something a server tag says (a `meta` of the same name or property, a `link` of the same rel, structured data while the server's is there, a title claimed by the app around the screens) is held, not shown. A claim of anything else shows at once.
+- **A screen's title is over the server's.** The app and the server write a page's title by the same rule, so the screen in front says it from the first frame and the title follows it as the page changes; while no screen says one, the server's stays.
 - **At another address it goes.** When a navigator writes another address, or the browser goes Back, every server tag is removed; the title is the newest claim's, else the app's own; the held claims show (`src/server-head.ts`, watched from the first navigator, so a page whose views claim nothing still lets them go). The address is compared as the router reads it: decoded, without a trailing slash.
 
  (`theme-color`, `color-scheme`)

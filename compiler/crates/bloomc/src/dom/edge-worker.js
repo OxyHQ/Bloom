@@ -22,8 +22,8 @@
 //    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
 //      page. "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
-//      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's,
-//      which it keeps as `data-bloom-static-title`. Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
+//      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's
+//      (the app's own title travels in the entry, `__bloomApp.title`). Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
 //      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below).
 //    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
 //    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status;
@@ -465,10 +465,8 @@ function merge(shell, parts) {
     const title = /<title\b([^>]*)>([\s\S]*?)<\/title>/i.exec(head);
     if (title) {
       addition = head.replace(title[0], '');
-      const own = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-      const keep = own ? ` data-bloom-static-title="${own[1].replace(/"/g, '&quot;')}"` : '';
-      const tag = `<title${title[1]}${keep}>${title[2]}</title>`;
-      html = own ? html.replace(own[0], () => tag) : beforeHeadClose(html, tag);
+      const own = /<title\b[^>]*>[\s\S]*?<\/title>/i.exec(html);
+      html = own ? html.replace(own[0], () => title[0]) : beforeHeadClose(html, title[0]);
     }
     html = beforeHeadClose(html, addition);
   }
