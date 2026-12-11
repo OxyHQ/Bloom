@@ -824,3 +824,67 @@ test('web.security embeds: only those addresses may be framed by other sites', a
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
 });
+
+const ROUTED_SHELL =
+  '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Mention</title>' +
+  '<script type="module" src="/entry.js"></script><link rel="modulepreload" href="/chunk-shell1.js">' +
+  '<link rel="modulepreload" href="/chunk-home1.js" data-bloom-route><link rel="modulepreload" href="/chunk-home2.js" data-bloom-route>' +
+  '</head><body><div id="root"></div></body></html>';
+const ROUTE_CHUNKS = [
+  ['/', ['/chunk-home1.js', '/chunk-home2.js']],
+  ['/p/:id', ['/chunk-post1.js']],
+  ['/@:username', ['/chunk-prof1.js', '/chunk-prof2.js']],
+  ['/@:username/media', ['/chunk-media1.js']],
+];
+
+test("each address's page asks for its own screen's chunks with the entry, in the root route's place", async () => {
+  const files = assets({ '/': [ROUTED_SHELL, 'text/html'] });
+  const worker = createWorker({ routes: ROUTES, routeChunks: ROUTE_CHUNKS });
+  const page = async (path) => (await worker.fetch(get(path), files)).text();
+  const post = await page('/p/1');
+  // The shell's chunk stays; the root route's give way to the post's, where they were.
+  assert.match(
+    post,
+    /<link rel="modulepreload" href="\/chunk-shell1.js"><link rel="modulepreload" href="\/chunk-post1.js" data-bloom-route><\/head>/,
+  );
+  assert.doesNotMatch(post, /chunk-home/);
+  // The route with more fixed segments wins (`/@:username/media` over `/@:username`).
+  const media = await page('/@pepe/media');
+  assert.match(media, /chunk-media1.js/);
+  assert.doesNotMatch(media, /chunk-prof/);
+  assert.match(
+    await page('/@pepe'),
+    /chunk-prof1.js" data-bloom-route><link rel="modulepreload" href="\/chunk-prof2.js" data-bloom-route>/,
+  );
+  assert.match(
+    await page('/'),
+    /chunk-home1.js" data-bloom-route><link rel="modulepreload" href="\/chunk-home2.js" data-bloom-route>/,
+  );
+  // An address no route has draws no route's screen: none is asked for.
+  const missing = await worker.fetch(get('/nothing/here'), files);
+  assert.equal(missing.status, 404);
+  assert.doesNotMatch(await missing.text(), /data-bloom-route/);
+});
+
+test("an origin's first frame named for its readers is shown in place, the rest stays the origin's own", async () => {
+  const files = assets();
+  const asked = origin((url) =>
+    parts({
+      document: 'page',
+      head: POST_HEAD,
+      body: '<article>Hello</article>',
+      firstFrame: url.endsWith('/p/1') ? 'public' : url.endsWith('/') ? 'signed-out' : 'anything',
+    }),
+  );
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const post = await (await worker.fetch(get('/p/1'), files)).text();
+  // The page can show it, and says so to the origin.
+  assert.equal(asked[0].headers.get('x-bloom-first-frame'), 'shown');
+  assert.match(post, /<body><div data-bloom-first-frame="public"><article>Hello<\/article><\/div>/);
+  const home = await (await worker.fetch(get('/'), files)).text();
+  assert.match(home, /<div data-bloom-first-frame="signed-out"><article>Hello<\/article><\/div>/);
+  // A frame named for no one Bloom knows is the origin's to hide, as before.
+  const other = await (await worker.fetch(get('/@pepe'), files)).text();
+  assert.match(other, /<body><article>Hello<\/article>/);
+  assert.doesNotMatch(other, /data-bloom-first-frame/);
+});

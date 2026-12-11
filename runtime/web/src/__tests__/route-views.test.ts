@@ -50,7 +50,7 @@ describe("a web build's route screens, each in a chunk of its own", () => {
     expect(root.textContent).toBe('beforeProfileafter');
   });
 
-  it("loads the views of the routes the page's address draws, the root's under a pushed screen", async () => {
+  it("loads the views of the screen the page's address draws, not the root's under it (built when Back uncovers it)", async () => {
     installRoutes({
       root: 'home',
       paths: { p: '/p/:id' },
@@ -72,7 +72,7 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       p: ['AddressPost'],
       settings: ['AddressSettings'],
     });
-    expect(loaded.sort()).toEqual(['AddressHome', 'AddressPost']);
+    expect(loaded).toEqual(['AddressPost']);
   });
 
   it('draws a Deferred placeholder until its lazy views load, then the content; preload asks for a module once', async () => {
@@ -111,12 +111,27 @@ describe("a web build's route screens, each in a chunk of its own", () => {
     expect(again.textContent).toBe('Again');
   });
 
-  it('loads an import lazy view never drawn once the page is idle, after the route screens, and one already loaded never again', async () => {
-    const order: string[] = [];
-    $lazyView('IdleScreen', async () => {
-      order.push('screen');
-      return { IdleScreen: () => Text('screen') };
+  it("asks for a pointed-at link's screen at once, and once the page has loaded the tab bar's, the stack's and the links' screens, then the lazy views", async () => {
+    installRoutes({
+      root: 'home',
+      paths: { p: '/p/:id', settings: '/settings', about: '/about', help: '/help' },
+      routes: {
+        home: [],
+        p: [{ label: 'id', type: 'String' }],
+        settings: [],
+        about: [],
+        help: [],
+      },
+      tabs: [{ case: 'home', title: 'Home', icon: 'home' }],
     });
+    const order: string[] = [];
+    const view = (name: string) =>
+      $lazyView(name, async () => {
+        order.push(name);
+        return { [name]: () => Text(name) };
+      });
+    for (const name of ['IdleHome', 'IdlePost', 'IdleSettings', 'IdleAbout', 'IdleHelp'])
+      view(name);
     const Sheet = $lazy('IdleSheet', async () => {
       order.push('sheet');
       return { IdleSheet: () => Text('sheet') };
@@ -127,11 +142,31 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       return { DrawnSheet: () => Text('drawn') };
     });
     await Drawn.preload();
+    window.history.replaceState(null, '', '/p/1');
+    await loadRouteViews({
+      home: ['IdleHome'],
+      p: ['IdlePost'],
+      settings: ['IdleSettings'],
+      about: ['IdleAbout'],
+      help: ['IdleHelp'],
+    });
+    expect(order).toEqual(['IdlePost']);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<a href="/settings">Settings</a><a id="about" href="/about"><span id="about-label">About</span></a><a href="https://elsewhere.example/help">Help</a>',
+    );
     preloadViews();
-    // Nothing loads in the frame the app mounts in.
-    expect(order).toEqual([]);
+    // Nothing more in the frame the app mounts in.
+    expect(order).toEqual(['IdlePost']);
+    // A link pointed at: its screen at once.
+    document
+      .getElementById('about-label')!
+      .dispatchEvent(new Event('pointerover', { bubbles: true }));
+    expect(order).toEqual(['IdlePost', 'IdleAbout']);
     for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 210));
-    expect(order).toEqual(['screen', 'sheet']);
+    // Once the page has loaded: the stack's root and the tab bar's (home), the links' (settings; another site's is none), then the lazy views.
+    expect(order).toEqual(['IdlePost', 'IdleAbout', 'IdleHome', 'IdleSettings', 'sheet']);
+    expect(order).not.toContain('IdleHelp');
     expect(drawnLoads).toBe(1);
     const root = document.getElementById('root')!;
     mount(

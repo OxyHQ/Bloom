@@ -101,6 +101,28 @@ export function pageScrollToTop(): boolean {
   return true;
 }
 
+/** The key a build's page reads before its first paint (the compiler's `PREPAINT`): the app said its reader is signed in. */
+const SIGNED_IN_KEY = 'bloom.signed-in';
+
+/**
+ * `Browser.rememberSignedIn(_:)`: kept for the page's next first paint, which marks its root `data-bloom-signed-in` before anything
+ * is drawn, so a server's first frame for signed-out readers is never shown to a reader who is signed in (ADR 0013). No cookie: the
+ * server never sees it. With no page (a test, Node), nothing.
+ */
+export function pageSignedIn(signedIn: boolean): void {
+  const page = globalThis as {
+    localStorage?: Storage;
+    document?: { documentElement?: Element };
+  };
+  try {
+    if (signedIn) page.localStorage?.setItem(SIGNED_IN_KEY, '1');
+    else page.localStorage?.removeItem(SIGNED_IN_KEY);
+  } catch {}
+  const root = page.document?.documentElement;
+  if (signedIn) root?.setAttribute('data-bloom-signed-in', '');
+  else root?.removeAttribute('data-bloom-signed-in');
+}
+
 /** An origin as a browser compares it, or undefined for anything else (`*` included). */
 function originOf(text: string): string | undefined {
   try {

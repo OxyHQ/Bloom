@@ -15,6 +15,7 @@ import {
   type Value,
 } from './reactive';
 import type { BloomElement } from './nodes';
+import { releaseFirstFrame } from './page-boot';
 import { releasePrepaint } from './theme-prepaint';
 import { childrenChanged } from './marks';
 
@@ -494,6 +495,8 @@ export function mount<P>(
       );
       // After the colour the app names for the page (`scopeTo`'s microtask, queued while the view was built).
       queueMicrotask(releasePrepaint);
+      // The server's first frame goes once the app shows the same screen (`page-boot.ts`).
+      releaseFirstFrame(parent);
       return () => {
         dispose();
         clear(start, end);

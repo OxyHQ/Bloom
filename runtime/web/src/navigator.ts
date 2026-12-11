@@ -566,6 +566,27 @@ export function routesAtAddress(): readonly string[] {
   return table ? stackAtAddress().map((route) => route.kind) : [];
 }
 
+/**
+ * The case of the route a link names (`href`, resolved against the page's base): what an address about to be opened draws, so its views can
+ * be asked for before it is (`route-views.ts`). None for an address of another origin, an address no route has, or before the table is installed.
+ */
+export function routeKindOfHref(href: string): string | undefined {
+  if (!table) return undefined;
+  let url: URL;
+  try {
+    url = new URL(href, globalThis.document?.baseURI ?? globalThis.location?.href);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== globalThis.location?.origin) return undefined;
+  return routeOfPath(withoutBase(url.pathname) + url.search)?.kind;
+}
+
+/** The cases of the tab bar's tabs: the screens a press of the bar opens. */
+export function tabRouteKinds(): readonly string[] {
+  return table?.tabs.map((tab) => tab.case) ?? [];
+}
+
 /** Where a case with `@redirect` sends: the route its path names (`/` is the root), or none for a case that does not redirect. */
 function redirectOf(route: Route): Route | undefined {
   const to = installed().redirects?.[route.kind];

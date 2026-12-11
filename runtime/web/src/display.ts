@@ -7,6 +7,7 @@
 import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
+import { notePlaceholder } from './page-boot';
 import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
 import { Button, Icon, own, type BloomElement } from './nodes';
@@ -38,6 +39,8 @@ const SHIMMER = 1500;
  */
 export function Skeleton(shape: Value<string>): BloomElement {
   const e: BloomElement = el('div', 'bl-skeleton');
+  // The server's first frame stays while a placeholder of the app's first screen is in the window (`page-boot.ts`).
+  notePlaceholder(e);
   e.setAttribute('aria-hidden', 'true');
   bindClass(e, 'bl-skeleton-', shape);
   // A `text` line is the old kit's `Skeleton.Text`: the box is the line, the bar in it 70% of the line (15% above and below), 8 round.

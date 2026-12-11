@@ -19,13 +19,18 @@
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
-//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
+//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang, firstFrame }`, merged into the
 //      page (its `lang` on `<html>`, marked `data-bloom-lang="server"`, the content's language the runtime keeps over
 //      the app's own until the first navigation). "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
 //      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's
 //      (the app's own title travels in the entry, `__bloomApp.title`). Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
-//      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below).
+//      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below). Its `body`
+//      is the origin's first frame: hidden from a reader whose browser runs scripts, as the origin writes it, unless it
+//      names `firstFrame` (`"public"`: the same for every reader, a post; `"signed-out"`: a reader the app says is signed in
+//      never sees it, a landing page in place of a timeline). Then it is put in `<div data-bloom-first-frame>`, which the
+//      page shows from its first paint, over the app laid out unseen beneath it, until the app shows the same screen
+//      (the runtime's `page-boot.ts`). Every request for a document says the page can (`X-Bloom-First-Frame: shown`).
 //    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
 //    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status, when
 //      the origin answered it as a success or a 404/410; any other status (a 429 of a limiter, a 401, a 403 challenge) is
@@ -41,6 +46,10 @@
 //    as nothing purges it. It is served stale within `stale-while-revalidate` while it is asked for again, and past that
 //    within `stale-if-error` only when the origin fails (a deploy, a limiter): the reader and the crawler get the last
 //    page, not a 503.
+//
+// A page asks for its screen's chunks with its entry: the build's `index.html` names the root route's
+// (`<link rel="modulepreload" data-bloom-route>`), and the page of another address names that route's in their place
+// (`routeChunks`, the bundler's lists), so no screen's code waits for the entry that imports it.
 //
 // Every other method goes to the origin as it came (the build has no write surface), or to the assets without one.
 //
@@ -101,6 +110,14 @@ function createWorker(config) {
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
   const security = config.security ?? null;
   const embeds = (security?.embeds ?? []).map((address) => redirectRule(address, '/'));
+  /** Each route's chunks, the route with the most fixed segments first (`/explore/media` before `/explore/:tab`). */
+  const routeChunks = (config.routeChunks ?? [])
+    .map(([pattern, chunks]) => ({
+      matches: routeMatcher(pattern),
+      chunks,
+      fixed: fixedSegments(pattern),
+    }))
+    .sort((a, b) => b.fixed - a.fixed);
   /** This release's Content Security Policy, from its page's inline scripts: read once per isolate, again after a failure. */
   let policy = null;
 
@@ -157,8 +174,28 @@ function createWorker(config) {
     return page(request, env, ctx, url);
   }
 
+  /** The build's page with the chunks of the route at `pathname` in place of the root route's (none for an address no route has). */
+  function withRouteChunks(html, pathname) {
+    if (routeChunks.length === 0) return html;
+    const path = decodedPath(pathname);
+    const chunks = routed(pathname) ? (routeChunks.find((r) => r.matches(path))?.chunks ?? []) : [];
+    const links = chunks
+      .map((href) => `<link rel="modulepreload" href="${escapeAttribute(href)}" data-bloom-route>`)
+      .join('');
+    let placed = false;
+    const replaced = html.replace(/<link\b[^>]*\bdata-bloom-route\b[^>]*>/gi, () => {
+      if (placed) return '';
+      placed = true;
+      return links;
+    });
+    return placed ? replaced : beforeHeadClose(html, links);
+  }
+
   async function page(request, env, ctx, url) {
-    const shell = await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text();
+    const shell = withRouteChunks(
+      await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text(),
+      url.pathname,
+    );
     const status = routed(url.pathname) ? 200 : 404;
     const appHeaders = (code) => ({
       'cache-control': 'no-cache',
@@ -280,6 +317,8 @@ function createWorker(config) {
     const client = request.headers.get('cf-connecting-ip');
     if (client) headers.set('x-forwarded-for', client);
     identify(headers, request, env);
+    // The page shows a first frame the origin names readers for (`firstFrame`), and takes it away when the app has drawn.
+    headers.set('x-bloom-first-frame', 'shown');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ORIGIN_TIMEOUT_MS);
     try {
@@ -532,8 +571,26 @@ function merge(shell, parts) {
       ? html.slice(0, start) + rest.replace(found[0], () => block)
       : afterBodyOpen(html, block);
   }
-  if (typeof parts.body === 'string' && parts.body) html = afterBodyOpen(html, parts.body);
+  if (typeof parts.body === 'string' && parts.body) {
+    const audience = FIRST_FRAME_AUDIENCES.includes(parts.firstFrame) ? parts.firstFrame : null;
+    html = afterBodyOpen(
+      html,
+      audience ? `<div data-bloom-first-frame="${audience}">${parts.body}</div>` : parts.body,
+    );
+  }
   return html;
+}
+
+/** Who an origin's first frame is shown to (`firstFrame`): every reader, or those the app has not said are signed in. */
+const FIRST_FRAME_AUDIENCES = ['public', 'signed-out'];
+
+/** A route pattern's fixed segments (`/explore/media` has two, `/explore/:tab` one). */
+function fixedSegments(pattern) {
+  return pattern.split('/').filter((segment) => segment && !/^[:*]/.test(segment)).length;
+}
+
+function escapeAttribute(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
 /** The build's head tags the origin's head takes the place of. */

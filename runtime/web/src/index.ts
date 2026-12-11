@@ -49,6 +49,7 @@ export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
 export { openURLAction, REFUSED_LINK_SCHEMES, refusedLink } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
+export { pageStylesheet } from './page-boot';
 export { $deferred, $lazy, $preload, type LazyComponent } from './route-views';
 export { $state } from './row-state';
 export {
