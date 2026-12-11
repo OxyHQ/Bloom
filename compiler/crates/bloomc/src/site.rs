@@ -126,6 +126,12 @@ pub const RESERVED: &[&str] = &["index.html", "bloom.css", "entry.js", "bundle.t
 const RESERVED_DIRS: &[&str] = &["resources", "fonts"];
 
 impl Site {
+    /// The page's own title (`App(title:)`, else its display name, else the package's name): the `<title>` of the build's page, and
+    /// the title the runtime gives the document where neither a screen nor the server says one (`__bloomApp.title`).
+    pub fn page_title(package_name: &str, app: &AppSettings) -> String {
+        app.title.clone().or_else(|| app.display_name.clone()).unwrap_or_else(|| package_name.to_string())
+    }
+
     /// A site that says only its name and where it is served from.
     pub fn plain(name: &str, base: &str) -> Site {
         Site {
@@ -177,7 +183,7 @@ impl Site {
             app.theme_color_dark.clone().or_else(|| app.theme_color.clone()).unwrap_or(default_dark);
         let name = app.display_name.clone().unwrap_or_else(|| package_name.to_string());
         let mut site = Site {
-            title: app.title.clone().unwrap_or_else(|| name.clone()),
+            title: Site::page_title(package_name, app),
             name,
             description: app.description.clone(),
             lang: app.lang.clone().unwrap_or_else(|| "en".into()),

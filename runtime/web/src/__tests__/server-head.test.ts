@@ -1,18 +1,22 @@
 /** @jest-environment jsdom */
 // The server's head of the first address (`document-head.ts`, ADR 0013): while the page is at the address it was served for, a claim of
-// something a `data-bloom-head="server"` tag says is held; at another address the server's tags go, the title is the newest claim's (else
-// the app's own, `data-bloom-static-title`) and the held claims show.
+// something a `data-bloom-head="server"` tag says is held, but a screen's title shows over the server's; at another address the server's
+// tags go, the title is the newest claim's (else the app's own, `__bloomApp.title`) and the held claims show.
 
 import {
+  installRoutes,
   m$documentLink,
   m$documentMeta,
   m$documentStructuredData,
   m$documentTitle,
   mount,
   Text,
+  VStack,
 } from '../index';
+import { navigationBack, navigationPush, navigationRoot } from '../navigator';
 import { addressChanged } from '../page-address';
 import { resetServerHead } from '../server-head';
+import { traversed } from './traversal';
 
 const hosts: HTMLElement[] = [];
 const disposers: (() => void)[] = [];
@@ -27,7 +31,7 @@ function draw(build: () => unknown): () => void {
 }
 
 const SERVER_HEAD =
-  '<title data-bloom-head="server" data-bloom-static-title="Mention">Nate on Mention: "Hello"</title>' +
+  '<title data-bloom-head="server">Nate on Mention: "Hello"</title>' +
   '<meta data-bloom-head="server" name="description" content="Hello world">' +
   '<meta data-bloom-head="server" name="robots" content="noindex,nofollow">' +
   '<meta data-bloom-head="server" property="og:title" content="Nate">' +
@@ -41,6 +45,7 @@ function go(path: string): void {
 }
 
 beforeEach(() => {
+  (globalThis as { __bloomApp?: unknown }).__bloomApp = { title: 'Mention' };
   history.replaceState({}, '', '/p/1');
   document.head.innerHTML = SERVER_HEAD;
   document.documentElement.setAttribute('lang', 'en');
@@ -111,7 +116,7 @@ it('leaves the app’s own title when no view claims one, and a claim let go lat
   dispose();
   expect(document.title).toBe('Mention');
   expect(document.querySelectorAll('title')).toHaveLength(1);
-  expect(document.querySelector('title')?.hasAttribute('data-bloom-static-title')).toBe(false);
+  expect(document.querySelector('title')?.hasAttribute('data-bloom-head')).toBe(false);
 });
 
 it('the app’s own title when nothing claims one at the next address', () => {
@@ -149,4 +154,69 @@ it('is nothing to a page served with no server head', () => {
   draw(() => m$documentMeta(m$documentTitle(Text('x'), 'Post · Mention'), 'description', 'mine'));
   expect(document.title).toBe('Post · Mention');
   expect(content('meta[name="description"]')).toBe('mine');
+});
+
+describe('a stack’s screens', () => {
+  // Mention's addresses: a post, a profile, the home. Each screen says its page's title by the server's rule.
+  const table = {
+    root: 'home',
+    routes: {
+      home: [],
+      p: [{ label: 'id', type: 'String' }],
+      u: [{ label: 'handle', type: 'String' }],
+      plain: [],
+      other: [],
+    },
+    tabs: [],
+  };
+  type Route = { kind: string; id?: string; handle?: string };
+  const titleOf = (route: Route): string | undefined =>
+    route.kind === 'home'
+      ? 'Mention: a social network'
+      : route.kind === 'p'
+        ? `Nate on Mention: "Hello ${route.id}"`
+        : route.kind === 'u'
+          ? `${route.handle} (@${route.handle}) on Mention`
+          : undefined;
+  const screen = (route: Route) => {
+    const view = VStack(Text(route.kind));
+    const title = titleOf(route);
+    return title === undefined ? view : m$documentTitle(view, title);
+  };
+
+  beforeEach(() => installRoutes(table as never, {}));
+
+  it('title the page from the first frame, and the title follows post → profile → home and Back', async () => {
+    document.title = 'Nate on Mention: "Hello"';
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    disposers.push(dispose);
+    await traversed();
+    // The post in front says its title by the server's rule; the server's robots and canonical stay.
+    expect(document.title).toBe('Nate on Mention: "Hello 1"');
+    expect(content('meta[name="robots"]')).toBe('noindex,nofollow');
+    navigationPush({ kind: 'u', handle: 'pepe' });
+    await traversed();
+    expect(location.pathname).toBe('/u/pepe');
+    expect(document.title).toBe('pepe (@pepe) on Mention');
+    expect(document.querySelectorAll('title')).toHaveLength(1);
+    expect(document.head.querySelectorAll('[data-bloom-head="server"]')).toHaveLength(0);
+    navigationPush({ kind: 'home' });
+    await traversed();
+    expect(document.title).toBe('Mention: a social network');
+    navigationBack();
+    await traversed(20);
+    expect(document.title).toBe('pepe (@pepe) on Mention');
+  });
+
+  it('leave the server’s title while the screen in front says none, and the app’s own at the next address', async () => {
+    history.replaceState({}, '', '/plain');
+    resetServerHead();
+    const dispose = mount(() => navigationRoot([], [], undefined, screen), document.body);
+    disposers.push(dispose);
+    await traversed();
+    expect(document.title).toBe('Nate on Mention: "Hello"');
+    navigationPush({ kind: 'other' });
+    await traversed();
+    expect(document.title).toBe('Mention');
+  });
 });

@@ -3,9 +3,12 @@
 // the canonical, Open Graph, the structured data. The server knows what the app cannot (whether the page may be indexed, its canonical),
 // so that head is the page's while the page is at that address: a view's claim of something it says is held (`document-head.ts`).
 //
+// A screen's title is the one claim the server's head does not hold: the app and the server write it by the same rule, and the screen in
+// front says it as the page changes (`document-head.ts`). While no screen says one, the server's title stays.
+//
 // When the page is at another address (a navigator wrote one, the browser went Back) the server's tags go: they were that address's. The
-// document keeps its one `<title>`, whose text is the app's own again (`data-bloom-static-title`, which the Worker kept) unless a view
-// claims one, and what the views held shows.
+// document keeps its one `<title>`, whose text is the app's own (`appTitle`, `App(title:)` from the build's entry) unless a view claims
+// one, and what the views held shows.
 //
 // The router watches from the first navigator (`navigation-url.ts`), so a page whose views claim nothing still lets the head go.
 
@@ -79,6 +82,12 @@ export function serverSays(name: string): boolean {
   return selector !== null && document.head.querySelector(selector) !== null;
 }
 
+/** The app's own title (`App(title:)`, which the build writes into the entry as `__bloomApp.title`), or null when the build says none. */
+export function appTitle(): string | null {
+  const title = (globalThis as { __bloomApp?: { title?: unknown } }).__bloomApp?.title;
+  return typeof title === 'string' ? title : null;
+}
+
 /** `listener` runs once the server's head has gone, with the app's own title (or null). */
 export function onServerHeadGone(listener: (ownTitle: string | null) => void): void {
   goneListeners.add(listener);
@@ -91,14 +100,10 @@ function letServerHeadGo(): void {
   stop?.();
   stop = undefined;
   const title = document.head.querySelector(`title${SERVER}`);
-  const own = title?.getAttribute('data-bloom-static-title') ?? null;
+  const own = appTitle();
   for (const tag of document.head.querySelectorAll(SERVER)) {
-    if (tag === title) {
-      tag.removeAttribute('data-bloom-head');
-      tag.removeAttribute('data-bloom-static-title');
-    } else {
-      tag.remove();
-    }
+    if (tag === title) tag.removeAttribute('data-bloom-head');
+    else tag.remove();
   }
   if (title) document.title = own ?? '';
   for (const listener of [...goneListeners]) listener(own);

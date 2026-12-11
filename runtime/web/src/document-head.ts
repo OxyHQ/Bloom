@@ -34,8 +34,10 @@
 // - **The server's head of the first address is the server's** (ADR 0013). A page served with a document origin (`bloom build web`'s Worker)
 //   arrives with the head the server wrote for that address, its tags marked `data-bloom-head="server"`: the title, the description, robots,
 //   the canonical, the structured data. The server knows what the app does not (whether the page may be indexed, its canonical), so while the
-//   page is at that address a claim of something a server tag says is held, not shown. When the page goes to another address the server's
-//   tags go, the title becomes the newest claim's (else the app's own, kept as `data-bloom-static-title`), and the held claims show.
+//   page is at that address a claim of something a server tag says is held, not shown; but a screen's title shows over the server's from
+//   the start (the app and the server write it by the same rule, and the title follows the screen in front as the page changes), and the
+//   server's shows while no screen says one. When the page goes to another address the server's tags go, the title becomes the newest
+//   claim's (else the app's own, `__bloomApp.title`), and the held claims show.
 // - **Where there is no document** (a server, a test with none) nothing happens.
 
 import { claimBrowserChrome } from './browser-chrome';
@@ -73,23 +75,26 @@ const afterServer = new Set<() => void>();
 /** The things with claims on them now, by the head's name for them. */
 const slots = new Map<string, Slot>();
 
+/** The newest claim with a value made in a screen (`inScreen`) or by the app around the screens, or none. */
+function newest(slot: Slot, inScreen: boolean): string | undefined {
+  for (let at = slot.claims.length - 1; at >= 0; at -= 1) {
+    const claim = slot.claims[at];
+    if (claim?.inScreen === inScreen && claim.value != null) return claim.value;
+  }
+  return undefined;
+}
+
 /** The page shows the newest claim that has a value, else what it had before the first claim. */
 function settle(slot: Slot): void {
   if (serverSays(slot.name)) {
     slot.heldByServer = true;
+    // The server's head is the page's, but a screen's title is over it: the screen in front says its page's title by the server's own rule,
+    // and the title follows it from the first frame. With none, the server's title (what the head had: `original`, read at this address).
+    if (slot.name === 'title') slot.target.set(newest(slot, true) ?? slot.original);
     return;
   }
   // The newest screen's claim with a value, else the newest of the app's around the screens, else the head as it was.
-  for (const inScreen of [true, false]) {
-    for (let at = slot.claims.length - 1; at >= 0; at -= 1) {
-      const claim = slot.claims[at];
-      if (claim?.inScreen === inScreen && claim.value != null) {
-        slot.target.set(claim.value);
-        return;
-      }
-    }
-  }
-  slot.target.set(slot.original);
+  slot.target.set(newest(slot, true) ?? newest(slot, false) ?? slot.original);
 }
 
 /**

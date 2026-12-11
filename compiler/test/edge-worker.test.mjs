@@ -120,11 +120,13 @@ test("a page is the build's page with the origin's head, body and noscript in it
   assert.equal(asked[0].headers.get('x-bloom-document'), 'parts');
   assert.equal(asked[0].headers.get('x-forwarded-host'), 'mention.org');
   assert.equal(asked[0].headers.get('x-forwarded-for'), '203.0.113.9');
-  // Its head replaces the build's own description, robots, Open Graph, Twitter, canonical; the build's title is kept aside.
+  // Its head replaces the build's own title, description, robots, Open Graph, Twitter, canonical; the title is the server's
+  // alone (the app's own is in the entry, `__bloomApp.title`), with no mark of the build's.
   assert.match(
     html,
-    /<title data-mention-seo="true" data-bloom-head="server" data-bloom-static-title="Mention">Nate on Mention: "Hello"<\/title>/,
+    /<title data-mention-seo="true" data-bloom-head="server">Nate on Mention: "Hello"<\/title>/,
   );
+  assert.doesNotMatch(html, /data-bloom-static-title/);
   assert.equal(html.match(/<title/g).length, 1);
   assert.doesNotMatch(html, /content="The app"/);
   assert.doesNotMatch(html, /og:title/);
