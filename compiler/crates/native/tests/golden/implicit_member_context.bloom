@@ -1,0 +1,58 @@
+// An implicit member (`.inverse`) takes its type from where it goes, through every expression
+// that hands that type on, as Swift does: a ternary's branches, `??`'s fallback, parentheses,
+// an `if` expression's arms, a list's and a dictionary's elements, a call's arguments. A contact's
+// button in a chat bubble (`.tint(mine ? .inverse : .accent)`) named `inverse` bare, and kotlinc
+// found no such reference.
+
+public enum Lane: String {
+  case left
+  case right
+}
+
+func laneName(_ lane: Lane) -> String {
+  lane.rawValue
+}
+
+func pick(_ lanes: [Lane], fallback: Lane) -> Lane {
+  lanes.first ?? fallback
+}
+
+func lanes(_ mine: Bool) -> [Lane] {
+  mine ? [.right, .left] : [.left]
+}
+
+func named() -> [String: Lane] {
+  ["me": .right, "them": .left]
+}
+
+func lane(_ mine: Bool) -> Lane {
+  if mine { .right } else { .left }
+}
+
+public struct ContactButton: View {
+  let mine: Bool
+  let chosen: Lane?
+  let held: ButtonTint?
+  let lead: ButtonTint
+
+  var body: some View {
+    VStack {
+      Button("Call").style(.subtle).tint(mine ? .inverse : .accent)
+      Button("Email").tint((mine ? .inverse : .accent))
+      Button("Text").tint(mine ? (chosen == nil ? .inverse : .accent) : .accent)
+      Button("Video").tint(if mine { .inverse } else { .accent })
+      Button("Share").tint(held ?? .inverse)
+      Button("Go").tint(lead)
+      Button("Save").tint(.success)
+      Text("Note").foregroundStyle((mine ? .muted : .foreground))
+      Text("Seen").foregroundStyle(if mine { .muted } else { .foreground })
+      Text(laneName(mine ? .right : .left))
+      Text(laneName(chosen ?? .left))
+      Text(laneName((.right)))
+      Text(laneName(pick([.left, .right], fallback: mine ? .right : .left)))
+      Text(laneName(lane(mine)))
+      Text(laneName(named()["me"] ?? .left))
+      Text("\(lanes(mine).count)")
+    }
+  }
+}

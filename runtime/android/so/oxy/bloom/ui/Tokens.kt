@@ -76,6 +76,23 @@ enum class FieldShape { rounded, pill }
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 
 /**
+ * A Button's tint as a value (the spec's `buttonTint`, `mine ? .inverse : .accent`): a tone, or `inverse`, the theme's text colour as the fill
+ * and its background as the label (the Button's `inverted`). The emitter hands the Button its `tone` and `inverted`.
+ */
+enum class ButtonTint(val tone: Tone, val inverted: Boolean = false) {
+  neutral(Tone.neutral),
+  accent(Tone.accent),
+  vivid(Tone.vivid),
+  support(Tone.support),
+  action(Tone.action),
+  success(Tone.success),
+  warning(Tone.warning),
+  danger(Tone.danger),
+  info(Tone.info),
+  inverse(Tone.primary, inverted = true),
+}
+
+/**
  * `.linkTone(…)`: a plain button drawn as a link (Bloom's `ButtonLinkTone`), its label in the
  * primary colour, the secondary text or the text colour on no fill.
  */
