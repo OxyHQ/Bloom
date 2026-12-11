@@ -18,12 +18,15 @@ extension Double {
   /// - `formatted(digits: 1)`: exactly that many decimal places (`1234.5` is `1,234.5` in English);
   /// - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`);
   /// - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places unless
-  ///   `fractionDigits` (or `digits`) says otherwise (`$1,234.50`).
+  ///   `fractionDigits` (or `digits`) says otherwise (`$1,234.50`);
+  /// - `formatted(percent: true)`: the value as a fraction shown in percent, Foundation's `.percent`
+  ///   (`0.123` is `12.3%` with `fractionDigits: 0...1`); `currency` wins over it.
   ///
-  /// With none of them, no decimal places. Halves round away from zero, as `Intl` rounds. (Pass at
+  /// With none of `digits` and `fractionDigits`, no decimal places. Halves round away from zero, as `Intl` rounds. (Pass at
   /// least one argument: `formatted()` alone is Foundation's.)
   public func formatted(
-    digits: Int? = nil, fractionDigits: ClosedRange<Int>? = nil, currency: String? = nil, locale: String = ""
+    digits: Int? = nil, fractionDigits: ClosedRange<Int>? = nil, currency: String? = nil, percent: Bool = false,
+    locale: String = ""
   ) -> String {
     // A negative bound is the currency's own decimal places.
     var lo = -1
@@ -36,13 +39,13 @@ extension Double {
       hi = exactly
     }
     if let code = currency { return formatCurrency(self, locale, code, lo, hi) }
-    if lo < 0 { return formatNumber(self, locale, 0, 0) }
-    return formatNumber(self, locale, lo, hi)
+    if lo < 0 { return formatNumber(self, locale, 0, 0, percent) }
+    return formatNumber(self, locale, lo, hi, percent)
   }
 
   /// `formatted(fractionDigits: 4)`: exactly that many decimal places.
-  public func formatted(fractionDigits: Int, currency: String? = nil, locale: String = "") -> String {
-    formatted(fractionDigits: fractionDigits...fractionDigits, currency: currency, locale: locale)
+  public func formatted(fractionDigits: Int, currency: String? = nil, percent: Bool = false, locale: String = "") -> String {
+    formatted(fractionDigits: fractionDigits...fractionDigits, currency: currency, percent: percent, locale: locale)
   }
 
   /// Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a
@@ -57,10 +60,11 @@ extension Double {
 
 extension Int {
   /// The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that
-  /// currency (`$1,234.00`). (Pass at least one argument: `formatted()` alone is Foundation's.)
-  public func formatted(currency: String? = nil, locale: String = "") -> String {
+  /// currency (`$1,234.00`); with `percent`, as that many percent, Foundation's integer `.percent` (`50` is
+  /// `50%`). (Pass at least one argument: `formatted()` alone is Foundation's.)
+  public func formatted(currency: String? = nil, percent: Bool = false, locale: String = "") -> String {
     if let code = currency { return formatCurrency(Double(self), locale, code, -1, -1) }
-    return formatNumber(Double(self), locale, 0, 0)
+    return formatNumber(percent ? Double(self) / 100 : Double(self), locale, 0, 0, percent)
   }
 
   /// Compact (`1.2K`, `3.4M`, at most one decimal); `rounding: .towardZero` never rounds up (`9,999` is "9.9K").
@@ -75,14 +79,15 @@ extension Int {
   public static func random(in from: Int, to: Int) -> Int { to > from ? Int.random(in: from..<to) : from }
 }
 
-/// `n.toLocaleString(locale, { minimumFractionDigits, maximumFractionDigits })`.
-func formatNumber(_ n: Double, _ locale: String, _ minFraction: Int, _ maxFraction: Int) -> String {
+/// `Intl.NumberFormat(locale, { style: percent ? "percent" : "decimal", minimumFractionDigits, maximumFractionDigits })`.
+func formatNumber(_ n: Double, _ locale: String, _ minFraction: Int, _ maxFraction: Int, _ percent: Bool = false) -> String {
   if n.isNaN { return "NaN" }
-  let style = FloatingPointFormatStyle<Double>.number
-    .precision(.fractionLength(minFraction...Swift.max(minFraction, maxFraction)))
-    .rounded(rule: .toNearestOrAwayFromZero)
-    .locale(foundationLocale(locale))
-  return n.formatted(style)
+  let digits = NumberFormatStyleConfiguration.Precision.fractionLength(minFraction...Swift.max(minFraction, maxFraction))
+  let at = foundationLocale(locale)
+  if percent {
+    return n.formatted(FloatingPointFormatStyle<Double>.Percent(locale: at).precision(digits).rounded(rule: .toNearestOrAwayFromZero))
+  }
+  return n.formatted(FloatingPointFormatStyle<Double>.number.precision(digits).rounded(rule: .toNearestOrAwayFromZero).locale(at))
 }
 
 /// `Intl.NumberFormat(locale, { style: "currency", currency: code, minimumFractionDigits, maximumFractionDigits })`: a

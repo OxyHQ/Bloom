@@ -70,7 +70,7 @@ extern module "./runtime" {
   private func randomInt(_ from: Int, _ to: Int) -> Int
   private func isFiniteNumber(_ n: Double) -> Bool
   private func isNaNNumber(_ n: Double) -> Bool
-  private func formatNumber(_ n: Double, _ locale: String, _ minFraction: Int, _ maxFraction: Int) -> String
+  private func formatNumber(_ n: Double, _ locale: String, _ minFraction: Int, _ maxFraction: Int, _ percent: Bool) -> String
   private func formatCurrency(_ n: Double, _ locale: String, _ currency: String, _ minFraction: Int, _ maxFraction: Int) -> String
   private func formatCompact(_ n: Double, _ locale: String) -> String
 }
@@ -134,13 +134,17 @@ extension Double {
   /// - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`;
   ///   `{ maximumFractionDigits: n }` is `0...n`);
   /// - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places
-  ///   unless `fractionDigits` says otherwise (`$1,234.50`).
+  ///   unless `fractionDigits` says otherwise (`$1,234.50`);
+  /// - `formatted(percent: true)`: the value as a fraction shown in percent, Swift's `.percent`
+  ///   (`0.123` with `fractionDigits: 0...1` is `12.3%` in English, `12,3 %` in Spanish, French and
+  ///   German); `currency` wins over it.
   ///
-  /// With none of them, no decimal places.
+  /// With none of `digits` and `fractionDigits`, no decimal places.
   public func formatted(
     digits: Int? = none,
     fractionDigits: ClosedRange<Int>? = none,
     currency: String? = none,
+    percent: Bool = false,
     locale: String = "",
   ) -> String {
     // A negative bound is the currency's own decimal places.
@@ -155,8 +159,8 @@ extension Double {
       hi = exactly
     }
     if let code = currency { return formatCurrency(self, locale, code, lo, hi) }
-    if lo < 0 { return formatNumber(self, locale, 0, 0) }
-    return formatNumber(self, locale, lo, hi)
+    if lo < 0 { return formatNumber(self, locale, 0, 0, percent) }
+    return formatNumber(self, locale, lo, hi, percent)
   }
 
   /// Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a
@@ -181,10 +185,11 @@ extension Int {
   public static let min: Int = -9007199254740991
 
   /// The value as a person in `locale` writes it (`1234` is `1,234` in English); with
-  /// `currency`, in that currency (`$1,234.00`).
-  public func formatted(currency: String? = none, locale: String = "") -> String {
+  /// `currency`, in that currency (`$1,234.00`); with `percent`, as that many percent, Swift's
+  /// integer `.percent` (`50` is `50%`, `50 %` in Spanish).
+  public func formatted(currency: String? = none, percent: Bool = false, locale: String = "") -> String {
     if let code = currency { return formatCurrency(self.toFloat(), locale, code, 0 - 1, 0 - 1) }
-    return formatNumber(self.toFloat(), locale, 0, 0)
+    return formatNumber(percent ? self.toFloat() / 100.0 : self.toFloat(), locale, 0, 0, percent)
   }
 
   /// Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a

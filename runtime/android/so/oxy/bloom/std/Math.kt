@@ -49,7 +49,7 @@ val Double.isInfinite: Boolean
   get() {
     return !isFiniteNumber(this) && !isNaNNumber(this)
   }
-fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, currency: String? = null, locale: String = ""): String {
+fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, currency: String? = null, percent: Boolean = false, locale: String = ""): String {
   val unset = Math.subtractExact(0L, 1L)
   var lo = unset
   var hi = unset
@@ -73,9 +73,9 @@ fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, cu
     }
   }
   if (lo < 0L) {
-    return formatNumber(this, locale, 0L, 0L)
+    return formatNumber(this, locale, 0L, 0L, percent)
   }
-  return formatNumber(this, locale, lo, hi)
+  return formatNumber(this, locale, lo, hi, percent)
 }
 fun Double.compact(rounding: FloatingPointRoundingRule = FloatingPointRoundingRule.toNearestOrAwayFromZero, locale: String = ""): String {
   return formatCompact((if (rounding == FloatingPointRoundingRule.towardZero) compactTowardZero(this) else this), locale)
@@ -88,14 +88,14 @@ fun Double__random(`in`: Double, to: Double): Double {
 val Int__zero: Long = 0L
 val Int__max: Long = 9007199254740991L
 val Int__min: Long = -9007199254740991L
-fun Long.formatted(currency: String? = null, locale: String = ""): String {
+fun Long.formatted(currency: String? = null, percent: Boolean = false, locale: String = ""): String {
   run {
     val code = currency
     if (code != null) {
       return formatCurrency(this.toDouble(), locale, code, Math.subtractExact(0L, 1L), Math.subtractExact(0L, 1L))
     }
   }
-  return formatNumber(this.toDouble(), locale, 0L, 0L)
+  return formatNumber((if (percent) this.toDouble() / 100.0 else this.toDouble()), locale, 0L, 0L, percent)
 }
 fun Long.compact(rounding: FloatingPointRoundingRule = FloatingPointRoundingRule.toNearestOrAwayFromZero, locale: String = ""): String {
   return this.toDouble().compact(rounding, locale)

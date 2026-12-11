@@ -13,6 +13,9 @@ const f = require('./packages/format-app/Sources/App/FormatStyle.bloom') as {
   fixed: (x: number) => string;
   price: (x: number, code: string, locale: string) => string;
   wholePrice: (n: number, code: string, locale: string) => string;
+  percent: (x: number, locale: string) => string;
+  wholePercent: (x: number, locale: string) => string;
+  intPercent: (n: number, locale: string) => string;
   monthDay: (d: D, locale: string) => string;
   longDate: (d: D, locale: string) => string;
   clock: (d: D, locale: string) => string;
@@ -30,6 +33,46 @@ const f = require('./packages/format-app/Sources/App/FormatStyle.bloom') as {
 };
 
 const LOCALES = ['en', 'es', 'ja', 'ar'];
+
+// `formatted(percent: true)`: a fraction in percent, as Swift's `.percent` and Intl's style "percent" write it, the locale's own
+// spacing included (a no-break space before the sign in Spanish, French and German; Arabic's direction marks around it).
+describe('percent', () => {
+  const nbsp = '\u00a0';
+  it.each([
+    ['en', '12.3%', '50%', '-4.6%'],
+    ['es', `12,3${nbsp}%`, `50${nbsp}%`, `-4,6${nbsp}%`],
+    ['fr', `12,3${nbsp}%`, `50${nbsp}%`, `-4,6${nbsp}%`],
+    ['de', `12,3${nbsp}%`, `50${nbsp}%`, `-4,6${nbsp}%`],
+  ])('%s', (locale, tenths, half, negative) => {
+    expect(f.percent(0.123, locale)).toBe(tenths);
+    expect(f.percent(0.5, locale)).toBe(half);
+    expect(f.percent(-0.0456, locale)).toBe(negative);
+    expect(f.wholePercent(0.123, locale)).toBe(f.intPercent(12, locale));
+    expect(f.intPercent(50, locale)).toBe(half);
+  });
+
+  it.each(['en', 'es', 'fr', 'de', 'ar', 'ja'])('%s as Intl writes it', (locale) => {
+    for (const x of [0.123, 0.5, -0.0456, 1, 12.345, 0]) {
+      expect(f.percent(x, locale)).toBe(
+        x.toLocaleString(locale, {
+          style: 'percent',
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 1,
+        }),
+      );
+      expect(f.wholePercent(x, locale)).toBe(x.toLocaleString(locale, { style: 'percent' }));
+    }
+    for (const n of [0, 7, 50, 100, 250]) {
+      expect(f.intPercent(n, locale)).toBe((n / 100).toLocaleString(locale, { style: 'percent' }));
+    }
+  });
+
+  it('keeps one format per locale, digits and style', () => {
+    expect(f.percent(0.25, 'en')).toBe('25%');
+    expect(f.number(0.25, 'en')).toBe('0.25');
+    expect(f.percent(0.25, 'en')).toBe('25%');
+  });
+});
 const ms = Date.UTC(2026, 10, 26, 18, 5, 9);
 const date: D = new Date(ms);
 
