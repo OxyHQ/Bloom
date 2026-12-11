@@ -29,6 +29,9 @@ pub(crate) struct Presentation<'a> {
     pub background: Option<&'a Expr>,
     /// `.sizing(.fill)`: the card is as tall as its room (a conversation's screen), not as its content.
     pub fill: bool,
+    /// `.sizing(cond ? .fill : .content)` (either way round): the card fills its room while `cond` holds, the condition and whether its
+    /// truth means fill (a sheet that grows into a form, as the web's `.sizing` takes any expression).
+    pub fill_when: Option<(&'a Expr, bool)>,
     /// `.scrollable(false)`: the body owns its scroll (a list with its composer at the foot). An omitted argument means true.
     pub scrollable: Option<Option<&'a Expr>>,
     /// `.maxHeightRatio(0.7)`: the card's ceiling, a share of the window's height.
@@ -130,6 +133,7 @@ impl<'a> Presentation<'a> {
             glass_transition: None,
             background: None,
             fill: false,
+            fill_when: None,
             scrollable: None,
             max_height_ratio: None,
             full_screen: false,
@@ -191,7 +195,14 @@ impl<'a> Presentation<'a> {
                     Some("fill") => sheet.fill = true,
                     Some("content") => sheet.fill = false,
                     Some("fullScreen" | "full-screen") => sheet.full_screen = true,
-                    _ => return Err("a native sheet sizing other than fill, content or fullScreen".into()),
+                    _ => match first.map(|e| &e.kind) {
+                        Some(ExprKind::Ternary(cond, yes, no)) => match (token(yes), token(no)) {
+                            (Some("fill"), Some("content")) => sheet.fill_when = Some((cond, true)),
+                            (Some("content"), Some("fill")) => sheet.fill_when = Some((cond, false)),
+                            _ => return Err("a native sheet sizing that chooses other than between fill and content".into()),
+                        },
+                        _ => return Err("a native sheet sizing other than fill, content, fullScreen or a choice of fill and content".into()),
+                    },
                 },
                 "scrollable" => sheet.scrollable = Some(first),
                 "maxHeightRatio" => sheet.max_height_ratio = first,

@@ -8456,6 +8456,9 @@ impl<'a> Emitter<'a> {
         }
         if sheet.fill {
             args.push("fill = true".to_string());
+        } else if let Some((cond, fills)) = sheet.fill_when {
+            let cond = self.expr(cond);
+            args.push(if fills { format!("fill = ({cond})") } else { format!("fill = !({cond})") });
         }
         match sheet.scrollable {
             None => {}

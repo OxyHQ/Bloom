@@ -38,3 +38,22 @@ fn a_sheet_takes_its_ceiling_and_its_own_scroll() {
     assert!(sheet.contains("scrollable = false"), "{text}");
     assert!(sheet.contains("maxHeightRatio = (0.7).toFloat()"), "{text}");
 }
+
+/// A sheet that grows into a form (Mention's "Add to highlight", content-sized until "New highlight" fills it): `.sizing(cond ? .fill :
+/// .content)` fills while the condition holds, either way round, as the web takes it.
+#[test]
+fn a_sheet_fills_while_its_condition_holds() {
+    let source = r#"public struct Sheets: View {
+  @State var open = false
+  @State var creating = false
+  var body: some View {
+    VStack { Text("x") }
+      .sheet(open, { BottomSheet { Text("highlights") }.sizing(creating ? .fill : .content) }, { onDismiss: { open = false } })
+      .sheet(open, { BottomSheet { Text("list") }.sizing(creating ? .content : .fill) }, { onDismiss: { open = false } })
+  }
+}"#;
+    let (text, problems) = emit("choice", source);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(text.contains("fill = (creating"), "{text}");
+    assert!(text.contains("fill = !(creating"), "{text}");
+}
