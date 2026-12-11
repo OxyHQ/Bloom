@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+import Bloom
 import SwiftUI
 
 private struct MenuLabelKey: EnvironmentKey { static let defaultValue = false }
@@ -99,6 +100,9 @@ public struct BloomMenuItem: View {
   /// `.tag(value)`: the row's value in a `Section { … }.selection(binding)`: checked when it is the chosen one, a press chooses it.
   public func tag(_ value: String) -> Self { var row = self; row.tagValue = value; return row }
   public func shortcut(_ value: String) -> Self { self }
+  /// `.avatar(DestinationAvatar(…), .squircle)`: a picture in the glyph's place, which the system's menu has no room for: its rows
+  /// draw their title and subtitle, and the picture is not drawn.
+  public func avatar(_ value: DestinationAvatar?, _ shape: Tokens.ShapeName? = nil) -> Self { self }
   public func bloomTestID(_ value: String) -> Self { self }
 
   /// The title, and the subtitle under it when there is one.

@@ -11800,6 +11800,19 @@ impl<'a> Emitter<'a> {
                 self.unsupported(m.callee.span, format!("`.{name}` on {node}"));
                 continue;
             }
+            // `Item(…).avatar(DestinationAvatar(…), .squircle)`: the row's picture in its glyph's place, and its silhouette.
+            if node == "Item"
+                && *name == "avatar"
+                && let Some(a) = arg
+            {
+                let picture = self.expr(&a.value);
+                args.push(format!("avatar = {picture}"));
+                if let Some(shape) = m.args.get(1) {
+                    let shape = self.avatar_shape(&shape.value);
+                    args.push(format!("avatarShape = {shape}"));
+                }
+                continue;
+            }
             let value = match (node, *name, arg) {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
@@ -11836,16 +11849,7 @@ impl<'a> Emitter<'a> {
                 }
                 // `.shape(.heart)`, `.shape("4-sided-cookie")`: every one of Bloom's silhouettes (`Shapes.kt`), by its
                 // name as the spec spells it.
-                ("Avatar", "shape", Some(a)) => match &a.value.kind {
-                    ExprKind::ImplicitMember(m) => {
-                        let token = self.file.checked.swift_tokens.get(&a.value.id).cloned();
-                        format!("AvatarShape({:?})", token.unwrap_or_else(|| m.name.to_string()))
-                    }
-                    ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
-                        format!("AvatarShape({t:?})")
-                    }
-                    _ => format!("AvatarShape({})", self.expr(&a.value)),
-                },
+                ("Avatar", "shape", Some(a)) => self.avatar_shape(&a.value),
                 // `SpinnerIcon().size(.xl)`: an icon rung, as its side in dp.
                 ("SpinnerIcon", "size", Some(a)) => {
                     let side = self.token_or_expr(node, name, &a.value);
@@ -12456,6 +12460,26 @@ impl<'a> Emitter<'a> {
         }
         let text = self.token_or_expr(node, param, e);
         if text.starts_with("AvatarSize.") { format!("{text}.dp") } else { text }
+    }
+
+    /// One of Bloom's silhouettes as the runtime's `AvatarShape` (`Shapes.kt`), by its name as the spec spells it: a token
+    /// (`.heart`), a literal (`"4-sided-cookie"`), a choice between them (`person ? .circle : .squircle`), or a string.
+    fn avatar_shape(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Ternary(c, a, b) => {
+                let c = self.expr(c);
+                let (a, b) = (self.avatar_shape(a), self.avatar_shape(b));
+                format!("(if ({c}) {a} else {b})")
+            }
+            ExprKind::ImplicitMember(m) => {
+                let token = self.file.checked.swift_tokens.get(&e.id).cloned();
+                format!("AvatarShape({:?})", token.unwrap_or_else(|| m.name.to_string()))
+            }
+            ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                format!("AvatarShape({t:?})")
+            }
+            _ => format!("AvatarShape({})", self.expr(e)),
+        }
     }
 
     /// `AvatarGroup(faces)`: the app's members (a list of its own struct, `FeedCardFace(id:, uri:)`)

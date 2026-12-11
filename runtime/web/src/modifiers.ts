@@ -2269,6 +2269,8 @@ export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');
 export const m$iconForeground = /* @__PURE__ */ ownModifier('iconForeground');
 export const m$destructive = /* @__PURE__ */ ownModifier('destructive');
 export const m$checked = /* @__PURE__ */ ownModifier('checked');
+// A menu row's picture in its glyph's place (`Item(…).avatar(DestinationAvatar(…), .squircle)`).
+export const m$avatar = /* @__PURE__ */ ownModifier('avatar');
 export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$action = /* @__PURE__ */ ownModifier('action');

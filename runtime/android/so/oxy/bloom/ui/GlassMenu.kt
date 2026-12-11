@@ -57,14 +57,27 @@ internal class MenuRow(
   val separator: Boolean = false,
   /** The rows a submenu opens; null for a row that is not one. */
   val children: List<MenuRow>? = null,
+  /** A person's or a workspace's picture in the glyph's place (`.avatar(…)`), and its silhouette. */
+  val avatar: DestinationAvatar? = null,
+  val avatarShape: AvatarShape? = null,
   val press: () -> Unit = {},
 ) {
+  /** The child of the anchor's icon host the engine draws in the glyph's place, when the row has a picture ([assignFaces]). */
+  var iconSlot: Int? = null
+    private set
+
+  /** Numbers each row with a picture, in order through the tree, adding its picture to [faces]: its slot in the icon host. */
+  fun assignFaces(faces: MutableList<MenuRow>) {
+    iconSlot = avatar?.let { faces.add(this); faces.size - 1 }
+    children?.forEach { it.assignFaces(faces) }
+  }
+
   /**
    * What the engine draws of the row, named by its [path] in the menu (`"2"`, `"2.0"`): its press is not part of it, so a menu
    * that is composed again with the same rows is the same menu.
    */
   fun toEngine(path: String): GlassMenuItem = GlassMenuItem(
-    id = path, title = title, subtitle = subtitle, iconPath = icon?.paths?.joinToString(" "), checked = checked,
+    id = path, title = title, subtitle = subtitle, iconPath = icon?.paths?.joinToString(" "), iconSlot = iconSlot, checked = checked,
     destructive = destructive, disabled = disabled, keepOpen = keepOpen, separator = separator, heading = heading,
     items = children?.mapIndexed { index, child -> child.toEngine("$path.$index") },
   )
@@ -76,7 +89,7 @@ internal class MenuRow(
   }
 
   /** The row's look as one string, for telling a changed menu from the same one composed again. */
-  fun look(): String = "$title|$subtitle|${icon?.paths}|$checked|$destructive|$disabled|$keepOpen|$separator|$heading|${children?.joinToString(";", "[", "]") { it.look() }}"
+  fun look(): String = "$title|$subtitle|${icon?.paths}|$avatar|${avatarShape?.name}|$checked|$destructive|$disabled|$keepOpen|$separator|$heading|${children?.joinToString(";", "[", "]") { it.look() }}"
 }
 
 /** The rows of the menu being composed, in order: a section sets itself apart from its neighbours by a separator, as the sheet's does. */
@@ -198,6 +211,46 @@ private fun installMenuFonts() {
 
 @Volatile private var menuFontsInstalled = false
 
+/**
+ * The anchor's icon host ([GlassMenuAnchorCore.IconHostId]): the views the engine draws in its rows' glyph places, one child per slot
+ * ([MenuRow.iconSlot]), each a row's picture 20dp across. The anchor never draws it in the page (`hidesChild`); its size is none, so the
+ * trigger's frame keeps its own.
+ */
+private class LensIconHost(context: android.content.Context) : android.widget.FrameLayout(context) {
+  init {
+    installLensIconHost()
+  }
+
+  /** One child per face, in slot order, each composing its picture. */
+  fun show(faces: List<MenuRow>, parent: androidx.compose.runtime.CompositionContext) {
+    while (childCount > faces.size) removeViewAt(childCount - 1)
+    val side = (MenuGeometry.leading.value * resources.displayMetrics.density).toInt()
+    faces.forEachIndexed { slot, row ->
+      val view = getChildAt(slot) as? ComposeView ?: ComposeView(context).also {
+        it.setParentCompositionContext(parent)
+        it.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        addView(it, LayoutParams(side, side))
+      }
+      val avatar = row.avatar ?: return@forEachIndexed
+      view.setContent { MenuAvatar(avatar, row.avatarShape) }
+    }
+  }
+}
+
+/** The anchor's icon host, when it has one. */
+private fun lensIconHost(anchor: GlassMenuAnchorFrame): LensIconHost? =
+  (0 until anchor.childCount).firstNotNullOfOrNull { anchor.getChildAt(it) as? LensIconHost }
+
+/** Tells the engine which of an anchor's children is its icon host: the [LensIconHost] (the hook answers nothing for any other view). */
+private fun installLensIconHost() {
+  if (lensIconHostInstalled) return
+  lensIconHostInstalled = true
+  val before = GlassHostHooks.groupKey
+  GlassHostHooks.groupKey = { view -> if (view is LensIconHost) so.oxy.bloom.glassmenu.GlassMenuAnchorCore.IconHostId else before(view) }
+}
+
+@Volatile private var lensIconHostInstalled = false
+
 /** Whether the device draws the engine's glass menu (the lens needs API 33, and the springs need animators). */
 internal fun supportsGlassMenu() = supportsGlassPresentation()
 
@@ -255,6 +308,8 @@ internal fun GlassMenu(
     }
   }
   var anchor by remember { mutableStateOf<GlassMenuAnchorFrame?>(null) }
+  // The rows' pictures (`Item(…).avatar(…)`), in slot order: each is a view of the anchor's icon host, which the engine draws in its row.
+  var faces by remember { mutableStateOf<List<MenuRow>>(emptyList()) }
   Box(if (longPress) modifier else modifier.bloomAlignSelf(SelfAlign.start)) {
     // The rows: the menu's content composed with the collector in scope, drawing nothing (no size, no pixels).
     Box(Modifier.size(0.dp)) {
@@ -266,11 +321,14 @@ internal fun GlassMenu(
         SideEffect {
           presses.clear()
           collector.rows.forEachIndexed { index, row -> row.collectPresses("$index", presses) }
+          val found = ArrayList<MenuRow>()
+          collector.rows.forEach { it.assignFaces(found) }
           val next = collector.rows.mapIndexed { index, row -> row.toEngine("$index") }
           val look = collector.rows.map { it.look() }
           if (look != looks) {
             looks = look
             items = next
+            faces = found
           }
         }
       }
@@ -293,10 +351,12 @@ internal fun GlassMenu(
               }
             },
           )
+          view.addView(LensIconHost(context), android.widget.FrameLayout.LayoutParams(0, 0))
           anchor = view
         }
       },
       update = { view ->
+        lensIconHost(view)?.show(faces, parent)
         view.core.items = items
         // The trigger is the app's own Compose: the menu is one surface that goes from its rectangle to the menu's.
         view.core.surfaceMorph = true
