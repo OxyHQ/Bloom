@@ -29,7 +29,7 @@ fun Group(modifier: Modifier = Modifier) {
         Cluster(faces)
       }, titleLabel = "Open the group", onTitle = { 
     opened = true
-})
+}, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }
@@ -40,7 +40,7 @@ inline fun Inline(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", titleVisual = {
         Icon(Icons.user)
-      })
+      }, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }
@@ -49,7 +49,7 @@ inline fun Inline(modifier: Modifier = Modifier) {
 @Composable
 inline fun Column(columnWidth: Double = 620.0, modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Column", modifier = Modifier.bloomFrame(maxWidth = columnWidth))
+    TopToolbar(title = "Column", modifier = Modifier.bloomFrame(maxWidth = columnWidth), backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }

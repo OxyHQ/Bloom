@@ -193,8 +193,12 @@ pub struct Decls {
     /// `stride(from:through:)`): each is declared and called by its overload's Kotlin name
     /// ([`overload_kotlin`]), its parameters in `funcs` under that name.
     pub overloaded: BTreeSet<String>,
-    /// `(type, method)`: an extension's or a type's methods.
+    /// `(type, method)`: an extension's or a type's methods. An instance method overloaded by its labels is also here under its
+    /// Kotlin name (`invalidate_0_exactly_refetch`, `overloaded_members`).
     pub methods: BTreeMap<(String, String), Vec<ParamInfo>>,
+    /// `(type, method)` of a type's instance methods that share a name and differ by their labels (`invalidate(_:refetch:)` and
+    /// `invalidate(exactly:refetch:)`): Kotlin overloads by types only, so each is a member named by its labels.
+    pub overloaded_members: BTreeSet<(String, String)>,
     /// `(type, property)`: computed properties of extensions.
     pub computed: BTreeMap<(String, String), ()>,
     /// Views and their props.
@@ -539,10 +543,14 @@ impl Decls {
                 ItemKind::Extension(x) => {
                     self.members(&x.name.name, &x.body);
                     self.conformances(&x.name.name, &x.body.conformances);
-                    self.extensions
-                        .entry(x.name.name.clone())
-                        .or_default()
-                        .push((path.to_path_buf(), x.body.clone()));
+                    // A constrained extension (`extension Paged where T: PageOfItems`) is no part of the type's class: its members
+                    // are Kotlin extensions of their own (`constrained_extension`).
+                    if x.constraints.is_empty() {
+                        self.extensions
+                            .entry(x.name.name.clone())
+                            .or_default()
+                            .push((path.to_path_buf(), x.body.clone()));
+                    }
                 }
                 _ => {}
             }
@@ -665,6 +673,24 @@ impl Decls {
     }
 
     fn members(&mut self, ty: &str, body: &TypeBody) {
+        let instance = |m: &&TypeMember| {
+            !m.modifiers.is_static && matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name != "init")
+        };
+        for m in body.members.iter().filter(instance) {
+            let TypeMemberKind::Func(f) = &m.kind else { continue };
+            if body
+                .members
+                .iter()
+                .filter(instance)
+                .filter(|o| Self::member_func_name(o) == Some(&f.name.name))
+                .count()
+                > 1
+            {
+                self.overloaded_members.insert((ty.to_string(), f.name.name.clone()));
+                let params = f.params.iter().map(|p| param_info(p, f.func)).collect();
+                self.methods.insert((ty.to_string(), overload_kotlin(&f.name.name, &fn_labels(f))), params);
+            }
+        }
         for m in &body.members {
             match &m.kind {
                 TypeMemberKind::Func(f) => {
@@ -676,6 +702,13 @@ impl Decls {
                 }
                 _ => {}
             }
+        }
+    }
+
+    fn member_func_name(m: &TypeMember) -> Option<&String> {
+        match &m.kind {
+            TypeMemberKind::Func(f) => Some(&f.name.name),
+            _ => None,
         }
     }
 }

@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun PreferencesScreen(large: Boolean, modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Preferences", titleDisplay = (if (large) TitleDisplay.large else TitleDisplay.inline))
+    TopToolbar(title = "Preferences", titleDisplay = (if (large) TitleDisplay.large else TitleDisplay.inline), backLabel = String__common(CommonString.back))
   }) {
     ScrollView {
       VStack(modifier = modifier) {
@@ -25,7 +25,7 @@ inline fun PreferencesScreen(large: Boolean, modifier: Modifier = Modifier) {
 @Composable
 inline fun HelpScreen(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Help", titleDisplay = TitleDisplay.large)
+    TopToolbar(title = "Help", titleDisplay = TitleDisplay.large, backLabel = String__common(CommonString.back))
   }) {
     ScrollView {
       VStack(modifier = modifier) {

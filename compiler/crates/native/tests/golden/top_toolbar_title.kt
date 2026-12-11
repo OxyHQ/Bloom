@@ -16,7 +16,7 @@ inline fun ExploreScreen(noinline search: () -> Unit, modifier: Modifier = Modif
         Button({
           Icon(Icons.search)
         }, onPress = { search() }, label = "Search", iconOnly = true)
-      })
+      }, backLabel = String__common(CommonString.back))
   }) {
     ScrollView {
       VStack(modifier = modifier) {

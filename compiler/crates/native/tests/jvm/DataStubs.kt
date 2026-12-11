@@ -9,3 +9,31 @@ data class SourcePage<T>(val items: List<T>, val next: String?)
 
 /** Bloom's built-in `Date` (TimeExterns.kt's). */
 data class Date(val milliseconds: Double)
+
+/** Data.bloom's `QueryState<T>` and `PagedQueryState<T>`, which the observations' state is (`stateOf`, `pagedStateOf`). */
+data class QueryState<T>(
+  val value: T?,
+  val isLoading: Boolean,
+  val isStale: Boolean,
+  val updatedAt: Date?,
+  val isFetching: Boolean,
+  val isRefetching: Boolean,
+  val error: Throwable?,
+  val isPlaceholder: Boolean,
+  val handle: Any?,
+)
+
+data class PagedQueryState<T>(
+  val pages: List<T>,
+  val pageParams: List<Any?>,
+  val hasMore: Boolean,
+  val isLoadingMore: Boolean,
+  val isLoading: Boolean,
+  val isStale: Boolean,
+  val updatedAt: Date?,
+  val isFetching: Boolean,
+  val isRefetching: Boolean,
+  val error: Throwable?,
+  val isPlaceholder: Boolean,
+  val handle: Any?,
+)

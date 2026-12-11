@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 fun Status(modifier: Modifier = Modifier) {
   var status by remember { mutableStateOf<String?>("Thinking…") }
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Pepe", titleAlign = TextAlignment.center, titleAppearance = TitleAppearance.capsule, subtitle = { status })
+    TopToolbar(title = "Pepe", titleAlign = TextAlignment.center, titleAppearance = TitleAppearance.capsule, subtitle = { status }, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }
@@ -22,7 +22,7 @@ fun Status(modifier: Modifier = Modifier) {
 @Composable
 inline fun Handle(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Pepe", subtitle = { "@pepe" })
+    TopToolbar(title = "Pepe", subtitle = { "@pepe" }, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }
@@ -33,7 +33,7 @@ inline fun Marked(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", subtitleView = {
         Text("Official gemie")
-      })
+      }, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }

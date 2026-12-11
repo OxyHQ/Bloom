@@ -16,7 +16,7 @@
 pub use crate::ast::ExprId;
 pub use crate::check::{
     AssignRes, AwaitRes, Bound, CallRes, CheckResult, ClosureInfo, Conformance, DictBridge, FieldRes, Local,
-    LocalId, LocalKind, NameRes, Ordering, Recv, TryRes, ViewInfo, WitnessArg, Witnessed,
+    LocalId, LocalKind, NameRes, Ordering, Recv, TryRes, ViewInfo, WitnessArg, Witnessed, is_hook_name,
 };
 /// Copy-on-write ([`crate::cow`]): which `var`s own their array or dictionary and which reads copy
 /// it. The Kotlin backend holds an owned `var` as a `MutableList`/`MutableMap`, as the TypeScript

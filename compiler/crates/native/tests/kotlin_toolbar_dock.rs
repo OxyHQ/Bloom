@@ -34,7 +34,7 @@ fn a_top_toolbar_that_reveals_its_title_on_dock_and_a_screens_scroll_edge() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
         text.contains(
-            "TopToolbar(title = \"Nate\", titleReveal = TitleReveal.onDock, scrollEdge = ScrollEdge.auto)"
+            "TopToolbar(title = \"Nate\", titleReveal = TitleReveal.onDock, backLabel = String__common(CommonString.back), scrollEdge = ScrollEdge.auto)"
         ),
         "{text}"
     );

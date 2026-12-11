@@ -37,7 +37,7 @@ val session = EnvironmentKey("session", default = Session.signedOut)
 @Composable
 fun Account(modifier: Modifier = Modifier) {
   val session = bloom.golden.surfaceclosures.session.current
-  when (val s2 = session) {
+  when (val s2: Session = session) {
     Session.signedOut -> {
       Text("Sign in", modifier = modifier)
     }

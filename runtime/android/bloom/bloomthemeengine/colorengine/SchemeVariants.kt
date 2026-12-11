@@ -67,7 +67,7 @@ fun schemeMonochrome(source: Hct, isDark: Boolean, contrastLevel: Double): Dynam
 }
 
 fun buildScheme(variant: SchemeVariant, source: Hct, isDark: Boolean, contrastLevel: Double = 0.0, accents: AccentSources = AccentSources()): DynamicScheme {
-  return when (val s1 = variant) {
+  return when (val s1: SchemeVariant = variant) {
     SchemeVariant.vivid -> {
       return schemeVivid(source, isDark, contrastLevel, accents)
     }

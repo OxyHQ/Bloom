@@ -148,7 +148,15 @@ EOF
     for m in $modules; do echo "import $m"; done
     # The standard library modules with Kotlin of their own that no example uses are compiled through the bench too: an
     # app links a module only when its code names it.
-    printf '\nstruct App: View {\n  var body: some View {\n    Text("UIBench").task {\n'
+    # The data module (Data.bloom) is emitted only into an app that reads a keyed query or makes a Mutation: its hooks, its generic
+    # class's members and its toasts compile here, with BloomUI's QueryContent drawing the query.
+    printf '\nstruct App: View {\n'
+    printf '  @Query(key: ["uibench"]) private var count: Int = { signal in 3 }\n'
+    printf '  @State private var save = Mutation(success: "Saved", failure: "Failed") { (n: Int) in n * 2 }\n'
+    printf '  var body: some View {\n'
+    printf '    QueryContent(loading: count.isLoading, failed: count.isFailed, retry: { try? await count.refetch() }, skeleton: Text("…")) {\n'
+    printf '      Text("UIBench \\(count.value ?? 0)").onPress { save.start(1) }\n'
+    printf '    }\n    .task {\n'
     printf '      let vault = SecretVault(name: "uibench")\n'
     printf '      try? await vault.put(SecureRandom.bytes(32), for: "k", policy: .thisDeviceOnly)\n'
     printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'

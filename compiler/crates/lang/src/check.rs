@@ -14007,7 +14007,8 @@ fn ts_union_members(text: &str) -> Option<Vec<UnionMember>> {
         .collect()
 }
 
-pub(crate) fn is_hook_name(name: &str) -> bool {
+/// React's rule for a hook's name, which the language keeps (`useKeyedQuery`, what `@Query(key:)` lowers onto): `use` and a capital.
+pub fn is_hook_name(name: &str) -> bool {
     name.strip_prefix("use").and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_ascii_uppercase())
 }
 

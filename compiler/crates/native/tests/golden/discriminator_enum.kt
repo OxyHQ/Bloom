@@ -28,7 +28,7 @@ sealed interface Media {
 }
 
 fun urlOf(media: Media): String {
-  return when (val s1 = media) {
+  return when (val s1: Media = media) {
     is Media.Image -> {
       val image = s1._0
       image.url

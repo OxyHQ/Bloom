@@ -622,8 +622,50 @@ impl Emitter<'_> {
             }
             return out;
         }
-        let base = self.view_base(chain.base, ctor.as_deref(), indent);
         let (mut own, mut rest) = (Vec::new(), Vec::new());
+        let named = |m: &str| chain.mods.iter().any(|(n, _, _)| n.name == m);
+        // `Button(icon: .close, label: "Close")` (`bloomui::icon_button`): the Button configured as Bloom's icon buttons are, as the
+        // web's lowering writes it (each default before the modifiers written after it, which replace it), named by its label or the
+        // glyph's word of Bloom's.
+        let icon_button = match &chain.base.kind {
+            ExprKind::Call(call)
+                if ctor.as_deref() == Some("Button") && !self.decls.views.contains_key("Button") =>
+            {
+                bloom_lang::bloomui::icon_button(call)
+            }
+            _ => None,
+        };
+        let base = match &icon_button {
+            Some(form) => {
+                let q = pad(indent);
+                own.push(format!("\n{q}.iconOnly()"));
+                for (name, value) in bloom_lang::bloomui::ICON_BUTTON_DEFAULTS {
+                    if !named(name) {
+                        own.push(format!("\n{q}.{name}(.{value})"));
+                    }
+                }
+                if !named("label") {
+                    let label = match (form.label, form.word) {
+                        (Some(label), _) => self.expr(label),
+                        (None, word) => format!("String.common(.{})", word.unwrap_or("more")),
+                    };
+                    own.push(format!("\n{q}.{}({label})", swift_modifier("label", true)));
+                }
+                format!("Button(Icon({}))", self.expr(form.icon))
+            }
+            None => self.view_base(chain.base, ctor.as_deref(), indent),
+        };
+        // A toolbar that names no `.backLabel` names its Back with Bloom's word, in the person's language (the web's lowering).
+        if ctor.as_deref() == Some("TopToolbar")
+            && !self.decls.views.contains_key("TopToolbar")
+            && !named("backLabel")
+        {
+            own.push(format!(
+                "\n{}.{}(String.common(.back))",
+                pad(indent),
+                swift_modifier("backLabel", false)
+            ));
+        }
         // A Bloom border and adjacent corner describe one shape. SwiftUI propagates
         // the corner radius inward, so the border must be inside that corner.
         let mut mods = chain.mods;

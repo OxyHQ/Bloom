@@ -108,7 +108,7 @@ fun wuVolume(cube: WuBox, moment: List<Double>): Double {
 }
 
 fun wuBottom(cube: WuBox, direction: WuDirection, moment: List<Double>): Double {
-  return when (val s1 = direction) {
+  return when (val s1: WuDirection = direction) {
     WuDirection.red -> {
       return -moment[wuIndex(cube.r0, cube.g1, cube.b1)] + moment[wuIndex(cube.r0, cube.g1, cube.b0)] + moment[wuIndex(cube.r0, cube.g0, cube.b1)] - moment[wuIndex(cube.r0, cube.g0, cube.b0)]
     }
@@ -122,7 +122,7 @@ fun wuBottom(cube: WuBox, direction: WuDirection, moment: List<Double>): Double 
 }
 
 fun wuTop(cube: WuBox, direction: WuDirection, position: Long, moment: List<Double>): Double {
-  return when (val s2 = direction) {
+  return when (val s2: WuDirection = direction) {
     WuDirection.red -> {
       return moment[wuIndex(position, cube.g1, cube.b1)] - moment[wuIndex(position, cube.g1, cube.b0)] - moment[wuIndex(position, cube.g0, cube.b1)] + moment[wuIndex(position, cube.g0, cube.b0)]
     }
@@ -192,7 +192,7 @@ fun wuCut(one: WuBox, m: WuMoments): Pair<WuBox, WuBox>? {
   }
   var a = one
   var b = WuBox(r1 = one.r1, g1 = one.g1, b1 = one.b1)
-  when (val s3 = direction) {
+  when (val s3: WuDirection = direction) {
     WuDirection.red -> {
       a = a.copy(r1 = maxR.location)
       b = b.copy(r0 = a.r1)

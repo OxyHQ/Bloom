@@ -3995,6 +3995,7 @@ A `@Query`'s value: the data, and the state of its reads.
 ### `extension QueryState`
 
 - `func refetch() async throws`: Reads the key again now, superseding a read in flight.
+- `var isFailed: Bool`: The read failed with nothing to show (BloomUI's `QueryContent` draws the failure); a refetch that fails under data shown is not.
 
 ### `struct QuerySpec<T>`
 
@@ -4053,6 +4054,7 @@ A `@PagedQuery`'s value: its pages, and the state of its reads.
 
 - `func loadMore() async throws`: Reads the next page and appends it (nothing when there is none).
 - `func refetch() async throws`: Reads every page held again, in order.
+- `var isFailed: Bool`: The first page failed: nothing to show (BloomUI's `QueryContent` draws the failure).
 
 ### `func useKeyedQuery<T>(_ fetch: (TaskSignal) async throws -> T, key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, placeholder: ((T?, QueryKey?) -> T?)? = none, persists: Bool = true) -> QueryState<T>`
 

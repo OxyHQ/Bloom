@@ -21,7 +21,7 @@ enum class Key {
 }
 
 fun isOn(prefs: Prefs, key: Key): Boolean {
-  return when (val s1 = key) {
+  return when (val s1: Key = key) {
     Key.likes -> {
       prefs.likes
     }
@@ -35,7 +35,7 @@ fun isOn(prefs: Prefs, key: Key): Boolean {
 }
 
 fun patch(key: Key, value: Boolean): Partial<Prefs> {
-  return when (val s2 = key) {
+  return when (val s2: Key = key) {
     Key.likes -> {
       Partial<Prefs>(mapOf("likes" to value))
     }
@@ -49,7 +49,7 @@ fun patch(key: Key, value: Boolean): Partial<Prefs> {
 }
 
 fun crossed(prefs: Prefs, key: Key): Boolean {
-  return when (val s3 = key) {
+  return when (val s3: Key = key) {
     Key.likes -> {
       prefs.boosts
     }
@@ -63,7 +63,7 @@ fun crossed(prefs: Prefs, key: Key): Boolean {
 }
 
 fun either(a: Prefs, b: Prefs, key: Key): Boolean {
-  return when (val s4 = key) {
+  return when (val s4: Key = key) {
     Key.likes -> {
       a.likes
     }

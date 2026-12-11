@@ -25,6 +25,6 @@ inline fun Probe(compact: Boolean, noinline search: () -> Unit, modifier: Modifi
         Button({
           Text("search")
         }, label = "Search", onPress = { search() })
-      })
+      }, backLabel = String__common(CommonString.back))
 }
 

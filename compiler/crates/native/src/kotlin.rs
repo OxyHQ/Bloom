@@ -1503,7 +1503,19 @@ impl<'a> Emitter<'a> {
         let labels: Vec<String> =
             f.params.iter().map(|p| crate::param_info(p, true).label.unwrap_or_else(|| "_".into())).collect();
         let name = static_name(&crate::init_name(owner, labels.iter().map(|l| Some(l.as_str()))));
-        let ret = if f.ret.is_some() { format!("{owner}?") } else { owner.to_string() };
+        // A generic struct's value names its type parameters (`QuerySpec<T>`), which the function takes (`fun <T> QuerySpec__init…`).
+        let generics = self
+            .file
+            .ast
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ItemKind::Struct(st) if st.name.name == owner => Some(Self::generics(&st.generics)),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let owner_ty = format!("{owner}{generics}");
+        let ret = if f.ret.is_some() { format!("{owner_ty}?") } else { owner_ty.clone() };
         // The owner's def: the one with its fields (a file read inside an import cycle can hold another of the same name with none).
         let def = self
             .file
@@ -1558,7 +1570,7 @@ impl<'a> Emitter<'a> {
         if whole && object {
             let _ = writeln!(head, "{p}var self: {owner} = {owner}");
         } else if whole {
-            let _ = writeln!(head, "{p}var self: {owner}");
+            let _ = writeln!(head, "{p}var self: {owner_ty}");
         } else {
             for field in &fields {
                 let written = declared.iter().find(|(n, _, _)| *n == field.name);
@@ -2233,6 +2245,9 @@ impl<'a> Emitter<'a> {
             }
             if self.file.ast.items.iter().any(|i| matches!(i.kind, ItemKind::View(_))) {
                 out.push_str("import androidx.compose.ui.Modifier\nimport so.oxy.bloom.ui.*\n");
+            } else if calls_toast(&self.file.ast) {
+                // `toast(…)` (Data.bloom's `Mutation(success:failure:)`) is the runtime's callable object (Toast.kt), in BloomUI's package.
+                out.push_str("import so.oxy.bloom.ui.toast\n");
             }
         } else if self.widget {
             // A widget's views draw with Glance (`so.oxy.bloom.widget`): its nodes, its `Modifier` and its colours by name,
@@ -2731,6 +2746,14 @@ impl<'a> Emitter<'a> {
                 }
                 format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
             }
+            // A generic type of this file extended for some of its arguments (`extension Paged where T: PageOfItems`).
+            ItemKind::Extension(x)
+                if !x.constraints.is_empty()
+                    && self.decls.declared_here(&x.name.name, &self.file.path)
+                    && !self.decls.protocols.contains_key(&x.name.name) =>
+            {
+                self.constrained_extension(x)
+            }
             // A type the program declares takes its extensions' members inside its class.
             ItemKind::Extension(x) if self.decls.declared_here(&x.name.name, &self.file.path) => {
                 String::new()
@@ -2751,7 +2774,9 @@ impl<'a> Emitter<'a> {
             }
             ItemKind::Alias(a) => {
                 let ty = self.ty(&a.ty);
-                format!("{vis}typealias {} = {ty}\n", a.name.name)
+                // Its type parameters as written, as its uses name them (`ModelHandle<T>` of `typealias ModelHandle<T> = Foreign<"any">`),
+                // even when the expansion does not use them (kotlinc only warns).
+                format!("{vis}typealias {}{} = {ty}\n", a.name.name, Self::generics(&a.generics))
             }
             // The standard library's externs are the runtime's, hand-written in Kotlin under their
             // Bloom names (`so.oxy.bloom.std`'s `Externs.kt`).
@@ -2925,6 +2950,10 @@ impl<'a> Emitter<'a> {
                     if f.params.first().is_some_and(|p| p.name.name == "self") {
                         f.params.remove(0);
                     }
+                    // The lowered function takes the class's type parameters (`Mutation$callAsFunction<Input, Output>`); a member
+                    // has them from its class, and its own of the same names would shadow them (`fun <Input, Output>` in
+                    // `class Mutation<Input, Output>`: kotlinc reads the instance's `Input` as another type).
+                    f.generics.retain(|g| !self.owner_generics.contains(&g.name));
                     body.push_str(&self.func("", &f, None, indent));
                 } else {
                     let saved = std::mem::replace(&mut self.lowered_fn, true);
@@ -4039,7 +4068,10 @@ impl<'a> Emitter<'a> {
             .collect();
         let mut assoc = assoc;
         if self.decls.self_protocols.contains(&p.name.name) {
-            assoc.insert(0, format!("Self : {}", self.protocol_of(&p.name.name, "Self")));
+            // Inside the protocol its associated types are its own type parameters (`Item`), not a conformer's (`Self_Item`).
+            let mut args = vec!["Self".to_string()];
+            args.extend(self.assoc_names(&p.name.name));
+            assoc.insert(0, format!("Self : {}<{}>", p.name.name, args.join(", ")));
         }
         let generics = if assoc.is_empty() { String::new() } else { format!("<{}>", assoc.join(", ")) };
         format!("{vis}interface {}{generics}{supers}{}", p.name.name, Self::braces(body))
@@ -4089,6 +4121,94 @@ impl<'a> Emitter<'a> {
         }
         self.ext_where = saved_where;
         self.type_subst = saved;
+        out
+    }
+
+    /// `extension Paged where T: PageOfItems` of a generic type declared here: its members read what the constraints give the type's
+    /// parameters (`T.Item`, `replacingItems`), which a member of its class cannot (the class takes any `T`). Each is a Kotlin
+    /// extension of the type, its parameters bounded as the constraints say (`fun <T : PageOfItems<T, T_Item>, T_Item>
+    /// Paged<T>.mapItems(…)`), which a call reads as it reads a member.
+    fn constrained_extension(&mut self, x: &ExtensionDecl) -> String {
+        let generics: Vec<String> = self
+            .file
+            .ast
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ItemKind::Struct(s) if s.name.name == x.name.name => Some(&s.generics),
+                ItemKind::Class(c) if c.name.name == x.name.name => Some(&c.generics),
+                _ => None,
+            })
+            .map(|g| g.iter().map(|g| g.name.clone()).collect())
+            .unwrap_or_default();
+        let mut params = Vec::new();
+        let mut implied = Vec::new();
+        let mut scope = Vec::new();
+        let mut wheres = Vec::new();
+        for g in &generics {
+            let mut bounds = Vec::new();
+            for (_, bound) in x.constraints.iter().filter(|(n, _)| n.name == *g) {
+                bounds.push(match crate::type_name(bound) {
+                    Some(p) if self.decls.protocols.contains_key(&p) => {
+                        for a in self.assoc_names(&p) {
+                            implied.push(format!("{g}_{a}"));
+                            scope.push(format!("{g}.{a}"));
+                        }
+                        self.protocol_of(&p, g)
+                    }
+                    _ => self.ty(bound),
+                });
+            }
+            match bounds.as_slice() {
+                [] => params.push(g.clone()),
+                [one] => params.push(format!("{g} : {one}")),
+                many => {
+                    params.push(g.clone());
+                    wheres.extend(many.iter().map(|b| format!("{g} : {b}")));
+                }
+            }
+        }
+        params.extend(implied);
+        let receiver = format!("{}<{}>", x.name.name, generics.join(", "));
+        let head = params.join(", ");
+        let where_clause =
+            if wheres.is_empty() { String::new() } else { format!(" where {}", wheres.join(", ")) };
+        let saved = std::mem::replace(&mut self.assoc_scope, scope.clone());
+        let mut out = String::new();
+        for m in &x.body.members {
+            let vis = Self::visibility(m.visibility);
+            match &m.kind {
+                TypeMemberKind::Func(f) if !m.modifiers.is_static => {
+                    let text = self.func(vis, f, Some(&receiver), 0);
+                    // `func` reads the member's own associated types (its scope) and type parameters (`fun <U> `).
+                    self.assoc_scope = scope.clone();
+                    let text = if text.contains("fun <") {
+                        text.replacen("fun <", &format!("fun <{head}, "), 1)
+                    } else {
+                        text.replacen("fun ", &format!("fun <{head}> "), 1)
+                    };
+                    out.push_str(&text.replacen(" {\n", &format!("{where_clause} {{\n"), 1));
+                }
+                TypeMemberKind::Computed { name, ty: rty, body, setter: None } if !m.modifiers.is_static => {
+                    let rt = self.ty(rty);
+                    self.locals.push(HashMap::new());
+                    let body_text = self.block(&body.stmts, 2, Mode::Value);
+                    self.locals.pop();
+                    let _ = write!(
+                        out,
+                        "{vis}val <{head}> {receiver}.{}: {rt}{where_clause}\n  get() {{\n{body_text}  }}\n",
+                        kw(&name.name)
+                    );
+                }
+                _ => {
+                    self.unsupported(
+                        m.span,
+                        format!("this member of a constrained extension of `{}`", x.name.name),
+                    );
+                }
+            }
+        }
+        self.assoc_scope = saved;
         out
     }
 
@@ -4216,6 +4336,14 @@ impl<'a> Emitter<'a> {
             f.name.name = format!("Optional_{}", f.name.name);
             renamed = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
             &renamed
+        } else if let TypeMemberKind::Func(f) = &m.kind
+            && self.decls.overloaded_members.contains(&(ty.to_string(), f.name.name.clone()))
+        {
+            // Methods told apart by their labels (`spelled(digits:)`, `spelled(currency:)`): named by them, as their calls name them.
+            let mut f = f.clone();
+            f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
+            renamed = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
+            &renamed
         } else {
             m
         };
@@ -4293,6 +4421,16 @@ impl<'a> Emitter<'a> {
             // A struct's `mutating func`: its lowered function (`class_body`).
             TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
                 String::new()
+            }
+            // One of the type's methods that share a name and differ by their labels: named by them (`invalidate_0_exactly_refetch`),
+            // as its calls name it.
+            TypeMemberKind::Func(f)
+                if !m.modifiers.is_static
+                    && self.decls.overloaded_members.contains(&(ty.to_string(), f.name.name.clone())) =>
+            {
+                let mut f = f.clone();
+                f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
+                self.func(&vis, &f, None, indent)
             }
             TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
             // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
@@ -4479,7 +4617,9 @@ impl<'a> Emitter<'a> {
         let suspend = if f.is_async { "suspend " } else { "" };
         // A hook (a function with `@State var`s, or calling a hook) composes: its state is
         // remembered in its caller's composition.
-        let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()));
+        // A hook by React's rule (`useKeyedQuery`) that calls another (`useKeyedQueryState`, Compose's) composes too.
+        let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()))
+            || (bloom_lang::backend::is_hook_name(&f.name.name) && calls_hook(&f.body));
         let composable = if returns_view || hook { "@Composable " } else { "" };
         let recv = receiver.map(|r| format!("{r}.")).unwrap_or_default();
         let (type_params, where_clause) = self.type_params(f);
@@ -6433,7 +6573,15 @@ impl<'a> Emitter<'a> {
         if m.arms.iter().any(|a| matches!(a.pattern.kind, PatternKind::Tuple(_))) {
             return self.match_tests(m, &scrutinee, &subject, indent, mode, modifier);
         }
-        let mut out = format!("{p}when (val {subject} = {scrutinee}) {{\n");
+        // A name the checker narrowed present (`guard let retry else { … }; switch retry`): its subject is typed as the narrowed
+        // value, which kotlinc does not carry into the `when`'s own `val` (it asked for a `null` arm).
+        // (The Kotlin `val` of `guard let retry` is the parameter itself, smart cast: a name's checked type is what it is here.)
+        let typed = match (&m.scrutinee.kind, self.ty_of(&m.scrutinee).cloned()) {
+            (ExprKind::Name(_), Some(ty @ Ty::Adt(..))) => self.kty(&ty).map(|t| format!(": {t}")),
+            _ => None,
+        }
+        .unwrap_or_default();
+        let mut out = format!("{p}when (val {subject}{typed} = {scrutinee}) {{\n");
         let mut has_else = false;
         for (i, arm) in m.arms.iter().enumerate() {
             let (head, binds) = self.arm_head(&arm.pattern, enum_ty.as_ref(), &subject, indent + 2);
@@ -8650,6 +8798,11 @@ impl<'a> Emitter<'a> {
         if !bar_mods.is_empty() {
             args.push(format!("modifier = Modifier{bar_mods}"));
         }
+        // A toolbar that names no `.backLabel` names its Back with Bloom's word, in the person's language (`bloomui`'s lowering on the web).
+        if !args.iter().any(|a| a.starts_with("backLabel = ")) && !self.decls.views.contains_key("TopToolbar")
+        {
+            args.push("backLabel = String__common(CommonString.back)".into());
+        }
         args
     }
 
@@ -8835,10 +8988,11 @@ impl<'a> Emitter<'a> {
                         args.push(format!("scrollEdge = {v}"));
                     }
                 }
-                // `.backLabel(…)`: the back button's accessible name.
+                // `.backLabel(…)`: the back button's accessible name (over the toolbar's default, read before it).
                 "backLabel" => {
                     if let Some(a) = call.args.first() {
                         let v = self.expr(&a.value);
+                        args.retain(|a| !a.starts_with("backLabel = "));
                         args.push(format!("backLabel = {v}"));
                     }
                 }
@@ -8876,7 +9030,12 @@ impl<'a> Emitter<'a> {
                             if matches!(safe, Some(None) | Some(Some(ExprKind::Bool(true)))) {
                                 own.push("topToolbarSafeArea = true".to_string());
                             }
-                            args.extend(self.top_toolbar_args(&h, indent));
+                            // The screen's own `.backLabel` (read before it) names the Back over the toolbar's default.
+                            let named = args.iter().any(|a| a.starts_with("backLabel = "));
+                            let bar = self.top_toolbar_args(&h, indent);
+                            args.extend(
+                                bar.into_iter().filter(|a| !(named && a.starts_with("backLabel = "))),
+                            );
                         }
                         // A view that is the screen's top toolbar (`.topToolbar(toolbar())`, a function that returns one): drawn in
                         // the toolbar's place.
@@ -10130,7 +10289,24 @@ impl<'a> Emitter<'a> {
         } else {
             0
         };
-        for a in call.args.iter().filter(|_| !runs) {
+        // `Button(icon: .close, label: "Close")` (`bloomui::icon_button`): its icon is its content, its label (or the glyph's word of
+        // Bloom's) its name, and it is icon-only; the configuration it takes by default is added after its modifiers (below).
+        let icon_button = (node == "Button" && !self.decls.views.contains_key("Button"))
+            .then(|| bloom_lang::bloomui::icon_button(call))
+            .flatten();
+        if let Some(form) = &icon_button {
+            let glyph = self.token_or_expr("Icon", "icon", form.icon);
+            args.push(format!("{{\n{}Icon({glyph})\n{p}}}", pad(indent + 1)));
+            args.push("iconOnly = true".into());
+            if !mods.iter().any(|(n, _)| *n == "label") {
+                let label = match (form.label, form.word) {
+                    (Some(label), _) => self.expr(label),
+                    (None, word) => format!("String__common(CommonString.{})", word.unwrap_or("more")),
+                };
+                args.push(format!("label = {label}"));
+            }
+        }
+        for a in call.args.iter().filter(|_| !runs && icon_button.is_none()) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
                 ("AiChatShell", None) if positional == 0 => self.view_arg(&a.value, indent),
@@ -11937,6 +12113,23 @@ impl<'a> Emitter<'a> {
         if !card_padding.is_empty() {
             card_padding.reverse();
             args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
+        }
+        // An icon button's configuration (`ICON_BUTTON_DEFAULTS`), each unless a modifier gave its own.
+        if icon_button.is_some() {
+            for (param, value) in bloom_lang::bloomui::ICON_BUTTON_DEFAULTS {
+                let head = format!("{param} = ");
+                let given = args.iter().any(|a| a.starts_with(&head))
+                    || (param == "tint" && args.iter().any(|a| a == "inverted = true"));
+                if !given {
+                    let class = match param {
+                        "tint" => "Tone",
+                        "style" => "ButtonStyle",
+                        "shape" => "ButtonShape",
+                        _ => "ButtonSize",
+                    };
+                    args.push(format!("{head}{class}.{value}"));
+                }
+            }
         }
         // `Button(Icon(.more))`: an icon-only button, React's square (`isSquare`, the icon
         // variant): as wide as it is high, with the icon button's glyph.
@@ -14637,6 +14830,29 @@ impl<'a> Emitter<'a> {
                 }
                 let recv_ty = self.receiver_type(base).unwrap_or_default();
                 let recv_ty = recv_ty.trim_end_matches('?').to_string();
+                // A method overloaded by its labels: the one the checker picked (`QueryCache$invalidate$0$exactly$refetch`), by the
+                // member name its declaration has (`invalidate_0_exactly_refetch`).
+                let overload = match self.file.checked.calls.get(&_e.id) {
+                    Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                        if self
+                            .decls
+                            .overloaded_members
+                            .contains(&(recv_ty.clone(), method.name.clone())) =>
+                    {
+                        func.split_once('$')
+                            .map(|(_, member)| member)
+                            .filter(|m| m.contains(bloom_lang::backend::OVERLOAD))
+                            .map(|m| m.replace('$', "_"))
+                    }
+                    _ => None,
+                };
+                if let Some(member) = overload {
+                    let params = self.decls.methods.get(&(recv_ty.clone(), member.clone())).cloned();
+                    let b = self.expr(base);
+                    let mut args = self.args_by(params.as_deref(), call);
+                    args.extend(self.witness_args(_e.id));
+                    return format!("{b}.{member}({})", args.join(", "));
+                }
                 let params = self.decls.methods.get(&(recv_ty.clone(), method.name.clone())).cloned();
                 let b = self.expr(base);
                 let mut args = self.args_by(params.as_deref(), call);
@@ -15128,6 +15344,39 @@ fn mentions_ident(block: &Block, field: &str) -> bool {
             }
         });
     }
+    found
+}
+
+/// Whether `body` calls a hook by name (`useModelQuery(…)`).
+fn calls_hook(body: &Block) -> bool {
+    let mut found = false;
+    for stmt in &body.stmts {
+        bloom_lang::analysis::walk_stmt(stmt, &mut |node| {
+            if let bloom_lang::analysis::Node::Expr(e) = node
+                && let ExprKind::Call(c) = &e.kind
+                && let ExprKind::Name(n) = &c.callee.kind
+            {
+                found |= bloom_lang::backend::is_hook_name(n);
+            }
+        });
+    }
+    found
+}
+
+/// Whether the file calls Bloom's `toast` (`toast(m, type:)`, `toast.error(m)`).
+fn calls_toast(file: &File) -> bool {
+    let mut found = false;
+    bloom_lang::analysis::walk_file(file, &mut |node| {
+        if let bloom_lang::analysis::Node::Expr(e) = node
+            && let ExprKind::Call(c) = &e.kind
+        {
+            let callee = match &c.callee.kind {
+                ExprKind::Field(object, _) => object,
+                _ => &c.callee,
+            };
+            found |= matches!(&callee.kind, ExprKind::Name(n) if n == "toast");
+        }
+    });
     found
 }
 

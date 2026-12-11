@@ -46,7 +46,7 @@ fun isExternal(mode: Mode): Boolean {
 }
 
 fun label(e: Employment): String {
-  return when (val s1 = e) {
+  return when (val s1: Employment = e) {
     Employment.fullTime -> {
       return "Full time"
     }
