@@ -586,9 +586,9 @@ private class PageLens(private val density: Float, context: android.content.Cont
 }
 
 /**
- * The base's trigger record for a glass value: Bloom's one glass (`GlassTokens`, spec.glass): its blur, its veil (the theme's
- * background at the scheme's veil, a floating panel's at the overlay's [overlay], or a tinted glass's own colour at its opacity, the
- * tinted veil by default), and the upstream base's absorb. There is no clear glass: every glass is veiled and blurred.
+ * The base's trigger record for a glass value: Bloom's one glass (`GlassTokens`, spec.glass): its blur (a floating panel's [overlay]
+ * wider), its veil (the theme's background at the scheme's veil, a floating panel's at the overlay's, or a tinted glass's own colour at
+ * its opacity, the tinted veil by default), and the upstream base's absorb. There is no clear glass: every glass is veiled and blurred.
  */
 @Composable
 private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): GlassTriggerConfigRecord {
@@ -597,7 +597,7 @@ private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): Gl
   val dark = LocalDark.current
   return remember(veil, tint != null, value.tintOpacity, dark, overlay) {
     GlassTriggerConfigRecord(
-      blur = GlassTokens.BlurDp,
+      blur = if (overlay) GlassTokens.OverlayBlurDp else GlassTokens.BlurDp,
       tintColor = android.graphics.Color.valueOf(veil.toArgb()),
       tintOpacity = if (tint != null) value.tintOpacity?.value ?: GlassTokens.TintedVeil
       else if (overlay) (if (dark) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight)

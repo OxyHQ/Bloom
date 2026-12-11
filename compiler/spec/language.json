@@ -1267,7 +1267,7 @@
       "Bloom's one glass (ADR 0014, ADR 0017), the same numbers on every platform: Android's recipe (GlassRecipe, bloomGlass), the web's --glass-* tokens (runtime/web/scripts/dom/generate.ts) and iOS's material read them. There is no clear glass: every glass is tinted and blurred.",
       "light, dark: blur, the body's Gaussian blur radius in dp (Android's createBlurEffect radius; sigma = 0.57735 radius + 0.5 device px, about 3 CSS px for 5); saturation, the colour of what is behind kept (1 as it is); black and white, the levels its luminance is lifted to; rollOff, how much of a bright backdrop is held back (dark only); veil, the share of the theme's background laid over the body; rimAlpha, the rim light on the sides, where the light (from above and below) does not fall.",
       "tinted: the veil of a tinted glass (glassProminent: the button's own colour) in place of the background's.",
-      "overlay: the veil of the glass a floating panel is made of (a menu, a popover, a hover card, a select's list, a date picker, a dialog, a sheet), light and dark: the same glass as a bar's islands, more opaque, so what it holds reads over busy content.",
+      "overlay: the glass a floating panel is made of (a menu, a popover, a hover card, a select's list, a date picker, a dialog, a sheet): the same glass as a bar's islands, more opaque and more blurred, so what it holds reads over busy content and the text behind it does not (veil, light and dark, near opaque but still tinted glass; blur, its own radius in dp, about 6 CSS px for 10). A bar's islands and toolbars keep light and dark.",
       "rim: the rim light, width dp inside the edge; its colour is the glass under it passed through vibrance (Android's glassVibrant: gain times saturation, plus lift).",
       "state: the layer a highlighted row or control lays over the glass: its content colour at hover (hover, keyboard focus, chosen) and pressed, never an opaque fill.",
       "media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
@@ -1291,7 +1291,7 @@
       "rimAlpha": 1
     },
     "tinted": { "veil": 0.72 },
-    "overlay": { "light": { "veil": 0.5 }, "dark": { "veil": 0.4 } },
+    "overlay": { "blur": 10, "light": { "veil": 0.85 }, "dark": { "veil": 0.78 } },
     "rim": { "width": 1, "vibrance": { "gain": 0.9117, "saturation": 1.29, "lift": 0.1471 } },
     "state": { "hover": 0.1, "pressed": 0.14 },
     "media": { "canvas": "#000000", "ink": "#ffffff", "scrim": 0.6 },

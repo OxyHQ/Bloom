@@ -275,9 +275,11 @@
   mask-composite: subtract;
 }
 /* A floating panel's glass (`glass(e, true, 'overlay')`: a menu, a popover, a hover card, a select's list, a date picker, a dialog, a sheet)
-   is the same glass under a more opaque veil (`--glass-overlay-veil`, `spec.glass.overlay`), so what it holds reads over busy content. */
+   is the same glass under a more opaque veil and a wider blur (`--glass-overlay-veil`, `--glass-overlay-body`, `spec.glass.overlay`), so what
+   it holds reads over busy content and the text behind it does not. */
 .bl-glass[data-bl-glass="overlay"] {
   --glass-veil: var(--glass-overlay-veil);
+  --glass-body: var(--glass-overlay-body);
 }
 /* A tinted glass (`glassProminent`) is veiled in its own colour. */
 .bl-button-glassProminent {

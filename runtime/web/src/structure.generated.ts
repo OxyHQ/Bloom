@@ -591,7 +591,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-glass::before,.bl-glass::after{content:"";position:absolute;inset:0;box-sizing:border-box;border-radius:inherit;pointer-events:none}
 .bl-glass::before{z-index:-2;background-color:color-mix(in srgb,var(--glass-tint, var(--background)) calc(var(--glass-veil) * 100%),transparent);-webkit-backdrop-filter:var(--glass-body);backdrop-filter:var(--glass-body)}
 .bl-glass::after{z-index:-1;padding:var(--glass-rim-width);-webkit-backdrop-filter:var(--glass-rim);backdrop-filter:var(--glass-rim);mask:linear-gradient(#000 0%,rgb(0 0 0 / var(--glass-rim-alpha)) var(--glass-rim-stop),rgb(0 0 0 / var(--glass-rim-alpha)) calc(100% - var(--glass-rim-stop)),#000 100%) padding-box,linear-gradient(#000 0 0) content-box;mask-composite:subtract}
-.bl-glass[data-bl-glass=overlay]{--glass-veil: var(--glass-overlay-veil)}
+.bl-glass[data-bl-glass=overlay]{--glass-veil: var(--glass-overlay-veil);--glass-body: var(--glass-overlay-body)}
 .bl-button-glassProminent{--glass-tint: var(--bl-btn-bg);--glass-veil: var(--glass-tinted-veil)}
 :root :is(.bl-button-group>.bl-glass,.bl-button-group>.bl-menu-trigger>.bl-glass)::before{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 :root :is(.bl-button-group>.bl-glass,.bl-button-group>.bl-menu-trigger>.bl-glass)::after{content:none}

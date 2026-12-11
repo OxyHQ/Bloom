@@ -148,7 +148,7 @@ test('no glass fades or blurs itself: an opacity or a filter on a glass would ma
   expect(found).toEqual([]);
 });
 
-test('a floating panel is the same glass under the overlay’s veil, more opaque than an island’s, per scheme', () => {
+test('a floating panel is the same glass under the overlay’s veil and blur, more opaque and more blurred than an island’s, per scheme', () => {
   const panel = document.createElement('div');
   glass(panel, true, 'overlay');
   expect(panel.getAttribute('data-bl-glass')).toBe('overlay');
@@ -162,9 +162,32 @@ test('a floating panel is the same glass under the overlay’s veil, more opaque
   const darkOverlay = /\[data-bloom-scheme=dark\]\{[^}]*--glass-overlay-veil:([\d.]+)/;
   expect(island(lightOverlay)).toBeGreaterThan(island(light));
   expect(island(darkOverlay)).toBeGreaterThan(island(dark));
+  // Near opaque, so what is behind does not show through (the owner's hover card over a Follow button), and still glass.
+  for (const veil of [island(lightOverlay), island(darkOverlay)]) {
+    expect(veil).toBeGreaterThanOrEqual(0.75);
+    expect(veil).toBeLessThan(1);
+  }
+  // Its body is the island's filter under a wider blur, so the text behind it does not read.
+  const blur = (scheme: RegExp) => {
+    const body = scheme.exec(sheet)?.[1] ?? '';
+    return {
+      px: Number(/blur\(([\d.]+)px\)/.exec(body)?.[1]),
+      rest: body.replace(/blur\([^)]*\)/, ''),
+    };
+  };
+  for (const [overlay, body] of [
+    [/:root\{[^}]*--glass-overlay-body:([^;}]+)/, /:root\{[^}]*--glass-body:([^;}]+)/],
+    [
+      /\[data-bloom-scheme=dark\]\{[^}]*--glass-overlay-body:([^;}]+)/,
+      /\[data-bloom-scheme=dark\]\{[^}]*--glass-body:([^;}]+)/,
+    ],
+  ] as const) {
+    expect(blur(overlay).px).toBeGreaterThan(1.5 * blur(body).px);
+    expect(blur(overlay).rest).toBe(blur(body).rest);
+  }
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
   expect(css).toContain(
-    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); }',
+    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); --glass-body: var(--glass-overlay-body); }',
   );
   // Every floating panel asks for it.
   for (const file of [
