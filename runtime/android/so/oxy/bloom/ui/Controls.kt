@@ -310,10 +310,11 @@ fun Submenu(
 
 /**
  * `Item("Anyone").tag("anyone")`: a menu's row: its glyph (`.icon`, 20dp in the menu's quiet ink,
- * or the negative one of a `.destructive()` row), its title, and a tick when it is `.checked(…)` or
- * its section's selection. Choosing it runs `onPress` and closes the menu (not with `.keepOpen()`).
- * A `.subtitle(…)` is taken and not drawn: Bloom's DropdownMenu, which this sheet draws, has no
- * second line (the spec: "drawn by the lens menu"), so the lens menu draws it when it lands here.
+ * or the negative one of a `.destructive()` row), or a person's or a workspace's picture in its place
+ * (`.avatar(DestinationAvatar(…), .squircle)`: Bloom's [Avatar], 20dp, round unless a silhouette is
+ * given; the skeleton disc while it loads), its title over its `.subtitle(…)` (the caption in the
+ * quiet ink), and a tick when it is `.checked(…)` or its section's selection. Choosing it runs
+ * `onPress` and closes the menu (not with `.keepOpen()`). The lens menu draws the same row from it.
  */
 @Composable
 fun Item(
@@ -328,6 +329,8 @@ fun Item(
   checked: Boolean? = null,
   keepOpen: Boolean = false,
   onPress: (() -> Unit)? = null,
+  avatar: DestinationAvatar? = null,
+  avatarShape: AvatarShape? = null,
   modifier: Modifier = Modifier,
 ) {
   val selection = LocalMenuSelection.current
@@ -341,6 +344,8 @@ fun Item(
       MenuRow(
         title, icon, subtitle, destructive, disabled, keepOpen,
         checked = if (choice) selection!!.get() == tag else checked,
+        avatar = avatar,
+        avatarShape = avatarShape,
         press = { if (choice) selection!!.set(tag!!); onPress?.invoke() },
       ),
     )
@@ -386,7 +391,9 @@ fun Item(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(MenuGeometry.itemGap),
     ) {
-      if (icon != null) {
+      if (avatar != null) {
+        Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) { MenuAvatar(avatar, avatarShape) }
+      } else if (icon != null) {
         Box(Modifier.size(MenuGeometry.leading), contentAlignment = Alignment.Center) {
           Icon(
             icon,
@@ -395,9 +402,23 @@ fun Item(
           )
         }
       }
-      Text(title, font = Font.body, foreground = ink, lines = 1, modifier = Modifier.weight(1f))
+      if (subtitle.isNullOrEmpty()) {
+        Text(title, font = Font.body, foreground = ink, lines = 1, modifier = Modifier.weight(1f))
+      } else {
+        Column(Modifier.weight(1f)) {
+          Text(title, font = Font.body, foreground = ink, lines = 1)
+          Text(subtitle, font = Font.caption1Regular, foreground = if (disabled) Colors.textTertiary else Colors.muted, lines = 1)
+        }
+      }
     }
   }
+}
+
+/** A menu row's picture (`Item(…).avatar(…)`), its glyph's 20dp: the skeleton disc while it loads, else Bloom's [Avatar] in its silhouette. */
+@Composable
+internal fun MenuAvatar(avatar: DestinationAvatar, shape: AvatarShape?) {
+  if (avatar.loading) Skeleton("circle", modifier = Modifier.size(MenuGeometry.leading))
+  else Avatar(avatar.url, MenuGeometry.leading, name = avatar.name, shape = shape ?: AvatarShape.circle)
 }
 
 /** The editor stays multiline even when its visible viewport is a single line. Compose owns

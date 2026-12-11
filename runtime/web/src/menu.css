@@ -74,11 +74,34 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.bl-menu-destructive > .bl-menu-text {
+.bl-menu-destructive > .bl-menu-text,
+.bl-menu-destructive > .bl-menu-copy > .bl-menu-text {
   color: var(--bl-menu-destructive);
 }
-.bl-menu-item[aria-disabled="true"] > .bl-menu-text {
+.bl-menu-item[aria-disabled="true"] > .bl-menu-text,
+.bl-menu-item[aria-disabled="true"] > .bl-menu-copy > :is(.bl-menu-text, .bl-menu-subtitle) {
   color: var(--bl-menu-disabled);
+}
+/* A row with a second line (`.subtitle`): the label over it in one column in the label's place (the kit's row `description`:
+   `caption-1-regular` in the quiet ink), each one line. */
+.bl-menu-copy {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bl-menu-subtitle {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--bl-menu-text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bl-menu-subtitle[hidden] {
+  display: none;
 }
 .bl-menu-leading {
   flex-shrink: 0;

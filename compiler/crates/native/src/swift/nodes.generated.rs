@@ -215,7 +215,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("InputGroup", &["size", "invalid", "disabled"]),
     ("InputGroupAddon", &["divider", "flush"]),
     ("InputOtp", &["length", "characters", "onComplete", "invalid", "disabled", "groupSize", "autoFocus"]),
-    ("Item", &["icon", "iconSize", "iconForeground", "subtitle", "destructive", "disabled", "checked", "keepOpen", "onPress", "testID", "tag", "shortcut", "id"]),
+    ("Item", &["avatar", "icon", "iconSize", "iconForeground", "subtitle", "destructive", "disabled", "checked", "keepOpen", "onPress", "testID", "tag", "shortcut", "id"]),
     ("Kbd", &["size"]),
     ("KeyboardOverlay", &[]),
     ("Label", &["size", "required", "disabled"]),

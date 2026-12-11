@@ -5,8 +5,10 @@
 // - **The trigger** is the view the menu is given, in a wrapper the panel is placed against
 //   (`TriggerSlot`): a button that toggles the menu (`aria-haspopup="menu"`, `aria-expanded`).
 // - **Rows** (`floating/menu-rows.tsx`, `shared.tsx`): `Item`s, 28px at `md`, 8px in, a 20px glyph
-//   8px before the label in the menu's quiet ink (`.icon`), a negative label and glyph
-//   (`.destructive`), a disabled label in the palette's disabled ink. A `.checked` row is a
+//   8px before the label in the menu's quiet ink (`.icon`), or a person's or a workspace's picture
+//   in its place (`.avatar`: Bloom's `Avatar`, 20 across, round or the silhouette it is given), a
+//   second line under the label in the quiet ink (`.subtitle`, the caption), a negative label and
+//   glyph (`.destructive`), a disabled label in the palette's disabled ink. A `.checked` row is a
 //   `menuitemcheckbox` with Bloom's check in a 36px gutter; a `Section` with a `.selection` holds
 //   `menuitemradio` rows, its chosen one with a dot. Hover, keyboard focus, a press and a checked
 //   row share the highlight. A `Section`'s `.title` is a caption over its rows; a section is set
@@ -26,6 +28,9 @@ import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
 import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
+import type { DestinationAvatarValue } from './bottom-bar';
+import { Avatar, Skeleton } from './display';
+import { ownCall } from './environment';
 import { Icon, own, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
 import { colors } from './tokens.generated';
@@ -45,6 +50,9 @@ interface SectionElement extends BloomElement {
   $selection?: readonly [Value<string | null | undefined>, (value: string) => unknown];
   $mark?: () => void;
 }
+
+/** A row's picture (`.avatar`), as big as its glyph: the kit's `xs` avatar. */
+const ROW_AVATAR = 20;
 
 /** `MENU_WIDTH`: the menu's floor. */
 const MIN_WIDTH = 266;
@@ -70,6 +78,8 @@ export function Item(title: Value<string>): BloomElement {
     text.textContent = t ?? '';
   });
   row.appendChild(text);
+  // The label and its second line (`.subtitle`), one column in the label's place once there is a second line.
+  let copy: HTMLElement | null = null;
   let leading: BloomElement | null = null;
   let destructive = false;
   let ink: string | null = null;
@@ -99,8 +109,47 @@ export function Item(title: Value<string>): BloomElement {
       const box = el('span', 'bl-menu-leading');
       leading = Icon(glyph as Value<string>);
       box.appendChild(leading);
-      row.insertBefore(box, text);
+      row.insertBefore(box, copy ?? text);
       paintGlyph();
+    },
+    // `.avatar(DestinationAvatar(url:name:loading:), .squircle)`: a person's or a workspace's picture in the glyph's place (the kit's
+    // menu row with an `avatar`), 20 across: the picture, else the initial of the name on its tint; the skeleton disc while it loads.
+    // Round unless a silhouette is given (a team, a workspace: `.squircle`, so it reads apart from a person in the same menu).
+    avatar: (
+      picture: Value<DestinationAvatarValue | null | undefined>,
+      shape?: Value<string | null | undefined>,
+    ) => {
+      const box = el('span', 'bl-menu-leading');
+      box.setAttribute('aria-hidden', 'true');
+      bind(picture, (given) => {
+        if (!given) {
+          box.replaceChildren();
+          return;
+        }
+        if (given.loading) {
+          const disc = Skeleton('circle');
+          disc.style.width = disc.style.height = `${ROW_AVATAR}px`;
+          box.replaceChildren(disc);
+          return;
+        }
+        const face = Avatar(given.url ?? '', { name: given.name ?? '' });
+        ownCall(face, 'size', [ROW_AVATAR]);
+        if (shape !== undefined) ownCall(face, 'shape', [shape]);
+        box.replaceChildren(face);
+      });
+      row.insertBefore(box, copy ?? text);
+    },
+    // `.subtitle("Admin")`: a second line under the label (the kit's row `description`), the caption in the menu's quiet ink; the row
+    // says both ("Acme, Admin").
+    subtitle: (v: Value<string | null | undefined>) => {
+      const line = el('span', 'bl-menu-subtitle');
+      copy = el('span', 'bl-menu-copy');
+      row.insertBefore(copy, text);
+      copy.append(text, line);
+      bind(v, (said) => {
+        line.textContent = said ?? '';
+        line.hidden = !said;
+      });
     },
     iconSize: (size: Value<string | number>) => {
       const own = leading?.$own?.size as ((v: Value<string | number>) => void) | undefined;

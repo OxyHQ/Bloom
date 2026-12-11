@@ -3032,6 +3032,7 @@
       "constructors": ["Item"],
       "universal": false,
       "modifiers": [
+        "avatar",
         "icon",
         "iconSize",
         "iconForeground",
@@ -3045,7 +3046,8 @@
         "tag",
         "shortcut",
         "id"
-      ]
+      ],
+      "params": { "avatar": ["value", "shapeName?"] }
     },
     "menuSubmenu": {
       "constructors": ["Submenu"],

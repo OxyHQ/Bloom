@@ -489,6 +489,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "iconForeground",
     "destructive",
     "checked",
+    // A menu row's picture in its glyph's place (`menu.ts`).
+    "avatar",
     "keepOpen",
     "tag",
     "selection",

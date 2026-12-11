@@ -1,0 +1,19 @@
+// A workspace switcher's rows on Kotlin: each a workspace's picture in the glyph's place (round for a person's, the squircle for a
+// team's, or chosen between them), its role as the second line, the active one checked.
+public struct Workspaces: View {
+  let personal: String?
+  let team: String?
+  let kind: String
+  @State var current = "me"
+
+  var body: some View {
+    Menu(Text("Workspace")) {
+      Section {
+        Item("Nate").avatar(DestinationAvatar(url: personal, name: "Nate")).subtitle("Personal").checked(current == "me").onPress { current = "me" }
+        Item("Oxy").avatar(DestinationAvatar(url: team, name: "Oxy"), .squircle).subtitle("Admin").checked(current == "oxy").onPress { current = "oxy" }
+        Item("Loading").avatar(DestinationAvatar(url: none, loading: true), kind == "personal" ? .circle : .squircle)
+      }
+      .title("Workspaces")
+    }
+  }
+}

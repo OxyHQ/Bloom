@@ -867,10 +867,11 @@ Imported from `@oxy.so/bloom-language`.
 
 Modifiers:
 
+- [`.avatar()`](bloom-language-modifiers.mdx#avatar) `(value: DestinationAvatar, shape?: ShapeNameToken)`: A person's or a workspace's picture in the glyph's place, 20 across (a switcher's choices): the picture, else the initial of the name on its tint, the skeleton disc while it loads; round unless a silhouette is given (`.squircle` for a team or a workspace). Bloom's menu on the web, the lens menu and the sheet's on Android draw it; the system menu on iOS draws its title and subtitle, without the picture.
 - [`.icon()`](bloom-language-modifiers.mdx#icon) `(value: IconComponent)`
 - [`.iconSize()`](bloom-language-modifiers.mdx#iconsize) `(value: IconSizeToken)`: The glyph's size: an icon rung or a numeric size (`'22'`), over the menu's 20pt. Bloom's menus and the lens menu draw it; the system menu on iOS draws its own.
 - [`.iconForeground()`](bloom-language-modifiers.mdx#iconforeground) `(value: InkToken)`: The glyph's ink, a colour role, over the menu's (its quiet ink, or the negative one of a destructive row). Bloom's menus and the lens menu draw it; the system menu on iOS draws its own.
-- [`.subtitle()`](bloom-language-modifiers.mdx#subtitle) `(value: string | undefined)`: A second, quieter line under the title (drawn by the lens menu on Android and OxyOS).
+- [`.subtitle()`](bloom-language-modifiers.mdx#subtitle) `(value: string | undefined)`: A second, quieter line under the title (the caption in the menu's quiet ink): drawn by Bloom's menu on the web and the lens menu on Android and OxyOS.
 - [`.destructive()`](bloom-language-modifiers.mdx#destructive) `()`: Drawn in the theme's negative colour: an action that deletes or leaves.
 - [`.disabled()`](bloom-language-modifiers.mdx#disabled) `(value?: boolean)`
 - [`.checked()`](bloom-language-modifiers.mdx#checked) `(value: boolean)`: A check mark: the row is a toggle that is on.

@@ -6012,8 +6012,8 @@ An avatar in place of the disc (Bloom's avatar, with its presence).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
-- Signature: `.avatar(value: NotificationAvatar)`
-- Taken by: [notification](bloom-language-nodes.mdx#notification)
+- Signature: `.avatar(value: NotificationAvatar)`; on a menu row `.avatar(value: DestinationAvatar, shape?: ShapeNameToken)`: a person's or a workspace's picture in the row's glyph place, 20 across, round unless a silhouette is given (`Item("Acme").avatar(DestinationAvatar(url: logo, name: "Acme"), .squircle)`)
+- Taken by: [notification](bloom-language-nodes.mdx#notification), [menuItem](bloom-language-nodes.mdx#menuitem)
 
 ### `onDismiss`
 
