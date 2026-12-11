@@ -965,9 +965,11 @@ for (const [w, h] of [
   await p.mouse.wheel(0, 100000);
   await p.waitForTimeout(500);
   const c = await read();
+  // The footer is a bar (`role: "bar"`): its box holds the room it reserves over its band (the fade and the page's 16 of clearance, `nodes.css`), so the content ends at
+  // the box's top, and the last row ends clear of the banner by at least the original's 16.
   check(
-    `${tag}: the last row can be scrolled clear of the footer, by the original's 16 (${c.lastBottom} <= ${c.tool[0]} - 16)`,
-    c.lastBottom !== null && c.lastBottom <= c.tool[0] - 16,
+    `${tag}: the last row can be scrolled clear of the footer: it ends where the footer's room starts, by the original's 16 or more above its banner (${c.lastBottom} <= ${c.tool[0]}, <= ${c.text} - 16)`,
+    c.lastBottom !== null && c.lastBottom <= c.tool[0] && c.lastBottom <= c.text - 16,
     JSON.stringify(c),
   );
   check(`${tag}: no page error`, errors.length === 0, errors.join('|'));
@@ -1184,9 +1186,10 @@ for (const [w, h] of [
   const closed = await geo();
   check(
     'compact: the page fills the window, flat; the sidebar is under it and out of sight',
+    // The compact page is the document (the browser scrolls it): it is at least the window's height, as tall as what it holds.
     closed.page.x === 0 &&
       closed.page.w === 420 &&
-      closed.page.h === 860 &&
+      closed.page.h >= 860 &&
       closed.navVisible === 'hidden' &&
       closed.shield === 'none' &&
       closed.radius === '0px',
@@ -1205,14 +1208,15 @@ for (const [w, h] of [
   await p.waitForTimeout(500);
   const open = await geo();
   check(
-    "open: the page slid by the sidebar's width (260) as a card (12 above and below, 24 round), the sidebar uncovered full height, a shield over what is left of the page",
+    // The drawer is the sidebar's 260 and the 12 the page keeps from it (`--bl-chat-nav-width`, the kit's `revealOffset`): the page slides by 272.
+    "open: the page slid by the sidebar's width and its gap (272) as a card (12 above and below, 24 round), the sidebar uncovered full height, a shield over what is left of the page",
     open.open === 'true' &&
-      open.page.x === 260 &&
+      open.page.x === 272 &&
       open.page.y === 12 &&
-      open.page.h === 836 &&
+      open.page.h >= 836 &&
       open.radius === '24px' &&
       open.nav.x === 0 &&
-      open.nav.w === 260 &&
+      open.nav.w === 272 &&
       open.nav.h === 860 &&
       open.navVisible === 'visible' &&
       open.shield === 'block',
@@ -1247,7 +1251,7 @@ for (const [w, h] of [
     `Escape closes it, and the sidebar is still in sight while the page slides back over it (page at ${sliding.page.x})`,
     sliding.open === 'false' &&
       sliding.navVisible === 'visible' &&
-      sliding.page.x < 260 &&
+      sliding.page.x < 272 &&
       sliding.page.x > 0,
     JSON.stringify(sliding),
   );

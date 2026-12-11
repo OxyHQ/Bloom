@@ -7129,10 +7129,13 @@ html:not(.bl-bounded, #root.bl-bounded)
 .bl-deck-part {
   overflow-x: clip;
   overflow-y: auto;
-  min-height: 0;
   overscroll-behavior: contain;
   --bl-frame-top: 0px;
   --bl-frame-bottom: 0px;
+}
+/* The pane gives up its height to its cell; a Deck's card keeps its least (224, an engagement panel 128: `.bl-deck-part` above), which its handle stops at. */
+[data-bl-id="app-shell-bounded"] > .bl-chat-pane {
+  min-height: 0;
 }
 /* A bounded shell's own cells (`AppShell(scroll: .bounded)`: its side columns, its main card, the two screens of a split column) have no pane around their screens:
    each screen there is the scroller of its own content, as tall as its cell gives it (never as its rows), its toolbar sticky at its top. Without this a bounded shell's

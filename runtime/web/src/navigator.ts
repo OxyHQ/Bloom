@@ -1311,7 +1311,7 @@ export function navigationRoot<R>(
   host.appendChild(announcer);
   host.appendChild(screens);
   // The shell may move this stack between layouts: it comes back where it was scrolled to.
-  keepPlace(host);
+  onCleanup(keepPlace(host));
   // The tab bar: built for the tabs' shape (how many, their glyphs, whether one is a picture, the action's), and only the bar again when that
   // changes; each tab's title, badge, picture and route follow the tabs where the bar draws them.
   const shape = $derive(() => {
