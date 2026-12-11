@@ -19,7 +19,8 @@ repository and the boundaries. This file is the short version for a pull request
 4. Add a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)). Never edit a
    `CHANGELOG.md` and never bump a version: the release PR compiles the fragments, and merging a
    version bump to `main` publishes the package once CI passes on that commit.
-5. One topic per pull request, branched from `main`. Lint and format with Biome.
+5. One topic per pull request, branched from `main` and shipped with `scripts/ship.sh` (it pushes a branch, opens the
+   pull request and enqueues it; `--wait` waits for the merge). Lint and format with Biome.
 
 ## Verifying behaviour
 
