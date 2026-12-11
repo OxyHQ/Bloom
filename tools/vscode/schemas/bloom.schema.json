@@ -336,7 +336,7 @@
         },
         "queries": {
           "type": "array",
-          "description": "Apps and content providers the app talks to (Android 11's package visibility).",
+          "description": "Apps and content providers the app talks to: Android 11's package visibility (`package`, `provider`) and iOS's `LSApplicationQueriesSchemes` (`scheme`), which `InstalledApps.isInstalled` needs.",
           "items": {
             "type": "object",
             "minProperties": 1,
@@ -350,6 +350,11 @@
               "provider": {
                 "type": "string",
                 "description": "A content provider's authority."
+              },
+              "scheme": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9+.-]*$",
+                "description": "A URL scheme another app opens, which iOS lets this app ask canOpenURL about (Android ignores it)."
               }
             }
           }

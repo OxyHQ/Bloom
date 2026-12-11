@@ -1,0 +1,29 @@
+// Bloom (I/O): `InstalledApps`, whether another app is on this device, for an app that hands a screen to its sibling when it is
+// there (Mention opening a chat in Allo) and keeps it otherwise.
+//
+//     if InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo") {
+//       ...                                  // hand the chat to Allo
+//     }
+//
+// - **Android**: `android` is the other app's application id; true when the package manager knows it and it is enabled. Android
+//   11 and later hide every app the manifest does not name, so the app lists it in `bloom.json`'s `queries`
+//   (`{ "package": "so.oxy.allo" }`); unlisted, the answer is false.
+// - **iOS**: `ios` is a URL scheme the other app opens (`"allo"`); true when `UIApplication.canOpenURL("allo://")` is. iOS answers
+//   false for a scheme the app's `Info.plist` does not list in `LSApplicationQueriesSchemes`, which `bloom.json`'s `queries` writes
+//   (`{ "scheme": "allo" }`).
+// - **Web**: false. A page cannot see the device's apps.
+// - **Tests** (`bloom test`): the web's answer, false.
+
+extern module "./installed-apps" {
+  /// Whether the app named `android` (Android's application id) or `ios` (iOS's URL scheme) is on this device.
+  private func installedAppsHas(_ android: String, _ ios: String) -> Bool
+}
+
+/// The other apps on this device.
+public struct InstalledApps {
+  /// Whether another app is installed: on Android the application id `android` (listed in `bloom.json`'s `queries` as a
+  /// `package`), on iOS an app that opens the URL scheme `ios` (listed there as a `scheme`). Always false on the web.
+  public static func isInstalled(android: String, ios: String) -> Bool {
+    installedAppsHas(android, ios)
+  }
+}

@@ -51,3 +51,26 @@ fn a_look_chosen_by_the_scheme_is_warned() {
     let found = problems("Text(\"a\").when(.dark) { v in v.hidden() }");
     assert!(found.iter().any(|p| p.contains("chosen by the scheme")), "{found:#?}");
 }
+
+#[test]
+fn a_press_on_a_bare_icon_or_an_accented_text_is_a_button_made_by_hand() {
+    let icon = problems("Icon(\"close\").onPress { }");
+    assert!(icon.iter().any(|p| p.contains("an icon button made by hand")), "{icon:#?}");
+    for body in [
+        "Text(\"See more\").foreground(.primary).onPress { }",
+        "Text(\"Terms\").underline().onPress { }",
+        "Text(\"Open\").role(.link).onPress { }",
+    ] {
+        let found = problems(body);
+        assert!(found.iter().any(|p| p.contains("a text button made by hand")), "{body}: {found:#?}");
+    }
+    // A text in the reading ink that opens what it names, a text that is a real link, and a rich text's runs are content.
+    for body in [
+        "Text(\"Ada\").weight(.bold).onPress { }",
+        "Text(\"Terms\").link(\"https://oxy.so/terms\")",
+        "Text(\"Terms\").foreground(.primary).link(\"/terms\").onPress { }",
+        "Text(..[\"a\", \"b\"].map { r in Text(r).foreground(.primary).onPress { } })",
+    ] {
+        assert!(!problems(body).iter().any(|p| p.contains("made by hand")), "{body}");
+    }
+}

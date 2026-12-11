@@ -172,3 +172,8 @@ public struct LoosePage: Codable {
   @Lenient public var hasMore: Bool = false
   @Lenient public var nextCursor: String? = none
 }
+
+/// Whether another app is on the device in `bloom test` (the web's answer: a page sees none).
+public func alloOnTheWeb() -> Bool {
+  InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")
+}

@@ -34,7 +34,7 @@ fn manifest(tag: &str, app: &str) -> String {
 fn the_manifest_asks_declares_and_queries_what_the_app_says() {
     let text = manifest(
         "oxy",
-        "App(id: \"ai.gemies.app\", permissions: [\"so.oxy.permission.IDENTITY\", \"so.oxy.permission.DEVICE_SESSION\", .camera], declaredPermissions: [\"so.oxy.permission.DEVICE_SESSION\"], queries: [.package(\"so.oxy.commons\"), .provider(\"so.oxy.commons.identity\"), .provider(\"so.oxy.accounts.devicesession\")])",
+        "App(id: \"ai.gemies.app\", permissions: [\"so.oxy.permission.IDENTITY\", \"so.oxy.permission.DEVICE_SESSION\", .camera], declaredPermissions: [\"so.oxy.permission.DEVICE_SESSION\"], queries: [.package(\"so.oxy.commons\"), .provider(\"so.oxy.commons.identity\"), .provider(\"so.oxy.accounts.devicesession\"), .scheme(\"allo\")])",
     );
     for want in [
         "<permission android:name=\"so.oxy.permission.DEVICE_SESSION\" android:protectionLevel=\"signature\" />",
@@ -55,6 +55,8 @@ fn the_manifest_asks_declares_and_queries_what_the_app_says() {
     assert!(text.find("<permission ").expect("declared") < application);
     assert!(text.find("<queries>").expect("queries") < application);
     assert_eq!(text.matches("android.permission.INTERNET").count(), 1, "{text}");
+    // A `.scheme` is iOS's (`LSApplicationQueriesSchemes`): Android names apps by package.
+    assert!(!text.contains("\"allo\""), "{text}");
 }
 
 #[test]

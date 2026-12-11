@@ -1821,9 +1821,12 @@ private fun ScreenChromeLayers(
   val insetTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else null
   val insetBottom = bottomSystem.asPaddingValues().calculateBottomPadding()
   val reachesFoot = !(showsBottomToolbar && !overlaysBottomToolbar)
-  val maskFrom = if (topSoft == ScrollEdge.softToolbar) (top - SOFT_EDGE_TOOLBAR).coerceAtLeast(0.dp) else 0.dp
+  // In a sheet there is no status bar to fade under: a `soft` edge fades the content under the toolbar's row, as `softToolbar` does (the web draws
+  // its soft edge over the row too), so a conversation's text never stands under the sheet's title.
+  val fadesUnderRow = topSoft == ScrollEdge.softToolbar || (topSoft == ScrollEdge.soft && inSheet && insetTop == null)
+  val maskFrom = if (fadesUnderRow) (top - SOFT_EDGE_TOOLBAR).coerceAtLeast(0.dp) else 0.dp
   val maskTo = when {
-    topSoft == ScrollEdge.softToolbar -> top
+    fadesUnderRow -> top
     topSoft == ScrollEdge.soft && insetTop != null -> insetTop + SOFT_EDGE_EXTENSION
     else -> null
   }
