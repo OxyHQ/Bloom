@@ -34,6 +34,10 @@ func settingsGroups() -> [SettingsDialogGroup] {
       SettingsDialogPage(id: "account", title: "Account", icon: .user),
       SettingsDialogPage(id: "privacy", title: "Privacy", icon: .eyeOff),
     ]),
+    // A row that runs an action instead of opening a page.
+    SettingsDialogGroup(id: "oxy", title: "Oxy", pages: [
+      SettingsDialogPage(id: "oxy-account", title: "Manage your Oxy account", icon: .accountCircle, action: { openAccountCenter() }),
+    ]),
   ]
 }
 
@@ -50,6 +54,7 @@ Button("Settings").onPress { settings.open() }
 Button("Privacy").onPress { settings.open("privacy") }
 ```
 
+- **A row that runs an action** (`SettingsDialogPage(…, action: { … })`, the kit's row with `onPress` and no `page`: "Manage your Oxy account", a billing portal) runs it when pressed instead of opening a page. It is drawn as the other rows, but it is never selected, never the first page shown beside the rail, and has no chevron in the list on its own; the search finds it by its title as it finds a page. The app closes the settings itself when the action needs them gone (`state.close()`).
 - **A page is plain content**: its sections and rows, no scroll, title or Back of its own. The settings give it its scroll, its title (its row's, or `pageTitle(id)` for a page the list does not hold, one reached from another page) and its Back.
 - **`SettingsDialogState`** is the app's one state: `isPresented` and `page` (the web's dialog), `query` (the list's search), `route(page)` (the settings route the native stack pushes) and `home` (where the web goes when a settings address was opened with nothing under it). `open(page)` opens the settings at a page (the list for `none`), `show(page)` goes to a page from inside them, `leave(route)` goes to a place outside them (the dialog closes on the web; the route is pushed over the settings on a native host), `back()` and `close()` are the dialog's.
 - **`SettingsSkeleton(count:)`** is what a page draws while its values are read (never a spinner): `count` bordered rows (5 by default), each a title line over a description line and a toggle's pill.
@@ -63,7 +68,7 @@ Button("Privacy").onPress { settings.open("privacy") }
 The kit's rail, row for row:
 
 - **List**: 10 in from the rail's edges, with no bar of its own beside a page (the narrow dialog's list has one); groups 20 apart; each group 4 from its top, its heading (8 in, `body` medium, the secondary text) 6 above its rows, the rows 4 apart.
-- **Row**: 8 all round, corner 10; the glyph (20, the secondary icon) 8 from its title (`body` medium, one line). Selected (the page beside the rail): `background/tertiary`; hovered (the web): the same at 60%. A row that goes into its page has a chevron and its title in the text colour.
+- **Row**: 8 all round, corner 10; the glyph (20, the secondary icon) 8 from its title (`body` medium, one line). Selected (the page beside the rail): `background/tertiary`; hovered (the web): the same at 60%. A row that goes into its page has a chevron and its title in the text colour; a row that runs an action has neither.
 - **Bar** (the web's panes): the kit's toolbar row, 12 from the pane's edges: Back (a page of the narrow dialog), the title (a heading, one line), the page's actions, the close button. The page is inset 32 (24 below `lg`, 16 in the narrow dialog), its first row 12 under the bar (16 in the narrow dialog).
 - **Screens** (native): the list and each page in a column of at most 640, inset 16 (12 above, 24 below), the title and the page's actions in the top toolbar, the list's search there too when it has one.
 
@@ -75,4 +80,4 @@ How each platform presents is the module's platform alternatives, which the comp
 
 ## Tests
 
-`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.
+`bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, an action row, the search). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.

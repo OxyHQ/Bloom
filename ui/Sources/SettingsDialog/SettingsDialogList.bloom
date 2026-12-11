@@ -6,7 +6,8 @@
 //             selected or goes into a page, else the secondary text; a chevron (20) at the end of a row that goes into a page
 //   paint     selected: background/tertiary; hovered (the web): the same at 60%; at rest nothing (`SettingsDialogRowSurface`)
 
-/// One row: a page's glyph and title. `selected` fills it (the page shown beside the rail); `chevron` says it goes into its page (the list on its own).
+/// One row: a page's glyph and title. `selected` fills it (the page shown beside the rail); `chevron` says it goes into its page (the list on its own). A row that runs
+/// an action (`SettingsDialogPage.action`) is neither.
 struct SettingsDialogRow: View {
   let page: SettingsDialogPage
   let selected: Bool
@@ -53,11 +54,14 @@ struct SettingsDialogGroups: View {
           .padding(.leading, .sm)
           VStack(alignment: .leading, spacing: .xs) {
             for page in group.pages {
+              // A row that runs an action is never the page shown and goes into nothing (`item.page ? onSelect(page) : item.onPress`).
               SettingsDialogRow(
                 page: page,
-                selected: selected == page.id,
-                chevron: chevrons,
-                onPress: { onSelect(page.id) },
+                selected: page.action == none && selected == page.id,
+                chevron: chevrons && page.action == none,
+                onPress: {
+                  if let action = page.action { action() } else { onSelect(page.id) }
+                },
               )
               .id(page.id)
             }
