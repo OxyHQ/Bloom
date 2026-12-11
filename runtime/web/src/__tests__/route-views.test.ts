@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { installRoutes, mount, Text } from '../index';
+import { $r, $signal, BottomSheet, Button, installRoutes, mount, Text } from '../index';
 import {
   $deferred,
   $lazy,
@@ -10,6 +10,7 @@ import {
   loadViews,
   preloadViews,
 } from '../route-views';
+import { m$sheet } from '../sheet';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -142,5 +143,45 @@ describe("a web build's route screens, each in a chunk of its own", () => {
       root,
     );
     expect(root.textContent).toBe('sheet');
+  });
+});
+
+describe('a sheet whose content is a lazy BottomSheet in a Deferred', () => {
+  it('shows the placeholder, then the BottomSheet as the sheet itself once its chunk loads', async () => {
+    let arrive: (module: Record<string, unknown>) => void = () => {};
+    const ShareSheet = $lazy<Record<string, never>>(
+      'LazyShareSheet',
+      () => new Promise((resolve) => (arrive = resolve)),
+    );
+    const [open, setOpen] = $signal(true);
+    const app = document.body.appendChild(document.createElement('div'));
+    const dispose = mount(
+      () =>
+        m$sheet(
+          Button(Text('Share')),
+          open,
+          (() =>
+            $deferred(
+              () => ShareSheet({}),
+              () => Text('Loading'),
+            )) as never,
+          $r(() => ({ onDismiss: () => setOpen(false) })),
+        ),
+      app,
+    );
+    const root = () => document.querySelector<HTMLElement>('.bl-sheet-root')!;
+    expect(root().textContent).toContain('Loading');
+    arrive({
+      LazyShareSheet: () => BottomSheet(Text('Send to')),
+    });
+    await settle();
+    await settle();
+    // The content is the sheet's BottomSheet (its toolbar and grabber), not a template painting nothing inside a plain sheet.
+    expect(root().classList.contains('bl-bottom-sheet-root')).toBe(true);
+    expect(root().querySelector('.bl-sheet-content')?.textContent).toBe('Send to');
+    expect(root().textContent).not.toContain('Loading');
+    expect(root().querySelector('template')).toBeNull();
+    dispose();
+    app.remove();
   });
 });
