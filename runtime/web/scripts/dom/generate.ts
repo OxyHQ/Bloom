@@ -490,6 +490,8 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
     '--glass-veil': n(g.veil),
     '--glass-tinted-veil': n(glass.tinted.veil),
     '--glass-overlay-veil': n(glass.overlay[mode].veil),
+    // A floating panel's body: the same filter under its own, wider blur (`spec.glass.overlay.blur`), so the text behind it does not read.
+    '--glass-overlay-body': `blur(${sigma(glass.overlay.blur)}px) saturate(${n(g.saturation / slope)}) ${line(slope, offset)}`,
     '--glass-rim': `saturate(${n(v.saturation)}) ${line(v.gain, v.lift)}`,
     '--glass-rim-width': `${n(glass.rim.width)}px`,
     '--state-hover': n(glass.state.hover),
@@ -528,7 +530,8 @@ object GlassTokens {
   const val VeilDark = ${f(glass.dark.veil)}
   /** A tinted glass's veil of its own colour. */
   const val TintedVeil = ${f(glass.tinted.veil)}
-  /** A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque. */
+  /** A floating panel's glass (a menu, a popover, a hover card, a sheet, a dialog): the same glass, more opaque and more blurred. */
+  const val OverlayBlurDp = ${f(glass.overlay.blur)}
   const val OverlayVeilLight = ${f(glass.overlay.light.veil)}
   const val OverlayVeilDark = ${f(glass.overlay.dark.veil)}
   /** The rim's light on the sides (full above and below). */

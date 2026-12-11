@@ -12,9 +12,10 @@ object GlassTokens {
   const val VeilDark = 0.12f
   /** A tinted glass's veil of its own colour. */
   const val TintedVeil = 0.72f
-  /** A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque. */
-  const val OverlayVeilLight = 0.5f
-  const val OverlayVeilDark = 0.4f
+  /** A floating panel's glass (a menu, a popover, a hover card, a sheet, a dialog): the same glass, more opaque and more blurred. */
+  const val OverlayBlurDp = 10f
+  const val OverlayVeilLight = 0.85f
+  const val OverlayVeilDark = 0.78f
   /** The rim's light on the sides (full above and below). */
   const val RimAlphaLight = 0.55f
   const val RimAlphaDark = 1f
