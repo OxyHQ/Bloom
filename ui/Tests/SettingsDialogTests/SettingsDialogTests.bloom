@@ -57,3 +57,19 @@ test("the search keeps the pages whose title holds it and drops the groups left 
   #expect(both[0].pages.count == 2)
   #expect(searchSettingsDialog(groups, "nothing").isEmpty)
 }
+
+test("a row that runs an action is never the first page shown") {
+  var ran = 0
+  let groups = [
+    SettingsDialogGroup(
+      id: "oxy",
+      title: "Oxy",
+      pages: [SettingsDialogPage(id: "oxy-account", title: "Manage your Oxy account", icon: .accountCircle, action: { ran += 1 })],
+    ),
+  ] + sampleGroups()
+  #expect(firstSettingsPage(groups) == "account")
+  #expect(firstSettingsPage([groups[0]]) == none)
+  groups[0].pages[0].action?()
+  #expect(ran == 1)
+  #expect(searchSettingsDialog(groups, "manage")[0].pages[0].id == "oxy-account")
+}

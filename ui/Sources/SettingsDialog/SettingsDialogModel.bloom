@@ -9,15 +9,19 @@
 // views share, plain values with no navigation (`bloom test` loads them alone). `SettingsDialogState` is the state one app keeps for its settings, and
 // `SettingsPresentation` how each platform opens them.
 
-/// One page of the list (`SettingsNavItem` with a `page`): its id, its title and its glyph. The id names it to the app's `page` builder and in its route.
-public struct SettingsDialogPage: Identifiable, Equatable {
+/// One row of the list (`SettingsNavItem`): its id, its title and its glyph. A row with no `action` is a page: its id names it to the app's `page` builder and in its
+/// route. A row with an `action` runs it instead (the kit's row with `onPress` and no `page`: "Manage your Oxy account", a billing portal): it is never selected, never
+/// the first page shown, and goes into nothing, so it has no chevron.
+public struct SettingsDialogPage: Identifiable {
   public let id: String
   public let title: String
   public let icon: Glyph
+  /// What pressing the row does in place of opening a page.
+  public var action: (() -> Unit)? = none
 }
 
-/// A section of the list (`SettingsNavGroup`): its title (a heading above its rows) and its pages, in order.
-public struct SettingsDialogGroup: Identifiable, Equatable {
+/// A section of the list (`SettingsNavGroup`): its title (a heading above its rows) and its rows, in order.
+public struct SettingsDialogGroup: Identifiable {
   public let id: String
   public let title: String
   public let pages: [SettingsDialogPage]
@@ -46,9 +50,10 @@ public func settingsDialogTitle(
   return page
 }
 
-/// The first page of the list: what the dialog shows beside the list when no page is chosen (the kit's `defaultPage`, its first row with a page).
+/// The first page of the list: what the dialog shows beside the list when no page is chosen (the kit's `defaultPage`, its first row with a page; a row that runs an
+/// action is not one).
 public func firstSettingsPage(_ groups: [SettingsDialogGroup]) -> String? {
-  for group in groups { if let first = group.pages.first { return first.id } }
+  for group in groups { for item in group.pages { if item.action == none { return item.id } } }
   return none
 }
 
