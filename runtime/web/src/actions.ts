@@ -41,9 +41,11 @@ export function ActionBar(...children: Child[]): BloomElement {
   const redraw = () =>
     e.querySelectorAll<BloomElement>('.bl-action').forEach((a) => a.$own?.redraw?.());
   return own(e, {
-    trailing: (view: Child) => {
+    // `.trailing { Save; if canTranslate { Translate } }`: every view the builder gives, not only its first (a post's translate and insights
+    // went missing after Save).
+    trailing: (...views: Child[]) => {
       tail.replaceChildren();
-      insert(tail, view);
+      insert(tail, views);
       tail.hidden = false;
       tail.classList.remove('bl-hidden');
     },

@@ -238,8 +238,8 @@ export function TabItem(id: Value<string>, label: Value<string>): BloomElement {
     },
     iconOnly: (v: Value<boolean> = true) =>
       bind(v, (only) => e.classList.toggle('bl-tabitem-icon-only', !!only)),
-    trailing: (view: Child) => {
-      insert(trailing, view);
+    trailing: (...views: Child[]) => {
+      insert(trailing, views);
       trailing.hidden = false;
     },
     disabled: (v: Value<boolean> = true) =>

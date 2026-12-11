@@ -84,6 +84,24 @@ describe('ActionBar', () => {
     dispose();
   });
 
+  // `.trailing { Save; if canTranslate { Translate } }` gives the slot several views: each is drawn, not only the first (Mention's translate and
+  // insights went missing after Save).
+  it('draws every view the trailing builder gives', () => {
+    const { host, dispose } = mounted(() =>
+      m$trailing(
+        ActionBar(Action('M0 0', 'Like')),
+        Action('M1 1', 'Save'),
+        Action('M2 2', 'Translate'),
+      ),
+    );
+    expect(
+      [...host.querySelectorAll('.bl-actionbar-trailing .bl-action')].map((a) =>
+        a.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Save', 'Translate']);
+    dispose();
+  });
+
   it('stacks vertically and draws white over an image', () => {
     const { host, dispose } = mounted(() =>
       m$tint(m$axis(ActionBar(Action('M0 0', 'Like')), 'vertical'), 'onImage'),
