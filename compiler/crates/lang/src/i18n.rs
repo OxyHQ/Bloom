@@ -66,9 +66,12 @@ fn content_hash(text: &str) -> u64 {
     hasher.finish()
 }
 
+/// A package's catalogs as last read: the stamp they were read at and the frozen generation that last read them.
+type Loaded = (Stamp, Rc<Catalogs>, u64);
+
 thread_local! {
     /// Each package's catalogs, the stamp they were read at and the frozen generation that last read them (`ts::frozen`).
-    static LOADED: RefCell<BTreeMap<PathBuf, (Stamp, Rc<Catalogs>, u64)>> = const { RefCell::new(BTreeMap::new()) };
+    static LOADED: RefCell<BTreeMap<PathBuf, Loaded>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 /// A package's catalog: its locale, the file it is read from and its text as Bloom's catalog

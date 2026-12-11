@@ -283,7 +283,7 @@ fn usage_descriptions(program: &Program, display: &str) -> String {
     out
 }
 
-fn info_plist(program: &Program, id: &str) -> String {
+fn info_plist(program: &Program) -> String {
     let escape = |value: &str| value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let name = &program.name;
     let display = escape(program.app.display_name.as_deref().unwrap_or(name));
@@ -790,7 +790,7 @@ fn project(
     } else {
         // An app's project is written here, whole: `xcodebuild` builds it with nothing else installed.
         let project = dir.join(format!("{}.xcodeproj", program.name));
-        write(&dir.join("App/Info.plist"), &info_plist(program, id))?;
+        write(&dir.join("App/Info.plist"), &info_plist(program))?;
         write(&project.join("project.pbxproj"), &pbxproj(program, id, deployment, &files))?;
         write(
             &project.join(format!("xcshareddata/xcschemes/{}.xcscheme", program.name)),
