@@ -464,7 +464,8 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
     let release = "app/src/release/res/values/bloom_firebase.xml";
     let debug = "app/src/debug/res/values/bloom_firebase.xml";
     let build = || {
-        let program = bloom_native::load_with_std(&root, &["Notifications"]).unwrap_or_else(|p| panic!("{}", p[0].message));
+        let program = bloom_native::load_with_std(&root, &["Notifications"])
+            .unwrap_or_else(|p| panic!("{}", p[0].message));
         let out = root.join("out");
         bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
         let read = |path: &str| std::fs::read_to_string(out.join(path)).ok();
@@ -477,15 +478,27 @@ fn the_firebase_config_of_the_apps_id_is_its_resources() {
     )
     .expect("config");
     let (Some(store), Some(dev)) = build() else { panic!("no Firebase resources") };
-    assert!(store.contains("<string name=\"google_app_id\" translatable=\"false\">1:42:android:aa</string>"), "{store}");
-    assert!(store.contains("<string name=\"google_api_key\" translatable=\"false\">key-1:42:android:aa</string>"), "{store}");
-    assert!(store.contains("<string name=\"gcm_defaultSenderId\" translatable=\"false\">42</string>"), "{store}");
+    assert!(
+        store.contains("<string name=\"google_app_id\" translatable=\"false\">1:42:android:aa</string>"),
+        "{store}"
+    );
+    assert!(
+        store.contains("<string name=\"google_api_key\" translatable=\"false\">key-1:42:android:aa</string>"),
+        "{store}"
+    );
+    assert!(
+        store.contains("<string name=\"gcm_defaultSenderId\" translatable=\"false\">42</string>"),
+        "{store}"
+    );
     assert!(store.contains("<string name=\"project_id\" translatable=\"false\">gemies</string>"), "{store}");
     assert!(dev.contains("1:42:android:dd"), "{dev}");
 
     // Another app's config (the id has no client): no Firebase, and the earlier build's resources are gone.
-    std::fs::write(root.join("google-services.json"), config(&[client("earth.gemies.app", "1:42:android:ee")]))
-        .expect("config");
+    std::fs::write(
+        root.join("google-services.json"),
+        config(&[client("earth.gemies.app", "1:42:android:ee")]),
+    )
+    .expect("config");
     assert_eq!(build(), (None, None));
 
     // No file at all builds the same way.
