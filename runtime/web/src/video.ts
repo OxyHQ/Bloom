@@ -2,7 +2,8 @@
 // `videoPause`, `videoSeek`, which the standard library imports from `@oxy.so/bloom-language/video-view`) and `Video(url:poster:)` /
 // `Video(player:)`, the picture of one. The same model as the React path's pool (`controls/video-pool.ts`) and Kotlin's: a feed of videos
 // keeps `decoders` of them decoding (one by default); a player that starts takes a decoder, and when there is none free the one that played
-// least recently pauses and gives its source up (its position kept) until it plays again. The players are `<video>` elements here.
+// least recently pauses and gives its source up (its position kept) until it plays again. The players are `<video>` elements here, each
+// one given up taken by the next player (`spare`), and a view shows its poster until its element's first frame is on screen (`videoPainted`).
 // HLS (`.m3u8`, Oxy's `?variant=hls_master`) plays where the browser plays it itself (Safari, Chrome on Android) and through hls.js
 // elsewhere (`video-hls.ts`, loaded only then); a playlist that fails falls back to the original file given with `.fallback(…)`.
 // The sound is the app's audio session's (`audio-session.ts`): a player is silent when it says `.muted()` or the session is muted, and
@@ -187,17 +188,48 @@ export interface VideoModel {
   $subscribe(fields: readonly string[], listener: () => void): () => void;
 }
 
+/** The event a player's element sends once its first frame is on screen (`requestVideoFrameCallback`): its view takes the poster away then. */
+export const VIDEO_PAINTED = 'bl-video-painted';
+/** The elements whose source has put a frame on screen. */
+const painted = new WeakSet<HTMLVideoElement>();
+
+/**
+ * Whether `element`'s picture is on screen: its source's first frame presented, as the browser says (`requestVideoFrameCallback`). A decoded
+ * frame (`loadeddata`, `readyState` 2) is not yet a painted one: Chrome on Android put the poster away there and showed the empty box for
+ * up to a sixth of a second as a reel slid in. A browser that cannot say counts a decoded frame.
+ */
+export function videoPainted(element: HTMLVideoElement): boolean {
+  return typeof element.requestVideoFrameCallback === 'function'
+    ? painted.has(element)
+    : element.readyState >= 2;
+}
+
+/**
+ * `<video>` elements players gave up, each taken by the next player (as many as a paging list decodes at once): a feed swiped through moves
+ * a few elements from video to video instead of making and dropping one per video.
+ */
+const spare: HTMLVideoElement[] = [];
+
 /**
  * A `<video>` element as the pool's player, from `start` seconds: its events under the pool's names. An HLS playlist the browser does not
  * play itself goes through hls.js. A position set before the media's length is known is kept and applied once it is (a seek, a start at
  * `t`), so it is never lost to the load.
  */
 function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer {
-  const element = document.createElement('video');
+  const element = spare.pop() ?? document.createElement('video');
   element.playsInline = true;
   // No cast button of the browser's own over the picture: the controls are Bloom's (or none).
   element.disableRemotePlayback = true;
   element.preload = 'metadata';
+  // Its first frame on screen is told once (`videoPainted`).
+  painted.delete(element);
+  const paint =
+    typeof element.requestVideoFrameCallback === 'function'
+      ? element.requestVideoFrameCallback(() => {
+          painted.add(element);
+          element.dispatchEvent(new Event(VIDEO_PAINTED));
+        })
+      : null;
   let failed = false;
   const fail = () => {
     if (failed) return;
@@ -212,12 +244,13 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer
       ? attachHls(element, url, start, { fail, levels: hooks.levels })
       : null;
   if (!hls) element.src = url;
-  element.addEventListener('loadedmetadata', () => {
+  const known = () => {
     if (pending === null) return;
     const to = pending;
     pending = null;
     if (Math.abs(element.currentTime - to) > 0.25) element.currentTime = to;
-  });
+  };
+  element.addEventListener('loadedmetadata', known);
   const events: Record<string, readonly string[]> = {
     timeUpdate: ['timeupdate'],
     playingChange: ['play', 'pause', 'ended'],
@@ -259,11 +292,22 @@ function domPlayer(url: string, start: number, hooks: PlayerHooks): PooledPlayer
       return element.play();
     },
     pause: () => element.pause(),
+    // Its source let go, the element goes back to the spares as a new one is: no listener, track, attribute or setting of this player's left.
     release() {
       element.removeEventListener('error', fail);
+      element.removeEventListener('loadedmetadata', known);
+      if (paint !== null) element.cancelVideoFrameCallback?.(paint);
+      painted.delete(element);
       hls?.destroy();
       element.removeAttribute('src');
       element.load();
+      if (spare.length >= VIDEO_PAGER_DECODERS) return;
+      element.replaceChildren();
+      for (const name of [...element.getAttributeNames()]) element.removeAttribute(name);
+      element.muted = false;
+      element.defaultPlaybackRate = 1;
+      element.playbackRate = 1;
+      spare.push(element);
     },
     addListener(event, listener) {
       const names = events[event] ?? [];
@@ -569,9 +613,9 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
   // A covered screen tells a kept element before it hides it: where it was is where the hand-over to the dock starts.
   const shown = player.element;
-  shown.addEventListener(VIDEO_COVER, () =>
-    coveredPlaces.set(shown, shown.getBoundingClientRect()),
-  );
+  const cover = () => coveredPlaces.set(shown, shown.getBoundingClientRect());
+  shown.addEventListener(VIDEO_COVER, cover);
+  lease.stops.push(() => shown.removeEventListener(VIDEO_COVER, cover));
   // A player that plays or is warm loads its source; one only drawn reads its length.
   player.element.preload = playing || lease.warm > 0 ? 'auto' : 'metadata';
   const listen = (event: string, f: (payload: Record<string, unknown>) => void) => {
@@ -874,15 +918,15 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   const words = () => ({ ...VIDEO_WORDS, ...(labels ?? {}) }) as Required<VideoLabels>;
   // Without controls an unavailable video still says so (no retry: nothing to press it with).
   let bare: ReturnType<typeof unavailableLayer> | null = null;
-  // Whether the element drawn now has decoded a frame: from then on the picture is the video's, playing or paused (a pause keeps its
-  // frame). The poster is only what is shown before the first frame (the load, a player with no decoder yet or one given up) and under a
-  // failure's message.
+  // Whether the element drawn now has put its first frame on screen (`videoPainted`): from then on the picture is the video's, playing or
+  // paused (a pause keeps its frame). The poster, in the same box with the same fit, is what is shown until then (the load, a player with no
+  // decoder yet or one given up) and under a failure's message, so the box never shows empty between the two.
   let framed = false;
   const showPoster = () => {
     image.hidden = !image.getAttribute('src') || (element !== null && framed && !failed);
   };
   const frame = () => {
-    if (framed || !element || element.readyState < 2) return;
+    if (framed || !element || !videoPainted(element)) return;
     framed = true;
     showPoster();
   };
@@ -928,6 +972,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       }
     },
     loadeddata: frame,
+    [VIDEO_PAINTED]: frame,
     playing: () => {
       setWaiting(false);
       frame();
@@ -1113,6 +1158,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (text) {
       // The poster the page preloads (the server's LCP hint) loads at once and first (`media-first-paint.ts`).
       loadPicture(image, text);
+      if (near) image.loading = 'eager';
       image.src = text;
     } else image.removeAttribute('src');
     showPoster();
@@ -1161,6 +1207,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     }
     if (on === near) return;
     near = on;
+    // Its poster loads now, not once the page nears the screen: a page that slides in shows its picture from its first frame.
+    if (on) image.loading = 'eager';
     videoWarm(model, on);
   };
   // The player's own cleanup (the source's) lets a warm player go.

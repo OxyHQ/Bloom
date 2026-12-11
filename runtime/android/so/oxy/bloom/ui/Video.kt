@@ -189,6 +189,21 @@ internal class VideoDecoder(context: Context, id: Int) {
     }
   }
 
+  /**
+   * The picture's shape as the player has it now (its thread only): its video track's, turned upright as MediaCodec turns it on a surface
+   * (the size it last reported may still be the previous source's on a decoder taken from another view); else that size. None before a
+   * video track is chosen.
+   */
+  fun shape(): VideoSize? {
+    val f = exo.videoFormat
+    if (f != null && f.width > 0 && f.height > 0) {
+      val par = if (f.pixelWidthHeightRatio > 0f) f.pixelWidthHeightRatio else 1f
+      return if (f.rotationDegrees == 90 || f.rotationDegrees == 270) VideoSize(f.height, f.width, 1f / par) else VideoSize(f.width, f.height, par)
+    }
+    val reported = exo.videoSize
+    return if (reported.width > 0 && reported.height > 0) reported else null
+  }
+
   fun destroy() {
     run {
       session?.release()
@@ -261,8 +276,18 @@ internal object VideoPool {
 
   private fun limit() = if (pagers > 0) maxOf(max, PAGER_MAX) else max
 
+  /**
+   * Whether the person asked Android to save data (Data Saver on a metered network): a paging list's warm pages then load nothing ahead,
+   * and a video's file is loaded when it plays (the DOM's Save-Data). Read as a paging list comes on screen.
+   */
+  var savesData = false
+    private set
+
   /** A paging list came on screen: up to [PAGER_MAX] decoders while one is. */
-  fun pagerShown() {
+  fun pagerShown(context: Context) {
+    val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+    savesData = net != null && net.isActiveNetworkMetered &&
+      net.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
     pagers++
     serve()
   }
@@ -398,7 +423,7 @@ internal object VideoPool {
     slot.decoder = d
     slot.applied = null
     slot.player.decoder = d
-    val listener = slot.listenerFor()
+    val listener = slot.listenerFor(d)
     slot.listener = listener
     val surface = slot.surface
     if (surface != null) slot.surfaceUsers.add(d)
@@ -491,7 +516,7 @@ internal object VideoPool {
     slot.decoder = d
     slot.applied = null
     player.decoder = d
-    val listener = slot.listenerFor()
+    val listener = slot.listenerFor(d)
     slot.listener = listener
     val surface = slot.surface
     if (surface != null) slot.surfaceUsers.add(d)
@@ -709,8 +734,8 @@ internal class VideoSlot(val player: VideoPlayer) {
     }
   }
 
-  /** A binding's listener: it runs on the decoder's thread and is stale once unbound. */
-  fun listenerFor(): Player.Listener = object : Player.Listener {
+  /** A binding's listener to [d]: it runs on the decoder's thread and is stale once unbound. */
+  fun listenerFor(d: VideoDecoder): Player.Listener = object : Player.Listener {
     override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
       val me = this
       val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
@@ -747,20 +772,23 @@ internal class VideoSlot(val player: VideoPlayer) {
       }
     }
 
+    // The first frame is on the surface: the picture is fitted to its shape in the same step the poster goes, so the frame is never shown
+    // stretched to the view. media3 may tell the size only after it (a paused page's first frame, prepared beside the one in front): the
+    // poster went and the frame showed squeezed to the screen until the page played (Clips on the Pixel 10 Pro).
     override fun onRenderedFirstFrame() {
       val me = this
-      VideoPool.main.post { if (listener === me) firstFrame = true }
+      val shape = d.shape()
+      VideoPool.main.post {
+        if (listener === me) {
+          if (shape != null) shaped(shape)
+          firstFrame = true
+        }
+      }
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
       val me = this
-      VideoPool.main.post {
-        if (listener === me) {
-          size = videoSize
-          if (videoSize.width > 0 && videoSize.height > 0) ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-          fitTexture()
-        }
-      }
+      VideoPool.main.post { if (listener === me) shaped(videoSize) }
     }
 
     override fun onPlaybackStateChanged(state: Int) {
@@ -841,6 +869,13 @@ internal class VideoSlot(val player: VideoPlayer) {
     }
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+  }
+
+  /** The picture's shape is [videoSize]: the box's ratio, and the picture fitted to it. */
+  fun shaped(videoSize: VideoSize) {
+    size = videoSize
+    if (videoSize.width > 0 && videoSize.height > 0) ratio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    fitTexture()
   }
 
   /** The picture fitted to its box: `cover` fills it (cropped), `contain` fits inside it. */
@@ -1016,7 +1051,8 @@ fun Video(
   // A screen under another, or a tab not in front, keeps its composition but plays nothing.
   val inFront = LocalRouteInFront.current || fullscreen
   val playing = player.isPlaying && inFront
-  val warm = LocalVideoWarm.current && inFront
+  // Warm (prepared, paused, beside the page in front) unless the person saves data.
+  val warm = LocalVideoWarm.current && inFront && !VideoPool.savesData
   // Silent when it says so or when the app's audio session is muted (read here, so a change of the session draws it again).
   val muted = player.isSilent
   val loops = player.loops
@@ -1095,7 +1131,7 @@ fun Video(
   Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
     if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
-      BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
+      BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
     }
     // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
     if (slot.cue.isNotEmpty() && !drawsCaptions) VideoCue(slot.cue, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))

@@ -98,7 +98,9 @@ internal class PagingState {
       initialValue = last,
       targetValue = target.toFloat() * size,
       initialVelocity = velocity,
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.5f),
+      // Reels' snap: a page comes to rest in about a quarter of a second, and its video starts then (the settled page plays). The softer
+      // spring before it crept its last pixels for half a second, the reel still on its poster.
+      animationSpec = spring(stiffness = Spring.StiffnessMedium, visibilityThreshold = 0.5f),
     ) { value, _ ->
       last += scrollBy(value - last)
     }
@@ -329,8 +331,9 @@ internal fun <T : Identifiable> PagedList(
   }
   // While it is on screen the video pool lends up to three decoders: the front page's and its
   // neighbours', each prepared paused (warm), so a page change only plays and pauses.
+  val context = androidx.compose.ui.platform.LocalContext.current
   DisposableEffect(Unit) {
-    VideoPool.pagerShown()
+    VideoPool.pagerShown(context)
     onDispose { VideoPool.pagerGone() }
   }
   val density = LocalDensity.current

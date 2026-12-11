@@ -23,6 +23,7 @@ import {
   m$onNextVideo,
   m$onPreviousVideo,
   m$startsPictureInPictureAutomatically,
+  m$scrollPosition,
   m$scrollTargetBehavior,
   m$startAt,
   VirtualList,
@@ -355,6 +356,104 @@ describe('a paging list keeps the videos beside the front ready', () => {
     expect(seen).toContain('a:false');
     host.remove();
   });
+
+  test('the page in front is told once the scroll rests on it, never in a frame of the swipe (as Android’s settled page)', async () => {
+    const observers: { callback: (e: unknown[]) => void; margin: string }[] = [];
+    const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: (e: unknown[]) => void, options?: { rootMargin?: string }) {
+        observers.push({ callback, margin: options?.rootMargin ?? '' });
+      }
+      observe() {}
+      disconnect() {}
+    };
+    // A browser that says when a scroll ends.
+    (window as unknown as { onscrollend: unknown }).onscrollend = null;
+    const fronts: unknown[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const stop = mount(
+      (() =>
+        m$scrollTargetBehavior(
+          m$scrollPosition(
+            VirtualList(
+              ['a', 'b', 'c'].map((id) => ({ id })),
+              ({ item }) => {
+                const v = document.createElement('div');
+                v.textContent = item.id;
+                return v;
+              },
+            ),
+            { id: [() => null, (id: unknown) => fronts.push(id)] },
+          ),
+          'paging',
+        )) as never,
+      host,
+    );
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const middle = observers.find((o) => o.margin === '-50% 0px -50% 0px');
+    const rows = [...host.querySelectorAll<HTMLElement>('[data-bl-id]')];
+    const crossing = (row: HTMLElement | undefined) => [{ isIntersecting: true, target: row }];
+    // At rest, the first page across the middle is the front at once.
+    middle?.callback(crossing(rows[0]));
+    expect(fronts).toEqual(['a']);
+    // A swipe: the next page crosses the middle while the scroller moves, and is told when it rests.
+    document.dispatchEvent(new Event('scroll'));
+    middle?.callback(crossing(rows[1]));
+    expect(fronts).toEqual(['a']);
+    document.dispatchEvent(new Event('scrollend'));
+    expect(fronts).toEqual(['a', 'b']);
+    stop();
+    host.remove();
+    delete (window as unknown as { onscrollend?: unknown }).onscrollend;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+  });
+});
+
+test('the poster stays until the element’s first frame is on screen (`requestVideoFrameCallback`), not only decoded', async () => {
+  const proto = window.HTMLVideoElement.prototype as unknown as Record<string, unknown>;
+  const frames: (() => void)[] = [];
+  proto.requestVideoFrameCallback = (f: () => void) => frames.push(f);
+  proto.cancelVideoFrameCallback = () => {};
+  const model = new Model('https://x/a.mp4');
+  const { host, dispose } = mounted(() => Video(model, 'https://x/p.jpg'));
+  const poster = host.querySelector<HTMLImageElement>('.bl-video-poster');
+  videoPlay(model);
+  await Promise.resolve();
+  const video = host.querySelector<HTMLVideoElement>('.bl-video-el');
+  decoded(video);
+  video?.dispatchEvent(new Event('playing'));
+  // Decoded and playing, but not yet presented: the box keeps the poster rather than showing empty.
+  expect(poster?.hidden).toBe(false);
+  for (const f of frames.splice(0)) f();
+  expect(poster?.hidden).toBe(true);
+  dispose();
+  delete proto.requestVideoFrameCallback;
+  delete proto.cancelVideoFrameCallback;
+});
+
+test('a player given up hands its element to the next player as a new one: no source, track, attribute or sound of its own left', async () => {
+  const a = new Model('https://x/a.mp4');
+  const b = new Model('https://x/b.mp4');
+  const { host, dispose } = mounted(() =>
+    m$captions(Video(a), [{ url: '/subs/en.vtt', lang: 'en' }]),
+  );
+  videoPlay(a);
+  await Promise.resolve();
+  const first = host.querySelector<HTMLVideoElement>('video');
+  expect(first?.querySelectorAll('track')).toHaveLength(1);
+  first?.setAttribute('autopictureinpicture', '');
+  // `b` takes the one decoder: `a` gives its element up, and `b` plays on it, from its own source alone.
+  videoPlay(b);
+  const second = played[played.length - 1]?.element;
+  expect(second).toBe(first);
+  expect(second?.getAttribute('src')).toBe('https://x/b.mp4');
+  expect(second?.querySelectorAll('track')).toHaveLength(0);
+  expect(second?.hasAttribute('autopictureinpicture')).toBe(false);
+  expect(second?.className).toBe('');
+  expect(host.querySelector('video')).toBeNull();
+  videoPause(b);
+  dispose();
 });
 
 test('`.captions` gives each element drawn a `<track>` per caption: its language, its name (else the language), none showing', async () => {
