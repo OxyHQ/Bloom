@@ -326,15 +326,17 @@
   background: currentColor;
   opacity: 0.3;
 }
-.bl-dialog > .bl-sheet-toolbar[hidden] {
-  display: none;
-}
 /* The sheet's toolbar is drawn though it holds nothing else (an empty toolbar is not, `nodes.css`): it is the grabber's strip alone, its row taking
    no room. */
 .bl-top-toolbar[data-grabber][data-empty] {
   display: flex;
 }
 .bl-top-toolbar:is([data-bare], [data-grabber][data-empty]) > .bl-top-toolbar-row {
+  display: none;
+}
+/* A hidden sheet toolbar (`.dragIndicator(.hidden)`, a full-screen sheet) is never drawn and reserves nothing: after the rule above, which it ties
+   on specificity (it drew a grabber's strip over Mention's full-screen stories viewer). */
+.bl-dialog > .bl-sheet-toolbar[hidden] {
   display: none;
 }
 .bl-dialog > .bl-sheet-toolbar {
