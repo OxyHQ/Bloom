@@ -1,0 +1,205 @@
+// TagField: tags as an input, the kit's tag field ported from its code. The committed tags are removable chips, the caret after them,
+// and the vocabulary offered underneath.
+//
+//     @State private var uris: [String] = []
+//
+//     TagField(tags: $uris, label: "Redirect URIs", placeholder: "https://example.com/callback")
+//
+//   shell      Bloom's InputGroup: a text field's own box (its fill, outline and ring, lit while the caret is in it), the field's
+//              height when empty (36 at `md`, 32 at `sm`), growing as the chips wrap; 4 above and below a line, 6 between chips and
+//              before the caret
+//   chips      Bloom's Chip, subtle (28 tall), each with its remove button named after its tag ("Remove design"); the line they sit on
+//              is 4 in from the shell's top and bottom (2 at `sm`), so an empty field is the text field's rung
+//   caret      the field's input after the last chip, filling the rest of the line, 120 at least (narrower, it wraps to a line of its
+//              own); its placeholder shows whenever nothing is typed
+//   list       under the field, in flow: the card's fill, the input hairline, a 16 corner, 8 in, rows 4 apart; each row Bloom's
+//              ListItem (compact), its label and its meta (caption medium, muted) at the end, the active one marked
+//
+// A comma commits what comes before it, wherever it comes from (a paste of several), Return commits what is typed (or the active
+// suggestion), Backspace in an empty caret takes the last tag back, the arrows move through the suggestions and Escape leaves them. A
+// duplicate is refused in silence; being full is the one refusal reported (`onMaxReached`) and the one the hint under the field
+// names ("5 maximum").
+
+/// Tags as an input: the committed ones as removable chips, the caret after them, and the vocabulary offered underneath.
+public struct TagField: View {
+  /// The committed tags, in order: the screen owns them.
+  @Binding var tags: [String]
+  /// Its name (the label beside or above it says the same).
+  public let label: String
+  /// Drawn in the caret while nothing is typed.
+  public var placeholder: String? = none
+  /// What to offer under the field, filtered by what is typed and by what is already committed.
+  public var suggestions: [TagSuggestion] = []
+  /// How many suggestions it draws.
+  public var maxSuggestions: Int = 6
+  /// Whether a tag that is not among the suggestions may be committed (`false`: a picker over a closed vocabulary).
+  public var allowsCreate: Bool = true
+  /// The ceiling: at it the caret stops taking text and the hint says so.
+  public var max: Int? = none
+  /// Told when a commit was refused because the field is full.
+  public var onMaxReached: (() -> Void)? = none
+  /// How a typed string becomes a tag before it is compared and kept (trimmed by default).
+  public var normalize: ((String) -> String)? = none
+  /// The chips' tone.
+  public var tint: Tone? = none
+  /// The field's size: `md` is 36 tall when empty, `sm` 32.
+  public var size: TagFieldSize = .md
+  public var disabled: Bool = false
+  public var invalid: Bool = false
+  /// A chip's remove button's name, given its tag ("Remove design" by default).
+  public var removeLabel: ((String) -> String)? = none
+
+  @State private var text: String = ""
+  @State private var focused: Bool = false
+  @State private var active: Int = -1
+  @State private var overList: Bool = false
+
+  func known() -> [String] { suggestions.map { $0.value } }
+
+  func full() -> Bool {
+    if let max { return tags.count >= max }
+    return false
+  }
+
+  func offered() -> [TagSuggestion] {
+    if suggestions.isEmpty || full() || disabled { return [] }
+    return filterTagSuggestions(suggestions, text, tags, limit: maxSuggestions)
+  }
+
+  func add(_ raw: String) -> Bool {
+    let result = commitTag(tags, raw, normalize: normalize, max: max, allowsCreate: allowsCreate, known: known())
+    if result.rejected == .full { onMaxReached?() }
+    if let next = result.tags {
+      tags = next
+      return true
+    }
+    return false
+  }
+
+  func remove(_ tag: String) { tags = tags.filter { $0 != tag } }
+
+  /// What is typed: a comma commits what comes before it.
+  func typed(_ next: String) {
+    let result = typeTags(tags, next, normalize: normalize, max: max, allowsCreate: allowsCreate, known: known())
+    if result.full { onMaxReached?() }
+    if result.tags != tags { tags = result.tags }
+    text = result.text
+    active = -1
+  }
+
+  func submit() {
+    let shown = offered()
+    let typed = text
+    let committed = active >= 0 && active < shown.count ? add(shown[active].value) : add(typed)
+    if committed { text = "" }
+    active = -1
+  }
+
+  func choose(_ suggestion: TagSuggestion) {
+    if add(suggestion.value) { text = "" }
+    active = -1
+    focused = true
+  }
+
+  /// Backspace in an empty caret takes the last tag back.
+  func takeLast() {
+    if let last = tags.last { remove(last) }
+  }
+
+  /// The arrows move the active suggestion, wrapping round.
+  func move(_ step: Int, _ count: Int) {
+    let from = active < 0 ? (step > 0 ? -1 : 0) : active
+    active = (from + step + count) % count
+  }
+
+  func remover(_ tag: String) -> String {
+    removeLabel?(tag) ?? String(localized: "tagField.remove", args: ["tag": tag], defaultValue: "Remove {tag}")
+  }
+
+  func suggestionRow(_ suggestion: TagSuggestion, _ index: Int) -> View {
+    ListItem(suggestion.label ?? suggestion.value)
+      .trailing(Text(suggestion.meta ?? "").font(.caption1).weight(.medium).foreground(.muted))
+      .density(.compact)
+      .active(index == active)
+      .onHover({ active = index }, {})
+      .onPress { choose(suggestion) }
+  }
+
+  public var body: some View {
+    let shown = offered()
+    let isFull = full()
+    VStack(alignment: .leading, spacing: "6") {
+      InputGroup {
+        HStack(alignment: .center, spacing: "6") {
+          for tag in tags {
+            Chip(Text(tag))
+              .style(.subtle)
+              .tint(tint ?? .neutral)
+              .disabled(disabled)
+              .onClose(disabled ? none : { remove(tag) }, remover(tag))
+          }
+          TextField(Binding(get: text, set: { next in typed(next) }), label)
+            .placeholder(placeholder)
+            .autocorrect(false)
+            .autocapitalize(.none)
+            .editable(!disabled && !isFull)
+            .focused($focused)
+            .onKeyCommand { name in
+              // Backspace in an empty caret, the arrows over the suggestions, Escape and Return, before the field's own.
+              if name == "Backspace" {
+                if !text.isEmpty || tags.isEmpty { return false }
+                takeLast()
+                return true
+              }
+              let count = shown.count
+              if count > 0 && (name == "ArrowDown" || name == "ArrowUp") {
+                move(name == "ArrowDown" ? 1 : -1, count)
+                return true
+              }
+              if name == "Escape" {
+                active = -1
+                return true
+              }
+              if name == "Enter" {
+                submit()
+                return true
+              }
+              return false
+            }
+            .onSubmit { submit() }
+            .frame(minWidth: "120")
+            .grow()
+        }
+        .wrap()
+        .padding(.vertical, size == .xs ? .none : size == .sm ? .xxs : .xs)
+        .frame(width: .full)
+      }
+      .size(size == .xs ? .xs : size == .sm ? .sm : size == .lg ? .lg : .md)
+      .invalid(invalid)
+      .disabled(disabled)
+      if isFull, let max {
+        Text(String(localized: "tagField.full", args: ["max": "\(max)"], defaultValue: "{max} maximum"))
+          .font(.caption1)
+          .weight(.medium)
+          .foreground(.muted)
+          .liveRegion(.polite)
+      }
+      if !shown.isEmpty && (focused || overList || !text.isEmpty) {
+        VStack(alignment: .leading, spacing: .xs) {
+          for (index, suggestion) in shown.enumerated() {
+            suggestionRow(suggestion, index)
+          }
+        }
+        .padding(.all, .sm)
+        .frame(width: .full)
+        .background(.card)
+        .border(.input)
+        .corner(.lg)
+        .onHover({ overList = true }, { overList = false })
+        .role(.listbox)
+        .label(String(localized: "tagField.suggestions", defaultValue: "Suggestions"))
+      }
+    }
+    .frame(width: .full)
+  }
+}

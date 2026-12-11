@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (450), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (449), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -178,7 +178,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [breadcrumb](#breadcrumb) | `Breadcrumb` | `@oxy.so/bloom-language/breadcrumb` |
 | [breadcrumbItem](#breadcrumbitem) | `BreadcrumbItem` | `@oxy.so/bloom-language/breadcrumb` |
 | [activityHeatmap](#activityheatmap) | `ActivityHeatmap` | `@oxy.so/bloom-language/activity-heatmap` |
-| [tagField](#tagfield) | `TagField` | `@oxy.so/bloom-language/tag-field` |
 | [linearGradient](#lineargradient) | `LinearGradient` | `@oxy.so/bloom-language` |
 | [edgeScrim](#edgescrim) | `EdgeScrim` | `@oxy.so/bloom-language` |
 | [video](#video) | `Video` | `@oxy.so/bloom-language/video-view` |
@@ -3553,33 +3552,6 @@ Modifiers:
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: ActivityHeatmapLabels)`
 - [`.onPressDay()`](bloom-language-modifiers.mdx#onpressday) `(value: (day: ActivityHeatmapDay) => void)`: What pressing a day does.
 - [`.colorScale()`](bloom-language-modifiers.mdx#colorscale) `(value: readonly ColorToken[])`: Its steps' colours, faintest to strongest (`.levels()` + 1 of them); four opacity steps of `primary` by default.
-
-And every universal modifier.
-
-### `tagField`
-
-- `TagField(tags: Binding<ReadonlyArray<string>>, title?: string)`: Bloom `TagField`: the binding's tags; `title` is its visible label (and name).
-
-Imported from `@oxy.so/bloom-language/tag-field`.
-
-Token sets:
-
-- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`, `'xl'`
-- `.tint()`: [accentTone](bloom-language-tokens.mdx#accenttone), `'default'`, `'primary'`, `'vivid'`, `'secondary'`, `'tertiary'`, `'success'`, `'warning'`, `'error'`, `'info'`
-
-Modifiers:
-
-- [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
-- [`.tagSuggestions()`](bloom-language-modifiers.mdx#tagsuggestions) `(value: ReadonlyArray<string | TagSuggestion>, max?: number)`: What it suggests as the person types, and the most it lists.
-- [`.allowsCreate()`](bloom-language-modifiers.mdx#allowscreate) `(value: boolean)`: A typed tag that is no suggestion can be added (on by default).
-- [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The most tags, and what reaching it does.
-- [`.onMaxReached()`](bloom-language-modifiers.mdx#onmaxreached) `(value: () => void)`
-- [`.normalize()`](bloom-language-modifiers.mdx#normalize) `(value: (raw: string) => string)`: What a typed tag becomes (trimmed and lower-cased by default).
-- [`.query()`](bloom-language-modifiers.mdx#query) `(value: Binding<string>)`: The typed text, when the screen owns it.
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: AccentTone)`: The chips' tone.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
-- [`.invalid()`](bloom-language-modifiers.mdx#invalid) `(value?: boolean)`
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: TagFieldLabels)`
 
 And every universal modifier.
 

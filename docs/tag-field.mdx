@@ -1,0 +1,72 @@
+---
+title: TagField
+description: BloomUI's tag field, in Bloom's language — tags as removable chips with the caret after them and the vocabulary offered underneath, on the web and Android from one source.
+order: 99
+---
+
+# TagField
+
+`TagField` is the kit's tag input as one BloomUI module (`ui/Sources/TagField`, `import TagField`): the committed tags as removable
+chips, the caret after them, and the vocabulary offered underneath. It is ordinary Bloom over the language's own nodes (an
+`InputGroup` holding the chips and a `TextField`, Bloom's `Chip`s, `ListItem`s for the suggestions), so the DOM and Compose draw it
+from one source. Nothing in it knows what a tag is for: an app's labels, a CRM's accounts and an app's redirect URIs are the same
+control.
+
+```swift
+import TagField
+
+@State private var uris: [String] = []
+
+TagField(tags: $uris, label: "Redirect URIs", placeholder: "https://example.com/callback")
+```
+
+## Behaviour
+
+- **A comma commits** what comes before it, wherever it comes from, so a pasted `a, b, c` becomes three tags; Return commits what
+  is typed (or the active suggestion); Backspace in an empty caret takes the last tag back; the arrows move through the
+  suggestions and Escape leaves them.
+- **A tag is normalised** before it is compared and kept (trimmed, or the app's `normalize`). A duplicate (ignoring case) is refused
+  in silence: the tag asked for is already there. Without `allowsCreate` only a suggestion's value may be added.
+- **Being full** (`max` tags) is the one refusal reported: `onMaxReached` is told, the caret stops taking text, and a polite status
+  under the field says "5 maximum".
+- **Suggestions** leave out what is committed and match a substring of the value or the label without regard to case, at most
+  `maxSuggestions`.
+
+## Anatomy
+
+- **Shell**: the text field's own box (`InputGroup`): its fill, outline and ring (lit while the caret is in it), the field's height
+  when empty (36 at `md`, 32 at `sm`), growing as the chips wrap; their line 4 in from the shell's top and bottom (2 at `sm`), 6
+  between chips and before the caret.
+- **Chips**: Bloom's `Chip`, subtle, each with its remove button named after its tag ("Remove design").
+- **Caret**: the field's input after the last chip, filling the rest of the line, at least 120 wide (narrower, it wraps to a line of
+  its own); its placeholder shows whenever nothing is typed.
+- **List**: under the field, in flow: the card's fill, the input hairline, a 16 corner, 8 in, rows 4 apart, each a compact
+  `ListItem` with the suggestion's meta at its end, the active one marked.
+
+## Parameters
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `tags` | | The committed tags, a binding: the screen owns them. |
+| `label` | | Its name. |
+| `placeholder` | `none` | Drawn in the caret while nothing is typed. |
+| `suggestions` | `[]` | `TagSuggestion(value:label:meta:)`s to offer. |
+| `maxSuggestions` | `6` | How many it draws. |
+| `allowsCreate` | `true` | Whether a tag that is no suggestion may be committed. |
+| `max` | `none` | The ceiling. |
+| `onMaxReached` | `none` | Told when a commit was refused for a full field. |
+| `normalize` | `none` | What a typed string becomes (trimmed by default). |
+| `tint` | `none` | The chips' tone. |
+| `size` | `.md` | `TagFieldSize`: `.xs`, `.sm`, `.md`, `.lg`. |
+| `disabled`, `invalid` | `false` | |
+| `removeLabel` | `none` | A chip's remove button's name, given its tag ("Remove {tag}" by default). |
+
+## Platforms
+
+The web and Android draw it; Backspace and the arrows are a hardware keyboard's (`.onKeyCommand`), and on Android the soft keyboard's
+Done commits what is typed. iOS draws it once it draws `InputGroup`.
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/TagFieldTests` (normalising, duplicates, the ceiling, a closed vocabulary, commas, suggestions);
+`dom_tag_field` compiles the module for the DOM.

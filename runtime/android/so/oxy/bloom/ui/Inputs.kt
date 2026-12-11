@@ -589,7 +589,7 @@ fun TextField(
   bare: Boolean = false,
   // `.caret($at)`: the caret's UTF-16 offset, both ways.
   caret: Binding<Long>? = null,
-  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field; `true` takes it.
+  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab, Escape or Backspace before the field; `true` takes it.
   onKeyCommand: ((String) -> Boolean)? = null,
   // `.prefix("@")`: words before the input, in the field's text (the DOM's `bl-tf-affix`, 14 on 20).
   prefix: String? = null,
@@ -607,6 +607,7 @@ internal fun keyCommandName(key: Key): String? = when (key) {
   Key.Enter, Key.NumPadEnter -> "Enter"
   Key.Tab -> "Tab"
   Key.Escape -> "Escape"
+  Key.Backspace -> "Backspace"
   else -> null
 }
 

@@ -1,0 +1,106 @@
+// The three decisions a tag field makes that have nothing to do with drawing: what a typed string becomes, whether it may be added,
+// and what to offer next. Each is a silent failure on the screen (a duplicate added anyway is an ordinary second chip; a list that
+// forgot what is already committed is an ordinary list), so each is a plain function with its tests (TagFieldTests).
+
+/// An offer of the suggestion list: the value it commits, what its row reads when that is not the value ("Design · 24 items"), and a
+/// count or hint drawn quietly at the row's end.
+public struct TagSuggestion: Equatable {
+  public let value: String
+  public var label: String? = none
+  public var meta: String? = none
+}
+
+/// Why a commit changed nothing. Being full is the one the field reports (`onMaxReached`); the rest are silent.
+public enum TagRejection: Equatable {
+  case empty
+  case duplicate
+  case unknown
+  case full
+}
+
+/// What committing one typed string did: the next tags, or why they did not change.
+public struct TagCommit: Equatable {
+  public let tags: [String]?
+  public var rejected: TagRejection? = none
+}
+
+/// The default normalisation: whitespace around a tag is not part of it.
+public func normalizeTag(_ raw: String) -> String { raw.trimmed() }
+
+/// Whether `candidate` is already among `tags`, without regard to case: "Design" and "design" are one tag to everybody but a string
+/// comparison.
+public func isDuplicateTag(_ tags: [String], _ candidate: String) -> Bool {
+  let key = candidate.lowercased()
+  return tags.contains { $0.lowercased() == key }
+}
+
+/// Commits one typed string (normalised first). A duplicate is rejected quietly: the tag asked for is already there. Without `allowsCreate`
+/// only a tag of `known` (the suggestions' values) may be added; at `max` tags the field is full.
+public func commitTag(
+  _ tags: [String],
+  _ raw: String,
+  normalize: ((String) -> String)? = none,
+  max: Int? = none,
+  allowsCreate: Bool = true,
+  known: [String] = [],
+) -> TagCommit {
+  let tag = normalize?(raw) ?? normalizeTag(raw)
+  if tag.isEmpty { return TagCommit(tags: none, rejected: .empty) }
+  if isDuplicateTag(tags, tag) { return TagCommit(tags: none, rejected: .duplicate) }
+  if !allowsCreate && !isDuplicateTag(known, tag) { return TagCommit(tags: none, rejected: .unknown) }
+  if let max, tags.count >= max { return TagCommit(tags: none, rejected: .full) }
+  return TagCommit(tags: tags + [tag])
+}
+
+/// The text after a change, with every part before a comma committed (a comma commits wherever it comes from, so a pasted "a, b, c"
+/// becomes three tags): the tags after it, what is left to type, and whether a part was refused for a full field.
+public struct TagTyping: Equatable {
+  public let tags: [String]
+  public let text: String
+  public let full: Bool
+}
+
+/// `next` typed into a field holding `tags`: each part before a comma committed in turn, the part after the last comma left as the text.
+public func typeTags(
+  _ tags: [String],
+  _ next: String,
+  normalize: ((String) -> String)? = none,
+  max: Int? = none,
+  allowsCreate: Bool = true,
+  known: [String] = [],
+) -> TagTyping {
+  if !next.contains(",") { return TagTyping(tags: tags, text: next, full: false) }
+  var parts = next.components(separatedBy: ",")
+  let rest = parts.removeLast()
+  var list = tags
+  var full = false
+  for part in parts {
+    let result = commitTag(list, part, normalize: normalize, max: max, allowsCreate: allowsCreate, known: known)
+    if result.rejected == .full { full = true }
+    if let committed = result.tags { list = committed }
+  }
+  return TagTyping(tags: list, text: rest, full: full)
+}
+
+/// What to offer for `query` beside the committed `tags`: no tag already committed, and (for a query) the ones whose value or label holds
+/// it without regard to case (a substring, not a prefix: vocabularies are compound, "Q3 planning"), at most `limit`.
+public func filterTagSuggestions(_ suggestions: [TagSuggestion], _ query: String, _ tags: [String], limit: Int) -> [TagSuggestion] {
+  let q: String = query.trimmed().lowercased()
+  var out: [TagSuggestion] = []
+  for suggestion in suggestions {
+    if out.count >= limit { break }
+    if isDuplicateTag(tags, suggestion.value) { continue }
+      let words: String = "\(suggestion.value) \(suggestion.label ?? "")"
+    if !q.isEmpty && !words.lowercased().contains(q) { continue }
+    out.append(suggestion)
+  }
+  return out
+}
+
+/// A tag field's size: a text field's (`md` 36 tall when empty, `sm` 32).
+public enum TagFieldSize {
+  case xs
+  case sm
+  case md
+  case lg
+}

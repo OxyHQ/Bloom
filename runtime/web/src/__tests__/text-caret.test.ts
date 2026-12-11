@@ -79,12 +79,12 @@ describe('.onKeyCommand', () => {
       }),
     );
     host.addEventListener('keydown', (event) => submitted.push(event.key));
-    for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape']) {
+    for (const key of ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape', 'Backspace']) {
       const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
       input.dispatchEvent(event);
       expect(event.defaultPrevented).toBe(true);
     }
-    expect(seen).toEqual(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape']);
+    expect(seen).toEqual(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape', 'Backspace']);
     expect(submitted).toEqual([]);
     // Other keys, a held modifier and a false answer leave the key to the field.
     input.dispatchEvent(
@@ -102,6 +102,6 @@ describe('.onKeyCommand', () => {
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     input.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
-    expect(seen).toEqual(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape', 'Enter']);
+    expect(seen).toEqual(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape', 'Backspace', 'Enter']);
   });
 });

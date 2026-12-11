@@ -797,8 +797,7 @@ fn a_zstack_takes_an_alignment_and_only_a_zstack_does() {
     assert_eq!(output.diagnostics[0].message, "ZStack has no modifier .spacing()");
 }
 
-const MOTION_IMPORTS: &str = "import { HStack, Text, VStack, opacity, move, asymmetric, defineKeyframes, regular } from '@oxy.so/bloom-language';
-";
+const MOTION_IMPORTS: &str = "import { HStack, Text, VStack, opacity, move, asymmetric, defineKeyframes, regular } from '@oxy.so/bloom-language';\n";
 
 fn motion(body: &str) -> crate::Output {
     compile(&format!("{MOTION_IMPORTS}{body}"), "motion.tsx")
@@ -1623,17 +1622,14 @@ fn tooltips_breadcrumbs_and_heatmaps_are_checked() {
 }
 
 #[test]
-fn tag_fields_file_uploads_and_videos_are_checked() {
-    let imports = "import { TagField, Video, Text, VStack } from '@oxy.so/bloom-language';\n";
+fn videos_are_checked() {
+    let imports = "import { Video, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (tags, q, f, file, player) => VStack(TagField(tags, 'Topics').placeholder('Add').tagSuggestions([], 3).allowsCreate(false).max(3).onMaxReached(f).normalize(f).query(q).tint('vivid').size('sm').disabled().invalid().labels({}), Video(player).contentFit('contain').nativeControls(true).allowsPictureInPicture(false));\n",
+        "export const x = (player) => VStack(Video(player).contentFit('contain').nativeControls(true).allowsPictureInPicture(false));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("TagField(t).tint('danger')", "Unknown accentTone token 'danger' for .tint()"),
-        ("Video(t).contentFit('stretch')", "Unknown contentFit token 'stretch' for .contentFit()"),
-    ];
+    let cases = [("Video(t).contentFit('stretch')", "Unknown contentFit token 'stretch' for .contentFit()")];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (t) => {chain};\n"));
         assert_eq!(output.diagnostics[0].message, message, "{chain}");
