@@ -44,6 +44,7 @@ import { claimBrowserChrome } from './browser-chrome';
 import { bind } from './core';
 import { $r, $v, context, onCleanup, type Value } from './reactive';
 import { onServerHeadGone, STRUCTURED, serverSays } from './server-head';
+import { currentLocale } from './locale';
 
 /** One thing of the head that views claim: how to read it, and how to write it (null is none). */
 interface Target {
@@ -286,9 +287,13 @@ onServerHeadGone((own) => {
   for (const slot of slots.values()) {
     if (!slot.heldByServer) continue;
     slot.heldByServer = false;
-    slot.original = slot.name === 'title' ? own : null;
+    // The language under the server's is the app's own, never none.
+    slot.original =
+      slot.name === 'title' ? own : slot.name === 'lang' ? currentLocale() || null : null;
     settle(slot);
   }
+  // No view claims the language: the app's is the page's again.
+  if (!slots.has('lang') && currentLocale()) language.set(currentLocale());
   for (const show of [...afterServer]) show();
 });
 

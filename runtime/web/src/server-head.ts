@@ -6,6 +6,9 @@
 // A screen's title is the one claim the server's head does not hold: the app and the server write it by the same rule, and the screen in
 // front says it as the page changes (`document-head.ts`). While no screen says one, the server's title stays.
 //
+// The root's `lang` is the server's too when it says its content's language (`data-bloom-lang="server"`, a Spanish post's page in an
+// English app): the app's locale does not replace it while the page is at that address, and is the page's again once it has left.
+//
 // When the page is at another address (a navigator wrote one, the browser went Back) the server's tags go: they were that address's. The
 // document keeps its one `<title>`, whose text is the app's own (`appTitle`, `App(title:)` from the build's entry) unless a view claims
 // one, and what the views held shows.
@@ -15,6 +18,12 @@
 import { onAddressChange } from './page-address';
 
 const SERVER = '[data-bloom-head="server"]';
+/** The root's mark for the server's `lang` (the content's language, the Worker's `lang` part). */
+const SERVER_LANG = 'data-bloom-lang';
+
+function serverLang(): boolean {
+  return document.documentElement.getAttribute(SERVER_LANG) === 'server';
+}
 /** The claim name structured data is held under while the server's is in the head. */
 export const STRUCTURED = 'ld';
 
@@ -47,7 +56,7 @@ function quoted(text: string): string {
 export function watchServerHead(): boolean {
   if (typeof document === 'undefined') return false;
   if (gone === undefined) {
-    gone = document.head.querySelector(SERVER) === null;
+    gone = document.head.querySelector(SERVER) === null && !serverLang();
     if (!gone) {
       const moved = () => {
         if (addressKey(location.pathname) !== servedFor) letServerHeadGo();
@@ -65,6 +74,7 @@ export function watchServerHead(): boolean {
 
 /** The server tag that says what the claim `name` (`title`, `meta:name:description`, `link:canonical`, `ld`) would. */
 function selectorOf(name: string): string | null {
+  if (name === 'lang') return null;
   if (name === 'title') return `title${SERVER}`;
   if (name === STRUCTURED) return `script${SERVER}[type="application/ld+json"]`;
   if (name.startsWith('meta:')) {
@@ -78,6 +88,8 @@ function selectorOf(name: string): string | null {
 /** Whether a server tag says what the claim `name` would, while the server's head is the page's. */
 export function serverSays(name: string): boolean {
   if (!watchServerHead()) return false;
+  // The page's language (`.documentLanguage`, the app's locale): the server's while the root carries its mark.
+  if (name === 'lang') return serverLang();
   const selector = selectorOf(name);
   return selector !== null && document.head.querySelector(selector) !== null;
 }
@@ -106,6 +118,7 @@ function letServerHeadGo(): void {
     else tag.remove();
   }
   if (title) document.title = own ?? '';
+  document.documentElement.removeAttribute(SERVER_LANG);
   for (const listener of [...goneListeners]) listener(own);
 }
 
