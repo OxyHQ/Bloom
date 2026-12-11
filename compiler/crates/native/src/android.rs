@@ -680,6 +680,11 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
     ),
     (
+        "Data",
+        "so/oxy/bloom/std/DataHooks.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/DataHooks.kt"),
+    ),
+    (
         "Regex",
         "so/oxy/bloom/std/RegexExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/RegexExterns.kt"),

@@ -51,7 +51,7 @@ fun highestSurface(s: DynamicScheme): ColorRole {
 }
 
 fun rolePalette(role: ColorRole, s: DynamicScheme): TonalPalette {
-  return when (val s1 = role) {
+  return when (val s1: ColorRole = role) {
     ColorRole.primaryPaletteKeyColor, ColorRole.surfaceTint, ColorRole.primary, ColorRole.onPrimary, ColorRole.primaryContainer, ColorRole.onPrimaryContainer, ColorRole.inversePrimary -> {
       return s.primaryPalette
     }
@@ -74,7 +74,7 @@ fun rolePalette(role: ColorRole, s: DynamicScheme): TonalPalette {
 }
 
 fun roleTone(role: ColorRole, s: DynamicScheme): Double {
-  return when (val s2 = role) {
+  return when (val s2: ColorRole = role) {
     ColorRole.primaryPaletteKeyColor -> {
       return s.primaryPalette.keyColor().tone
     }
@@ -240,7 +240,7 @@ fun roleTone(role: ColorRole, s: DynamicScheme): Double {
 }
 
 fun roleIsBackground(role: ColorRole): Boolean {
-  return when (val s3 = role) {
+  return when (val s3: ColorRole = role) {
     ColorRole.background, ColorRole.surface, ColorRole.surfaceDim, ColorRole.surfaceBright, ColorRole.surfaceContainerLowest, ColorRole.surfaceContainerLow, ColorRole.surfaceContainer, ColorRole.surfaceContainerHigh, ColorRole.surfaceContainerHighest, ColorRole.surfaceVariant, ColorRole.surfaceTint, ColorRole.primary, ColorRole.primaryContainer, ColorRole.secondary, ColorRole.secondaryContainer, ColorRole.tertiary, ColorRole.tertiaryContainer, ColorRole.error, ColorRole.errorContainer -> {
       return true
     }
@@ -251,7 +251,7 @@ fun roleIsBackground(role: ColorRole): Boolean {
 }
 
 fun roleBackground(role: ColorRole, s: DynamicScheme): ColorRole? {
-  return when (val s4 = role) {
+  return when (val s4: ColorRole = role) {
     ColorRole.onBackground -> {
       return ColorRole.background
     }
@@ -296,7 +296,7 @@ fun roleSecondBackground(role: ColorRole, s: DynamicScheme): ColorRole? {
 }
 
 fun roleContrastCurve(role: ColorRole): ContrastCurve? {
-  return when (val s5 = role) {
+  return when (val s5: ColorRole = role) {
     ColorRole.onBackground -> {
       return curve(3.0, 3.0, 4.5, 7.0)
     }
@@ -325,7 +325,7 @@ fun roleContrastCurve(role: ColorRole): ContrastCurve? {
 }
 
 fun roleToneDeltaPair(role: ColorRole): ToneDeltaPair? {
-  return when (val s6 = role) {
+  return when (val s6: ColorRole = role) {
     ColorRole.primary, ColorRole.primaryContainer -> {
       return ToneDeltaPair(ColorRole.primaryContainer, ColorRole.primary, 10.0, TonePolarity.nearer, false)
     }

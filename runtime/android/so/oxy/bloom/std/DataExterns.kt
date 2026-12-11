@@ -4,9 +4,10 @@
 // `QueryHandle`, `QueryRecord`) are `Foreign<"any">`, `Any?` on Kotlin, so each extern takes them
 // untyped and casts, as models.ts does.
 //
-// This file holds the externs that need no renderer: keyed queries, `@Model` stores, sources,
-// actions and `Realtime`. The view hooks (`useKeyedQueryState`, `useModelQuery`, `useSourceQuery` …)
-// are Compose's and come with Data.bloom compiling on Kotlin. `queryInstall` shares the cache with an
+// This file holds the externs that need no renderer: keyed queries and their observations (a read with
+// no view, `observeKeyedQuery`), `@Model` stores, sources, actions and `Realtime`. The view hooks
+// (`useKeyedQueryState`, `useModelQuery`, `useSourceQuery` …) are Compose's (DataHooks.kt), over the
+// same readers and options as the observations here. `queryInstall` shares the cache with an
 // app's react-query client during a port: there is no React on Kotlin, so it does nothing. A read's
 // `persists` (a spec's `persists: false`) keeps a key out of that client's query persister; Kotlin
 // keeps no query on disk, so it is taken and unused.
@@ -16,16 +17,25 @@ import so.oxy.bloom.data.ActionOptions
 import so.oxy.bloom.data.Entity
 import so.oxy.bloom.data.EntityList
 import so.oxy.bloom.data.KeyFilter
+import so.oxy.bloom.data.KeyedQueryObserver
+import so.oxy.bloom.data.KeyedQueryOptions
+import so.oxy.bloom.data.KeyedQueryView
 import so.oxy.bloom.data.ListSource
 import so.oxy.bloom.data.ListState
 import so.oxy.bloom.data.OptimisticRecord
 import so.oxy.bloom.data.Page
+import so.oxy.bloom.data.PagedQueryObserver
+import so.oxy.bloom.data.PagedQueryOptions
+import so.oxy.bloom.data.PagedQueryView
 import so.oxy.bloom.data.QueryCache
+import so.oxy.bloom.data.QueryDefaults
 import so.oxy.bloom.data.QueryHandle
 import so.oxy.bloom.data.action
 import so.oxy.bloom.data.entity
+import so.oxy.bloom.data.jsonOf
 import so.oxy.bloom.data.list
 import so.oxy.bloom.data.locked
+import so.oxy.bloom.data.parseJson
 import so.oxy.bloom.data.queryCache
 import so.oxy.bloom.data.realtime
 import so.oxy.bloom.data.source
@@ -95,6 +105,265 @@ internal fun <A> queryPending(cache: Any?, key: List<Any?>): List<A> = cacheOf(c
 /** No react-query client on Kotlin: nothing to share the cache with. */
 internal fun queryInstall(cache: Any?, client: Any?) {}
 
+/** `QueryCache.configure(…)`: the defaults of every key's readers; a rule (`retryIf`) replaces a count. */
+internal fun queryConfigure(
+  cache: Any?,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  retryIf: ((Long, Throwable) -> Boolean)?,
+  refetchOnFocus: Boolean?,
+) = cacheOf(cache).configure(QueryDefaults(staleMs, gcMs, if (retryIf == null) retry else null, retryIf, refetchOnFocus))
+
+// ---- a keyed query's options and state, for a view's hook (DataHooks.kt) and an observation ------
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T> keyedOptions(
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+  placeholder: ((T?, List<Any?>?) -> T?)?,
+): KeyedQueryOptions =
+  KeyedQueryOptions(
+    key = key,
+    fetch = { signal -> fetch(signal) },
+    enabled = enabled,
+    staleTime = staleMs,
+    gcTime = gcMs,
+    retry = retry,
+    refetchInterval = intervalMs,
+    refetchOnFocus = refetchOnFocus,
+    keepsPrevious = keepsPrevious,
+    placeholder = placeholder?.let { give -> { previous, previousKey -> give(previous as T?, previousKey) } },
+  )
+
+/** The selector is new on each call, as a React render's is: the reader projects again. */
+@Suppress("UNCHECKED_CAST")
+internal fun <R, T> selectedOptions(
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> R,
+  select: (R) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+): KeyedQueryOptions =
+  KeyedQueryOptions(
+    key = key,
+    fetch = { signal -> fetch(signal) },
+    enabled = enabled,
+    staleTime = staleMs,
+    gcTime = gcMs,
+    retry = retry,
+    refetchInterval = intervalMs,
+    refetchOnFocus = refetchOnFocus,
+    select = { raw -> select(raw as R) },
+    keepsPrevious = keepsPrevious,
+  )
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T, P> pagedOptions(
+  key: List<Any?>,
+  fetch: suspend (P, TaskSignal) -> T,
+  initialPage: P,
+  nextPage: (T, List<T>, P, List<P>) -> P?,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  refetchOnFocus: Boolean,
+): PagedQueryOptions =
+  PagedQueryOptions(
+    key = key,
+    fetch = { page, signal -> fetch(page as P, signal) },
+    initialPage = initialPage,
+    nextPage = { last, pages, param, params -> nextPage(last as T, pages as List<T>, param as P, params as List<P>) },
+    enabled = enabled,
+    staleTime = staleMs,
+    gcTime = gcMs,
+    retry = retry,
+    refetchOnFocus = refetchOnFocus,
+  )
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T> stateOf(view: KeyedQueryView): QueryState<T> =
+  QueryState(
+    view.value as T?,
+    view.isLoading,
+    view.isStale,
+    view.updatedAt?.let { Date(it) },
+    view.isFetching,
+    view.isRefetching,
+    view.error,
+    view.isPlaceholder,
+    view.handle,
+  )
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T> pagedStateOf(view: PagedQueryView): PagedQueryState<T> {
+  val query = view.query
+  return PagedQueryState(
+    view.pages as List<T>,
+    view.pageParams,
+    view.hasMore,
+    view.isLoadingMore,
+    query.isLoading,
+    query.isStale,
+    query.updatedAt?.let { Date(it) },
+    query.isFetching,
+    query.isRefetching,
+    query.error,
+    query.isPlaceholder,
+    view.handle,
+  )
+}
+
+// ---- observations: a query read with no view (`observeKeyedQuery`, `QueryObservation`) ----------
+
+/** What an observation holds: its reader, how new arguments reach it, its state now, and its end. */
+internal class QueryObservationRecord(
+  val update: (Any?) -> Unit,
+  val view: () -> Any?,
+  val dispose: () -> Unit,
+)
+
+/** A reader subscribed to `onChange` and synced, as a view's hook is once composed. */
+private fun observe(
+  subscribe: (() -> Unit) -> () -> Unit,
+  sync: () -> Unit,
+  close: () -> Unit,
+  setOptions: (Any?) -> Unit,
+  view: () -> Any?,
+  onChange: () -> Unit,
+): Any? {
+  val stop = subscribe(onChange)
+  sync()
+  return QueryObservationRecord(
+    update = { options ->
+      setOptions(options)
+      sync()
+    },
+    view = view,
+    dispose = {
+      stop()
+      close()
+    },
+  )
+}
+
+private fun observationOf(handle: Any?): QueryObservationRecord = handle as QueryObservationRecord
+
+internal fun <T> keyedQueryObserve(
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+  placeholder: ((T?, List<Any?>?) -> T?)?,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+  onChange: () -> Unit,
+): Any? {
+  val observer = KeyedQueryObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder))
+  return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as KeyedQueryOptions) }, { stateOf<T>(observer.view()) }, onChange)
+}
+
+internal fun <T> keyedQueryReobserve(
+  observation: Any?,
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+  placeholder: ((T?, List<Any?>?) -> T?)?,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+) = observationOf(observation).update(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder))
+
+internal fun <R, T> selectedQueryObserve(
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> R,
+  select: (R) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+  onChange: () -> Unit,
+): Any? {
+  val observer = KeyedQueryObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious))
+  return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as KeyedQueryOptions) }, { stateOf<T>(observer.view()) }, onChange)
+}
+
+internal fun <R, T> selectedQueryReobserve(
+  observation: Any?,
+  key: List<Any?>,
+  fetch: suspend (TaskSignal) -> R,
+  select: (R) -> T,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  intervalMs: Double?,
+  refetchOnFocus: Boolean,
+  keepsPrevious: Boolean,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+) = observationOf(observation).update(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious))
+
+internal fun <T, P> pagedQueryObserve(
+  key: List<Any?>,
+  fetch: suspend (P, TaskSignal) -> T,
+  initialPage: P,
+  nextPage: (T, List<T>, P, List<P>) -> P?,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  refetchOnFocus: Boolean,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+  onChange: () -> Unit,
+): Any? {
+  val observer = PagedQueryObserver(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus))
+  return observe(observer::subscribe, { observer.sync() }, { observer.dispose() }, { observer.setOptions(it as PagedQueryOptions) }, { pagedStateOf<T>(observer.view()) }, onChange)
+}
+
+internal fun <T, P> pagedQueryReobserve(
+  observation: Any?,
+  key: List<Any?>,
+  fetch: suspend (P, TaskSignal) -> T,
+  initialPage: P,
+  nextPage: (T, List<T>, P, List<P>) -> P?,
+  enabled: Boolean,
+  staleMs: Double?,
+  gcMs: Double?,
+  retry: Double?,
+  refetchOnFocus: Boolean,
+  @Suppress("UNUSED_PARAMETER") persists: Boolean,
+) = observationOf(observation).update(pagedOptions(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus))
+
+@Suppress("UNCHECKED_CAST")
+internal fun <S> queryObservationState(observation: Any?): S = observationOf(observation).view() as S
+
+internal fun queryObservationDispose(observation: Any?) = observationOf(observation).dispose()
+
 internal fun <A> queryMutationStarted(cache: Any?, key: List<Any?>, input: A): () -> Unit =
   cacheOf(cache).mutationStarted(key, input)
 
@@ -105,7 +374,7 @@ internal fun queryRollback(cache: Any?, record: Any?) = cacheOf(cache).rollback(
 // ---- @Model stores ---------------------------------------------------------------------------
 
 /** The key of the list of every record a model holds. */
-private const val ALL = "all"
+internal const val ALL = "all"
 
 /** A `@Model` type's records: its entity and the list of every id (Data.bloom's `ModelHandle<T>`). */
 class ModelRecords internal constructor(
@@ -121,10 +390,20 @@ class ModelRecords internal constructor(
 private val keyPaths = HashMap<String, KeyPath<*, *>>()
 
 @Suppress("UNCHECKED_CAST")
-internal fun <T> modelRegister(name: String, key: KeyPath<T, String>, persist: Boolean): Any? {
+internal fun <T> modelRegister(
+  name: String,
+  key: KeyPath<T, String>,
+  persist: Boolean,
+  encode: ((T) -> String)?,
+  decode: ((String) -> T?)?,
+): Any? {
   val field = key as KeyPath<Any?, String>
   locked { keyPaths[field.name] = field }
-  val records = entity(name, id = { record -> field.get(record)?.toString() }, persist = persist, expires = false)
+  // A `Codable` model's coder writes its records to the durable copy and reads them back; without one, JSON-shaped records are.
+  val write: (Any) -> String? = if (encode != null) { record -> encode(record as T) } else ::jsonOf
+  val read: (String) -> Any? = decode ?: ::parseJson
+  val records =
+    entity(name, id = { record -> field.get(record)?.toString() }, persist = persist, expires = false, encode = write, decode = read)
   val all = list("$name.all", records, persist)
   return ModelRecords(name, field, records, all, persist)
 }

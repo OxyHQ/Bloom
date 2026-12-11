@@ -17,7 +17,7 @@ sealed interface Link {
 }
 
 fun path(link: Link): String {
-  return when (val s1 = link) {
+  return when (val s1: Link = link) {
     is Link.Search -> {
       val query = s1.query
       if (query == null) run {

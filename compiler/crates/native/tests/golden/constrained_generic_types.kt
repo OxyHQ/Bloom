@@ -61,7 +61,7 @@ sealed interface Change<out T> {
   data class Changed<T>(val _0: T) : Change<T>
 
   fun isTo(v: @UnsafeVariance T): Boolean {
-    return when (val s1 = this) {
+    return when (val s1: Change<T> = this) {
     Change.Same -> {
       return false
     }

@@ -260,6 +260,9 @@ public struct QueryState<T> {
 extension QueryState {
   /// Reads the key again now, superseding a read in flight.
   public func refetch() async throws { try await queryRefetch(self.handle) }
+
+  /// The read failed with nothing to show (BloomUI's `QueryContent` draws the failure); a refetch that fails under data shown is not.
+  public var isFailed: Bool { self.value == none && self.error != none }
 }
 
 /// A key and its fetch, shared by every reader (react-query's `queryOptions`):
@@ -372,6 +375,9 @@ extension PagedQueryState {
 
   /// Reads every page held again, in order.
   public func refetch() async throws { try await queryRefetch(self.handle) }
+
+  /// The first page failed: nothing to show (BloomUI's `QueryContent` draws the failure).
+  public var isFailed: Bool { self.pages.isEmpty && self.error != none }
 }
 
 func queryMilliseconds(_ duration: Duration?) -> Double? {

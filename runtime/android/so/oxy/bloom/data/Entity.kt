@@ -30,8 +30,16 @@ class Entity internal constructor(val definition: EntityDefinition) {
   suspend fun load(ids: List<String>) = currentStore().hydrate(definition, ids)
 }
 
-fun entity(type: String, id: (Any) -> String?, persist: Boolean, expires: Boolean = true): Entity {
-  val definition = EntityDefinition(type, id, if (persist) 1 else null, expires)
+/** `encode`/`decode`: how the durable copy writes a record and reads it back (JSON-shaped records by default; a struct's `Codable` coder). */
+fun entity(
+  type: String,
+  id: (Any) -> String?,
+  persist: Boolean,
+  expires: Boolean = true,
+  encode: (Any) -> String? = ::jsonOf,
+  decode: (String) -> Any? = ::parseJson,
+): Entity {
+  val definition = EntityDefinition(type, id, if (persist) 1 else null, expires, encode, decode)
   registerDefinition(definition)
   return Entity(definition)
 }

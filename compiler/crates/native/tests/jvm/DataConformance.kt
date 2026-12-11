@@ -400,7 +400,7 @@ private fun runScenario(source: String): String {
               key = keyed.key,
               fetch = { page, signal -> f.fetch(signal, page) },
               initialPage = 0.0,
-              nextPage = { _, pages -> if (pages.size <= last) pages.size.toDouble() else null },
+              nextPage = { _, pages, _, _ -> if (pages.size <= last) pages.size.toDouble() else null },
               enabled = keyed.enabled,
               staleTime = keyed.staleTime,
               gcTime = keyed.gcTime,
@@ -551,7 +551,7 @@ private fun runScenario(source: String): String {
       "model" -> {
         val field = args[2]
         val key = KeyPath<Any?, String>(field) { (it as Map<*, *>)[field] as String }
-        models[args[0]] = Model(modelRegister(args[1], key, args[3] == "persist"), field)
+        models[args[0]] = Model(modelRegister(args[1], key, args[3] == "persist", null, null), field)
       }
       "insert" -> modelInsert(model(args[0]).handle, parseJSON(args[1]) as List<Any?>)
       "record" -> print("${args[0]}/${args[1]} = ${show(modelGet<Any?>(model(args[0]).handle, args[1]))}")
@@ -664,7 +664,7 @@ private fun threads(): Boolean {
   val batched = store.batch { otherThreadReads() }
   var updated = "not called"
   cache.update(listOf("threads", "update")) { updated = otherThreadReads(); "v" }
-  val notes = modelRegister("ThreadNote", KeyPath<Any?, String>("id") { (it as Map<*, *>)["id"] as String }, false)
+  val notes = modelRegister("ThreadNote", KeyPath<Any?, String>("id") { (it as Map<*, *>)["id"] as String }, false, null, null)
   modelInsert(notes, listOf(mapOf("id" to "1")))
   var changed = "not called"
   modelUpdate<Any?>(notes, "1") { changed = otherThreadReads(); it }

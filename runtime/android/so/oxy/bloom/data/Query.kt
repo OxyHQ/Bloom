@@ -198,10 +198,23 @@ class QueryEntry internal constructor(val key: QueryKey, val hash: String) {
   internal var beside: Beside? = null
   /** The fetch and options the latest read was given: what an unobserved key is read again with. */
   internal var fetch: QueryFetch? = null
-  internal var retry: Double = DEFAULT_RETRY
-  internal var gcTime: Double = DEFAULT_GC
+  /** The key's own options, `null` until a read gives them (the cache's `defaults` then). */
+  internal var retry: Double? = null
+  internal var gcTime: Double? = null
   internal var gcTimer: (() -> Unit)? = null
 }
+
+/**
+ * The options a key's readers take when they give none (react-query's `defaultOptions.queries`): `QueryCache.configure`.
+ * `retryIf` decides each retry by the failures so far and the error, in place of `retry`.
+ */
+data class QueryDefaults(
+  val staleTime: Double? = null,
+  val gcTime: Double? = null,
+  val retry: Double? = null,
+  val retryIf: ((Long, Throwable) -> Boolean)? = null,
+  val refetchOnFocus: Boolean? = null,
+)
 
 /** Which keys a call reaches: those starting with `key`, exactly `key`, or a predicate's. */
 data class KeyFilter(
@@ -230,6 +243,24 @@ class QueryCache {
 
   /** Readers that refetch on focus (each knows its own `staleTime`). */
   internal val focusListeners = LinkedHashSet<() -> Unit>()
+
+  /** What a reader that gives no `staleTime`, `gcTime`, `retry` or `refetchOnFocus` takes. */
+  @Volatile var defaults: QueryDefaults = QueryDefaults()
+    private set
+
+  /** Sets the app's defaults for every key's readers; a key's own options still win. */
+  fun configure(defaults: QueryDefaults) = locked {
+    val held = this.defaults
+    this.defaults =
+      QueryDefaults(
+        staleTime = defaults.staleTime ?: held.staleTime,
+        gcTime = defaults.gcTime ?: held.gcTime,
+        // A rule replaces the other kind: the last one set decides.
+        retry = if (defaults.retryIf != null) null else defaults.retry ?: held.retry,
+        retryIf = if (defaults.retry != null) null else defaults.retryIf ?: held.retryIf,
+        refetchOnFocus = defaults.refetchOnFocus ?: held.refetchOnFocus,
+      )
+  }
 
   // ---- reading -------------------------------------------------------------
 
@@ -309,7 +340,7 @@ class QueryCache {
     val flight = CompletableDeferred<Any?>()
     val controller = Controller()
     val entry: QueryEntry
-    val retries: Double
+    val again: (Long, Throwable) -> Boolean
     locked {
       entry = entry(key)
       entry.fetch = fetch
@@ -321,13 +352,21 @@ class QueryCache {
       entry.controller = controller
       entry.inFlight = flight
       write(entry, entry.state.copy(fetching = true))
-      retries = entry.retry
+      val own = entry.retry
+      val configured = this.defaults
+      val retryIf = configured.retryIf
+      again =
+        when {
+          own != null -> { failures, _ -> failures < own }
+          retryIf != null -> retryIf
+          else -> { failures, _ -> failures < (configured.retry ?: DEFAULT_RETRY) }
+        }
     }
     // Its answer is handled after a dispatch, as a promise's is.
     launchRequest(controller) {
       val value =
         try {
-          val value = attempt(fetch, controller, retries)
+          val value = attempt(fetch, controller, again)
           yield()
           value
         } catch (error: Throwable) {
@@ -356,14 +395,14 @@ class QueryCache {
     return flight
   }
 
-  private suspend fun attempt(fetch: QueryFetch, controller: Controller, retry: Double): Any? {
+  private suspend fun attempt(fetch: QueryFetch, controller: Controller, again: (Long, Throwable) -> Boolean): Any? {
     var failures = 0
     while (true) {
       try {
         return fetch(controller.signal)
       } catch (error: Throwable) {
         currentCoroutineContext().ensureActive()
-        if (controller.aborted || failures >= retry) throw error
+        if (controller.aborted || !again(failures.toLong(), error)) throw error
         dataSleep(minOf(1000.0 * Math.pow(2.0, failures.toDouble()), 30_000.0))
       }
       failures++
@@ -419,7 +458,7 @@ class QueryCache {
 
   /** Reads the key unless its value is fresh, and gives the value (`fetchQuery`). */
   suspend fun fetch(key: QueryKey, fetch: QueryFetch, staleTime: Double? = null, gcTime: Double? = null, retry: Double? = null): Any? {
-    if (!isStale(key, staleTime ?: 0.0)) return state(key).data
+    if (!isStale(key, staleTime ?: defaults.staleTime ?: 0.0)) return state(key).data
     return run(key, fetch, retry = retry, gcTime = gcTime).await()
   }
 
@@ -625,9 +664,10 @@ class QueryCache {
   private fun scheduleGc(entry: QueryEntry) {
     entry.gcTimer?.invoke()
     entry.gcTimer = null
-    if (!entry.gcTime.isFinite()) return
+    val gcTime = entry.gcTime ?: defaults.gcTime ?: DEFAULT_GC
+    if (!gcTime.isFinite()) return
     entry.gcTimer =
-      DataRuntime.clock.schedule(entry.gcTime) {
+      DataRuntime.clock.schedule(gcTime) {
         locked {
           entry.gcTimer = null
           if (entry.observers == 0 && entries[entry.hash] === entry) entries.remove(entry.hash)

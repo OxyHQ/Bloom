@@ -34,7 +34,7 @@ enum class PrefKey {
 
   val title: String
     get() {
-      return when (val s1 = this) {
+      return when (val s1: PrefKey = this) {
     PrefKey.likes -> {
       "Likes"
     }

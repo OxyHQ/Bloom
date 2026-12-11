@@ -20,7 +20,7 @@ enum class Level(override val rawValue: Long) : RawValued<Long> {
 fun pick(s: String, n: Long): String {
   val tab = Tab.entries.firstOrNull { entry1 -> entry1.rawValue == s } ?: Tab.home
   val level = Level.entries.firstOrNull { entry2 -> entry2.rawValue == n } ?: Level.low
-  return when (val s3 = tab) {
+  return when (val s3: Tab = tab) {
     Tab.home -> {
       return "h" + "${level.rawValue}"
     }

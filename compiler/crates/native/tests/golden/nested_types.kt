@@ -19,7 +19,7 @@ data class Clock(
 
     val hours: Long
       get() {
-        return when (val s1 = this) {
+        return when (val s1: Clock.Cycle = this) {
       Clock.Cycle.twelve -> {
         12L
       }

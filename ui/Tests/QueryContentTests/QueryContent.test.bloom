@@ -1,0 +1,19 @@
+import QueryContent
+
+test("a read with nothing to show waits on its skeleton, before anything else") {
+  #expect(queryFace(loading: true, failed: true, isEmpty: true) == QueryFace.loading)
+  #expect(queryFace(loading: true, failed: false, isEmpty: false) == QueryFace.loading)
+}
+
+test("a failed read with nothing to show shows the failure") {
+  #expect(queryFace(loading: false, failed: true, isEmpty: true) == QueryFace.failure)
+  #expect(queryFace(loading: false, failed: true, isEmpty: false) == QueryFace.failure)
+}
+
+test("an empty answer shows its empty face") {
+  #expect(queryFace(loading: false, failed: false, isEmpty: true) == QueryFace.empty)
+}
+
+test("an answer with something to show shows the content") {
+  #expect(queryFace(loading: false, failed: false, isEmpty: false) == QueryFace.content)
+}

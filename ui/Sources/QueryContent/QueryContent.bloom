@@ -1,0 +1,86 @@
+// QueryContent: what a screen that reads data shows, in the one order every screen used to write by hand: its skeleton while the
+// first answer is read (never a spinner), what failed with Try again, what is empty, else the content. A read with something to show
+// shows it, whether it is read again or a refresh failed under it: `loading` and `failed` say "with nothing to show".
+//
+//     @Query(key: ["lists"]) private var lists: [List] = { signal in try await api.lists(signal) }
+//
+//     QueryContent(
+//       loading: lists.isLoading,
+//       failed: lists.isFailed,
+//       isEmpty: lists.value?.isEmpty ?? true,
+//       retry: { try? await lists.refetch() },
+//       skeleton: ListSkeleton(),
+//       empty: EmptyState("No lists yet"),
+//     ) {
+//       ForEach(lists.value ?? []) { list in ListRow(list) }
+//     }
+//
+// A store that keeps its own state gives the same three facts (`loading: model.loading && model.rows.isEmpty`). The failure is an
+// `EmptyState` over Try again: its title is Bloom's "Something went wrong" in the person's language unless the screen names its own
+// (`failureTitle`, `failureMessage`, `failureIllustration`); a screen whose failure is drawn otherwise gives the whole view (`failure:`).
+
+/// Which of its faces a `QueryContent` shows.
+public enum QueryFace: Equatable {
+  /// The skeleton: nothing to show yet, a read in flight.
+  case loading
+  /// What failed, with Try again.
+  case failure
+  /// What an empty answer draws (the content, when the screen gives none).
+  case empty
+  /// The content.
+  case content
+}
+
+/// The face for a read: loading first, then a failure, then an empty answer, else the content.
+public func queryFace(loading: Bool, failed: Bool, isEmpty: Bool) -> QueryFace {
+  if loading { return .loading }
+  if failed { return .failure }
+  if isEmpty { return .empty }
+  return .content
+}
+
+/// A read's skeleton, failure, empty answer or content.
+public struct QueryContent: View {
+  /// Nothing to show yet and a read in flight (a `@Query`'s `isLoading`; a store's first page).
+  let loading: Bool
+  /// The read failed with nothing to show (`QueryState.isFailed`).
+  var failed: Bool = false
+  /// The answer has nothing to show: `empty` is drawn (the content, when there is none).
+  var isEmpty: Bool = false
+  /// What Try again does: reads again. Always given: with a default, a trailing closure written for the content would be taken as it
+  /// (the last closure left unfilled).
+  let retry: () async -> Void
+  /// What the screen draws while it waits: the shape of what comes, so nothing moves when it does.
+  let skeleton: View
+  /// The failure's title ("Something went wrong" when none), its sentence and its art.
+  var failureTitle: String? = none
+  var failureMessage: String? = none
+  var failureIllustration: View? = none
+  /// A failure the screen draws otherwise, whole (its own Try again among it), in place of the `EmptyState`.
+  var failure: View? = none
+  /// What an empty answer draws.
+  var empty: View? = none
+  /// What a read with something to show draws.
+  let content: View
+
+  var body: some View {
+    // Each face's view is made only when it shows (a view argument is read where it is drawn).
+    switch queryFace(loading: loading, failed: failed, isEmpty: isEmpty) {
+    case .loading:
+      skeleton
+    case .failure:
+      if let failure {
+        failure
+      } else {
+        EmptyState(failureTitle ?? String.common(.failed))
+        .illustration(failureIllustration)
+        .description(failureMessage)
+        .action(Button(String.common(.retry)).onPress { Task { await retry() } })
+      }
+    case .empty:
+      if let empty { empty } else { content }
+    case .content:
+      content
+    }
+  }
+}

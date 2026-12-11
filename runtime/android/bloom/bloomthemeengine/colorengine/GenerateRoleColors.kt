@@ -46,7 +46,7 @@ fun generateRoleColors(opts: GenerateOptions): Map<String, String> {
 }
 
 fun variantName(v: SchemeVariant): String {
-  return when (val s1 = v) {
+  return when (val s1: SchemeVariant = v) {
     SchemeVariant.vivid -> {
       return "vivid"
     }

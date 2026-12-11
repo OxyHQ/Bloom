@@ -23,7 +23,7 @@ sealed interface APIError {
 }
 
 fun describe(load: Load): String {
-  return when (val s1 = load) {
+  return when (val s1: Load = load) {
     Load.Loading -> {
       "…"
     }

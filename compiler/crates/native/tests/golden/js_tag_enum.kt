@@ -22,7 +22,7 @@ sealed interface Rows {
 }
 
 fun size(rows: Rows): Long {
-  return when (val s1 = rows) {
+  return when (val s1: Rows = rows) {
     is Rows.Lane -> {
       val post = s1.post
       return post.id.count

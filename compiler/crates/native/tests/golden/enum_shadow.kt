@@ -17,7 +17,7 @@ sealed interface Route {
   data class String_(val s: String) : Route
 
   fun path(segments: List<String>): List<String> {
-    return when (val s1 = this) {
+    return when (val s1: Route = this) {
     Route.Home -> {
       return segments
     }
@@ -58,7 +58,7 @@ fun Route__decode(value: JSONValue, at: String): Route {
 }
 
 fun Route__encode(value: Route): JSONValue {
-  return when (val s3 = value) {
+  return when (val s3: Route = value) {
     Route.Home -> {
       jsonObject(mapOf("home" to jsonObject(mapOf<String, Any?>())))
     }

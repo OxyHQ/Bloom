@@ -138,7 +138,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
         cache = cache,
         hash = hash,
         enabled = options.enabled,
-        staleTime = options.staleTime ?: 0.0,
+        staleTime = options.staleTime ?: cache.defaults.staleTime ?: 0.0,
         interval = options.refetchInterval ?: 0.0,
         onFocus = options.refetchOnFocus,
       )
@@ -167,7 +167,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
     val options = options
     val state = state()
     val hash = hash
-    val staleTime = options.staleTime ?: 0.0
+    val staleTime = options.staleTime ?: cache.defaults.staleTime ?: 0.0
     var value: Any? = null
     if (state.hasData) {
       val select = options.select
@@ -282,7 +282,9 @@ data class PagedQueryOptions(
   val fetch: suspend (Any?, TaskSignal) -> Any?,
   val initialPage: Any?,
   /** The page after `last`, or `null` when `last` is the last. */
-  val nextPage: (Any?, List<Any?>) -> Any?,
+  /** The next page's parameter from the last page, every page, the last page's parameter and every page's (TanStack Query's
+   *  `getNextPageParam`), or `null` after the last page. */
+  val nextPage: (Any?, List<Any?>, Any?, List<Any?>) -> Any?,
   val enabled: Boolean = true,
   val staleTime: Double? = null,
   val gcTime: Double? = null,
@@ -336,11 +338,12 @@ class PagedQueryObserver(options: PagedQueryOptions) {
     val query = keyed.view()
     val value = query.value as PagedValue?
     val pages = value?.pages ?: emptyList()
-    val next = if (pages.isEmpty()) null else options.nextPage(pages.last(), pages)
+    val pageParams = value?.pageParams ?: emptyList()
+    val next = if (pages.isEmpty()) null else options.nextPage(pages.last(), pages, pageParams.lastOrNull(), pageParams)
     PagedQueryView(
       query = query,
       pages = pages,
-      pageParams = value?.pageParams ?: emptyList(),
+      pageParams = pageParams,
       hasMore = next != null,
       isLoadingMore = loading(),
       handle = handle,
@@ -377,7 +380,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
       val page = options.fetch(param, signal)
       pages.add(page)
       pageParams.add(param)
-      param = options.nextPage(page, pages.toList())
+      param = options.nextPage(page, pages.toList(), param, pageParams.toList())
       i++
     }
     return PagedValue(pages, pageParams)
@@ -394,7 +397,8 @@ class PagedQueryObserver(options: PagedQueryOptions) {
     val held = cache.get(options.key) as PagedValue?
     val tail = held?.pages?.lastOrNull()
     if (held == null || held.pages.isEmpty()) return CompletableDeferred<Any?>(value = null)
-    val param = options.nextPage(tail, held.pages) ?: return CompletableDeferred<Any?>(value = null)
+    val param = options.nextPage(tail, held.pages, held.pageParams.lastOrNull(), held.pageParams)
+      ?: return CompletableDeferred<Any?>(value = null)
     cache.runBeside(options.key, { signal -> options.fetch(param, signal) }) { page ->
       cache.update(options.key) { old ->
         (old as PagedValue?)?.let { PagedValue(it.pages + listOf(page), it.pageParams + listOf(param)) }

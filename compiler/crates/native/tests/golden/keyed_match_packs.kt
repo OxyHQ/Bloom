@@ -29,7 +29,7 @@ enum class Slot {
 }
 
 fun put(slot: Slot, post: Post): Partial<Shelf> {
-  return when (val s1 = slot) {
+  return when (val s1: Slot = slot) {
     Slot.featured -> {
       Partial<Shelf>(mapOf("featured" to post))
     }

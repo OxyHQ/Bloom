@@ -30,10 +30,10 @@ fun alone(x: Long): Long {
 data class Temp(
   val c: Double,
 ) {
-  fun shown(unit: String = "C"): String {
+  fun shown_0_unit(unit: String = "C"): String {
     return "${jsNumber((c).toDouble())}${unit}"
   }
-  fun shown(f: (Double) -> String): String {
+  fun shown_0__(f: (Double) -> String): String {
     return f(c)
   }
 }
@@ -45,16 +45,16 @@ fun Temp__make_0_fahrenheit(fahrenheit: Double): Temp {
   return Temp((fahrenheit - 32.0) / 1.8)
 }
 
-fun Double.spelled(digits: Long): String {
+fun Double.spelled_0_digits(digits: Long): String {
   return "d${digits}"
 }
-fun Double.spelled(currency: String): String {
+fun Double.spelled_0_currency(currency: String): String {
   return "c${currency}"
 }
 
 fun run(): List<String> {
   val t = Temp__make_0_celsius(20.0)
   val u: Temp = Temp__make_0_fahrenheit(fahrenheit = 50.0)
-  return listOf(describe_0_count(2L), describe_0_name("x"), describe_0___of(1L), describe_0___of(1L, 2L), "${alone(1L)}", t.shown(), t.shown({ d -> "${jsNumber((d).toDouble())}!" }), u.shown("K"), 1.5.spelled(2L), 2.0.spelled("EUR"))
+  return listOf(describe_0_count(2L), describe_0_name("x"), describe_0___of(1L), describe_0___of(1L, 2L), "${alone(1L)}", t.shown_0_unit(), t.shown_0__({ d -> "${jsNumber((d).toDouble())}!" }), u.shown_0_unit("K"), 1.5.spelled_0_digits(2L), 2.0.spelled_0_currency("EUR"))
 }
 

@@ -59,7 +59,7 @@ fun countdown(n: Long): Long {
 fun kept(kinds: List<Kind>): Long {
   var count = 0L
   for ((index, kind) in kinds.enumerated()) {
-    when (val s1 = kind) {
+    when (val s1: Kind = kind) {
       Kind.skip -> {
         if (index > 0L) {
           break

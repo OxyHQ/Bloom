@@ -18,7 +18,7 @@ fun PostKind__decode(value: JSONValue, at: String): PostKind {
 }
 
 fun PostKind__encode(value: PostKind): JSONValue {
-  return when (val s1 = value) {
+  return when (val s1: PostKind = value) {
     PostKind.other -> {
       encodingFailure("PostKind", "`.other` is the unknown case, with no value of its own to encode")
     }
