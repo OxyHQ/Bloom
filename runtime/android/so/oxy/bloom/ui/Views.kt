@@ -174,6 +174,17 @@ internal class WrapJustify(private val justify: Justify, override val spacing: D
 }
 
 /**
+ * `.hoverHighlight(active)` on a stack (Bloom's `SubtleHover`): the theme's wash behind its children while `active` is true, cross-faded
+ * over 150 ms, so several views light up as one. A pointer's wash (`.hoverHighlight()`, `active` none) is the web's: Android draws none.
+ */
+@Composable
+private fun Modifier.hoverWash(active: Boolean?): Modifier {
+  if (active == null) return this
+  val wash by animateColorAsState(if (active) Colors.wash else Color.Transparent, tween(150), label = "hoverWash")
+  return this.background(wash)
+}
+
+/**
  * `VStack(alignment:spacing:) { }`: React Native's flex column (`FlexColumn`). `.verticalSpacing()`
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
  * the gap across, which a single column has none of.
@@ -190,10 +201,11 @@ fun VStack(
   fitContent: Boolean = false,
   horizontalSpacing: Dp? = null,
   verticalSpacing: Dp? = null,
+  hoverHighlight: Boolean? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val gap = verticalSpacing ?: spacing
-  val modifier = if (fitContent) modifier.width(IntrinsicSize.Max) else modifier
+  val modifier = (if (fitContent) modifier.width(IntrinsicSize.Max) else modifier).hoverWash(hoverHighlight)
   val across = when (alignment) {
     HAlign.center -> Alignment.CenterHorizontally
     HAlign.trailing, HAlign.end -> Alignment.End
@@ -221,8 +233,10 @@ fun HStack(
   modifier: Modifier = Modifier,
   horizontalSpacing: Dp? = null,
   verticalSpacing: Dp? = null,
+  hoverHighlight: Boolean? = null,
   content: @Composable RowScope.() -> Unit,
 ) {
+  val modifier = modifier.hoverWash(hoverHighlight)
   val gap = horizontalSpacing ?: spacing
   val lines = verticalSpacing ?: spacing
   val across = when (alignment) {
@@ -258,12 +272,14 @@ fun ZStack(
   modifier: Modifier = Modifier,
   // `.foregroundStyle(…)` on the stack: what it holds draws in it unless it names its own, as on a row or a column.
   foreground: Color? = null,
+  hoverHighlight: Boolean? = null,
   content: @Composable () -> Unit,
 ) {
   if (foreground != null) {
-    CompositionLocalProvider(LocalForeground provides foreground) { ZStack(alignment, modifier, null, content) }
+    CompositionLocalProvider(LocalForeground provides foreground) { ZStack(alignment, modifier, null, hoverHighlight, content) }
     return
   }
+  val modifier = modifier.hoverWash(hoverHighlight)
   androidx.compose.ui.layout.Layout(content, modifier) { all, constraints ->
     // A pinned child (`.position`) is out of the flow: laid out over the stack once it has its size.
     val pins = all.filter { it.isPinned }

@@ -585,6 +585,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPressDay",
     "colorScale",
     "groupPosition",
+    // A stack's hover wash.
+    "hoverHighlight",
     "mediaFit",
     "tail",
     "metaOverlay",

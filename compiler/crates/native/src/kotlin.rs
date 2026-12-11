@@ -11552,6 +11552,12 @@ impl<'a> Emitter<'a> {
                 args.push(format!("labels = DatePickerLabels({})", fields.join(", ")));
                 continue;
             }
+            // `.hoverHighlight(active)` on a stack: the wash while `active`; bare, the pointer's, which Android has none of (`null`).
+            if matches!(node, "VStack" | "HStack" | "ZStack") && *name == "hoverHighlight" {
+                let value = arg.map(|a| self.expr(&a.value)).unwrap_or_else(|| "null".to_string());
+                args.push(format!("hoverHighlight = {value}"));
+                continue;
+            }
             // `.portrait()`, `.paused()`, `.interactive()`: a still, a held pose, a tap that plays the reaction.
             if node == "AgentAvatar" && matches!(*name, "portrait" | "paused" | "interactive") {
                 let value = arg.map(|a| self.expr(&a.value)).unwrap_or_else(|| "true".to_string());
