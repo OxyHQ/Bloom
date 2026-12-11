@@ -3396,6 +3396,45 @@ html.bl-root-chat > body {
   border-width: 2px;
 }
 /*end*/
+/*needs:bl-card-header,bl-card-body,bl-card-footer,bl-card-title,bl-card-description*/
+/* A card's parts (`CardHeader`, `CardBody`, `CardFooter`): columns 16 in from the card's sides; the header 16 from its top and 8 above
+   what follows, the body 8 above and below, the footer 8 under what precedes and 16 from the bottom, its actions a row at the trailing
+   end, 8 apart. The title is 17 on 22 semibold in the card's ink, the description 14 on 20 in the muted ink. */
+:is(.bl-card-header, .bl-card-body, .bl-card-footer) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 8px 16px;
+}
+.bl-card-header {
+  padding-top: 16px;
+}
+.bl-card-footer {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-bottom: 16px;
+}
+:is(.bl-card-title, .bl-card-description) {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  text-align: start;
+}
+.bl-card-title {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--card-foreground);
+}
+.bl-card-description {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted-foreground);
+}
+/*end*/
 /* A panel as a card (`Card(…).pinned()`, BloomUI's `AppShell(presentation: .framed)`, the frame Gemies' shell draws too): the page's fill, 24 round, 12 from the
    window's edge, no hairline. The tokens are `:root`'s `--bl-panel-*`, which Gemies' `.bl-chat-shell` reads too. A pinned panel's frame is
    `::before`, sticky behind the content with the window's height (`100dvh`) and no room in the flow (its negative margin), so the page scrolls over it

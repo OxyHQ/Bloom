@@ -1562,7 +1562,7 @@ Digits of one width, so numbers in a column or a counter line up (`font-variant:
 
 ### `wordBreak`
 
-Web: where a line may break inside a word (`all`, `words`); native text keeps its platform's breaking.
+Where a line may break inside a word: `all` between any two letters (the web's `break-all`; Android fills each line before it breaks), `words` only inside a word too long for its line (the web's `break-word`, Android's own breaking).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [wordBreak](bloom-language-tokens.mdx#wordbreak)

@@ -374,6 +374,13 @@ export function m$aspectRatio(node: Node, value: Value<number>): BloomElement {
   return e;
 }
 
+/** `.basis(length)`: the view's length along its stack's axis before the free room is shared (`flex-basis`). */
+export function m$basis(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (b) => ({ 'flex-basis': length(b) }));
+  return e;
+}
+
 export function m$shrink(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
   bindStyle(e, v, (s) => ({
@@ -886,6 +893,25 @@ export function m$textAlign(node: Node, v: Value<string>): BloomElement {
 export function m$monospacedDigit(node: Node): BloomElement {
   const e = element(node);
   e.style.fontVariantNumeric = 'tabular-nums';
+  return e;
+}
+
+/**
+ * `.wordBreak(.all)`: a line may break between any two letters (`word-break: break-all`: a hash, a key, a token, kept to its column);
+ * `.wordBreak(.words)`: only inside a word too long for its line (`overflow-wrap: break-word`).
+ */
+export function m$wordBreak(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(
+    e,
+    v,
+    (mode): Css =>
+      mode === 'all'
+        ? { 'word-break': 'break-all' }
+        : mode === 'words'
+          ? { 'overflow-wrap': 'break-word' }
+          : {},
+  );
   return e;
 }
 

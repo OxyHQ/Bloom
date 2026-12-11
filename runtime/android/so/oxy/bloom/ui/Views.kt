@@ -1288,6 +1288,8 @@ fun Text(
   underline: Boolean = false,
   // `.italic()`: the face's italic, as a run's.
   italic: Boolean = false,
+  // `.wordBreak(.all)`: each line filled before it breaks, inside a word where it must.
+  wordBreak: WordBreak? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1299,6 +1301,7 @@ fun Text(
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
+  if (wordBreak != null) style = wordBreak.apply(style)
   val drawn = @Composable {
     BasicText(
       textCase?.apply(text) ?: text,
@@ -1368,6 +1371,7 @@ fun Text(
   trackingPoints: Double? = null,
   // `.italic()` on the whole text: every run in the face's italic.
   italic: Boolean = false,
+  wordBreak: WordBreak? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1379,6 +1383,7 @@ fun Text(
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
+  if (wordBreak != null) style = wordBreak.apply(style)
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
   val text = androidx.compose.runtime.remember(runs) {
     androidx.compose.ui.text.buildAnnotatedString {

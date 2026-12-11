@@ -1,0 +1,22 @@
+// A card's parts: its header (a title and a description, each capped by `.lines`), its body and its footer of actions.
+
+public struct KeysCard: View {
+  let title: String
+  let description: String
+
+  var body: some View {
+    Card {
+      CardHeader {
+        CardTitle(title).lines(1)
+        CardDescription(description).lines(2)
+      }
+      CardBody {
+        Text("oxy_pk_…").font(.mono)
+      }
+      CardFooter {
+        Button("Rotate") {}
+      }
+    }
+    .style(.outline)
+  }
+}

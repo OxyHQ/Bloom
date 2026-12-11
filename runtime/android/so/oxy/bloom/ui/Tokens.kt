@@ -108,6 +108,18 @@ enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) 
   right(androidx.compose.ui.text.style.TextAlign.Right),
 }
 
+/**
+ * `.wordBreak(…)`: where a line may break inside a word. `all` fills each line before it breaks (Compose's greedy `LineBreak.Simple`),
+ * a word broken where the line ends, as the web's `break-all` draws a hash or a key; `words` is the platform's own breaking, which
+ * already breaks only a word too long for its line (the web's `break-word`).
+ */
+enum class WordBreak {
+  all, words;
+
+  fun apply(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle =
+    if (this == all) style.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple) else style
+}
+
 /** `.textCase(…)`: the text upper- or lower-cased, or each word capitalised (CSS's `text-transform`). */
 enum class TextCase {
   uppercase, lowercase, capitalize;

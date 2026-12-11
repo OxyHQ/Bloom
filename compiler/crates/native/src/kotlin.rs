@@ -886,6 +886,12 @@ const NODES: &[&str] = &[
     "ContextMenu",
     "Row",
     "Card",
+    // A card's header, body and footer, its title and description (`Card.kt`).
+    "CardHeader",
+    "CardBody",
+    "CardFooter",
+    "CardTitle",
+    "CardDescription",
     "ListItem",
     "Section",
     "Submenu",
@@ -1133,6 +1139,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
+        (_, "wordBreak") => "WordBreak",
         (_, "tracking") => "Tracking",
         ("LinearGradient", "color") => "Colors",
         ("LinearGradient", "anchor") => "Anchor",
@@ -9551,6 +9558,19 @@ impl<'a> Emitter<'a> {
                     String::new()
                 }
             };
+        }
+        // `.basis(length)`: the view's length along its stack's axis before the room left is shared (CSS's `flex-basis`): its
+        // width in a row, its height in a column (a weight after it still shares the room left); outside a stack, nothing.
+        if name == "basis"
+            && let [a] = call.args.as_slice()
+        {
+            let side = match self.scopes.last() {
+                Some(&"row") => "width",
+                Some(&"column") => "height",
+                _ => return String::new(),
+            };
+            let length = self.token_or_expr(node, "length", &a.value);
+            return format!(".bloomFrame({side} = {length})");
         }
         if name == "scrollLinked" {
             return self.scroll_linked(call);

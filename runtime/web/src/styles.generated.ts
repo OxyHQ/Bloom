@@ -1733,6 +1733,14 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-card[data-outline=medium]{border-width:2px}
 /*end*/
 
+/*needs:bl-card-header,bl-card-body,bl-card-footer,bl-card-title,bl-card-description*/:is(.bl-card-header,.bl-card-body,.bl-card-footer){display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box;min-width:0;padding:8px 16px}
+.bl-card-header{padding-top:16px}
+.bl-card-footer{flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;padding-bottom:16px}
+:is(.bl-card-title,.bl-card-description){white-space:pre-wrap;overflow-wrap:break-word;text-align:start}
+.bl-card-title{font-size:17px;line-height:22px;font-weight:600;color:var(--card-foreground)}
+.bl-card-description{font-size:14px;line-height:20px;color:var(--muted-foreground)}
+/*end*/
+
 /*needs:bl-card-panel*/.bl-card-panel{--bl-card-radius: var(--bl-panel-radius);background:var(--bl-panel-body);--bloom-surface: var(--bl-panel-fill);--bloom-surface-raised: light-dark( color-mix(in srgb, var(--foreground) 7%, var(--bl-panel-fill)), color-mix(in srgb, var(--foreground) 10%, var(--bl-panel-fill)) );box-shadow:none;margin:var(--bl-panel-gap)}
 .bl-card-panel+.bl-card-panel{margin-inline-start:0}
 :not(.bl-card-panel)+.bl-card-panel{margin-inline-start:0}
