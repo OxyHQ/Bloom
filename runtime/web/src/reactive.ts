@@ -171,7 +171,10 @@ function computation(fn: () => void, user: boolean): Computation {
     context: owner?.context ?? null,
     catcher: owner?.catcher ?? null,
   };
-  if (owner) (owner.owned ??= []).push(c);
+  if (owner) {
+    owner.owned ??= [];
+    owner.owned.push(c);
+  }
   return c;
 }
 
@@ -240,7 +243,19 @@ export function $signal<T>(value: T): readonly [Getter<T>, (next: T) => void] {
 
 /** A DOM computation: runs now, and again in the flush after a signal it read changes. */
 export function effect(fn: () => void): void {
-  run(computation(fn, false));
+  const c = computation(fn, false);
+  run(c);
+  // One that read no signal and made nothing (a binding of a constant: `$r(() => props.title)` of a plain prop) never runs again and has
+  // nothing to dispose: its owner does not keep it.
+  const kept = owner?.owned;
+  if (
+    kept &&
+    kept[kept.length - 1] === c &&
+    c.sources.length === 0 &&
+    c.owned === null &&
+    c.cleanups === null
+  )
+    kept.pop();
 }
 
 /** A view's effect: runs in the flush, after the DOM computations, and again on its reads. */
@@ -261,7 +276,9 @@ export function untrack<T>(fn: () => T): T {
 
 /** Runs `fn` when the computation (or root) around it is disposed or runs again. */
 export function onCleanup(fn: () => void): void {
-  if (owner) (owner.cleanups ??= []).push(fn);
+  if (!owner) return;
+  owner.cleanups ??= [];
+  owner.cleanups.push(fn);
 }
 
 /**
