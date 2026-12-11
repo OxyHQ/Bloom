@@ -6,14 +6,9 @@
 // press brought; nothing animates a change no press made. The bar's layout and the two animations are `nodes.css`'s (`/*needs:bl-actionbar*/`).
 
 import { bind, type Child, el, insert } from './core';
-import { Button, Icon, type BloomElement } from './nodes';
+import { Button, Icon, own, type BloomElement } from './nodes';
 import { spinnerGlyph } from './spinner';
 import { $r, $signal, $v, effect, type Value, callback } from './reactive';
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 type CountFormat = (count: number) => string;
 

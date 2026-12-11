@@ -10,4 +10,3 @@ export type VectorMotionPose = {
   /** Eye openness only: 1 open, 0 closed. Never deform eyewear. */
   lid: number;
 };
-

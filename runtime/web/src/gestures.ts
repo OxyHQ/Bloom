@@ -11,17 +11,9 @@
 // never leaves the stack. It is flow: a grid whose free room is split by the fractions (`x fr auto (1 - x) fr`), no offset and
 // nothing measured. The layer takes no press of its own (only its view does), so what is under it still takes the rest.
 
-import { bind, el, insert, type Node } from './core';
+import { bind, el, element, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, onCleanup, type Value } from './reactive';
-
-/** The element a chain's node is; anything else (a view's nodes) wrapped in a column. */
-function element(node: Node): BloomElement {
-  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
-  const e: BloomElement = el('div', 'bl-v');
-  insert(e, node);
-  return e;
-}
 
 /** `.onPressingChanged { pressing in … }`: told `true` as the primary pointer goes down on the view and `false` as it is let go. */
 export function m$onPressingChanged(

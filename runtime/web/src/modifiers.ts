@@ -8,7 +8,7 @@
 import { glass } from './glass';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
-import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
+import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
@@ -30,14 +30,6 @@ import { boundedHost, childrenChanged, styleChanged } from './marks';
 import { refusedLink } from './open-url';
 
 type Css = Partial<Record<string, string>>;
-
-/** The element a chain's node is (an SVG mark is one: its frame, colour and padding are its own); anything else (a view's nodes, a region) wrapped in one. */
-function element(node: Node): BloomElement {
-  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
-  const e: BloomElement = el('div', 'bl-v');
-  insert(e, node);
-  return e;
-}
 
 function style(e: HTMLElement, css: Css): void {
   for (const [k, v] of Object.entries(css)) {

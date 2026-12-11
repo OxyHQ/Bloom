@@ -20,4 +20,3 @@ export const SVG_SHAPES: readonly SvgAvatarShapeId[] = SVG_CHARACTER_SHAPES.map(
 
 /** The bot face is also available when composing a character with an existing body. */
 export const SVG_EYES = ['bot'] as const;
-

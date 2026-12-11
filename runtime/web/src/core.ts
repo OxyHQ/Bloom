@@ -14,6 +14,7 @@ import {
   untrack,
   type Value,
 } from './reactive';
+import type { BloomElement } from './nodes';
 import { releasePrepaint } from './theme-prepaint';
 import { childrenChanged } from './marks';
 
@@ -45,6 +46,17 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const e = doc().createElement(tag);
   if (cls) e.className = cls;
+  return e;
+}
+
+/**
+ * The element a modifier chain's node is (an SVG mark is one: its frame, colour and padding are its own); anything else (a view's nodes, a
+ * region) wrapped in a column.
+ */
+export function element(node: Node): BloomElement {
+  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
+  const e: BloomElement = el('div', 'bl-v');
+  insert(e, node);
   return e;
 }
 

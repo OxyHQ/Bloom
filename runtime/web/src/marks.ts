@@ -275,4 +275,3 @@ function flush(): void {
     });
   }
 }
-
