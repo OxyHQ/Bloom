@@ -196,3 +196,48 @@ fn a_lazy_import_from_a_module_names_its_public_views() {
         out.diagnostics
     );
 }
+
+/// A view in a file written for one platform (`Shortcuts.web.bloom`, `Card.web.bloom`), imported lazily by its module or as a sibling: the
+/// import names the module the build writes for it, under its base name (`Shortcuts.bloom`), as every import of a platform file does. It
+/// named the platform's file itself, which the web build's bundle has no module for (Mention's `KeyboardShortcutsHost`, 2026-12-11).
+#[test]
+fn a_lazy_view_of_a_platform_file_is_imported_by_its_built_module() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join("platform");
+    let _ = std::fs::remove_dir_all(&root);
+    let host = "import lazy { ShortcutsHost } from \"Sheets\"\nimport lazy { Card } from \"./Card\"\n\npublic struct Root: View {\n  var body: some View {\n    VStack {\n      Deferred { ShortcutsHost() }\n      Deferred { Card() }\n    }\n  }\n}\n";
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Demo\",\n  targets: [\n    .app(\"Demo\", dependencies: [\"Sheets\"]),\n    .module(\"Sheets\"),\n  ]\n)\n",
+        ),
+        (
+            "Sources/Sheets/Shortcuts.web.bloom",
+            "public struct ShortcutsHost: View {\n  var body: some View { Text(\"?\") }\n}\n",
+        ),
+        (
+            "Sources/Demo/Card.web.bloom",
+            "public struct Card: View {\n  var body: some View { Text(\"card\") }\n}\n",
+        ),
+        ("Sources/Demo/Root.bloom", host),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Default::default() };
+    let out = compile(host, &root.join("Sources/Demo/Root.bloom").to_string_lossy(), &options);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        out.code.contains(
+            "const ShortcutsHost = $lazy(\"ShortcutsHost\", () => import(\"../Sheets/Shortcuts.bloom\"));"
+        ),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code.contains("const Card = $lazy(\"Card\", () => import(\"./Card.bloom\"));"),
+        "{}",
+        out.code
+    );
+}
