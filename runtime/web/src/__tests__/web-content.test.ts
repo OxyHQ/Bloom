@@ -38,6 +38,7 @@ function mount(
     'Card details',
     options.listens ?? true,
     options.appPage ?? false,
+    '',
     (origin, json) => heard.push([origin, json]),
     () => {
       loads += 1;
@@ -102,6 +103,9 @@ test('a frame of the app’s own origin never keeps it (scripts could lift the s
   );
   expect(allowOf('https://p.com', ['payment', 'top-navigation', 'camera'])).toBe(
     'payment https://p.com',
+  );
+  expect(allowOf('https://p.com', ['autoplay', 'encrypted-media', 'picture-in-picture'])).toBe(
+    'autoplay https://p.com; encrypted-media https://p.com; picture-in-picture https://p.com',
   );
 });
 
