@@ -949,6 +949,8 @@ const NODES: &[&str] = &[
     "DeckPartSeparator",
     "DeckHandle",
     "DeckAdd",
+    // The separator between two panes that resizes them (`ResizeHandle.kt`).
+    "ResizeHandle",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -1006,6 +1008,8 @@ fn owns_label(node: &str, name: &str) -> bool {
                 | "AgentAvatar"
                 | "AgentAvatarSelection"
                 | "DeckHandle"
+                // A resize handle names its separator, "Resize panels" when the app names it nothing.
+                | "ResizeHandle"
                 // A select's `.label` names its pill and its list.
                 | "Picker"
         )
@@ -1114,6 +1118,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
         ("ChartPlot", "style") => "ChartPlotStyle",
+        // A resize handle's look (`ResizeHandle.kt`), and its strip's depth, a rung of the space scale.
+        ("ResizeHandle", "style") => "ResizeHandleStyle",
+        ("ResizeHandle", "thickness") => "Space",
         ("ChartPlot", "shape") => "ChartShape",
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
         // A slider's colours are the theme's roles, its rail and thumb a rung of the space scale.

@@ -1,0 +1,37 @@
+---
+title: AppShellPanels
+description: BloomUI's list beside its detail, in Bloom's language — the list's width the person's to drag and kept across visits, one panel at a time below lg, on the web and Android from one source.
+order: 99
+---
+
+# AppShellPanels
+
+`AppShellPanels` (`ui/Sources/AppShell/AppShellPanels.bloom`, `import AppShell`) is a list panel beside the detail of what is chosen in it, as a mailbox's or an app
+console's split: the port of the kit's `AppShellPanels` with a resizable first `AppShellPanel`. It is ordinary Bloom, composed of stacks and the language's
+[`ResizeHandle`](bloom-language-nodes.mdx#resizehandle), so the DOM and Compose draw it from one source.
+
+```swift
+import AppShell
+
+AppShellPanels(
+  id: "applications",                     // the list's width is kept under it
+  width: 380.0, minWidth: 320.0, maxWidth: 520.0,
+  detailMinWidth: 420.0,
+  show: hasSelection ? .detail : .list,
+  resizeLabel: String(localized: "applications.resize"),
+  list: { ApplicationsList() },
+  detail: { content },
+)
+```
+
+- **From `lg`** the list is at its width, the separator (the grip) in the 8 between the two, and the detail takes the rest down to `detailMinWidth`. A narrow
+  window shrinks the list before the detail goes under its least: the list's width is its basis, down to `minWidth`.
+- **Below `lg`** one panel shows at a time, the one `show` names (`.list` or `.detail`, the kit's `collapseBelow="lg"`), at the full width, with no separator. The
+  window decides in the stylesheet (`.when(.lg)`): nothing is measured, so the first paint is right.
+- **Resizing**: a drag moves the list's width from where it started, within `minWidth`…`maxWidth`, and the arrow keys nudge it 16 (assistive technology's two
+  actions on Android). The width is drawn while the drag runs and kept when it ends: `PanelWidths.shared` holds it by `id`, in `KeyValueStore("bloom.panels")`,
+  so the next visit opens at the person's width.
+- **What the app owns**: the two panels' content and `show` (whether something is chosen, from its address).
+
+The `ResizeHandle` it draws is the language's: a `separator` named by `resizeLabel`, the room between the panes as a flow item, the grip the Deck's separators
+draw too. iOS does not draw `ResizeHandle` yet.

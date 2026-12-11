@@ -14,8 +14,6 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -33,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -272,16 +269,6 @@ fun ColumnScope.DeckPart(
       .fillMaxWidth()
       .onSizeChanged { parts?.heights?.set(key, it.height.toFloat()) },
     content = content,
-  )
-}
-
-/** The grip a separator shows: 15 by 25 across (25 by 15 for a card's), radius 4, a hairline. */
-@Composable
-private fun SeparatorGrip(vertical: Boolean, shown: Boolean) {
-  Box(
-    Modifier.size(if (vertical) 15.dp else 25.dp, if (vertical) 25.dp else 15.dp).alpha(if (shown) 1f else 0f)
-      .background(Colors.background, RoundedCornerShape(4.dp))
-      .border(Dp.Hairline, Colors.border, RoundedCornerShape(4.dp)),
   )
 }
 

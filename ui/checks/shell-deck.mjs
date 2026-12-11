@@ -623,9 +623,9 @@ for (const [w, h] of [
   );
   const strip = await p.evaluate(() => {
     const s = document
-      .querySelector('.bl-deck-part-separator > .bl-deck-separator-grip')
+      .querySelector('.bl-deck-part-separator > .bl-grip-strip')
       .getBoundingClientRect();
-    const g = document.querySelector('.bl-deck-part-separator .bl-deck-grip');
+    const g = document.querySelector('.bl-deck-part-separator .bl-grip');
     return {
       top: Math.round(s.top),
       h: Math.round(s.height),
@@ -646,8 +646,7 @@ for (const [w, h] of [
   );
   const opacity = async () =>
     p.evaluate(
-      () =>
-        getComputedStyle(document.querySelector('.bl-deck-part-separator .bl-deck-grip')).opacity,
+      () => getComputedStyle(document.querySelector('.bl-deck-part-separator .bl-grip')).opacity,
     );
   check('the grip is hidden at rest', (await opacity()) === '0', await opacity());
   await p.mouse.move(two[0].left + 100, two[0].top + two[0].h + 4);

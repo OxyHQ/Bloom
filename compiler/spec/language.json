@@ -4056,6 +4056,7 @@
         "onResizeEnd",
         "onNudge",
         "label",
+        "frame",
         "testID",
         "id"
       ],

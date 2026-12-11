@@ -2584,9 +2584,22 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `resizeHandle`
 
-- `ResizeHandle(onResize: (distance: number) => void)`: The separator between two panes that resizes them (Bloom `ResizeHandle`): `onResize` is told the distance along the resize axis from where the drag started.
+- `ResizeHandle(onResize: (distance: number) => void)`: The separator between two panes that resizes them (Bloom `ResizeHandle`): `onResize` is told the distance along the resize axis from where the drag started (reversed in a right-to-left page, so a positive distance always widens the pane before it), and once more as it lets go.
 
 Imported from `@oxy.so/bloom-language`.
+
+It is the room between the two panes, a flow item of the stack they are in: 8 across by default (the shell's panel gap), `.frame(width:)` (`.frame(height:)` along `.axis(.horizontal)`) sets it, so the panes are laid out by the stack alone. The web and Android draw it; iOS does not yet. BloomUI's `AppShellPanels` is a list beside its detail built on it.
+
+```swift
+HStack(spacing: .none) {
+  list.frame(width: width)
+  ResizeHandle({ distance in width = min(520.0, max(320.0, start + distance)) })
+    .onResizeStart { start = width }
+    .onNudge { step in width = min(520.0, max(320.0, width + step)) }
+    .label("Resize panes")
+  detail.grow()
+}
+```
 
 Token sets:
 
@@ -2595,12 +2608,13 @@ Token sets:
 Modifiers:
 
 - [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: `vertical` (default) resizes widths; `horizontal` heights.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ResizeHandleStyle)`: `grip` (default), a panel edge's grip; `pill`, a bar centred on the gap.
-- [`.thickness()`](bloom-language-modifiers.mdx#thickness) `(value: SpaceToken)`: The depth of its hit strip, across the separator.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ResizeHandleStyle)`: `grip` (default), a panel edge's grip: a 15 by 25 box (radius 4, a hairline, three lines 2 apart) shown under the pointer, the keyboard or a drag, following the pointer along the edge on the web; `pill`, a 4 by 36 bar centred on the gap in the foreground colour, at 32% under the pointer or the keyboard and 55% while it drags.
+- [`.thickness()`](bloom-language-modifiers.mdx#thickness) `(value: SpaceToken)`: The depth of its hit strip, across the separator, centred on the room (20 for the grip, the room and 2 of each pane for the pill). On Android the strip is the room, which Compose's minimum touch size widens where the panes do not take the touch.
 - [`.onResizeStart()`](bloom-language-modifiers.mdx#onresizestart) `(value: () => void)`
 - [`.onResizeEnd()`](bloom-language-modifiers.mdx#onresizeend) `(value: () => void)`
-- [`.onNudge()`](bloom-language-modifiers.mdx#onnudge) `(value: (distance: number) => void)`: A keyboard nudge (on the web, the arrow keys move it by 16).
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: Names the separator.
+- [`.onNudge()`](bloom-language-modifiers.mdx#onnudge) `(value: (distance: number) => void)`: A keyboard nudge (the arrow keys along its axis move it by 16).
+- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string | undefined)`: Names the separator ("Resize panels" by default).
+- [`.frame()`](bloom-language-modifiers.mdx#frame) `(value: Frame)`: The room between the panes.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
 

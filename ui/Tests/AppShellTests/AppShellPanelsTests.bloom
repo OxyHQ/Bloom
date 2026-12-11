@@ -1,0 +1,22 @@
+import AppShell
+
+test("a panel's width stays within its range, the least when the range is upside down") {
+  #expect(clampPanelWidth(380.0, 320.0, 520.0) == 380.0)
+  #expect(clampPanelWidth(200.0, 320.0, 520.0) == 320.0)
+  #expect(clampPanelWidth(900.0, 320.0, 520.0) == 520.0)
+  #expect(clampPanelWidth(400.0, 320.0, 300.0) == 320.0)
+}
+
+test("a split draws its width before it is dragged, the dragged one while it drags, and keeps it for the next visit") {
+  let first = PanelWidths()
+  #expect(first.width("tests.split", 380.0, 320.0, 520.0) == 380.0)
+  first.set("tests.split", 444.0)
+  #expect(first.width("tests.split", 380.0, 320.0, 520.0) == 444.0)
+  // Not kept yet: another visit draws the width it starts with.
+  #expect(PanelWidths().width("tests.split", 380.0, 320.0, 520.0) == 380.0)
+  first.keep("tests.split")
+  let next = PanelWidths()
+  #expect(next.width("tests.split", 380.0, 320.0, 520.0) == 444.0)
+  // A range that changed since keeps the kept width within it.
+  #expect(next.width("tests.split", 380.0, 320.0, 400.0) == 400.0)
+}

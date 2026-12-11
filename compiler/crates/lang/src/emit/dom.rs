@@ -141,6 +141,8 @@ pub(crate) const NODES: &[&str] = &[
     "DeckAdd",
     "DeckPart",
     "DeckPartSeparator",
+    // The separator between two panes that resizes them (`resize-handle.ts`).
+    "ResizeHandle",
     "Markdown",
     // `Text(InlineMarkdown(source))`: the source's spans as runs of the text (`markdown.ts`).
     "InlineMarkdown",
@@ -691,6 +693,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "deckRadius",
     "partWeight",
     "onResizePair",
+    // A resize handle's own (`ResizeHandle`): its drag's start and end, and a keyboard nudge.
+    "onResizeStart",
+    "onResizeEnd",
+    "onNudge",
     "deckAppearance",
     "partTransient",
     "crossFade",

@@ -336,7 +336,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("ReactionPicker", &["size", "surface"]),
     ("RentPaymentList", &["style", "tint"]),
     ("RentalActionCard", &["loading"]),
-    ("ResizeHandle", &["axis", "style", "thickness", "onResizeStart", "onResizeEnd", "onNudge", "label", "testID", "id"]),
+    ("ResizeHandle", &["axis", "style", "thickness", "onResizeStart", "onResizeEnd", "onNudge", "label", "frame", "testID", "id"]),
     ("ReviewCard", &["lines", "expanded"]),
     ("RouteStops", &["density"]),
     ("Row", &["size", "subtitle", "leadingView", "trailing", "lines", "disabled", "destructive", "selected", "active", "highlighted", "density"]),

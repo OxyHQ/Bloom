@@ -1,0 +1,117 @@
+// `AppShellPanels` (kit `src/app-shell/AppShellPanels.tsx`, `use-panel-resize.ts`, `panel-layout.ts`): a list panel beside the detail of what is chosen in it,
+// the list's width the person's to drag, as a mailbox's or an app console's split.
+//
+//     AppShellPanels(
+//       id: "applications",                     // the list's width is kept under it, across visits
+//       width: 380, minWidth: 320, maxWidth: 520,
+//       detailMinWidth: 420,
+//       show: hasSelection ? .detail : .list,
+//       resizeLabel: String(localized: "applications.resize"),
+//       list: { ApplicationsList() },
+//       detail: { content },
+//     )
+//
+//   from lg    the list at its width, the separator (`ResizeHandle`, the grip) in the 8 between them, the detail taking the rest down to its least. A narrow
+//              window shrinks the list before the detail goes under its least (the list's width is its basis, down to its own least), with no arithmetic.
+//   below lg   one panel at a time, the one `show` names (the kit's `collapseBelow="lg"`), full width, and no separator. The window decides in the stylesheet
+//              (`.when(.lg)`), nothing is measured, so the first paint is right.
+//   resizing   a drag moves the list's width from where it started, within `minWidth`…`maxWidth`; the arrow keys nudge it 16. The width is the person's: it is
+//              written while the drag runs and kept (`PanelWidths`, `KeyValueStore("bloom.panels")`) when it ends.
+
+/// Which panel a collapsed split shows (the kit's `show`): the list, or the detail of what is chosen in it.
+public enum AppShellPanelShown {
+  case list
+  case detail
+}
+
+/// The widths of the resizable panels the person has dragged, by their split's id: what a split draws, kept across visits (`KeyValueStore("bloom.panels")`).
+@Observable
+public final class PanelWidths {
+  /// The app's one record.
+  public static let shared = PanelWidths()
+
+  /// The widths of this visit, written while a drag runs; one not here is read from the store.
+  private var widths: [String: Double] = [:]
+  private let store = KeyValueStore(name: "bloom.panels")
+
+  public init() {}
+
+  /// The width of `id`'s panel within its range: the one dragged to, else the one kept, else `fallback`.
+  public func width(_ id: String, _ fallback: Double, _ low: Double, _ high: Double) -> Double {
+    clampPanelWidth(widths[id] ?? store.double(id) ?? fallback, low, high)
+  }
+
+  /// The width `id`'s panel is dragged to, drawn at once and kept when the drag ends (`keep`).
+  public func set(_ id: String, _ width: Double) {
+    var next = widths
+    next[id] = width
+    widths = next
+  }
+
+  /// Keeps `id`'s width for the next visit.
+  public func keep(_ id: String) {
+    if let width = widths[id] { store.setNumber(width, for: id) }
+  }
+}
+
+/// A width within a panel's range (`clampPanelWidth`): never under `low`, never over `high`, and `low` when the range is upside down.
+public func clampPanelWidth(_ width: Double, _ low: Double, _ high: Double) -> Double {
+  max(low, min(max(low, high), width))
+}
+
+/// A list panel beside its detail, the list's width the person's to drag (see the top of this file).
+public struct AppShellPanels: View {
+  /// The split's name: the list's width is kept under it.
+  public let id: String
+  /// The list's width before the person drags it, and its range.
+  public var width: Double = 380.0
+  public var minWidth: Double = 320.0
+  public var maxWidth: Double = 520.0
+  /// The least the detail is given beside the list.
+  public var detailMinWidth: Double = 420.0
+  /// Which panel shows below `lg`.
+  public var show: AppShellPanelShown = .list
+  /// What the separator is called (the kit's `resizePanes`).
+  public var resizeLabel: String = "Resize panes"
+  public let list: () -> View
+  public let detail: () -> View
+  private let widths = PanelWidths.shared
+  /// The list's width as the drag started.
+  @State private var start: Double = 0.0
+
+  func current() -> Double { widths.width(id, width, minWidth, maxWidth) }
+
+  func resize(_ to: Double) { widths.set(id, clampPanelWidth(to, minWidth, maxWidth)) }
+
+  public var body: some View {
+    let listWidth = current()
+    HStack(alignment: .top, spacing: .none) {
+      VStack(alignment: .leading, spacing: .none) { list() }
+        .frame(width: .full)
+        .hidden(show == .detail)
+        .when(.lg) { v in v.hidden(false).frame(width: listWidth, minWidth: minWidth) }
+        .shrink(.normal)
+      // The separator in the room between the two, from `lg` (below it one panel shows, and nothing is resized).
+      HStack(alignment: .top, spacing: .none) {
+        ResizeHandle({ distance in resize(start + distance) })
+          .onResizeStart { start = current() }
+          .onResizeEnd { widths.keep(id) }
+          .onNudge { step in
+            resize(current() + step)
+            widths.keep(id)
+          }
+          .label(resizeLabel)
+      }
+      .alignSelf(.stretch)
+      .hidden()
+      .when(.lg) { v in v.hidden(false) }
+      VStack(alignment: .leading, spacing: .none) { detail() }
+        .hidden(show == .list)
+        .when(.lg) { v in v.hidden(false).frame(minWidth: detailMinWidth) }
+        .grow()
+        .shrink(.normal)
+    }
+    .frame(width: .full)
+    .grow()
+  }
+}

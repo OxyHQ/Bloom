@@ -2292,6 +2292,10 @@ export const m$deckGap = /* @__PURE__ */ ownModifier('deckGap');
 export const m$deckRadius = /* @__PURE__ */ ownModifier('deckRadius');
 export const m$partWeight = /* @__PURE__ */ ownModifier('partWeight');
 export const m$onResizePair = /* @__PURE__ */ ownModifier('onResizePair');
+// A resize handle's own (`resize-handle.ts`): its drag's start and end, and a keyboard nudge.
+export const m$onResizeStart = /* @__PURE__ */ ownModifier('onResizeStart');
+export const m$onResizeEnd = /* @__PURE__ */ ownModifier('onResizeEnd');
+export const m$onNudge = /* @__PURE__ */ ownModifier('onNudge');
 export const m$deckAppearance = /* @__PURE__ */ ownModifier('deckAppearance');
 export const m$partTransient = /* @__PURE__ */ ownModifier('partTransient');
 export const m$crossFade = /* @__PURE__ */ ownModifier('crossFade');
