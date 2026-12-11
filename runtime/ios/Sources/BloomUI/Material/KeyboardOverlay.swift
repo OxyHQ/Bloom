@@ -125,11 +125,17 @@ private final class KeyboardPanelAnchor: UIView {
           presented.viewIfLoaded?.window === window {
       parent = presented
     }
+    // Beside the parent's view, in the container that holds it (the window, a presentation's), never
+    // inside it: in a SwiftUI app the parent is a `UIHostingController`, whose view keeps its own
+    // accessibility tree and leaves a UIKit subview out of it, so the accessory's controls were drawn
+    // but VoiceOver and XCUITest never found them (UIKit warns: "Adding 'UIView' as a subview of
+    // UIHostingController.view is not supported").
+    guard let container = parent.view.superview else { detach(); return }
     detach()
     parent.addChild(panel)
     let surface = panel.view!
     surface.translatesAutoresizingMaskIntoConstraints = false
-    parent.view.addSubview(surface)
+    container.insertSubview(surface, aboveSubview: parent.view)
     NSLayoutConstraint.activate([
       surface.topAnchor.constraint(equalTo: parent.view.topAnchor),
       surface.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor),

@@ -10,10 +10,13 @@ final class IslandInteraction: XCTestCase {
     editor.tap()
     editor.typeText("draft")
     let trigger = app.buttons["Power"]
+    XCTAssertTrue(trigger.waitForExistence(timeout: 10))
+    // The open accessory is modal: what is behind it leaves the accessibility tree until it closes.
+    let triggerBottom = trigger.frame.maxY
     trigger.tap()
     let choice = app.buttons["Pick power"]
-    XCTAssertTrue(choice.waitForExistence(timeout: 10))
-    XCTAssertGreaterThan(choice.frame.midY, trigger.frame.maxY)
+    XCTAssertTrue(choice.waitForExistence(timeout: 10), app.debugDescription)
+    XCTAssertGreaterThan(choice.frame.midY, triggerBottom)
     XCTAssertTrue(choice.isHittable)
     choice.tap()
     XCTAssertTrue(trigger.isHittable)
