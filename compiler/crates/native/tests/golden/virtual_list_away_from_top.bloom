@@ -1,0 +1,10 @@
+// A feed that holds its updates while the reader is scrolled down (`.onAwayFromTop`): told when its list leaves its top and comes back.
+public struct Feed: View {
+  let posts: [String]
+  @State private var reading = false
+
+  var body: some View {
+    VirtualList(posts, { row in Text(row.item) })
+      .onAwayFromTop { away in reading = away }
+  }
+}

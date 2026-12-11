@@ -631,6 +631,8 @@ fun <T> VirtualList(
   contentMaxWidth: Number? = null,
   // `.keyboardNavigation(.rows)`: the rows are one focus group for a keyboard or a D-pad ([KeyboardRow]).
   keyboardNavigation: Boolean = false,
+  // `.onAwayFromTop { away in … }`: told when the list leaves its top (more than a point from it) and comes back, only when that changes.
+  onAwayFromTop: ((Boolean) -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
@@ -651,7 +653,7 @@ fun <T> VirtualList(
   }
   IdentifiedVirtualList(
     keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind,
+    paging, position, restorationKey, kind, onAwayFromTop,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
@@ -682,6 +684,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   // `.restorationKey("rows")`: the list's first visible row and its offset are kept under this key, as for [ScrollArea].
   restorationKey: String? = null,
   contentType: ((Int, T) -> Any?)? = null,
+  onAwayFromTop: ((Boolean) -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -690,7 +693,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, row = row)
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, row = row)
     }
     return
   }
@@ -699,7 +702,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, row)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, row)
     } else {
       InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
     }
@@ -745,6 +748,7 @@ private fun <T : Identifiable> LazyVirtualList(
   position: so.oxy.bloom.std.Binding<String?>?,
   restorationKey: String?,
   contentType: ((Int, T) -> Any?)?,
+  onAwayFromTop: ((Boolean) -> Unit)?,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val prepareSidebar = LocalSidebarPreparation.current
@@ -777,6 +781,21 @@ private fun <T : Identifiable> LazyVirtualList(
       if (at < 0) return@LaunchedEffect
       state.animateScrollToItem(at + (if (headed) 1 else 0) + (if (titled[0]) 1 else 0))
       write.set(null)
+    }
+  }
+  // `.onAwayFromTop { away in … }`: the list is away from its top once it has moved more than a point from it (past its first item, or into it), told
+  // only when that changes: first when it is drawn already away (a restored place).
+  if (onAwayFromTop != null) {
+    val tell by rememberUpdatedState(onAwayFromTop)
+    val point = with(androidx.compose.ui.platform.LocalDensity.current) { 1.dp.toPx() }
+    LaunchedEffect(state, point) {
+      var away = false
+      androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > point }.collect { now ->
+        if (now != away) {
+          away = now
+          tell(now)
+        }
+      }
     }
   }
   // The tab's page this list scrolls (`TabScrollTargets`): a tab pressed again takes it back to its top before its reselect.

@@ -6270,6 +6270,8 @@ fn gesture_value(modifier: &str) -> Option<Ty> {
         "pinch" | "onPinchEnded" => Some(tuple(&["scale", "velocity", "rotation"])),
         // `.onVisible { visible in … }`: whether the view is on screen past its threshold.
         "onVisible" => Some(Ty::Bool),
+        // `.onAwayFromTop { away in … }`: whether a list is scrolled away from its top.
+        "onAwayFromTop" => Some(Ty::Bool),
         _ => None,
     }
 }

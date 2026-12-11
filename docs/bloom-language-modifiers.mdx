@@ -3355,6 +3355,15 @@ Called once each time the end comes within `threshold` viewports (2 by default);
 - Signature: `.onEndReached(action: (() => void) | undefined, threshold?: number)`
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [virtualList](bloom-language-nodes.mdx#virtuallist)
 
+### `onAwayFromTop`
+
+Told `true` once the list's scroller has moved more than a point from its top, `false` once it is back; told nothing until that changes (first when the list is drawn already away). `undefined` tells nothing.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onAwayFromTop(action: ((away: boolean) => void) | undefined)`
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+
 ### `scrollIndicators`
 
 The scroll indicators: `hidden`, `visible`, or the platform's (`automatic`, the default), on both axes or on the one `axis` names.
