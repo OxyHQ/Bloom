@@ -382,7 +382,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("SortableChipRow", &["onReorder", "onDragChange", "trailing", "disabled"]),
     ("SortablePhotoGrid", &["onRemove", "onRetry", "onAdd", "max", "addHint", "columns", "imageVariant", "disabled", "labels"]),
     ("Spacer", &[]),
-    ("Sparkline", &["tint", "shape", "filled"]),
+    ("Sparkline", &["tint", "shape", "filled", "activeIndex"]),
     ("SpinnerIcon", &["size", "tint"]),
     ("SplitBar", &["tint", "trackTint", "thickness", "trailing", "rangeLabels"]),
     ("Stack", &["id"]),
