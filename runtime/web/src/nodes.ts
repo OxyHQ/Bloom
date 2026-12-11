@@ -75,8 +75,25 @@ function stack(axis: 'v' | 'h', children: readonly Child[]): BloomElement {
         e.classList.toggle('bl-h', a === 'horizontal');
         e.classList.toggle('bl-v', a !== 'horizontal');
       }),
+    hoverHighlight: (active?: Value<boolean>) => hoverHighlight(e, active),
   };
   return taker(e, 'stack');
+}
+
+/**
+ * `.hoverHighlight()` on a stack (Bloom's `SubtleHover`): the theme's wash (`--wash`) behind its children while a mouse is over it, faded in
+ * over 150 ms; a finger hovers nothing. `.hoverHighlight(active)`: the wash while `active` is true (none: the pointer's), the pointer aside, so several views
+ * light up together (every post of a thread while one of them is under the pointer). An inset shadow paints it: no view of its own, over
+ * the stack's background and under its children.
+ */
+function hoverHighlight(e: BloomElement, active?: Value<boolean | null | undefined>): void {
+  // None (no argument, or an optional that is none) is the pointer's wash; a Bool drives it.
+  bind(active as Value<boolean | null | undefined>, (on) => {
+    const driven = on != null;
+    e.classList.toggle('bl-hover-wash', !driven);
+    e.classList.toggle('bl-hover-wash-driven', driven);
+    e.toggleAttribute('data-bl-washed', on === true);
+  });
 }
 
 /** Children top to bottom. */
@@ -93,6 +110,7 @@ export function HStack(...children: Child[]): BloomElement {
 export function ZStack(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-z');
   insert(e, children);
+  e.$own = { hoverHighlight: (active?: Value<boolean>) => hoverHighlight(e, active) };
   return taker(e, 'zstack');
 }
 

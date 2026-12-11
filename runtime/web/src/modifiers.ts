@@ -2161,6 +2161,8 @@ export const m$onCommit = /* @__PURE__ */ ownModifier('onCommit');
 export const m$valueFormat = /* @__PURE__ */ ownModifier('valueFormat');
 export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
+// A stack's wash under the pointer, or while it is told to (`nodes.ts`).
+export const m$hoverHighlight = /* @__PURE__ */ ownModifier('hoverHighlight');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');
 export const m$tail = /* @__PURE__ */ ownModifier('tail');
 export const m$metaOverlay = /* @__PURE__ */ ownModifier('metaOverlay');

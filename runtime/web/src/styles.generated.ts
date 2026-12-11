@@ -2429,6 +2429,12 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 @media(prefers-reduced-motion:reduce){.bl-dialog.bl-command{animation:none}}
 /*end*/
 
+/*needs:bl-hover-wash,bl-hover-wash-driven*/:is(.bl-hover-wash,.bl-hover-wash-driven){transition:box-shadow 150ms cubic-bezier(0.4,0,0.2,1)}
+.bl-hover-wash-driven[data-bl-washed]{box-shadow:inset 0 0 0 100vmax var(--wash)}
+@media(hover:hover){.bl-hover-wash:hover{box-shadow:inset 0 0 0 100vmax var(--wash)}}
+@media(prefers-reduced-motion:reduce){:is(.bl-hover-wash,.bl-hover-wash-driven){transition:none}}
+/*end*/
+
 /*needs:bl-kbd-group*/.bl-kbd-group{display:inline-flex;align-items:center;gap:4px;flex:none}
 .bl-kbd{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;padding:2px 4px;border-radius:9999px;background:var(--popover);color:var(--muted-foreground);font-family:inherit;font-size:12px;line-height:16px;font-weight:600;letter-spacing:0;white-space:nowrap}
 .bl-kbd-sm .bl-kbd{padding-block:1px;font-size:11px;line-height:15px}
