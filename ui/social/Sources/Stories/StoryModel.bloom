@@ -440,11 +440,21 @@ public func storyStart(_ users: [StoryUser], userID: String?) -> StoryPosition {
   return StoryPosition(user: 0, item: users.isEmpty ? 0 : storyFirstUnseen(users[0]))
 }
 
-/// The person after `at`'s with stories, at their first unseen item; none past the last (the viewer closes).
-public func storyNextUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+/// A turn back onto someone whose stories are still on their way (`waiting`) lands on this item: the viewer shows their last,
+/// whatever their count turns out to be (it holds an item past a person's end at their last).
+public let STORY_LAST_ITEM = 1000000
+
+/// Whether the viewer stops on `user`: they have stories, or theirs are on their way (`waiting`: a highlight not read yet).
+public func storyHasStories(_ user: StoryUser, waiting: [String] = []) -> Bool {
+  !user.items.isEmpty || waiting.contains(user.id)
+}
+
+/// The person after `at`'s with stories (or with stories on their way, `waiting`), at their first unseen item; none past the last
+/// (the viewer closes).
+public func storyNextUser(_ users: [StoryUser], _ at: StoryPosition, waiting: [String] = []) -> StoryPosition? {
   var index = at.user + 1
   while index < users.count {
-    if !users[index].items.isEmpty {
+    if storyHasStories(users[index], waiting: waiting) {
       return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
     }
     index += 1
@@ -452,11 +462,12 @@ public func storyNextUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPos
   return none
 }
 
-/// The person before `at`'s with stories, at their first unseen item; none before the first.
-public func storyPreviousUser(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+/// The person before `at`'s with stories (or with stories on their way, `waiting`), at their first unseen item; none before the
+/// first.
+public func storyPreviousUser(_ users: [StoryUser], _ at: StoryPosition, waiting: [String] = []) -> StoryPosition? {
   var index = at.user - 1
   while index >= 0 {
-    if !users[index].items.isEmpty {
+    if storyHasStories(users[index], waiting: waiting) {
       return StoryPosition(user: index, item: storyFirstUnseen(users[index]))
     }
     index -= 1
@@ -464,24 +475,25 @@ public func storyPreviousUser(_ users: [StoryUser], _ at: StoryPosition) -> Stor
   return none
 }
 
-/// A tap on the trailing side, or an item's end: the person's next item, else the next person's first unseen; none past the
-/// last item of the last person (the viewer closes).
-public func storyNext(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition? {
+/// A tap on the trailing side, or an item's end: the person's next item, else the next person's first unseen (a highlight's
+/// stories go on into the next highlight's, `waiting` ones too); none past the last item of the last person (the viewer closes).
+public func storyNext(_ users: [StoryUser], _ at: StoryPosition, waiting: [String] = []) -> StoryPosition? {
   if at.user < 0 || at.user >= users.count { return none }
   if at.item + 1 < users[at.user].items.count {
     return StoryPosition(user: at.user, item: at.item + 1)
   }
-  return storyNextUser(users, at)
+  return storyNextUser(users, at, waiting: waiting)
 }
 
-/// A tap on the leading side: the person's previous item, else the previous person's last; the first item of the first person
-/// stays where it is (it starts again).
-public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition) -> StoryPosition {
+/// A tap on the leading side: the person's previous item, else the previous person's last (one whose stories are on their way:
+/// `STORY_LAST_ITEM`, their last once they come); the first item of the first person stays where it is (it starts again).
+public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition, waiting: [String] = []) -> StoryPosition {
   if at.item > 0 { return StoryPosition(user: at.user, item: at.item - 1) }
   var index = at.user - 1
   while index >= 0 {
     let count = users[index].items.count
     if count > 0 { return StoryPosition(user: index, item: count - 1) }
+    if waiting.contains(users[index].id) { return StoryPosition(user: index, item: STORY_LAST_ITEM) }
     index -= 1
   }
   return at
@@ -521,6 +533,31 @@ public func storyHighlightReel(_ highlight: StoryHighlight, items: [StoryItem], 
     },
     isOwn: own,
   )
+}
+
+/// A person's highlights as the viewer turns through them, one after another as Instagram's (the last story of one goes on into
+/// the next, back from the first goes to the previous one's last, a swipe turns between them): every highlight with stories, each
+/// with what `reels` holds of it (by highlight id), none while it is read.
+public func storyHighlightReels(_ highlights: [StoryHighlight], reels: [String: [StoryItem]], own: Bool) -> [StoryUser] {
+  highlights.filter { $0.count > 0 }.map { highlight in storyHighlightReel(highlight, items: reels[highlight.id] ?? [], own: own) }
+}
+
+/// The highlights whose stories are still being read (the viewer's `waiting`): it stops on them and shows their skeleton until
+/// they come.
+public func storyHighlightsWaiting(_ highlights: [StoryHighlight], reels: [String: [StoryItem]]) -> [String] {
+  highlights.filter { highlight in highlight.count > 0 && (reels[highlight.id]?.isEmpty ?? true) }.map { $0.id }
+}
+
+/// The highlights the app should read while `open` is in front: it and its neighbours (the viewer draws a neighbour's first story
+/// beside the one in front, so a turn or the end of a highlight shows the next at once), the ones `reels` holds left out.
+public func storyHighlightsToRead(_ highlights: [StoryHighlight], open: String, reels: [String: [StoryItem]]) -> [String] {
+  let shown = highlights.filter { $0.count > 0 }
+  guard let at = shown.firstIndex(where: { $0.id == open }) else { return [] }
+  var wanted: [String] = []
+  for index in [at, at + 1, at - 1] {
+    if index >= 0 && index < shown.count && reels[shown[index].id] == none { wanted.append(shown[index].id) }
+  }
+  return wanted
 }
 
 /// The chosen stories (`chosen`, by id) in the order a highlight shows them: oldest first, by each one's `createdAt` among `items`;
