@@ -76,7 +76,7 @@ say "pushing $(git rev-list --count "$upstream..HEAD") commit(s) to $branch (the
 git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
 
 body="$(mktemp "${TMPDIR:-/tmp}/ship-body.XXXXXX")"
-trap 'rm -f "$body" "$body.log"' EXIT
+trap 'rm -f "$body" "$body.log" "$body.err"' EXIT
 # The commits' messages, or only their subjects past 20 commits; GitHub takes at most 65536 characters.
 if (($(git rev-list --count --no-merges "$upstream..HEAD") > 20)); then
   git log --reverse --no-merges --format='- %s' "$upstream..HEAD" >"$body.log"
@@ -88,8 +88,18 @@ fi
   printf '\n\nShipped with scripts/ship.sh: auto-merge through the merge queue.\n'
 } >"$body"
 rm -f "$body.log"
-url="$(gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body")"
-number="${url##*/}"
+# A second run on the same branch (after a fix) reuses its open pull request.
+number="$(gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty' 2>/dev/null)"
+if [[ -n "$number" ]]; then
+  url="https://github.com/$repo/pull/$number"
+else
+  if ! url="$(gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body" 2>"$body.err")"; then
+    cat "$body.err" >&2
+    say "could not open the pull request; $branch is pushed."
+    exit 1
+  fi
+  number="${url##*/}"
+fi
 gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
 say "pull request #$number ($url): auto-merge on, it joins the queue once its checks pass."
 echo "$number"
