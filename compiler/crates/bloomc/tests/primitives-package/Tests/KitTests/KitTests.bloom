@@ -92,3 +92,6 @@ test("Bloom's own words have their English without a catalog") {
   #expect(String.common(.cancel) == "Cancel")
   #expect(String.common(.retry) == "Try again")
 }
+test("the web proves the app by its origin: no integrity method, and a Play Integrity token is unsupported") {
+  #expect(await integrityOnTheWeb() == "none unsupported")
+}

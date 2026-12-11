@@ -34,6 +34,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Bytes kept secret on the device, async, never readable at rest (`SecretVault`): IndexedDB under a non-extractable
     // `CryptoKey` on the web, the Keystore on Android, the Keychain on iOS.
     ("SecretVault.bloom", include_str!("../../../../stdlib/Bloom/SecretVault.bloom")),
+    // The platform's word that this is the genuine app (`AppIntegrity`): Play Integrity on Android; App Attest on iOS later.
+    ("AppIntegrity.bloom", include_str!("../../../../stdlib/Bloom/AppIntegrity.bloom")),
     // A short tap of the vibration motor (`Haptics.selection()`, `Haptics.impact(.medium)`).
     ("Haptics.bloom", include_str!("../../../../stdlib/Bloom/Haptics.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
@@ -128,6 +130,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),
     // `SecretVault`'s store: IndexedDB and WebCrypto (memory where there is no IndexedDB, as in `bloom test`), no React.
     ("secret-vault.ts", include_str!("../../../../stdlib/Bloom/secret-vault.ts")),
+    // `AppIntegrity` on the web: no token (a browser's proof is its `Origin`).
+    ("app-integrity.ts", include_str!("../../../../stdlib/Bloom/app-integrity.ts")),
     // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
     ("haptic-feedback.ts", include_str!("../../../../stdlib/Bloom/haptic-feedback.ts")),
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).

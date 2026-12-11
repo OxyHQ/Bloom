@@ -138,3 +138,16 @@ public func vaultRefusesBadBytes() async -> String {
     return "other"
   }
 }
+
+/// What the platform proves the app with in `bloom test` (the web's: none), and a Play Integrity token there (unsupported).
+public func integrityOnTheWeb() async -> String {
+  let method = AppIntegrity.method == .unsupported ? "none" : "other"
+  do {
+    let _ = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")
+    return "\(method) token"
+  } catch let failure as AppIntegrityError {
+    return failure == AppIntegrityError.unsupported ? "\(method) unsupported" : "\(method) other"
+  } catch {
+    return "\(method) failed"
+  }
+}

@@ -1,0 +1,83 @@
+// Bloom (I/O): `AppIntegrity`, the platform's word that this is the genuine app on a genuine device, for a server that asks for
+// it (Oxy's app assertions, oxy ADR 0045: a token traded for an Oxy-signed assertion of which app is calling).
+//
+//     switch AppIntegrity.method {
+//     case .playIntegrity:
+//       let token = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: challenge.cloudProject, requestHash: challenge.requestHash)
+//     case .appAttest, .unsupported:
+//       ...                                  // the web proves itself by its origin; iOS by App Attest, later
+//     }
+//
+// - **Android**: Google Play Integrity's standard request (`StandardIntegrityManager`, `com.google.android.play:integrity`, linked
+//   only into an app whose code names this module). The token provider is prepared once per Google Cloud project and kept; a
+//   provider Google invalidated is prepared again and the request tried once more. The token is opaque here: the server that asked
+//   for it decrypts and verifies it with Google, and binds it to its own challenge through `requestHash`.
+// - **iOS**: App Attest comes later (iOS is paused); until then `method` is `.unsupported` there.
+// - **Web**: `.unsupported`. A browser proves which site it is by the `Origin` it sends, which a page cannot set; nothing is asked here.
+// - **Tests** (`bloom test`): the web's answer, `.unsupported`.
+
+extern module "./app-integrity" {
+  /// How this platform proves the app: "play-integrity", "app-attest" or "none".
+  private func appIntegrityMethod() -> String
+  /// A Play Integrity standard token over `requestHash`: `["0", token]`, or `[code, Google's error code or a reason]` (`integrityFailure`).
+  private func appIntegrityPlayToken(_ cloudProjectNumber: String, _ requestHash: String) async throws -> [String]
+}
+
+/// How this platform proves the app.
+public enum AppIntegrityMethod: Equatable {
+  /// Google Play Integrity (Android).
+  case playIntegrity
+  /// Apple App Attest (iOS, later).
+  case appAttest
+  /// None here: the web (its `Origin` is the proof), or a platform without one yet.
+  case unsupported
+}
+
+/// Why a token could not be had.
+public enum AppIntegrityError: Error, Equatable {
+  /// This platform has no such proof (the web, iOS before App Attest).
+  case unsupported
+  /// The proof cannot be asked for now: Play services missing or too old, no network, Google busy. `reason` is Google's error code
+  /// (`"-3"`, network) or the runtime's.
+  case unavailable(String)
+  /// Google refused this app or this request (the app not from Play, the cloud project not linked, a malformed hash). `reason` as
+  /// above.
+  case refused(String)
+}
+
+/// Google's Play Integrity error codes that say this app or this request is wrong, not the moment: the app not installed from this
+/// package (-5), another app's uid (-7), a cloud project number Google does not know (-16), a request hash too long (-17). Every
+/// other code (network, busy, Play services missing or outdated) is `.unavailable`.
+private let REFUSING_INTEGRITY_CODES: [String] = ["-5", "-7", "-16", "-17"]
+
+/// The error a module's answer stands for: code 1 unsupported, 2 unavailable or refused by Google's code, anything else unavailable.
+private func integrityFailure(_ answer: [String]) -> AppIntegrityError {
+  let code = answer.first ?? "3"
+  let reason = answer.count > 1 ? answer[1] : ""
+  if code == "1" { return .unsupported }
+  if code == "2" {
+    return REFUSING_INTEGRITY_CODES.contains(reason) ? .refused(reason) : .unavailable(reason)
+  }
+  return .unavailable(reason.isEmpty ? "failed" : reason)
+}
+
+/// The platform's proof of the genuine app.
+public struct AppIntegrity {
+  /// How this platform proves the app; `.unsupported` where nothing here can (the web, iOS for now).
+  public static var method: AppIntegrityMethod {
+    let named = appIntegrityMethod()
+    if named == "play-integrity" { return .playIntegrity }
+    if named == "app-attest" { return .appAttest }
+    return .unsupported
+  }
+
+  /// A Play Integrity standard token for the Google Cloud project `cloudProjectNumber` (digits) over `requestHash` (what the server's
+  /// challenge says to bind, at most 500 characters). Throws `.unsupported` off Android.
+  public static func playIntegrityToken(cloudProjectNumber: String, requestHash: String) async throws -> String {
+    let answer = (try? await appIntegrityPlayToken(cloudProjectNumber, requestHash)) ?? ["3", "failed"]
+    if answer.count == 2 && answer[0] == "0" {
+      return answer[1]
+    }
+    throw integrityFailure(answer)
+  }
+}

@@ -1405,6 +1405,52 @@ Bytes kept secret on the device, under one name: wrapped by a key the platform's
 - `func wipe() async throws`: Removes every key of the vault, and the key that wrapped them: what was sealed under it can never be opened again.
 - `func keys() async throws -> [String]`: Every key of the vault, in order.
 
+## AppIntegrity
+
+Bloom (I/O): `AppIntegrity`, the platform's word that this is the genuine app on a genuine device, for a server that asks for
+it (Oxy's app assertions, oxy ADR 0045: a token traded for an Oxy-signed assertion of which app is calling).
+
+```swift
+switch AppIntegrity.method {
+case .playIntegrity:
+  let token = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: challenge.cloudProject, requestHash: challenge.requestHash)
+case .appAttest, .unsupported:
+  ...                                  // the web proves itself by its origin; iOS by App Attest, later
+}
+
+```
+
+- **Android**: Google Play Integrity's standard request (`StandardIntegrityManager`, `com.google.android.play:integrity`, linked
+  only into an app whose code names this module). The token provider is prepared once per Google Cloud project and kept; a
+  provider Google invalidated is prepared again and the request tried once more. The token is opaque here: the server that asked
+  for it decrypts and verifies it with Google, and binds it to its own challenge through `requestHash`.
+- **iOS**: App Attest comes later (iOS is paused); until then `method` is `.unsupported` there.
+- **Web**: `.unsupported`. A browser proves which site it is by the `Origin` it sends, which a page cannot set; nothing is asked here.
+- **Tests** (`bloom test`): the web's answer, `.unsupported`.
+
+### `enum AppIntegrityMethod: Equatable`
+
+How this platform proves the app.
+
+- `case playIntegrity`: Google Play Integrity (Android).
+- `case appAttest`: Apple App Attest (iOS, later).
+- `case unsupported`: None here: the web (its `Origin` is the proof), or a platform without one yet.
+
+### `enum AppIntegrityError: Error, Equatable`
+
+Why a token could not be had.
+
+- `case unsupported`: This platform has no such proof (the web, iOS before App Attest).
+- `case unavailable(String)`: The proof cannot be asked for now: Play services missing or too old, no network, Google busy. `reason` is Google's error code (`"-3"`, network) or the runtime's.
+- `case refused(String)`: Google refused this app or this request (the app not from Play, the cloud project not linked, a malformed hash). `reason` as above.
+
+### `struct AppIntegrity`
+
+The platform's proof of the genuine app.
+
+- `static var method: AppIntegrityMethod`: How this platform proves the app; `.unsupported` where nothing here can (the web, iOS for now).
+- `static func playIntegrityToken(cloudProjectNumber: String, requestHash: String) async throws -> String`: A Play Integrity standard token for the Google Cloud project `cloudProjectNumber` (digits) over `requestHash` (what the server's challenge says to bind, at most 500 characters). Throws `.unsupported` off Android.
+
 ## Haptics
 
 Bloom (I/O): a short tap of the phone's vibration motor the program asks for, for the moments a finger meets something: a

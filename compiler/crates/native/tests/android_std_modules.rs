@@ -396,3 +396,20 @@ fn an_app_that_keeps_secrets_links_the_keystore_vault_only_then() {
     assert_eq!(p.gradle, plain.gradle);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", plain.files);
 }
+
+const INTEGRITY: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      if AppIntegrity.method != .playIntegrity {\n        shown = \"none\"\n        return\n      }\n      do {\n        shown = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: \"123\", requestHash: \"hash\")\n      } catch let failure as AppIntegrityError {\n        shown = failure == AppIntegrityError.unsupported ? \"unsupported\" : \"failed\"\n      } catch {\n        shown = \"failed\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_proves_itself_links_play_integrity_only_then() {
+    let p = project("app-integrity", INTEGRITY, &["AppIntegrity"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/AppIntegrityExterns.kt")), "{:?}", p.files);
+    for call in ["appIntegrityMethod(", "appIntegrityPlayToken("] {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    assert!(p.gradle.contains("com.google.android.play:integrity:"), "{}", p.gradle);
+    // It asks for no permission, and an app that never names it links neither the library nor its Kotlin.
+    let plain = project("app-integrity-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert!(!plain.gradle.contains("com.google.android.play:integrity"), "{}", plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/AppIntegrityExterns.kt")), "{:?}", plain.files);
+}
