@@ -162,10 +162,19 @@ export function Spacer(): BloomElement {
   return e;
 }
 
-/** A hairline between siblings. */
-export function Divider(): BloomElement {
+/**
+ * A hairline between siblings. With a label (`Divider(Text("or"))`, "or continue with"), the label sits on the line, Bloom's
+ * `body-medium` in the secondary text colour, 12 from the line on each side, as Android's `Divider(label)` draws it.
+ */
+export function Divider(label?: Child): BloomElement {
   const e: BloomElement = el('div', 'bl-divider');
   e.setAttribute('role', 'separator');
+  if (label != null) {
+    e.classList.add('bl-divider-labelled');
+    const slot = el('span', 'bl-divider-label');
+    insert(slot, label);
+    e.append(el('span', 'bl-divider-line'), slot, el('span', 'bl-divider-line'));
+  }
   return e;
 }
 

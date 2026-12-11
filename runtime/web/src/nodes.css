@@ -108,6 +108,28 @@
   height: auto;
   width: 1px;
 }
+/* `Divider(label)`: the label on the line, `body-medium` in the secondary text colour, 12 from each side's line (Android's `DividerDrawn`). */
+.bl-divider.bl-divider-labelled {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  height: auto;
+  background: none;
+}
+.bl-divider-line {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 1px;
+  background: var(--border);
+}
+.bl-divider-label {
+  flex: none;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
 .bl-group-contents {
   display: contents;
 }
