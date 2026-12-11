@@ -1,0 +1,251 @@
+// Code: inline code, highlighted lines, a block of code and the code card with its header and copy button.
+//
+//     Code("bloom build web")
+//     CodeBlock(code: requestId, filename: "Request ID", lineNumbers: false, wrap: true)
+//     CodeBlock(code: source, language: "tsx", filename: "theme-toggle.tsx", additions: 156, deletions: 23)
+//
+//   Code       Bloom's monospaced face in the text colour, at the size of the text around it
+//   CodeLines  a row per line: its number (right-aligned, the tertiary text, never selected) then the code, highlighted when the
+//              language is JavaScript or TypeScript (`tokenizeCode`). `sm` is the monospaced face at 11 on 18 rows, numbers 12 wide
+//              and 12 from the code; `md` 13 on 23, numbers 20 wide and 13 from it. Unwrapped, every line keeps its width and the
+//              lines scroll sideways; wrapped, a long line wraps under itself, its number staying on its first row
+//   Pre        the card without a header: the card fill, a 1 border in the input stroke, a 16 corner, the lines at `sm` 12 in at
+//              the sides and 10 above and below
+//   CodeBlock  that card with a header when there is something to put in it: 36 tall, 10 in, a 1 rule under it, at its leading
+//              end (8 apart) the language chip (14 tall, a 6 corner, a 1 border in the input stroke on the secondary subtle fill,
+//              6 in, the monospaced face at 10 medium in the secondary text, the language upper-cased) and the file name (the
+//              monospaced face at 12 on 20, the muted text, one line); at its trailing end (8 apart) the header's own content,
+//              `+additions -deletions` (the monospaced face at 11, the success and error texts, 4 apart) and the copy button
+//              (Bloom's compact plain icon button: "Copy code", its glyph a check in the success text for 1.6 s after a copy,
+//              "Code copied")
+//
+// The palette is the theme's: plain code and strings in the muted text, punctuation and line numbers in the tertiary text,
+// keywords and operators in the success text, class names in the success colour, constants and numbers in the primary colour.
+
+/// The two type ramps code lines are drawn at: `sm` (a card in a page or a reply), `md` (a full panel).
+public enum CodeLinesSize: Equatable {
+  case sm
+  case md
+}
+
+/// The colour a token of `kind` is painted in.
+public func codeTokenColor(_ kind: CodeTokenKind) -> ColorRole {
+  switch kind {
+  case .keyword, .operatorSign:
+    return .successText
+  case .className:
+    return .success
+  case .constant:
+    return .primary
+  case .punctuation:
+    return .textTertiary
+  default:
+    return .muted
+  }
+}
+
+/// Inline code: Bloom's monospaced face in the text colour, at the size of the text around it. It is a `Text`, so a text's
+/// modifiers reach it (`Code(key).lines(1)`).
+public func Code(_ code: String) -> some View { Text(code).font(.mono).foreground(.foreground) }
+
+/// Highlighted, numbered lines of code: the body of a `CodeBlock` and of a full code panel.
+public struct CodeLines: View {
+  public let code: String
+  /// The grammar (`js`, `jsx`, `ts`, `tsx` and their long names are highlighted); `none` for plain text.
+  public var language: String? = none
+  /// Names painted as class names wherever they appear.
+  public var highlight: [String] = []
+  /// Whether each line shows its number.
+  public var lineNumbers: Bool = true
+  /// A long line wraps under itself rather than the lines scrolling sideways.
+  public var wrap: Bool = false
+  public var size: CodeLinesSize = .sm
+  /// The card's inset around the lines, 12 at the sides and 10 above and below, inside the sideways scroll so it scrolls with the
+  /// code (a `CodeBlock`'s and a `Pre`'s).
+  public var inset: Bool = false
+
+  func line(_ tokens: [CodeToken], number: Int) -> View {
+    let md = size == .md
+    HStack(alignment: .top, spacing: lineNumbers ? (md ? "13" : .md) : .none) {
+      if lineNumbers {
+        Text("\(number)")
+        .font(md ? .sm : "11")
+        .font(.mono)
+        .leading(md ? "23px" : "18px")
+        .foreground(.textTertiary)
+        .textAlign(.end)
+        .selectable(false)
+        .accessibilityHidden(true)
+        .frame(width: md ? 20.0 : 12.0)
+        .shrink(.never)
+      }
+      Text(..tokens.map { token in Text(token.text).foreground(codeTokenColor(token.kind)) })
+      .font(md ? .sm : "11")
+      .font(.mono)
+      .leading(md ? "23px" : "18px")
+      .foreground(.muted)
+      .selectable()
+      .shrink(wrap ? .normal : .never)
+    }
+    .frame(minHeight: md ? 23.0 : 18.0)
+  }
+
+  func lines() -> View {
+    let rows = tokenizeCode(code, language: language, highlight: highlight)
+    VStack(alignment: .stretch, spacing: .none) {
+      for (index, tokens) in rows.enumerated() { line(tokens, number: index + 1).id(index) }
+    }
+    .padding(.horizontal, inset ? .md : .none)
+    .padding(.vertical, inset ? "10" : .none)
+  }
+
+  public var body: some View {
+    if wrap { lines() } else { ScrollArea { lines() }.axis(.horizontal) }
+  }
+}
+
+/// The card code is drawn on: the card fill, a 1 border in the input stroke, a 16 corner, its content clipped to it.
+func codeCard(_ content: View) -> View {
+  VStack(alignment: .stretch, spacing: .none) { content }
+  .background(.card)
+  .border(.input, .thin)
+  .corner(.lg)
+  .clipped()
+}
+
+/// A block of code: the `CodeBlock` card without its header, the lines at `sm`, numbered when `lineNumbers`.
+public struct Pre: View {
+  public let code: String
+  /// The grammar; `none` for plain text.
+  public var language: String? = none
+  public var lineNumbers: Bool = false
+
+  public var body: some View {
+    codeCard(CodeLines(code: code, language: language, lineNumbers: lineNumbers, inset: true))
+  }
+}
+
+/// How long the copy button shows its check after a copy, in seconds.
+let CODE_COPIED_SECONDS: Double = 1.6
+
+/// A code card: a header naming the file, its language and its diff with a copy button, over highlighted, numbered lines.
+public struct CodeBlock: View {
+  public let code: String
+  /// The grammar, and, upper-cased, the header's chip. `none` for plain text and no chip.
+  public var language: String? = none
+  /// The chip's words when they differ from the upper-cased `language`.
+  public var languageLabel: String? = none
+  /// The header's file name (`theme-toggle.tsx`), or what the code is ("Request ID").
+  public var filename: String? = none
+  /// The diff's counts in the header (`+156 -23`).
+  public var additions: Int? = none
+  public var deletions: Int? = none
+  /// Names painted as class names wherever they appear.
+  public var highlight: [String] = []
+  public var lineNumbers: Bool = true
+  /// A long line wraps under itself rather than the lines scrolling sideways.
+  public var wrap: Bool = false
+  /// Whether the header offers the copy button.
+  public var copyable: Bool = true
+  /// What copying does (a toast of the screen's after the pasteboard, say); the pasteboard by default.
+  public var onCopy: ((String) async -> Void)? = none
+  /// More of the header, before the diff's counts.
+  public var headerContent: View? = none
+  /// The copy button's words: "Copy code" and, after a copy, "Code copied" by default.
+  public var copyLabel: String? = none
+  public var copiedLabel: String? = none
+
+  @State private var copied: Bool = false
+
+  func copy() {
+    Task {
+      if let onCopy { await onCopy(code) } else { await Pasteboard.general.setString(code) }
+      copied = true
+      try? await sleep(for: .milliseconds(Int(CODE_COPIED_SECONDS * 1000.0)))
+      copied = false
+    }
+  }
+
+  func chip() -> String? { languageLabel ?? language.map { name in name.uppercased() } }
+
+  func copyButton() -> View {
+    let words = copied ? copiedLabel ??
+      String(localized: "code.copied", defaultValue: "Code copied") : copyLabel ??
+      String(localized: "code.copy", defaultValue: "Copy code")
+    Button(Icon(copied ? .check : .fileCopy))
+    .iconOnly()
+    .style(.plain)
+    .tint(.neutral)
+    .size(.compact)
+    .foreground(copied ? .successText : .muted)
+    .label(words)
+    .onPress { copy() }
+  }
+
+  func header() -> View {
+    HStack(alignment: .center, spacing: .md) {
+      HStack(alignment: .center, spacing: .sm) {
+        if let chip = chip() {
+          HStack(alignment: .center, spacing: .none) {
+            Text(chip).font("2xs").font(.mono).weight(.medium).foreground(.secondaryText).lines(1)
+          }
+          .padding(.horizontal, "6")
+          .frame(height: "14")
+          .background(.secondarySubtle)
+          .border(.input, .thin)
+          .corner("6")
+          .shrink(.never)
+        }
+        if let filename {
+          Text(filename)
+          .font(.xs)
+          .font(.mono)
+          .leading("20px")
+          .foreground(.muted)
+          .lines(1)
+          .shrink(.normal)
+        }
+      }
+      .grow()
+      .shrink(.normal)
+      HStack(alignment: .center, spacing: .sm) {
+        if let headerContent { headerContent }
+        if additions != none || deletions != none {
+          HStack(alignment: .center, spacing: .xs) {
+            if let additions {
+              Text("+\(additions)").font("11").font(.mono).foreground(.successText)
+            }
+            if let deletions { Text("-\(deletions)").font("11").font(.mono).foreground(.errorText) }
+          }
+        }
+        if copyable { copyButton() }
+      }
+      .shrink(.never)
+    }
+    .padding(.horizontal, "10")
+    .frame(height: "36")
+    .border(.input, .thin, .bottom)
+  }
+
+  public var body: some View {
+    let hasHeader = chip() != none ||
+      filename != none ||
+      additions != none ||
+      deletions != none ||
+      copyable ||
+      headerContent != none
+    codeCard(
+      VStack(alignment: .stretch, spacing: .none) {
+        if hasHeader { header() }
+        CodeLines(
+          code: code,
+          language: language,
+          highlight: highlight,
+          lineNumbers: lineNumbers,
+          wrap: wrap,
+          inset: true,
+        )
+      },
+    )
+  }
+}

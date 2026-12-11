@@ -22,6 +22,7 @@ object Space {
   val _3: Dp = 3.dp
   val _6: Dp = 6.dp
   val _10: Dp = 10.dp
+  val _13: Dp = 13.dp
   val _14: Dp = 14.dp
   val _28: Dp = 28.dp
   val _30: Dp = 30.dp
@@ -85,6 +86,7 @@ object Corner {
   val _6: Dp = 6.dp
   val _7: Dp = 7.dp
   val _10: Dp = 10.dp
+  val _13: Dp = 13.dp
   val _14: Dp = 14.dp
   val _15: Dp = 15.dp
   val _18: Dp = 18.dp

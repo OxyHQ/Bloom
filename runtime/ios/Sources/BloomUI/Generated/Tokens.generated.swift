@@ -34,6 +34,7 @@ public enum Tokens {
     "6": .points(6),
     "10": .points(10),
     "11": .points(11),
+    "13": .points(13),
     "14": .points(14),
     "28": .points(28),
     "30": .points(30),
@@ -934,15 +935,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .inset }
-  }
-
-  /// `codeLinesSize`: 2 token(s).
-  public enum CodeLinesSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case sm = "sm"
-    case md = "md"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
   /// `color`: 66 token(s).

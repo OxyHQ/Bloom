@@ -203,11 +203,21 @@ export function Group(...children: Child[]): BloomElement {
   return e;
 }
 
-/** Text: its runs joined in order; a nested `Text` is an inline span. */
+/**
+ * Text: its runs joined in order; a nested `Text` is an inline span. `.selectable()` lets the reader select and copy it wherever it
+ * sits (inside a pressable row too), `.selectable(false)` keeps it out of a selection (a code line's number).
+ */
 export function Text(...parts: Child[]): BloomElement {
   const e: BloomElement = el('span', 'bl-text');
   runs(e, parts);
-  return e;
+  return own(e, {
+    selectable: (v: Value<boolean> = true) =>
+      bind(v, (on) => {
+        const value = on === false ? 'none' : 'text';
+        e.style.setProperty('user-select', value);
+        e.style.setProperty('-webkit-user-select', value);
+      }),
+  });
 }
 
 /** React Native's own `Text`: no Bloom family or size, only what its chain names. */

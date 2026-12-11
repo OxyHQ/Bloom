@@ -1368,6 +1368,8 @@ fun Text(
   trackingPoints: Double? = null,
   // `.italic()` on the whole text: every run in the face's italic.
   italic: Boolean = false,
+  // `.selectable()`: the person can select and copy the runs (a line of code), Compose's selection, as a plain text's.
+  selectable: Boolean = false,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1408,13 +1410,16 @@ fun Text(
       }
     }
   }
-  BasicText(
-    text,
-    modifier.bloomLink(link).then(TextAtOwnHeight),
-    style = wholePx(style),
-    maxLines = lines?.toInt() ?: Int.MAX_VALUE,
-    overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
-  )
+  val drawn = @Composable {
+    BasicText(
+      text,
+      modifier.bloomLink(link).then(TextAtOwnHeight),
+      style = wholePx(style),
+      maxLines = lines?.toInt() ?: Int.MAX_VALUE,
+      overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+    )
+  }
+  if (selectable) androidx.compose.foundation.text.selection.SelectionContainer { drawn() } else drawn()
 }
 
 /**
