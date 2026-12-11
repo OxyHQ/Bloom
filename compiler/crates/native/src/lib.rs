@@ -830,7 +830,7 @@ pub fn load_modules_for_target(
             // A directory of `Sources/` inside a target is that target's (or a nested one's).
             module_dirs.retain(|d| !d.starts_with(&target_dir));
             dirs.insert(target.name.clone(), target_dir);
-            sets.push((target.name.clone(), graph.files_for(index, true), false));
+            sets.push((target.name.clone(), graph.files_for(index, true).as_ref().clone(), false));
         }
         // The modules of the packages it depends on by `path:` (`.package("OxyCore", path: "../core/bloom")`),
         // compiled with the app's as modules of its program: a module's Kotlin package is the app's

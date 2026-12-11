@@ -32,7 +32,7 @@ pub fn generate(npm: &str, version: &str, from: &Path, options: &Options) -> Res
     let names = crate::modules::exports_of(from, npm, options);
     let mut defs = Vec::new();
     let mut named = HashMap::default();
-    let mut reads = BTreeSet::new();
+    let mut reads = crate::check::FileSet::default();
     let mut functions = Vec::new();
     let mut skipped = Vec::new();
     let mut used = BTreeSet::new();

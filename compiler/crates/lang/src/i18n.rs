@@ -67,7 +67,8 @@ fn content_hash(text: &str) -> u64 {
 }
 
 thread_local! {
-    static LOADED: RefCell<BTreeMap<PathBuf, (Stamp, Rc<Catalogs>)>> = const { RefCell::new(BTreeMap::new()) };
+    /// Each package's catalogs, the stamp they were read at and the frozen generation that last read them (`ts::frozen`).
+    static LOADED: RefCell<BTreeMap<PathBuf, (Stamp, Rc<Catalogs>, u64)>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 /// A package's catalog: its locale, the file it is read from and its text as Bloom's catalog
@@ -388,11 +389,24 @@ pub fn from_i18next(text: &str) -> String {
 /// The catalogs of the package at `root` (none: an empty `keys`).
 pub fn catalogs(root: &Path) -> Rc<Catalogs> {
     let dir = root.join(DIR);
+    // Frozen files (`bloom check`, `bloom build`): read once per generation, not once per file compiled. Every file's lowering read,
+    // converted and hashed all the package's catalogs again: Mention's 15 (3.4 MB) were a sixth of its cold check.
+    let generation = crate::ts::frozen();
+    if let Some(generation) = generation
+        && let Some(found) = LOADED.with(|l| {
+            l.borrow().get(&dir).filter(|(_, _, checked)| *checked == generation).map(|(_, c, _)| c.clone())
+        })
+    {
+        return found;
+    }
     let texts: Vec<(PathBuf, String)> = catalog_files(root).into_iter().map(|f| (f.path, f.text)).collect();
     let stamp: Stamp = texts.iter().map(|(path, text)| (path.clone(), content_hash(text))).collect();
-    if let Some(found) =
-        LOADED.with(|l| l.borrow().get(&dir).filter(|(s, _)| *s == stamp).map(|(_, c)| c.clone()))
-    {
+    if let Some(found) = LOADED.with(|l| {
+        let mut l = l.borrow_mut();
+        let entry = l.get_mut(&dir).filter(|(s, _, _)| *s == stamp)?;
+        entry.2 = generation.unwrap_or(0);
+        Some(entry.1.clone())
+    }) {
         return found;
     }
     let mut out = Catalogs {
@@ -409,7 +423,7 @@ pub fn catalogs(root: &Path) -> Rc<Catalogs> {
         out.keys.keys().next().cloned().unwrap_or_default()
     };
     let out = Rc::new(out);
-    LOADED.with(|l| l.borrow_mut().insert(dir, (stamp, out.clone())));
+    LOADED.with(|l| l.borrow_mut().insert(dir, (stamp, out.clone(), generation.unwrap_or(0))));
     out
 }
 

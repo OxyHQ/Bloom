@@ -22,9 +22,11 @@
 //! Without a manifest above it, a file is a 0.x file and keeps its string imports.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use crate::Options;
 use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, ItemKind, Span, Visibility};
@@ -62,6 +64,10 @@ pub struct PackageGraph {
     pub manifest: Manifest,
     /// The manifest's text (diagnostics in it are rendered against it).
     pub source: String,
+    /// Each target's files ([`Self::files`]) and the walk they were taken from: the same walk gives the same files. Every
+    /// file's compile asked for every target's files (its own, its imports', the modules it could import), each time
+    /// filtering the package's walk again (a seventh of Mention's cold check).
+    files: RefCell<HashMap<usize, (Rc<Vec<PathBuf>>, Rc<Vec<PathBuf>>)>>,
 }
 
 impl PackageGraph {
@@ -92,34 +98,44 @@ impl PackageGraph {
     /// The `.bloom` files of target `index`, sorted.
     /// [`Self::files`] as the build sees them: the native build (`native`) leaves out the target's
     /// `nativeExclude:` files and directories.
-    pub fn files_for(&self, index: usize, native: bool) -> Vec<PathBuf> {
-        let mut out = self.files(index);
+    pub fn files_for(&self, index: usize, native: bool) -> Rc<Vec<PathBuf>> {
+        let out = self.files(index);
         let excluded = &self.manifest.targets[index].native_exclude;
-        if native && !excluded.is_empty() {
-            let dir = absolute(&self.dir(index));
-            let excluded: Vec<PathBuf> = excluded.iter().map(|e| dir.join(e.trim_end_matches('/'))).collect();
-            out.retain(|f| {
-                let f = absolute(f);
-                !excluded.iter().any(|e| f.starts_with(e))
-            });
+        if !native || excluded.is_empty() {
+            return out;
         }
-        out
+        let dir = absolute(&self.dir(index));
+        let excluded: Vec<PathBuf> = excluded.iter().map(|e| dir.join(e.trim_end_matches('/'))).collect();
+        let mut out = out.as_ref().clone();
+        out.retain(|f| {
+            let f = absolute(f);
+            !excluded.iter().any(|e| f.starts_with(e))
+        });
+        Rc::new(out)
     }
 
-    pub fn files(&self, index: usize) -> Vec<PathBuf> {
+    pub fn files(&self, index: usize) -> Rc<Vec<PathBuf>> {
+        let walked = bloom_files(&self.dir(index));
+        if let Some((from, files)) = self.files.borrow().get(&index)
+            && Rc::ptr_eq(from, &walked)
+        {
+            return files.clone();
+        }
         // A nested target's files are its own (and a test target's beside its module).
-        self.manifest.own_files(&absolute(&self.root), index, bloom_files(&self.dir(index)))
+        let files = Rc::new(self.manifest.own_files(&absolute(&self.root), index, walked.as_ref().clone()));
+        self.files.borrow_mut().insert(index, (walked, files.clone()));
+        files
     }
 }
 
 /// The `.bloom` files under `dir` (its dot directories and `node_modules` aside), walked once and
 /// kept while no directory of it changed (a file added, removed or renamed changes its directory's
 /// modified time): each file's compile asked for its module's files again, walking the tree.
-fn bloom_files(dir: &Path) -> Vec<PathBuf> {
+fn bloom_files(dir: &Path) -> Rc<Vec<PathBuf>> {
     // The directories with their modified times, the files, and the generation of frozen files they were checked in.
-    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>, std::cell::Cell<u64>);
+    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Rc<Vec<PathBuf>>, std::cell::Cell<u64>);
     thread_local! {
-        static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::new(HashMap::new());
+        static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::default();
     }
     let modified = |d: &Path| std::fs::metadata(d).and_then(|m| m.modified()).ok();
     let kept = WALKED.with(|w| w.borrow().get(dir).cloned());
@@ -137,6 +153,7 @@ fn bloom_files(dir: &Path) -> Vec<PathBuf> {
         let at = modified(&d);
         (d, at)
     });
+    let files = Rc::new(files);
     let walked = Rc::new((dirs.collect(), files.clone(), std::cell::Cell::new(generation.unwrap_or(0))));
     WALKED.with(|w| w.borrow_mut().insert(dir.to_path_buf(), walked));
     files
@@ -182,9 +199,22 @@ pub fn absolute(path: &Path) -> PathBuf {
 }
 
 /// `path` with its symlinks followed (its real path), as Node and Cargo read a package's
-/// directory; `absolute` where it does not exist.
+/// directory; `absolute` where it does not exist. Read once per generation of frozen files: every import of a path dependency's
+/// module asked the system for the dependency's real directory again (most of a warm web build's system time).
 pub fn real(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).map(|real| plain(&real)).unwrap_or_else(|_| absolute(path))
+    thread_local! {
+        static REAL: RefCell<HashMap<PathBuf, (u64, PathBuf)>> = RefCell::default();
+    }
+    let read = || std::fs::canonicalize(path).map(|real| plain(&real)).unwrap_or_else(|_| absolute(path));
+    let Some(generation) = crate::ts::frozen() else { return read() };
+    if let Some(found) =
+        REAL.with(|r| r.borrow().get(path).filter(|(g, _)| *g == generation).map(|(_, p)| p.clone()))
+    {
+        return found;
+    }
+    let found = read();
+    REAL.with(|r| r.borrow_mut().insert(path.to_path_buf(), (generation, found.clone())));
+    found
 }
 
 /// Windows' canonical path without its verbatim prefix (`\\?\C:\…` read as `C:\…`), so it
@@ -221,8 +251,8 @@ type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, 
 
 thread_local! {
     /// Each package read: what its read depends on, the read, and the generation of frozen files it was checked in.
-    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded, u64)>> = RefCell::new(HashMap::new());
-    static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
+    static PACKAGES: RefCell<HashMap<PathBuf, (Stamps, Loaded, u64)>> = RefCell::default();
+    static SUMMARIES: RefCell<Summaries> = RefCell::default();
     /// The Bloom modules npm packages ship (`npm_module`): each module's directory and the
     /// specifier its compiled names are imported from (`@oxy.so/core/bloom`).
     static NPM_MODULES: RefCell<Vec<(PathBuf, String)>> = const { RefCell::new(Vec::new()) };
@@ -252,7 +282,7 @@ fn npm_module(root: &Path, npm: &str, name: &str) -> Option<Vec<PathBuf>> {
                     m.push((module, specifier));
                 }
             });
-            return Some(graph.files_for(t, false));
+            return Some(graph.files_for(t, false).as_ref().clone());
         }
         at = dir.parent();
     }
@@ -317,7 +347,7 @@ fn path_modules(graph: &PackageGraph, name: &str, native: bool) -> Result<Vec<Pa
         found.push(PathModule {
             package: dependency.name.clone(),
             manifest: manifest_path(&absolute(&root)),
-            files: other.files_for(t, native),
+            files: other.files_for(t, native).as_ref().clone(),
         });
     }
     Ok(found)
@@ -388,7 +418,7 @@ fn collect_dependency_packages(
                     package: dependency.name.clone(),
                     name: target.name.clone(),
                     dir: other.dir(t),
-                    files: other.files_for(t, true),
+                    files: other.files_for(t, true).as_ref().clone(),
                 }),
                 TargetKind::Native { .. } => {
                     if let Some((kotlin, swift)) = target.native_sources() {
@@ -443,7 +473,7 @@ pub fn load(root: &Path) -> Loaded {
         }
         // A package laid out by convention (bloom.json) is its folders, and its targets' dependencies its files' imports.
         if layout {
-            files.extend(bloom_files(&root));
+            files.extend(bloom_files(&root).iter().cloned());
         }
         files
             .into_iter()
@@ -474,10 +504,9 @@ pub fn load(root: &Path) -> Loaded {
     }
     let source = std::fs::read_to_string(&manifest).unwrap_or_default();
     let loaded =
-        Rc::new(
-            package::parse_package(&source, &manifest.to_string_lossy(), &root)
-                .map(|manifest| PackageGraph { root: root.clone(), manifest, source }),
-        );
+        Rc::new(package::parse_package(&source, &manifest.to_string_lossy(), &root).map(|manifest| {
+            PackageGraph { root: root.clone(), manifest, source, files: RefCell::default() }
+        }));
     // A package that does not evaluate is read again next time: which `Module.bloom` files its
     // fix depends on is not known.
     if let Ok(graph) = loaded.as_ref() {
@@ -712,7 +741,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
     // The module's files, as walked; canonicalized only if an import names one another way.
-    let mut own_files = OwnFiles::new(graph.files_for(index, options.native));
+    let mut own_files = OwnFiles::new(&graph.files_for(index, options.native));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -810,10 +839,10 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     // Every name the file's module and imports offer: (name → where).
     let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
     let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
-    let mut hidden = HashMap::new();
-    for sibling in graph.files_for(index, options.native) {
+    let mut hidden = HashMap::default();
+    for sibling in graph.files_for(index, options.native).iter() {
         // `X.native.bloom` and `X.web.bloom` are alternatives (one per platform), not siblings.
-        if sibling == path || alternatives(&sibling, &path) || absolute(&sibling) == absolute(&path) {
+        if *sibling == path || alternatives(sibling, &path) || absolute(sibling) == absolute(&path) {
             continue;
         }
         out.reads.push(sibling.clone());
@@ -832,13 +861,13 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     for import in &imported {
         let files = match &import.source {
             Source::Target(t) => Some(graph.files_for(*t, options.native)),
-            Source::Npm(files) | Source::Path(files) => Some(files.clone()),
+            Source::Npm(files) | Source::Path(files) => Some(Rc::new(files.clone())),
             Source::Known(_) => None,
         };
         match &import.source {
             Source::Target(_) | Source::Npm(_) | Source::Path(_) => {
                 let files = files.unwrap_or_default();
-                for file_path in &files {
+                for file_path in files.iter() {
                     out.reads.push(file_path.clone());
                     for (name, access, _) in &summary(file_path).items {
                         if *access == Access::Public {
@@ -861,7 +890,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                 }
                 // What its files re-export (`public import { X } from "…"`), unless one of its
                 // files declares that name public itself: the module's public names too.
-                for file_path in &files {
+                for file_path in files.iter() {
                     for (name, _) in &summary(file_path).reexports {
                         let declared = offered.get(name).is_some_and(|offers| {
                             offers
@@ -903,8 +932,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             continue;
         }
         let declared = target.dependencies.iter().any(|(d, _)| *d == other.name);
-        for file_path in graph.files_for(t, options.native) {
-            for (name, access, _) in &summary(&file_path).items {
+        for file_path in graph.files_for(t, options.native).iter() {
+            for (name, access, _) in &summary(file_path).items {
                 if *access == Access::Public {
                     hidden.entry(name.clone()).or_insert(Hidden::NotImported {
                         module: other.name.clone(),
@@ -983,7 +1012,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
 fn offer_witnesses(offered: &mut BTreeMap<String, Vec<Offer>>, other: Access) {
     // Each file once, in the order offered (a set of its bytes: comparing paths component by component was a hot spot).
     let mut files: Vec<(PathBuf, Offer)> = Vec::new();
-    let mut seen: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
+    let mut seen: HashSet<&[u8]> = HashSet::default();
     for offers in offered.values() {
         for o in offers {
             if let Offer::Bloom { file, .. } = o
@@ -1016,7 +1045,7 @@ fn protocol_members(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>) {
         .filter(|i| matches!(i.kind, ItemKind::Protocol(_)))
         .map(|i| i.kind.name().name.clone())
         .collect();
-    let mut files: std::collections::HashSet<&[u8]> = std::collections::HashSet::new();
+    let mut files: HashSet<&[u8]> = HashSet::default();
     for offers in offered.values() {
         for o in offers {
             if let Offer::Bloom { file, .. } = o
@@ -1208,8 +1237,10 @@ fn import_uses(
         if own.contains(name) {
             continue;
         }
+        // Each name taken apart once: the standard library and the modules offer thousands, and each test below took it apart again.
+        let demangled = if name.contains('$') { crate::extensions::demangle(name) } else { None };
         // A built-in type's (`Date$$init$timeIntervalSince1970`) too, by its labels.
-        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+        if let Some((owner, member, true)) = demangled
             && (member == "init" || member.starts_with("init$"))
             && let Some(span) = called.get(owner)
         {
@@ -1218,7 +1249,7 @@ fn import_uses(
             continue;
         }
         // `e as? HTTPError` and `catch let e as HTTPError` call its `cast` (`HTTPError$$cast`).
-        if let Some((owner, "cast", true)) = crate::extensions::demangle(name)
+        if let Some((owner, "cast", true)) = demangled
             && let Some(span) = casts.get(owner)
         {
             // Its own span: the type is named where a type goes, its `cast` is a value.
@@ -1227,7 +1258,7 @@ fn import_uses(
         }
         // `item as? Post` of an `any Titled`: `Post`'s conformance witnesses (`Post$$Titled`),
         // which the cast compares the value's with.
-        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+        if let Some((owner, member, true)) = demangled
             && member.starts_with(|c: char| c.is_ascii_uppercase())
             && let Some(span) = casts.get(owner)
         {
@@ -1245,14 +1276,14 @@ fn import_uses(
         }
         // `like(id)` of a value whose type has a `callAsFunction`: no `.callAsFunction` is
         // written, so any file with a call may use it (the checker keeps the ones it resolved).
-        if let Some((_, crate::check::CALL_AS_FUNCTION, false)) = crate::extensions::demangle(name)
+        if let Some((_, crate::check::CALL_AS_FUNCTION, false)) = demangled
             && let Some(at) = source.find('(')
         {
             // A written span (the first call's), so an import no call resolves is dropped.
             uses.push((name.clone(), Span::new(at as u32, at as u32 + 1)));
             continue;
         }
-        if let Some((_, member, _)) = crate::extensions::demangle(name)
+        if let Some((_, member, _)) = demangled
             && let Some(span) = members.get(member)
         {
             uses.push((name.clone(), *span));
@@ -1954,13 +1985,13 @@ fn own_file_import(import: &Import, from: &Path, options: &Options) -> Option<Pa
 /// symlink, a path through `..`) canonicalized, each file once. Each import compared itself with
 /// every file of the module, canonicalizing both, which was most of a compile's module resolution.
 struct OwnFiles {
-    files: std::collections::HashSet<PathBuf>,
-    canonical: Option<std::collections::HashSet<PathBuf>>,
+    files: HashSet<PathBuf>,
+    canonical: Option<HashSet<PathBuf>>,
 }
 
 impl OwnFiles {
-    fn new(files: Vec<PathBuf>) -> OwnFiles {
-        OwnFiles { files: files.into_iter().collect(), canonical: None }
+    fn new(files: &[PathBuf]) -> OwnFiles {
+        OwnFiles { files: files.iter().cloned().collect(), canonical: None }
     }
 
     fn contains(&mut self, path: &Path) -> bool {

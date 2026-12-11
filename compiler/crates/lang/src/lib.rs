@@ -217,12 +217,11 @@ pub fn check(source: &str, filename: &str, options: &Options) -> Checked {
                     }
                 }
             }
-            for path in one.dependencies {
-                if !all.dependencies.contains(&path) {
-                    all.dependencies.push(path);
-                }
-            }
+            all.dependencies.extend(one.dependencies);
         }
+        // Each build's are sorted; merged, sorted again, once each.
+        all.dependencies.sort_unstable();
+        all.dependencies.dedup();
         return all;
     }
     let Front { mut checked, mut errors, mut warnings, .. } = check_source(source, filename, options, true);
@@ -230,7 +229,7 @@ pub fn check(source: &str, filename: &str, options: &Options) -> Checked {
         codable::anchor(diagnostic);
         diagnostic.render(source, filename);
     }
-    let dependencies = std::mem::take(&mut checked.dependencies).into_iter().collect();
+    let dependencies = check::sorted_files(std::mem::take(&mut checked.dependencies));
     Checked { types: checked.types(source), diagnostics: errors, warnings, dependencies }
 }
 
@@ -342,7 +341,7 @@ pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
     }
     analysis.diagnostics = errors;
     analysis.warnings = warnings;
-    analysis.dependencies = std::mem::take(&mut result.dependencies).into_iter().collect();
+    analysis.dependencies = check::sorted_files(std::mem::take(&mut result.dependencies));
     analysis
 }
 
@@ -397,7 +396,7 @@ pub fn compile(source: &str, filename: &str, options: &Options) -> Output {
     let Front { file, mut checked, mut errors, mut warnings, at, options: module_options } =
         check_source(source, filename, options, false);
     let options = module_options.as_ref().unwrap_or(options);
-    let dependencies = std::mem::take(&mut checked.dependencies).into_iter().collect();
+    let dependencies = check::sorted_files(std::mem::take(&mut checked.dependencies));
     let mut output = Output {
         code: String::new(),
         map: None,
@@ -540,7 +539,7 @@ fn resolved(
     resolution: modules::Resolution,
     errors: &mut Vec<Diagnostic>,
     warnings: &mut Vec<Diagnostic>,
-    dependencies: &mut std::collections::BTreeSet<PathBuf>,
+    dependencies: &mut check::FileSet,
     options: &Options,
 ) {
     let root = options
