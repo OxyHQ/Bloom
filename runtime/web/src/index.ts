@@ -35,6 +35,7 @@ export {
   AiChatMessageLine,
   AiChatUserMessage,
   AmbientField,
+  ChipRow,
   ContextMenu,
   EmptyView,
   LinearGradient,
@@ -64,8 +65,9 @@ export { Item, Menu, Section, Submenu } from './menu';
 export * from './modifiers';
 export { m$cutout, m$mask } from './mask';
 export { type LayoutChangeEvent, m$onLayout, m$onToolbarRoom, m$onVisible } from './geometry';
-export { HELP_DELAY, m$help } from './help';
+export { HELP_DELAY, m$help, TOOLTIP_DELAY, Tooltip } from './help';
 export { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './accordion';
+export { Collapsible } from './collapsible';
 export { keyframesOf, m$keyframes, type KeyframeTrackValue } from './keyframes';
 export { aquaSignal, crestGeometry, lipPath, m$aliaVoice } from './alia-voice';
 // LiveAudio.bloom's room (`stdlib/Bloom/live-audio-room.ts` hands its externs here): livekit-client, loaded when a room is joined.

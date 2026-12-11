@@ -116,7 +116,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("Checkbox", &["description", "size", "tint", "disabled", "readOnly", "indeterminate"]),
     ("CheckoutSheet", &["methodTitleAlign", "methodTitleVariant"]),
     ("Chip", &["style", "tint", "size", "hue", "toggle", "selected", "onClose", "disabled"]),
-    ("ChipRow", &["spacing", "contentInset", "disabled", "fade", "ringInset", "keyboardTaps"]),
+    ("ChipRow", &["spacing", "contentInset", "disabled", "ringInset", "keyboardTaps"]),
     ("ChoiceList", &["axis", "spacing", "optionBox", "disabled"]),
     ("Code", &[]),
     ("CodeBlock", &["language", "lineNumbers", "highlight", "wrap", "languageLabel", "filename", "diff", "copyable", "onCopy", "headerContent", "labels"]),

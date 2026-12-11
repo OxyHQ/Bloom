@@ -76,7 +76,7 @@ export const DURATIONS: Readonly<Record<string, number>> = {
 };
 
 /** A wait as an app writes it: a duration token (`.fast`, `'400'`) or milliseconds. */
-function milliseconds(value: number | string | null | undefined, fallback: number): number {
+export function milliseconds(value: number | string | null | undefined, fallback: number): number {
   if (typeof value === 'number') return Math.max(0, value);
   if (typeof value === 'string') {
     const named = DURATIONS[value];

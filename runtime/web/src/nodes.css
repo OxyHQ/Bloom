@@ -9442,6 +9442,133 @@ button.bl-heatmap-cell:focus-visible {
   align-self: stretch;
 }
 /*end*/
+/*needs:bl-tooltip*/
+/* `Tooltip` (`help.ts`): its trigger keeps its own box in the flow (the tooltip draws nothing around it); a view as its bubble's content is
+   a column. */
+.bl-tooltip {
+  display: contents;
+}
+.bl-tooltip-view {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/*end*/
+/*needs:bl-chip-row*/
+/* `ChipRow` (`app-nodes.ts`): chips in a row that scrolls sideways, `--bl-chip-row-gap` apart (8), `--bl-chip-row-ring` of room on every side
+   for a chip's focus ring (4) and `--bl-chip-row-inset` more at both ends (0). Its ends fade over 18 px where there is more to see: the
+   row's mask, whose two stops a scroll-driven animation moves (none while nothing overflows), so the fade shows whatever is behind it. */
+@property --bl-chip-row-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --bl-chip-row-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes bl-chip-row-fade {
+  0% {
+    --bl-chip-row-fade-start: 0px;
+    --bl-chip-row-fade-end: 18px;
+  }
+  4%,
+  96% {
+    --bl-chip-row-fade-start: 18px;
+    --bl-chip-row-fade-end: 18px;
+  }
+  100% {
+    --bl-chip-row-fade-start: 18px;
+    --bl-chip-row-fade-end: 0px;
+  }
+}
+.bl-chip-row {
+  --bl-chip-row-mask: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--bl-chip-row-fade-start),
+    #000 calc(100% - var(--bl-chip-row-fade-end)),
+    transparent 100%
+  );
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--bl-chip-row-gap, 8px);
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--bl-chip-row-ring, 4px);
+  padding-inline: calc(var(--bl-chip-row-ring, 4px) + var(--bl-chip-row-inset, 0px));
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-mask-image: var(--bl-chip-row-mask);
+  mask-image: var(--bl-chip-row-mask);
+  animation: bl-chip-row-fade linear both;
+  animation-timeline: scroll(self inline);
+}
+.bl-chip-row:dir(rtl) {
+  --bl-chip-row-mask: linear-gradient(
+    to left,
+    transparent 0,
+    #000 var(--bl-chip-row-fade-start),
+    #000 calc(100% - var(--bl-chip-row-fade-end)),
+    transparent 100%
+  );
+}
+.bl-chip-row::-webkit-scrollbar {
+  display: none;
+}
+.bl-chip-row > * {
+  flex-shrink: 0;
+}
+/*end*/
+/*needs:bl-collapsible*/
+/* `Collapsible` (`collapsible.ts`): its content opens by its grid row (0fr to 1fr), so its height follows what it holds with nothing
+   measured, and fades in over the same timing (the kit's 300 ms ease-in-out, or `.revealMotion`'s); open and at rest it stops clipping,
+   so a ring or a shadow inside it is never cut. */
+.bl-collapsible {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 0fr);
+  flex-shrink: 0;
+  min-width: 0;
+  transition: grid-template-rows var(--bl-collapsible-duration, 300ms)
+    var(--bl-collapsible-easing, cubic-bezier(0.42, 0, 0.58, 1));
+}
+.bl-collapsible[data-open] {
+  grid-template-rows: minmax(0, 1fr);
+}
+.bl-collapsible-clip {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.bl-collapsible[data-settled] > .bl-collapsible-clip {
+  overflow: visible;
+}
+.bl-collapsible-body {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  opacity: 0;
+  transition: opacity var(--bl-collapsible-duration, 300ms)
+    var(--bl-collapsible-easing, cubic-bezier(0.42, 0, 0.58, 1));
+}
+.bl-collapsible[data-open] > .bl-collapsible-clip > .bl-collapsible-body {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-collapsible,
+  .bl-collapsible-body {
+    transition: none;
+  }
+}
+/*end*/
 /* `Accordion` (`accordion.ts`): sections under their headings, each a hairline under it; a section opens by its grid row (0fr to 1fr),
    so its height follows what it holds with nothing measured, and the chevron turns with it. */
 .bl-accordion {
