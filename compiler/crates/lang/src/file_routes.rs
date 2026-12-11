@@ -707,7 +707,7 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
             cases.push_str(&format!("  @redirect(\"{to}\")\n"));
         }
         if let Some(at) = route.tabs {
-            cases.push_str(&format!("  @tab(\"{}\")\n", tabs[at].pattern));
+            cases.push_str(&format!("  @tab(\"{}\")\n", tab_address(tabs, at, dir)));
         }
         let labels: Vec<String> = values.iter().map(|(l, t)| format!("{l}: {t}")).collect();
         let payload = if labels.is_empty() { String::new() } else { format!("({})", labels.join(", ")) };
@@ -811,6 +811,30 @@ fn arm(route: &Route) -> (String, String) {
         format!("let .{}({})", route.case, names.join(", "))
     };
     (pattern, view)
+}
+
+/// The `@tab` of a tabs view's cases: its folder's address (`/@:username`), which names the one screen the stack keeps while it moves between them. A
+/// group adds no segment, so two `_tabs.bloom` in sibling groups (`@[username]/(tabs)/` and `@[username]/(connections)/`) have the same address and
+/// would be one screen: going from `/@ada` to `/@ada/followers` would keep the profile's tabs view and draw no tab of its own. Each of those keeps its
+/// groups as literal segments after the address (`/@:username/(connections)`): the key stays the screen's, its values filled in as before.
+fn tab_address(tabs: &[Tabs], at: usize, dir: &Path) -> String {
+    let group = &tabs[at];
+    if !tabs.iter().enumerate().any(|(i, other)| i != at && other.pattern == group.pattern) {
+        return group.pattern.clone();
+    }
+    let folder = group.file.parent().unwrap_or(dir);
+    let groups: Vec<String> = folder
+        .strip_prefix(dir)
+        .unwrap_or(folder)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('(') && name.ends_with(')'))
+        .collect();
+    if groups.is_empty() {
+        return group.pattern.clone();
+    }
+    let base = group.pattern.trim_end_matches('/');
+    format!("{base}/{}", groups.join("/"))
 }
 
 /// The generated view that draws a tabs view's tab in front (`TabsOfProfileTabs`).
