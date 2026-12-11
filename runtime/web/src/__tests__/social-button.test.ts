@@ -45,6 +45,18 @@ describe('SocialButton', () => {
     expect(button.style.getPropertyValue('--bl-social-pad')).toBe('12px');
   });
 
+  it('draws another provider’s mark once the marks have loaded, its square held meanwhile', async () => {
+    const github = draw(() => SocialButton('github'));
+    const glyph = github.querySelector('.bl-social-glyph') as HTMLElement;
+    expect(glyph.childElementCount).toBe(0);
+    expect(glyph.style.width).toBe('18px');
+    expect(glyph.style.height).toBe('18px');
+    await import('../social-marks');
+    await settle();
+    expect(glyph.querySelectorAll('svg path')).toHaveLength(1);
+    expect(glyph.querySelector('path')?.getAttribute('fill')).toBe('currentColor');
+  });
+
   it('fills with the provider’s colour, or near-black, and outlines with the full-colour mark', () => {
     const github = draw(() => SocialButton('github'));
     expect(github.style.getPropertyValue('--bl-btn-bg')).toBe('#181717');

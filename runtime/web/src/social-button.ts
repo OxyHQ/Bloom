@@ -9,12 +9,22 @@
 //   iconOnly  a circle with the mark alone, the label its name. fullWidth: as wide as its container.
 //   link      every view's `.link(href)`: an anchor around it (an OAuth start is a navigation).
 //
-// Oxy's mark is two-tone: the mark in the glyph's colour, its letters in the button's fill (white on the outlined one).
+// Oxy's mark is two-tone: the mark in the glyph's colour, its letters in the button's fill (white on the outlined one). It ships with the
+// button; every other provider's mark is `social-marks.ts`, loaded the first time a button draws one, its square held empty until then.
 
 import { bind, el } from './core';
 import { Button, own, type BloomElement } from './nodes';
 import type { Value } from './reactive';
-import { oxyMark, socialColorLogos, socialProviders, type SocialColorLogo } from './social-brands';
+import { oxyMark, socialProviders } from './social-brands';
+import type { SocialColorLogo } from './social-marks';
+
+type Marks = typeof import('./social-marks');
+
+/** The other providers' marks, once loaded: one load for every button of the page. */
+let marks: Marks | undefined;
+let loading: Promise<Marks> | undefined;
+const loadMarks = (): Promise<Marks> =>
+  (loading ??= import('./social-marks').then((module) => (marks = module)));
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -164,14 +174,20 @@ export function SocialButton(
     base.size?.(size as never);
     // The mark: on the outlined button the provider's colour (the accent for Oxy and Google), else the label's.
     const ink = style === 'white' ? (fill ?? 'var(--primary)') : 'currentColor';
-    const logo = style === 'white' && name !== 'oxy' ? socialColorLogos[name] : undefined;
     let mark: SVGSVGElement | null = null;
     if (name === 'oxy')
       mark = oxy(geometry.glyph, ink, style === 'white' ? '#FFFFFF' : 'var(--bl-btn-bg)');
-    else if (logo) mark = colorLogo(logo, geometry.glyph, INVERTED_ON_DARK.has(name));
-    else if (provider) {
-      mark = svg(provider.viewBox, geometry.glyph);
-      mark.appendChild(path(provider.path, ink));
+    else if (!marks) {
+      // Drawn again once the marks are there; the glyph's square keeps its size meanwhile.
+      if (provider) void loadMarks().then(draw);
+    } else {
+      const logo = style === 'white' ? marks.socialColorLogos[name] : undefined;
+      const glyph = marks.socialGlyphs[name];
+      if (logo) mark = colorLogo(logo, geometry.glyph, INVERTED_ON_DARK.has(name));
+      else if (glyph) {
+        mark = svg(glyph.viewBox, geometry.glyph);
+        mark.appendChild(path(glyph.path, ink));
+      }
     }
     glyph.replaceChildren(...(mark ? [mark] : []));
     glyph.style.width = glyph.style.height = `${geometry.glyph}px`;

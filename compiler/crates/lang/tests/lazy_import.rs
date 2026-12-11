@@ -123,3 +123,76 @@ fn import_lazy_parses() {
     let (file, _, _) = bloom_lang::parse("import lazy\n", "Host.bloom");
     assert!(!file.imports[0].lazy);
 }
+
+/// A package whose app draws views of another module (`Sheets`), compiled at the app's `Root.bloom` for the web.
+fn package_root(name: &str, root_file: &str) -> (std::path::PathBuf, bloom_lang::Output) {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("lazy-import").join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Demo\",\n  targets: [\n    .app(\"Demo\", dependencies: [\"Sheets\"]),\n    .module(\"Sheets\"),\n  ]\n)\n",
+        ),
+        (
+            "Sources/Sheets/Insights.bloom",
+            "public struct InsightsSheet: View {\n  var body: some View { Text(\"Insights\") }\n}\n\npublic struct Opener {\n  public var open: Bool = false\n}\n",
+        ),
+        (
+            "Sources/Sheets/Lists.bloom",
+            "public struct ListsSheet: View {\n  var body: some View { Text(\"Lists\") }\n}\n\nstruct Hidden: View {\n  var body: some View { Text(\"no\") }\n}\n",
+        ),
+        ("Sources/Demo/Root.bloom", root_file),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let path = root.join("Sources/Demo/Root.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Default::default() };
+    let out = compile(root_file, &path.to_string_lossy(), &options);
+    (root, out)
+}
+
+/// `import lazy { X } from "Module"`: views of another module, named by the module (a string path is for a file of the importer's own
+/// module): each is imported lazily from the file that declares it, so the module's sheets leave the importing file's chunk, while a
+/// name of the same module used as usual (`Opener`, a type here) stays a plain import.
+#[test]
+fn a_lazy_view_of_another_module_is_named_by_its_module() {
+    let (root, out) = package_root(
+        "module",
+        "import Sheets\nimport lazy { InsightsSheet, ListsSheet } from \"Sheets\"\n\npublic struct Root: View {\n  @State private var opener = Opener()\n\n  var body: some View {\n    Text(\"Home\")\n    .sheet(opener.open, { Deferred { InsightsSheet() } placeholder: { Text(\"Loading\") } })\n    .sheet(opener.open, { Deferred { ListsSheet() } })\n  }\n}\n",
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(
+        out.code.contains(
+            "const InsightsSheet = $lazy(\"InsightsSheet\", () => import(\"../Sheets/Insights.bloom\"));"
+        ),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code
+            .contains("const ListsSheet = $lazy(\"ListsSheet\", () => import(\"../Sheets/Lists.bloom\"));"),
+        "{}",
+        out.code
+    );
+    assert!(!out.code.contains("from \"../Sheets/Lists.bloom\""), "{}", out.code);
+    assert!(out.code.contains("import { type Opener } from \"../Sheets/Insights.bloom\";"), "{}", out.code);
+}
+
+/// A name the module does not declare public (or does not declare) is B0611, said where it is named.
+#[test]
+fn a_lazy_import_from_a_module_names_its_public_views() {
+    let (root, out) = package_root(
+        "module-names",
+        "import lazy { Hidden, Missing } from \"Sheets\"\n\npublic struct Root: View {\n  var body: some View { Text(\"Home\") }\n}\n",
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(codes(&out), ["B0611", "B0611"], "{:?}", out.diagnostics);
+    assert!(
+        out.diagnostics[0].message.contains("`Hidden` is not a public view of `Sheets`"),
+        "{:?}",
+        out.diagnostics
+    );
+}
