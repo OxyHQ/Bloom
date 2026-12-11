@@ -749,9 +749,15 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
     let mut written = Vec::new();
+    let mut lazy_from_modules = Vec::new();
     for import in std::mem::take(&mut file.imports) {
         if let ImportKind::Module(segments) = &import.kind {
             written.push(ModuleImport { segments: segments.clone(), span: import.span });
+            continue;
+        }
+        // `import lazy { PostInsightsSheet } from "Insights"`: views of another module, named by the module, resolved below.
+        if import.lazy && is_module_name(&import.source) {
+            lazy_from_modules.push(import);
             continue;
         }
         // `import { type ListCardData } from "@/components/ListCard"` of a file of this module
@@ -837,6 +843,9 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             }
             imported.push(found);
         }
+    }
+    for import in lazy_from_modules {
+        file.imports.extend(lazy_from_module(graph, index, &import, &dir, options.native, &mut out));
     }
 
     // Every name the file's module and imports offer: (name → where).
@@ -1413,6 +1422,75 @@ fn import_uses(
             public: false,
         });
     }
+}
+
+/// A lazy import's source that names a module (`"Insights"`, `"Package.Insights"`), not a file: each segment a name, the first capitalised as a
+/// module's is.
+fn is_module_name(source: &str) -> bool {
+    source.starts_with(|c: char| c.is_ascii_uppercase())
+        && source.split('.').all(|segment| {
+            segment.starts_with(|c: char| c.is_ascii_alphabetic())
+                && segment.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+/// `import lazy { PostInsightsSheet } from "Insights"`: each view of the module, by its name, imported lazily from the file that declares
+/// it public (one import per file), as a lazy import of a sibling file is; a view another module draws (a sheet, a dialog) leaves the
+/// importing file's chunk. The module is resolved as `import Insights` resolves it; a name it does not declare public is B0611.
+fn lazy_from_module(
+    graph: &PackageGraph,
+    index: usize,
+    import: &Import,
+    dir: &Path,
+    native: bool,
+    out: &mut Resolution,
+) -> Vec<Import> {
+    let ImportKind::Named(specs) = &import.kind else { return Vec::new() };
+    let segments: Vec<Ident> = import
+        .source
+        .split('.')
+        .map(|name| Ident { name: name.to_string(), span: import.source_span })
+        .collect();
+    let module = ModuleImport { segments, span: import.source_span };
+    let Some(found) = resolve_import(graph, index, &module, native, out) else { return Vec::new() };
+    let files = match &found.source {
+        Source::Target(t) => graph.files_for(*t, native),
+        Source::Npm(files) | Source::Path(files) => Rc::new(files.clone()),
+        Source::Known(_) => Rc::new(Vec::new()),
+    };
+    let mut by_file: BTreeMap<PathBuf, Vec<ImportSpec>> = BTreeMap::new();
+    for spec in specs {
+        let declared = files.iter().find(|file| {
+            summary(file)
+                .items
+                .iter()
+                .any(|(name, access, _)| *name == spec.name.name && *access == Access::Public)
+        });
+        match declared {
+            Some(file) => {
+                out.reads.push(file.clone());
+                by_file.entry(file.clone()).or_default().push(spec.clone());
+            }
+            None => out.diagnostics.push(
+                Diagnostic::error(
+                    "B0611",
+                    spec.span,
+                    format!("`{}` is not a public view of `{}`", spec.name.name, found.name),
+                )
+                .label("`import lazy` names the module's views")
+                .help(format!("name a view `{}` declares `public`", found.name))
+                .spec("10-modules-and-interop"),
+            ),
+        }
+    }
+    by_file
+        .into_iter()
+        .map(|(file, specs)| Import {
+            kind: ImportKind::Named(specs),
+            source: relative_specifier(dir, &file),
+            ..import.clone()
+        })
+        .collect()
 }
 
 /// Whether tests may be written in the file at `path`: in a `.tests` target, or outside a package.
