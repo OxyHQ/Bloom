@@ -517,7 +517,8 @@ are round, there is no handle and it is one fill.
 
 ### Pending in this branch: push notifications (FCM) and the splash on Android
 
-* **Notifications (FCM)**, not started in code. The shape: `Notifications.token()` (async, `none` until the platform gives one),
+* **Notifications (FCM)**, done since (`stdlib/Bloom/Notifications.bloom`: `pushToken()`, `onPushTokenChange`, `onOpen`, `setBadge`; Firebase's
+  resources written from `app.googleServices` with no Google plugin, so an app without the file builds and has no token). The plan as it was: The shape: `Notifications.token()` (async, `none` until the platform gives one),
   `Notifications.onReceive { message in … }` and `Notifications.onOpen { message in … }` closures as `WebSocket`'s, and
   `Permissions.request(.notifications)` (done) before either. Android needs, in the generated project only for a program that uses the
   module: `com.google.firebase:firebase-messaging`, the `com.google.gms.google-services` plugin with the app's `google-services.json`

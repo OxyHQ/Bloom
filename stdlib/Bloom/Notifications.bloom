@@ -1,0 +1,87 @@
+// Bloom (app): push notifications. The device's push token, which the app's server sends its notifications to, each new
+// token the platform hands out, the payload of a notification the person taps, and the number on the app's icon.
+//
+//     if await Permissions.request(.notifications) == .granted, let token = await Notifications.pushToken() {
+//       try await api.register(token.value, service: token.service.rawValue)
+//     }
+//     let stopTokens = Notifications.onPushTokenChange { token in register(token) }
+//     let stopOpens = Notifications.onOpen { data in open(data["url"]) }
+//
+// Asking the person is `Permissions.request(.notifications)` (Android 13's POST_NOTIFICATIONS, the browser's prompt), which an
+// app that uses this module declares by itself on Android.
+//
+// - **Android**: Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`, linked only into an app whose code names this
+//   module). The app's Firebase config is `bloom.json`'s `app.googleServices` (the `google-services.json` Firebase gives): the build
+//   writes the client of the app's id (and of `<id>.dev` for a development build) as the resources Firebase starts from. Without the
+//   file, or without a client for the id, the app builds and runs the same and `pushToken()` is `none`. A notification that arrives
+//   while the app is in front is shown as one that arrives while it is not (FCM's own): in the channel `default`, which the app
+//   creates under its name, with the adaptive icon's monochrome layer as its small icon. A tap opens the app and hands its data to
+//   `onOpen`, the one that started the app too: an open that arrives before anything observes waits for the first observer.
+//   Android has no number on an app's icon: the launcher draws a dot while a notification is in the shade, so `setBadge` does
+//   nothing there.
+// - **Web**: no push yet (it needs a service worker and Web Push): `pushToken()` is `none` and `onOpen` never calls. `setBadge`
+//   is the Badging API (`navigator.setAppBadge`), where the browser has it: an installed web app's icon.
+// - **iOS**: APNs comes later (iOS is paused): no token, no opens, no badge.
+// - **Tests** (`bloom test`): the web's answers, with no badge.
+
+extern module "./notifications" {
+  /// The device's push token, `""` when there is none (no Firebase config, no Play services, no network).
+  private func pushTokenNow() async throws -> String
+  /// Who delivers this platform's pushes: "fcm", "apns", "webpush", or "" where nothing does.
+  private func pushTokenService() -> String
+  private func observePushToken(_ onChange: (String) -> Void) -> () -> Void
+  private func observePushOpens(_ onOpen: ([String: String]) -> Void) -> () -> Void
+  private func setAppBadge(_ count: Int) async throws
+}
+
+/// Who delivers a device's pushes, as a server that sends them names it.
+public enum PushService: String {
+  /// Firebase Cloud Messaging (Android).
+  case fcm
+  /// Apple's Push Notification service (iOS).
+  case apns
+  /// The web's Push API.
+  case webpush
+}
+
+/// The address a server sends this device's pushes to.
+public struct PushToken: Equatable {
+  /// The token itself, opaque.
+  public let value: String
+  /// Who it is a token of.
+  public let service: PushService
+}
+
+/// The device's push notifications.
+public struct Notifications {
+  /// The device's push token now, or `none` where there is none: a platform without push (the web, iOS for now), an app built
+  /// without a Firebase config for its id, a device without Play services, or no network to get one.
+  public static func pushToken() async -> PushToken? {
+    guard let service = PushService(rawValue: pushTokenService()) else { return none }
+    let value = (try? await pushTokenNow()) ?? ""
+    if value.isEmpty { return none }
+    return PushToken(value: value, service: service)
+  }
+
+  /// Calls `action` with each new token the platform hands out from now on (the old one stops working): the server is told
+  /// again. Returns the call that stops it.
+  public static func onPushTokenChange(_ action: (PushToken) -> Void) -> () -> Void {
+    observePushToken { value in
+      if let service = PushService(rawValue: pushTokenService()), !value.isEmpty {
+        action(PushToken(value: value, service: service))
+      }
+    }
+  }
+
+  /// Calls `action` with the data of each notification the person taps (the strings its server put in it), the one that
+  /// started the app included: one tapped before anything observed is handed to the first observer. Returns the call that
+  /// stops it.
+  public static func onOpen(_ action: ([String: String]) -> Void) -> () -> Void {
+    observePushOpens(action)
+  }
+
+  /// Puts `count` on the app's icon (0 takes it off), where the platform draws one: an installed web app. Nothing elsewhere.
+  public static func setBadge(_ count: Int) async {
+    try? await setAppBadge(max(0, count))
+  }
+}
