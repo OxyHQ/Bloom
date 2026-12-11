@@ -253,3 +253,38 @@ it('stays open while a menu of its own holds the focus, hands its openness to th
     dispose();
   }
 });
+
+it("lights its own card with Alia's light, never the column round it (the suggestions stay unlit)", async () => {
+  const { m$aliaLight } = await import('../index');
+  const [draft, write] = $signal('');
+  const [on, setOn] = $signal<string | undefined>('xl');
+  const dispose = mount(
+    () =>
+      m$aliaLight(
+        Composer([draft, write], {
+          layout: 'pill',
+          expandOnFocus: true,
+          suggestions: [{ id: 'a', title: 'Plan a trip', prompt: 'Plan a trip' }],
+          onSelectSuggestion: () => {},
+        } as never),
+        $r(() => on()),
+      ),
+    document.body,
+  );
+  try {
+    await Promise.resolve();
+    const root = document.querySelector('.bl-composer') as HTMLElement;
+    const lit = document.querySelectorAll('.bl-alia-lit');
+    // One lit surface: the card the field sits in (a glass of the card's corner), not the composer's own column.
+    expect(lit).toHaveLength(1);
+    const card = lit[0] as HTMLElement;
+    expect(root.classList.contains('bl-alia-lit')).toBe(false);
+    expect(card.classList.contains('bl-glass')).toBe(true);
+    expect(card.contains(document.querySelector('textarea'))).toBe(true);
+    setOn(undefined);
+    await Promise.resolve();
+    expect(document.querySelectorAll('.bl-alia-lit')).toHaveLength(0);
+  } finally {
+    dispose();
+  }
+});

@@ -1,6 +1,6 @@
 // Generated from ui/Sources/ChatComposer/PortableComposer.bloom by generate-portable-composer.mjs.
 import { RiArrowUpLine, RiMicLine } from "./glyphs.generated";
-import { $derive, $nodes, $r, $switch, $unwrapped, $v, Button, ComposerFocusLayout, HStack, Icon, Spacer, TextEditor, VStack, m$align, m$autoResize, m$background, m$corner, m$disabled, m$frame, m$glass, m$grow, m$label, m$onPress, m$padding, m$placeholder, m$rows, m$shape, m$shrink, m$spacing, m$style } from "./index";
+import { $derive, $nodes, $r, $switch, $unwrapped, $v, Button, ComposerFocusLayout, HStack, Icon, Spacer, TextEditor, VStack, m$aliaLight, m$align, m$autoResize, m$background, m$corner, m$disabled, m$frame, m$glass, m$grow, m$label, m$onPress, m$padding, m$placeholder, m$rows, m$shape, m$shrink, m$spacing, m$style } from "./index";
 import type { Node } from "./index";
 import { controlEdge, pillInset, compactInputHeight, islandEdge } from "./composer-bar.generated";
 export interface PortableMessageEditorProps {
@@ -121,6 +121,8 @@ export interface PortableComposerProps {
 	readonly outside: Node | undefined;
 	readonly recordingRow: Node | undefined;
 	readonly hasAttachments: boolean;
+	readonly lit?: boolean;
+	readonly litPaused?: boolean;
 }
 export function PortableComposer(props: PortableComposerProps): Node {
 	const $view = $switch(() => props.layout === "pill" && props.expandOnFocus ? 0 : props.layout === "pill" && (props.onAccessory != null || props.leading != null || props.modeControl != null) ? 1 : props.layout === "pill" ? 2 : 3, [
@@ -131,7 +133,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			const $t6$ = $unwrapped($t6);
 			const $t7 = $derive(() => props.recordingRow);
 			const $t7$ = $unwrapped($t7);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t5() != null ? 0 : 1, [() => $r(() => $t5$())]), m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t6() != null ? 0 : 1, [() => $r(() => $t6$())]), $switch(() => $t7() != null ? 0 : 1, [() => $r(() => $t7$()), () => {
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t5() != null ? 0 : 1, [() => $r(() => $t5$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t6() != null ? 0 : 1, [() => $r(() => $t6$())]), $switch(() => $t7() != null ? 0 : 1, [() => $r(() => $t7$()), () => {
 				const $t8 = $derive(() => props.modeControl);
 				const $t8$ = $unwrapped($t8);
 				const $t9 = $derive(() => props.leading);
@@ -184,7 +186,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return props.emptyAction;
 					}
 				}), m$spacing(m$align(HStack($switch(() => $t9() != null ? 0 : $t10() != null ? 1 : 2, [() => $r(() => $t9$()), () => m$onPress(m$style(Button($r(() => props.accessoryLabel)), "plain"), () => $t10$()())])), "center"), "xs"));
-			}])), "start"), "none"), "all", pillInset), "3xl")), {
+			}])), "start"), "none"), "all", pillInset), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), {
 				width: "full",
 				minHeight: compactInputHeight
 			})), "start"), "xs"), { width: "full" });
@@ -196,7 +198,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			const $t12$ = $unwrapped($t12);
 			const $t13 = $derive(() => props.recordingRow);
 			const $t13$ = $unwrapped($t13);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t11() != null ? 0 : 1, [() => $r(() => $t11$())]), m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t12() != null ? 0 : 1, [() => $r(() => $t12$())]), $switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13$()), () => {
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t11() != null ? 0 : 1, [() => $r(() => $t11$())]), m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t12() != null ? 0 : 1, [() => $r(() => $t12$())]), $switch(() => $t13() != null ? 0 : 1, [() => $r(() => $t13$()), () => {
 				const $t14 = $derive(() => props.leading);
 				const $t14$ = $unwrapped($t14);
 				const $t15 = $derive(() => props.onAccessory);
@@ -251,7 +253,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 						return props.emptyAction;
 					}
 				})), "center"), "xs"), { width: "full" })];
-			}])), "start"), "none"), "all", pillInset), "3xl")), {
+			}])), "start"), "none"), "all", pillInset), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), {
 				width: "full",
 				minHeight: compactInputHeight
 			})), "start"), "xs"), { width: "full" });
@@ -259,7 +261,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 		() => {
 			const $t18 = $derive(() => props.trailing);
 			const $t18$ = $unwrapped($t18);
-			return m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(HStack(m$shrink(m$grow(PortableMessageEditor({
+			return m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(HStack(m$shrink(m$grow(PortableMessageEditor({
 				get draft() {
 					return props.draft;
 				},
@@ -304,7 +306,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				get emptyAction() {
 					return props.emptyAction;
 				}
-			})), "end"), "xs"), "all", pillInset), "3xl")), {
+			})), "end"), "xs"), "all", pillInset), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), {
 				width: "full",
 				minHeight: compactInputHeight
 			});
@@ -314,7 +316,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 			const $t19$ = $unwrapped($t19);
 			const $t20 = $derive(() => props.recordingRow);
 			const $t20$ = $unwrapped($t20);
-			return m$frame(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19$())]), $switch(() => $t20() != null ? 0 : 1, [() => m$frame(m$glass(m$corner(m$padding($nodes($r(() => $t20$())), "all", pillInset), "3xl")), {
+			return m$frame(m$spacing(m$align(VStack($switch(() => $t19() != null ? 0 : 1, [() => $r(() => $t19$())]), $switch(() => $t20() != null ? 0 : 1, [() => m$frame(m$aliaLight(m$glass(m$corner(m$padding($nodes($r(() => $t20$())), "all", pillInset), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), {
 				width: "full",
 				minHeight: compactInputHeight
 			}), () => {
@@ -324,7 +326,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 				const $t22$ = $unwrapped($t22);
 				const $t23 = $derive(() => props.trailing);
 				const $t23$ = $unwrapped($t23);
-				return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t21() != null ? 0 : 1, [() => $r(() => $t21$())]), m$spacing(m$align(HStack($switch(() => $t22() != null ? 0 : 1, [() => $r(() => $t22$())]), m$shrink(m$grow(PortableMessageEditor({
+				return m$frame(m$spacing(m$align(HStack(m$shrink(m$grow(m$frame(m$aliaLight(m$glass(m$corner(m$padding(m$spacing(m$align(VStack($switch(() => $t21() != null ? 0 : 1, [() => $r(() => $t21$())]), m$spacing(m$align(HStack($switch(() => $t22() != null ? 0 : 1, [() => $r(() => $t22$())]), m$shrink(m$grow(PortableMessageEditor({
 					get draft() {
 						return props.draft;
 					},
@@ -334,7 +336,7 @@ export function PortableComposer(props: PortableComposerProps): Node {
 					get lineLimit() {
 						return props.autoGrow && props.maxLines > 1 ? props.maxLines : 1;
 					}
-				})), "normal"), $switch(() => $t23() != null ? 0 : 1, [() => $r(() => $t23$())])), "end"), "xs")), "start"), "none"), "all", pillInset), "3xl")), { minHeight: compactInputHeight })), "normal"), PortableMessageAction({
+				})), "normal"), $switch(() => $t23() != null ? 0 : 1, [() => $r(() => $t23$())])), "end"), "xs")), "start"), "none"), "all", pillInset), "3xl")), $r(() => props.lit ?? false ? "3xl" : undefined), $r(() => props.litPaused ?? false)), { minHeight: compactInputHeight })), "normal"), PortableMessageAction({
 					get message() {
 						return $v(props.draft[0]);
 					},

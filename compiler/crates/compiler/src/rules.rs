@@ -185,6 +185,9 @@ impl Rules {
         self.warnings.extend(hand_made_button(chain));
         self.warnings.extend(repainted_button(chain));
         self.warnings.extend(colour_by_scheme(chain));
+        if let Some(problem) = light_on_a_stand_in(chain) {
+            self.errors.push(problem);
+        }
         glass
     }
 
@@ -473,6 +476,26 @@ fn hand_made_button(chain: &Chain) -> Option<Problem> {
         message: format!("a button made by hand: `.onPress` on a view that paints itself ({why})"),
         help: Some(format!("use Bloom's Button, which draws the sizes, states and target: {instead}")),
         docs: vec![Doc::Node("button")],
+    })
+}
+
+/// `VStack {}.frame(width: .full, height: .full).aliaLight(.full)`: Alia's light on an empty layer laid over a control. The light is
+/// part of the surface it lights (`.aliaLight()` on the `Button`, the `Composer`, the card itself), drawn on that surface's own shape:
+/// its material's size under a finger, its corner, its press. A layer of its own guesses that shape and drifts from it.
+fn light_on_a_stand_in(chain: &Chain) -> Option<Problem> {
+    // An empty stack given a size to cover what it is laid over: a layer standing in for a surface.
+    if !matches!(chain.kind, "stack" | "zstack") || !chain.children.is_empty() || !chain.has("frame") {
+        return None;
+    }
+    let m = chain.modifiers.iter().find(|m| m.name == "aliaLight")?;
+    Some(Problem {
+        span: m.span,
+        message: "Alia's light on an empty layer: `.aliaLight` lights the surface it is on".into(),
+        help: Some(
+            "put `.aliaLight(…)` on the surface itself (the Button, the Composer, the card), which draws it on its own shape, size and press"
+                .into(),
+        ),
+        docs: vec![Doc::modifier("aliaLight")],
     })
 }
 

@@ -70,6 +70,9 @@ export function Composer(
     return (given?.[key] ??
       (CHAT_ALIASES[key] === undefined ? undefined : given?.[CHAT_ALIASES[key]!])) as Options[K];
   }
+  const [light, setLight] = $signal<
+    { corner: Value<string | number | undefined>; paused: Value<boolean> } | undefined
+  >(undefined);
   const override = <K extends keyof Options>(key: K, value: Value<Options[K]>) => {
     setOverrides({ ...overrides(), [key]: value });
   };
@@ -81,6 +84,11 @@ export function Composer(
     disabled: (v: Value<boolean> = true) => override('disabled', v),
     placeholder: (v: Value<string>) => override('placeholder', v),
     onSubmit: (send: (text: string) => void) => override('onSubmit', send),
+    // `.aliaLight(corner, paused)`: the composer lights its own card (`PortableComposer`'s `lit`), with the card's corner and
+    // size as drawn, never this column round it (the suggestions over the card stay unlit). `none` is no light.
+    aliaLight: (corner: Value<string | number | undefined>, paused: Value<boolean> = false) => {
+      setLight({ corner, paused });
+    },
   };
   insert(
     root,
@@ -157,6 +165,14 @@ export function Composer(
       get hasAttachments() {
         const tiles = read('attachments');
         return !!tiles && tiles.length > 0;
+      },
+      get lit() {
+        const given = light();
+        return given !== undefined && $v(given.corner) != null;
+      },
+      get litPaused() {
+        const given = light();
+        return given !== undefined && Boolean($v(given.paused));
       },
       get recordingRow() {
         if (!read('recording')) return undefined;

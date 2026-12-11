@@ -2597,26 +2597,93 @@ html.bl-root-chat > body {
     transition: none;
   }
 }
-/* Alia's light (`.aliaLight()`, `alia-light.ts`): the spectrum of the "Ask Alia" button, a child of the view that
-   takes no layout and no touch, drawn over it, round and into its edge. The mask is the outline's signed distance
-   (an SVG mask in the view); the spectrum is one conic gradient on a square that the animation turns. */
+/* Alia's light (`.aliaLight()`, `alia-light.ts`): the spectrum of the "Ask Alia" button and of the composer's card, part of
+   the surface it lights. It is the surface's own `::after`, the layer a glass draws its rim with (a lit glass's rim is the
+   light), over its body and under what it holds; it takes no layout, no touch and no scroll. The runtime puts on the view
+   what it reads: the material's size (`--bl-alia-w`, `--bl-alia-h`: a button under a finger keeps its authored height
+   inside its 44 px target), the reach past its edge (`--bl-alia-pad`), the outline's signed distance as an SVG mask
+   (`--bl-alia-mask`) and the spectrum's turn (`--bl-alia-turn`, the one value its orbit animates).
+   - The layer is the material drawn narrow by the aspect (a square of its height) and stretched back by it (`scaleX`), so the
+     conic gradient of the spectrum is an ellipse of the outline's proportions, as Gemies' web light was; it is centred on the
+     view, where the material is.
+   - What reaches past the edge is the layer's border image, set out by the reach (`border-image-outset`, the side's divided
+     by the aspect the layer is stretched by): ink, like an outline, so the halo never widens the page or a scroller, and the
+     mask paints there too (`mask-clip: no-clip`).
+   - A lit glass keeps its rim: the layer's own box is the material (its corners those of the outline, `--bl-alia-r`, drawn
+     narrow by the aspect too), and it reads the glass under it through the rim's vibrance (`--glass-rim`) where the mask
+     lets it, brightest at the edge, the light over it.
+   The id in `:not()` puts this rule above every rule a glass or a button's material writes on its `::after`. */
+@property --bl-alia-turn {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
 :where(.bl-alia-lit) {
   position: relative;
   isolation: isolate;
 }
-.bl-alia-light {
+.bl-alia-lit:not(#bl-alia-unlit)::after {
+  --bl-alia-pad-x: calc(var(--bl-alia-pad, 0px) / var(--bl-alia-aspect, 1));
+  content: "";
   position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  overflow: hidden;
-}
-.bl-alia-light-scale {
-  position: absolute;
-  top: 50%;
+  inset: auto;
   left: 50%;
+  top: 50%;
+  z-index: -1;
+  box-sizing: border-box;
+  width: var(--bl-alia-h, 0px);
+  height: var(--bl-alia-h, 0px);
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 0;
+  border: 0 solid transparent;
+  border-radius: calc(var(--bl-alia-r, 0px) / var(--bl-alia-aspect, 1)) / var(--bl-alia-r, 0px);
+  pointer-events: none;
+  translate: -50% -50%;
+  transform: scaleX(var(--bl-alia-aspect, 1));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: none;
+  border-image-source: conic-gradient(
+    from calc(var(--bl-alia-turn) - 180deg),
+    color-mix(in srgb, light-dark(#8872a7, #a38ac8) 0%, transparent) 72deg,
+    color-mix(in srgb, light-dark(#8872a7, #a38ac8) 32%, transparent) 100.8deg,
+    color-mix(in srgb, light-dark(#bd5e7f, #d77d99) 65%, transparent) 123.5deg,
+    color-mix(in srgb, light-dark(#bc872b, #e4ac50) 89%, transparent) 144deg,
+    color-mix(in srgb, light-dark(#378e63, #70c490) 100%, transparent) 162.7deg,
+    color-mix(in srgb, light-dark(#1398a8, #45c0cb) 100%, transparent) 180deg,
+    color-mix(in srgb, light-dark(#367ec6, #569fec) 94%, transparent) 206.3deg,
+    color-mix(in srgb, light-dark(#687fbc, #829be1) 50%, transparent) 240.1deg,
+    color-mix(in srgb, light-dark(#687fbc, #829be1) 0%, transparent) 273.6deg
+  );
+  border-image-slice: 0 fill;
+  border-image-width: 0;
+  border-image-outset: var(--bl-alia-pad, 0px) var(--bl-alia-pad-x);
+  border-image-repeat: stretch;
+  mask-image: var(--bl-alia-mask, none);
+  mask-mode: alpha;
+  mask-origin: border-box;
+  mask-clip: no-clip;
+  mask-position: calc(-1 * var(--bl-alia-pad-x)) calc(-1 * var(--bl-alia-pad, 0px));
+  mask-size: calc(100% + 2 * var(--bl-alia-pad-x)) calc(100% + 2 * var(--bl-alia-pad, 0px));
+  mask-repeat: no-repeat;
+  mask-composite: add;
 }
-.bl-alia-light-rotor {
-  position: absolute;
+.bl-glass.bl-alia-lit:not(#bl-alia-unlit)::after {
+  -webkit-backdrop-filter: var(--glass-rim);
+  backdrop-filter: var(--glass-rim);
+}
+/* Less transparency or more contrast: the glass reads no backdrop, and its light none either. */
+:root:is([data-bloom-transparency="reduced"], [data-bloom-contrast="more"])
+  .bl-glass.bl-alia-lit:not(#bl-alia-unlit)::after {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .bl-glass.bl-alia-lit:not(#bl-alia-unlit)::after {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 /* Alia's aqua light while a voice is heard (`.aliaVoice()`, `alia-voice.ts`): an SVG over the view that reaches past its edge. */
 .bl-alia-voice {

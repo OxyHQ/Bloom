@@ -1,25 +1,31 @@
 // `.aliaLight(corner, paused)` on the DOM: Alia's light, the spectrum that travels round the edge of a pill. One broad band
 // of colour (violet, rose, amber, green, teal, blue) orbits the view's outline in 4.4 s, easing from 0.68 to 1.32 times
 // its mean speed, and diffuses through the face of the view and out into the air round it. It is what the "Ask Alia"
-// button of Gemies draws.
+// button of Gemies draws, and the composer's card.
 //
 // The tables are Gemies' `alia-spectrum-geometry.ts`, and the Kotlin runtime's `AliaLight.kt` holds the same numbers
-// (`alia_light_tables_match`, a cargo test, reads both). The way it is drawn is Gemies' too: a conic gradient of the
-// spectrum on a square that turns (one Web Animations keyframe track, which the compositor interpolates at the
-// display's rate with no script per frame), seen through a mask of the outline's signed distance, built from SVG
-// gradients (one radial gradient on each corner, one linear on each side, whose overlap is joined in luminance so
-// there is no seam or double-bright pixel at any zoom).
+// (`alia_light_tables_match`, a cargo test, reads both). The look is Gemies' web light: a conic gradient of the spectrum,
+// stretched to the outline's aspect and turned towards the point of the outline the light has reached, seen through a
+// mask of the outline's signed distance (one radial gradient on each corner, one linear on each side, joined in luminance
+// so there is no seam or double-bright pixel at any zoom).
 //
-// The light is a child of the view that takes no layout and no touch. Modifiers wrap outward, so a view that clips
-// before it is lit (`.corner(.xl).aliaLight(.xl)`) has the light outside its clip: the clip moves out by the light's
-// reach (`overflow: clip` with an `overflow-clip-margin`, which a browser without it ignores: the light shows inside the
-// edge only). A view lit first and clipped after (`.aliaLight(.xl).corner(.xl)`) clips the light too, as it reads.
+// The light is part of the surface it lights, not a layer beside it: the view's own `::after` (`nodes.css`,
+// `.bl-alia-lit`), the layer a glass surface draws its rim with, so a lit glass's rim is Alia's light. It is drawn on the
+// surface's own shape: the box its material shows (a button under a finger keeps its authored height inside a 44 px
+// target: the light follows the material, not the target) and its own corner radius, read from the view as it is drawn
+// unless the call names one. It sits over the surface's body and under what the surface holds (its label, its field), and
+// takes no layout and no touch. What it needs is on the view as custom properties (`--bl-alia-*`: the material's size, the
+// reach past its edge, the mask as an SVG image, the spectrum's turn), so it follows the view's size, its press and its
+// theme with no node of its own. A view that clips before it is lit (`.corner(.xl).aliaLight(.xl)`) has its clip moved
+// out by the light's reach (`overflow: clip` with an `overflow-clip-margin`, which a browser without it ignores: the light
+// shows inside the edge only). A view lit first and clipped after (`.aliaLight(.xl).corner(.xl)`) clips the light too.
 //
 // It moves only when there is a reason to: as it comes into view and when the person comes to it (a pointer over it, a press,
-// the focus), for one lap (`GLASS_AWAKE_MS`, `glass.ts`'s `wakeOnInteraction`), then it keeps its
-// place, the look it had while moving, and no frame is drawn for it. It rests at its frame when the person asks for reduced
-// motion, keeps its place when `paused` says so and while the view is out of the viewport; the browser stops a page that is
-// not visible by itself.
+// the focus), for one lap (`GLASS_AWAKE_MS`, `glass.ts`'s `wakeOnInteraction`), then it keeps its place, the look it had
+// while moving, and no frame is drawn for it. The turn is one Web Animations track of the `::after`'s `--bl-alia-turn` (a
+// registered angle): a repaint of that one layer a frame while it travels, no layout. It rests at its frame when the person
+// asks for reduced motion, keeps its place when `paused` says so and while the view is out of the viewport; the browser
+// stops a page that is not visible by itself.
 
 import { bind } from './core';
 import { wakeOnInteraction } from './glass';
@@ -136,7 +142,7 @@ export function rotationAt(phase: number, outline: Outline): number {
 
 const SAMPLES = 120;
 let orbitPhases: number[] | undefined;
-/** The orbit as one track of keyframes: the mapping from time to the spectrum's angle is baked when the outline changes. */
+/** The orbit as one track of keyframes of the spectrum's turn (`--bl-alia-turn`), baked when the outline changes. */
 export function orbitKeyframes(outline: Outline): Keyframe[] {
   orbitPhases ??= Array.from({ length: SAMPLES + 1 }, (_, i) =>
     spectrumPhase(((i / SAMPLES) * SPECTRUM_ORBIT_MS) / SPECTRUM_FRAME_MS),
@@ -147,17 +153,24 @@ export function orbitKeyframes(outline: Outline): Keyframe[] {
   for (let i = 0; i <= SAMPLES; i++) {
     const angle = rotationAt(orbitPhases[i] ?? 0, outline);
     if (i && angle < previous - 180) turns++;
-    frames.push({ offset: i / SAMPLES, transform: `rotate(${angle + turns * 360}deg)` });
+    frames.push({ offset: i / SAMPLES, [TURN]: `${angle + turns * 360}deg` });
     previous = angle;
   }
   return frames;
 }
 
-/** The spectrum as a conic gradient in the colour scheme of the page (`light-dark()`), each stop with its strength as its alpha. */
-export const spectrumField = `conic-gradient(from -180deg, ${SPECTRUM_LIGHT.map(
-  (stop) =>
-    `color-mix(in srgb, light-dark(${stop.light}, ${stop.dark}) ${Math.round(stop.opacity * 100)}%, transparent) ${((stop.offset + 0.5) * 360).toFixed(1)}deg`,
-).join(', ')})`;
+/** The custom property the lit view's `::after` turns its spectrum by (registered as an `<angle>` in `nodes.css`). */
+export const TURN = '--bl-alia-turn';
+
+/** The spectrum as a conic gradient in the colour scheme of the page (`light-dark()`), each stop with its strength as its alpha, turned by `from`. */
+export function spectrumConic(from: string): string {
+  return `conic-gradient(from ${from}, ${SPECTRUM_LIGHT.map(
+    (stop) =>
+      `color-mix(in srgb, light-dark(${stop.light}, ${stop.dark}) ${Math.round(stop.opacity * 100)}%, transparent) ${((stop.offset + 0.5) * 360).toFixed(1)}deg`,
+  ).join(', ')})`;
+}
+/** The spectrum at its start (the morph's rotor turns it itself). */
+export const spectrumField = spectrumConic('-180deg');
 
 const SVG = 'http://www.w3.org/2000/svg';
 const grayscale = (alpha: number) => {
@@ -452,18 +465,18 @@ export function mountMorphLight(
   };
 }
 
+/** The turn of each lit view, while one runs: a sheet unfolding from it reads and holds its frame. */
+const orbits = new WeakMap<Element, Animation>();
+
 /** The frame Alia's light round `host` shows now (its orbit's time in 50 ms frames), or its resting frame. */
 export function aliaLightFrame(host: Element): number {
-  const rotor = host.querySelector(':scope > .bl-alia-light .bl-alia-light-rotor');
-  const orbit = rotor?.getAnimations?.()[0];
-  const time = orbit?.currentTime;
+  const time = orbits.get(host)?.currentTime;
   return typeof time === 'number' ? time / SPECTRUM_FRAME_MS : SPECTRUM_REST_FRAME;
 }
 
 /** Holds Alia's light round `host` where it is (a sheet unfolded from it carries that frame), and lets it travel again. */
 export function holdAliaLight(host: Element, held: boolean): void {
-  const rotor = host.querySelector(':scope > .bl-alia-light .bl-alia-light-rotor');
-  const orbit = rotor?.getAnimations?.()[0];
+  const orbit = orbits.get(host);
   if (!orbit) return;
   if (held) orbit.pause();
   else orbit.play();
@@ -479,35 +492,79 @@ function cornerPx(value: string | number): number {
   return typeof token === 'number' ? token : Number.parseFloat(value) || 0;
 }
 
+/** A length the browser resolved (`36px`), or none when it is not one (`auto`, an unrendered pseudo-element). */
+function px(value: string | undefined): number | undefined {
+  if (!value?.endsWith('px')) return undefined;
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 /**
- * Draws Alia's light round `host`. `corner` is the radius of its outline and `paused` rests the light (a getter in
- * either is followed). Everything it makes goes with the computation around the call.
+ * The box the surface shows: a button's material (`::before`, which keeps the button's authored height inside a 44 px
+ * target under a finger, `nodes.css`), else the view itself.
+ */
+export function materialBox(host: HTMLElement): { width: number; height: number } {
+  if (host.classList.contains('bl-button')) {
+    const material = getComputedStyle(host, '::before');
+    const width = px(material.width);
+    const height = px(material.height);
+    if (width !== undefined && height !== undefined) return { width, height };
+  }
+  return { width: host.offsetWidth, height: host.offsetHeight };
+}
+
+/** The corner the view draws itself with (`border-radius`), the light's own outline when the call names none. */
+function ownCorner(host: HTMLElement): number {
+  const drawn = getComputedStyle(host);
+  return px(drawn.borderTopLeftRadius) ?? px(drawn.borderRadius?.split(' ')[0]) ?? 0;
+}
+
+/** The mask of the light for an outline, as an SVG image: the same tiles as the morph's mask, joined once in luminance. */
+export function lightMask(outline: Outline, unit: number, pad: number): string {
+  const built = buildMask(`bl-alia-light-${++counter}`);
+  layoutMask(built, outline, unit, pad);
+  const width = outline.width + 2 * pad;
+  const height = outline.height + 2 * pad;
+  const image = svg('svg', {
+    width,
+    height,
+    viewBox: `0 0 ${width} ${height}`,
+    preserveAspectRatio: 'none',
+  });
+  const coverage = built.root.querySelector('filter');
+  const defs = svg('defs');
+  if (coverage) defs.append(coverage);
+  image.append(defs, ...Array.from(built.mask.childNodes));
+  const markup = new XMLSerializer().serializeToString(image);
+  return `url("data:image/svg+xml,${encodeURIComponent(markup)}")`;
+}
+
+/** The properties the light puts on its view. */
+const PROPERTIES = [
+  TURN,
+  '--bl-alia-w',
+  '--bl-alia-h',
+  '--bl-alia-r',
+  '--bl-alia-pad',
+  '--bl-alia-aspect',
+  '--bl-alia-mask',
+];
+
+/**
+ * Lights `host` with Alia's light: its own `::after` (`nodes.css`). `corner` is the radius of its outline (`own`: the
+ * radius the view draws itself with; none: no light, so `lit ? .xl : none` turns it on and off) and `paused` rests the
+ * light (a getter in either is followed). Everything it sets goes with the computation around the call.
  */
 export function mountAliaLight(
   host: HTMLElement,
-  corner: Value<string | number>,
+  corner: Value<string | number | undefined>,
   paused: Value<boolean>,
 ): void {
-  const id = `bl-alia-light-${++counter}`;
-  host.classList.add('bl-alia-lit');
-  // `.corner` clips with `overflow: hidden`: the light is outside that clip, so the clip is moved out to reach it.
+  // `.corner` clips with `overflow: hidden`: the light reaches past that clip, so the clip is moved out to reach it.
   const clipped = host.style.overflow === 'hidden';
-  if (clipped) host.style.overflow = 'clip';
-  const mask = buildMask(id);
-  const light = document.createElement('span');
-  light.className = 'bl-alia-light';
-  light.setAttribute('aria-hidden', 'true');
-  light.style.maskImage = `url(#${id})`;
-  const scale = document.createElement('span');
-  scale.className = 'bl-alia-light-scale';
-  const rotor = document.createElement('span');
-  rotor.className = 'bl-alia-light-rotor';
-  rotor.style.backgroundImage = spectrumField;
-  scale.append(rotor);
-  light.append(scale);
-  host.append(mask.root, light);
+  let on = false;
 
-  let radius = Number.POSITIVE_INFINITY;
+  let radius: number | undefined;
   let stopped = false;
   const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let reduced = Boolean(motion?.matches);
@@ -516,55 +573,64 @@ export function mountAliaLight(
   let awake = false;
   let outline: Outline | undefined;
   let running: Animation | undefined;
+  let mask = '';
 
   const rest = () =>
-    `rotate(${rotationAt(spectrumPhase(SPECTRUM_REST_FRAME), outline ?? outlineOf(1, 1, 0))}deg)`;
+    `${rotationAt(spectrumPhase(SPECTRUM_REST_FRAME), outline ?? outlineOf(1, 1, 0))}deg`;
+  const stop = () => {
+    running?.cancel();
+    running = undefined;
+    orbits.delete(host);
+  };
   // What the light does now: rests at its frame (reduced motion, or no animation to run), keeps its place (paused, or
   // out of the viewport), or travels.
   const settle = () => {
-    if (!outline) return;
-    if (reduced || typeof rotor.animate !== 'function') {
-      running?.cancel();
-      running = undefined;
-      rotor.style.transform = rest();
+    if (!on || !outline) return;
+    host.style.setProperty(TURN, rest());
+    if (reduced || typeof host.animate !== 'function') {
+      stop();
       return;
     }
     if (!running) {
-      if (stopped) {
-        rotor.style.transform = rest();
-        return;
-      }
-      running = rotor.animate(orbitKeyframes(outline), {
+      if (stopped) return;
+      running = host.animate(orbitKeyframes(outline), {
         duration: SPECTRUM_ORBIT_MS,
         iterations: Number.POSITIVE_INFINITY,
         easing: 'linear',
+        pseudoElement: '::after',
       });
       // It starts at the resting frame, where the native light starts.
       running.currentTime = SPECTRUM_REST_FRAME * SPECTRUM_FRAME_MS;
+      orbits.set(host, running);
     }
     if (stopped || !visible || !awake) running.pause();
     else running.play();
   };
   const place = () => {
-    const width = host.offsetWidth;
-    const height = host.offsetHeight;
+    if (!on) return;
+    const { width, height } = materialBox(host);
     if (width <= 0 || height <= 0) return;
-    const next = outlineOf(width, height, radius);
+    const next = outlineOf(width, height, radius ?? ownCorner(host));
     const unit = Math.min(height, UNIT_CAP);
     const pad = Math.ceil(unit * REACH);
+    const same =
+      outline &&
+      outline.width === next.width &&
+      outline.height === next.height &&
+      outline.radius === next.radius;
     outline = next;
     if (clipped) host.style.overflowClipMargin = `${pad}px`;
-    layoutMask(mask, next, unit, pad);
-    // The turning square covers every visible pixel of the mask at every aspect ratio.
-    const diameter = Math.ceil(Math.SQRT2 * (height + 2 * pad)) + 2;
-    light.style.inset = `${-pad}px`;
-    scale.style.transform = `scaleX(${width / height})`;
-    rotor.style.width = `${diameter}px`;
-    rotor.style.height = `${diameter}px`;
-    rotor.style.left = `${-diameter / 2}px`;
-    rotor.style.top = `${-diameter / 2}px`;
+    host.style.setProperty('--bl-alia-w', `${width}px`);
+    host.style.setProperty('--bl-alia-h', `${height}px`);
+    host.style.setProperty('--bl-alia-pad', `${pad}px`);
+    host.style.setProperty('--bl-alia-aspect', String(width / height));
+    host.style.setProperty('--bl-alia-r', `${next.radius}px`);
+    if (!same || !mask) {
+      mask = lightMask(next, unit, pad);
+      host.style.setProperty('--bl-alia-mask', mask);
+    }
     // The same orbit keeps its timeline when the outline changes; only its path does.
-    if (running) (running.effect as KeyframeEffect).setKeyframes(orbitKeyframes(next));
+    if (running && !same) (running.effect as KeyframeEffect).setKeyframes(orbitKeyframes(next));
     settle();
   };
 
@@ -573,8 +639,31 @@ export function mountAliaLight(
     settle();
   });
 
+  // Off: the view as it was, with no light and nothing of it left on the view.
+  const off = () => {
+    if (!on) return;
+    on = false;
+    stop();
+    outline = undefined;
+    mask = '';
+    host.classList.remove('bl-alia-lit');
+    for (const name of PROPERTIES) host.style.removeProperty(name);
+    if (clipped) {
+      host.style.overflow = 'hidden';
+      host.style.overflowClipMargin = '';
+    }
+  };
   bind(corner, (value) => {
-    radius = cornerPx(value);
+    if (value === undefined || value === null) {
+      off();
+      return;
+    }
+    radius = value === 'own' ? undefined : cornerPx(value);
+    if (!on) {
+      on = true;
+      host.classList.add('bl-alia-lit');
+      if (clipped) host.style.overflow = 'clip';
+    }
     place();
   });
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : undefined;
@@ -611,14 +700,6 @@ export function mountAliaLight(
     resize?.disconnect();
     view?.disconnect();
     motion?.removeEventListener?.('change', follow);
-    running?.cancel();
-    mask.root.remove();
-    light.remove();
-    host.classList.remove('bl-alia-lit');
-    if (clipped) {
-      host.style.overflow = 'hidden';
-      host.style.overflowClipMargin = '';
-    }
+    off();
   });
-  place();
 }

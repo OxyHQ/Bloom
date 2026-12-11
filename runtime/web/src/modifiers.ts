@@ -735,16 +735,22 @@ export function m$glassTransition(node: Node, transition: Value<string>): BloomE
   return e;
 }
 
-/** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
+/**
+ * `.aliaLight(.xl, paused)`: Alia's light, part of the surface it lights (`alia-light.ts`): the radius of its outline (none:
+ * the radius the view draws itself with), and whether it rests. A control that holds its surface inside (a `Composer`,
+ * whose card is the surface) lights that surface itself (`$own.aliaLight`).
+ */
 export function m$aliaLight(
   node: Node,
   corner?: Value<string | number | undefined>,
   paused: Value<boolean> = false,
 ): BloomElement {
   const e = element(node);
-  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is a pill).
+  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is the view's own).
   if (arguments.length > 1 && corner === undefined) return e;
-  mountAliaLight(e, (corner ?? 'full') as Value<string | number>, paused);
+  const outline = (arguments.length > 1 ? corner : 'own') as Value<string | number | undefined>;
+  if (ownCall(e, 'aliaLight', [outline, paused])) return e;
+  mountAliaLight(e, outline, paused);
   return e;
 }
 

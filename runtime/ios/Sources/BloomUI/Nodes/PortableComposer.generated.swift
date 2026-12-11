@@ -167,6 +167,9 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
   let outside: Outside?
   let recordingRow: RecordingRow?
   let hasAttachments: Bool
+  // Alia's light on the composer's own card (`Composer(…).aliaLight()`, `portable_composer.rs`), with the card's corner.
+  var lit: Bool = false
+  var litPaused: Bool = false
 
   public var body: some View {
     if layout == "pill" && expandOnFocus {
@@ -199,6 +202,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         .bloomPadding(.all, pillInset)
         .bloomGlass()
         .bloomCorner(.xxxl)
+        .bloomAliaLight(lit ? .xxxl : nil, litPaused)
         .bloomFrame(minHeight: Double(compactInputHeight))
         .bloomFrame(width: .full)
       }
@@ -240,6 +244,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
         .bloomPadding(.all, pillInset)
         .bloomGlass()
         .bloomCorner(.xxxl)
+        .bloomAliaLight(lit ? .xxxl : nil, litPaused)
         .bloomFrame(minHeight: Double(compactInputHeight))
         .bloomFrame(width: .full)
       }
@@ -257,6 +262,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
       .bloomPadding(.all, pillInset)
       .bloomGlass()
       .bloomCorner(.xxxl)
+      .bloomAliaLight(lit ? .xxxl : nil, litPaused)
       .bloomFrame(minHeight: Double(compactInputHeight))
       .bloomFrame(width: .full)
     } else {
@@ -269,6 +275,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
           .bloomPadding(.all, pillInset)
           .bloomGlass()
           .bloomCorner(.xxxl)
+          .bloomAliaLight(lit ? .xxxl : nil, litPaused)
           .bloomFrame(minHeight: Double(compactInputHeight))
           .bloomFrame(width: .full)
         } else {
@@ -292,6 +299,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
             .bloomPadding(.all, pillInset)
             .bloomGlass()
             .bloomCorner(.xxxl)
+            .bloomAliaLight(lit ? .xxxl : nil, litPaused)
             .bloomFrame(minHeight: Double(compactInputHeight))
             .bloomGrow()
             .bloomShrink(.normal)
@@ -304,7 +312,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     }
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -330,9 +338,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Leading == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Leading == EmptyView {
     self.leading = nil
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -358,9 +368,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where ModeControl == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where ModeControl == EmptyView {
     self.leading = leading()
     self.modeControl = nil
     self.compactModeControl = compactModeControl()
@@ -386,9 +398,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where CompactModeControl == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where CompactModeControl == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = nil
@@ -414,9 +428,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Trailing == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Trailing == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -442,9 +458,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where EmptyAction == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where EmptyAction == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -470,9 +488,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Above == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder outside: () -> Outside?, @ViewBuilder recordingRow: () -> RecordingRow?) where Above == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -498,9 +518,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder recordingRow: () -> RecordingRow?) where Outside == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder recordingRow: () -> RecordingRow?) where Outside == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -526,9 +548,11 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 
-  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?) where RecordingRow == EmptyView {
+  public init(draft: Binding<String>, layout: String, autoGrow: Bool, expandOnFocus: Bool, maxLines: Int, placeholder: String, sendLabel: String, stopLabel: String, disabled: Bool, busy: Bool, onSubmit: ((String) -> Void)?, onStop: (() -> Void)?, accessoryLabel: String, onAccessory: (() -> Void)?, microphoneLabel: String, onMicrophone: (() -> Void)?, hasAttachments: Bool, lit: Bool = false, litPaused: Bool = false, @ViewBuilder leading: () -> Leading?, @ViewBuilder modeControl: () -> ModeControl?, @ViewBuilder compactModeControl: () -> CompactModeControl?, @ViewBuilder trailing: () -> Trailing?, @ViewBuilder emptyAction: () -> EmptyAction?, @ViewBuilder above: () -> Above?, @ViewBuilder outside: () -> Outside?) where RecordingRow == EmptyView {
     self.leading = leading()
     self.modeControl = modeControl()
     self.compactModeControl = compactModeControl()
@@ -554,5 +578,7 @@ public struct PortableComposer<Leading: View, ModeControl: View, CompactModeCont
     self.microphoneLabel = microphoneLabel
     self.onMicrophone = onMicrophone
     self.hasAttachments = hasAttachments
+    self.lit = lit
+    self.litPaused = litPaused
   }
 }
