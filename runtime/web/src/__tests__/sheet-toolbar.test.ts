@@ -11,6 +11,7 @@ import {
   Button,
   Dialog,
   m$dragIndicator,
+  m$presentationDetents,
   m$presented,
   m$sizing,
   m$toolbar,
@@ -109,22 +110,56 @@ test('a sheet with no toolbar of its own shows just the grabber, in its bare Top
 });
 
 test('a hidden drag indicator and a full-screen sheet draw no grabber, and a screen that comes in later is the row under it', async () => {
+  // No grabber in the panel at all and no toolbar holding one: a toolbar that holds the grabber is drawn though it is empty, which outranked
+  // `[hidden]` and drew the strip over Mention's full-screen stories viewer. The hidden rule comes after that one, so it wins the tie.
+  const noGrabber = (panel: HTMLElement) => {
+    const bare = panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!;
+    expect(bare.hidden).toBe(true);
+    expect(bare.hasAttribute('data-grabber')).toBe(false);
+    expect(panel.querySelector('.bl-top-toolbar-grabber')).toBeNull();
+    expect(panel.querySelector('[data-grabber]')).toBeNull();
+  };
+  const hiddenRule = STYLESHEET.indexOf('.bl-dialog>.bl-sheet-toolbar[hidden]{display:none}');
+  expect(hiddenRule).toBeGreaterThan(
+    STYLESHEET.indexOf('.bl-top-toolbar[data-grabber][data-empty]{display:flex}'),
+  );
   const hidden = present(() => m$dragIndicator(BottomSheet(Text('Story')), 'hidden'));
   try {
     await flush();
-    const panel = hidden.panel();
-    expect(panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(true);
+    noGrabber(hidden.panel());
   } finally {
     hidden.dispose();
   }
-  const full = present(() => m$sizing(BottomSheet(Text('Camera')), 'full-screen'));
+  const full = present(() => m$sizing(BottomSheet(Text('Stories')), 'full-screen'));
   try {
     await flush();
-    expect(full.panel().querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!.hidden).toBe(
-      true,
-    );
+    noGrabber(full.panel());
   } finally {
     full.dispose();
+  }
+  // A full-screen sheet that holds a screen (the story viewer's own toolbar): that toolbar gets no grabber either.
+  const fullScreen = present(() =>
+    m$sizing(BottomSheet(m$topToolbar(VStack(Text('Story')), TopToolbar('Nate'))), 'full-screen'),
+  );
+  try {
+    await flush();
+    noGrabber(fullScreen.panel());
+  } finally {
+    fullScreen.dispose();
+  }
+  // A sheet with detents still draws it.
+  const detented = present(() =>
+    m$presentationDetents(BottomSheet(Text('Share')), ['medium', 'large']),
+  );
+  try {
+    await flush();
+    const panel = detented.panel();
+    const bare = panel.querySelector<HTMLElement>(':scope > .bl-sheet-toolbar')!;
+    expect(bare.hidden).toBe(false);
+    expect(bare.hasAttribute('data-grabber')).toBe(true);
+    expect(bare.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
+  } finally {
+    detented.dispose();
   }
   const holder = VStack(Text('Loading'));
   const later = present(() => BottomSheet(holder));

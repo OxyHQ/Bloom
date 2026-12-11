@@ -263,7 +263,6 @@ export function m$sheet(
       bare.setAttribute('data-bare', '');
       // Nothing scrolls under it (it is above the body): it draws no edge, only the grabber.
       ownCall(bare, 'scrollEdge', ['none']);
-      (bare.$own?.hostGrabber as (g: HTMLElement | null) => void)(grabber);
       panel.prepend(bare);
       const children = el('div', 'bl-sheet-content');
       insert(children, descriptor.children);
@@ -283,13 +282,16 @@ export function m$sheet(
         own?.setAttribute('data-sheet-header', '');
         speaker = own;
       };
-      // No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull).
+      // No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull): the bare toolbar gives the grabber back and
+      // is hidden, so it is an empty toolbar (not drawn, `nodes.css`) and reserves no strip. Keeping the grabber in it would draw it: a toolbar that
+      // holds the grabber is drawn though it is empty (`dialog.css`), and that rule outranked `[hidden]` (a grabber over Mention's stories viewer).
       bind(
         $r(
           () =>
             $v(descriptor.dragIndicator) === 'hidden' || $v(descriptor.sizing) === 'full-screen',
         ),
         (hidden) => {
+          (bare.$own?.hostGrabber as (g: HTMLElement | null) => void)(hidden ? null : grabber);
           bare.hidden = hidden;
         },
       );
