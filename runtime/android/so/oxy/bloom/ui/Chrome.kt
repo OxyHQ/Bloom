@@ -94,6 +94,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -225,6 +226,12 @@ val SOFT_EDGE_TOOLBAR = 56.dp
 
 /** Set by the screen's chrome for a `content` top toolbar to tell the room it measured (the screen starts its content's rows below it). */
 internal val LocalTopToolbarContentHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
+
+/**
+ * Set by the screen's chrome for a top toolbar with an accessory (`.accessory { … }`) to tell the room the accessory measured below the bar's band (its
+ * height and the inset under it): the screen starts its content's rows that much lower.
+ */
+internal val LocalTopToolbarAccessoryHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
 
 /** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
 internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
@@ -988,6 +995,7 @@ fun TopToolbar(
   modifier: Modifier = Modifier,
   search: (@Composable () -> Unit)? = null,
   tone: TopToolbarTone = TopToolbarTone.default,
+  accessory: (@Composable () -> Unit)? = null,
 ) {
   // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
   if (presentation == TopToolbarPresentation.section) {
@@ -1054,6 +1062,12 @@ fun TopToolbar(
     return
   }
   val progressive = floating && edge == ScrollEdge.auto
+  // `.accessory { … }` (a page's tabs): a row under the bar's row, `topToolbarGap` below it, 12 in from each side and 12 above the bar's foot (the
+  // old kit's `accessory`, as the DOM draws it). Its room below the band is measured and told to the screen, whose content starts under it; the
+  // edge and the docked fill reach its foot.
+  val accessoryRoom = LocalTopToolbarAccessoryHeight.current
+  val accessoryExtra = if (accessory != null) accessoryRoom?.value ?: 0.dp else 0.dp
+  androidx.compose.runtime.DisposableEffect(accessoryRoom) { onDispose { accessoryRoom?.value = 0.dp } }
   // `.titleDisplay(.large)`: the screen's speaking scroll draws the large title as its first row; the bar's title waits for it to pass.
   val large = titleDisplay == TitleDisplay.large && title != null && scroll != null
   val largeSubtitle = if (large) subtitle?.invoke() else null
@@ -1069,9 +1083,9 @@ fun TopToolbar(
     val fill = Colors.surfaceFill
     // The edge effect (the surface's gradient) lives inside the toolbar's box: from the window's top, over the status
     // bar and the cutout, to the foot of the toolbar's row, with no tail past it. Its ramp is `min(48, this box)`.
-    val edgeBox = status + lift + m.topToolbarTop + m.control
+    val edgeBox = status + lift + m.topToolbarTop + m.control + (if (accessory != null) m.topToolbarGap + accessoryExtra else 0.dp)
     // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
-    val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot else 0.dp
+    val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot + accessoryExtra else 0.dp
     Box(
       Modifier.fillMaxWidth().graphicsLayer { alpha = ownLook.value }.layout { measurable, constraints ->
         val up = status.roundToPx()
@@ -1081,7 +1095,7 @@ fun TopToolbar(
       },
     ) {
       if (!floating) {
-        Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot).background(fill))
+        Box(Modifier.fillMaxWidth().height(status + lift + m.topToolbarBand + foot + accessoryExtra).background(fill))
       } else if (progressive || edge == ScrollEdge.always) {
         // The edge is a plain gradient of the surface it sits on (ADR 0015, the web's `--bl-edge-fade`), no blur: solid from the window's
         // top to where the ramp starts, fading to nothing at the row's foot on the smoothstep over `min(48, the box)`, never past the row.
@@ -1102,7 +1116,7 @@ fun TopToolbar(
         Box(
           Modifier
             .fillMaxWidth()
-            .height(status + lift + m.topToolbarBand + foot)
+            .height(status + lift + m.topToolbarBand + foot + accessoryExtra)
             .graphicsLayer { alpha = scroll.docked() }
             .background(fill),
         )
@@ -1110,84 +1124,102 @@ fun TopToolbar(
     }
   }
   FloatingRegion {
-    CompositionLocalProvider(LocalTopToolbarControls provides true) {
-      // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
-      // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
-      val symmetric = titleAlign == TextAlignment.center && !searching
-      val reveal = when {
-        // From 35 % of the large title's line scrolled under the bar, over the next 55 % (the DOM's `revealTitle`).
-        large && scroll != null -> Modifier.graphicsLayer {
-          val line = scroll.largeTitleHeight.takeIf { it > 0f } ?: 44.dp.toPx()
-          alpha = ((scroll.offsetPx() - line * 0.35f) / (line * 0.55f)).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth()) {
+      CompositionLocalProvider(LocalTopToolbarControls provides true) {
+        // A centred title is the middle slot of three: the sides weigh the same and the title takes its own size (at most the width less what the
+        // sides keep), so it is at the centre of the row whatever the sides hold. Nothing is measured and handed back: the row only distributes.
+        val symmetric = titleAlign == TextAlignment.center && !searching
+        val reveal = when {
+          // From 35 % of the large title's line scrolled under the bar, over the next 55 % (the DOM's `revealTitle`).
+          large && scroll != null -> Modifier.graphicsLayer {
+            val line = scroll.largeTitleHeight.takeIf { it > 0f } ?: 44.dp.toPx()
+            alpha = ((scroll.offsetPx() - line * 0.35f) / (line * 0.55f)).coerceIn(0f, 1f)
+          }
+          titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
+          // Over media: the title comes as the video leaves the row.
+          titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
+          titleReveal == TitleReveal.onScroll && scroll != null ->
+            Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
+          else -> Modifier
         }
-        titleReveal == TitleReveal.onDock && scroll != null -> Modifier.graphicsLayer { alpha = scroll.docked() }
-        // Over media: the title comes as the video leaves the row.
-        titleReveal == TitleReveal.onScroll && tone == TopToolbarTone.onImage -> Modifier.graphicsLayer { alpha = ownLook.value }
-        titleReveal == TitleReveal.onScroll && scroll != null ->
-          Modifier.graphicsLayer { alpha = (scroll.offsetPx() / SCRIM_THRESHOLD).coerceIn(0f, 1f) }
-        else -> Modifier
-      }
-      val titleBlock: @Composable () -> Unit = {
-        when {
-          searching -> Unit
-          // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
-          titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
-          // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
-          // Bloom's display face, as React Native's `Text` draws a heading on a phone.
-          // Under a large title the bar's title is the second level and its second line is the large title's.
-          title != null || titleVisual != null -> ToolbarIdentity(
-            title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
-            if (large) null else subtitleView, titleWeight,
-          )
+        val titleBlock: @Composable () -> Unit = {
+          when {
+            searching -> Unit
+            // A view in the title's place (an app's mark): drawn at the top toolbar's 28.
+            titleView != null -> CompositionLocalProvider(LocalIconSize provides 28.dp) { titleView() }
+            // React Native's TopToolbar title: a heading, `headline-medium` (16/22, 500) in
+            // Bloom's display face, as React Native's `Text` draws a heading on a phone.
+            // Under a large title the bar's title is the second level and its second line is the large title's.
+            title != null || titleVisual != null -> ToolbarIdentity(
+              title, titleVisual, titleLayout, titleAppearance, titleAlign == TextAlignment.center, if (large) null else subtitle,
+              if (large) null else subtitleView, titleWeight,
+            )
+          }
         }
-      }
-      val leadingControls: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
-          if (!searching) {
-            if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
-            leading?.invoke()
+        val leadingControls: @Composable () -> Unit = {
+          Row(horizontalArrangement = Arrangement.spacedBy(m.topToolbarGap), verticalAlignment = Alignment.CenterVertically) {
+            if (!searching) {
+              if (back != null) TopToolbarIconButton(Icons.arrowLeft, backLabel, back)
+              leading?.invoke()
+            }
+          }
+        }
+        val trailingControls: @Composable () -> Unit = {
+          TrailingToolbarItems(m.topToolbarGap) {
+            if (!searching) toolbar?.invoke()
+            if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
+            // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
+            if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, "Close", sheetClose)
+          }
+        }
+        val hasLeading = !searching && (back != null || leading != null)
+        val hasTrailing = toolbar != null || search != null || sheetClose != null
+        Row(
+          // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
+          modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
+            // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
+            if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
+          ).then(
+            // The line a video over media is read against: the row's foot, in the window.
+            if (tone == TopToolbarTone.onImage) Modifier.onGloballyPositioned { rowFoot.floatValue = it.positionInWindow().y + it.size.height } else Modifier,
+          ),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          // A stacked identity hangs below the row: it is not held to the row's height, and its top is the row's.
+          val hanging = if (stackedVisual) Modifier.align(Alignment.Top).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
+          val press = if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", subtitle, onTitle) else Modifier
+          if (symmetric) {
+            Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
+            Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press), contentAlignment = Alignment.Center) { titleBlock() }
+            Box(Modifier.weight(1f).padding(end = m.topToolbarEnd), contentAlignment = Alignment.CenterEnd) { trailingControls() }
+          } else {
+            // A start-aligned title follows the leading controls by the row's gap and its own inset (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at
+            // React Native's x on the 8a) and ends a gap before the trailing ones.
+            if (hasLeading) leadingControls()
+            Box(
+              hanging.weight(1f).then(reveal).then(press)
+                .padding(start = if (hasLeading) m.topToolbarGap + m.titleInset else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
+              contentAlignment = if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
+            ) { titleBlock() }
+            if (hasTrailing) trailingControls()
           }
         }
       }
-      val trailingControls: @Composable () -> Unit = {
-        TrailingToolbarItems(m.topToolbarGap) {
-          if (!searching) toolbar?.invoke()
-          if (search != null) CompositionLocalProvider(LocalTopToolbarSearch provides expanded) { search() }
-          // A toolbar drawn in a sheet is the sheet's chrome: it ends with the sheet's close (`LocalSheetDismiss`, `Sheets.kt`).
-          if (!searching && sheetClose != null) TopToolbarIconButton(Icons.close, "Close", sheetClose)
-        }
-      }
-      val hasLeading = !searching && (back != null || leading != null)
-      val hasTrailing = toolbar != null || search != null || sheetClose != null
-      Row(
-        // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
-        modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
-          // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
-          if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
-        ).then(
-          // The line a video over media is read against: the row's foot, in the window.
-          if (tone == TopToolbarTone.onImage) Modifier.onGloballyPositioned { rowFoot.floatValue = it.positionInWindow().y + it.size.height } else Modifier,
-        ),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        // A stacked identity hangs below the row: it is not held to the row's height, and its top is the row's.
-        val hanging = if (stackedVisual) Modifier.align(Alignment.Top).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
-        val press = if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", subtitle, onTitle) else Modifier
-        if (symmetric) {
-          Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
-          Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press), contentAlignment = Alignment.Center) { titleBlock() }
-          Box(Modifier.weight(1f).padding(end = m.topToolbarEnd), contentAlignment = Alignment.CenterEnd) { trailingControls() }
-        } else {
-          // A start-aligned title follows the leading controls by the row's gap and its own inset (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at
-          // React Native's x on the 8a) and ends a gap before the trailing ones.
-          if (hasLeading) leadingControls()
-          Box(
-            hanging.weight(1f).then(reveal).then(press)
-              .padding(start = if (hasLeading) m.topToolbarGap + m.titleInset else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
-            contentAlignment = if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
-          ) { titleBlock() }
-          if (hasTrailing) trailingControls()
-        }
+      if (accessory != null) {
+        val density = LocalDensity.current
+        // Its insets round what it draws, and none while it draws nothing (`.accessory { if filters { … } }`): the bar is then as it is without one.
+        Box(
+          Modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+              val side = m.topToolbarStart.roundToPx()
+              val above = m.topToolbarGap.roundToPx()
+              val inner = measurable.measure(constraints.offset(horizontal = -2 * side, vertical = -(above + side)))
+              val height = if (inner.height == 0) 0 else inner.height + above + side
+              layout(constraints.maxWidth, height) { if (height > 0) inner.placeRelative(side, above) }
+            }
+            .onSizeChanged { size -> accessoryRoom?.value = if (size.height == 0) 0.dp else with(density) { size.height.toDp() } - m.topToolbarGap },
+        ) { accessory() }
       }
     }
   }
@@ -1827,7 +1859,9 @@ private fun ScreenChromeLayers(
   val statusTop = if (behindStatus || padsSafeArea) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
-  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
+  // A top toolbar's accessory (`.accessory { … }`: a page's tabs) tells the room it measured under the band: the content starts below it too.
+  val accessoryBand = remember { mutableStateOf(0.dp) }
+  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) + accessoryBand.value else outer.top
   // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
@@ -1915,7 +1949,7 @@ private fun ScreenChromeLayers(
         ContentGlassHost(backdrop, Modifier.matchParentSize())
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand) {
       if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
       } else {

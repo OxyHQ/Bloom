@@ -440,6 +440,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "titleLayout",
     "titleAppearance",
     "titleVisual",
+    // A top toolbar's row under its row (`.accessory { … }`: a page's tabs, `top-toolbar.ts`).
+    "accessory",
     "subtitle",
     "titleAction",
     "safeAreaPadding",

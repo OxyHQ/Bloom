@@ -809,7 +809,7 @@ pub const MODIFIERS: &[(&str, &[&str])] = &[
     ("search", &["value"]),
     ("titleVisual", &["children"]),
     ("titleAction", &["value", "value?"]),
-    ("accessory", &["value"]),
+    ("accessory", &["children"]),
     ("colorPreset", &["colorPreset"]),
     ("seed", &["value"]),
     ("secondarySeed", &["value"]),

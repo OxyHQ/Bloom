@@ -1951,6 +1951,8 @@ export const m$tone = /* @__PURE__ */ ownModifier('tone');
 export const m$titleLayout = /* @__PURE__ */ ownModifier('titleLayout');
 export const m$titleAppearance = /* @__PURE__ */ ownModifier('titleAppearance');
 export const m$titleVisual = /* @__PURE__ */ ownModifier('titleVisual');
+/** `TopToolbar(…).accessory { … }`: a row under the bar's row (a page's tabs, `top-toolbar.ts`). */
+export const m$accessory = /* @__PURE__ */ ownModifier('accessory');
 export const m$titleAction = /* @__PURE__ */ topToolbarModifier('titleAction');
 export const m$title = /* @__PURE__ */ topToolbarModifier('title');
 export const m$subtitle = /* @__PURE__ */ topToolbarModifier('subtitle');

@@ -1062,7 +1062,7 @@ Modifiers:
 - [`.titleLayout()`](bloom-language-modifiers.mdx#titlelayout) `(value: TitleLayout)`: The visual beside the label (`inline`, the default) or above it (`stacked`, which top-aligns the side controls).
 - [`.titleAppearance()`](bloom-language-modifiers.mdx#titleappearance) `(value: TitleAppearance)`: The label as `plain` text or in a glass `capsule`, which a centred stacked visual overlaps.
 - [`.search()`](bloom-language-modifiers.mdx#search) `(value: Child)`: The top toolbar allocates the row when a collapsible search opens.
-- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`
+- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(...value: Child[])`: A row under the bar's row (a page's tabs), part of the bar: its edge covers it and the content starts under it.
 - [`.tone()`](bloom-language-modifiers.mdx#tone) `(value: TopToolbarTone)`: `onImage`: light title and text over media.
 - [`.scrimColor()`](bloom-language-modifiers.mdx#scrimcolor) `(value: ColorToken | AppToken<'color'>)`: A colour role (painted from the theme, at an opacity too), or an app's own colour as written.
 - [`.scrimFalloff()`](bloom-language-modifiers.mdx#scrimfalloff) `(value: ScrimFalloff)`
@@ -2457,7 +2457,7 @@ Token sets:
 Modifiers:
 
 - [`.trailing()`](bloom-language-modifiers.mdx#trailing) `(...value: Child[])`: Controls kept in reach at its end (Bloom's `actions`).
-- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(value: Child)`: A second row under the tools.
+- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(...value: Child[])`: A second row under the tools.
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`: Its controls' size; the nearest Bloom scope's by default.
 - [`.testID()`](bloom-language-modifiers.mdx#testid) `(value: string)`
 - [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.

@@ -895,6 +895,9 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-top-toolbar-row{position:relative;display:flex;align-items:center;gap:8px;min-height:56px;padding-inline:12px 20px}
 .bl-top-toolbar:not([data-presentation=content])>.bl-top-toolbar-row{height:var(--bl-top-toolbar-row, 56px);min-height:0}
 .bl-top-toolbar[data-title-layout=stacked]:not([data-presentation=content])>.bl-top-toolbar-row{height:auto;min-height:var(--bl-top-toolbar-row, 56px)}
+.bl-top-toolbar-accessory{min-width:0;padding:0 12px 12px;pointer-events:auto}
+.bl-top-toolbar:not([data-accessory])>.bl-top-toolbar-accessory{display:none}
+.bl-top-toolbar[data-accessory]:not([data-presentation=content],[data-title-layout=stacked])>.bl-top-toolbar-row{box-sizing:border-box;height:calc(var(--bl-top-toolbar-row, 56px) - 4px);padding-top:4px}
 .bl-top-toolbar-leading,.bl-top-toolbar-trailing{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .bl-top-toolbar-search{min-width:0;pointer-events:auto}
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open])>:not(.bl-top-toolbar-search){display:none}

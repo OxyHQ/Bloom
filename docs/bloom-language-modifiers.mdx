@@ -3915,9 +3915,11 @@ The whole title (its visual, its capsule and its label) is one button of at leas
 
 ### `accessory`
 
+A row under the top toolbar's row, across the bar (a page's tabs: `TopToolbar("Clarity").accessory { Tabs($tab) { … }.style(.underline) }`). It is part of the bar: the bar's edge, veil, border and docked fill cover it, it stays with the bar as the screen scrolls, and the content starts under it. 12 in from each side and 12 above the bar's foot, its top 8 below the row's controls. The DOM and Android draw it; iOS does not yet.
+
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.accessory(value: Child)`
+- Parameters: views
+- Signature: `.accessory(...value: Child[])`
 - Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar), [toolbarView](bloom-language-nodes.mdx#toolbarview)
 
 ### `colorPreset`

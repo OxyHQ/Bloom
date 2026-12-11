@@ -8807,6 +8807,11 @@ impl<'a> Emitter<'a> {
                     let view = self.chrome_views(c, indent + 2);
                     args.push(format!("search = {view}"));
                 }
+                // `.accessory { … }`: a row under the bar's row (a page's tabs), its room told to the screen (`Chrome.kt`).
+                "accessory" => {
+                    let views = self.chrome_views(c, indent + 2);
+                    args.push(format!("accessory = {views}"));
+                }
                 // `.frame(maxWidth: W)`: the bar is as wide as the column under it and sits in the middle of the screen, so its title is
                 // centred on the column, not on the window.
                 "frame" => {

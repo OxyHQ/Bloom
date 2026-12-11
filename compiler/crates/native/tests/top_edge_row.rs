@@ -1,6 +1,6 @@
 //! The toolbars' edges are plain gradients of the surface they sit on (ADR 0015: no blur). The top toolbar's (`.scrollEdge(.auto)`,
 //! arriving with the scroll, and `.always`) lives inside the toolbar's box: from the window's top, over the status bar and the cutout,
-//! to the foot of the row, with no tail past it. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
+//! to the foot of the row (of its accessory, when it has one), with no tail past it. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
 //! above the bottom toolbar, as on the web.
 //! These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
@@ -17,9 +17,12 @@ fn runtime(name: &str) -> String {
 fn the_top_edge_has_no_tail_past_the_row() {
     let chrome = runtime("Chrome.kt");
     assert!(!chrome.contains("SCRIM_TAIL"), "the 12dp tail is gone");
+    // The bar's foot is its row's, or its accessory's under it (`.accessory { … }`: the row's gap and the accessory's measured room).
     assert!(
-        chrome.contains("val edgeBox = status + lift + m.topToolbarTop + m.control\n"),
-        "the band is the status inset plus the row, and nothing more"
+        chrome.contains(
+            "val edgeBox = status + lift + m.topToolbarTop + m.control + (if (accessory != null) m.topToolbarGap + accessoryExtra else 0.dp)\n"
+        ),
+        "the band is the status inset plus the row (and its accessory), and nothing more"
     );
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
