@@ -278,6 +278,114 @@ test('an origin that is down is a 503 page that says so to search engines', asyn
   assert.match(await response.text(), /<div id="root">/);
 });
 
+test("an origin that refuses the page (a limiter's 429, a 401, a challenge) is a 503 never kept, not an empty 200", async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        return store.get(request.url)?.clone();
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+    },
+  };
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const refusals = [
+    // express-rate-limit's answer: its message as HTML, with the window's Retry-After.
+    [
+      429,
+      'text/html; charset=utf-8',
+      'Too many public page requests.',
+      { 'retry-after': '60' },
+      '60',
+    ],
+    [401, 'application/json', '{"error":"MISSING_TOKEN"}', {}, '30'],
+    [403, 'text/html', '<title>Just a moment...</title>', { 'cf-mitigated': 'challenge' }, '30'],
+    [
+      400,
+      'application/json',
+      '{"error":"bad"}',
+      { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' },
+      '30',
+    ],
+  ];
+  for (const [status, type, body, headers, retry] of refusals) {
+    origin(() => new Response(body, { status, headers: { 'content-type': type, ...headers } }));
+    const response = await worker.fetch(get('/p/1'), assets());
+    assert.equal(response.status, 503, `${status} ${type}`);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('retry-after'), retry);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+    const html = await response.text();
+    assert.doesNotMatch(html, /Just a moment|Too many|MISSING_TOKEN/);
+    assert.match(html, /<div id="root">/);
+  }
+  // A document that does not parse is the origin failing too.
+  origin(
+    () =>
+      new Response('{"document":', {
+        headers: { 'content-type': 'application/vnd.bloom.document+json' },
+      }),
+  );
+  assert.equal((await worker.fetch(get('/p/1'), assets())).status, 503);
+  assert.equal(store.size, 0);
+});
+
+test('a kept page outlives its lifetime within stale-if-error, served only while the origin fails', async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        return store.get(request.url)?.clone();
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+    },
+  };
+  let down = false;
+  let served = 0;
+  origin(() => {
+    if (down)
+      return new Response('busy', { status: 429, headers: { 'content-type': 'text/html' } });
+    served += 1;
+    return parts(
+      { document: 'page', head: `<title>v${served}</title>` },
+      {
+        headers: {
+          'cache-control': 'public, s-maxage=300, stale-while-revalidate=60, stale-if-error=86400',
+        },
+      },
+    );
+  });
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  await worker.fetch(get('/p/1'), assets());
+  const age = (seconds) => {
+    const kept = store.get('https://mention.org/p/1');
+    const headers = new Headers(kept.headers);
+    headers.set('x-bloom-stored-at', String(Date.now() - seconds * 1000));
+    store.set('https://mention.org/p/1', new Response(kept.body, { headers }));
+  };
+  assert.match(store.get('https://mention.org/p/1').headers.get('cache-control'), /max-age=86760/);
+  // Past s-maxage and stale-while-revalidate, the origin refusing: the kept page, said so, with its own status.
+  age(1000);
+  down = true;
+  const kept = await worker.fetch(get('/p/1'), assets());
+  assert.equal(kept.status, 200);
+  assert.equal(kept.headers.get('x-bloom-edge-cache'), 'error');
+  assert.match(await kept.text(), /<title[^>]*>v1</);
+  // The origin back: its answer, kept again.
+  down = false;
+  const back = await worker.fetch(get('/p/1'), assets());
+  assert.equal(back.headers.get('x-bloom-edge-cache'), 'miss');
+  assert.match(await back.text(), /<title[^>]*>v2</);
+  // Past stale-if-error too: nothing kept is served, the origin's failure is a 503.
+  age(90_000);
+  down = true;
+  assert.equal((await worker.fetch(get('/p/1'), assets())).status, 503);
+});
+
 test('robots.txt, a sitemap and ActivityPub are relayed as the origin wrote them', async () => {
   origin((url) => {
     if (url.endsWith('/robots.txt'))

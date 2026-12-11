@@ -86,20 +86,20 @@ With a document origin, the origin is asked for the page (`GET <origin><path>`, 
 | --- | --- |
 | `application/vnd.bloom.document+json`: `{ document: "page" \| "app", head, body, noscript, lang }` | Merges it into the page. `"page"` is the origin's page: its status is the page's (a 404, a 410, a 503). `"app"` is a route of the app the origin has no page for: the routes' status. `head` goes before `</head>` and takes the place of the build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's (the app's own title is in the entry, `__bloomApp.title`; a screen's title shows over the server's, `docs/document-head.md`). `body` is the body's first child (the origin's first frame), `noscript` the page's `<noscript>`, `lang` the root's. Its `X-Robots-Tag` and `Retry-After` are the page's; the page is `no-cache` (it names this release's chunks, which the next deploy removes; `no-store` when the origin says so) and the origin's shared lifetime is the edge's copy of the parts; never its CSP or cookies |
 | A redirect, a 304 | Relays it; a `Location` on the origin's or the documents host is moved to the request's (a beta stays on beta) |
-| HTML, or an API's JSON to a browser | The page as the build has it, the routes' status: an origin that does not speak this yet (Mention's production before its backend did) changes nothing |
-| Nothing in 5 s, a network error, a 5xx | The page, `503`, `Retry-After: 30`, `noindex`, never cached: a person still gets the app; a crawler is told to come back, not that the page is empty |
+| HTML, or an API's JSON to a browser, as a 2xx, a 404 or a 410 | The page as the build has it, the routes' status: an origin that does not speak this yet (Mention's production before its backend did) changes nothing |
+| Nothing in 5 s, a network error, a 5xx, a document that does not parse, or HTML or JSON with any other status (a limiter's 429, a 401, a challenge's 403) | The page, `503`, `Retry-After` (the origin's seconds, else 30), `noindex`, never cached: a person still gets the app; a crawler is told to come back, not that the page is empty. A kept copy of the page within the origin's `stale-if-error` is served instead (`X-Bloom-Edge-Cache: error`). Before 2026-12-11 a 4xx was the build's page with a 200: Mention's limiter answered its HTML 429 while a backend release rotated the edge key, and Google read 120 posts and 40 hashtags as empty pages (13:15–13:28 Madrid) |
 | Anything else: robots.txt, a sitemap, ActivityPub, oEmbed | Relays it as it is |
 
 The origin marks the head tags that describe the address `data-bloom-head="server"`. Every other method goes to the origin as it came (the build
 has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under the
 address it was asked at, on the host the Worker answers (`https://<request host><path>`), served stale within `stale-while-revalidate` while
-it is asked for again; a 404 or 410 for 60 s; never for a request with a cookie or an `Authorization`. Never under the documents host when the
+it is asked for again, and past that within `stale-if-error` only while the origin fails; a 404 or 410 for 60 s; never for a request with a cookie or an `Authorization`. Never under the documents host when the
 Worker answers another: the zone's cache is one, shared with the zone's cache rules and every Worker in it, so a beta that kept
 `https://mention.org/p/<id>` put its parts where production reads its pages (2026-12-10). On the documents host the key is the public address,
 and a purge of it (Mention's post purge names `https://mention.org/p/<id>`) purges it; another host (a `beta.`), which no purge reaches, keeps
 its copy 60 s at most, fresh and stale together. A `beta.`
 host answers `noindex, nofollow` on everything. A page served with its document says where it came from in `X-Bloom-Edge-Cache`: `hit`,
-`stale` (kept, being asked for again), `miss` (the origin's, now kept) or `bypass` (the origin's, not kept).
+`stale` (kept, being asked for again), `error` (kept, the origin failing), `miss` (the origin's, now kept) or `bypass` (the origin's, not kept).
 
 **Confirming that a purge reaches the edge's copy.** On the documents host the copy is a Cache API entry under the public URL, and Cloudflare's purge by URL
 evicts Cache API entries of that zone (the Worker and the address are both in it: `beta.mention.org` and `mention.org` are the
