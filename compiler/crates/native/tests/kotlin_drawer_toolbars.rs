@@ -49,7 +49,7 @@ fn a_root_stack_that_holds_its_own_scroll_is_the_canvas() {
     assert!(plain.contains("ScrollView {"), "a stack with no scroll of its own keeps its wrapper: {plain}");
 }
 
-/// The runtime holds what the emitted code names: the `content` presentation, the bottom fade's hold, and the room a content bar measures.
+/// The runtime holds what the emitted code names: the `content` and `section` presentations, the bottom fade's hold, and the room a content bar measures.
 #[test]
 fn the_runtime_has_the_content_bar_and_the_bottom_fade() {
     let chrome = std::fs::read_to_string(
@@ -57,7 +57,9 @@ fn the_runtime_has_the_content_bar_and_the_bottom_fade() {
             .join("../../../runtime/android/so/oxy/bloom/ui/Chrome.kt"),
     )
     .expect("Chrome.kt");
-    assert!(chrome.contains("enum class TopToolbarPresentation { floating, bar, navigation, content }"));
+    assert!(
+        chrome.contains("enum class TopToolbarPresentation { floating, bar, navigation, content, section }")
+    );
     assert!(chrome.contains("bottomHold: Dp = 0.dp"));
     assert!(chrome.contains("LocalTopToolbarContentHeight"));
 }

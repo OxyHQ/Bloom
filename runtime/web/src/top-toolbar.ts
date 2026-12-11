@@ -219,7 +219,12 @@ export function TopToolbar(title?: Child): BloomElement {
     ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button, :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-menu-trigger > .bl-button';
   const islands = () => {
     const presentation = topToolbar.dataset.presentation;
-    if (presentation === 'bar' || presentation === 'navigation' || presentation === 'content')
+    if (
+      presentation === 'bar' ||
+      presentation === 'navigation' ||
+      presentation === 'content' ||
+      presentation === 'section'
+    )
       return;
     for (const button of row.querySelectorAll<BloomElement>(ISLAND))
       if (button.matches('.bl-button-subtle, .bl-button-outline, .bl-button-plain'))
@@ -250,6 +255,8 @@ export function TopToolbar(title?: Child): BloomElement {
       // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
       const has = empty ? 'none' : own ? 'content' : 'back';
       mirrorLarge();
+      // A section's toolbar speaks for its section, not for the screen it is drawn in.
+      if (topToolbar.dataset.presentation === 'section') return;
       const screen = topToolbar.parentElement;
       if (screen && screen.getAttribute('data-toolbar') !== has)
         screen.setAttribute('data-toolbar', has);
@@ -266,6 +273,8 @@ export function TopToolbar(title?: Child): BloomElement {
   let close: BloomElement | undefined;
   let stopMeasuring: (() => void) | undefined;
   let stopStacked: (() => void) | undefined;
+  // The controls its place gives a screen's toolbar (a Deck panel's grip and menu), taken away again when it is a section's.
+  let panelControls: ChildNode[] = [];
   topToolbar.$own = {
     title: (value: Child) => {
       name.replaceChildren();
@@ -390,6 +399,23 @@ export function TopToolbar(title?: Child): BloomElement {
     presentation: (v: Value<string>) =>
       bind(v, (value) => {
         topToolbar.dataset.presentation = value;
+        // `section`: the toolbar of a section of the content (a feed band's "Who to follow" and its "See more", a profile section's title and
+        // its "Edit"), in the flow where it is written, as SwiftUI's section header with its trailing button. It speaks for no screen, sheet,
+        // dialog or panel: it is not one of their toolbars (`bl-section-toolbar`, which none of them looks for), so it has no Back, no close,
+        // no panel controls and no edge, and its title is a heading of the second level; its items are the Buttons as written, not islands.
+        if (value === 'section') {
+          topToolbar.classList.replace('bl-top-toolbar', 'bl-section-toolbar');
+          back?.remove();
+          back = undefined;
+          close?.remove();
+          close = undefined;
+          for (const node of panelControls) node.remove();
+          panelControls = [];
+          heading.setAttribute('role', 'heading');
+          heading.setAttribute('aria-level', '2');
+          return;
+        }
+        topToolbar.classList.replace('bl-section-toolbar', 'bl-top-toolbar');
         islands();
         // The app's own view is as tall as it is: only that one is measured.
         stopMeasuring?.();
@@ -447,7 +473,7 @@ export function TopToolbar(title?: Child): BloomElement {
       const place = (action: (() => void) | null | undefined) => {
         back?.remove();
         back = undefined;
-        if (!action) return;
+        if (!action || topToolbar.dataset.presentation === 'section') return;
         back = Button(Icon(RiArrowLeftLine));
         ownCall(back, 'style', ['glass']);
         ownCall(back, 'shape', ['circle']);
@@ -469,14 +495,18 @@ export function TopToolbar(title?: Child): BloomElement {
   const panelActions = context()?.env?.get('deckPanelActions');
   if (panelActions !== undefined) {
     const build = $v(panelActions) as (() => Child) | undefined;
-    if (typeof build === 'function') insert(trailing, untrack(build));
+    if (typeof build === 'function') {
+      const before = new Set(trailing.childNodes);
+      insert(trailing, untrack(build));
+      panelControls = [...trailing.childNodes].filter((node) => !before.has(node));
+    }
   }
   // A toolbar drawn in a sheet is the sheet's chrome: the sheet gives what closes it (`sheetDismiss`, `sheet.ts`) and the toolbar ends with its close, as a
   // pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host; the host adds its own control.
   // A dialog's content is built before the dialog is (`Dialog(content)`), out of reach of what it provides: the dialog gives its close to the
   // toolbars of its screens when it opens and when a screen comes in (`hostClose`, `nodes.ts`), the same close a sheet's toolbar ends with.
   const giveClose = (dismiss: () => unknown) => {
-    if (close) return;
+    if (close || topToolbar.dataset.presentation === 'section') return;
     close = Button(Icon(RiCloseLine));
     ownCall(close, 'style', ['glass']);
     ownCall(close, 'shape', ['circle']);
