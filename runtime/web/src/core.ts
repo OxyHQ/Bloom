@@ -477,6 +477,10 @@ export function mount<P>(
   props?: P,
   given?: Context,
 ): () => void {
+  // The page's boot guard said the app could not start (an error before anything was drawn, `dom.rs`' BOOT_GUARD): it drew after all, so the line goes.
+  for (const failure of Array.from(parent.children)) {
+    if (failure.hasAttribute('data-bloom-boot-failure')) failure.remove();
+  }
   return root(
     (dispose) => {
       const start = doc().createTextNode('');
