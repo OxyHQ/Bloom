@@ -28,6 +28,7 @@ public struct Directory: View {
       Text(query)
     }
     .bloomTopToolbar(TopToolbar("Agents")
+      .bloomBackLabel(String.common(.back))
       .bloomToolbarLeading(Group {
         if showMenu {
           Button("Menu")

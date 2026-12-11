@@ -34,6 +34,7 @@ public struct EdgePage: View {
       }
     }
     .bloomTopToolbar(TopToolbar("Explore")
+      .bloomBackLabel(String.common(.back))
       .presentation(.floating)
       .bloomTitleDisplay(.inline)
       .bloomToolbar(Button(Icon(.search))

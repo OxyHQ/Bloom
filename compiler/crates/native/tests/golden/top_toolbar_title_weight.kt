@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Composer(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "New post", titleWeight = Weight.bold)
+    TopToolbar(title = "New post", titleWeight = Weight.bold, backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }
@@ -22,7 +22,7 @@ inline fun Composer(modifier: Modifier = Modifier) {
 fun Computed(modifier: Modifier = Modifier) {
   var strong by remember { mutableStateOf<Boolean>(false) }
   ScreenChrome(topToolbar = {
-    TopToolbar(title = "Pepe", titleWeight = (if (strong) Weight.semibold else Weight.regular))
+    TopToolbar(title = "Pepe", titleWeight = (if (strong) Weight.semibold else Weight.regular), backLabel = String__common(CommonString.back))
   }) {
     Text("Hoy", modifier = modifier)
   }

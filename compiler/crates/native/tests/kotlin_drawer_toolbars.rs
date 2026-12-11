@@ -16,7 +16,7 @@ fn emit(root: &str) -> String {
 fn a_content_top_toolbar_is_the_view_across_the_row() {
     let text = emit("tests/drawer-toolbars");
     assert!(
-        text.contains("TopToolbar(titleView = {\n        Header()\n      }, presentation = TopToolbarPresentation.content, scrollEdge = ScrollEdge.softToolbar)"),
+        text.contains("TopToolbar(titleView = {\n        Header()\n      }, presentation = TopToolbarPresentation.content, backLabel = String__common(CommonString.back), scrollEdge = ScrollEdge.softToolbar)"),
         "{text}"
     );
     // The foot asks for the same fade.

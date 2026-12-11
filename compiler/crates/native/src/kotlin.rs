@@ -8798,6 +8798,11 @@ impl<'a> Emitter<'a> {
         if !bar_mods.is_empty() {
             args.push(format!("modifier = Modifier{bar_mods}"));
         }
+        // A toolbar that names no `.backLabel` names its Back with Bloom's word, in the person's language (`bloomui`'s lowering on the web).
+        if !args.iter().any(|a| a.starts_with("backLabel = ")) && !self.decls.views.contains_key("TopToolbar")
+        {
+            args.push("backLabel = String__common(CommonString.back)".into());
+        }
         args
     }
 
@@ -8983,10 +8988,11 @@ impl<'a> Emitter<'a> {
                         args.push(format!("scrollEdge = {v}"));
                     }
                 }
-                // `.backLabel(…)`: the back button's accessible name.
+                // `.backLabel(…)`: the back button's accessible name (over the toolbar's default, read before it).
                 "backLabel" => {
                     if let Some(a) = call.args.first() {
                         let v = self.expr(&a.value);
+                        args.retain(|a| !a.starts_with("backLabel = "));
                         args.push(format!("backLabel = {v}"));
                     }
                 }
@@ -9024,7 +9030,12 @@ impl<'a> Emitter<'a> {
                             if matches!(safe, Some(None) | Some(Some(ExprKind::Bool(true)))) {
                                 own.push("topToolbarSafeArea = true".to_string());
                             }
-                            args.extend(self.top_toolbar_args(&h, indent));
+                            // The screen's own `.backLabel` (read before it) names the Back over the toolbar's default.
+                            let named = args.iter().any(|a| a.starts_with("backLabel = "));
+                            let bar = self.top_toolbar_args(&h, indent);
+                            args.extend(
+                                bar.into_iter().filter(|a| !(named && a.starts_with("backLabel = "))),
+                            );
                         }
                         // A view that is the screen's top toolbar (`.topToolbar(toolbar())`, a function that returns one): drawn in
                         // the toolbar's place.
@@ -10278,7 +10289,24 @@ impl<'a> Emitter<'a> {
         } else {
             0
         };
-        for a in call.args.iter().filter(|_| !runs) {
+        // `Button(icon: .close, label: "Close")` (`bloomui::icon_button`): its icon is its content, its label (or the glyph's word of
+        // Bloom's) its name, and it is icon-only; the configuration it takes by default is added after its modifiers (below).
+        let icon_button = (node == "Button" && !self.decls.views.contains_key("Button"))
+            .then(|| bloom_lang::bloomui::icon_button(call))
+            .flatten();
+        if let Some(form) = &icon_button {
+            let glyph = self.token_or_expr("Icon", "icon", form.icon);
+            args.push(format!("{{\n{}Icon({glyph})\n{p}}}", pad(indent + 1)));
+            args.push("iconOnly = true".into());
+            if !mods.iter().any(|(n, _)| *n == "label") {
+                let label = match (form.label, form.word) {
+                    (Some(label), _) => self.expr(label),
+                    (None, word) => format!("String__common(CommonString.{})", word.unwrap_or("more")),
+                };
+                args.push(format!("label = {label}"));
+            }
+        }
+        for a in call.args.iter().filter(|_| !runs && icon_button.is_none()) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
                 ("AiChatShell", None) if positional == 0 => self.view_arg(&a.value, indent),
@@ -12085,6 +12113,23 @@ impl<'a> Emitter<'a> {
         if !card_padding.is_empty() {
             card_padding.reverse();
             args.push(format!("contentModifier = Modifier{}", card_padding.concat()));
+        }
+        // An icon button's configuration (`ICON_BUTTON_DEFAULTS`), each unless a modifier gave its own.
+        if icon_button.is_some() {
+            for (param, value) in bloom_lang::bloomui::ICON_BUTTON_DEFAULTS {
+                let head = format!("{param} = ");
+                let given = args.iter().any(|a| a.starts_with(&head))
+                    || (param == "tint" && args.iter().any(|a| a == "inverted = true"));
+                if !given {
+                    let class = match param {
+                        "tint" => "Tone",
+                        "style" => "ButtonStyle",
+                        "shape" => "ButtonShape",
+                        _ => "ButtonSize",
+                    };
+                    args.push(format!("{head}{class}.{value}"));
+                }
+            }
         }
         // `Button(Icon(.more))`: an icon-only button, React's square (`isSquare`, the icon
         // variant): as wide as it is high, with the icon button's glyph.

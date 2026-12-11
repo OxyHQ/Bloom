@@ -51,6 +51,13 @@ corner on iOS; square when icon-only) and `rounded` (27.4 % of the height: 17 of
 its older name) and `.fullWidth()`. The web's sizes are `--bl-control-compact`, `--bl-control-regular` and `--bl-control-large`; Kotlin's
 `ButtonSize`, Swift's `Tokens.ButtonSize`. Two colour roles go with it: `.wash` (the theme's text at 8 %, translucent: a chosen Button's pill, a soft press over a bubble) and `.mediaScrim` (what a press or a caption sits on over a picture).
 
+An icon button is no component of its own: `Button(icon: .close, label: "Close")` is the compiler's spelling of the Button configured
+as Bloom's own icon buttons are (`Button(Icon(.close)).iconOnly().tint(.neutral).style(.plain).shape(.circle).size(.compact)`, named by its
+label); a modifier after it replaces the default it names (`.style(.subtle)`, `.size(.regular)`). With no label, a glyph that is one of
+Bloom's words (close, more, share, edit, delete, add, search, copy, back, send) is named by that word in the person's language
+(`String.common(.close)`). Every backend draws it so: the web through the lowering, Kotlin and Swift from the written form
+(`bloomui::icon_button`).
+
 What each former button-like piece is now (none draws a size, a fill, a state or a shadow of its own):
 
 | Piece | Button configuration |

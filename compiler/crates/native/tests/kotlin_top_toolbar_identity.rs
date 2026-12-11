@@ -16,7 +16,7 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
     // `.frame(maxWidth:)` on the toolbar is the bar's own width, in the middle of the room it is given (the column's, under it).
     assert!(
         golden.contains(
-            "TopToolbar(title = \"Column\", modifier = Modifier.bloomFrame(maxWidth = columnWidth))"
+            "TopToolbar(title = \"Column\", modifier = Modifier.bloomFrame(maxWidth = columnWidth), backLabel = String__common(CommonString.back))"
         ),
         "{golden}"
     );

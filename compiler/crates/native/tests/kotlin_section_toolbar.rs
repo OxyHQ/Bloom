@@ -38,5 +38,8 @@ fn a_section_toolbar_in_the_content_is_drawn_where_it_is_written() {
         "{text}"
     );
     assert!(text.contains("Button(\"See more\", size = ButtonSize.compact"), "{text}");
-    assert!(text.contains("TopToolbar(title = \"Home\")"), "the screen's toolbar stays the screen's: {text}");
+    assert!(
+        text.contains("TopToolbar(title = \"Home\", backLabel = String__common(CommonString.back))"),
+        "the screen's toolbar stays the screen's: {text}"
+    );
 }

@@ -39,10 +39,10 @@ fn a_screens_back_label_names_its_back_button_and_an_in_page_top_toolbar_is_the_
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
-        text.contains("TopToolbar(title = \"Bar\", presentation = TopToolbarPresentation.bar)"),
+        text.contains("TopToolbar(title = \"Bar\", presentation = TopToolbarPresentation.bar, backLabel = String__common(CommonString.back))"),
         "{text}"
     );
-    assert!(text.contains("TopToolbar(title = \"Clear\", scrollEdge = ScrollEdge.none)"), "{text}");
+    assert!(text.contains("TopToolbar(title = \"Clear\", scrollEdge = ScrollEdge.none, backLabel = String__common(CommonString.back))"), "{text}");
     assert!(
         !text.contains("progressiveTopToolbar"),
         "the toolbars' edges read no backdrop: nothing to switch off"

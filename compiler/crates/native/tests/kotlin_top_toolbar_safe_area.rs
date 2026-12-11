@@ -27,6 +27,12 @@ fn a_top_toolbar_that_pads_by_the_safe_area_draws_below_the_status_bar() {
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert_eq!(text.matches("topToolbarSafeArea = true").count(), 1, "{text}");
-    assert!(text.contains("TopToolbar(title = \"Add to story\")"), "{text}");
-    assert!(text.contains("TopToolbar(title = \"Page\")"), "{text}");
+    assert!(
+        text.contains("TopToolbar(title = \"Add to story\", backLabel = String__common(CommonString.back))"),
+        "{text}"
+    );
+    assert!(
+        text.contains("TopToolbar(title = \"Page\", backLabel = String__common(CommonString.back))"),
+        "{text}"
+    );
 }
