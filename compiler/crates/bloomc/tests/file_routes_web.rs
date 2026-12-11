@@ -182,3 +182,84 @@ fn each_route_s_page_asks_for_its_chunks_and_every_chunk_runs_alone() {
     assert!(chunks > 3, "the routes are chunks of their own");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// A routed build's strings, split by the chunks that show them: the first load's file has the shell's strings and a key no chunk names,
+/// each screen's string is in its chunk's part, which that chunk waits for before it runs, and the page's head says where the parts are
+/// (and asks for the root screen's with the page).
+#[test]
+fn a_route_s_strings_come_with_its_chunk() {
+    let dir = std::env::temp_dir().join(format!("bloom-file-routes-strings-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../lang/tests/fixtures/file-routes"), &dir);
+    let strings = dir.join("Resources/Localizable");
+    fs::create_dir_all(&strings).unwrap();
+    fs::write(
+        strings.join("en.json"),
+        r#"{"home.welcome": "Welcome home", "settings.heading": "Your settings", "server.status": "From the server"}"#,
+    )
+    .unwrap();
+    fs::write(
+        strings.join("es.json"),
+        r#"{"home.welcome": "Bienvenida", "settings.heading": "Tus ajustes", "server.status": "Del servidor"}"#,
+    )
+    .unwrap();
+    let app = dir.join("Sources/Shop/app");
+    let home = fs::read_to_string(app.join("index.bloom")).unwrap();
+    fs::write(
+        app.join("index.bloom"),
+        home.replacen("Text(\"Home\")", "Text(String(localized: \"home.welcome\"))", 1),
+    )
+    .unwrap();
+    fs::write(
+        app.join("settings.bloom"),
+        "struct SettingsScreen: View {\n  var body: some View {\n    Text(String(localized: \"settings.heading\"))\n  }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&dir, &["build", "web"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let dist = dir.join(".bloom/dist/web");
+    let first = |locale: &str| {
+        let name = fs::read_dir(dist.join("locales"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with(&format!("{locale}.")) && n.ends_with(".json"))
+            .unwrap_or_else(|| panic!("no first-load strings of {locale}"));
+        fs::read_to_string(dist.join("locales").join(name)).unwrap()
+    };
+    let en = first("en");
+    assert!(en.contains("From the server") && en.contains("\"bloom.back\""), "{en}");
+    assert!(!en.contains("Your settings") && !en.contains("Welcome home"), "{en}");
+    // The settings screen's chunk waits for its strings, which are a part of their own in each locale.
+    let settings = chunk_with(&dist, "settings.heading").expect("the settings screen is a chunk of its own");
+    let code = fs::read_to_string(dist.join(&settings)).unwrap();
+    let stem = settings.trim_start_matches("chunk-").trim_end_matches(".js");
+    assert!(code.starts_with(&format!("await globalThis.__bloomStrings?.(\"{stem}\");\n")), "{code}");
+    let page = fs::read_to_string(dist.join("index.html")).unwrap();
+    let folder = page
+        .split("\"d\":\"")
+        .nth(1)
+        .and_then(|r| r.split('"').next())
+        .expect("the head names the parts' folder");
+    assert!(page.contains(&format!("\"{stem}\"")), "the head lists the chunk with strings");
+    let part = |locale: &str| {
+        fs::read_to_string(dist.join(folder).join(locale).join(format!("{stem}.json"))).unwrap()
+    };
+    assert_eq!(part("en"), r#"{"settings.heading":"Your settings"}"#);
+    assert_eq!(part("es"), r#"{"settings.heading":"Tus ajustes"}"#);
+    // The root screen's strings are its chunk's, asked for by the head with the page (`data-bloom-route`).
+    let home = chunk_with(&dist, "home.welcome").expect("the home screen is a chunk of its own");
+    let home_stem = home.trim_start_matches("chunk-").trim_end_matches(".js");
+    assert!(page.contains(&format!("href=\"/{home}\" data-bloom-route")), "{page}");
+    let home_part =
+        fs::read_to_string(dist.join(folder).join("en").join(format!("{home_stem}.json"))).unwrap();
+    assert_eq!(home_part, r#"{"home.welcome":"Welcome home"}"#);
+    assert!(
+        page.contains("querySelectorAll('link[data-bloom-route]')"),
+        "the head asks for the route's parts"
+    );
+    // The shell's chunks wait for nothing.
+    let entry = fs::read_to_string(dist.join("entry.js")).unwrap();
+    assert!(!entry.contains("__bloomStrings?.("), "the entry waits for no part");
+    fs::remove_dir_all(dir).unwrap();
+}

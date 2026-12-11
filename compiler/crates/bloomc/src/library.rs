@@ -515,10 +515,13 @@ pub(crate) fn catalogs(dir: &Path) -> Result<String, String> {
     Ok(out)
 }
 
-/// The string catalogs a web build ships, one file per locale ([`crate::dom`] writes each under `locales/`): each locale's
-/// catalog with what its lookups fall back to folded in (`en`'s keys, then its language's, then its own), so the one file
-/// of the page's locale is all its strings.
-pub(crate) fn catalog_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
+/// A locale's strings, by key.
+pub(crate) type Catalog = std::collections::BTreeMap<String, crate::json::Value>;
+
+/// The string catalogs a web build ships, by locale ([`crate::dom`] writes each under `locales/`, split by the chunks that show its
+/// strings): each locale's catalog with what its lookups fall back to folded in (`en`'s keys, then its language's, then its own), so
+/// what the page loads of its locale is all its strings.
+pub(crate) fn catalog_files(dir: &Path) -> Result<Vec<(String, Catalog)>, String> {
     use crate::json::Value;
     let mut catalogs: Vec<(String, std::collections::BTreeMap<String, Value>)> = Vec::new();
     for file in bloom_lang::i18n::build_catalog_files(dir) {
@@ -540,7 +543,7 @@ pub(crate) fn catalog_files(dir: &Path) -> Result<Vec<(String, String)>, String>
                 merged.extend(general.clone());
             }
             merged.extend(own.clone());
-            (locale.clone(), crate::json::write(&Value::Object(merged)))
+            (locale.clone(), merged)
         })
         .collect())
 }

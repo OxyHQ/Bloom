@@ -27,6 +27,8 @@ bloom_language_compiler = { path = "../compiler" }
 oxc_sourcemap = { workspace = true }
 oxc_allocator = { workspace = true }
 oxc_ast = { workspace = true }
+oxc_ast_visit = { workspace = true }
+oxc_syntax = { workspace = true }
 oxc_parser = { workspace = true }
 oxc_span = { workspace = true }
 # A pool whose threads live as long as the process: each keeps its caches (TS files, module
@@ -35,6 +37,4 @@ rayon = "1.12"
 getrandom = { version = "0.3.4", default-features = false }
 
 [dev-dependencies]
-# The parser's module record names (`tests/dev_web_links.rs` links the modules the dev server serves).
-oxc_syntax = { workspace = true }
 png.workspace = true
