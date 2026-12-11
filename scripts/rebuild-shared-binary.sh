@@ -110,7 +110,16 @@ head="$(git rev-parse HEAD)"
 # 2. Never a binary older than the one there.
 if [[ -f "$stamp" ]]; then
   built="$(sed -n 's/^commit //p' "$stamp")"
-  if [[ -n "$built" && "$built" != "$head" ]] && ! git merge-base --is-ancestor "$built" "$head" 2>/dev/null; then
+  # Contained: the stamp's commit is an ancestor of HEAD, or a commit of HEAD's first-parent line has its exact tree
+  # (a squash through the merge queue holds a branch's tree under another commit, as the bloom line's last sync did).
+  contained() {
+    git merge-base --is-ancestor "$1" "$2" 2>/dev/null && return 0
+    local tree
+    tree="$(git rev-parse --verify --quiet "$1^{tree}")" || return 1
+    # The whole list, then the match: grep -q closing the pipe early fails it under pipefail (SIGPIPE).
+    [[ $'\n'"$(git log --first-parent -n 400 --format=%T "$2")"$'\n' == *$'\n'"$tree"$'\n'* ]]
+  }
+  if [[ -n "$built" && "$built" != "$head" ]] && ! contained "$built" "$head"; then
     say "FAILED: the binary in $target was built from Bloom ${built:0:9}, which $shared at ${head:0:9} does not contain; rebuilding would downgrade it. Bring the checkout up to that commit first."
     exit 1
   fi
