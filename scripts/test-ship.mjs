@@ -39,3 +39,22 @@ test('ship.sh takes a UTF-8 locale and parses under a Latin-1 one', () => {
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /merge queue/);
 });
+
+test("ship.sh names no repository: it is one file for every repository that ships this way (the remote's owner/name)", () => {
+  const code = readFileSync(join(root, 'scripts/ship.sh'), 'utf8')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'));
+  assert.deepEqual(
+    code.filter((line) => /OxyHQ\//.test(line)),
+    [],
+  );
+  const derive = spawnSync(
+    'bash',
+    [
+      '-c',
+      `sed -n '/^origin_repo=/p' "${join(root, 'scripts/ship.sh')}" | sed 's/^origin_repo=//' > /dev/null; for url in https://github.com/OxyHQ/Mention.git git@github.com:OxyHQ/Allo.git; do origin_url="$url"; eval "$(sed -n '/^origin_repo=/p' "${join(root, 'scripts/ship.sh')}")"; echo "$origin_repo"; done`,
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.equal(derive.stdout, 'OxyHQ/Mention\nOxyHQ/Allo\n', derive.stderr);
+});
