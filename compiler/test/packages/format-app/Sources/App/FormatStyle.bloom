@@ -5,6 +5,9 @@ public func exact(_ x: Float, _ locale: String) -> String { x.formatted(digits: 
 public func fixed(_ x: Float) -> String { x.formatted(fractionDigits: 2) }
 public func price(_ x: Float, _ code: String, _ locale: String) -> String { x.formatted(currency: code, locale: locale) }
 public func wholePrice(_ n: Int, _ code: String, _ locale: String) -> String { n.formatted(currency: code, locale: locale) }
+public func percent(_ x: Float, _ locale: String) -> String { x.formatted(fractionDigits: 0...1, percent: true, locale: locale) }
+public func wholePercent(_ x: Float, _ locale: String) -> String { x.formatted(percent: true, locale: locale) }
+public func intPercent(_ n: Int, _ locale: String) -> String { n.formatted(percent: true, locale: locale) }
 
 public func monthDay(_ d: Date, _ locale: String) -> String {
   d.formatted(.dateTime.month(.abbreviated).day(), locale: locale, timeZone: "UTC")

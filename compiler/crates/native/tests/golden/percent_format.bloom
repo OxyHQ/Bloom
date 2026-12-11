@@ -1,0 +1,10 @@
+// `formatted(percent: true)`: a fraction (`Double`) or a count of percent (`Int`) in the locale's percent, with the fraction digits
+// and the locale the other forms take.
+public func engagementRate(_ engagements: Int, _ impressions: Int) -> String {
+  if impressions == 0 { return 0.0.formatted(percent: true) }
+  return (engagements.toFloat() / impressions.toFloat()).formatted(fractionDigits: 0...1, percent: true)
+}
+
+public func share(_ votes: Double, _ locale: String) -> String { votes.formatted(digits: 1, percent: true, locale: locale) }
+
+public func progress(_ percent: Int) -> String { percent.formatted(percent: true) }

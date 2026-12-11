@@ -115,16 +115,28 @@ export function trimEnd(s: string): string {
   return s.trimEnd();
 }
 
+/** `Intl.NumberFormat`s by locale, fraction digits and style: one is costly to build, and a list formats the same way per row. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
 export function formatNumber(
   n: number,
   locale: string,
   minFraction: number,
   maxFraction: number,
+  percent: boolean,
 ): string {
-  return n.toLocaleString(locale || preferredLocale(), {
-    minimumFractionDigits: minFraction,
-    maximumFractionDigits: maxFraction,
-  });
+  const tag = locale || preferredLocale();
+  const key = `${tag} ${minFraction} ${maxFraction} ${percent}`;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(tag, {
+      style: percent ? 'percent' : 'decimal',
+      minimumFractionDigits: minFraction,
+      maximumFractionDigits: maxFraction,
+    });
+    numberFormats.set(key, format);
+  }
+  return format.format(n);
 }
 
 /** `n` in `currency`; a negative fraction bound is the currency's own. */
