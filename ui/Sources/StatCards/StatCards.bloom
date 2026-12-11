@@ -1,0 +1,267 @@
+// StatCards: a dashboard's headline figures (KPIs), each a card with its icon, label, value and change, in a grid that follows the
+// window.
+//
+//     StatCards(stats: [
+//       StatCardsItem(icon: .barChart, label: "Requests", value: "14,592", delta: chartDeltaLabel(0.053), accessory: { Sparkline(days) }),
+//       StatCardsItem(icon: .coins, label: "Credits", value: "1,200", delta: ChartDelta(label: "Prepaid", tone: .neutral)),
+//     ], columns: 4)
+//
+//   grid     16 apart, every card of a row as tall as the row; the columns follow the window (`statCardsTiers`): plain 2, 3 or 4 from
+//            lg; footer 1, 2 from sm, 3 from lg or 4 from xl. A short last row keeps the grid's columns
+//   plain    the card fill, a 16 corner, 16 in, 132 tall, its parts at its top and foot: the icon tile (6 in, a 6 corner, the muted
+//            fill, a 20 glyph) with the accessory (a sparkline, a status) at the trailing end level with it; the label (body medium,
+//            muted) 2 over the value (title 1 medium) and the delta chip (Bloom's subtle Chip, medium), 8 apart, wrapping
+//   footer   the card fill, a 16 corner, 8 in: the header (8 in) a 40 tile with a 10 corner in the tone, its 20 glyph white, and the
+//            info glyph (its hint in a tooltip) at the trailing end; the body (10 above, 8 across, 14 below) the label (body medium,
+//            muted, one line) 2 over the value (display 4 medium, tabular); at the foot an inner band (the wash of the text over the card, a 10
+//            corner, 6 in, 10 at the leading side) of the caption (body regular, muted) and the delta pill (a full corner, 2 above and below, 4 before and 8
+//            after, a 16 glyph 4 from its label in body medium, tabular)
+//
+// The delta is a `ChartDelta`, the chart cards' change: `chartDeltaLabel(ratio)` writes one from a change, and a note ("Prepaid") is
+// one in the neutral tone. A card with no delta draws no chip.
+
+import ChartCards
+
+/// The plain card's height.
+let STAT_CARD_HEIGHT: Double = 132.0
+
+/// One figure of a `StatCards` grid.
+public struct StatCardsItem {
+  public let icon: Glyph
+  public let label: String
+  /// The value, written by the screen ("14,592", "$152,313.92").
+  public let value: String
+  /// The change ("+5.3%" and its tone) or a note in the neutral tone; none draws no chip.
+  public var delta: ChartDelta? = none
+  /// `footer` only: the tint of the icon tile.
+  public var tone: StatCardsTone = .blue
+  /// `footer` only: the band's caption ("From last month" by default).
+  public var caption: String? = none
+  /// `footer` only: the info glyph's tooltip; none draws no glyph.
+  public var hint: String? = none
+  /// `footer` only: the info glyph's name ("About <label>" by default).
+  public var hintLabel: String? = none
+  /// `plain` only: what sits at the top trailing corner level with the icon tile (a sparkline, a status dot), made where the card
+  /// draws it.
+  public var accessory: (() -> View)? = none
+}
+
+/// One stat card.
+public struct StatCard: View {
+  public let stat: StatCardsItem
+  public var variant: StatCardsVariant = .plain
+
+  public var body: some View {
+    if variant == .footer { footerCard() } else { plainCard() }
+  }
+
+  /// The plain look's icon tile.
+  func tile() -> View {
+    HStack(alignment: .center, spacing: .none) { Icon(stat.icon).size(.md).foreground(.foreground) }
+    .padding(.all, "6")
+    .background(.mutedFill)
+    .corner("6")
+    .shrink(.never)
+  }
+
+  func plainCard() -> View {
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        if let accessory = stat.accessory {
+          HStack(alignment: .top, spacing: .sm) {
+            tile()
+            HStack(alignment: .center, spacing: .none) { accessory() }.justify(.end).shrink(.normal)
+          }
+          .justify(.between)
+          .frame(width: .full)
+        } else {
+          tile()
+        }
+        VStack(alignment: .leading, spacing: "2xs") {
+          Text(stat.label).font(.body).weight(.medium).foreground(.muted)
+          HStack(alignment: .center, spacing: .sm) {
+            Text(stat.value).font("title-1").weight(.medium).foreground(.foreground).lines(1)
+            if let delta = stat.delta { ChartDeltaChip(delta: delta) }
+          }
+          .wrap()
+          .frame(width: .full)
+        }
+        .frame(width: .full)
+      }
+      .justify(.between)
+      .padding(.all, .lg)
+      .frame(width: .full, height: STAT_CARD_HEIGHT)
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// The footer look's tile: the white glyph on the tone.
+  func toneTile() -> View {
+    HStack(alignment: .center, spacing: .none) { Icon(stat.icon).size(.md).foreground(.white) }
+    .justify(.center)
+    .frame(width: "4xl", height: "4xl")
+    .background(statCardsToneColor(stat.tone))
+    .corner("10")
+    .clipped()
+    .shrink(.never)
+  }
+
+  /// The info glyph: Bloom's Button, its hint in a tooltip and said to a screen reader.
+  func hintButton(_ hint: String) -> View {
+    let name = stat.hintLabel ??
+      String(
+        localized: "statCards.about",
+        args: ["label": stat.label],
+        defaultValue: "About {label}",
+      )
+    return Button(Icon(.informationFill))
+      .style(.plain)
+      .tint(.neutral)
+      .size(.xs)
+      .iconOnly()
+      .label(name)
+      .help(hint)
+  }
+
+  /// The footer band's delta pill.
+  func pill(_ delta: ChartDelta) -> View {
+    let paint = statDeltaPaint(delta.tone)
+    return HStack(alignment: .center, spacing: .xs) {
+      Icon(statDeltaGlyph(delta.tone)).size(.sm).foreground(paint.1)
+      Text(delta.label).font(.body).weight(.medium).monospacedDigit().foreground(paint.1).lines(1)
+    }
+      .padding(.vertical, "2xs")
+      .padding(.leading, .xs)
+      .padding(.trailing, .sm)
+      .background(paint.0)
+      .corner(.full)
+      .shrink(.never)
+  }
+
+  func footerCard() -> View {
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        VStack(alignment: .leading, spacing: .none) {
+          HStack(alignment: .top, spacing: "10") {
+            toneTile()
+            if let hint = stat.hint { hintButton(hint) }
+          }
+          .justify(.between)
+          .padding(.all, .sm)
+          .frame(width: .full)
+          VStack(alignment: .leading, spacing: "2xs") {
+            Text(stat.label).font(.body).weight(.medium).foreground(.muted).lines(1)
+            Text(stat.value)
+            .font("display-4")
+            .weight(.medium)
+            .foreground(.foreground)
+            .monospacedDigit()
+            .lines(1)
+          }
+          .padding(.top, "10")
+          .padding(.horizontal, .sm)
+          .padding(.bottom, "14")
+          .frame(width: .full)
+        }
+        .frame(width: .full)
+        HStack(alignment: .center, spacing: .sm) {
+          Text(
+            stat.caption ??
+              String(localized: "statCards.fromLastMonth", defaultValue: "From last month"),
+          )
+          .font(.body)
+          .foreground(.muted)
+          .lines(1)
+          .shrink(.normal)
+          if let delta = stat.delta { pill(delta) }
+        }
+        .justify(.between)
+        .padding(.vertical, "6")
+        .padding(.leading, "10")
+        .padding(.trailing, "6")
+        .background(.wash)
+        .corner("10")
+        .frame(width: .full)
+      }
+      .justify(.between)
+      .padding(.all, .sm)
+      .frame(width: .full)
+      .grow()
+    }
+    .radius(.lg)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+}
+
+/// A grid of stat cards, its columns following the window.
+public struct StatCards: View {
+  public let stats: [StatCardsItem]
+  public var variant: StatCardsVariant = .plain
+  /// Only the first `count` figures; none draws them all.
+  public var count: Int? = none
+  /// The columns at the widest window (1 to 4).
+  public var columns: Int = 4
+
+  public var body: some View {
+    let shown = count.map { Array(stats.prefix(max(0, $0))) } ?? stats
+    let tiers = statCardsTiers(variant, columns: columns)
+    VStack(alignment: .leading, spacing: .none) {
+      for (index, tier) in tiers.enumerated() {
+        let until = index + 1 < tiers.count ? tiers[index + 1].from : ""
+        shownFrom(tier.from, hiddenFrom(until, grid(shown, columns: tier.columns))).id(index)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  /// The cards `columns` across, 16 apart, each as tall as its row.
+  func grid(_ shown: [StatCardsItem], columns: Int) -> View {
+    Grid {
+      for (index, stat) in shown.enumerated() { StatCard(stat: stat, variant: variant).id(index) }
+    }
+    .fixedColumns(columns)
+    .spacing(.lg)
+    .stretchItems()
+    .frame(width: .full)
+  }
+
+  /// `view` from the window `at` up (`""`: at every window).
+  func shownFrom(_ at: String, _ view: View) -> View {
+    switch at {
+    case "sm":
+      return VStack(alignment: .leading, spacing: .none) { view }
+        .frame(width: .full)
+        .hidden()
+        .when(.sm) { v in v.hidden(false) }
+    case "lg":
+      return VStack(alignment: .leading, spacing: .none) { view }
+        .frame(width: .full)
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    case "xl":
+      return VStack(alignment: .leading, spacing: .none) { view }
+        .frame(width: .full)
+        .hidden()
+        .when(.xl) { v in v.hidden(false) }
+    default:
+      return view
+    }
+  }
+
+  /// `view` below the window `at` (`""`: at every window).
+  func hiddenFrom(_ at: String, _ view: View) -> View {
+    switch at {
+    case "sm":
+      return view.when(.sm) { v in v.hidden() }
+    case "lg":
+      return view.when(.lg) { v in v.hidden() }
+    case "xl":
+      return view.when(.xl) { v in v.hidden() }
+    default:
+      return view
+    }
+  }
+}

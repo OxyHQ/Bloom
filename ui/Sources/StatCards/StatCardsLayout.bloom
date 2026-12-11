@@ -1,0 +1,98 @@
+// The stat cards' grid, in plain functions: how many columns a row of cards takes at each window, and what a card's tone and delta
+// paint. The grid follows the window, as the kit's did (its breakpoints: sm 640, lg 1024, xl 1280).
+
+import ChartCards
+
+/// The two looks of a stat card: `plain`, the icon tile, label, value and delta chip in a 132 tall card; `footer`, a tinted icon tile
+/// (with an optional info glyph), a display-size value, and an inner band with a caption and the delta pill.
+public enum StatCardsVariant: Equatable {
+  case plain
+  case footer
+}
+
+/// The tint of the `footer` look's icon tile.
+public enum StatCardsTone: Equatable {
+  case blue
+  case orange
+  case purple
+  case pink
+  case sky
+  case emerald
+}
+
+/// One window range of a stat card grid: from the breakpoint `from` (`""`: any window) up to the next tier's, `columns` across.
+public struct StatCardsTier: Equatable {
+  public let from: String
+  public let columns: Int
+}
+
+/// The grid's columns at each window, narrowest first. `columns` is the count at the widest window (1 to 4):
+///
+///   plain   2 columns, `columns` (3 or 4) from lg; `2` stays at two, `1` is one column at every width
+///   footer  1 column, 2 from sm, 3 from lg (`columns` 3), 4 from xl (`columns` 4); `1` is one column at every width
+public func statCardsTiers(_ variant: StatCardsVariant, columns: Int) -> [StatCardsTier] {
+  let widest = min(max(columns, 1), 4)
+  if widest == 1 { return [StatCardsTier(from: "", columns: 1)] }
+  if variant == .plain {
+    if widest == 2 { return [StatCardsTier(from: "", columns: 2)] }
+    return [StatCardsTier(from: "", columns: 2), StatCardsTier(from: "lg", columns: widest)]
+  }
+  if widest == 2 {
+    return [StatCardsTier(from: "", columns: 1), StatCardsTier(from: "sm", columns: 2)]
+  }
+  if widest == 3 {
+    return [
+      StatCardsTier(from: "", columns: 1),
+      StatCardsTier(from: "sm", columns: 2),
+      StatCardsTier(from: "lg", columns: 3),
+    ]
+  }
+  return [
+    StatCardsTier(from: "", columns: 1),
+    StatCardsTier(from: "sm", columns: 2),
+    StatCardsTier(from: "xl", columns: 4),
+  ]
+}
+
+/// The theme colour a `footer` tile is tinted with: blue the primary, emerald success, orange warning, sky info; purple and pink,
+/// which have no role, the theme's third and second chart colours.
+public func statCardsToneColor(_ tone: StatCardsTone) -> ColorRole {
+  switch tone {
+  case .blue:
+    return .primary
+  case .emerald:
+    return .success
+  case .orange:
+    return .warning
+  case .sky:
+    return .info
+  case .purple:
+    return .chart3
+  case .pink:
+    return .chart2
+  }
+}
+
+/// The glyph of a `footer` delta pill: an up arrow for good news, a down arrow for bad, a dash for neither.
+public func statDeltaGlyph(_ tone: ChartDeltaTone) -> Glyph {
+  switch tone {
+  case .positive:
+    return .arrowUpCircleFill
+  case .negative:
+    return .arrowDownCircleFill
+  case .neutral:
+    return .indeterminateCircleFill
+  }
+}
+
+/// The fill and the ink of a `footer` delta pill: the success or error pair, or the card's fill and the muted text for neither.
+public func statDeltaPaint(_ tone: ChartDeltaTone) -> (ColorRole, ColorRole) {
+  switch tone {
+  case .positive:
+    return (.successSubtle, .successText)
+  case .negative:
+    return (.errorSubtle, .errorText)
+  case .neutral:
+    return (.card, .muted)
+  }
+}

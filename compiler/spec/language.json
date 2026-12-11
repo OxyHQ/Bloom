@@ -1174,7 +1174,6 @@
     "radarVariant": ["filled", "dots", "lines", "score"],
     "sparklineTone": ["accent", "positive", "negative", "neutral"],
     "aiChatLineTone": ["primary", "secondary"],
-    "statCardsVariant": ["plain", "footer"],
     "playButtonSize": ["sm", "md", "lg"],
     "playButtonStyle": ["accent", "inverse", "plain"],
     "playbackTimes": ["inline", "below"],
@@ -5052,16 +5051,6 @@
     "aiChatMobileTopToolbar": { "constructors": ["AiChatMobileTopToolbar"], "modifiers": [] },
     "aiChatCodePanel": { "constructors": ["AiChatCodePanel"], "modifiers": ["tab"] },
     "aiChatGalleryPanel": { "constructors": ["AiChatGalleryPanel"], "modifiers": ["tab"] },
-    "statCard": {
-      "constructors": ["StatCard"],
-      "modifiers": ["style"],
-      "style": "statCardsVariant"
-    },
-    "statCards": {
-      "constructors": ["StatCards"],
-      "modifiers": ["style", "columns"],
-      "style": "statCardsVariant"
-    },
     "playButton": {
       "constructors": ["PlayButton"],
       "modifiers": ["size", "style", "loading", "disabled"],
@@ -5074,7 +5063,6 @@
       "style": "playbackTimes"
     },
     "agentLimitsCard": { "constructors": ["AgentLimitsCard"], "modifiers": ["expanded"] },
-    "usageCard": { "constructors": ["UsageCard"], "modifiers": ["expanded"] },
     "agentThinking": {
       "constructors": ["AgentThinking"],
       "modifiers": ["style", "tint", "presented"],
@@ -6040,12 +6028,9 @@
     "AiChatMobileTopToolbar": ["string"],
     "AiChatCodePanel": ["string", "value?"],
     "AiChatGalleryPanel": ["value", "value?"],
-    "StatCard": ["value"],
-    "StatCards": ["value"],
     "PlayButton": ["boolean", "value?"],
     "PlaybackProgress": ["number", "number", "value?"],
     "AgentLimitsCard": ["value?"],
-    "UsageCard": ["value?"],
     "AgentThinking": ["view?", "value?"],
     "AgentProgress": ["value?"],
     "AgentProgressLoadingText": ["string"],

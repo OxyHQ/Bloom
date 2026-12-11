@@ -256,7 +256,6 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("socialIntent", &[("continue", "continue"), ("signIn", "signIn"), ("signUp", "signUp")]),
     ("space", &[("none", "none"), ("xxs", "2xs"), ("xs", "xs"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("xxxl", "3xl"), ("xxxxl", "4xl"), ("xxxxxl", "5xl")]),
     ("sparklineTone", &[("accent", "accent"), ("positive", "positive"), ("negative", "negative"), ("neutral", "neutral")]),
-    ("statCardsVariant", &[("plain", "plain"), ("footer", "footer")]),
     ("stepperSize", &[("sm", "sm"), ("md", "md")]),
     ("stepperStyle", &[("separate", "separate"), ("outline", "outline")]),
     ("stickyEdge", &[("top", "top"), ("bottom", "bottom")]),

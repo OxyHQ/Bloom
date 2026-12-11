@@ -1,0 +1,387 @@
+// UsageCard: how much of something is used — storage, a budget, a quota, a context window — and a plan's rolling limits.
+//
+//     UsageCard(plan: "Free", limits: [UsageLimit(label: "Free credits today", used: 0.4, resets: "Resets at 9:00")])
+//
+//     UsageCard(
+//       title: "Credits",
+//       usage: UsageData(max: 100.0, segments: [UsageSegment(label: "Inference", value: 38.0), UsageSegment(label: "Storage", value: 12.0)]),
+//       limits: [UsageLimit(label: "Monthly", used: 0.5, resets: "1 Nov")],
+//     )
+//
+//   card     the card fill, a 28 corner, 10 above, 16 below and 16 across its content
+//   usage    the row (body medium, muted, 4 above and below, a 10 corner, the theme's wash under the pointer; it reaches 8 past the
+//            content at each side) of the title and "used / max" with its share, the share in the foreground, and a chevron (16, the
+//            tertiary text) that turns over while open; 6 under it the bar, 6 tall and round, the muted fill behind each counted bucket
+//            in its colour (the theme's chart colours in order), each from where the one before it ends. Pressing the row opens the
+//            breakdown 12 under the bar: a row per bucket (30 tall: a 10 swatch with a 4 corner, its label, its value in the tertiary
+//            text and its share in a 56 column, a deferred bucket's a dash), free space, then each group (34 tall: a chevron that
+//            turns, its label muted, its value and its count), which opens to list its members 22 in (body 2)
+//   plan     12 above and below a rule (the border, 1 thick) after the usage; the heading "Plan usage limits · <plan>" (body medium,
+//            muted, 4 above and below) and, with `onPlanPress`, the link (Bloom's plain icon Button, the arrow); 4 under it a limit per
+//            row, 12 apart: its label (body medium) and, at the trailing end, when it resets (the tertiary text) and its share in a 36
+//            column, 6 over a 6 tall round bar in the primary
+//   footer   12 under the rest
+//
+// Without usage, a title or `fallback` stands where the usage would (body medium, muted, 6 apart): no bar and no made-up zero.
+
+import ChartCards
+
+/// The card's fixed words, each in place of its default.
+public struct UsageCardLabels: Equatable {
+  /// "Usage".
+  public var usage: String? = none
+  /// "Free space".
+  public var freeSpace: String? = none
+  /// "Plan usage limits" (the plan follows it: "· <plan>").
+  public var planUsageLimits: String? = none
+  /// The plan link's name: "Manage plan".
+  public var managePlan: String? = none
+}
+
+/// A breakdown row's share column, and a limit's.
+let USAGE_SHARE_WIDTH: Double = 56.0
+let USAGE_LIMIT_PERCENT_WIDTH: Double = 36.0
+/// A group's row.
+let USAGE_GROUP_ROW_HEIGHT: Double = 34.0
+
+/// A usage card.
+public struct UsageCard: View {
+  /// The usage section's heading ("Usage" by default).
+  public var title: String? = none
+  /// What is measured; none shows only the plan's limits (or the title and `fallback`).
+  public var usage: UsageData? = none
+  /// What stands in for the usage when there is none (body medium, muted): no bar is drawn.
+  public var fallback: String? = none
+  /// The plan's name, after "Plan usage limits ·".
+  public var plan: String? = none
+  /// The plan's limits, a bar each. With neither these nor `plan`, no plan section.
+  public var limits: [UsageLimit]? = none
+  /// The plan link beside the heading, and what it does.
+  public var onPlanPress: (() -> Void)? = none
+  /// Whether the breakdown is open, when the screen holds it (with `onExpandedChange`); none: the card holds it.
+  public var expanded: Bool? = none
+  /// Whether the breakdown starts open, when the card holds it.
+  public var defaultExpanded: Bool = false
+  public var onExpandedChange: ((Bool) -> Void)? = none
+  /// How a value prints: "482.8k", "1M", "314" by default.
+  public var formatValue: ((Double) -> String)? = none
+  public var labels: UsageCardLabels = UsageCardLabels()
+  /// Actions or notes under the rest.
+  public var footer: View? = none
+
+  @State private var toggled: Bool? = none
+  @State private var openGroups: [String] = []
+
+  public var body: some View {
+    let hasPlan = limits != none || plan != none
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        if let usage {
+          usageSection(usage)
+        } else if title != none || fallback != none {
+          VStack(alignment: .leading, spacing: "6") {
+            if let title { Text(title).font(.body).weight(.medium).foreground(.muted) }
+            if let fallback { Text(fallback).font(.body).weight(.medium).foreground(.muted) }
+          }
+          .padding(.horizontal, .sm)
+          .frame(width: .full)
+        }
+        if usage != none && hasPlan {
+          HStack(alignment: .center, spacing: .none) {}
+          .frame(width: .full, height: "1")
+          .background(.border)
+          .padding(.vertical, .md)
+          .padding(.horizontal, .sm)
+        }
+        if hasPlan { planSection() }
+        if let footer {
+          VStack(alignment: .leading, spacing: .none) { footer }
+          .padding(.top, .md)
+          .padding(.horizontal, .sm)
+          .frame(width: .full)
+        }
+      }
+      .padding(.top, "10")
+      .padding(.bottom, .lg)
+      .padding(.horizontal, .sm)
+      .frame(width: .full)
+    }
+    .radius(.xxxl)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  func isOpen() -> Bool { expanded ?? toggled ?? defaultExpanded }
+
+  func toggle() {
+    let next = !isOpen()
+    toggled = next
+    if let onExpandedChange { onExpandedChange(next) }
+  }
+
+  func write(_ value: Double) -> String {
+    if let formatValue { return formatValue(value) }
+    return usageFormatValue(value)
+  }
+
+  /// The bar: each counted bucket in its colour over the muted fill, round at its ends. Each bucket is a `Meter` filled to where it
+  /// ends (what is counted before it and its own), the later ones under the earlier, so each shows from where the one before ends.
+  func bar(_ usage: UsageData) -> View {
+    HStack(alignment: .center, spacing: .none) {
+      ZStack {
+        for layer in usageBarLayers(usage) {
+          Meter(layer.end)
+          .tint(layer.color)
+          .trackTint(.transparent)
+          .thickness("6")
+          .barCorner(.none)
+          .decorative()
+          .frame(width: .full)
+          .id(layer.id)
+        }
+      }
+      .alignment(.leading)
+      .frame(width: .full, height: "6")
+      .background(.mutedFill)
+      .corner(.full)
+      .clipped()
+    }
+    .padding(.top, "6")
+    .padding(.horizontal, .sm)
+    .frame(width: .full)
+  }
+
+  /// One legend row: the swatch, the label, the value and the share.
+  func legendRow(swatch: ColorRole, label: String, value: String, share: String) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      HStack(alignment: .center, spacing: .none) {}
+      .frame(width: "10", height: "10")
+      .background(swatch)
+      .corner(.xs)
+      .shrink(.never)
+      Text(label).font(.body).foreground(.foreground).lines(1).grow().shrink(.normal)
+      Text(value).font(.body).foreground(.textTertiary).monospacedDigit().lines(1)
+      Text(share)
+      .font(.body)
+      .weight(.medium)
+      .foreground(.foreground)
+      .monospacedDigit()
+      .textAlign(.end)
+      .frame(width: USAGE_SHARE_WIDTH)
+      .shrink(.never)
+    }
+    .padding(.horizontal, .sm)
+    .frame(width: .full, height: "30")
+  }
+
+  func toggleGroup(_ label: String) {
+    openGroups = openGroups.contains(label) ? openGroups.filter { $0 != label } : openGroups +
+      [label]
+  }
+
+  /// A group: its row, and its members while it is open.
+  func groupRow(_ group: UsageGroup) -> View {
+    let open = openGroups.contains(group.label)
+    return VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: "6") {
+        Icon(.arrowRightS)
+        .size(.sm)
+        .foreground(.textTertiary)
+        .rotation(open ? .quarter : .none)
+        .shrink(.never)
+        Text(group.label).font(.body).foreground(.muted).lines(1).grow().shrink(.normal)
+        Text(write(group.value)).font(.body).foreground(.textTertiary).monospacedDigit().lines(1)
+        Text("\(group.items.count)")
+        .font(.body)
+        .foreground(.textTertiary)
+        .monospacedDigit()
+        .textAlign(.end)
+        .frame(width: USAGE_SHARE_WIDTH)
+        .shrink(.never)
+      }
+      .padding(.horizontal, .sm)
+      .frame(width: .full, height: USAGE_GROUP_ROW_HEIGHT)
+      .corner("10")
+      .hoverHighlight()
+      .frame(width: .full)
+      .role(.button)
+      .label("\(group.label), \(write(group.value)), \(group.items.count)")
+      .accessibilityState(expanded: open)
+      .onPress { toggleGroup(group.label) }
+      if open {
+        VStack(alignment: .leading, spacing: .none) {
+          for item in group.items {
+            HStack(alignment: .center, spacing: .sm) {
+              Text(item.label).font("body-2").foreground(.muted).lines(1).grow().shrink(.normal)
+              Text(write(item.value))
+              .font("body-2")
+              .foreground(.textTertiary)
+              .monospacedDigit()
+              .lines(1)
+            }
+            .padding(.vertical, .xs)
+            .frame(width: .full)
+            .id(item.label)
+          }
+        }
+        // 22 in from the rows' content, and its values ending where the group's do, before the share column.
+        .padding(.leading, "30")
+        .padding(.trailing, "72")
+        .padding(.bottom, .xs)
+        .frame(width: .full)
+      }
+    }.frame(width: .full)
+  }
+
+  func breakdown(_ usage: UsageData) -> View {
+    let free = usageFree(usage)
+    let freeLabel = labels.freeSpace ??
+      String(localized: "usageCard.freeSpace", defaultValue: "Free space")
+    return VStack(alignment: .leading, spacing: .none) {
+      for (index, segment) in usage.segments.enumerated() {
+        legendRow(
+          swatch: segment.deferred ? .border : usageSegmentColor(segment, index: index),
+          label: segment.label,
+          value: write(segment.value),
+          share: usageShareLabel(segment.value, max: usage.max, deferred: segment.deferred),
+        )
+        .id(index)
+      }
+      legendRow(
+        swatch: .mutedFill,
+        label: freeLabel,
+        value: write(free),
+        share: usageShareLabel(free, max: usage.max),
+      )
+      if !usage.groups.isEmpty {
+        VStack(alignment: .leading, spacing: .none) {
+          for group in usage.groups { groupRow(group).id(group.label) }
+        }
+        .padding(.top, "6")
+        .frame(width: .full)
+      }
+    }
+      .padding(.top, .md)
+      .frame(width: .full)
+  }
+
+  func usageSection(_ usage: UsageData) -> View {
+    let heading = title ??
+      labels.usage ?? String(localized: "usageCard.usage", defaultValue: "Usage")
+    let readout = usageReadout(usage, format: { write($0) })
+    let open = isOpen()
+    return VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .md) {
+        Text(heading).font(.body).weight(.medium).foreground(.muted).lines(1).shrink(.normal)
+        HStack(alignment: .center, spacing: .sm) {
+          HStack(alignment: .center, spacing: .xs) {
+            Text(readout.0)
+            .font(.body)
+            .weight(.medium)
+            .foreground(.muted)
+            .monospacedDigit()
+            .lines(1)
+            Text(readout.1)
+            .font(.body)
+            .weight(.medium)
+            .foreground(.foreground)
+            .monospacedDigit()
+            .lines(1)
+          }
+          Icon(.arrowDownS)
+          .size(.sm)
+          .foreground(.textTertiary)
+          .rotation(open ? .half : .none)
+          .shrink(.never)
+        }
+        .shrink(.never)
+      }
+      .justify(.between)
+      .padding(.horizontal, .sm)
+      .padding(.vertical, .xs)
+      .corner("10")
+      .hoverHighlight()
+      .frame(width: .full)
+      .role(.button)
+      .label("\(heading), \(readout.0) \(readout.1)")
+      .accessibilityState(expanded: open)
+      .onPress { toggle() }
+      bar(usage)
+      if open { breakdown(usage) }
+    }.frame(width: .full)
+  }
+
+  /// The plan link: Bloom's icon Button with the arrow.
+  func planLink(_ action: () -> Void) -> View {
+    Button(Icon(.arrowRight))
+    .style(.plain)
+    .tint(.neutral)
+    .size(.compact)
+    .iconOnly()
+    .label(
+      labels.managePlan ?? String(localized: "usageCard.managePlan", defaultValue: "Manage plan"),
+    )
+    .onPress { action() }
+  }
+
+  /// One limit: its label, when it resets and its share, over its bar.
+  func limitRow(_ limit: UsageLimit) -> View {
+    let percent = usageLimitPercent(limit.used)
+    return VStack(alignment: .leading, spacing: "6") {
+      HStack(alignment: .center, spacing: .md) {
+        Text(limit.label)
+        .font(.body)
+        .weight(.medium)
+        .foreground(.foreground)
+        .lines(1)
+        .shrink(.normal)
+        HStack(alignment: .center, spacing: .sm) {
+          Text(limit.resets).font(.body).foreground(.textTertiary).lines(1)
+          Text("\(percent)%")
+          .font(.body)
+          .weight(.medium)
+          .foreground(.foreground)
+          .monospacedDigit()
+          .textAlign(.end)
+          .frame(width: USAGE_LIMIT_PERCENT_WIDTH)
+        }
+        .shrink(.never)
+      }
+      .justify(.between)
+      .frame(width: .full)
+      Meter(Double(percent) / 100.0)
+      .thickness("6")
+      .trackTint(.mutedFill)
+      .label(limit.label)
+      .frame(width: .full)
+    }.frame(width: .full)
+  }
+
+  func planSection() -> View {
+    let heading = usagePlanHeading(
+      labels.planUsageLimits ??
+        String(localized: "usageCard.planUsageLimits", defaultValue: "Plan usage limits"),
+      plan: plan,
+    )
+    return VStack(alignment: .leading, spacing: .none) {
+      HStack(alignment: .center, spacing: .md) {
+        Text(heading).font(.body).weight(.medium).foreground(.muted).lines(1).shrink(.normal)
+        if let onPlanPress { planLink(onPlanPress) }
+      }
+      .justify(.between)
+      .padding(.vertical, .xs)
+      .frame(width: .full)
+      if let limits {
+        if !limits.isEmpty {
+          VStack(alignment: .leading, spacing: .md) {
+            for limit in limits { limitRow(limit).id(limit.label) }
+          }
+          .padding(.top, .xs)
+          .frame(width: .full)
+        }
+      }
+    }
+      .padding(.horizontal, .sm)
+      .frame(width: .full)
+  }
+}
