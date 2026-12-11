@@ -2173,6 +2173,16 @@
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"] > .bl-screen-bottom-toolbar {
   isolation: isolate;
 }
+/* A toolbar that holds its own room (`inset`, `inline`: a composer's bar, a reply bar) is sticky over the content in the document's flow, so what scrolls under it
+   would show through its controls: it is drawn on the surface it sits on, as the original's footer was, and the content passes under it unseen. An overlay
+   toolbar keeps its edge over the content instead, and a screen's bar (`role: "bar"`) its reserved edge. */
+.bl-bottom-toolbar-screen:not(
+    [data-bottom-toolbar-placement="overlay"],
+    [data-bottom-toolbar-role="bar"]
+  )
+  > .bl-screen-bottom-toolbar {
+  background-color: var(--bloom-surface, var(--background));
+}
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement="overlay"]:not(
     [data-bottom-toolbar-scroll-edge="none"]
   )
