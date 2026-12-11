@@ -2472,6 +2472,10 @@ html.bl-root-chat > body {
   min-width: 0;
   padding-bottom: max(env(safe-area-inset-bottom), 12px);
 }
+/* A toolbar whose view draws nothing (a reply bar a signed-out reader does not get: `.bottomToolbar(Group { if … })`) holds no room. */
+.bl-screen-bottom-toolbar:not(:has(:not(.bl-group-contents))) {
+  padding-bottom: 0;
+}
 /* `foot: "bleed"`: the toolbar pads its own foot (a banner with a solid fill: React Native's `paddingBottom: max(20, inset)`), so the host adds none. */
 .bl-bottom-toolbar-screen[data-bottom-toolbar-foot="bleed"] > .bl-screen-bottom-toolbar {
   padding-bottom: 0;
