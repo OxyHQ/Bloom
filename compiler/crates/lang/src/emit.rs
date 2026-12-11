@@ -3862,11 +3862,20 @@ impl<'a> Emitter<'a> {
     /// the clauses ahead of it hold.
     fn lazy_clause(&mut self, clause: &Cond) -> Frag {
         match clause {
+            // A `View?` it binds is read once into a temp (`condition`) even from a stable path, and that temp is declared here, beside the
+            // chain, as any later clause's: declared inside the clause's own function (`lazy`) it was out of scope where the arm reads it
+            // (`if let lead = leading, let end = trailing { … .toolbar(end) }` threw `$t1 is not defined`).
             Cond::Let(pattern, value) | Cond::Case(pattern, value)
                 if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
                     && !self.var_rooted(value)
-                    && !self.through_class(value)) =>
+                    && !self.through_class(value))
+                    || (matches!(clause, Cond::Let(..))
+                        && matches!(pattern.kind, PatternKind::Bind(_))
+                        && matches!(
+                            self.ck.pattern_tys.get(&value.span),
+                            Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_))
+                        )) =>
             {
                 // `let x = v` unwraps; `case x = v` binds it whole.
                 let unwraps = matches!(clause, Cond::Let(..));
