@@ -22,6 +22,19 @@
 #   BLOOM_WAIT_FOR=<number> git push      (Gemies/Mention scripts/check-bloom-against-origin.sh --wait-for)
 # After the merge, sync the shared checkout (scripts/sync-shared-checkout.sh).
 set -euo pipefail
+# A UTF-8 locale whatever the caller's: the messages and titles hold non-ASCII text (…, accents), and under another locale bash reads the bytes
+# after a bare `$name` as part of its name (`upstream…: unbound variable`) and `tr` splits a title's letters. A variable before text is braced too.
+locales="$(locale -a 2>/dev/null || true)"
+for utf8 in C.UTF-8 en_US.UTF-8 C.utf8 en_US.utf8; do
+  if grep -qx "$utf8" <<<"$locales"; then
+    export LC_ALL="$utf8"
+    break
+  fi
+done
+case "${LC_ALL:-}" in
+  *[Uu][Tt][Ff]-8 | *[Uu][Tt][Ff]8) ;;
+  *) echo "ship: no UTF-8 locale on this machine (locale -a)" >&2; exit 2 ;;
+esac
 
 wait=false
 title=""
@@ -57,7 +70,7 @@ if [[ -z "$(git rev-list "$upstream..HEAD")" ]]; then
   exit 2
 fi
 if ! git merge-base --is-ancestor "$upstream" HEAD; then
-  say "rebasing onto $upstream…"
+  say "rebasing onto ${upstream}…"
   if ! git rebase --quiet "$upstream"; then
     git rebase --abort || true
     say "the rebase onto $upstream conflicts; resolve it by hand (nothing was changed)."

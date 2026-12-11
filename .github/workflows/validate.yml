@@ -188,6 +188,9 @@ jobs:
         run: |
           node --test scripts/test-changelog.mjs
           node scripts/changelog.mjs check
+      # scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8).
+      - name: Shell scripts brace a variable before text; ship.sh takes a UTF-8 locale
+        run: node --test scripts/test-ship.mjs
       - run: bun install --frozen-lockfile --ignore-scripts
       # Biome formatting + lint (config: biome.json), before the slower build.
       # Call the installed binary by path: a bare `bunx biome` that misses the

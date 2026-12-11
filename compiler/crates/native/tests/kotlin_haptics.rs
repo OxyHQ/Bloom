@@ -64,3 +64,54 @@ fn every_vibration_of_the_material_asks_the_scope() {
         }
     }
 }
+
+/// Every Kotlin file of the runtime.
+fn runtime_sources() -> Vec<(String, String)> {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android");
+    let mut out = Vec::new();
+    let mut dirs = vec![root.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).expect("runtime dir").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "kt") {
+                let text = std::fs::read_to_string(&path).expect("kotlin source");
+                out.push((path.strip_prefix(&root).unwrap().display().to_string(), text));
+            }
+        }
+    }
+    out
+}
+
+/// A long press vibrated twice: Compose's `combinedClickable` gives its own long-press haptic, and Bloom's `tick()` gave another;
+/// and Compose's did not ask `.haptics(false)`. Every `combinedClickable` of the runtime turns Compose's off, so the one vibration is
+/// Bloom's, behind the scope.
+#[test]
+fn a_long_press_vibrates_once_and_only_through_the_scope() {
+    let mut calls = 0;
+    for (file, text) in runtime_sources() {
+        for (at, _) in text.match_indices("combinedClickable(") {
+            if text[..at].ends_with("fun Modifier.")
+                || text[..at].trim_end().ends_with("import androidx.compose.foundation.")
+            {
+                continue;
+            }
+            calls += 1;
+            let call = &text[at..text[at..].find(") {").map_or(text.len(), |e| at + e)];
+            assert!(
+                call.contains("hapticFeedbackEnabled = false"),
+                "{file}: a combinedClickable keeps Compose's own haptic: {call}"
+            );
+        }
+    }
+    assert!(calls >= 2, "the runtime's long presses go through combinedClickable");
+}
+
+/// `PressAnchor` was written on every press and read nowhere: it is gone.
+#[test]
+fn no_press_records_bounds_nothing_reads() {
+    for (file, text) in runtime_sources() {
+        assert!(!text.contains("PressAnchor"), "{file}");
+    }
+}

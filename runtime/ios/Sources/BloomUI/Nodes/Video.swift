@@ -602,7 +602,8 @@ public struct Video: View {
   var startsPip = false
   /// The picture-in-picture window's previous and next: AVKit gives the window no such buttons, so iOS keeps them for the media controls.
   var previousVideo: (() -> Void)? = nil
-  var nextVideo: (() -> Void)? = nil
+  /// Not `nextVideo`: that is the up-next card (`upNext`), and two stored properties of one name did not compile.
+  var nextVideoAction: (() -> Void)? = nil
   var isMuted: Bool? = nil
   var isLooping: Bool? = nil
   var plays = false
@@ -710,7 +711,7 @@ public struct Video: View {
   /// Floats on its own as the reader leaves the app while it plays (`canStartPictureInPictureAutomaticallyFromInline`).
   public func startsPictureInPictureAutomatically(_ on: Bool = true) -> Video { var v = self; v.startsPip = on; return v }
   public func onPreviousVideo(_ action: @escaping () -> Void) -> Video { var v = self; v.previousVideo = action; return v }
-  public func onNextVideo(_ action: @escaping () -> Void) -> Video { var v = self; v.nextVideo = action; return v }
+  public func onNextVideo(_ action: @escaping () -> Void) -> Video { var v = self; v.nextVideoAction = action; return v }
   public func muted(_ on: Bool = true) -> Video { var v = self; v.isMuted = on; return v }
   public func loops(_ on: Bool = true) -> Video { var v = self; v.isLooping = on; return v }
   /// Plays while it is on screen and pauses off it (one plays at a time).

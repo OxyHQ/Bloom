@@ -433,8 +433,8 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
 /**
  * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
- * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
- * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap;
+ * runs the long press and not the tap, with ONE vibration: Bloom's own ([rememberLongPressTick], which
+ * `.haptics(false)` silences), never Compose's as well. With `.onDoubleTap { }`, a second tap runs it and not the tap;
  * `onDoubleTapAt` (`.onDoubleTap { point in … }`) is given where that tap went down, in dp from the view's top leading corner.
  * `.onPress(cond ? none : { … })` gives an optional press: `null` with no long press or double tap
  * is no press at all, as React Native's host without an `onPress`.
@@ -450,8 +450,6 @@ fun Modifier.bloomOnPress(
   onClickLabel: String? = null,
   onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
 ): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
-  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-  val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
   // `.pressFade(…)`: React Native's TouchableOpacity, the view at that opacity while pressed (in
   // 150 ms, back in 250 ms).
@@ -483,19 +481,19 @@ fun Modifier.bloomOnPress(
     }
   }
   if (onLongPress == null && doubleTap == null) {
-    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
-      anchor()
+    then(faded).clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
       action?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
-    then(faded).onPlaced { placed[0] = it }.then(downs).combinedClickable(
+    then(faded).then(downs).combinedClickable(
       interactionSource = source,
       indication = null,
       onClickLabel = onClickLabel,
+      // Compose's own long-press haptic is off: the hold vibrates once, Bloom's (`.haptics(false)` turns it off; Compose's ignored it).
+      hapticFeedbackEnabled = false,
       onLongClick = onLongPress?.let { hold ->
         {
-          anchor()
           // React Native's Pressable gives a long press Android's own haptic (the material's).
           tick()
           hold()
@@ -503,7 +501,6 @@ fun Modifier.bloomOnPress(
       },
       onDoubleClick = doubleTap,
     ) {
-      anchor()
       action?.invoke()
     }
   }
@@ -721,6 +718,8 @@ fun Modifier.bloomNodePress(
       interactionSource = interactionSource,
       indication = null,
       role = role,
+      // One vibration, Bloom's (`tick`, which `.haptics(false)` silences): Compose's own long-press haptic is off.
+      hapticFeedbackEnabled = false,
       onLongClick = {
         tick()
         onLongPress()
@@ -731,12 +730,10 @@ fun Modifier.bloomNodePress(
 
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
-  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val tick = rememberLongPressTick()
   val run by androidx.compose.runtime.rememberUpdatedState(action)
-  onPlaced { placed[0] = it }.pointerInput(Unit) {
+  pointerInput(Unit) {
     detectTapGestures(onLongPress = {
-      placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
       tick()
       run()
     })
@@ -810,39 +807,6 @@ fun Modifier.bloomSafeAreaPadding(edge: String, source: String): Modifier = if (
     )
     layout(placeable.width, constraints.constrainHeight(placeable.height + t + b)) { placeable.placeRelative(0, t) }
   }
-}
-
-/**
- * Where the view last pressed through `.onPress` is in its window (px), and when: what a host
- * presents from it (an island's "…" menu grows out of the glyph that was pressed).
- */
-object PressAnchor {
-  var left = 0f
-    private set
-  var top = 0f
-    private set
-  var width = 0f
-    private set
-  var height = 0f
-    private set
-  var at = 0L
-    private set
-
-  fun record(bounds: androidx.compose.ui.geometry.Rect) {
-    left = bounds.left
-    top = bounds.top
-    width = bounds.width
-    height = bounds.height
-    at = android.os.SystemClock.uptimeMillis()
-  }
-
-  /** The last press's bounds if it was within [withinMs], else none. */
-  fun recent(withinMs: Long = 1000L): androidx.compose.ui.geometry.Rect? =
-    if (at != 0L && android.os.SystemClock.uptimeMillis() - at <= withinMs) {
-      androidx.compose.ui.geometry.Rect(left, top, left + width, top + height)
-    } else {
-      null
-    }
 }
 
 /** Bloom's inherited `.disabled()`: a subtree's controls stop taking input. */
