@@ -414,21 +414,6 @@ fn an_app_that_proves_itself_links_play_integrity_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/AppIntegrityExterns.kt")), "{:?}", plain.files);
 }
 
-const FRAMED: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let stop = ParentWindow.listen(allowedOrigins: [\"https://mention.earth\"]) { message in\n        shown = message.origin\n        let _ = ParentWindow.post(jsonObject([\"ok\": Bool.encode(true)]), to: message.origin)\n      }\n      shown = ParentWindow.isFramed ? \"framed\" : \"alone\"\n      stop()\n    }\n  }\n}\n";
-
-#[test]
-fn an_app_that_reads_its_parent_window_links_the_no_op_externs_only_then() {
-    let p = project("parent-window", FRAMED, &["ParentWindow"]);
-    assert!(p.files.iter().any(|f| f.ends_with("std/ParentWindowExterns.kt")), "{:?}", p.files);
-    for call in ["parentWindowFramed(", "parentWindowListen(", "parentWindowPost("] {
-        assert!(p.std.contains(call), "{call}\n{}", p.std);
-    }
-    let plain = project("parent-window-none", PLAIN, &[]);
-    assert_eq!(p.manifest, plain.manifest);
-    assert_eq!(p.gradle, plain.gradle);
-    assert!(!plain.files.iter().any(|f| f.ends_with("std/ParentWindowExterns.kt")), "{:?}", plain.files);
-}
-
 const INSTALLED: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      shown = InstalledApps.isInstalled(android: \"so.oxy.allo\", ios: \"allo\") ? \"Allo\" : \"here\"\n    }\n  }\n}\n";
 
 #[test]

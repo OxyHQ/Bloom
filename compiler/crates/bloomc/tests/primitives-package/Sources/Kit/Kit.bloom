@@ -152,14 +152,6 @@ public func integrityOnTheWeb() async -> String {
   }
 }
 
-/// A page `bloom test` runs is framed by nothing: it hears nothing and posts nothing.
-public func parentOnTheWeb() -> String {
-  let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { _ in }
-  stop()
-  let posted = ParentWindow.post(jsonObject(["type": String.encode("ready")]), to: "https://mention.earth")
-  return "\(ParentWindow.isFramed) \(posted)"
-}
-
 /// A post a loose API sends (`@Lenient`'s test).
 public struct LoosePost: Codable {
   public let id: String

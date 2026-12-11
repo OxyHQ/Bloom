@@ -33,3 +33,21 @@ export function SVGIcon(path: Value<string>, viewBox: Value<string> = '0 0 24 24
   });
   return svg;
 }
+
+/**
+ * A 24-unit glyph as nodes, `size` pixels square, filled with the foreground and hidden from assistive technology: what a node draws for an
+ * icon of its own (a tab's, a grip's). Built with the DOM, never as markup, so a page under Trusted Types (`require-trusted-types-for 'script'`)
+ * draws it too.
+ */
+export function pathSvg(d: string, size: number): SVGSVGElement {
+  const svg = doc().createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'currentColor');
+  svg.setAttribute('aria-hidden', 'true');
+  const shape = doc().createElementNS(SVG_NS, 'path');
+  shape.setAttribute('d', d);
+  svg.appendChild(shape);
+  return svg;
+}
