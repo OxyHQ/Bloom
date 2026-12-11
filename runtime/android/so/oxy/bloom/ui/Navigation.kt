@@ -1189,6 +1189,9 @@ private fun <T : Any> TabPages(
 ) {
   // Each page's `.replacesBottomBar()`, kept by route.
   val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
+  // What each page scrolls, by route: a tab pressed again goes back to its top first (`TabScrollTargets`).
+  val scrolls = remember { mutableMapOf<Any, TabScrollTargets>() }
+  val reselectScope = rememberCoroutineScope()
   val base = LocalChromeInsets.current
   val insets = base.copy(bottom = base.bottom + barFootprint(tabBarStyle))
   // The bar folds as the page in front scrolls (the toolbar contract §3); a tab chosen opens it.
@@ -1375,6 +1378,7 @@ private fun <T : Any> TabPages(
           LocalChromeInsets provides (if (own.value) base else insets),
           LocalLayerVisible provides visible,
           LocalBarReplaced provides own,
+          LocalTabScroll provides scrolls.getOrPut(route) { TabScrollTargets() },
         ) {
           Box(asleep.fillMaxSize().nestedScroll(handoff)) { saved("tab:$route") { Screen { draw(nav.shown(route)) } } }
         }
@@ -1396,10 +1400,14 @@ private fun <T : Any> TabPages(
           val tab = tabs[index]
           val action = tab.action
           val reselect = tab.reselect
-          // The tab in front pressed again at its root is the screen's reselect (`Tab.onReselect`), never a push that changes nothing.
+          // The tab in front pressed again at its root: a page scrolled down goes back to its top, and at the top it is the screen's
+          // reselect (`Tab.onReselect`), never a push that changes nothing.
+          val again = tab.route == nav.selected && nav.top() == null
+          val page = scrolls[tab.route]
           when {
             action != null -> action()
-            reselect != null && tab.route == nav.selected && nav.top() == null -> reselect()
+            again && page != null && !page.atTop() -> page.main?.let { target -> reselectScope.launch { target.toTop() } }
+            again && reselect != null -> reselect()
             else -> nav.push(tab.route)
           }
         },
