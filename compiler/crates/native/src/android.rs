@@ -1377,7 +1377,12 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     )?;
     write(
         &dir.join("gradle.properties"),
-        "org.gradle.jvmargs=-Xmx3072m\nandroid.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkotlin.code.style=official\n# Bloom writes the sources just before each build: Gradle hashes them as it starts rather than trusting its file-system watcher,\n# which missed those writes and reported a changed program up to date (the APK of the build before).\norg.gradle.vfs.watch=false\n",
+        "org.gradle.jvmargs=-Xmx4g\n\
+# The Kotlin daemon compiles the app with the runtime in one module (Mention's is ~10 MB of Kotlin). Its own heap, not the 3 GB it\n\
+# inherited from Gradle's (GC overhead limit exceeded on CI, 2026-12-11), and an 8 MB thread stack: Compose's applier inference\n\
+# recurses once per bound composable, past Linux's 1 MB default (a StackOverflowError on CI; macOS's default is 2 MB).\n\
+kotlin.daemon.jvmargs=-Xmx6g -Xss8m\n\
+android.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkotlin.code.style=official\n# Bloom writes the sources just before each build: Gradle hashes them as it starts rather than trusting its file-system watcher,\n# which missed those writes and reported a changed program up to date (the APK of the build before).\norg.gradle.vfs.watch=false\n",
     )?;
     write(
         &dir.join("gradle/wrapper/gradle-wrapper.properties"),

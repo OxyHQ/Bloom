@@ -91,6 +91,16 @@ fn the_android_project_is_written() {
     );
     // aapt refuses `--` inside an XML comment.
     assert!(!manifest.split("<!--").skip(1).any(|c| c.split("-->").next().unwrap_or("").contains("--")));
+    // The Kotlin daemon gets its own heap and a deep thread stack: inheriting Gradle's 3 GB and Linux's 1 MB stack, a whole app
+    // (Mention) died in kotlinc with GC overhead limit exceeded and a StackOverflowError in Compose's applier inference on CI.
+    let properties = std::fs::read_to_string(dir.join("gradle.properties")).unwrap_or_default();
+    let daemon =
+        properties.lines().find_map(|line| line.strip_prefix("kotlin.daemon.jvmargs=")).unwrap_or_default();
+    assert!(
+        daemon.split(' ').any(|arg| arg == "-Xmx6g") && daemon.split(' ').any(|arg| arg == "-Xss8m"),
+        "{properties}"
+    );
+    assert!(properties.lines().any(|line| line == "org.gradle.jvmargs=-Xmx4g"), "{properties}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
