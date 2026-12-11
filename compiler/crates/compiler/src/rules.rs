@@ -63,6 +63,13 @@ pub struct Chain<'s> {
     /// two levels down from the chain it hands to [`Rules::chain`]; deeper
     /// chains are [`Rules::chain`]'s own when the walk reaches them.
     pub children: Vec<Child<'s>>,
+    /// The constructor's name as written (`HStack`, `VStack`, `Text`); empty
+    /// when a front end does not read it.
+    pub constructor: &'s str,
+    /// What a text shows, by the name of the value it reads: `profile.displayName`
+    /// is `displayName`, `name ?? ""` is `name`, `"@\(handle)"` is `handle`;
+    /// none for a literal, a call or a front end that does not read it.
+    pub subject: Option<&'s str>,
 }
 
 pub struct Modifier<'s> {
@@ -182,12 +189,14 @@ impl Rules {
             self.errors.push(problem);
         }
         // One Button and one Surface (ADR 0015): warnings while the apps move to them.
-        self.warnings.extend(hand_made_button(chain));
+        self.warnings.extend(hand_made_button(chain, self.place.in_list));
         self.warnings.extend(repainted_button(chain));
         self.warnings.extend(colour_by_scheme(chain));
         if let Some(problem) = light_on_a_stand_in(chain) {
             self.errors.push(problem);
         }
+        self.warnings.extend(unlimited_identity_in_row(chain));
+        self.warnings.extend(spacer_box(chain));
         glass
     }
 
@@ -452,9 +461,12 @@ const PAINT: &[&str] = &["background", "glass", "corner", "border", "ring", "blu
 
 /// A view with `.onPress` that paints itself as a control (or has `.role(.button)`): a button made by hand, which draws its own sizes,
 /// states and target. ADR 0015: every press that looks like a button is Bloom's `Button`.
-fn hand_made_button(chain: &Chain) -> Option<Problem> {
+fn hand_made_button(chain: &Chain, in_list: bool) -> Option<Problem> {
     if !NOT_CONTROLS.contains(&chain.kind) || !chain.has("onPress") {
         return None;
+    }
+    if let Some(problem) = hand_made_icon_or_text_button(chain, in_list) {
+        return Some(problem);
     }
     let role_button = chain.modifiers.iter().any(|m| {
         m.name == "role" && matches!(&m.value, Value::Path { root: "button", .. } | Value::Str("button"))
@@ -476,6 +488,128 @@ fn hand_made_button(chain: &Chain) -> Option<Problem> {
         message: format!("a button made by hand: `.onPress` on a view that paints itself ({why})"),
         help: Some(format!("use Bloom's Button, which draws the sizes, states and target: {instead}")),
         docs: vec![Doc::Node("button")],
+    })
+}
+
+/// The inks that say a text is something to press: the accent and its kin.
+const ACCENT_INKS: &[&str] = &["primary", "primaryText", "accent", "tint", "link", "vivid"];
+
+/// A bare `Icon(…)` with `.onPress` (an icon button drawn by hand: no target, no states, no label), or a `Text` with `.onPress` drawn as
+/// something to press (the accent's ink, an underline, `.role(.link)`) that is no `.link(…)`: a text button or a link made by hand ("See
+/// more" in the accent). A text that opens what it names in the reading ink (an author's name in a post) is content, not a control, and
+/// so are a rich text's runs (`Text(..runs.map { r in Text(r.text).foreground(.primary).onPress { … } })`: a mention, a hashtag, a link
+/// in a post's words), drawn per item of a `.map`.
+fn hand_made_icon_or_text_button(chain: &Chain, in_list: bool) -> Option<Problem> {
+    let (message, instead) = match chain.kind {
+        "icon" => (
+            "an icon button made by hand: `.onPress` on an `Icon`".to_string(),
+            "Button(Icon(…)).iconOnly().style(.plain).size(.compact) (or .style(.glass), .shape(.circle)), with .label(…)",
+        ),
+        "text" if !chain.has("link") && !in_list => {
+            let accent = chain.modifiers.iter().find(|m| {
+                matches!(m.name, "foreground" | "foregroundStyle" | "foregroundColor")
+                    && matches!(&m.value, Value::Path { root, .. } if ACCENT_INKS.contains(root))
+            });
+            let drawn = accent.map(|m| format!("`.{}`", m.name)).or_else(|| {
+                chain.modifiers.iter().find_map(|m| match (m.name, &m.value) {
+                    ("underline", _) => Some("`.underline()`".to_string()),
+                    ("role", Value::Path { root: "link", .. } | Value::Str("link")) => {
+                        Some("`.role(.link)`".to_string())
+                    }
+                    _ => None,
+                })
+            })?;
+            (
+                format!(
+                    "a text button made by hand: `.onPress` on a `Text` drawn as something to press ({drawn})"
+                ),
+                "Button(\"…\").style(.plain) for an action (\"See more\", \"Show all\"), or the text's own `.link(href)` for an address (with `.onPress` for an app's route)",
+            )
+        }
+        _ => return None,
+    };
+    Some(Problem {
+        span: chain.root,
+        message,
+        help: Some(format!("use Bloom's Button, which draws the sizes, states, target and focus: {instead}")),
+        docs: vec![Doc::Node("button")],
+    })
+}
+
+/// The names of a value a row shows on one line: who it is (`name`, `displayName`, `username`, `handle`), what it is called
+/// (`title`, `subtitle`), where it goes (`url`, `domain`, `host`, `email`). Read case-blind, by the end of the name.
+const IDENTITY_NAMES: &[&str] = &["name", "username", "handle", "title", "url", "domain", "host", "email"];
+
+fn is_identity(subject: &str) -> bool {
+    let lower = subject.to_ascii_lowercase();
+    IDENTITY_NAMES.iter().any(|name| lower.ends_with(name))
+}
+
+fn limited(chain: &Chain) -> bool {
+    chain.has("lines") || chain.has("lineLimit")
+}
+
+/// An `HStack` (a row) holding a name, a handle, a title or an address with no line limit, directly or in a column of the row (the
+/// avatar beside a `VStack { name; handle }`): a long one wraps the row onto lines it never had, or pushes its neighbours out of a card.
+/// `.lines(1)` ellipsizes it inside its column (`.lines(2)` for a title that may take two).
+fn unlimited_identity_in_row(chain: &Chain) -> Vec<Problem> {
+    if chain.constructor != "HStack" {
+        return Vec::new();
+    }
+    let mut texts: Vec<&Chain> = Vec::new();
+    for child in chain.child_chains() {
+        match child.kind {
+            "text" => texts.push(child),
+            "stack" if child.constructor == "VStack" => {
+                texts.extend(child.child_chains().filter(|c| c.kind == "text"));
+            }
+            _ => {}
+        }
+    }
+    texts
+        .into_iter()
+        // A row the language writes for a form (`Toggle(title, isOn:)`, a settings row) carries the form's own span: its
+        // label wraps as a setting's does, and is not the app's row.
+        .filter(|text| text.root.start > chain.root.start)
+        .filter(|text| !limited(text) && text.subject.is_some_and(is_identity))
+        .map(|text| {
+            let subject = text.subject.unwrap_or_default();
+            Problem {
+                span: text.root,
+                message: format!("`{subject}` in a row with no line limit: a long one wraps the row or overflows its card"),
+                help: Some(
+                    "give it `.lines(1)` (`.lines(2)` for a title that may take two), and let its column give way (`.grow()` or `.shrink(.normal)`) so the ellipsis falls inside the row".into(),
+                ),
+                docs: vec![Doc::modifier("lines")],
+            }
+        })
+        .collect()
+}
+
+/// An empty stack given a size (`VStack {}.frame(height: 12)`), or a `Spacer()` given one: a box that holds room, a gap made by hand.
+/// The room between views is their stack's `spacing`, the room inside one its padding (Bloom's flow layout). A painted empty box (a
+/// divider, a placeholder's bar, a dot), one that is pressed or lit, is a drawing, not a gap, and is left alone.
+fn spacer_box(chain: &Chain) -> Option<Problem> {
+    let empty_stack = matches!(chain.kind, "stack" | "zstack") && chain.children.is_empty();
+    if !empty_stack && chain.kind != "spacer" {
+        return None;
+    }
+    let sized = chain.modifiers.iter().find(|m| matches!(m.name, "frame" | "height" | "width" | "size"))?;
+    let drawn = chain.modifiers.iter().any(|m| {
+        PAINT.contains(&m.name)
+            || matches!(m.name, "onPress" | "aliaLight" | "aliaVoice" | "skeleton" | "shimmer" | "fill")
+    });
+    if drawn {
+        return None;
+    }
+    let what = if chain.kind == "spacer" { "a `Spacer()` given a size" } else { "an empty box given a size" };
+    Some(Problem {
+        span: sized.span,
+        message: format!("{what}: a gap made by hand (`.{}`)", sized.name),
+        help: Some(
+            "the room between views is their stack's `spacing` (`VStack(spacing: .lg)`), the room inside one its `.padding`; a flexible `Spacer()` takes no size".into(),
+        ),
+        docs: vec![Doc::Node("spacer")],
     })
 }
 

@@ -154,12 +154,21 @@ fn describe<'e>(
         current = member.object.without_parentheses();
     }
     modifiers.reverse();
+    let constructor = match current {
+        Expression::CallExpression(call) => match &call.callee {
+            Expression::Identifier(identifier) => identifier.name.as_str(),
+            _ => "",
+        },
+        _ => "",
+    };
     Chain {
         kind: chain_kind(expression, module, scoping),
         span: expression.span(),
         root,
         modifiers,
         children,
+        constructor,
+        subject: None,
     }
 }
 

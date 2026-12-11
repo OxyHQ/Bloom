@@ -51,6 +51,26 @@ fn peel(mut expr: &Expr) -> &Expr {
     expr
 }
 
+/// What a text shows, by the name of the value it reads (`rules::Chain::subject`): a name, a field's name, the
+/// left of a `??`, a value's method (`name.trimmed()`), the last value a string interpolates.
+fn subject(expr: &Expr) -> Option<&str> {
+    match &peel(expr).kind {
+        ExprKind::Name(name) => Some(name.as_str()),
+        ExprKind::Field(_, field) | ExprKind::OptField(_, field) => Some(field.name.as_str()),
+        ExprKind::Binary(BinaryOp::Default, left, _) => subject(left),
+        ExprKind::Force(inner) => subject(inner),
+        ExprKind::Call(call) => match &call.callee.kind {
+            ExprKind::Field(recv, _) | ExprKind::OptField(recv, _) => subject(recv),
+            _ => None,
+        },
+        ExprKind::Str { parts, .. } => parts.iter().rev().find_map(|part| match part {
+            StrPart::Interp(value) => subject(value),
+            StrPart::Text(_) => None,
+        }),
+        _ => None,
+    }
+}
+
 struct Walker<'c> {
     ck: &'c CheckResult,
     rules: Rules,
@@ -368,7 +388,26 @@ impl Walker<'_> {
             (ExprKind::Call(call), 1..) => self.children(root, call, depth - 1),
             _ => Vec::new(),
         };
-        Some(Chain { kind, span: span(expr.span), root: span(root.span), modifiers, children })
+        let (constructor, subject) = match &root.kind {
+            ExprKind::Call(call) => {
+                let constructor = match &call.callee.kind {
+                    ExprKind::Name(name) => name.as_str(),
+                    _ => "",
+                };
+                let first = call.args.iter().find(|a| a.label.is_none());
+                (constructor, first.filter(|_| kind == "text").and_then(|a| subject(&a.value)))
+            }
+            _ => ("", None),
+        };
+        Some(Chain {
+            kind,
+            span: span(expr.span),
+            root: span(root.span),
+            modifiers,
+            children,
+            constructor,
+            subject,
+        })
     }
 
     fn child<'e>(&self, expr: &'e Expr, depth: u8) -> Child<'e> {
