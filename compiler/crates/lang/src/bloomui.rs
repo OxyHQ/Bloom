@@ -310,6 +310,8 @@ const OWN_ICONS: &[&str] = &[
     "Menu",
     "MediaAttachment",
     "GifAttachment",
+    "LiveRoom",
+    "LiveRoomFill",
 ];
 
 /// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).

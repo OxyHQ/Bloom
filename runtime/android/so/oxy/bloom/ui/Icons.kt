@@ -1130,6 +1130,10 @@ object Icons {
   val live = IconData(listOf("M16 4C16.5523 4 17 4.44772 17 5V9.2L22.2133 5.55071C22.4395 5.39235 22.7513 5.44737 22.9096 5.6736C22.9684 5.75764 23 5.85774 23 5.96033V18.0397C23 18.3158 22.7761 18.5397 22.5 18.5397C22.3974 18.5397 22.2973 18.5081 22.2133 18.4493L17 14.8V19C17 19.5523 16.5523 20 16 20H2C1.44772 20 1 19.5523 1 19V5C1 4.44772 1.44772 4 2 4H16ZM15 6H3V18H15V6ZM7.4 8.82867C7.47607 8.82867 7.55057 8.85036 7.61475 8.8912L11.9697 11.6625C12.1561 11.7811 12.211 12.0284 12.0924 12.2148C12.061 12.2641 12.0191 12.306 11.9697 12.3375L7.61475 15.1088C7.42837 15.2274 7.18114 15.1725 7.06254 14.9861C7.02169 14.9219 7 14.8474 7 14.7713V9.22867C7 9.00776 7.17909 8.82867 7.4 8.82867ZM21 8.84131L17 11.641V12.359L21 15.1587V8.84131Z"), 24f, 24f, null)
   /** `.liveLine`: RiLiveLine. */
   val liveLine = live
+  /** `.liveRoom`: LiveRoomIcon. */
+  val liveRoom = IconData(listOf("M5.63 15.66A9 9 0 1 1 9.92 18.96L4.45 20.75Q3.4 21.05 3.6 20ZM10 16.83A7 7 0 1 0 7.97 15.37L6.8 17.88ZM9.5 6.1A1 1 0 0 1 10.5 7.1V13.9A1 1 0 0 1 8.5 13.9V7.1A1 1 0 0 1 9.5 6.1ZM13 5A1 1 0 0 1 14 6V15A1 1 0 0 1 12 15V6A1 1 0 0 1 13 5ZM16.5 7.2A1 1 0 0 1 17.5 8.2V12.8A1 1 0 0 1 15.5 12.8V8.2A1 1 0 0 1 16.5 7.2Z"), 24f, 24f, null)
+  /** `.liveRoomFill`: LiveRoomFillIcon. */
+  val liveRoomFill = IconData(listOf("M5.63 15.66A9 9 0 1 1 9.92 18.96L4.45 20.75Q3.4 21.05 3.6 20ZM8.7 5.4A1.15 1.15 0 0 0 7.55 6.55V14.45A1.15 1.15 0 0 0 9.85 14.45V6.55A1.15 1.15 0 0 0 8.7 5.4ZM13.2 4.1A1.15 1.15 0 0 0 12.05 5.25V15.75A1.15 1.15 0 0 0 14.35 15.75V5.25A1.15 1.15 0 0 0 13.2 4.1ZM17.65 6.65A1.15 1.15 0 0 0 16.5 7.8V13.2A1.15 1.15 0 0 0 18.8 13.2V7.8A1.15 1.15 0 0 0 17.65 6.65Z"), 24f, 24f, null)
   /** `.loader4`: RiLoader4Line. */
   val loader4 = IconData(listOf("M18.364 5.63604L16.9497 7.05025C15.683 5.7835 13.933 5 12 5C8.13401 5 5 8.13401 5 12C5 15.866 8.13401 19 12 19C15.866 19 19 15.866 19 12H21C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C14.4853 3 16.7353 4.00736 18.364 5.63604Z"), 24f, 24f, null)
   /** `.loader4Line`: RiLoader4Line. */
@@ -2122,6 +2126,7 @@ object Icons {
     icon === home5 -> home5Fill
     icon === information -> informationFill
     icon === like -> likeFill
+    icon === liveRoom -> liveRoomFill
     icon === mail -> mailFill
     icon === mapPin -> mapPinFill
     icon === mapPin2 -> mapPin2Fill
@@ -2695,6 +2700,7 @@ object Icons {
     "listView" -> listView to listView
     "live" -> live to live
     "liveLine" -> liveLine to liveLine
+    "liveRoom" -> liveRoom to liveRoomFill
     "loader4" -> loader4 to loader4
     "loader4Line" -> loader4Line to loader4Line
     "lock" -> lock to lock
