@@ -483,7 +483,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "accordion.size(size: controlSize)", constructor: "Accordion", call: "Accordion().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
     TokenParam { label: "accordion.revealMotion(timedMotion)", constructor: "Accordion", call: "Accordion().revealMotion(@)", sets: &["timedMotion"], tokens: &[], opacity: false },
     TokenParam { label: "accordionTrigger.indicator(view)", constructor: "AccordionTrigger", call: "AccordionTrigger().indicator(@)", sets: &[], tokens: &[], opacity: false },
-    TokenParam { label: "codeLines.size(size: codeLinesSize)", constructor: "CodeLines", call: "CodeLines().size(@)", sets: &["codeLinesSize"], tokens: &[], opacity: false },
     TokenParam { label: "stepper.size(size: stepperSize)", constructor: "Stepper", call: "Stepper().size(@)", sets: &["stepperSize"], tokens: &[], opacity: false },
     TokenParam { label: "stepper.style(style: stepperStyle)", constructor: "Stepper", call: "Stepper().style(@)", sets: &["stepperStyle"], tokens: &[], opacity: false },
     TokenParam { label: "stepperRow.size(size: stepperSize)", constructor: "StepperRow", call: "StepperRow().size(@)", sets: &["stepperSize"], tokens: &[], opacity: false },
