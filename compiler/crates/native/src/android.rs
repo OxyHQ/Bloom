@@ -269,6 +269,11 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/DocumentHead.kt"),
     ),
     ("so/oxy/bloom/ui/Share.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Share.kt")),
+    // What another app shares to this one (`App(shareTarget:)`): the route it opens.
+    (
+        "so/oxy/bloom/ui/ShareTarget.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ShareTarget.kt"),
+    ),
     // Every link the app opens: its own addresses in the app, the web in a Custom Tab, other schemes in the system's apps.
     ("so/oxy/bloom/ui/Links.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Links.kt")),
     ("so/oxy/bloom/ui/Paging.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Paging.kt")),
@@ -1481,6 +1486,29 @@ dependencies {{
         }
         links.push_str("      </intent-filter>\n");
     }
+    // `App(shareTarget:)`: the app in the system's share menu, one item shared (`ACTION_SEND`) of any of its types, and several
+    // files at once (`ACTION_SEND_MULTIPLE`) of its file types. The activity hands the share to the route (`BloomShareTarget`).
+    if let Some(target) = &app.share_target {
+        let data = |types: &mut dyn Iterator<Item = &String>| -> String {
+            types.map(|t| format!("        <data android:mimeType=\"{}\" />\n", xml(t))).collect()
+        };
+        let _ = std::fmt::Write::write_fmt(
+            &mut links,
+            format_args!(
+                "      <intent-filter>\n        <action android:name=\"android.intent.action.SEND\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n{}      </intent-filter>\n",
+                data(&mut target.types.iter())
+            ),
+        );
+        if target.file_types().next().is_some() {
+            let _ = std::fmt::Write::write_fmt(
+                &mut links,
+                format_args!(
+                    "      <intent-filter>\n        <action android:name=\"android.intent.action.SEND_MULTIPLE\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n{}      </intent-filter>\n",
+                    data(&mut target.file_types())
+                ),
+            );
+        }
+    }
     // `App(permissions:, declaredPermissions:, queries:)`: what the app asks for, what it defines for
     // the apps of its signer, and the packages and providers it can see.
     let declared = app.android_declared_permissions();
@@ -1709,13 +1737,18 @@ dependencies {{
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ConnectionFrame.kt"),
     )?;
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
+    // The route a share opens (`App(shareTarget:)`), a Kotlin string; `null` where the app is no share target.
+    let share_path = app.share_target.as_ref().map_or_else(
+        || "null".to_string(),
+        |t| format!("\"{}\"", t.path.replace('\\', "\\\\").replace('"', "\\\"").replace('$', "\\$")),
+    );
     // A program that awaits `confirm`/`alert` has the host's dialogs at its root.
     let root = if compiles_std(program, "Dialogs") { "App(); so.oxy.bloom.ui.DialogHost()" } else { "App()" };
     let id_dir: std::path::PathBuf = namespace.split('.').collect();
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) intent?.data?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ so.oxy.bloom.ui.BloomLinkHost {{ so.oxy.bloom.ui.PictureInPictureHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }} }}\n      }}\n    }}\n  }}\n\n  // Leaving the app while a video plays floats it (`BloomPictureInPicture`; Android 12+ enters on its own), and the window's comings and\n  // goings draw the video alone or the app again.\n  override fun onUserLeaveHint() {{\n    super.onUserLeaveHint()\n    so.oxy.bloom.ui.BloomPictureInPicture.leaving(this)\n  }}\n\n  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {{\n    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n    so.oxy.bloom.ui.BloomPictureInPicture.changed(isInPictureInPictureMode)\n  }}\n\n  // A deep link while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    intent.data?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used. The volume keys while a\n  // video plays set the app's sound too (`BloomAudio.volumeKey`), and change the volume as always.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {{\n    so.oxy.bloom.ui.BloomAudio.volumeKey(event)\n    return so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport androidx.compose.runtime.CompositionLocalProvider\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\nimport so.oxy.bloom.ui.LocalSystemBars\nimport so.oxy.bloom.ui.bloomSystemBars\nimport so.oxy.bloom.ui.ConnectionFrame\nimport so.oxy.bloom.ui.Navigation\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n{register_catalogs}{register_results}    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    // A deep link or a share (`App(shareTarget:)`) that started the app opens its route as the stack starts.\n    if (savedInstanceState == null) (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent?.data)?.let {{ Navigation.open(it) }}\n    setContent {{\n      // The app's root view may set the scheme (`.colorScope`): the system bars follow it.\n      CompositionLocalProvider(LocalSystemBars provides this@MainActivity.bloomSystemBars()) {{\n        BloomThemeProvider {{ so.oxy.bloom.ui.BloomLinkHost {{ so.oxy.bloom.ui.PictureInPictureHost {{ ConnectionFrame(R.raw.bloom_connection_messages) {{ {root}; so.oxy.bloom.ui.BloomToastStack() }} }} }} }}\n      }}\n    }}\n  }}\n\n  // Leaving the app while a video plays floats it (`BloomPictureInPicture`; Android 12+ enters on its own), and the window's comings and\n  // goings draw the video alone or the app again.\n  override fun onUserLeaveHint() {{\n    super.onUserLeaveHint()\n    so.oxy.bloom.ui.BloomPictureInPicture.leaving(this)\n  }}\n\n  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {{\n    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n    so.oxy.bloom.ui.BloomPictureInPicture.changed(isInPictureInPictureMode)\n  }}\n\n  // A deep link or a share while the app runs (`singleTask`): its route, over the screen in front.\n  override fun onNewIntent(intent: android.content.Intent) {{\n    super.onNewIntent(intent)\n    (so.oxy.bloom.ui.BloomShareTarget.route(this, intent, {share_path}) ?: intent.data)?.let {{ Navigation.open(it) }}\n  }}\n\n  // A key of a physical keyboard goes to the app's `.keyboardShortcut`s first; the views get what no shortcut used. The volume keys while a\n  // video plays set the app's sound too (`BloomAudio.volumeKey`), and change the volume as always.\n  override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {{\n    so.oxy.bloom.ui.BloomAudio.volumeKey(event)\n    return so.oxy.bloom.ui.BloomShortcuts.dispatch(this, event) || super.dispatchKeyEvent(event)\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME

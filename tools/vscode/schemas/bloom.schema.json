@@ -318,6 +318,25 @@
           },
           "description": "Web hosts whose https addresses the app opens (Android App Links, iOS Universal Links), such as \"mention.org\"."
         },
+        "shareTarget": {
+          "type": "object",
+          "description": "The app in the system's share menu: a share opens the route at path with its text, title and (Android) files as the query.",
+          "additionalProperties": false,
+          "required": ["path"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The route a share opens, such as \"/compose\"."
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The MIME types offered, such as \"text/*\", \"image/*\", \"video/*\"; by default \"text/*\"."
+            }
+          }
+        },
         "icon": {
           "$ref": "#/definitions/file",
           "description": "A square PNG, or an icon pack's directory."

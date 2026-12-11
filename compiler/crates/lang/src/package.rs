@@ -216,6 +216,10 @@ pub struct AppSettings {
     /// opens (Android App Links, verified against each host's `/.well-known/assetlinks.json`; iOS
     /// Universal Links). A link's path is the route's, as the router's table writes it.
     pub links: Vec<String>,
+    /// `shareTarget: ShareTarget(path: "/compose", types: ["text/*", "image/*", "video/*"])`: the app is offered in the
+    /// system's share menu for these types, and a share opens the route at `path` with what it carries as the query
+    /// (docs/bloom-toolchain.mdx, "Share target").
+    pub share_target: Option<ShareTarget>,
     /// The app's icon, relative to the package root: a square PNG, or an icon pack, a directory
     /// whose `android/res/` holds the launcher's mipmaps as Android Studio's Image Asset writes
     /// them (`mipmap-<density>/ic_launcher*.png`, `mipmap-anydpi-v26/ic_launcher.xml`), beside
@@ -355,6 +359,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "title",
     "schemes",
     "links",
+    "shareTarget",
     "icon",
     "adaptiveIcon",
     "splash",
@@ -511,6 +516,26 @@ impl AppSettings {
 
 fn xml_attribute(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// `shareTarget: ShareTarget(path: "/compose", types: ["text/*", "image/*"])`: the app as a target of the system's share
+/// menu (Android's `ACTION_SEND` and `ACTION_SEND_MULTIPLE`, the web manifest's `share_target`). A share opens the route at
+/// `path` with its query: `text` (what was shared as text, a link included), `title` (its subject) and, on Android, `files`
+/// (the shared files' `content:` addresses, one per line, which `HTTPClient.upload(file:)` reads) with `fileTypes` (their MIME
+/// types, a line each).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ShareTarget {
+    /// The route a share opens, as the router's table writes it (`/compose`).
+    pub path: String,
+    /// The MIME types offered (`text/*`, `image/*`, `video/*`, `image/png`…); by default `text/*`.
+    pub types: Vec<String>,
+}
+
+impl ShareTarget {
+    /// The types that are files rather than text: what `ACTION_SEND_MULTIPLE` is offered for.
+    pub fn file_types(&self) -> impl Iterator<Item = &String> {
+        self.types.iter().filter(|t| !t.starts_with("text/"))
+    }
 }
 
 /// `adaptiveIcon: AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`:
@@ -1822,6 +1847,9 @@ impl Eval<'_> {
         if let Some(v) = self.take(&mut args, "adaptiveIcon") {
             settings.adaptive_icon = self.adaptive_icon(v);
         }
+        if let Some(v) = self.take(&mut args, "shareTarget") {
+            settings.share_target = self.share_target(v);
+        }
         if let Some(v) = self.take(&mut args, "build") {
             match v.value {
                 Value::Int(n) if n > 0 && n <= i64::from(u32::MAX) => settings.build = Some(n as u32),
@@ -2220,6 +2248,61 @@ impl Eval<'_> {
     }
 
     /// `Expo(entry: "expo-router/entry", overrides: "Native")`.
+    /// `ShareTarget(path: "/compose", types: ["text/*", "image/*"])`.
+    fn share_target(&mut self, value: Spanned) -> Option<ShareTarget> {
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "ShareTarget") {
+            self.error(
+                Diagnostic::error("B0811", value.span, "`shareTarget:` is a `ShareTarget(…)`")
+                    .label("expected `ShareTarget(path: \"/compose\", types: [\"text/*\"])`")
+                    .help("write `shareTarget: ShareTarget(path: \"/compose\")`")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        let mut args = self.labeled(value, "ShareTarget", None, &["path", "types"])?;
+        let (path, path_span) =
+            self.required(&mut args, "path", "ShareTarget").and_then(|v| self.string(v, "`path:`"))?;
+        if !path.starts_with('/') || path.contains('?') || path.contains('#') {
+            self.error(
+                Diagnostic::error("B0811", path_span, format!("\"{path}\" is not a route's path"))
+                    .label("a share opens a route: its path, starting with `/`, without a query")
+                    .help("write the route's path, such as `path: \"/compose\"`")
+                    .toolchain(SPEC),
+            );
+        }
+        let mut types = Vec::new();
+        if let Some(v) = self.take(&mut args, "types")
+            && let Some((items, _)) = self.array(v, "`types:`")
+        {
+            for item in items {
+                if let Some((mime, span)) = self.string(item, "a MIME type") {
+                    let parts: Vec<&str> = mime.split('/').collect();
+                    let valid = parts.len() == 2
+                        && parts.iter().all(|p| {
+                            !p.is_empty()
+                                && p.chars().all(|c| {
+                                    c.is_ascii_lowercase() || c.is_ascii_digit() || "*.+-".contains(c)
+                                })
+                        });
+                    if !valid {
+                        self.error(
+                            Diagnostic::error("B0811", span, format!("\"{mime}\" is not a MIME type"))
+                                .label("a type is `type/subtype`, lowercase, the subtype `*` for every one")
+                                .help("write a type such as \"text/*\", \"image/*\" or \"video/mp4\"")
+                                .toolchain(SPEC),
+                        );
+                    } else if !types.contains(&mime) {
+                        types.push(mime);
+                    }
+                }
+            }
+        }
+        if types.is_empty() {
+            types.push("text/*".to_string());
+        }
+        Some(ShareTarget { path, types })
+    }
+
     /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.
     fn adaptive_icon(&mut self, value: Spanned) -> Option<AdaptiveIcon> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "AdaptiveIcon") {
@@ -3139,6 +3222,35 @@ let package = Package(
             r#"let package = Package(name: "A", app: App(links: ["https://mention.org/p", "Mention.org", "localhost"]), targets: [.app("A")])"#,
         );
         assert_eq!(e.iter().filter(|e| e.contains("is not a web host")).count(), 3, "{e:?}");
+    }
+
+    /// `shareTarget: ShareTarget(…)`: the route a share opens and the types it is offered for, `text/*` by default.
+    #[test]
+    fn reads_the_share_target() {
+        let m = parse(
+            r#"let package = Package(
+  name: "Mention",
+  app: App(shareTarget: ShareTarget(path: "/compose", types: ["text/*", "image/*", "video/*", "image/*"])),
+  targets: [.app("Mention")]
+)"#,
+            "Package.bloom",
+        )
+        .unwrap();
+        let target = m.app.share_target.clone().unwrap();
+        assert_eq!(target.path, "/compose");
+        assert_eq!(target.types, ["text/*", "image/*", "video/*"]);
+        assert_eq!(target.file_types().cloned().collect::<Vec<_>>(), ["image/*", "video/*"]);
+        let plain = parse(
+            r#"let package = Package(name: "A", app: App(shareTarget: ShareTarget(path: "/write")), targets: [.app("A")])"#,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(plain.app.share_target.unwrap().types, ["text/*"]);
+        let e = errors(
+            r#"let package = Package(name: "A", app: App(shareTarget: ShareTarget(path: "compose?x=1", types: ["image", "Image/PNG"])), targets: [.app("A")])"#,
+        );
+        assert!(e.iter().any(|e| e.contains("is not a route's path")), "{e:?}");
+        assert_eq!(e.iter().filter(|e| e.contains("is not a MIME type")).count(), 2, "{e:?}");
     }
 
     /// `adaptiveIcon: AdaptiveIcon(…)`: Android's adaptive launcher icon, and the files every

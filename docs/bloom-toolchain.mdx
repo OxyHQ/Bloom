@@ -770,6 +770,26 @@ Native's own Gradle plugin (ADR 0002, section 7):
     while the app runs.
   - A host that keeps its own activity calls `Navigation.open(intent.data)` itself.
   - A case whose values no path segment can hold (a list, a record) is never opened by a link.
+- **Share target.** `shareTarget:` offers the app in the system's share menu, and a share opens the
+  route at `path` with what it carries as that route's query: `text` (the text shared, a link
+  included), `title` (its subject) and, on Android, `files` (the shared files' `content:` addresses,
+  one per line, at most ten) with `fileTypes` (each one's MIME type, a line each, in the same order).
+
+  ```swift
+  shareTarget: ShareTarget(path: "/compose", types: ["text/*", "image/*", "video/*"]),
+  ```
+
+  In `bloom.json` it is `"shareTarget": { "path": "/compose", "types": ["text/*", "image/*"] }`.
+
+  - `types` are MIME types, `text/*` by default. Android offers the app for one item of any of them
+    (`ACTION_SEND`) and for several files of the ones that are not text (`ACTION_SEND_MULTIPLE`).
+  - The generated activity hands a share to the route at a cold start and while the app runs
+    (`BloomShareTarget.route`), the way it hands a deep link to `Navigation.open`.
+  - The route reads them as its params (`let text: String?`, `let files: String?`, `let fileTypes: String?`). The app reads
+    the files itself, while it runs: `HTTPClient.upload(file: URL(string: line))` streams one.
+  - The web manifest's `share_target` sends `title`, `text` and `url` to the same route (`GET`):
+    a web app installed from the browser is offered in the share menu for links and text. The web
+    shares no files.
 - **Signing.** Debug builds use `~/.bloom/keystores/debug.keystore`. A release build uses a
   key per app (`<id>.keystore`), created on first use, readable only by you, and never in the
   package. Keep it: updates are signed with it.
