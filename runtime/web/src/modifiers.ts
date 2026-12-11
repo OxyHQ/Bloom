@@ -2189,6 +2189,12 @@ export const m$onCommit = /* @__PURE__ */ ownModifier('onCommit');
 export const m$valueFormat = /* @__PURE__ */ ownModifier('valueFormat');
 export const m$colorScale = /* @__PURE__ */ ownModifier('colorScale');
 export const m$groupPosition = /* @__PURE__ */ ownModifier('groupPosition');
+// A rating's own (`rating.ts`): how its count is written, its stars' edge, their paint and the count's, and what the stars fill to.
+export const m$countStyle = /* @__PURE__ */ ownModifier('countStyle');
+export const m$starSize = /* @__PURE__ */ ownModifier('starSize');
+export const m$starTint = /* @__PURE__ */ ownModifier('starTint');
+export const m$countTint = /* @__PURE__ */ ownModifier('countTint');
+export const m$fillValue = /* @__PURE__ */ ownModifier('fillValue');
 // A stack's wash under the pointer, or while it is told to (`nodes.ts`).
 export const m$hoverHighlight = /* @__PURE__ */ ownModifier('hoverHighlight');
 export const m$mediaFit = /* @__PURE__ */ ownModifier('mediaFit');

@@ -2447,6 +2447,17 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 @media(prefers-reduced-motion:reduce){.bl-dialog.bl-command{animation:none}}
 /*end*/
 
+/*needs:bl-rating*/.bl-rating{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:14px;line-height:20px}
+.bl-rating-sm{font-size:13px;line-height:18px}
+.bl-rating [hidden]{display:none}
+.bl-rating-star-one{--bl-icon: var(--bl-rating-star);color:var(--bl-rating-star-tint, var(--bl-rating-tint, var(--foreground)))}
+.bl-rating-stars{display:inline-flex;align-items:center;gap:2px}
+.bl-rating-star{display:block;flex:none;width:var(--bl-rating-star);height:var(--bl-rating-star);background:linear-gradient(to right,var(--bl-rating-star-tint, var(--bl-rating-tint, var(--foreground))) var(--bl-rating-fill, 0%),var(--bl-rating-empty-tint, var(--border)) var(--bl-rating-fill, 0%));-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z'/%3E%3C/svg%3E") center / contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12.0006 18.26L4.94715 22.2082L6.52248 14.2799L0.587891 8.7918L8.61493 7.84006L12.0006 0.5L15.3862 7.84006L23.4132 8.7918L17.4787 14.2799L19.054 22.2082L12.0006 18.26Z'/%3E%3C/svg%3E") center / contain no-repeat}
+.bl-rating-star:dir(rtl){background:linear-gradient(to left,var(--bl-rating-star-tint, var(--bl-rating-tint, var(--foreground))) var(--bl-rating-fill, 0%),var(--bl-rating-empty-tint, var(--border)) var(--bl-rating-fill, 0%))}
+.bl-rating-value{color:var(--bl-rating-tint, var(--foreground));font-weight:600;font-variant-numeric:tabular-nums}
+.bl-rating-count{color:var(--bl-rating-count-tint, var(--bl-rating-tint, var(--muted-foreground)));font-weight:400}
+/*end*/
+
 /*needs:bl-hover-wash,bl-hover-wash-driven*/:is(.bl-hover-wash,.bl-hover-wash-driven){transition:box-shadow 150ms cubic-bezier(0.4,0,0.2,1)}
 .bl-hover-wash-driven[data-bl-washed]{box-shadow:inset 0 0 0 100vmax var(--wash)}
 @media(hover:hover){.bl-hover-wash:hover{box-shadow:inset 0 0 0 100vmax var(--wash)}}

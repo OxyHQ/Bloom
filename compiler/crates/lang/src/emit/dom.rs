@@ -168,6 +168,8 @@ pub(crate) const NODES: &[&str] = &[
     "ErrorBoundary",
     // A shortcut's hint (`kbd.ts`).
     "Kbd",
+    // A rating on a 5 scale: a star or five, the value and the count (`rating.ts`).
+    "Rating",
     // A provider's sign-in button, its mark and "Continue with …" (`social-button.ts`).
     "SocialButton",
     // A follow toggle whose label slides between its two words (`follow-button.ts`).
@@ -598,6 +600,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPressDay",
     "colorScale",
     "groupPosition",
+    // A rating's own.
+    "countStyle",
+    "starSize",
+    "starTint",
+    "countTint",
+    "fillValue",
     // A stack's hover wash.
     "hoverHighlight",
     "mediaFit",
