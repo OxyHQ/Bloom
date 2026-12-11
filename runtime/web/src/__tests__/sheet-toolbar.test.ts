@@ -88,8 +88,14 @@ test('a sheet with no toolbar of its own shows just the grabber, in its bare Top
     expect(bare.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
     expect(bare.hasAttribute('data-bare')).toBe(true);
     expect(bare.querySelector('button')).toBeNull();
-    // Its row takes no room: the bare toolbar is the grabber's strip alone.
-    expect(STYLESHEET).toContain('.bl-top-toolbar[data-bare]>.bl-top-toolbar-row{display:none}');
+    // Its row takes no room: the bare toolbar is the grabber's strip alone. Empty as it is, it is drawn: a toolbar with nothing in it is not
+    // (`nodes.css`), one that holds the grabber is (the bare sheet's grabber was hidden with it on the Pixel).
+    await flush();
+    expect(bare.hasAttribute('data-empty')).toBe(true);
+    expect(STYLESHEET).toContain('.bl-top-toolbar[data-grabber][data-empty]{display:flex}');
+    expect(STYLESHEET).toContain(
+      '.bl-top-toolbar:is([data-bare],[data-grabber][data-empty])>.bl-top-toolbar-row{display:none}',
+    );
   } finally {
     sheet.dispose();
   }

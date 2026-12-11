@@ -328,7 +328,12 @@
 .bl-dialog > .bl-sheet-toolbar[hidden] {
   display: none;
 }
-.bl-top-toolbar[data-bare] > .bl-top-toolbar-row {
+/* A toolbar that holds the grabber is drawn even with nothing else in it (an empty toolbar is not, `nodes.css`): the sheet's bare one, or a screen's
+   that declares no title or control, is the grabber's strip alone, its row taking no room. */
+.bl-top-toolbar[data-grabber][data-empty] {
+  display: flex;
+}
+.bl-top-toolbar:is([data-bare], [data-grabber][data-empty]) > .bl-top-toolbar-row {
   display: none;
 }
 .bl-dialog > .bl-sheet-toolbar {
