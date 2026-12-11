@@ -157,6 +157,8 @@ object ImagePipeline {
     val status = connection.responseCode
     if (status >= 400) {
       connection.disconnect()
+      // A size of an Oxy picture that does not load is the picture itself, kept under the original's own name (as the web's `rendition-fallback.ts`).
+      originalOfRendition(url)?.let { return bytes(context, it) }
       throw java.io.IOException("Failed to obtain data, status code: $status")
     }
     val data = connection.inputStream.use { it.readBytes() }
@@ -165,6 +167,18 @@ object ImagePipeline {
     tmp.writeBytes(data)
     tmp.renameTo(file)
     return data
+  }
+
+  /** The original of an Oxy rendition address (`https://cloud.oxy.so/<id>?variant=w640`, `variant` and `revision` dropped), or null. */
+  internal fun originalOfRendition(url: String): String? {
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    val host = uri.host ?: return null
+    if (host != "oxy.so" && !host.endsWith(".oxy.so")) return null
+    val query = uri.rawQuery ?: return null
+    val params = query.split('&').filter { it.isNotEmpty() }
+    if (params.none { it.substringBefore('=') == "variant" }) return null
+    val kept = params.filter { it.substringBefore('=') !in setOf("variant", "revision") }
+    return url.substringBefore('?') + (if (kept.isEmpty()) "" else "?" + kept.joinToString("&"))
   }
 
   private fun open(url: URL): HttpURLConnection =

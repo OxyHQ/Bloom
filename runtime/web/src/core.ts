@@ -16,6 +16,7 @@ import {
 } from './reactive';
 import type { BloomElement } from './nodes';
 import { releasePrepaint } from './theme-prepaint';
+import { installRenditionFallback } from './rendition-fallback';
 import { childrenChanged } from './marks';
 
 /** A region: children between two markers, built again by its computation. */
@@ -477,6 +478,7 @@ export function mount<P>(
   props?: P,
   given?: Context,
 ): () => void {
+  installRenditionFallback();
   // The page's boot guard said the app could not start (an error before anything was drawn, `dom.rs`' BOOT_GUARD): it drew after all, so the line goes.
   for (const failure of Array.from(parent.children)) {
     if (failure.hasAttribute('data-bloom-boot-failure')) failure.remove();
