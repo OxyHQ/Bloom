@@ -309,6 +309,24 @@ object Colors {
   val mediaScrim: Color get() = MediaTokens.scrim
   /** The soft wash over content (`spec.glass.wash`): the text colour in scope, translucent. */
   val wash: Color @Composable @ReadOnlyComposable get() = foreground.copy(alpha = so.oxy.bloom.glassmenu.render.GlassTokens.WashAlpha)
+  val chart1: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart1
+  val chart2: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart2
+  val chart3: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart3
+  val chart4: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart4
+  val chart5: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart5
+  val chart6: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart6
+  val chart7: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart7
+  val chart8: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart8
+  val chart9: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart9
+  val chart1Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart1Active
+  val chart2Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart2Active
+  val chart3Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart3Active
+  val chart4Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart4Active
+  val chart5Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart5Active
+  val chart6Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart6Active
+  val chart7Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart7Active
+  val chart8Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart8Active
+  val chart9Active: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.chart9Active
 }
 
 /** A control's tone (`.tint`): its colour role, the spec's `toneRole`. */

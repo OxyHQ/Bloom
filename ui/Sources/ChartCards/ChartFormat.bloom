@@ -1,0 +1,39 @@
+// The numbers the chart cards write and the bar list's ratios, in plain functions. Each one that writes takes the locale it writes in
+// (`""`: the device's), so the tests pin one.
+
+/// A whole number with grouping: `1234567.8` is "1,234,568" in English, "1.234.568" in German.
+public func chartGroupThousands(_ value: Double, locale: String = "") -> String {
+  value.formatted(locale: locale)
+}
+
+/// A row's share of its list's total, in whole percents: "0%" for nothing (or an empty list), "<0.5%" for a slice under half a percent,
+/// else the rounded percent ("42%" in English, "42 %" in Spanish).
+public func chartShareLabel(_ value: Double, total: Double, locale: String = "") -> String {
+  if total <= 0.0 || value <= 0.0 { return 0.0.formatted(percent: true, locale: locale) }
+  let share = value / total
+  if share < 0.005 { return "<" + 0.005.formatted(fractionDigits: 0...1, percent: true, locale: locale) }
+  let whole = (share * 100.0).rounded() / 100.0
+  return whole.formatted(percent: true, locale: locale)
+}
+
+/// The total of a bar list's values: what each row's share is of.
+public func barListTotal(_ items: [BarListItem]) -> Double {
+  items.reduce(0.0) { $0 + $1.value }
+}
+
+/// The value a bar list's bars are measured against: its largest, at least 1, so the top row's bar is full and an empty or all-zero list
+/// draws no bar.
+public func barListTop(_ items: [BarListItem]) -> Double {
+  items.reduce(1.0) { max($0, $1.value) }
+}
+
+/// How much of the row's width its bar fills: its value over the list's top, between 0 and 1.
+public func barListFraction(_ value: Double, top: Double) -> Double {
+  if top <= 0.0 { return 0.0 }
+  return min(1.0, max(0.0, value / top))
+}
+
+/// How many rows a bar list shows: every row once it is expanded or when they fit in `limit`, else the first `limit`.
+public func barListVisibleCount(_ count: Int, limit: Int, expanded: Bool) -> Int {
+  expanded || count <= limit ? count : max(0, limit)
+}

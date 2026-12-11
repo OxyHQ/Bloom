@@ -125,10 +125,11 @@ object Tracking {
   const val wide = 0.025
   const val wider = 0.05
   const val widest = 0.1
-  /** `"-0.02em"`, `"-0.01em"`, `"0.04em"`. */
+  /** `"-0.02em"`, `"-0.01em"`, `"0.04em"`, `"0.06em"`. */
   const val _0_02em = -0.02
   const val _0_01em = -0.01
   const val _0_04em = 0.04
+  const val _0_06em = 0.06
 }
 
 enum class ContentFit { cover, contain, fill, none, scaleDown }

@@ -209,12 +209,14 @@ public enum BloomTabsMetrics {
 /// 1 pt baseline runs the strip in the hairline of the page (the text mixed over it at 14%, 20% dark) and the chosen tab's indicator
 /// (the primary, 3 high, top corners rounded) sits on it under the tab's label and its padding, gliding to the next tab chosen
 /// (at once with Reduce Motion). `.fullWidth()` shares the width among the tabs; otherwise a strip wider than its room scrolls sideways.
+/// `.separator(.none)` draws no baseline.
 public struct Tabs<Value: Hashable, Content: View>: View {
   @Binding var selection: Value
   let content: Content
   private var appearance: Tokens.TabsStyle = .underline
   private var spans = false
   private var openTab: Tokens.PressOpenTab = .report
+  private var rule: Tokens.GroupedSeparator = .line
   @Namespace private var indicator
   @Environment(\.bloomPalette) private var palette
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -251,7 +253,7 @@ public struct Tabs<Value: Hashable, Content: View>: View {
     SwiftUI.HStack(alignment: .center, spacing: CGFloat(BloomTabsMetrics.gap)) { content }
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(alignment: .bottom) {
-        if appearance == .underline {
+        if appearance == .underline, rule != .none {
           Rectangle()
             .fill(Self.hairline(page: palette.rgba(.page), text: palette.rgba(.foreground), dark: palette.scheme == .dark).color)
             .frame(height: CGFloat(BloomTabsMetrics.baseline))
@@ -269,6 +271,8 @@ public struct Tabs<Value: Hashable, Content: View>: View {
   public func style(_ value: Tokens.TabsStyle) -> Self { var t = self; t.appearance = value; return t }
   public func fullWidth(_ value: Bool = true) -> Self { var t = self; t.spans = value; return t }
   public func pressOpenTab(_ value: Tokens.PressOpenTab) -> Self { var t = self; t.openTab = value; return t }
+  /// `.separator(.none)`: no baseline, for a row that draws the rule itself (a card's header).
+  public func separator(_ value: Tokens.GroupedSeparator) -> Self { var t = self; t.rule = value; return t }
 }
 
 /// `TabItem(value, "Label")` in a `Tabs`: its label centred in the trigger's padding, the chosen tab's in `primaryText` and medium,

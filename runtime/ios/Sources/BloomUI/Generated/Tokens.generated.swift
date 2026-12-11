@@ -945,7 +945,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `color`: 48 token(s).
+  /// `color`: 66 token(s).
   public enum Color: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -995,6 +995,24 @@ public enum Tokens {
     case raisedFill = "raisedFill"
     case mediaScrim = "mediaScrim"
     case wash = "wash"
+    case chart1 = "chart1"
+    case chart2 = "chart2"
+    case chart3 = "chart3"
+    case chart4 = "chart4"
+    case chart5 = "chart5"
+    case chart6 = "chart6"
+    case chart7 = "chart7"
+    case chart8 = "chart8"
+    case chart9 = "chart9"
+    case chart1Active = "chart1Active"
+    case chart2Active = "chart2Active"
+    case chart3Active = "chart3Active"
+    case chart4Active = "chart4Active"
+    case chart5Active = "chart5Active"
+    case chart6Active = "chart6Active"
+    case chart7Active = "chart7Active"
+    case chart8Active = "chart8Active"
+    case chart9Active = "chart9Active"
     public static let clear: Color = .transparent
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
@@ -1052,6 +1070,24 @@ public enum Tokens {
       case .raisedFill: "raisedFill"
       case .mediaScrim: "mediaScrim"
       case .wash: "wash"
+      case .chart1: "chart1"
+      case .chart2: "chart2"
+      case .chart3: "chart3"
+      case .chart4: "chart4"
+      case .chart5: "chart5"
+      case .chart6: "chart6"
+      case .chart7: "chart7"
+      case .chart8: "chart8"
+      case .chart9: "chart9"
+      case .chart1Active: "chart1Active"
+      case .chart2Active: "chart2Active"
+      case .chart3Active: "chart3Active"
+      case .chart4Active: "chart4Active"
+      case .chart5Active: "chart5Active"
+      case .chart6Active: "chart6Active"
+      case .chart7Active: "chart7Active"
+      case .chart8Active: "chart8Active"
+      case .chart9Active: "chart9Active"
       }
     }
   }
@@ -1128,7 +1164,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .teal }
   }
 
-  /// `colorRole`: 48 token(s).
+  /// `colorRole`: 66 token(s).
   public enum ColorRole: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -1178,6 +1214,24 @@ public enum Tokens {
     case raisedFill = "raisedFill"
     case mediaScrim = "mediaScrim"
     case wash = "wash"
+    case chart1 = "chart1"
+    case chart2 = "chart2"
+    case chart3 = "chart3"
+    case chart4 = "chart4"
+    case chart5 = "chart5"
+    case chart6 = "chart6"
+    case chart7 = "chart7"
+    case chart8 = "chart8"
+    case chart9 = "chart9"
+    case chart1Active = "chart1Active"
+    case chart2Active = "chart2Active"
+    case chart3Active = "chart3Active"
+    case chart4Active = "chart4Active"
+    case chart5Active = "chart5Active"
+    case chart6Active = "chart6Active"
+    case chart7Active = "chart7Active"
+    case chart8Active = "chart8Active"
+    case chart9Active = "chart9Active"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .foreground }
@@ -1234,6 +1288,24 @@ public enum Tokens {
       case .raisedFill: "raisedFill"
       case .mediaScrim: "mediaScrim"
       case .wash: "wash"
+      case .chart1: "chart1"
+      case .chart2: "chart2"
+      case .chart3: "chart3"
+      case .chart4: "chart4"
+      case .chart5: "chart5"
+      case .chart6: "chart6"
+      case .chart7: "chart7"
+      case .chart8: "chart8"
+      case .chart9: "chart9"
+      case .chart1Active: "chart1Active"
+      case .chart2Active: "chart2Active"
+      case .chart3Active: "chart3Active"
+      case .chart4Active: "chart4Active"
+      case .chart5Active: "chart5Active"
+      case .chart6Active: "chart6Active"
+      case .chart7Active: "chart7Active"
+      case .chart8Active: "chart8Active"
+      case .chart9Active: "chart9Active"
       }
     }
   }
@@ -2876,7 +2948,7 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .grip }
   }
 
-  /// `ring`: 49 token(s).
+  /// `ring`: 67 token(s).
   public enum Ring: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case foreground = "foreground"
     case muted = "muted"
@@ -2926,6 +2998,24 @@ public enum Tokens {
     case raisedFill = "raisedFill"
     case mediaScrim = "mediaScrim"
     case wash = "wash"
+    case chart1 = "chart1"
+    case chart2 = "chart2"
+    case chart3 = "chart3"
+    case chart4 = "chart4"
+    case chart5 = "chart5"
+    case chart6 = "chart6"
+    case chart7 = "chart7"
+    case chart8 = "chart8"
+    case chart9 = "chart9"
+    case chart1Active = "chart1Active"
+    case chart2Active = "chart2Active"
+    case chart3Active = "chart3Active"
+    case chart4Active = "chart4Active"
+    case chart5Active = "chart5Active"
+    case chart6Active = "chart6Active"
+    case chart7Active = "chart7Active"
+    case chart8Active = "chart8Active"
+    case chart9Active = "chart9Active"
     case none = "none"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
@@ -4177,4 +4267,22 @@ extension BloomColor {
   public static var raisedFill: BloomColor { BloomColor(.raisedFill) }
   public static var mediaScrim: BloomColor { BloomColor(.mediaScrim) }
   public static var wash: BloomColor { BloomColor(.wash) }
+  public static var chart1: BloomColor { BloomColor(.chart1) }
+  public static var chart2: BloomColor { BloomColor(.chart2) }
+  public static var chart3: BloomColor { BloomColor(.chart3) }
+  public static var chart4: BloomColor { BloomColor(.chart4) }
+  public static var chart5: BloomColor { BloomColor(.chart5) }
+  public static var chart6: BloomColor { BloomColor(.chart6) }
+  public static var chart7: BloomColor { BloomColor(.chart7) }
+  public static var chart8: BloomColor { BloomColor(.chart8) }
+  public static var chart9: BloomColor { BloomColor(.chart9) }
+  public static var chart1Active: BloomColor { BloomColor(.chart1Active) }
+  public static var chart2Active: BloomColor { BloomColor(.chart2Active) }
+  public static var chart3Active: BloomColor { BloomColor(.chart3Active) }
+  public static var chart4Active: BloomColor { BloomColor(.chart4Active) }
+  public static var chart5Active: BloomColor { BloomColor(.chart5Active) }
+  public static var chart6Active: BloomColor { BloomColor(.chart6Active) }
+  public static var chart7Active: BloomColor { BloomColor(.chart7Active) }
+  public static var chart8Active: BloomColor { BloomColor(.chart8Active) }
+  public static var chart9Active: BloomColor { BloomColor(.chart9Active) }
 }

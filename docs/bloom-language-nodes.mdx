@@ -242,7 +242,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [reactionPicker](#reactionpicker) | `ReactionPicker` | `@oxy.so/bloom-language/chat-composer` |
 | [messageContextMenu](#messagecontextmenu) | `MessageContextMenu` | `@oxy.so/bloom-language/chat-composer` |
 | [areaChartCard](#areachartcard) | `AreaChartCard` | `@oxy.so/bloom-language/chart-cards` |
-| [barListCard](#barlistcard) | `BarListCard` | `@oxy.so/bloom-language/chart-cards` |
 | [chartCardSurface](#chartcardsurface) | `ChartCardSurface` | `@oxy.so/bloom-language/chart-cards` |
 | [chartHeadline](#chartheadline) | `ChartHeadline` | `@oxy.so/bloom-language/chart-cards` |
 | [chartStatTiles](#chartstattiles) | `ChartStatTiles` | `@oxy.so/bloom-language/chart-cards` |
@@ -1505,6 +1504,7 @@ Modifiers:
 - [`.onReorder()`](bloom-language-modifiers.mdx#onreorder) `(value: (fromValue: string, toValue: string) => void)`: A tab moved (a drag, or Ctrl+Shift+Arrow on the web): the screen keeps the new order.
 - [`.dragTranslation()`](bloom-language-modifiers.mdx#dragtranslation) `(value: MotionValue)`: A swipe's travel between the tabs, which the underline follows.
 - [`.pressOpenTab()`](bloom-language-modifiers.mdx#pressopentab) `(value: PressOpenTab)`: What pressing the open tab does: `report` tells its value again, `reselect` takes its content back to the top (and reloads there), as social apps' inner tabs do (Bloom's `pressOpenTab`).
+- [`.separator()`](bloom-language-modifiers.mdx#separator) `(value: GroupedSeparator)` (here: [groupedSeparator](bloom-language-tokens.mdx#groupedseparator)): `none` drops the underline strip's own baseline, for a row around it that draws the rule itself (a card's header, edge to edge); the indicator stays on the strip's foot.
 
 And every universal modifier.
 
@@ -4548,23 +4548,6 @@ Modifiers:
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (default) or `sharp`.
 - [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<AreaChartCardProps, 'activeIndex'>)`
 - [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<AreaChartCardProps, 'range'>)`
-
-And every universal modifier.
-
-### `barListCard`
-
-- `BarListCard(options: BarListCardOptions = {})`
-
-Imported from `@oxy.so/bloom-language/chart-cards`.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`
-- [`.mono()`](bloom-language-modifiers.mdx#mono) `(value?: boolean)`: One ink for every bar (mid grey on light, near-white on dark).
 
 And every universal modifier.
 

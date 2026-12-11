@@ -1,0 +1,73 @@
+---
+title: Chart cards
+description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list under tabs, on the web and Android from one source.
+order: 100
+---
+
+# Chart cards
+
+The chart cards are one BloomUI module (`ui/Sources/ChartCards`, `import ChartCards`): the kit's dashboard cards, ported from their code into ordinary Bloom, one source the DOM and Compose draw. A card is composed of Bloom's own nodes (`Card`, `Tabs`, `Meter`, `Button`, `Text`), in flow; the numbers it writes and the ratios it draws are plain functions with their tests (`ui/Tests/ChartCardsTests`).
+
+## BarListCard
+
+The breakdown list: one bar per row behind its label and value, one list or several under tabs, the rows past `limit` behind a "more" button.
+
+```swift
+import ChartCards
+
+BarListCard(
+  tabs: [
+    BarListTab(id: "requests", label: "Requests", items: byApplication.map { BarListItem(label: $0.name, value: $0.requests) }),
+    BarListTab(id: "tokens", label: "Tokens", items: byApplication.map { BarListItem(label: $0.name, value: $0.tokens) }),
+    BarListTab(id: "errors", label: "Errors", items: byApplication.map { BarListItem(label: $0.name, value: $0.errors) }),
+  ],
+  title: "By application",
+  metricLabel: "Share",
+  limit: 5,
+)
+
+// One list, its values written by the screen, each with its share beside it.
+BarListCard(
+  items: spend,
+  title: "Spend by application",
+  metricLabel: currency,
+  metric: .value,
+  showShares: true,
+  format: { "\($0.formatted(fractionDigits: 0...2)) \(currency)" },
+  limit: 5,
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `tabs` | `none` | The lists, each under its tab (`BarListTab(id:, label:, items:)`). |
+| `items` | `[]` | The rows of a single list (`BarListItem(label:, value:)`), when there are no tabs. |
+| `title` | "Breakdown" | The heading of a single list. |
+| `metricLabel` | "Visitors" | The caption over the values. |
+| `metric` | `.share` | `.share`: each row's share of its list's total; `.value`: the value itself. |
+| `showShares` | `false` | With `.value`, each row's share beside its value too. |
+| `format` | grouped whole number | How a value prints with `.value`. |
+| `limit` | 5 | The rows shown before the "more" button. |
+
+A share is whole percents, "<0.5%" under half a percent and "0%" for nothing, written the locale's way ("42 %" in Spanish). A bar is as wide as its row's value over the list's largest; an empty or all-zero list draws none. Choosing another tab shows its list from its first rows. The fixed words (Breakdown, Visitors, Show {count} more, Show fewer) are `String(localized:)` keys under `chartCards.` with their English as the default.
+
+The functions: `chartShareLabel`, `chartGroupThousands`, `barListTotal`, `barListTop`, `barListFraction`, `barListVisibleCount`.
+
+### The geometry
+
+- **Card:** the card fill, a 16 corner, 4 above and 12 below its content, as tall as its content.
+- **Header:** a rule edge to edge under it (the muted fill, 1 thick), 16 in at each side: the underline `Tabs` with `.separator(.none)` (the row draws the rule; the indicator stays on the strip's foot), or for one list its title (body medium, 10 across, 8 above and below), at the leading end; the caption (caption 1 medium, 0.06em tracking, upper case, the tertiary text, 10 above the rule) at the trailing end. Tabs that outgrow the card scroll, fading the edge that hides tabs.
+- **Rows:** 12 under the header, 4 apart, 8 in from the card's sides: 36 tall, an 8 corner, 10 in at each side, the label (body regular) and the value (body medium, tabular figures) 12 apart at least, the share (caption 1 medium, muted) 8 after the value. Behind them a `Meter` as tall as the row (`.barCorner(.sm)`, a transparent track), the series colour `chart2` at 14% and its emphasis `chart2Active` at 26% under the pointer.
+- **More:** past `limit` rows the list fades over its last 44 into the card's fill (a `LinearGradient` in a `ZStack` at the list's foot) behind an outline icon `Button`, its chevron turned while open; pressing it shows every row, the button under the list.
+
+### Colours
+
+Theme roles only: the card fill (`card`), the text (`foreground`, `muted`, `textTertiary`), the rule (`mutedFill`) and the series (`chart2`, `chart2Active`, the second of the theme's nine chart colours, as the kit's list took). The nine chart series and their emphasis are colour roles of the language (`chart1` … `chart9`, `chart1Active` … `chart9Active`), drawn on the web from `--chart-<n>` and `--chart-<n>-active`, on Android and iOS from the theme's chart palette.
+
+## Where it draws
+
+- **Web (DOM):** everything.
+- **Android (Compose):** everything: `Meter` takes `.barCorner`, `Tabs` takes `.separator(.none)`.
+- **iOS (SwiftUI):** the nodes are drawn there (`Tabs` with `.separator`, the chart roles resolve from the theme), but no iOS app imports the module yet, so it is not checked on iOS.
+
+Not ported: the list's per-row colour and icon, the single-ink look (`mono`), the summary tiles under the list (`stats`) and a controlled tab (`defaultTab`, `onTabChange`), which no consumer uses; the bars growing in on mount and the chevron's turn (Compose plays no rotation under an animation yet), which snap.

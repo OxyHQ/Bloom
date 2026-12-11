@@ -448,6 +448,9 @@ export function Tabs(selection: Selection, ...items: Child[]): BloomElement {
     },
     fullWidth: (v: Value<boolean> = true) =>
       bind(v, (full) => e.classList.toggle('bl-tabs-full', !!full)),
+    // `.separator(.none)`: the underline strip without its own baseline, for a row that draws the rule itself (a card's header, edge to edge).
+    separator: (v: Value<string>) =>
+      bind(v, (s) => e.classList.toggle('bl-tabs-bare', s === 'none')),
     onReorder: () => {},
     dragTranslation: () => {},
     pressOpenTab: () => {},

@@ -3,7 +3,7 @@
 // at once under reduced motion. jsdom lays nothing out, so each tab says its own place and width.
 
 import { indicatorGlide } from '../app-nodes';
-import { $r, $signal, m$style, mount, TabItem, Tabs } from '../index';
+import { $r, $signal, m$separator, m$style, mount, TabItem, Tabs } from '../index';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -169,6 +169,36 @@ describe('the underline indicator', () => {
       await settle();
       expect(host.querySelector('.bl-tabs')?.classList.contains('bl-tabs-underline')).toBe(false);
       expect(host.querySelector<HTMLElement>('.bl-tabs-indicator')?.style.width).toBe('');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe('the baseline', () => {
+  it('is drawn by an underline strip, and dropped with .separator(.none) for a row that draws the rule itself', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const [chosen, choose] = $signal('a');
+    const [rule, setRule] = $signal('none');
+    const dispose = mount(
+      (() =>
+        m$separator(
+          m$style(
+            Tabs([$r(() => chosen()) as never, choose as never], TabItem('a', 'A')),
+            'underline',
+          ),
+          $r(() => rule()),
+        )) as never,
+      host,
+    );
+    try {
+      const strip = host.querySelector<HTMLElement>('.bl-tabs')!;
+      expect(strip.classList.contains('bl-tabs-underline')).toBe(true);
+      expect(strip.classList.contains('bl-tabs-bare')).toBe(true);
+      setRule('line');
+      await settle();
+      expect(strip.classList.contains('bl-tabs-bare')).toBe(false);
     } finally {
       dispose();
     }

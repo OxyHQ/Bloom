@@ -145,7 +145,8 @@
       "widest": 0.1,
       "-0.02em": -0.02,
       "-0.01em": -0.01,
-      "0.04em": 0.04
+      "0.04em": 0.04,
+      "0.06em": 0.06
     },
     "trackingPx": {
       "-0.5px": -0.5,
@@ -199,9 +200,11 @@
       "5": 0.05,
       "10": 0.1,
       "12.5": 0.125,
+      "14": 0.14,
       "20": 0.2,
       "22": 0.22,
       "25": 0.25,
+      "26": 0.26,
       "30": 0.3,
       "31.4": 0.314,
       "40": 0.4,
@@ -481,7 +484,25 @@
     "surfaceFill": ["surfaceFill", null],
     "raisedFill": ["raisedFill", null],
     "mediaScrim": ["mediaScrim", "media-scrim"],
-    "wash": ["wash", "wash"]
+    "wash": ["wash", "wash"],
+    "chart1": ["chart1", "chart-1"],
+    "chart2": ["chart2", "chart-2"],
+    "chart3": ["chart3", "chart-3"],
+    "chart4": ["chart4", "chart-4"],
+    "chart5": ["chart5", "chart-5"],
+    "chart6": ["chart6", "chart-6"],
+    "chart7": ["chart7", "chart-7"],
+    "chart8": ["chart8", "chart-8"],
+    "chart9": ["chart9", "chart-9"],
+    "chart1Active": ["chart1Active", "chart-1-active"],
+    "chart2Active": ["chart2Active", "chart-2-active"],
+    "chart3Active": ["chart3Active", "chart-3-active"],
+    "chart4Active": ["chart4Active", "chart-4-active"],
+    "chart5Active": ["chart5Active", "chart-5-active"],
+    "chart6Active": ["chart6Active", "chart-6-active"],
+    "chart7Active": ["chart7Active", "chart-7-active"],
+    "chart8Active": ["chart8Active", "chart-8-active"],
+    "chart9Active": ["chart9Active", "chart-9-active"]
   },
   "enums": {
     "pressOpenTab": ["report", "reselect"],
@@ -3344,8 +3365,16 @@
     },
     "tabs": {
       "constructors": ["Tabs"],
-      "modifiers": ["style", "fullWidth", "onReorder", "dragTranslation", "pressOpenTab"],
-      "style": "tabsStyle"
+      "modifiers": [
+        "style",
+        "fullWidth",
+        "onReorder",
+        "dragTranslation",
+        "pressOpenTab",
+        "separator"
+      ],
+      "style": "tabsStyle",
+      "params": { "separator": ["groupedSeparator"] }
     },
     "tabItem": {
       "constructors": ["TabItem"],
@@ -4881,11 +4910,6 @@
       "style": "areaVariant",
       "shape": "chartShape"
     },
-    "barListCard": {
-      "constructors": ["BarListCard"],
-      "modifiers": ["tint", "mono"],
-      "tint": "color"
-    },
     "chartCardSurface": { "constructors": ["ChartCardSurface"], "modifiers": ["spacing"] },
     "chartHeadline": { "constructors": ["ChartHeadline"], "modifiers": [] },
     "chartStatTiles": { "constructors": ["ChartStatTiles"], "modifiers": ["activeIndex"] },
@@ -5987,7 +6011,6 @@
     "ReactionPicker": ["value?", "value?"],
     "MessageContextMenu": ["view", "value", "value?"],
     "AreaChartCard": ["value?"],
-    "BarListCard": ["value?"],
     "ChartCardSurface": ["view", "value?"],
     "ChartHeadline": ["string", "value?"],
     "ChartStatTiles": ["value", "value?"],

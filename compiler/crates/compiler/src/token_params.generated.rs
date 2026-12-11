@@ -560,7 +560,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "reactionPicker.surface(boolean)", constructor: "ReactionPicker", call: "ReactionPicker().surface(@)", sets: &[], tokens: &[], opacity: false },
     TokenParam { label: "areaChartCard.style(style: areaVariant)", constructor: "AreaChartCard", call: "AreaChartCard().style(@)", sets: &["areaVariant"], tokens: &[], opacity: false },
     TokenParam { label: "areaChartCard.shape(shape: chartShape)", constructor: "AreaChartCard", call: "AreaChartCard().shape(@)", sets: &["chartShape"], tokens: &[], opacity: false },
-    TokenParam { label: "barListCard.tint(tint: color)", constructor: "BarListCard", call: "BarListCard().tint(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "chartCardSurface.spacing(space)", constructor: "ChartCardSurface", call: "ChartCardSurface().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "contributionsCard.tint(tint: color)", constructor: "ContributionsCard", call: "ContributionsCard().tint(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "heatmapChartCard.tint(tint: color)", constructor: "HeatmapChartCard", call: "HeatmapChartCard().tint(@)", sets: &["color"], tokens: &[], opacity: true },

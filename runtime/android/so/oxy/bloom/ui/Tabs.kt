@@ -113,7 +113,8 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
  * as Material 3's motion (at once with the system's animations off), as the DOM's (`app-nodes.ts`). A tab's press sets
  * `selection` (a press on the open tab as `pressOpenTab` says). `fullWidth` shares the strip's
  * width among the tabs; otherwise a strip wider than its room scrolls sideways (Tabs.tsx's
- * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be.
+ * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be. `separator`
+ * `none` draws no baseline (a row around the strip that draws the rule itself, a card's header).
  */
 @Composable
 fun <V> Tabs(
@@ -121,6 +122,7 @@ fun <V> Tabs(
   style: TabsStyle = TabsStyle.underline,
   fullWidth: Boolean = false,
   pressOpenTab: PressOpenTab = PressOpenTab.report,
+  separator: GroupedSeparator = GroupedSeparator.line,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -157,6 +159,8 @@ fun <V> Tabs(
     launch { indicatorR.animateTo(x + w, if (right) ahead else behind) }
   }
   val underlined = style == TabsStyle.underline
+  // `.separator(.none)`: no baseline (the row around the strip draws the rule); the indicator stands on the strip's foot.
+  val baselined = underlined && separator != GroupedSeparator.none
   // The strip's room, and its sideways scroll when its tabs need more (not with `fullWidth`).
   val scroll = rememberScrollState()
   var viewport by remember { mutableStateOf(0) }
@@ -182,8 +186,10 @@ fun <V> Tabs(
       content = content,
       modifier = room.drawBehind {
         if (!underlined) return@drawBehind
-        val line = 1.dp.toPx()
-        drawRect(baseline, Offset(0f, size.height - line), Size(size.width, line))
+        if (baselined) {
+          val line = 1.dp.toPx()
+          drawRect(baseline, Offset(0f, size.height - line), Size(size.width, line))
+        }
         // Before its first glide it stands where this layout pass put it (`mark`), so the strip's first frame has it under the chosen tab.
         val first = if (indicatorL.value.isNaN()) mark else null
         val x = first?.first ?: indicatorL.value
@@ -198,7 +204,7 @@ fun <V> Tabs(
       },
     ) { measurables, constraints ->
       val gap = 4.dp.roundToPx()
-      val line = if (underlined) 1.dp.toPx() else 0f
+      val line = if (baselined) 1.dp.toPx() else 0f
       val n = measurables.size
       val share = if (fullWidth && n > 0 && constraints.hasBoundedWidth) (constraints.maxWidth - gap * (n - 1)) / n else -1
       val child = Constraints(

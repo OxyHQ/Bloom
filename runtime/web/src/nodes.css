@@ -5027,6 +5027,11 @@ html.bl-root-chat > body {
   padding-bottom: 1px;
   box-shadow: inset 0 -1px 0 var(--border);
 }
+/* `.separator(.none)`: no baseline (the row around the strip draws the rule); the indicator stands on the strip's foot. */
+.bl-tabs-underline.bl-tabs-bare {
+  padding-bottom: 0;
+  box-shadow: none;
+}
 /* The kit's `underline` Tabs (src/tabs/Tabs.tsx, variant colours): an idle label is `text`, the selected label and its mark are the accent
    (`primarySubtleForeground` for the label, `primary` for the line). */
 .bl-tabs-underline > .bl-tabs-scroll > .bl-tabs-row {

@@ -93,6 +93,15 @@ extension BloomPalette {
     if let text = table["text"] {
       table["wash"] = BloomRGBA(red: text.red, green: text.green, blue: text.blue, alpha: GlassTokens.washAlpha)
     }
+    // The nine chart series and their emphasis (`chart1` … `chart9Active`), the web's `--chart-<n>` and `--chart-<n>-active`.
+    for (index, pair) in theme.resolvedChartColors.enumerated() {
+      if let c = parseRgba(pair.color) {
+        table["chart\(index + 1)"] = BloomRGBA(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
+      }
+      if let c = parseRgba(pair.activeColor) {
+        table["chart\(index + 1)Active"] = BloomRGBA(red: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: c.a)
+      }
+    }
     let resolved = table
     self.init(scheme: theme.isDark ? .dark : .light) { resolved[$0] }
   }

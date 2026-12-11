@@ -212,7 +212,7 @@ function scopeOf(recipe: Recipe, palette: Palette): string {
   const variables = (mode: Mode) =>
     Object.fromEntries(
       Object.entries(palette.vars(mode)).filter(
-        ([k]) => k.startsWith('--') && !k.includes('chart') && !k.startsWith('--color-'),
+        ([k]) => k.startsWith('--') && !k.startsWith('--color-'),
       ),
     );
   const parts = (button?: { style: string; tone: string }) =>
