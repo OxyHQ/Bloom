@@ -25,7 +25,7 @@ nonisolated func doubled(_ xs: [Int]) -> [Int] {
 nonisolated func labels(_ xs: [Int]) -> [String] {
   return xs.map { n in
     let half = n / 2
-    "\(n) is \(half) twice"
+    return "\(n) is \(half) twice"
   }
 }
 

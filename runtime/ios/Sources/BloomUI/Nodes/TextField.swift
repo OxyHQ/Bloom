@@ -27,6 +27,13 @@ public struct TextField: View {
   /// `.icon(.search)`, `.trailingIcon(…)`: a glyph in the field before or after the text, in the muted ink.
   private var leadingGlyph: Glyph?
   private var trailingGlyph: Glyph?
+  /// `.prefix("@")`, `.suffix("kg")`: text drawn before and after what is typed, in the muted ink.
+  private var prefixText: String?
+  private var suffixText: String?
+  /// `.caret($at)`: the caret in UTF-16 units, the draft's end after each edit (`TextEditor`'s).
+  private var caretBinding: Binding<Int>?
+  /// `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the field; `true` takes it.
+  private var keyCommand: (@MainActor (String) -> Bool)?
   /// `.focused($typing)`: the field's focus, both ways (the app's Bool, SwiftUI's focus state kept equal to it).
   private var focusBinding: Binding<Bool>?
   @FocusState private var focused: Bool
@@ -45,6 +52,7 @@ public struct TextField: View {
     let shown = floating ? SwiftUI.Text(verbatim: "") : nil
     SwiftUI.HStack(spacing: 8) {
     if let leadingGlyph { Icon(leadingGlyph).size(.sm).bloomForeground(BloomColor(.muted)) }
+    if let prefixText { SwiftUI.Text(verbatim: prefixText).font(BloomTextStyle.step(.body).font).foregroundStyle(palette.color(.muted)) }
     Group {
       if let lines, lines > 1 {
         SwiftUI.TextField(label, text: bound, prompt: shown, axis: .vertical).lineLimit(1...lines)
@@ -61,6 +69,19 @@ public struct TextField: View {
     .modifier(KeyboardKind(kind: keyboardType))
     .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !text.isEmpty))
     .disabled(readOnly)
+    .onChange(of: text) { _, now in caretBinding?.wrappedValue = now.utf16.count }
+    .onKeyPress(keys: [.upArrow, .downArrow, .return, .tab, .escape]) { press in
+      guard let keyCommand else { return .ignored }
+      let name = switch press.key {
+      case .upArrow: "ArrowUp"
+      case .downArrow: "ArrowDown"
+      case .return: "Enter"
+      case .tab: "Tab"
+      default: "Escape"
+      }
+      return keyCommand(name) ? .handled : .ignored
+    }
+    if let suffixText { SwiftUI.Text(verbatim: suffixText).font(BloomTextStyle.step(.body).font).foregroundStyle(palette.color(.muted)) }
     if let trailingGlyph { Icon(trailingGlyph).size(.sm).bloomForeground(BloomColor(.muted)) }
     }
     .modifier(BloomFieldShell(shape: fieldShape, invalid: isInvalid, disabled: isDisabled))
@@ -72,6 +93,10 @@ public struct TextField: View {
   public func placeholder(_ value: String) -> Self { var f = self; f.prompt = value; return f }
   /// `.placeholder(none)`: no hint in the empty field (not even the label's).
   @_disfavoredOverload public func placeholder(_ value: String?) -> Self { var f = self; f.prompt = value ?? ""; return f }
+  public func prefix(_ value: String) -> Self { var f = self; f.prefixText = value; return f }
+  public func suffix(_ value: String) -> Self { var f = self; f.suffixText = value; return f }
+  public func caret(_ value: Binding<Int>) -> Self { var f = self; f.caretBinding = value; return f }
+  public func onKeyCommand(_ handler: @escaping @MainActor (String) -> Bool) -> Self { var f = self; f.keyCommand = handler; return f }
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var f = self; f.capitalization = value; return f }
   public func shape(_ value: Tokens.FieldShape) -> Self { var f = self; f.fieldShape = value; return f }
   public func autocorrect(_ enabled: Bool) -> Self { var f = self; f.correction = enabled; return f }
@@ -87,6 +112,19 @@ public struct TextField: View {
   public func maxLength(_ value: Int) -> Self { var f = self; f.limit = value; return f }
   public func maxLength(_ value: Double) -> Self { maxLength(Int(value)) }
   public func keyboard(_ value: Tokens.Keyboard) -> Self { var f = self; f.keyboardType = value; return f }
+  /// `.inputMode(.numeric)`: the web's `inputmode`, the keyboard it asks for (`.keyboard`'s).
+  public func inputMode(_ value: Tokens.InputMode) -> Self {
+    let keyboard: Tokens.Keyboard = switch value {
+    case .numeric: .numberPad
+    case .decimal: .decimalPad
+    case .tel: .phonePad
+    case .email: .emailAddress
+    case .url: .url
+    case .search: .webSearch
+    case .none, .text: .default
+    }
+    return self.keyboard(keyboard)
+  }
   public func focused(_ binding: Binding<Bool>) -> Self { var f = self; f.focusBinding = binding; return f }
   /// `.multiline(4)`: grows to that many lines.
   public func multiline(_ lines: Int = 4) -> Self { var f = self; f.lines = lines; return f }

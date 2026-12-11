@@ -248,6 +248,7 @@ public struct Text: View, TextRunConvertible {
 
   public func bloomTracking(_ token: Tokens.Tracking) -> Text { bloomTracking(.em(token.value)) }
 
+  public func bloomTracking(_ points: Double) -> Text { bloomTracking(.points(points)) }
   public func bloomTracking(_ amount: BloomTracking) -> Text { var t = self; t.own.tracking = amount; return t }
 
   public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; t.own.pointSize = nil; return t }

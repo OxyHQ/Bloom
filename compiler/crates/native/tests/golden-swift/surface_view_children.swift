@@ -32,13 +32,8 @@ public struct Card<Children: View>: View {
     }
   }
 
-  public init(title: String, @ViewBuilder children: () -> Children?) {
+  public init(title: String, @ViewBuilder children: () -> Children? = { Optional<EmptyView>.none }) {
     self.children = children()
-    self.title = title
-  }
-
-  public init(title: String) where Children == EmptyView {
-    self.children = nil
     self.title = title
   }
 }

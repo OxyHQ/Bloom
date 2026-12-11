@@ -27,6 +27,27 @@ impl Emitter<'_> {
         let mut builders: Vec<(String, String, String)> = Vec::new();
         let saved = self.enter_type(&v.name.name, vis == "public ", &conforms);
         let was_in_view = std::mem::replace(&mut self.in_view, true);
+        // A method with no parameters named as a stored member (`let words: String` and `func words() -> View`): Bloom tells them
+        // apart by the call, Swift not; the method is `wordsMethod()` here, and so are its calls in the view.
+        let stored: Vec<&str> = surface
+            .members
+            .iter()
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Stored { name, .. } => Some(name.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        let renames: std::collections::HashMap<String, String> = surface
+            .members
+            .iter()
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Func(f) if f.params.is_empty() && stored.contains(&f.name.name.as_str()) => {
+                    Some((f.name.name.clone(), format!("{}Method", f.name.name)))
+                }
+                _ => None,
+            })
+            .collect();
+        let outer_renames = std::mem::replace(&mut self.method_renames, renames);
         let mut props: Vec<Param> = Vec::new();
         let mut hooks_of_view: Vec<(String, String)> = Vec::new();
         let has_init = surface
@@ -257,7 +278,7 @@ impl Emitter<'_> {
                             if param == v.name.name {
                                 param.push_str("Content");
                             }
-                            let args: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                            let args: Vec<String> = params.iter().map(|p| self.param_type(p)).collect();
                             let a = if *is_async { " async" } else { "" };
                             let fn_ty = format!("({}){a} -> {param}", args.join(", "));
                             let _ = writeln!(out, "  {mvis}let {}: {fn_ty}", kw(&name.name));
@@ -291,32 +312,7 @@ impl Emitter<'_> {
         {
             self.view_builders = builders.clone();
             self.view_hooks = hooks_of_view;
-            out.push_str(&self.view_init(vis, &props, &children, &[]));
-            // One `init` for each set of optional children left out (every set up to four of them, else each alone), so a call that
-            // gives none of them (`CoverHeader { … }`) finds its own.
-            let optional: Vec<(usize, String)> = children
-                .iter()
-                .enumerate()
-                .filter(|(_, (_, _, o))| *o)
-                .map(|(i, (_, p, _))| (i, p.clone()))
-                .collect();
-            let sets: Vec<Vec<(usize, String)>> = if optional.len() <= 4 {
-                (1..(1u32 << optional.len()))
-                    .map(|mask| {
-                        optional
-                            .iter()
-                            .enumerate()
-                            .filter(|(k, _)| mask & (1 << k) != 0)
-                            .map(|(_, x)| x.clone())
-                            .collect()
-                    })
-                    .collect()
-            } else {
-                optional.iter().map(|x| vec![x.clone()]).collect()
-            };
-            for set in sets {
-                out.push_str(&self.view_init(vis, &props, &children, &set));
-            }
+            out.push_str(&self.view_init(vis, &props, &children));
         }
         // `View, Equatable` without its own `==`: equal when the props that are values are (a
         // closure prop has no equality; a new one each render is the same view, as Mention's rows
@@ -349,6 +345,7 @@ impl Emitter<'_> {
         out.push_str("}\n");
         self.witness_names = saved;
         self.in_view = was_in_view;
+        self.method_renames = outer_renames;
         let mut generics = self.generics(&v.generics, &v.constraints);
         self.view_builders.clear();
         self.view_hooks.clear();
@@ -368,15 +365,9 @@ impl Emitter<'_> {
     }
 
     /// The view's `init`: each prop labelled by its name, a `@Binding`'s through `_name`, its
-    /// children last as `@ViewBuilder` closures. `without`: the `init` that leaves out the
-    /// optional children `i` (`where Children == EmptyView`).
-    fn view_init(
-        &mut self,
-        vis: &str,
-        props: &[Param],
-        children: &[(String, String, bool)],
-        without: &[(usize, String)],
-    ) -> String {
+    /// children last as `@ViewBuilder` closures. An optional child defaults to none, its type then `EmptyView` (inferred from the
+    /// default, SE-0347), so a call gives any of them (`FeedList(rows:, empty: { … }, footer: { … })`).
+    fn view_init(&mut self, vis: &str, props: &[Param], children: &[(String, String, bool)]) -> String {
         let vis = if vis == "public " && props.iter().any(|p| self.names_internal(&p.ty)) { "" } else { vis };
         let mut params: Vec<String> = props
             .iter()
@@ -387,36 +378,21 @@ impl Emitter<'_> {
                 format!("{}: {ty}{default}", kw(&p.name.name))
             })
             .collect();
-        for (i, (name, param, optional)) in children.iter().enumerate() {
-            if without.iter().any(|(w, _)| *w == i) {
-                continue;
-            }
-            let suffix = if *optional { "?" } else { "" };
+        for (name, param, optional) in children {
+            let suffix = if *optional { "? = { Optional<EmptyView>.none }" } else { "" };
             params.push(format!("@ViewBuilder {}: () -> {param}{suffix}", kw(name)));
         }
         for (name, _, fn_ty) in self.view_builders.clone() {
             params.push(format!("@ViewBuilder {}: @escaping {fn_ty}", kw(&name)));
         }
-        let clause = if without.is_empty() {
-            String::new()
-        } else {
-            format!(
-                " where {}",
-                without.iter().map(|(_, p)| format!("{p} == EmptyView")).collect::<Vec<_>>().join(", ")
-            )
-        };
         let vis = Self::synthesized_visibility(vis);
-        let mut out = format!("\n  {vis}init({}){clause} {{\n", params.join(", "));
+        let mut out = format!("\n  {vis}init({}) {{\n", params.join(", "));
         for (name, _, _) in self.view_builders.clone() {
             let _ = writeln!(out, "    self.{n} = {n}", n = kw(&name));
         }
-        for (i, (name, _, _)) in children.iter().enumerate() {
+        for (name, _, _) in children {
             let n = kw(name);
-            if without.iter().any(|(w, _)| *w == i) {
-                let _ = writeln!(out, "    self.{n} = nil");
-            } else {
-                let _ = writeln!(out, "    self.{n} = {n}()");
-            }
+            let _ = writeln!(out, "    self.{n} = {n}()");
         }
         for p in props {
             let n = kw(&p.name.name);
@@ -509,7 +485,7 @@ impl Emitter<'_> {
         let body_vis = if vis == "public " { "public " } else { "" };
         let _ = write!(out, "\n  {body_vis}var body: some View {{\n{body}\n  }}\n");
         if !props.is_empty() || !vis.is_empty() {
-            out.push_str(&self.view_init(vis, &props, &[], &[]));
+            out.push_str(&self.view_init(vis, &props, &[]));
         }
         out.push_str("}\n");
         out
@@ -685,7 +661,16 @@ impl Emitter<'_> {
             rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
         }
         let mut out = base;
+        // A long run of presentations (an app root's dozen sheets) is erased every fourth (`.bloomErased()`): each nests the view
+        // before it in its type, and the whole type's metadata no longer fits the main thread's stack when SwiftUI asks for it.
+        let mut presentations = 0;
         for m in own.into_iter().chain(rest) {
+            if m.trim_start().starts_with(".bloomDetachedSheet(") || m.trim_start().starts_with(".sheet(") {
+                presentations += 1;
+                if presentations % 4 == 0 {
+                    out.push_str(&format!("\n{}.bloomErased()", pad(indent)));
+                }
+            }
             out.push_str(&m);
         }
         out
@@ -891,6 +876,32 @@ impl Emitter<'_> {
                 {
                     let body = self.view_stmt(&a.value, indent + 1);
                     format!("Group {{\n{body}{}}}", pad(indent))
+                } else if name.name == "frame"
+                    && let ExprKind::Ternary(cond, yes, no) = &a.value.kind
+                    && (is_token_arg(yes) || is_token_arg(no))
+                {
+                    // `.frame(width: grid ? .full : POSTER)`: one length (`Tokens.Length`) whichever branch is taken, a number its
+                    // points (Swift types a conditional's branches alike).
+                    let branch = |em: &mut Self, e: &Expr| {
+                        if matches!(
+                            em.file.checked.types.get(&e.id),
+                            Some(bloom_lang::backend::Ty::Float | bloom_lang::backend::Ty::Int)
+                        ) && !is_token_arg(e)
+                        {
+                            format!("Tokens.Length(points: {})", em.expr(e))
+                        } else {
+                            numeric_modifier_arg("frame", e).unwrap_or_else(|| em.expr(e))
+                        }
+                    };
+                    let (c, y, n) = (self.expr(cond), branch(self, yes), branch(self, no));
+                    format!("{c} ? {y} : {n}")
+                } else if matches!(name.name.as_str(), "task" | "onChange")
+                    && let ExprKind::Tuple(items, _) = &a.value.kind
+                {
+                    // `.task(id: (locale, attempt))`: a tuple is no `Equatable` in Swift; its values are compared one by one
+                    // (`BloomKey`), as Bloom compares the tuple.
+                    let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                    format!("BloomKey({})", items.join(", "))
                 } else {
                     self.options_at = Some(a.value.span);
                     numeric_modifier_arg(length, &a.value).unwrap_or_else(|| self.view_arg(&a.value, indent))
@@ -989,6 +1000,20 @@ impl Emitter<'_> {
                 let text = main_actor(&self.closure(c, c.span.to(span), indent));
                 self.in_task = was;
                 format!(" {text}")
+            }
+            // `.onPress { await load() }`: a press runs its work as a task of the view's (the main actor's), as Android launches it.
+            Some(c)
+                if matches!(name.name.as_str(), "onPress" | "onLongPress")
+                    && super::expr::block_awaits(&c.body) =>
+            {
+                let was = std::mem::replace(&mut self.in_task, true);
+                let body = self.block(&c.body, indent + 2, Mode::Unit);
+                self.in_task = was;
+                format!(
+                    " {{\n{p1}Task {{ @MainActor in\n{body}{p1}}}\n{p0}}}",
+                    p1 = pad(indent + 1),
+                    p0 = pad(indent)
+                )
             }
             Some(c) => format!(" {}", self.closure(c, c.span.to(span), indent)),
             None => String::new(),
@@ -1141,6 +1166,24 @@ impl Emitter<'_> {
     }
 
     /// An argument that may be a view (`.trailing(Toggle(…).label(t))`): drawn as one.
+    /// A view chosen by a condition or a fallback, as a builder's statements: `c ? a : b` is `if c { a } else { b }`, `x ?? y` is
+    /// `if let x = x { x } else { y }`, `none` draws nothing.
+    fn chosen_view(&mut self, e: &Expr, indent: usize) -> String {
+        match &e.kind {
+            ExprKind::Paren(inner) => self.chosen_view(inner, indent),
+            ExprKind::None => "EmptyView()".into(),
+            ExprKind::Ternary(c, a, b) => {
+                let (c, a, b) = (self.expr(c), self.chosen_view(a, indent), self.chosen_view(b, indent));
+                format!("if {c} {{ {a} }} else {{ {b} }}")
+            }
+            ExprKind::Binary(BinaryOp::Default, x, y) => {
+                let (x, y) = (self.expr(x), self.chosen_view(y, indent));
+                format!("if let chosen = {x} {{ chosen }} else {{ {y} }}")
+            }
+            _ => self.view_arg(e, indent),
+        }
+    }
+
     fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
         let chain = self.view_chain(e);
         // A view a value holds or makes, passed to a node (`Button(mode.icon("17"))`): erased, as where it is drawn.
@@ -1321,7 +1364,8 @@ impl Emitter<'_> {
         {
             arguments = order.iter().flatten().filter_map(|i| call.args.get(*i)).collect();
         } else if let Some(props) = self.decls.views.get(name)
-            && call.args.iter().all(|a| a.label.is_some())
+            // Every label one of its props (two modules' views may share a name: another's props are not this one's).
+            && call.args.iter().all(|a| a.label.as_ref().is_some_and(|l| props.iter().any(|p| p.name == l.name)))
         {
             let at = |a: &&Arg| {
                 props
@@ -1377,6 +1421,13 @@ impl Emitter<'_> {
                         && matches!(self.file.checked.types.get(&a.value.id), Some(bloom_lang::backend::Ty::Option(inner)) if matches!(**inner, bloom_lang::backend::Ty::View(_))) =>
                     {
                         format!("{{ {}.map {{ AnyView($0) }} }}", self.expr(&a.value))
+                    }
+                    // A slot whose view is chosen (`footer: fullScreen ? none : (dock ?? signedOutBar)`): the choice as the slot's
+                    // builder (`if … { } else if let … { }`), each branch its own view, none drawing nothing.
+                    _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))
+                        && matches!(a.value.kind, ExprKind::Ternary(..) | ExprKind::Binary(BinaryOp::Default, ..)) =>
+                    {
+                        format!("{{ {} }}", self.chosen_view(&a.value, indent))
                     }
                     _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name))) => {
                         format!("{{ {} }}", self.view_arg(&a.value, indent))
@@ -1561,19 +1612,14 @@ fn numeric_modifier_arg(modifier: &str, e: &Expr) -> Option<String> {
         let n: f64 = number.parse().ok()?;
         return n.is_finite().then(|| format!(".{unit}({n:?})"));
     }
-    // `.frame(width: "55%")`: a share of the parent's room.
+    // `.frame(width: "55%")`, `"4/5"`: a share of the parent's room, the `Tokens.Length` the literal makes (the spec's `lengths`).
     if modifier == "frame"
-        && let Some(share) = text.strip_suffix('%').and_then(|n| n.parse::<f64>().ok())
+        && (text.strip_suffix('%').and_then(|n| n.parse::<f64>().ok()).is_some_and(f64::is_finite)
+            || text.split_once('/').is_some_and(|(a, b)| {
+                a.trim().parse::<f64>().is_ok() && b.trim().parse::<f64>().is_ok_and(|b| b != 0.0)
+            }))
     {
-        return share.is_finite().then(|| format!("BloomFraction({:?})", share / 100.0));
-    }
-    // `"4/5"`: the same share written as a fraction.
-    if modifier == "frame"
-        && let Some((a, b)) = text.split_once('/')
-        && let (Ok(a), Ok(b)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>())
-        && b != 0.0
-    {
-        return Some(format!("BloomFraction({:?})", a / b));
+        return Some(format!("{text:?}"));
     }
     let text = if modifier == "leading" { text.strip_suffix("px")? } else { text.as_str() };
     let n: f64 = text.parse().ok()?;
@@ -1675,4 +1721,9 @@ fn mentions_word(text: &str, word: &str) -> bool {
         from = end;
     }
     false
+}
+
+/// Whether an argument is written as a token (`.full`, `"md"`, `"55%"`), not a number.
+fn is_token_arg(e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::ImplicitMember(_) | ExprKind::Str { .. })
 }

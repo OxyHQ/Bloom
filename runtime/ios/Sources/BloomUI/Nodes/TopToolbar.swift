@@ -348,5 +348,17 @@ extension View {
   public func bloomTopToolbar(_ topToolbar: TopToolbar) -> some View {
     modifier(NavigationTopToolbar(topToolbar: topToolbar))
   }
+
+  /// `.topToolbar(screenToolbar())` of a function the program declares to return a view (`func screenToolbar() -> View`): the
+  /// toolbar it makes. Anything else is no toolbar.
+  @_disfavoredOverload @ViewBuilder public func bloomTopToolbar<Bar: View>(_ bar: Bar) -> some View {
+    if let topToolbar = bar as? TopToolbar { bloomTopToolbar(topToolbar) } else { self }
+  }
+}
+
+/// A top toolbar is a view where the program says so (a function returning `View` that makes one, as on Android and the web): it
+/// configures its destination's navigation bar through `.topToolbar(…)`, and drawn where a view goes it is nothing.
+extension TopToolbar: View {
+  public var body: some View { EmptyView() }
 }
 #endif

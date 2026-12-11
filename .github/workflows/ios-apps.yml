@@ -3,9 +3,8 @@ name: iOS apps
 # Bloom's iOS output, built and launched: an app made by `bloom new`, the Demo and the NativeBench are built with `bloom build ios`
 # (Bloom's own Xcode project, nothing but Xcode), installed in an iPhone simulator, launched, checked to be still running
 # and photographed (scripts/ios-smoke.sh); a failure fails the job. Gemies and Mention (their `bloom` branches, laid out
-# as the owner's checkout, as their own android-kotlin-bloom.yml do) go through the same steps; Gemies must build and launch,
-# Mention only reports while its Swift does not compile yet: the summary counts what stops it, so the gap is seen to close.
-# When it builds and launches, drop `continue-on-error` from its step to make it required.
+# as the owner's checkout, as their own android-kotlin-bloom.yml do, with Allo's SDK that Mention reads) go through the same
+# steps, and both must build and launch.
 #
 # The screenshots are the run's artifact `ios-screenshots`.
 on:
@@ -82,6 +81,13 @@ jobs:
           ref: bloom
           path: Mention/.worktrees/app
           persist-credentials: false
+      # Mention's share sheet reads Allo's SDK (`../../../../../Allo/packages/sdk/bloom`).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OxyHQ/Allo
+          ref: bloom
+          path: Allo
+          persist-credentials: false
       - name: Lay out the owner's tree and record what is built
         run: |
           set -euo pipefail
@@ -95,6 +101,7 @@ jobs:
             echo "| OxyHQ/oxy | \`$(git -C oxy rev-parse HEAD)\` |"
             echo "| OxyHQ/Gemies | \`$(git -C Gemies rev-parse HEAD)\` |"
             echo "| OxyHQ/Mention | \`$(git -C Mention/.worktrees/app rev-parse HEAD)\` |"
+            echo "| OxyHQ/Allo | \`$(git -C Allo rev-parse HEAD)\` |"
             echo
             echo "Xcode: $(xcodebuild -version | head -1)"
           } >>"$GITHUB_STEP_SUMMARY"
@@ -163,11 +170,8 @@ jobs:
           set -euo pipefail
           Bloom/scripts/ios-smoke.sh Gemies/packages/native "$RUNNER_TEMP/screenshots/gemies.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/gemies.log"
           echo "Gemies: $(grep -m1 'ios-smoke: ' "$RUNNER_TEMP/gemies.log" | sed 's/^ios-smoke: //')" >>"$GITHUB_STEP_SUMMARY"
-      # Reported, not required, while its Swift does not compile yet (see the step's log for what stops it).
+      # Mention builds and launches (ADR 0016): required too.
       - name: Mention
-        continue-on-error: true
-        env:
-          BLOOM_IOS_REPORT: '1'
         run: |
           set -euo pipefail
           Bloom/scripts/ios-smoke.sh Mention/.worktrees/app/packages/frontend "$RUNNER_TEMP/screenshots/mention.png" "$SIMULATOR" 2>&1 | tee "$RUNNER_TEMP/mention.log"

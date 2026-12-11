@@ -133,6 +133,13 @@ func stableKey(_ source: String) -> String {
 /// The loaded picture, drawn in whatever frame its parent gives it (an unsized `Image` is
 /// 0 × 0, as in React Native: `.frame` and `.aspectRatio` size it).
 struct RemotePicture: View {
+  /// The pixels the picture is decoded at: its longer side at the screen's scale; none while it is measured with endless room (a
+  /// stack asking how far a full-width child would go).
+  static func pixels(_ size: CGSize, _ scale: CGFloat) -> Int {
+    let side = max(size.width, size.height) * scale
+    return side.isFinite && side > 0 ? Int(min(side, 16384)) : 0
+  }
+
   let source: String
   let fit: Tokens.ContentFit
   let placeholder: Tokens.Color?
@@ -156,8 +163,8 @@ struct RemotePicture: View {
         #endif
       }
       #if canImport(UIKit)
-      .task(id: "\(source)#\(Int(max(geo.size.width, geo.size.height) * scale))") {
-        let pixels = Int(max(geo.size.width, geo.size.height) * scale)
+      .task(id: "\(source)#\(Self.pixels(geo.size, scale))") {
+        let pixels = Self.pixels(geo.size, scale)
         guard pixels > 0 else { return }
         image = await ImagePipeline.shared.image(source, pixels: pixels)
         if Task.isCancelled { return }

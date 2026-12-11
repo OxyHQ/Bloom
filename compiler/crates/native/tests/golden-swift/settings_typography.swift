@@ -33,7 +33,7 @@ public struct SettingsSummary: View {
         .lines(0)
         .value("35")
         GroupedSectionItem("Alert")
-        .trailing(Toggle(Binding(get: { enabled }, set: { { onChange($0) }($0) }))
+        .trailing(Toggle(Binding<Bool>(get: { enabled }, set: { { onChange($0) }($0) }))
           .bloomLabel("123"))
         GroupedSectionItem("State")
         .leadingView(Text("07"))

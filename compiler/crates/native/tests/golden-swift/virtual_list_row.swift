@@ -45,7 +45,7 @@ public struct NumberedPeople: View {
   let people: [Person]
 
   public var body: some View {
-    VirtualList(people.enumerated().map { ($0.offset, $0.element) }) { i, person in Text("\(i + 1). \(person.name)") }
+    VirtualList(people.enumerated().map { (offset: $0.offset, element: $0.element) }) { i, person in Text("\(i + 1). \(person.name)") }
   }
 
   public init(people: [Person]) {

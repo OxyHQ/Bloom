@@ -132,13 +132,26 @@ extension EnvironmentValues {
 public struct Section<Content: View>: View {
   private let content: Content
   private var chosen: Binding<String>?
+  private var heading: String?
 
   public init(@ViewBuilder _ content: () -> Content) { self.content = content() }
 
-  public var body: some View {
-    SwiftUI.Section { content.environment(\.bloomMenuSelection, chosen) }
+  @ViewBuilder public var body: some View {
+    if let heading {
+      SwiftUI.Section(heading) { content.environment(\.bloomMenuSelection, chosen) }
+    } else {
+      SwiftUI.Section { content.environment(\.bloomMenuSelection, chosen) }
+    }
   }
 
   public func selection(_ value: Binding<String>) -> Self { var s = self; s.chosen = value; return s }
+
+  /// `.selection(binding)` of a value that may be none: no row chosen while it is.
+  public func selection(_ value: Binding<String?>) -> Self {
+    selection(Binding<String>(get: { value.wrappedValue ?? "" }, set: { value.wrappedValue = $0 }))
+  }
+
+  /// `.title("Upload date")`: the section's heading in the menu.
+  public func bloomTitle(_ value: String) -> Self { var s = self; s.heading = value; return s }
 }
 #endif

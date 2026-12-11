@@ -9,10 +9,52 @@
 import SwiftUI
 import Foundation
 
+/// How a bar draws its actions (Android's `EngagementLook`): the glyph's and the count's sizes, stacked (a video's column), white over
+/// media, zero counts shown.
+struct EngagementLook: Sendable, Equatable {
+  var icon: Tokens.IconSize = .md
+  var countSize = 13.0
+  var vertical = false
+  var onImage = false
+  var showZero = false
+
+  init() {}
+
+  init(size: Tokens.ControlSize, axis: Tokens.Axis, tint: Tokens.EngagementBarTone, showZero: Bool) {
+    icon = switch size {
+    case .xs: .sm
+    case .sm: Tokens.IconSize(points: 18)
+    case .md: .md
+    case .lg, .xl: .xl
+    }
+    countSize = switch size {
+    case .xs: 12
+    case .sm: 12
+    default: 13
+    }
+    vertical = axis == .vertical
+    onImage = tint == .onImage
+    self.showZero = showZero
+  }
+}
+
+private struct EngagementLookKey: EnvironmentKey { static let defaultValue = EngagementLook() }
+
+extension EnvironmentValues {
+  var bloomEngagementLook: EngagementLook {
+    get { self[EngagementLookKey.self] }
+    set { self[EngagementLookKey.self] = newValue }
+  }
+}
+
 public struct ActionBar<Content: View, Trailing: View>: View {
   let content: Content
   let end: Trailing
   var format: ((Int) -> String)? = nil
+  var controlSize: Tokens.ControlSize = .md
+  var direction: Tokens.Axis = .horizontal
+  var tone: Tokens.EngagementBarTone = .default
+  var showZero = false
 
   public init(@ViewBuilder content: () -> Content) where Trailing == EmptyView {
     self.content = content()
@@ -27,20 +69,50 @@ public struct ActionBar<Content: View, Trailing: View>: View {
 
   /// `.trailing { Action(.bookmark, "Save") }`: actions at the bar's far end (the save).
   public func trailing<T: View>(@ViewBuilder _ end: () -> T) -> ActionBar<Content, T> {
-    ActionBar<Content, T>(content: content, end: end(), format: format)
+    trailing(end())
   }
+
+  /// `.trailing(PostMenuButton(…))`: a view at the bar's far end.
+  public func trailing<T: View>(_ end: T) -> ActionBar<Content, T> {
+    var bar = ActionBar<Content, T>(content: content, end: end, format: format)
+    bar.controlSize = controlSize
+    bar.direction = direction
+    bar.tone = tone
+    bar.showZero = showZero
+    return bar
+  }
+
+  /// `.size(.lg)`: the glyphs and the counts (`xs` 16, `sm` 18, `md` 20, `lg` and `xl` 28).
+  public func size(_ value: Tokens.ControlSize) -> Self { var b = self; b.controlSize = value; return b }
+  /// `.axis(.vertical)`: the actions stacked 8 apart, centred, the trailing ones last (a video's column).
+  public func axis(_ value: Tokens.Axis) -> Self { var b = self; b.direction = value; return b }
+  /// `.tint(.onImage)`: white over media.
+  public func tint(_ value: Tokens.EngagementBarTone) -> Self { var b = self; b.tone = value; return b }
+  /// `.showZeroCounts()`: a count of 0 is written, not hidden.
+  public func showZeroCounts(_ value: Bool = true) -> Self { var b = self; b.showZero = value; return b }
 
   /// `.countFormat(compactCount)`: how the bar's actions write their counts (the app's own).
   public func countFormat(_ format: @escaping (Int) -> String) -> Self { var b = self; b.format = format; return b }
 
-  public var body: some View {
-    BloomFlexLayout(axis: .horizontal, gap: 0, align: .center) {
-      content
-      Spacer(minLength: 0)
-      end
+  @ViewBuilder public var body: some View {
+    let look = EngagementLook(size: controlSize, axis: direction, tint: tone, showZero: showZero)
+    if look.vertical {
+      SwiftUI.VStack(alignment: .center, spacing: 8) {
+        content
+        end
+      }
+      .environment(\.bloomCountFormat, format)
+      .environment(\.bloomEngagementLook, look)
+    } else {
+      BloomFlexLayout(axis: .horizontal, gap: 0, align: .center) {
+        content
+        Spacer(minLength: 0)
+        end
+      }
+      .padding(.horizontal, -6)
+      .environment(\.bloomCountFormat, format)
+      .environment(\.bloomEngagementLook, look)
     }
-    .padding(.horizontal, -6)
-    .environment(\.bloomCountFormat, format)
   }
 }
 
@@ -68,6 +140,7 @@ public struct Action: View {
   var press: (@MainActor () -> Void)? = nil
   @Environment(\.bloomPalette) private var palette
   @Environment(\.bloomCountFormat) private var format
+  @Environment(\.bloomEngagementLook) private var look
   /// The pop's progress (1 at rest): it plays when a press turns the action on (`.popOnActivate()`).
   @State private var pop = 1.0
   @State private var pressedOn = false
@@ -81,25 +154,26 @@ public struct Action: View {
   }
 
   public var body: some View {
-    let ink = isActive ? palette.color("\(tone.rawValue)SubtleForeground") : palette.color(.muted)
-    let content = SwiftUI.HStack(spacing: 4) {
+    let resting = look.onImage ? SwiftUI.Color.white : palette.color(.muted)
+    let ink = isActive ? palette.color("\(tone.rawValue)SubtleForeground") : resting
+    let content = Stack(vertical: look.vertical) {
       if busy {
         // `.loading()`: Bloom's spinner, 16, in the resting colour, in the glyph's place.
         SpinnerIcon().size(16).tint(BloomColor(.muted)).frame(width: 20, height: 20)
       } else {
-        Icon(glyph).size(.md)
+        Icon(glyph).size(look.icon)
           .modifier(PopEffect(t: pop, ring: ink))
       }
-      if let number, number != 0 {
+      if let number, number != 0 || look.showZero {
         // The count rolls as it changes (the new value in, the old one out: motion's `roll`).
         SwiftUI.Text(verbatim: format?(number) ?? Self.compact(number))
-          .font(.custom(BloomTextStyle.interPostScriptName, size: 13).weight(isActive ? .semibold : .regular).monospacedDigit())
+          .font(.custom(BloomTextStyle.interPostScriptName, size: look.countSize).weight(isActive ? .semibold : .regular).monospacedDigit())
           .contentTransition(.numericText(countsDown: (pressedCount ?? number) > number))
           .animation(rolls && pressedCount != nil && pressedCount != number ? .timingCurve(0.16, 1, 0.3, 1, duration: 0.4) : nil, value: number)
       }
     }
     .foregroundStyle(ink)
-    .transformEnvironment(\.bloomInk) { $0.foreground = isActive ? nil : BloomColor(.muted) }
+    .transformEnvironment(\.bloomInk) { $0.foreground = isActive ? nil : look.onImage ? BloomColor(.white) : BloomColor(.muted) }
     .padding(.horizontal, 6)
     .padding(.vertical, 2)
     return content
@@ -148,6 +222,19 @@ public struct Action: View {
   /// `.onPress { … }` on an action: its press, with its paint and haptic.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Action { var a = self; a.press = action; return a }
 }
+/// An action's glyph and count: side by side 4 apart, or the count under the glyph in a stacked bar.
+private struct Stack<Content: View>: View {
+  let vertical: Bool
+  @ViewBuilder let content: () -> Content
+  var body: some View {
+    if vertical {
+      SwiftUI.VStack(spacing: 2, content: content)
+    } else {
+      SwiftUI.HStack(spacing: 4, content: content)
+    }
+  }
+}
+
 /// The engagement pop at `t` (0…1, `outExpo` over 300 ms): the glyph dips to 0.7 by 1/10,
 /// swells to 1.2 by 4/10 and settles, as a ring bursts from 0.4 to 1.6 of it, fading.
 struct PopEffect: ViewModifier, Animatable {

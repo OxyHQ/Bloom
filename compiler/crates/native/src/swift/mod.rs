@@ -35,7 +35,7 @@ pub mod project;
 mod stmt;
 mod view;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -322,6 +322,11 @@ pub(crate) struct Emitter<'a> {
     pub(crate) main_actor_type: bool,
     /// Inside a function that returns an optional view (`-> View?`, Swift's `(any View)?`): its returned views are drawn as views.
     pub(crate) returns_optional_view: bool,
+    /// Inside a view function's prelude that returns early (`guard let x else { return EmptyView() }`): each `return` erased to
+    /// `AnyView`, as the views it returns after are (their types differ, and one `some View` is one type).
+    pub(crate) erases_view_returns: bool,
+    /// The struct view's methods renamed in Swift (`words()` beside `let words`: `wordsMethod()`), by their Bloom name.
+    pub(crate) method_renames: HashMap<String, String>,
     /// Inside a class: its members' names (a lone one is `self.`'s).
     pub(crate) class_members: HashSet<String>,
 }
@@ -351,6 +356,8 @@ impl<'a> Emitter<'a> {
             options_at: None,
             main_actor_type: false,
             returns_optional_view: false,
+            erases_view_returns: false,
+            method_renames: HashMap::new(),
             class_members: HashSet::new(),
         }
     }
@@ -579,8 +586,18 @@ impl<'a> Emitter<'a> {
                 if let Some(swift) = renamed_type(&name.name, &args) {
                     return format!("{some}{swift}");
                 }
-                // A BloomUI token set the program does not declare itself (`IconSize`, `Font`): its enum in `Tokens`.
-                if args.is_empty() && nodes::is_token_type(&name.name) && !self.declares_type(&name.name) {
+                // A BloomUI token set the program does not declare itself (`IconSize`, `Font`): its enum in `Tokens`. The
+                // standard library's type of the same name is that type (`Duration`, `.milliseconds(500)`, Swift's own).
+                let std_type = self.file.checked.defs.iter().any(|d| {
+                    d.name == name.name
+                        && matches!(&d.origin, bloom_lang::backend::Origin::Bloom { specifier }
+                            if bloom_lang::stdlib::contains(std::path::Path::new(specifier)))
+                });
+                if args.is_empty()
+                    && nodes::is_token_type(&name.name)
+                    && !self.declares_type(&name.name)
+                    && !std_type
+                {
                     return format!("Tokens.{}", name.name);
                 }
                 if args.is_empty() {
@@ -605,7 +622,9 @@ impl<'a> Emitter<'a> {
                 }
             }
             TypeKind::Fn { is_async, params, ret, throws, .. } => {
-                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                // A function a function takes (`open: (URL, (Bool) -> Void) -> Void`) is `@escaping` too: the callee may keep it,
+                // as a Bloom closure may always be kept (`param_type`).
+                let params: Vec<String> = params.iter().map(|p| self.param_type(p)).collect();
                 let ret = self.ty(ret);
                 let effects = match (*is_async, *throws || self.fn_type_throws(t.span)) {
                     (true, true) => " async throws",
@@ -868,7 +887,16 @@ impl<'a> Emitter<'a> {
                 } else {
                     unsafe_global
                 };
-                format!("{unsafe_global}{vis}{word} {}{ty} = {value}\n", kw(&c.name.name))
+                // A module's constant number or text a public function's default may read (`track: Double = STORY_SLIDER_TRACK`):
+                // Swift lets a public default name only what is public or `@usableFromInline`.
+                let literal = matches!(
+                    &c.value.kind,
+                    ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_)
+                ) || matches!(&c.value.kind, ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))))
+                    || matches!(&c.value.kind, ExprKind::Unary(_, inner) if matches!(inner.kind, ExprKind::Int(_) | ExprKind::Float(_)));
+                let inlinable =
+                    if vis.is_empty() && word == "let" && literal { "@usableFromInline " } else { "" };
+                format!("{inlinable}{unsafe_global}{vis}{word} {}{ty} = {value}\n", kw(&c.name.name))
             }
             ItemKind::Extension(x) => self.extension(x),
             ItemKind::Alias(a) => {
@@ -893,7 +921,8 @@ impl<'a> Emitter<'a> {
 
     /// `defineTokens({ scale: { name: value } })` (runtime/web/src/tokens.ts): the app's tokens, one nested namespace per
     /// scale (`sizes.avatarSize.card`). A length (`space`, `iconSize`, `avatarSize`, `corner`, `length`) and a `leading`
-    /// are points (`Double`), a `color` the colour its text names (`BloomColor(css:)`).
+    /// of a number are points (`Double`), a `space` or `length` percentage a `Tokens.Length` (a share of the parent), a
+    /// `color` the colour its text names (`BloomColor(css:)`).
     fn define_tokens(&mut self, vis: &str, name: &str, scales: &[RecordEntry]) -> String {
         let mut out = format!("nonisolated {vis}enum {} {{\n", kw(name));
         // Inside the namespace, a private one's members are the file's (Swift's `private` there would hide them from it).
@@ -932,12 +961,12 @@ impl<'a> Emitter<'a> {
                         let set = if scale.name == "iconSize" { "IconSize" } else { "AvatarSize" };
                         let _ = writeln!(out, "    {vis}static let {ident} = Tokens.{set}(points: {n:?})");
                     }
-                    // A share of the parent (`space: { name: "55%" }`), what `.frame(width:)` takes as one.
+                    // A share of the parent (`space: { name: "55%" }`): a length (the spec's `lengths`), which a `Space` holds
+                    // and `.frame(width:)` reads as that share, as on Android and the web.
                     ("space" | "length", None, Some(t))
                         if t.ends_with('%') && t[..t.len() - 1].parse::<f64>().is_ok() =>
                     {
-                        let share = t[..t.len() - 1].parse::<f64>().unwrap_or(0.0) / 100.0;
-                        let _ = writeln!(out, "    {vis}static let {ident} = BloomFraction({share:?})");
+                        let _ = writeln!(out, "    {vis}static let {ident}: Tokens.Length = {t:?}");
                     }
                     ("space" | "length" | "corner" | "leading", Some(n), _) => {
                         let _ = writeln!(out, "    {vis}static let {ident}: Double = {n:?}");
@@ -1021,7 +1050,7 @@ impl<'a> Emitter<'a> {
             }
             // A function that makes a view (`icon: (Bool, IconSize) -> View`): it returns the view erased, whatever it draws.
             TypeKind::Fn { is_async, params, .. } => {
-                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                let params: Vec<String> = params.iter().map(|p| self.param_type(p)).collect();
                 let effects = if *is_async { " async" } else { "" };
                 format!("({}){effects} -> any View", params.join(", "))
             }
@@ -1773,7 +1802,11 @@ impl<'a> Emitter<'a> {
             if p.spread || p.whole.is_some() {
                 self.unsupported(p.span, "a spread parameter (TypeScript props)");
             }
-            let ty = self.param_type(&p.ty);
+            // A rest parameter (`_ xs: Int...`, `..xs: [Int]`) is a list of its elements: Swift writes the element, then `...`.
+            let ty = match &p.ty.kind {
+                TypeKind::List(element) if p.rest => self.param_type(element),
+                _ => self.param_type(&p.ty),
+            };
             let rest = if p.rest { "..." } else { "" };
             let passing = if p.inout { "inout " } else { "" };
             let default =
@@ -1824,7 +1857,13 @@ impl<'a> Emitter<'a> {
             None => String::new(),
         };
         let builder = if view_builder { "@ViewBuilder " } else { "" };
-        let name = if f.name.name == "==" { "==".to_string() } else { kw(&f.name.name) };
+        let name = if f.name.name == "==" {
+            "==".to_string()
+        } else if let Some(renamed) = self.method_renames.get(&f.name.name).filter(|_| f.params.is_empty()) {
+            renamed.clone()
+        } else {
+            kw(&f.name.name)
+        };
         // A view is main-actor isolated; `Equatable`'s `==` is not, and reads only its props.
         let builder = if f.name.name == "==" && self.in_view {
             format!("{builder}nonisolated ")
@@ -1939,11 +1978,17 @@ impl<'a> Emitter<'a> {
             && last + 1 < f.body.stmts.len()
         {
             let sig = self.signature(f, false);
+            let early = f.body.stmts[..=last].iter().any(returns_early);
+            let was = std::mem::replace(&mut self.erases_view_returns, early);
             let prelude = self.block(&f.body.stmts[..=last], indent + 1, Mode::Unit);
+            self.erases_view_returns = was;
             let views = self.view_block(&f.body.stmts[last + 1..], indent + 2);
             let p = pad(indent);
             let st = if is_static { "static " } else { "" };
-            return format!("{p}{vis}{st}{sig} {{\n{prelude}{p}  return Group {{\n{views}{p}  }}\n{p}}}\n");
+            let (open, close) = if early { ("AnyView(Group {", "})") } else { ("Group {", "}") };
+            return format!(
+                "{p}{vis}{st}{sig} {{\n{prelude}{p}  return {open}\n{views}{p}  {close}\n{p}}}\n"
+            );
         }
         let sig = self.signature(f, returns_view && (f.body.stmts.len() > 1 || branches));
         let returns = f.ret.as_ref().is_some_and(|t| !matches!(&t.kind, TypeKind::Tuple(items, _) if items.is_empty()))
@@ -2212,7 +2257,12 @@ impl Witnesses {
         main_types.insert("View".into());
         let mut main_actor_fns: HashSet<String> = HashSet::new();
         for (name, text) in &free_fns {
-            if main_types.iter().any(|t| mentions_word_in(text, t)) || text.contains("@MainActor") {
+            // A function that starts a task with what it was given is the main actor's too (`Item::Fn`'s `draws`), and so
+            // are the functions that call it.
+            if main_types.iter().any(|t| mentions_word_in(text, t))
+                || text.contains("@MainActor")
+                || text.contains("Task {")
+            {
                 main_actor_fns.insert(name.clone());
             }
         }
@@ -2257,6 +2307,8 @@ impl Witnesses {
                 names.insert(name.clone());
             }
         }
+        // The standard library's views that hold a view (`Placed(layout:) { … }`): Swift by hand, outside the program's modules.
+        child_views.extend(STD_CHILD_VIEWS.iter().map(|v| v.to_string()));
         let mut runtime_twins = Vec::new();
         for module in &program.modules {
             for item in module.files.iter().flat_map(|f| f.ast.items.iter()) {
@@ -2282,6 +2334,10 @@ impl Witnesses {
         }
     }
 }
+
+/// The standard library's views whose content is a view (`stdlib/Bloom/MediaRender.bloom`, `FileDrop.bloom`; BloomUI's
+/// `Nodes/MediaRender.swift`, `Nodes/FileDrop.swift`).
+const STD_CHILD_VIEWS: &[&str] = &["SnapshotView", "Filtered", "Placed", "FileDrop"];
 
 /// The views BloomUI ships generated from Bloom's own UI package (`runtime/ios/Sources/BloomUI/Nodes/*.generated.swift`).
 const RUNTIME_TWINS: &[&str] = &["PortableComposer", "ComposerBar", "PowerSelector"];
@@ -2540,4 +2596,24 @@ fn mentions_call(text: &str, name: &str) -> bool {
         from = end;
     }
     false
+}
+
+/// Whether a statement can return from its function before the end (`guard … else { return … }`, an `if` that returns).
+fn returns_early(st: &Stmt) -> bool {
+    match &st.kind {
+        StmtKind::Return(_) => true,
+        StmtKind::Guard(g) => g.otherwise.stmts.iter().any(returns_early),
+        StmtKind::Expr(e) => if_returns(e),
+        StmtKind::Do(d) => d.body.stmts.iter().any(returns_early),
+        _ => false,
+    }
+}
+
+fn if_returns(e: &Expr) -> bool {
+    let ExprKind::If(i) = &e.kind else { return false };
+    i.then.stmts.iter().any(returns_early)
+        || i.otherwise.as_deref().is_some_and(|o| match o {
+            bloom_lang::ast::Else::Block(b) => b.stmts.iter().any(returns_early),
+            bloom_lang::ast::Else::If(e) => if_returns(e),
+        })
 }

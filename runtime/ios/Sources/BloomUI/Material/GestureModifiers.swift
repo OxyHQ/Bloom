@@ -360,6 +360,11 @@ extension View {
     popover(isPresented: isPresented) { panel }
   }
 
+  /// `.popover($open, Popover { … }.side(.top))`: Bloom's popover, a floating panel on every size class (a phone's too).
+  public func bloomPopover<Content: View>(_ isPresented: Binding<Bool>, _ panel: Popover<Content>) -> some View {
+    popover(isPresented: isPresented, arrowEdge: panel.arrowEdge) { panel.presentationCompactAdaptation(.popover) }
+  }
+
   /// `.fullScreenCover($open, view)`: a screen over the whole app (the media viewer).
   public func bloomFullScreenCover<Cover: View>(_ isPresented: Binding<Bool>, _ cover: Cover) -> some View {
     #if os(iOS)

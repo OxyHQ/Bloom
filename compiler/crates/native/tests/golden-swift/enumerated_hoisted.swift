@@ -23,7 +23,7 @@ public struct Numbered: View {
   let titles: [String]
 
   @ViewBuilder public var body: some View {
-    let rows = titles.enumerated().map { ($0.offset, $0.element) }.map { (index, title) in "\(index + 1). \(title)" }
+    let rows = titles.enumerated().map { (offset: $0.offset, element: $0.element) }.map { (index, title) in "\(index + 1). \(title)" }
     Text(rows.joined(separator: ", "))
   }
 

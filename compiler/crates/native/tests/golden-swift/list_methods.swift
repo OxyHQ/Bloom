@@ -48,11 +48,11 @@ nonisolated func place(_ ids: [String], _ id: String) -> Int {
 }
 
 nonisolated func numbered(_ ids: [String]) -> [String] {
-  return ids.enumerated().map { ($0.offset, $0.element) }.map { (i, id) in "\(i + 1). \(id)" }
+  return ids.enumerated().map { (offset: $0.offset, element: $0.element) }.map { (i, id) in "\(i + 1). \(id)" }
 }
 
 nonisolated func pairs(_ ids: [String]) -> [(Int, String)] {
-  return ids.enumerated().map { ($0.offset, $0.element) }
+  return ids.enumerated().map { (offset: $0.offset, element: $0.element) }
 }
 
 nonisolated func longest(_ ids: [String]) -> Int {

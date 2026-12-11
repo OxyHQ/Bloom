@@ -8,6 +8,7 @@
 // | `.grow()`: `flex: 1` (grow 1, shrink 1, basis 0) | `Spacer`/`frame(maxWidth:)` | grow from basis 0 |
 // | `.shrink(.normal)`: `flexShrink: 1`; RN's default shrink is 0 | everything compresses | only a child that shrinks does |
 // | `width: '100%'` (`.frame(width: .full)`) | `frame(maxWidth: .infinity)` | the parent's whole cross size |
+// | `width: '55%'` (`.frame(width: "55%")`) | none | that share of the stack's room, on either axis |
 // | `justifyContent: flex-start` | centred in a larger frame | start |
 //
 // A stack reports, on its cross axis, the size it is proposed when that is finite (a
@@ -33,6 +34,10 @@ public struct BloomFlex: Sendable, Equatable {
   /// `width: 100%` (main axis of a row, cross of a column) / `height: 100%`.
   public var fullWidth = false
   public var fullHeight = false
+  /// `width: 55%` / `height: 55%`: a share of the stack's room that is not all of it (`.frame(width: "55%")`). The child's
+  /// fraction frame takes the share of what it is offered, so the stack offers it the whole room on that axis.
+  public var widthShare: Double? = nil
+  public var heightShare: Double? = nil
   /// `alignSelf`, overriding the parent's `align`.
   public var alignSelf: BloomCrossAlign? = nil
   public init() {}
@@ -114,6 +119,8 @@ public struct BloomFlexLayout: Layout {
 
   private func isFullCross(_ flex: BloomFlex) -> Bool { axis == .vertical ? flex.fullWidth : flex.fullHeight }
   private func isFullMain(_ flex: BloomFlex) -> Bool { axis == .vertical ? flex.fullHeight : flex.fullWidth }
+  private func crossShare(_ flex: BloomFlex) -> CGFloat? { (axis == .vertical ? flex.widthShare : flex.heightShare).map { CGFloat($0) } }
+  private func mainShare(_ flex: BloomFlex) -> CGFloat? { (axis == .vertical ? flex.heightShare : flex.widthShare).map { CGFloat($0) } }
 
   /// Whether a child takes all the room along an axis it is given: it is `100%` there, or it reports an endless size when
   /// offered one (a `.frame(width: .full)` inside it: as in SwiftUI and Compose, a full child widens the stacks around it).
@@ -130,16 +137,18 @@ public struct BloomFlexLayout: Layout {
   private func crossProposal(_ child: LayoutSubview, room: CGFloat?, main: CGFloat?) -> CGFloat? {
     guard let room else { return nil }
     let flex = child.bloomFlex
-    if alignment(of: child) == .stretch || wantsAll(child, crossAxis: true) { return room }
+    if crossShare(flex) != nil || alignment(of: child) == .stretch || wantsAll(child, crossAxis: true) { return room }
     let ideal = crossOf(child.sizeThatFits(propose(main: main, cross: nil)))
     return min(ideal, room)
   }
 
   /// Resolves every child's main and cross size for the room proposed (Yoga's algorithm, one
-  /// line, no wrap).
-  func resolve(_ proposal: ProposedViewSize, _ children: Subviews) -> [Line] {
+  /// line, no wrap). A share (`width: 55%`) is of `offered`, the room the stack itself was offered (its bounds may hug less).
+  func resolve(_ proposal: ProposedViewSize, _ children: Subviews, offered: ProposedViewSize? = nil) -> [Line] {
     let mainRoom = finite(main(proposal))
     let crossRoom = finite(cross(proposal))
+    let shareMain = finite(main(offered ?? proposal)) ?? mainRoom
+    let shareCross = finite(cross(offered ?? proposal)) ?? crossRoom
     let gaps = gap * CGFloat(max(0, children.count - 1))
     // 1. Each child's basis: its content's main size at its cross size (0 under `flex: 1`).
     var basis: [CGFloat] = []
@@ -151,6 +160,8 @@ public struct BloomFlexLayout: Layout {
         basis.append(0)
       } else if isFullMain(flex), let mainRoom {
         basis.append(mainRoom)
+      } else if let share = mainShare(flex), let shareMain {
+        basis.append(shareMain * share)
       } else {
         let cross = crossProposal(child, room: crossRoom, main: nil)
         basis.append(mainOf(child.sizeThatFits(propose(main: nil, cross: cross))))
@@ -180,12 +191,18 @@ public struct BloomFlexLayout: Layout {
     for (i, child) in children.enumerated() {
       let flex = child.bloomFlex
       // Wrapping text and native editors need their resolved width to measure their height.
-      let cross = crossProposal(child, room: crossRoom, main: mains[i])
-      let measured = child.sizeThatFits(propose(main: mains[i], cross: cross))
+      var cross = crossProposal(child, room: crossRoom, main: mains[i])
+      if crossShare(flex) != nil, let shareCross { cross = shareCross }
+      let share = mainShare(flex) != nil && shareMain != nil
+      let measured = child.sizeThatFits(propose(main: share ? shareMain : mains[i], cross: cross))
       var c = crossOf(measured)
-      if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) || cross == room { c = room }
+      if let room = shareCross, let part = crossShare(flex) {
+        c = room * part
+      } else if let room = crossRoom, alignment(of: child) == .stretch || isFullCross(flex) || cross == room {
+        c = room
+      }
       // A child that did not grow or shrink keeps the main size it measured at its cross.
-      let m = mains[i] == basis[i] && !flex.zeroBasis && !isFullMain(flex) ? mainOf(measured) : mains[i]
+      let m = mains[i] == basis[i] && !flex.zeroBasis && !isFullMain(flex) && !share ? mainOf(measured) : mains[i]
       lines.append(Line(main: m, cross: c))
     }
     return lines
@@ -211,7 +228,7 @@ public struct BloomFlexLayout: Layout {
   public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
     let placed = ProposedViewSize(bounds.size)
     let lines = cache.key == Key(main: main(placed), cross: cross(placed)) && cache.lines.count == subviews.count
-      ? cache.lines : resolve(placed, subviews)
+      ? cache.lines : resolve(placed, subviews, offered: proposal)
     let mainExtent = mainOf(bounds.size)
     let crossExtent = crossOf(bounds.size)
     let content = lines.map(\.main).reduce(0, +) + gap * CGFloat(max(0, subviews.count - 1))
@@ -244,7 +261,11 @@ public struct BloomFlexLayout: Layout {
       let point = axis == .vertical
         ? CGPoint(x: origin.1 + offset, y: origin.0 + cursor)
         : CGPoint(x: origin.0 + cursor, y: origin.1 + offset)
-      child.place(at: point, anchor: .topLeading, proposal: propose(main: line.main, cross: line.cross))
+      // A share's fraction frame takes its share of the whole room the stack was offered, which it is offered in turn.
+      let flex = child.bloomFlex
+      let main = mainShare(flex) != nil ? finite(self.main(proposal)) ?? mainExtent : line.main
+      let cross = crossShare(flex) != nil ? finite(self.cross(proposal)) ?? crossExtent : line.cross
+      child.place(at: point, anchor: .topLeading, proposal: propose(main: main, cross: cross))
       cursor += line.main + between
     }
   }

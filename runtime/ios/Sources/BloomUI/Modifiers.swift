@@ -91,6 +91,9 @@ extension View {
     bloomTracking(.em(token.value))
   }
 
+  /// `.tracking(0.5)`: points a view computes or writes as a number (the spec's `points`).
+  public func bloomTracking(_ points: Double) -> some View { bloomTracking(.points(points)) }
+
   public func bloomTracking(_ amount: BloomTracking) -> some View {
     transformEnvironment(\.bloomInk) { $0.tracking = amount }
   }
@@ -142,11 +145,10 @@ extension View {
 
 // ---- layout -------------------------------------------------------------------------
 
-extension Tokens.Padding {
-  var points: CGFloat {
-    if let space = Tokens.Space(rawValue: rawValue) { return CGFloat(space.value) }
-    return 0
-  }
+extension Tokens.Length {
+  /// Its points as a padding, a gap or an inset reads them: a share of the parent is no room there (CSS's percentage padding has
+  /// no twin in SwiftUI or Compose).
+  var points: CGFloat { CGFloat(value) }
 }
 
 extension Tokens.Edge {
@@ -193,7 +195,7 @@ extension View {
       case .bottom: frame(maxHeight: .infinity, alignment: .top)
       }
     } else {
-      padding(edge.set, CGFloat(Tokens.Space(rawValue: space.rawValue)?.value ?? 0))
+      padding(edge.set, space.points)
     }
   }
 
@@ -216,6 +218,12 @@ extension View {
         .layoutValue(key: FlexShrinkKey.self, value: 0).layoutValue(key: FlexZeroBasisKey.self, value: false)
     case .grow: layoutValue(key: FlexGrowKey.self, value: 1)
     }
+  }
+
+  /// `.flex(2)`: a factor the view computes or writes as a number (CSS's `flex: 2`: grow that much, shrink 1, from a basis of 0).
+  public func bloomFlex(_ factor: Double) -> some View {
+    layoutValue(key: FlexGrowKey.self, value: factor)
+      .layoutValue(key: FlexShrinkKey.self, value: 1).layoutValue(key: FlexZeroBasisKey.self, value: factor > 0)
   }
 
   public func bloomGrow() -> some View { bloomFlex(.one) }
@@ -281,6 +289,30 @@ extension View {
       .clipShape(RoundedRectangle(cornerRadius: CGFloat(points), style: .circular))
   }
 
+  /// `.corner(.sm, .bottomLeading)`: the radius on those corners only (a side names its two), the others square.
+  public func bloomCorner(_ corner: Tokens.Corner, _ side: Tokens.CornerSide) -> some View {
+    bloomCorner(corner.value ?? 0, side)
+  }
+
+  /// `.corner("15", .top)`: points on those corners only.
+  public func bloomCorner(_ points: Double, _ side: Tokens.CornerSide) -> some View {
+    let r = CGFloat(points)
+    let (tl, tr, bl, br): (Bool, Bool, Bool, Bool) = switch side {
+    case .all: (true, true, true, true)
+    case .top: (true, true, false, false)
+    case .bottom: (false, false, true, true)
+    case .leading, .left: (true, false, true, false)
+    case .trailing, .right: (false, true, false, true)
+    case .topLeading, .topLeft: (true, false, false, false)
+    case .topTrailing, .topRight: (false, true, false, false)
+    case .bottomLeading, .bottomLeft: (false, false, true, false)
+    case .bottomTrailing, .bottomRight: (false, false, false, true)
+    }
+    return clipShape(UnevenRoundedRectangle(
+      topLeadingRadius: tl ? r : 0, bottomLeadingRadius: bl ? r : 0, bottomTrailingRadius: br ? r : 0,
+      topTrailingRadius: tr ? r : 0, style: .circular))
+  }
+
   /// `.border(.border, .hairline)`, `.border(.border, .hairline, .bottom)`: a line in a colour
   /// role, inside the view's bounds (React Native's border), round with the view's corner.
   public func bloomBorder(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ edge: Tokens.BorderEdge = .all) -> some View {
@@ -308,14 +340,11 @@ extension View {
   /// whose minimum is unset and whose maximum is infinite is the larger of the offer and the content); a spacing token
   /// is that many points.
   public func bloomFrame(minWidth: Tokens.Length? = nil, minHeight: Tokens.Length? = nil) -> some View {
-    func points(_ l: Tokens.Length?) -> CGFloat? {
-      guard let l, let space = Tokens.Space(rawValue: l.rawValue) else { return nil }
-      return CGFloat(space.value)
-    }
-    return frame(
-      minWidth: points(minWidth), maxWidth: minWidth == .full ? .infinity : nil,
-      minHeight: points(minHeight), maxHeight: minHeight == .full ? .infinity : nil,
+    frame(
+      minWidth: minWidth?.framePoints, maxWidth: minWidth?.isFull == true ? .infinity : nil,
+      minHeight: minHeight?.framePoints, maxHeight: minHeight?.isFull == true ? .infinity : nil,
       alignment: .topLeading)
+      .bloomFractionBounds(minWidth: minWidth?.partialFraction, minHeight: minHeight?.partialFraction)
   }
 
   public func bloomRotation(_ token: Tokens.Rotation) -> some View { rotationEffect(.degrees(token.value)) }
@@ -456,8 +485,10 @@ public struct FrameHost<Content: View>: View {
 
   private var flex: BloomFlex {
     var value = BloomFlex()
-    value.fullWidth = width == .full
-    value.fullHeight = height == .full
+    value.fullWidth = width?.isFull == true
+    value.fullHeight = height?.isFull == true
+    value.widthShare = width?.partialFraction
+    value.heightShare = height?.partialFraction
     return value
   }
 
@@ -468,19 +499,25 @@ public struct FrameHost<Content: View>: View {
       .layoutValue(key: BloomFlexKey.self, value: flex)
   }
 
+  /// Points are the frame's, all of the parent fills it, a share of it is that share of what the parent offers
+  /// (`FractionFrameLayout`), and `fit` and `auto` leave the axis to the content.
   public var body: some View {
     content
       .frame(
-        width: points(width), height: points(height))
+        width: width?.framePoints, height: height?.framePoints)
       .frame(
-        maxWidth: width == .full ? .infinity : nil,
-        maxHeight: height == .full ? .infinity : nil)
+        maxWidth: width?.isFull == true ? .infinity : nil,
+        maxHeight: height?.isFull == true ? .infinity : nil)
+      .bloomFractionFrame(width: width?.partialFraction, height: height?.partialFraction)
       .layoutValue(key: BloomFlexKey.self, value: flex)
   }
+}
 
-  private func points(_ l: Tokens.Length?) -> CGFloat? {
-    guard let l, let space = Tokens.Space(rawValue: l.rawValue) else { return nil }
-    return CGFloat(space.value)
+extension Tokens.Length {
+  /// Its points where a frame reads it; `nil` for a share, `fit` and `auto`, which are not a fixed length.
+  var framePoints: CGFloat? {
+    if case .points(let p) = measure { return CGFloat(p) }
+    return nil
   }
 }
 

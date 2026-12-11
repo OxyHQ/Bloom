@@ -149,6 +149,8 @@ public struct GroupedSectionItem: View {
   public func leadingView<V: View>(_ icon: V) -> Self { var s = self; s.leadingIcon = AnyView(icon); return s }
   public func leadingView<V: View>(@ViewBuilder _ content: () -> V) -> Self { leadingView(content()) }
   public func description(_ text: String) -> Self { var s = self; s.detail = text; return s }
+  /// `.description(signedIn ? none : "…")`: no line under the title when there is none.
+  @_disfavoredOverload public func description(_ text: String?) -> Self { var s = self; s.detail = text; return s }
   public func trailing<V: View>(_ view: V) -> Self { var s = self; s.trailingView = AnyView(view); return s }
   public func trailing<V: View>(@ViewBuilder _ content: () -> V) -> Self { trailing(content()) }
   public func wrapControl(_ on: Bool = true) -> Self { var s = self; s.wraps = on; return s }

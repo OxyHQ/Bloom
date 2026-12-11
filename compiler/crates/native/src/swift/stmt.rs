@@ -90,6 +90,9 @@ impl Emitter<'_> {
             {
                 format!("{p}return AnyView({})\n", self.view_expr(e, indent))
             }
+            StmtKind::Return(Some(e)) if self.erases_view_returns => {
+                format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+            }
             StmtKind::Return(Some(e)) => format!("{p}return {}\n", self.expr_value(e, indent)),
             StmtKind::Return(None) => format!("{p}return\n"),
             StmtKind::Defer(b) => {
@@ -116,6 +119,14 @@ impl Emitter<'_> {
                 // Swift's own `enumerated()` is the sequence a `for` takes.
                 let iter = match super::view::enumerated_base(&f.iter) {
                     Some(base) => format!("{}.enumerated()", self.postfix_base(base)),
+                    // A text's characters are Bloom's `Character`, a `String` here (`Renames.swift`), not Swift's `Character`.
+                    None if matches!(
+                        self.file.checked.types.get(&f.iter.id),
+                        Some(bloom_lang::backend::Ty::Str)
+                    ) =>
+                    {
+                        format!("{}.characters", self.postfix_base(&f.iter))
+                    }
                     None => self.expr(&f.iter),
                 };
                 let body = self.block(&f.body.stmts, indent + 1, Mode::Unit);
