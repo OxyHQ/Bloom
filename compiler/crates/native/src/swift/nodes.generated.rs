@@ -132,7 +132,6 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("ComposerFocusLayout", &[]),
     ("ComposerIconButton", &["tint", "size", "iconSize", "disabled"]),
     ("ComposerLoader", &["gradient", "blend", "bloomOnly", "surface"]),
-    ("ComposerPanel", &["disabled", "model", "effort", "voiceState", "permission"]),
     ("ComposerPanelStatusTab", &[]),
     ("ComposerPill", &["disabled", "surface", "frosted", "autoGrow", "expandOnFocus", "maxLines", "layout", "placeholder", "onSubmit", "model", "effort", "voiceState", "permission"]),
     ("CompositionBar", &["readoutFormat"]),

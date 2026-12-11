@@ -1,0 +1,62 @@
+---
+title: ComposerPanel
+description: BloomUI's two-row composer, in Bloom's language — the prompt on its first row, the model chosen by provider and send on its second, on the web and Android from one source.
+order: 99
+---
+
+# ComposerPanel
+
+`ComposerPanel` is the kit's two-row composer as one BloomUI module (`ui/Sources/ComposerPanel`, `import ComposerPanel`): a card
+carrying the prompt on its first row and the controls on its second, the model chosen by provider, then send (or stop while a turn
+runs). It is ordinary Bloom over the language's own nodes (`TextEditor`, Bloom's `Menu` and `Button`), so the DOM and Compose draw it
+from one source.
+
+```swift
+import ComposerPanel
+
+@State private var prompt = ""
+
+ComposerPanel(
+  value: $prompt,
+  providers: [ModelProvider(id: "oxy", name: "Oxy", models: [ModelOption(id: "oxy-1", name: "Oxy 1")])],
+  model: model,
+  onModelChange: { model = $0 },
+  busy: running,
+  disabled: model == none,
+  placeholder: "Write a prompt",
+  onSubmit: { text in run(text) },
+)
+```
+
+## Anatomy
+
+- **Card**: the card's fill, a 24 corner, 10 in; the prompt 6 below the padding and 20 above the controls.
+- **Prompt**: Bloom's `TextEditor`, its text 6 in from the card's sides, the editor's own face, one line that grows a line at a time
+  up to 10, then scrolls. Return sends (Shift+Return is a new line); the empty prompt reads "Hi, what do you need today?" unless `placeholder`
+  says otherwise.
+- **Controls**: one row at the card's trailing end, 16 apart: the model chip (a 32 plain Button: the chosen model's name and a
+  chevron, at most 240 wide, truncating first) opening Bloom's menu of every provider's models under the provider's name, the chosen one checked; then
+  send, Bloom's solid round Button with the arrow (36), disabled while `disabled`. While `busy` with `onStop`, stop takes send's place,
+  outside `disabled`'s reach: a turn in flight is the one thing a person must reach.
+
+## Parameters
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `value` | | The prompt, a binding. |
+| `providers` | `[]` | `ModelProvider(id:name:models:)`s of `ModelOption(id:name:)`s; with none, no model chip. |
+| `model` | `none` | The chosen model's id. |
+| `onModelChange` | `none` | Told the id of the model chosen in the menu. |
+| `busy` | `false` | A turn runs: send does nothing (stop takes its place with `onStop`). |
+| `disabled` | `false` | Send can't be pressed and the prompt takes no text. |
+| `placeholder` | `none` | Drawn in the empty prompt. |
+| `onSubmit` | `none` | Told the prompt when it is sent. |
+| `onStop` | `none` | Stops the running turn. |
+
+The kit's panel also carried an add menu, a permission menu, the effort slider, the microphone, attachments and a status tab; those
+are not ported yet (an app that has none of them, the console's playground, draws exactly this).
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/ComposerPanelTests` (the chosen model across providers); `dom_composer_panel` compiles the module
+for the DOM.

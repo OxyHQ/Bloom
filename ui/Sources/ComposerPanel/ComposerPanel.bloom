@@ -1,0 +1,152 @@
+// ComposerPanel: the two-row composer, the kit's panel ported from its code. A card carries the prompt on its first row and the
+// controls on its second: the model chosen by provider, then send (or stop while a turn runs).
+//
+//     @State private var prompt = ""
+//
+//     ComposerPanel(
+//       value: $prompt,
+//       providers: [ModelProvider(id: "oxy", name: "Oxy", models: [ModelOption(id: "oxy-1", name: "Oxy 1")])],
+//       model: model,
+//       onModelChange: { model = $0 },
+//       busy: run.isPending,
+//       onSubmit: { text in run(text) },
+//     )
+//
+//   card       the card's fill, a 24 corner, 10 in; the prompt 6 below that and 20 above the controls
+//   prompt     its text 6 in from the card's sides (Bloom's TextEditor holds 4 beside its text), the editor's face, one line that
+//              grows a line at a time up to 10, then scrolls; Return sends (Shift+Return is a new line)
+//   controls   one row: the model chip, then send, 16 apart at the trailing end; the model chip (the chosen model's name and a
+//              chevron, 32 tall, at most 240 wide, truncating first) opens Bloom's menu of every provider's models, the chosen one checked
+//   send       Bloom's Button, solid, a 36 circle with the arrow; disabled while `disabled`. While `busy` with `onStop`, stop takes
+//              its place, outside `disabled`'s reach (a turn in flight is the one thing a person must reach)
+
+/// A model the panel offers: its id and the name its row and its chip say.
+public struct ModelOption: Equatable {
+  public let id: String
+  public let name: String
+}
+
+/// A provider's models, under its name.
+public struct ModelProvider: Equatable {
+  public let id: String
+  public let name: String
+  public let models: [ModelOption]
+}
+
+/// The model of `providers` whose id is `id`.
+public func findModelOption(_ providers: [ModelProvider], _ id: String?) -> ModelOption? {
+  guard let id else { return none }
+  for provider in providers {
+    for model in provider.models where model.id == id {
+      return model
+    }
+  }
+  return none
+}
+
+/// The prompt's tallest, in lines (200 at 20 a line); past it the prompt scrolls.
+let COMPOSER_PANEL_LINES: Int = 10
+/// The model chip's widest: past it a name truncates even with room to spare.
+let MODEL_CHIP_MAX_WIDTH: Double = 240.0
+
+/// The two-row composer: the prompt, then the model and send.
+public struct ComposerPanel: View {
+  /// The prompt being written.
+  @Binding var value: String
+  /// The models to choose from, by provider; with none, no model chip.
+  public var providers: [ModelProvider] = []
+  /// The chosen model's id.
+  public var model: String? = none
+  /// Told the id of the model chosen in the menu.
+  public var onModelChange: ((String) -> Void)? = none
+  /// A turn is running: send does nothing (stop takes its place with `onStop`).
+  public var busy: Bool = false
+  /// Send can't be pressed and the prompt takes no text.
+  public var disabled: Bool = false
+  /// Drawn in the empty prompt ("Hi, what do you need today?" by default).
+  public var placeholder: String? = none
+  /// Told the prompt when it is sent.
+  public var onSubmit: ((String) -> Void)? = none
+  /// Stops the running turn: with it, stop takes send's place while `busy`.
+  public var onStop: (() -> Void)? = none
+
+  func submit() {
+    if disabled || busy { return }
+    onSubmit?(value)
+  }
+
+  func modelChip(_ chosen: ModelOption?) -> View {
+    let models = String(localized: "composerPanel.models", defaultValue: "Models")
+    Menu(
+      Button(Text(chosen?.name ?? "").lines(1).shrink(.normal), Icon(.arrowDownS))
+        .style(.plain)
+        .tint(.neutral)
+        .size(.sm)
+        .label(chosen.map { "\(models): \($0.name)" } ?? models)
+        .frame(maxWidth: MODEL_CHIP_MAX_WIDTH)
+        .shrink(.normal)
+    ) {
+      for provider in providers {
+        Section {
+          for option in provider.models {
+            Item(option.name)
+              .checked(option.id == model)
+              .onPress { onModelChange?(option.id) }
+              .id(option.id)
+          }
+        }
+        .title(provider.name)
+        .id(provider.id)
+      }
+    }
+    .menuStyle(.dropdown)
+    .label(models)
+  }
+
+  public var body: some View {
+    let send = String(localized: "composerPanel.send", defaultValue: "Send message")
+    let stop = String(localized: "composerPanel.stop", defaultValue: "Stop generating")
+    VStack(alignment: .leading, spacing: .xl) {
+      TextEditor($value, String(localized: "composerPanel.message", defaultValue: "Message"))
+        .placeholder(placeholder ?? String(localized: "composerPanel.placeholder", defaultValue: "Hi, what do you need today?"))
+        .rows(1)
+        .autoResize(COMPOSER_PANEL_LINES)
+        .disabled(disabled)
+        .background(.transparent)
+        .onKeyCommand { key in
+          if key != "Enter" { return false }
+          submit()
+          return true
+        }
+        .padding(.horizontal, .xxs)
+        .padding(.top, "6")
+        .frame(width: .full)
+      HStack(alignment: .center, spacing: .lg) {
+        if !providers.isEmpty {
+          modelChip(findModelOption(providers, model))
+        }
+        if busy, let stopping = onStop {
+          Button(Icon(.stopFill))
+            .style(.solid)
+            .tint(.neutral)
+            .shape(.circle)
+            .label(stop)
+            .onPress { stopping() }
+        } else {
+          Button(Icon(.arrowUp))
+            .style(.solid)
+            .shape(.circle)
+            .label(send)
+            .disabled(disabled)
+            .onPress { submit() }
+        }
+      }
+      .justify(.end)
+      .frame(width: .full)
+    }
+    .padding(.all, "10")
+    .background(.card)
+    .corner(.xxl)
+    .frame(width: .full)
+  }
+}

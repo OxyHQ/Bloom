@@ -1,0 +1,13 @@
+import ComposerPanel
+
+test("the chosen model is found by its id across every provider") {
+  let providers = [
+    ModelProvider(id: "oxy", name: "Oxy", models: [ModelOption(id: "oxy-1", name: "Oxy 1")]),
+    ModelProvider(id: "open", name: "Open", models: [ModelOption(id: "o-mini", name: "Mini"), ModelOption(id: "o-max", name: "Max")]),
+  ]
+  #expect(findModelOption(providers, "o-max") == ModelOption(id: "o-max", name: "Max"))
+  #expect(findModelOption(providers, "oxy-1")?.name == "Oxy 1")
+  #expect(findModelOption(providers, "gone") == none)
+  #expect(findModelOption(providers, none) == none)
+  #expect(findModelOption([], "oxy-1") == none)
+}

@@ -2384,15 +2384,14 @@ fn chart_cards_are_checked() {
 }
 
 #[test]
-fn the_composer_panel_is_checked() {
-    let imports = "import { ComposerPanel, ComposerPanelStatusTab, ComposerPill, VStack } from '@oxy.so/bloom-language';\n";
+fn the_composer_pill_and_status_tab_are_checked() {
+    let imports = "import { ComposerPanelStatusTab, ComposerPill, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (p) => VStack(ComposerPanel(p, { busy: true }).disabled(), ComposerPill(p).surface(false).disabled(), ComposerPanelStatusTab({ branch: 'main' }));\n",
+        "export const x = (p) => VStack(ComposerPill(p).surface(false).disabled(), ComposerPanelStatusTab({ branch: 'main' }));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("ComposerPanel(p).surface(false)", "ComposerPanel has no modifier .surface()"),
         ("ComposerPill(p).size('sm')", "ComposerPill has no modifier .size()"),
         ("ComposerPanelStatusTab().loading()", "ComposerPanelStatusTab has no modifier .loading()"),
     ];
