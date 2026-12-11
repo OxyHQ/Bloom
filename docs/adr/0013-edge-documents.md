@@ -33,12 +33,26 @@ that origin's document of each address into the build's own page.**
   // Addresses that moved (optional): 301, the query kept; written as the file routes are.
   "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" },
   // Addresses a route draws that are still no page (optional): 404 with `noindex`, the body the app (`/clips` sends on to a clip).
-  "notFound": ["/clips", "/clips/[postId]/[mediaIndex]"]
+  "notFound": ["/clips", "/clips/[postId]/[mediaIndex]"],
+  // Security headers (optional): the sources each directive adds to the page's own; `sensitive` for an identity provider.
+  "security": { "sensitive": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so"], "images": ["https://cloud.oxy.so"] }
 }
 ```
 
 `host` is the host whose pages the origin is asked for (`X-Forwarded-Host`); a `beta.` host asks for the apex's pages,
 so a beta shows production's documents (its canonicals name production) and stays `noindex`. `bloom check` names a mistake in it (B0811).
+
+`security` (added 2026-12-11 for oxy's console, accounts and auth, which had these headers from Cloudflare Pages' `_headers`): every answer
+carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS (a year, subdomains, preload) and a `Referrer-Policy`
+(`strict-origin-when-cross-origin`); every page a Content Security Policy: `default-src 'self'`, `base-uri 'self'` (the build writes its own
+`<base>`), `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `script-src 'self'` and the SHA-256 of each inline script of the
+build's own `index.html` (the theme's prepaint, the boot guard, the strings' catalog: read once per isolate), `script-src-attr 'none'`, `style-src
+'self' 'unsafe-inline'` (the runtime writes `<style>` elements), `img-src`/`font-src` `'self' data:`, `media-src`/`connect-src` `'self'`, each
+widened by the sources listed (`connect`, `images`, `media`, `fonts`, `scripts`, `frames`, `workers`; origins or bare schemes, never a keyword), and
+`upgrade-insecure-requests`. A script the document origin merges into the head is never hashed, so it never runs. `sensitive` adds `no-referrer`,
+`form-action 'none'`, a `Permissions-Policy` with every powerful feature off (WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.
+No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers its opener through `window.opener`. When the build's page cannot be read the
+answer is a 503, never a page without its policy.
 
 ### The Worker
 
