@@ -115,8 +115,41 @@ export function trimEnd(s: string): string {
   return s.trimEnd();
 }
 
-/** `Intl.NumberFormat`s by locale, fraction digits and style: one is costly to build, and a list formats the same way per row. */
-const numberFormats = new Map<string, Intl.NumberFormat>();
+/**
+ * One `Intl` formatter per kind, locale and options, made once and kept: a feed formats a count and a time on every row, and
+ * making an `Intl.NumberFormat` or `DateTimeFormat` costs far more than formatting with one.
+ */
+const formatters = new Map<
+  string,
+  Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat
+>();
+
+function cachedFormatter<
+  F extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.RelativeTimeFormat,
+>(kind: string, locale: string, options: object, make: () => F): F {
+  const key = `${kind}|${locale}|${JSON.stringify(options)}`;
+  let format = formatters.get(key) as F | undefined;
+  if (!format) {
+    format = make();
+    formatters.set(key, format);
+  }
+  return format;
+}
+
+function numberFormat(locale: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+  return cachedFormatter('n', locale, options, () => new Intl.NumberFormat(locale, options));
+}
+
+function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  return cachedFormatter('d', locale, options, () => new Intl.DateTimeFormat(locale, options));
+}
+
+function relativeFormat(
+  locale: string,
+  options: Intl.RelativeTimeFormatOptions,
+): Intl.RelativeTimeFormat {
+  return cachedFormatter('r', locale, options, () => new Intl.RelativeTimeFormat(locale, options));
+}
 
 export function formatNumber(
   n: number,
@@ -125,18 +158,11 @@ export function formatNumber(
   maxFraction: number,
   percent: boolean,
 ): string {
-  const tag = locale || preferredLocale();
-  const key = `${tag} ${minFraction} ${maxFraction} ${percent}`;
-  let format = numberFormats.get(key);
-  if (!format) {
-    format = new Intl.NumberFormat(tag, {
-      style: percent ? 'percent' : 'decimal',
-      minimumFractionDigits: minFraction,
-      maximumFractionDigits: maxFraction,
-    });
-    numberFormats.set(key, format);
-  }
-  return format.format(n);
+  return numberFormat(locale || preferredLocale(), {
+    style: percent ? 'percent' : 'decimal',
+    minimumFractionDigits: minFraction,
+    maximumFractionDigits: maxFraction,
+  }).format(n);
 }
 
 /** `n` in `currency`; a negative fraction bound is the currency's own. */
@@ -150,11 +176,11 @@ export function formatCurrency(
   const options: Intl.NumberFormatOptions = { style: 'currency', currency };
   if (minFraction >= 0) options.minimumFractionDigits = minFraction;
   if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
-  return n.toLocaleString(locale || preferredLocale(), options);
+  return numberFormat(locale || preferredLocale(), options).format(n);
 }
 
 export function formatCompact(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale || preferredLocale(), {
+  return numberFormat(locale || preferredLocale(), {
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(n);
@@ -317,7 +343,7 @@ export function formatDate(
     if (time !== 'omitted') options.timeStyle = time as Intl.DateTimeFormatOptions['timeStyle'];
   }
   if (timeZone) options.timeZone = timeZone;
-  return new Intl.DateTimeFormat(locale || preferredLocale(), options).format(ms);
+  return dateFormat(locale || preferredLocale(), options).format(ms);
 }
 
 /**
@@ -336,7 +362,7 @@ export function formatDateFields(
   const all: Intl.DateTimeFormatOptions = { ...fields };
   if (hourCycle) all.hourCycle = hourCycle as Intl.DateTimeFormatOptions['hourCycle'];
   if (timeZone) all.timeZone = timeZone;
-  const format = new Intl.DateTimeFormat(styleLocale || locale || preferredLocale(), all);
+  const format = dateFormat(styleLocale || locale || preferredLocale(), all);
   if (amPM !== 'omitted') return format.format(ms);
   // The parts without the day period, and the space that set it apart.
   const parts = format.formatToParts(ms);
@@ -352,7 +378,7 @@ export function formatDateFields(
 }
 
 export function formatRelative(value: number, unit: string, locale: string, style: string): string {
-  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
+  return relativeFormat(locale || preferredLocale(), {
     numeric: 'auto',
     style: style as Intl.RelativeTimeFormatStyle,
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
@@ -365,7 +391,7 @@ export function formatRelativeNumeric(
   locale: string,
   style: string,
 ): string {
-  return new Intl.RelativeTimeFormat(locale || preferredLocale(), {
+  return relativeFormat(locale || preferredLocale(), {
     numeric: 'always',
     style: style as Intl.RelativeTimeFormatStyle,
   }).format(value, unit as Intl.RelativeTimeFormatUnit);
