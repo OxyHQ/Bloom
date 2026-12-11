@@ -674,3 +674,14 @@ test('web.security: no page is served without its policy', async () => {
   assert.equal(page.status, 200);
   assert.ok(page.headers.get('content-security-policy'));
 });
+
+test('web.security reads a script whose end tag carries spaces, as HTML ends it', async () => {
+  const shell = SHELL.replace('</script></head>', '</script\n ></head>');
+  const worker = createWorker({ routes: ROUTES, security: { sensitive: false, sources: [] } });
+  const page = await worker.fetch(get('/p/1'), assets({ '/': [shell, 'text/html'] }));
+  const csp = page.headers.get('content-security-policy');
+  assert.ok(
+    csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+    csp,
+  );
+});

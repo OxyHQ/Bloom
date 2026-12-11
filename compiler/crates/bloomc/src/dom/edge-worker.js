@@ -567,7 +567,9 @@ function contentSecurityPolicy(security, hashes) {
 /** The CSP sources of `html`'s inline scripts (none with a `src`, none of a data type such as JSON-LD): `'sha256-…'` each. */
 async function inlineScriptHashes(html) {
   const hashes = new Set();
-  for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+  for (const [, attributes, body] of html.matchAll(
+    /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi,
+  )) {
     if (/\bsrc\s*=/i.test(attributes)) continue;
     const type = /\btype\s*=\s*(["']?)([^"'\s>]+)\1/i.exec(attributes)?.[2]?.toLowerCase();
     if (
