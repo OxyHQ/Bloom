@@ -72,14 +72,22 @@ if [[ -z "$branch" ]]; then
 fi
 
 say "pushing $(git rev-list --count "$upstream..HEAD") commit(s) to $branch (the pre-push hook runs)…"
-git push --quiet "$remote" "HEAD:refs/heads/$branch"
+# The ship branch is this worktree's alone: a second run after an amend replaces it.
+git push --quiet --force "$remote" "HEAD:refs/heads/$branch"
 
 body="$(mktemp "${TMPDIR:-/tmp}/ship-body.XXXXXX")"
-trap 'rm -f "$body"' EXIT
+trap 'rm -f "$body" "$body.log"' EXIT
+# The commits' messages, or only their subjects past 20 commits; GitHub takes at most 65536 characters.
+if (($(git rev-list --count --no-merges "$upstream..HEAD") > 20)); then
+  git log --reverse --no-merges --format='- %s' "$upstream..HEAD" >"$body.log"
+else
+  git log --reverse --no-merges --format='### %s%n%n%b' "$upstream..HEAD" >"$body.log"
+fi
 {
-  git log --reverse --format='### %s%n%n%b' "$upstream..HEAD"
-  printf '\nShipped with scripts/ship.sh: auto-merge through the merge queue.\n'
+  head -c 60000 "$body.log"
+  printf '\n\nShipped with scripts/ship.sh: auto-merge through the merge queue.\n'
 } >"$body"
+rm -f "$body.log"
 url="$(gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body-file "$body")"
 number="${url##*/}"
 gh pr merge "$number" --repo "$repo" --auto >/dev/null 2>&1 || gh pr merge "$number" --repo "$repo" --auto --squash >/dev/null
