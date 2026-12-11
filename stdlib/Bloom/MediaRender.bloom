@@ -10,6 +10,7 @@
 //                                           filter: MEDIA_WARM, overlay: overlay?.url)
 //     let loop = await MediaRender.boomerang(clip)                            // forwards, backwards, three times
 //     let reel = await MediaRender.join([one, two], onProgress: { share in progress = share })
+//     let upload = await MediaRender.transcode(picked, maxShortSide: 720, bitrate: 2_500_000)   // smaller for an upload
 //
 // `SnapshotView` records what its content draws, and `ViewSnapshot.image` replays it at the size asked for (a display list, so words
 // and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `Filtered` draws its
@@ -19,11 +20,13 @@
 // its `MediaLayout` (fitted or filling at scale 1, then moved, sized and turned about its middle), filtered by the same matrix, and the
 // overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
 // Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
-// encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
+// encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed;
+// `transcode` encodes a video again for an upload, no bigger than asked and at the bitrate asked (Media3's Transformer too). The
 // files are the app's (its cache), each a `file:` URL an upload reads. The web keeps the same contract with a browser's means:
 // `ViewSnapshot.image` draws the content as the page does (each element with its computed style, pictures and fonts inlined, in an SVG
 // `foreignObject` on a canvas), `compose` draws a picture on a canvas (a JPEG) and plays a video once into one, recorded with its sound by
-// `MediaRecorder` (an MP4 where the browser records one, else a WebM), each a `blob:` URL; a boomerang and a join give none there.
+// `MediaRecorder` (an MP4 where the browser records one, else a WebM), each a `blob:` URL; `transcode` plays the video once into a
+// canvas of its new size and records it the same way, so it takes as long as the video lasts; a boomerang and a join give none there.
 
 extern module "./media-render" {
   private func snapshotSession() -> ViewSnapshotSession
@@ -56,6 +59,8 @@ extern module "./media-render" {
     _ musicSpan: [Double],
     _ onProgress: (Double) -> Void,
   ) async throws -> [String]
+  /// The video encoded again, its short side at most `maxShortSide`: its URL, name, size, MIME type and length in seconds.
+  private func mediaTranscode(_ url: String, _ maxShortSide: Double, _ bitrate: Double, _ onProgress: (Double) -> Void) async throws -> [String]
 }
 
 /// The runtime's recorder of a view's drawing.
@@ -294,6 +299,18 @@ public enum MediaRender {
           onProgress,
         ),
       )
+    } catch {
+      return none
+    }
+  }
+
+  /// The video at `url` encoded again for an upload: its short side scaled down to at most `maxShortSide` (never up, its aspect kept,
+  /// its sides even), at about `bitrate` bits a second, its sound kept. Android writes an MP4 (H.264 and AAC, Media3's Transformer); the
+  /// web plays the video once into a canvas and records it (it takes as long as the video lasts; an MP4 where the browser records one,
+  /// else a WebM). `onProgress` hears the share done, 0 to 1. None when the platform cannot encode it (the caller then sends the original).
+  public static func transcode(_ url: URL, maxShortSide: Int, bitrate: Int, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia? {
+    do {
+      return renderedFrom(try await mediaTranscode(url.absoluteString, Double(maxShortSide), Double(bitrate), onProgress))
     } catch {
       return none
     }

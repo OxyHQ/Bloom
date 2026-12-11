@@ -164,6 +164,8 @@ EOF
     printf '      if AppIntegrity.method == .playIntegrity {\n'
     printf '        let _ = try? await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")\n      }\n'
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
+    printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'
+    printf '        let _ = await MediaRender.transcode(clip, maxShortSide: 720, bitrate: 2500000)\n      }\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"

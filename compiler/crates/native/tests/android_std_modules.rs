@@ -349,7 +349,7 @@ fn an_app_that_downloads_asks_where_to_save_through_the_activity() {
     assert!(p.std.contains("requestDownload("), "requestDownload");
 }
 
-const RENDER: &str = "public struct App: View {\n  @State private var snapshot = ViewSnapshot()\n  @State private var made = \"\"\n  public var body: some View {\n    SnapshotView(snapshot: snapshot) {\n      Placed(layout: MediaLayout(x: 0.4, scale: 2.0)) { Filtered(matrix: ColorMatrix.saturation(0.0)) { Text(\"x\") } }\n    }\n    .task {\n      let overlay = await snapshot.image(width: 1080.0, height: 1920.0)\n      if let url = URL.parse(\"file:///a.mp4\") {\n        let story = await MediaRender.compose(url, video: true, overlay: overlay?.url)\n        let loop = await MediaRender.boomerang(url)\n        let clip = await MediaRender.join([MediaClip(url: url, speed: 2.0)])\n        let read = await MediaRender.probe(url, video: true)\n        made = story?.name ?? loop?.name ?? clip?.name ?? read?.top ?? \"\"\n      }\n    }\n  }\n}\n";
+const RENDER: &str = "public struct App: View {\n  @State private var snapshot = ViewSnapshot()\n  @State private var made = \"\"\n  public var body: some View {\n    SnapshotView(snapshot: snapshot) {\n      Placed(layout: MediaLayout(x: 0.4, scale: 2.0)) { Filtered(matrix: ColorMatrix.saturation(0.0)) { Text(\"x\") } }\n    }\n    .task {\n      let overlay = await snapshot.image(width: 1080.0, height: 1920.0)\n      if let url = URL.parse(\"file:///a.mp4\") {\n        let story = await MediaRender.compose(url, video: true, overlay: overlay?.url)\n        let loop = await MediaRender.boomerang(url)\n        let clip = await MediaRender.join([MediaClip(url: url, speed: 2.0)])\n        let read = await MediaRender.probe(url, video: true)\n        let small = await MediaRender.transcode(url, maxShortSide: 720, bitrate: 2500000)\n        made = story?.name ?? loop?.name ?? clip?.name ?? small?.name ?? read?.top ?? \"\"\n      }\n    }\n  }\n}\n";
 
 #[test]
 fn an_app_that_renders_media_links_media3_transformer_only_then() {
@@ -367,6 +367,7 @@ fn an_app_that_renders_media_links_media3_transformer_only_then() {
         "mediaBoomerang(",
         "mediaJoin(",
         "mediaProbe(",
+        "mediaTranscode(",
     ] {
         assert!(p.std.contains(call), "{call}");
     }

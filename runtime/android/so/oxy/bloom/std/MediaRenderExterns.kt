@@ -6,8 +6,8 @@
 // `MediaRender.compose` draws a picture with `Canvas` (the ground's gradient, the picture through a `Matrix` and the colour matrix,
 // the overlay) into a JPEG, and a video through Media3's Transformer with one GL pass (`StoryFrameEffect`) doing the same per frame,
 // on the hardware encoder, its sound kept. `boomerang` decodes the clip's first frames (`MediaMetadataRetriever`) and encodes them
-// forwards and backwards with `MediaCodec`; `join` is a Transformer sequence, each clip cut and sped. Files go to
-// `cacheDir/bloom-render`.
+// forwards and backwards with `MediaCodec`; `join` is a Transformer sequence, each clip cut and sped; `transcode` is a Transformer
+// export of the video alone, sized down by a `Presentation` and at the bitrate asked. Files go to `cacheDir/bloom-render`.
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
 package so.oxy.bloom.std
@@ -519,10 +519,12 @@ private fun glMatrix(filter: List<Double>): Pair<FloatArray, FloatArray> {
   return columns to FloatArray(4) { m[it * 5 + 4].toFloat() }
 }
 
-/** A Transformer of H.264 at a bitrate that keeps a story's quality (about 0.17 bit a pixel at 30 frames a second, at least 6 Mbps). */
-private fun storyTransformer(width: Int, height: Int, listener: Transformer.Listener): Transformer {
+/** A bitrate that keeps a story's quality: about 0.17 bit a pixel at 30 frames a second, at least 6 Mbps. */
+private fun storyBitrate(width: Int, height: Int): Int = max(6_000_000, (width.toLong() * height * 30 * 0.17).toInt())
+
+/** A Transformer of H.264 at `bitrate` bits a second. */
+private fun h264Transformer(bitrate: Int, listener: Transformer.Listener): Transformer {
   val context = BloomPlatform.context
-  val bitrate = max(6_000_000, (width.toLong() * height * 30 * 0.17).toInt())
   return Transformer.Builder(context)
     .setVideoMimeType(MimeTypes.VIDEO_H264)
     .setEncoderFactory(
@@ -534,13 +536,13 @@ private fun storyTransformer(width: Int, height: Int, listener: Transformer.List
     .build()
 }
 
-/** Runs `start` on the main thread and waits for the export, telling its progress. */
-private suspend fun export(width: Int, height: Int, onProgress: (Double) -> Unit, start: (Transformer) -> Unit) {
+/** Runs `start` on the main thread and waits for the export at `bitrate`, telling its progress. */
+private suspend fun export(bitrate: Int, onProgress: (Double) -> Unit, start: (Transformer) -> Unit) {
   val main = Handler(Looper.getMainLooper())
   suspendCancellableCoroutine<Unit> { done ->
     main.post {
       var finished = false
-      val transformer = storyTransformer(width, height, object : Transformer.Listener {
+      val transformer = h264Transformer(bitrate, object : Transformer.Listener {
         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
           finished = true
           if (done.isActive) done.resume(Unit)
@@ -592,7 +594,7 @@ private suspend fun composeVideo(
   val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(url)))
     .setEffects(Effects(emptyList<AudioProcessor>(), listOf<Effect>(effect)))
     .build()
-  export(place.width, place.height, onProgress) { it.start(item, file.path) }
+  export(storyBitrate(place.width, place.height), onProgress) { it.start(item, file.path) }
   onProgress(1.0)
   return withContext(Dispatchers.IO) { described(file, "video/mp4", secondsOf(file)) }
 }
@@ -653,9 +655,61 @@ internal suspend fun mediaJoin(
   }
   val composition = Composition.Builder(sequences).build()
   val file = renderFile("CLIP", "mp4")
-  export(across, down, onProgress) { it.start(composition, file.path) }
+  export(storyBitrate(across, down), onProgress) { it.start(composition, file.path) }
   onProgress(1.0)
   return withContext(Dispatchers.IO) { described(file, "video/mp4", secondsOf(file)) }
+}
+
+// MARK: Transcode
+
+/**
+ * The size a video of `width` × `height` (upright) is encoded again at: its short side brought down to `maxShortSide` (never up), its
+ * aspect kept, each side even and at least 2. The web's `transcodeSize` is the same.
+ */
+internal fun transcodeSize(width: Int, height: Int, maxShortSide: Int): Pair<Int, Int> {
+  val short = min(width, height)
+  val scale = if (maxShortSide > 0 && short > maxShortSide) maxShortSide.toDouble() / short else 1.0
+  fun even(side: Int): Int = max(2, (side * scale).roundToInt() and 1.inv())
+  return even(width) to even(height)
+}
+
+/** The video at `url` encoded again: H.264 at `bitrate`, its short side at most `maxShortSide`, its sound kept (AAC). */
+internal suspend fun mediaTranscode(url: String, maxShortSide: Double, bitrate: Double, onProgress: (Double) -> Unit): List<String> {
+  // Its size upright: the frames the effects see are turned upright first, as `join` reads them.
+  val upright = withContext(Dispatchers.IO) {
+    runCatching {
+      val r = retriever(url)
+      try {
+        val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+        val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+        val turn = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        if (turn % 180 != 0) h to w else w to h
+      } finally {
+        r.release()
+      }
+    }.getOrNull()
+  } ?: return emptyList()
+  val (width, height) = upright
+  if (width <= 0 || height <= 0) return emptyList()
+  val (across, down) = transcodeSize(width, height, maxShortSide.roundToInt())
+  // Sized only when it shrinks (each side even); an even source of the size asked keeps its own frames.
+  val effects = if (across == width && down == height) emptyList<Effect>()
+  else listOf<Effect>(Presentation.createForWidthAndHeight(across, down, Presentation.LAYOUT_STRETCH_TO_FIT))
+  val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(url)))
+    .setEffects(Effects(emptyList<AudioProcessor>(), effects))
+    .build()
+  val file = renderFile("VIDEO", "mp4")
+  return try {
+    export(max(1, bitrate.roundToInt()), onProgress) { it.start(item, file.path) }
+    onProgress(1.0)
+    withContext(Dispatchers.IO) { described(file, "video/mp4", secondsOf(file)) }
+  } catch (e: kotlinx.coroutines.CancellationException) {
+    file.delete()
+    throw e
+  } catch (e: Exception) {
+    file.delete()
+    emptyList()
+  }
 }
 
 // MARK: Boomerang
