@@ -4686,6 +4686,7 @@ Modifiers:
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: SparklineTone)`: A tone: `accent` (default), `positive`, `negative` or `neutral`. The line's own colour is `.foreground(…)`, as on every view (React, the DOM and Kotlin alike): it wins over the tone.
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (default) or `sharp`.
 - [`.filled()`](bloom-language-modifiers.mdx#filled) `(value?: boolean)`: The area under the line, filled.
+- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Binding<Int?>)`: The point under the pointer (a finger's while it scrubs across), `none` when it leaves: a binding the line sets, and marks with a hairline and a dot. Web and Android.
 
 And every universal modifier.
 

@@ -768,6 +768,8 @@ fun Sparkline(
   filled: Boolean = true,
   foreground: Color? = null,
   label: String? = null,
+  // `.activeIndex($index)`: the point a finger scrubs across (a horizontal drag), marked with a hairline and a dot; none when it lifts.
+  activeIndex: Binding<Int?>? = null,
   modifier: Modifier = Modifier,
 ) {
   val stroke = foreground ?: when (tint) {
@@ -781,8 +783,26 @@ fun Sparkline(
   } else {
     Modifier.clearAndSetSemantics { }
   }
+  val page = Colors.background
+  val scrub = if (activeIndex == null) {
+    Modifier
+  } else {
+    Modifier.pointerInput(data, activeIndex) {
+      val inset = 1.5.dp.toPx() + 1.dp.toPx()
+      fun nearest(x: Float): Int? {
+        val points = sparklinePoints(data, size.width.toFloat(), size.height.toFloat(), inset)
+        if (points.size < 2) return null
+        return points.indices.minByOrNull { kotlin.math.abs(points[it].x - x) }
+      }
+      androidx.compose.foundation.gestures.detectHorizontalDragGestures(
+        onDragStart = { activeIndex.set(nearest(it.x)) },
+        onDragEnd = { activeIndex.set(null) },
+        onDragCancel = { activeIndex.set(null) },
+      ) { change, _ -> activeIndex.set(nearest(change.position.x)) }
+    }
+  }
   Box(
-    modifier.size(width, height).then(named).drawWithCache {
+    modifier.size(width, height).then(named).then(scrub).drawWithCache {
       val strokeWidth = 1.5.dp.toPx()
       val points = sparklinePoints(data, size.width, size.height, strokeWidth + 1.dp.toPx())
       if (points.size < 2) return@drawWithCache onDrawBehind { }
@@ -808,6 +828,14 @@ fun Sparkline(
       onDrawBehind {
         if (area != null) drawPath(area, fill)
         drawPath(line, stroke, style = outline)
+        val at = activeIndex?.value?.let { points.getOrNull(it) }
+        if (at != null) {
+          val top = androidx.compose.ui.geometry.Offset(at.x, 0f)
+          val floor = androidx.compose.ui.geometry.Offset(at.x, size.height)
+          drawLine(stroke.copy(alpha = 0.35f), top, floor, 1.dp.toPx())
+          drawCircle(page, 3.5.dp.toPx() + 1.5.dp.toPx(), at)
+          drawCircle(stroke, 3.5.dp.toPx(), at)
+        }
       }
     },
   )

@@ -218,7 +218,10 @@ export function SuggestionList(
   );
 }
 
-/** `.activeIndex(i)`: the marked row of a `SuggestionList` (the node's own; on any other node it does nothing). */
+/**
+ * `.activeIndex(i)`: the marked row of a `SuggestionList`; on a `Sparkline`, `.activeIndex($index)` is the point under the pointer, a
+ * binding the line sets (the node's own; on any other node it does nothing).
+ */
 export function m$activeIndex(node: Node, v: Value<number | null | undefined>): Node {
   if (node instanceof HTMLElement) ownCall(node as BloomElement, 'activeIndex', [v]);
   return node;

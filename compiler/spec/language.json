@@ -4941,7 +4941,7 @@
     "sleepScoreCard": { "constructors": ["SleepScoreCard"], "modifiers": ["activeIndex"] },
     "sparkline": {
       "constructors": ["Sparkline"],
-      "modifiers": ["tint", "shape", "filled"],
+      "modifiers": ["tint", "shape", "filled", "activeIndex"],
       "tint": "sparklineTone",
       "shape": "chartShape"
     },

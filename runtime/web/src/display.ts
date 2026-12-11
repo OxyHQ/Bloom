@@ -1237,12 +1237,37 @@ export function Sparkline(
     gradient.appendChild(stop);
   }
   defs.appendChild(gradient);
-  svg.append(defs, area, path);
+  // `.activeIndex($index)`: the point the pointer is over (a finger's while it scrubs), a hairline down to the floor and a dot on it.
+  const cursor = doc().createElementNS(SVG_NS, 'line');
+  cursor.setAttribute('stroke', 'currentColor');
+  cursor.setAttribute('stroke-opacity', '0.35');
+  cursor.setAttribute('stroke-width', '1');
+  const dot = doc().createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('r', '3.5');
+  dot.setAttribute('fill', 'currentColor');
+  dot.setAttribute('stroke', 'var(--background)');
+  dot.setAttribute('stroke-width', '1.5');
+  svg.append(defs, area, path, cursor, dot);
+  let drawn: Pt[] = [];
+  let active: number | null = null;
+  const mark = () => {
+    const at = active === null ? undefined : drawn[active];
+    for (const part of [cursor, dot]) (part as SVGElement).style.display = at ? '' : 'none';
+    if (!at) return;
+    cursor.setAttribute('x1', String(r3(at.x)));
+    cursor.setAttribute('x2', String(r3(at.x)));
+    cursor.setAttribute('y1', '0');
+    cursor.setAttribute('y2', String(height));
+    dot.setAttribute('cx', String(r3(at.x)));
+    dot.setAttribute('cy', String(r3(at.y)));
+  };
   const draw = () => {
     scheduled = false;
     e.style.width = `${width}px`;
     e.style.height = `${height}px`;
     const points = sparklinePoints(series, width, height, strokeWidth + 1);
+    drawn = points;
+    mark();
     if (points.length < 2) {
       svg.remove();
       return;
@@ -1295,6 +1320,47 @@ export function Sparkline(
         filled = !!f;
         schedule();
       }),
+    activeIndex: (
+      binding: readonly [Value<number | null | undefined>, (index: number | null) => unknown],
+    ) => {
+      bind(binding[0], (v) => {
+        active = typeof v === 'number' && Number.isInteger(v) ? v : null;
+        mark();
+      });
+      const choose = (index: number | null) => {
+        if (index !== active) void binding[1](index);
+      };
+      // The point nearest the pointer across, in the line's own box (the SVG may be drawn at another size than its view box).
+      const nearest = (event: PointerEvent): number | null => {
+        if (drawn.length < 2) return null;
+        const box = svg.getBoundingClientRect();
+        if (box.width <= 0) return null;
+        const x = ((event.clientX - box.left) * width) / box.width;
+        let best = 0;
+        for (let i = 1; i < drawn.length; i++) {
+          if (Math.abs(drawn[i]!.x - x) < Math.abs(drawn[best]!.x - x)) best = i;
+        }
+        return best;
+      };
+      let pressed = false;
+      e.style.touchAction = 'pan-y';
+      e.addEventListener('pointerdown', (event) => {
+        pressed = true;
+        choose(nearest(event));
+      });
+      e.addEventListener('pointermove', (event) => {
+        // A mouse reads as it passes; a finger only while it is down (it scrubs).
+        if (event.pointerType === 'touch' && !pressed) return;
+        choose(nearest(event));
+      });
+      const release = (event: PointerEvent) => {
+        pressed = false;
+        if (event.pointerType === 'touch' || event.type !== 'pointerup') choose(null);
+      };
+      e.addEventListener('pointerup', release);
+      e.addEventListener('pointercancel', release);
+      e.addEventListener('pointerleave', release);
+    },
   });
 }
 
