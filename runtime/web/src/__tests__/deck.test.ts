@@ -4,6 +4,8 @@
 
 import {
   DeckHandle,
+  DeckPart,
+  DeckPartSeparator,
   DeckPanel,
   DeckRow,
   installRoutes,
@@ -231,6 +233,82 @@ describe('the page stack owns the address bar while the columns never do', () =>
       await settle();
       expect([front(0), front(2)]).toEqual(['c:one', 'home:']);
       expect(location.pathname).toBe('/c/one');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe("an engagement panel's handle (DeckPartSeparator)", () => {
+  /** A geometry jsdom does not lay out: the box's height, and what it holds beyond it (its scroll height). */
+  const box = (e: HTMLElement, height: number, scrollHeight = height) => {
+    e.getBoundingClientRect = () =>
+      ({
+        height,
+        width: 390,
+        top: 0,
+        left: 0,
+        bottom: height,
+        right: 390,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    Object.defineProperty(e, 'clientHeight', { configurable: true, get: () => height });
+    Object.defineProperty(e, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+  };
+  const pointer = (type: string, clientY: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { button: 0, isPrimary: true, pointerId: 1, clientY });
+    return event;
+  };
+
+  it("lifts the card above an engagement panel whose card is the scroller of its screen (its content is the card's own overflow)", () => {
+    // The document-scroll design: the card (`.bl-deck-part`) scrolls its screen and the lists in it are in its flow, so no inner scroller holds anything
+    // beyond its box. The engagement panel holds 975 more than its 488: the card over it may give it all of that, down to its own least (224).
+    const own = DeckPart(Text('the panel'));
+    const separator = DeckPartSeparator();
+    const engagement = DeckPart(Text('replies'));
+    engagement.dataset.transient = '';
+    own.style.minHeight = '224px';
+    engagement.style.minHeight = '128px';
+    const dispose = mount(() => DeckPanel(own, separator, engagement), document.body);
+    try {
+      box(own, 488);
+      box(engagement, 488, 1463);
+      const heights: [number, number][] = [];
+      (separator.$own!.onResizePair as (f: (a: number, b: number) => void) => void)((a, b) =>
+        heights.push([a, b]),
+      );
+      separator.dispatchEvent(pointer('pointerdown', 500));
+      separator.dispatchEvent(pointer('pointermove', 380));
+      expect(separator.getAttribute('aria-valuenow')).toBe('368');
+      expect(separator.getAttribute('aria-valuemin')).toBe('224');
+      expect(Number(own.style.getPropertyValue('--bl-part-w'))).toBeCloseTo((2 * 368) / 976);
+      expect(Number(engagement.style.getPropertyValue('--bl-part-w'))).toBeCloseTo((2 * 608) / 976);
+      separator.dispatchEvent(pointer('pointerup', 380));
+      expect(heights).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('never takes an engagement panel taller than its content', () => {
+    const own = DeckPart(Text('the panel'));
+    const separator = DeckPartSeparator();
+    const engagement = DeckPart(Text('two replies'));
+    engagement.dataset.transient = '';
+    own.style.minHeight = '224px';
+    engagement.style.minHeight = '128px';
+    const dispose = mount(() => DeckPanel(own, separator, engagement), document.body);
+    try {
+      box(own, 488);
+      box(engagement, 488, 538);
+      separator.dispatchEvent(pointer('pointerdown', 500));
+      separator.dispatchEvent(pointer('pointermove', 100));
+      // 50 beyond its box: the card over it gives up 50, no more.
+      expect(separator.getAttribute('aria-valuenow')).toBe('438');
+      separator.dispatchEvent(pointer('pointerup', 100));
     } finally {
       dispose();
     }

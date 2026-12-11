@@ -1,6 +1,6 @@
 // node shell-panels.mjs <dist> <prefix> : AppShell's columns are bounded viewports, each a screen with its own scroll.
-// At 1280 and 1024 sidebar, main and the two context cells scroll alone, keep their top edge, carry the soft-edge mask on the box that
-// holds their scroller; at 390 only main shows, with the bar at the window's foot and no sidebar or context.
+// At 1280 and 1024 sidebar, main and the two context cells scroll alone (each screen is the scroller of its content, as tall as its cell), keep their
+// toolbar at their top with its soft edge; at 390 only main shows, with the bar at the window's foot and no sidebar or context.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -62,10 +62,10 @@ for (const [w, h, expected] of [
         )
         .map((s) => {
           const r = s.getBoundingClientRect();
-          const sc = s.querySelector('.bl-scroll, .bl-vlist');
-          const vp = s.querySelector('.bl-top-toolbar-viewport');
-          const m = getComputedStyle(vp);
-          const mask = m.maskImage !== 'none' ? m.maskImage : m.webkitMaskImage;
+          // The document-scroll design: a screen's lists are in the flow of whatever scrolls the screen; in a bounded shell's cell that is the screen itself
+          // (`nodes.css`), its toolbar sticky at its top, the soft edge the bar's own fade (its `::before`).
+          const sc = s;
+          const bar = s.querySelector(':scope > .bl-top-toolbar');
           return {
             name: s.querySelector('.bl-top-toolbar-title-name')?.textContent,
             top: Math.round(r.top),
@@ -76,9 +76,8 @@ for (const [w, h, expected] of [
             st: sc ? Math.round(sc.scrollTop) : null,
             ov: sc ? getComputedStyle(sc).overflowY : null,
             max: sc ? sc.scrollHeight - sc.clientHeight : 0,
-            mask: /rgba\(0, 0, 0, 0\)|transparent/.test(mask ?? ''),
-            vpTop: Math.round(vp.getBoundingClientRect().top),
-            vpH: Math.round(vp.getBoundingClientRect().height),
+            edge: bar ? getComputedStyle(bar, '::before').backgroundImage : 'none',
+            barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null,
           };
         }),
     );
@@ -103,11 +102,9 @@ for (const [w, h, expected] of [
   const names = start.map((s) => s.name);
   for (const [i, name] of names.entries()) {
     await p.evaluate((i) => {
-      const sc = [...document.querySelectorAll('.bl-top-toolbar-screen')]
-        .filter(
-          (s) => getComputedStyle(s).display !== 'contents' && s.getBoundingClientRect().width > 0,
-        )
-        [i].querySelector('.bl-scroll, .bl-vlist');
+      const sc = [...document.querySelectorAll('.bl-top-toolbar-screen')].filter(
+        (s) => getComputedStyle(s).display !== 'contents' && s.getBoundingClientRect().width > 0,
+      )[i];
       sc.scrollTop = 200;
     }, i);
     await p.waitForTimeout(250);
@@ -118,8 +115,8 @@ for (const [w, h, expected] of [
       JSON.stringify(now[i]),
     );
     check(
-      `${tag}: ${name}'s soft-edge mask is on the box that holds its scroller`,
-      now[i].mask && now[i].vpTop === now[i].top && now[i].vpH === now[i].h,
+      `${tag}: ${name}'s toolbar stays at its top while it scrolls, with its soft edge (the bar's own fade)`,
+      /gradient/.test(now[i].edge) && now[i].barTop === now[i].top,
       JSON.stringify(now[i]),
     );
   }

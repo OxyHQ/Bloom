@@ -4263,10 +4263,11 @@ html.bl-root-chat > body {
   display: none;
 }
 /*end*/
-/*needs:bl-dock-mark*/
+/*needs:data-sticky*/
 /* Held at the toolbar's foot (`--bl-chrome-top`) in whatever scrolls the screen: ONE rule for what the list pins (`.stickyIndices`) and what a view pins (`.sticky(.top)`, `.sticky(.bottom)`), the same in the document and in
    a panel. A view pinned at the top of a screen's content is the screen's strip under its toolbar: it is drawn on the surface unless it says otherwise, so the rows that scroll
-   under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted. */
+   under it never show through, and the toolbar becomes that surface when they meet (`dock.ts`). A sticky view outside a screen's content (a column of the shell) is not painted.
+   Kept for every page that sets `data-sticky` (`.sticky()`, a list's pins), not only one with a dock mark: the shell's sticky side columns scrolled away with the page without it. */
 [data-sticky="top"] {
   position: sticky;
   top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
@@ -7129,6 +7130,19 @@ html:not(.bl-bounded, #root.bl-bounded)
   overflow-x: clip;
   overflow-y: auto;
   min-height: 0;
+  overscroll-behavior: contain;
+  --bl-frame-top: 0px;
+  --bl-frame-bottom: 0px;
+}
+/* A bounded shell's own cells (`AppShell(scroll: .bounded)`: its side columns, its main card, the two screens of a split column) have no pane around their screens:
+   each screen there is the scroller of its own content, as tall as its cell gives it (never as its rows), its toolbar sticky at its top. Without this a bounded shell's
+   screens were as tall as their rows, past the window, and nothing scrolled them. A screen in a Deck's card or the compact pane, or inside another screen, is its host's. */
+[data-bl-id="app-shell-bounded"]
+  .bl-top-toolbar-screen:not(.bl-deck-part *, .bl-chat-pane *, .bl-top-toolbar-screen *) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
   overscroll-behavior: contain;
   --bl-frame-top: 0px;
   --bl-frame-bottom: 0px;

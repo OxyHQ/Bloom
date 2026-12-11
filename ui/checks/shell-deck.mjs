@@ -42,12 +42,17 @@ const check = (n, ok, d = '') => {
   if (!ok) bad++;
 };
 
+// A panel's card is the scroller of its screen (the document-scroll design, `nodes.css`: a bounded host's pane): its screen's lists are in the card's flow and
+// do not scroll by themselves. What is read of a screen is the screen in front: the ones its stack keeps under it are covered (`data-bl-covered`, out of sight).
 const panels = (p) =>
   p.evaluate(() =>
     [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => {
       const r = c.getBoundingClientRect();
       const s = getComputedStyle(c);
-      const sc = [...c.querySelectorAll('.bl-scroll')].find((e) => e.scrollHeight > e.clientHeight);
+      const inSight = (e) => !e.closest('[data-bl-covered]') && e.getBoundingClientRect().width > 0;
+      const part = c.querySelector(':scope > .bl-deck-part:not(.bl-deck-ghost)');
+      const sc = part && part.scrollHeight > part.clientHeight ? part : null;
+      const bar = part && [...part.querySelectorAll('.bl-top-toolbar')].find(inSight);
       return {
         id: c.dataset.deckId,
         left: Math.round(r.left),
@@ -55,9 +60,15 @@ const panels = (p) =>
         w: Math.round(r.width),
         h: Math.round(r.height),
         radius: getComputedStyle(c.querySelector('.bl-deck-part') ?? c).borderTopLeftRadius,
-        title: c.querySelector('.bl-top-toolbar-title-name')?.textContent,
+        title:
+          part &&
+          [...part.querySelectorAll('.bl-top-toolbar-title-name')].find(inSight)?.textContent,
+        backs: [...c.querySelectorAll('.bl-top-toolbar-back')].filter(inSight).length,
         scrollTop: sc ? Math.round(sc.scrollTop) : null,
         inner: sc ? [sc.scrollHeight, sc.clientHeight] : null,
+        overflow: part ? getComputedStyle(part).overflowY : null,
+        barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null,
+        edge: bar ? getComputedStyle(bar, '::before').backgroundImage : 'none',
       };
     }),
   );
@@ -125,20 +136,16 @@ for (const [w, h] of [
     )) === 0,
   );
   check(
-    `${tag}: each panel scrolls inside itself`,
-    cs.every((c) => c.inner && c.inner[0] > c.inner[1]),
-    JSON.stringify(cs.map((c) => c.inner)),
-  );
-  const mask = await p.evaluate(() =>
-    [...document.querySelectorAll('.bl-deck-panel .bl-top-toolbar-viewport')].map((v) => {
-      const s = getComputedStyle(v);
-      return (s.maskImage !== 'none' ? s.maskImage : s.webkitMaskImage) || 'none';
-    }),
+    `${tag}: each panel's card is the scroller of its screen, and has more to scroll`,
+    cs.every(
+      (c) => c.overflow === 'auto' && c.inner && c.inner[0] > c.inner[1] && c.inner[1] === c.h,
+    ),
+    JSON.stringify(cs.map((c) => [c.overflow, c.inner, c.h])),
   );
   check(
-    `${tag}: the soft edge is on each panel's viewport`,
-    mask.length === 4 && mask.every((m) => m !== 'none'),
-    JSON.stringify(mask),
+    `${tag}: each panel's toolbar draws its soft edge (the bar's own fade over what scrolls under it), at the card's top`,
+    cs.every((c) => /gradient/.test(c.edge) && c.barTop === c.top),
+    JSON.stringify(cs.map((c) => [c.barTop, c.top, c.edge.slice(0, 24)])),
   );
   const widths = cs.map((c) => c.w);
   if (w === 1280) {
@@ -178,6 +185,11 @@ for (const [w, h] of [
       (await p.evaluate(() => scrollY)) === 0,
     JSON.stringify(after.map((c) => [c.scrollTop, c.top])),
   );
+  check(
+    `${tag}: the scrolled panel's toolbar stays at its card's top while its screen passes under it (${after[1].barTop})`,
+    after[1].barTop === after[1].top,
+    JSON.stringify(after[1]),
+  );
   check(`${tag}: no page error`, errors.length === 0, errors.join('|'));
   await p.screenshot({ path: `${shots}/deck-${w}.png` });
   await ctx.close();
@@ -213,23 +225,12 @@ for (const [w, h] of [
 // ---- every panel scrolls vertically on its own, the main panel's too (a screen that is a ZStack around its scroller, as a feed over its overlay is, must be as bounded as the scroller)
 {
   const { p, ctx } = await fresh(1600, 900);
-  const scrollTops = () =>
-    p.evaluate(() =>
-      [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => {
-        const s = [...c.querySelectorAll('.bl-scroll, .bl-vlist')].find(
-          (e) => e.scrollHeight > e.clientHeight + 1,
-        );
-        return s ? Math.round(s.scrollTop) : null;
-      }),
-    );
-  const bounded = await p.evaluate(() =>
-    [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')].map((c) => {
-      const s = c.querySelector('.bl-scroll');
-      return s ? [Math.round(s.clientHeight), s.scrollHeight > s.clientHeight] : null;
-    }),
+  const scrollTops = async () => (await panels(p)).map((c) => c.scrollTop);
+  const bounded = (await panels(p)).map((c) =>
+    c.inner ? [c.inner[1], c.inner[0] > c.inner[1]] : null,
   );
   check(
-    "each panel's scroller is as tall as its card (bounded) and has more to scroll",
+    "each panel's scroller (its card) is bounded by the window, not its rows, and has more to scroll",
     bounded.every((x) => x && x[1] && x[0] < 900),
     JSON.stringify(bounded),
   );
@@ -577,7 +578,9 @@ for (const [w, h] of [
             w: Math.round(r.width),
             h: Math.round(r.height),
             radius: getComputedStyle(c).borderTopLeftRadius,
-            title: c.querySelector('.bl-top-toolbar-title-name')?.textContent,
+            title: [...c.querySelectorAll('.bl-top-toolbar-title-name')].find(
+              (e) => !e.closest('[data-bl-covered]') && e.getBoundingClientRect().width > 0,
+            )?.textContent,
             close: !!c.querySelector('button[aria-label="Close"]'),
             grip: !!c.querySelector('.bl-deck-handle'),
           };
@@ -588,7 +591,7 @@ for (const [w, h] of [
   check('a panel is one card', before.length === 1 && before[0].h === 984, JSON.stringify(before));
   await p.locator('.bl-deck-panel').nth(1).getByText('Open split').click();
   await p.waitForTimeout(1000);
-  let two = await cards(1);
+  const two = await cards(1);
   check(
     "the screen opens under the panel's own: two cards, one over the other, the same width",
     two.length === 2 &&
@@ -785,7 +788,7 @@ for (const [w, h] of [
       JSON.stringify(['Home', 'Detail List', 'Detail List', 'List']),
     JSON.stringify(await titles()),
   );
-  await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back').click();
+  await p.locator('.bl-deck-panel').nth(1).locator('.bl-top-toolbar-back:visible').click();
   await p.waitForTimeout(400);
   check(
     'Back in a column goes back in that column alone',
@@ -824,6 +827,12 @@ for (const [w, h] of [
       JSON.stringify(['List', 'List', 'Detail List', 'Detail List']) && (await addr()) === '/list',
     `${JSON.stringify(await titles())} ${await addr()}`,
   );
+  // The main panel's stack keeps Home and Detail Home under List (covered, out of sight): one Back in sight in each panel, never the covered screens' too.
+  check(
+    'each panel shows one Back, the one of the screen in front (the covered screens under it show none)',
+    JSON.stringify((await panels(p)).map((c) => c.backs)) === JSON.stringify([1, 0, 1, 1]),
+    JSON.stringify((await panels(p)).map((c) => [c.title, c.backs])),
+  );
   // The browser's Back and Forward move the main panel.
   await p.goBack();
   await p.waitForTimeout(500);
@@ -841,7 +850,7 @@ for (const [w, h] of [
     (await addr()) === '/list' && (await titles())[0] === 'List',
     `${await addr()} ${JSON.stringify(await titles())}`,
   );
-  await p.locator('.bl-deck-panel').nth(0).locator('.bl-top-toolbar-back').click();
+  await p.locator('.bl-deck-panel').nth(0).locator('.bl-top-toolbar-back:visible').click();
   await p.waitForTimeout(500);
   const before = (await panels(p)).length;
   await p.locator('.bl-deck-panel').nth(1).getByText('Open beside').click();
@@ -915,9 +924,9 @@ for (const [w, h] of [
       const panel = main.getBoundingClientRect();
       const tool = main.querySelector('.bl-screen-bottom-toolbar');
       const t = tool.getBoundingClientRect();
-      const list = [...main.querySelectorAll('.bl-scroll')].find(
-        (e) => e.scrollHeight > e.clientHeight,
-      );
+      // The card is the scroller of the screen and its list (the document-scroll design).
+      const card = main.querySelector(':scope > .bl-deck-part');
+      const list = card && card.scrollHeight > card.clientHeight ? card : null;
       const rows = [...main.querySelectorAll('.bl-text')].filter((e) =>
         /^Home row \d+$/.test(e.textContent),
       );
@@ -1094,18 +1103,16 @@ for (const [w, h] of [
         .map((x) => x.textContent)
         .find((t) => t.startsWith('Tap')),
     }));
-  // The page's scroll place: a scroller of its own where its host bounds it (a Deck panel), else the document's (the window scrolls the page in the
-  // compact layout and with the Deck off).
+  // The page's scroll place: its host's where a host bounds it (a Deck panel's card, the compact pane), else the document's (the window scrolls the page
+  // with the Deck off).
   const scrolls = () =>
     p.evaluate(() => {
-      const own = [
-        ...document
-          .querySelector('[data-navigation="page"]')
-          .querySelectorAll('.bl-scroll, .bl-vlist'),
-      ]
-        .filter((e) => e.scrollHeight > e.clientHeight)
-        .map((e) => Math.round(e.scrollTop));
-      return own.length > 0 ? own : [Math.round(window.scrollY)];
+      const host = document
+        .querySelector('[data-navigation="page"]')
+        .closest('.bl-deck-part, .bl-chat-pane');
+      return host && host.scrollHeight > host.clientHeight
+        ? [Math.round(host.scrollTop)]
+        : [Math.round(window.scrollY)];
     });
   await p.getByText('Tap 0').first().click();
   await p.getByText('Tap 1').first().click();
