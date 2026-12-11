@@ -1593,12 +1593,12 @@ html:not(.bl-bounded,#root.bl-bounded) .bl-suggestion-deck[data-has-items]:not(.
 .bl-actionbar-vertical{flex-direction:column;width:auto;margin-inline:0}
 .bl-actionbar-vertical>.bl-actionbar-row{flex-direction:column;gap:8px}
 .bl-actionbar-vertical>.bl-actionbar-trailing{flex:none;flex-direction:column;gap:8px;margin-top:8px}
-.bl-actionbar-vertical .bl-action{height:auto}
+.bl-actionbar-vertical .bl-action{height:auto;min-width:44px;min-height:44px;padding:4px 6px;justify-content:center}
 .bl-actionbar-vertical .bl-action>.bl-button-label{flex-direction:column;gap:4px}
 .bl-actionbar-onimage .bl-action:not(.bl-action-on){--bl-btn-fg: var(--media-ink)}
 .bl-action-glyph{display:flex;flex:none;align-items:center;justify-content:center;width:var(--bl-act-icon);height:var(--bl-act-icon)}
 .bl-action .bl-action-glyph .bl-icon{--bl-icon: var(--bl-act-icon)}
-.bl-action-count{font-size:var(--bl-act-count);font-weight:400;font-variant-numeric:tabular-nums}
+.bl-action-count{font-size:var(--bl-act-count);font-weight:400;font-variant-numeric:tabular-nums;line-height:normal}
 .bl-action-count[hidden]{display:none}
 .bl-action-on .bl-action-count{font-weight:600}
 .bl-action-pop .bl-action-glyph{position:relative}

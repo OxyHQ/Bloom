@@ -3,6 +3,8 @@
 // turns an action on and the count's roll after a press (each only where the action asks for it), zero counts, the trailing slot, and a list a
 // view reads spread into a text.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   $nodes,
   $r,
@@ -19,6 +21,7 @@ import {
   m$popOnActivate,
   m$rollCount,
   m$showZeroCounts,
+  m$size,
   m$tint,
   m$trailing,
   mount,
@@ -92,6 +95,30 @@ describe('ActionBar', () => {
     expect(bar.classList.contains('bl-actionbar-vertical')).toBe(true);
     expect(bar.classList.contains('bl-actionbar-onimage')).toBe(true);
     dispose();
+  });
+
+  // The original EngagementBar's `lg` (a video's column): a 28 glyph over a 13 count, each action at least the 44 target, 4 above and below and 6
+  // each side, centred in it, the actions 8 apart; the count on the face's own line. A compact Button's box (its 28, no padding) shrank the column.
+  it("lays a video's column out at the original's lg geometry", () => {
+    const { host, dispose } = mounted(() =>
+      m$size(m$axis(ActionBar(Action('M0 0', 'Like', 3)), 'vertical'), 'lg'),
+    );
+    const bar = host.querySelector<HTMLElement>('.bl-actionbar')!;
+    expect(bar.style.getPropertyValue('--bl-act-icon')).toBe('28px');
+    expect(bar.style.getPropertyValue('--bl-act-count')).toBe('13px');
+    dispose();
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    const rule = css.match(/\.bl-actionbar-vertical \.bl-action \{([^}]*)\}/)?.[1] ?? '';
+    for (const decl of [
+      'min-width: 44px',
+      'min-height: 44px',
+      'padding: 4px 6px',
+      'justify-content: center',
+    ]) {
+      expect(rule).toContain(decl);
+    }
+    expect(css).toMatch(/\.bl-actionbar-vertical > \.bl-actionbar-row \{[^}]*gap: 8px/);
+    expect(css).toMatch(/\.bl-action-count \{[^}]*line-height: normal/);
   });
 });
 

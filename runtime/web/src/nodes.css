@@ -7213,9 +7213,14 @@ html:not(.bl-bounded, #root.bl-bounded)
   gap: 8px;
   margin-top: 8px;
 }
-/* A column of actions (a video's): each glyph over its count, the Button as tall as both. */
+/* A column of actions (a video's), the original `EngagementBar`'s vertical action: each glyph over its count, 4 apart, 4 above and below and 6
+   each side, never smaller than the 44 target (an action with no count is a 44 square), centred in it. */
 .bl-actionbar-vertical .bl-action {
   height: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 6px;
+  justify-content: center;
 }
 .bl-actionbar-vertical .bl-action > .bl-button-label {
   flex-direction: column;
@@ -7240,6 +7245,7 @@ html:not(.bl-bounded, #root.bl-bounded)
   font-size: var(--bl-act-count);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  line-height: normal;
 }
 .bl-action-count[hidden] {
   display: none;

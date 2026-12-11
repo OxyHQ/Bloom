@@ -2240,6 +2240,9 @@ fun GroupedSectionItem(
 
 private const val ENGAGEMENT_BLEED = 6
 private const val ENGAGEMENT_COUNT_GAP = 4
+/** The original EngagementBar's vertical action: a 44 target, and its count's line (13 in the face's own line, 16). */
+private const val ENGAGEMENT_TARGET = 44
+private const val ENGAGEMENT_COUNT_LINE = 16
 private const val ROLL_DISTANCE = 10
 
 private val LocalCountFormat = staticCompositionLocalOf<(Long) -> String> { { it.toString() } }
@@ -2438,12 +2441,18 @@ fun Action(
     tint = if (active) tint else Tone.neutral,
     foreground = if (look.onImage && !active) MediaTokens.ink else null,
     label = label,
-    modifier = modifier,
+    // A column's action is never narrower than its 44 target (the original EngagementBar's vertical `minWidth`).
+    modifier = if (look.vertical) modifier.widthIn(min = ENGAGEMENT_TARGET.dp) else modifier,
     onLongPress = onLongPress,
-    // A column's action (a video's) is as tall as its glyph over its count (a line of 18 and 4 above and below); a row's, the original
-    // EngagementBar's: its glyph and 2 above and below, 6 of room each side.
-    height = if (look.vertical) look.icon.dp + (ENGAGEMENT_COUNT_GAP + 26).dp else look.icon.dp + 4.dp,
-    padding = if (look.vertical) null else ENGAGEMENT_BLEED.dp,
+    // A column's action (a video's), the original EngagementBar's vertical one: its glyph over its count (4 apart, the count's own line of
+    // 16), 4 above and below, 6 each side, and never shorter than the 44 target (an action with no count is a 44 square). A row's: its
+    // glyph and 2 above and below, 6 of room each side.
+    height = if (look.vertical) {
+      maxOf(ENGAGEMENT_TARGET.dp, look.icon.dp + 8.dp + if (shown != null) (ENGAGEMENT_COUNT_GAP + ENGAGEMENT_COUNT_LINE).dp else 0.dp)
+    } else {
+      look.icon.dp + 4.dp
+    },
+    padding = ENGAGEMENT_BLEED.dp,
   )
 }
 
