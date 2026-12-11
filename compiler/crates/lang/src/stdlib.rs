@@ -133,7 +133,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     // `SecretVault`'s store: IndexedDB and WebCrypto (memory where there is no IndexedDB, as in `bloom test`), no React.
     ("secret-vault.ts", include_str!("../../../../stdlib/Bloom/secret-vault.ts")),
     // `Notifications` on the web: no push yet, the Badging API for the icon's number.
-    ("notifications.ts", include_str!("../../../../stdlib/Bloom/notifications.ts")),
+    ("push-notifications.ts", include_str!("../../../../stdlib/Bloom/push-notifications.ts")),
     // `InstalledApps` on the web: no other app is visible to a page.
     ("installed-apps.ts", include_str!("../../../../stdlib/Bloom/installed-apps.ts")),
     // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
