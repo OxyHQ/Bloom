@@ -83,6 +83,7 @@ export { ButtonGroup, GroupedSectionIcon, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
 export { ErrorBoundary, type ErrorBoundaryContext } from './error-boundary';
 export { Kbd } from './kbd';
+export { Rating } from './rating';
 export { SocialButton } from './social-button';
 export { FollowButton, type FollowButtonOptions } from './follow-button';
 export { SVGIcon } from './svg-icon';
