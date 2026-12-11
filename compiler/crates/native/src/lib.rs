@@ -758,6 +758,7 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("SecureRandom", &["Core"]),
     ("SecretVault", &["Core"]),
     ("InstalledApps", &["Core"]),
+    ("Notifications", &["Core"]),
     ("Haptics", &["Core"]),
     ("QRCode", &["Core"]),
     ("Appearance", &["Core", "Storage"]),

@@ -412,3 +412,97 @@ fn an_app_that_asks_for_another_app_links_the_package_manager_only_then() {
     assert_eq!(p.gradle, plain.gradle);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/InstalledAppsExterns.kt")), "{:?}", plain.files);
 }
+
+const PUSH: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let stop = Notifications.onOpen { data in shown = data[\"url\"] ?? \"\" }\n      defer { stop() }\n      if let token = await Notifications.pushToken() {\n        shown = token.value\n      }\n      await Notifications.setBadge(2)\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_takes_push_links_firebase_messaging_only_then() {
+    let p = project("notifications", PUSH, &["Notifications"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/NotificationsExterns.kt")), "{:?}", p.files);
+    for call in ["pushTokenNow(", "observePushOpens(", "setAppBadge("] {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    assert!(p.gradle.contains("com.google.firebase:firebase-messaging:"), "{}", p.gradle);
+    assert!(p.manifest.contains("android.permission.POST_NOTIFICATIONS"), "{}", p.manifest);
+    assert!(p.manifest.contains("so.oxy.bloom.std.BloomMessagingService"), "{}", p.manifest);
+    assert!(p.manifest.contains("com.google.firebase.MESSAGING_EVENT"), "{}", p.manifest);
+    // The activity hands the intent it starts with and each new one to the module: a tapped notification's data.
+    assert_eq!(p.activity.matches("BloomNotifications.opened(intent)").count(), 2, "{}", p.activity);
+    // An app that never names it links neither the library nor its Kotlin, and asks for nothing.
+    let plain = project("notifications-none", PLAIN, &[]);
+    assert!(!plain.gradle.contains("firebase"), "{}", plain.gradle);
+    assert!(!plain.manifest.contains("POST_NOTIFICATIONS"), "{}", plain.manifest);
+    assert!(!plain.activity.contains("BloomNotifications"), "{}", plain.activity);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/NotificationsExterns.kt")), "{:?}", plain.files);
+}
+
+/// `app.googleServices`: the client of the app's id is the release build's Firebase resources, `<id>.dev`'s the development
+/// build's; a file without the id's client, or no file, builds without them.
+#[test]
+fn the_firebase_config_of_the_apps_id_is_its_resources() {
+    let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-firebase-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Gemies");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: App(id: \"ai.gemies.app\", googleServices: \"google-services.json\"),\n  targets: [.app(\"Gemies\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(module.join("App.bloom"), PUSH).expect("source");
+    let client = |package: &str, app: &str| {
+        format!(
+            "{{ \"client_info\": {{ \"mobilesdk_app_id\": \"{app}\", \"android_client_info\": {{ \"package_name\": \"{package}\" }} }}, \"api_key\": [{{ \"current_key\": \"key-{app}\" }}] }}"
+        )
+    };
+    let config = |clients: &[String]| {
+        format!(
+            "{{ \"project_info\": {{ \"project_number\": \"42\", \"project_id\": \"gemies\", \"storage_bucket\": \"gemies.appspot.com\" }}, \"client\": [{}] }}",
+            clients.join(", ")
+        )
+    };
+    let release = "app/src/release/res/values/bloom_firebase.xml";
+    let debug = "app/src/debug/res/values/bloom_firebase.xml";
+    let build = || {
+        let program = bloom_native::load_with_std(&root, &["Notifications"])
+            .unwrap_or_else(|p| panic!("{}", p[0].message));
+        let out = root.join("out");
+        bloom_native::android::write_app_project(&out, &program, "ai.gemies.app", 26).expect("project");
+        let read = |path: &str| std::fs::read_to_string(out.join(path)).ok();
+        (read(release), read(debug))
+    };
+
+    std::fs::write(
+        root.join("google-services.json"),
+        config(&[client("ai.gemies.app", "1:42:android:aa"), client("ai.gemies.app.dev", "1:42:android:dd")]),
+    )
+    .expect("config");
+    let (Some(store), Some(dev)) = build() else { panic!("no Firebase resources") };
+    assert!(
+        store.contains("<string name=\"google_app_id\" translatable=\"false\">1:42:android:aa</string>"),
+        "{store}"
+    );
+    assert!(
+        store.contains("<string name=\"google_api_key\" translatable=\"false\">key-1:42:android:aa</string>"),
+        "{store}"
+    );
+    assert!(
+        store.contains("<string name=\"gcm_defaultSenderId\" translatable=\"false\">42</string>"),
+        "{store}"
+    );
+    assert!(store.contains("<string name=\"project_id\" translatable=\"false\">gemies</string>"), "{store}");
+    assert!(dev.contains("1:42:android:dd"), "{dev}");
+
+    // Another app's config (the id has no client): no Firebase, and the earlier build's resources are gone.
+    std::fs::write(
+        root.join("google-services.json"),
+        config(&[client("earth.gemies.app", "1:42:android:ee")]),
+    )
+    .expect("config");
+    assert_eq!(build(), (None, None));
+
+    // No file at all builds the same way.
+    std::fs::remove_file(root.join("google-services.json")).expect("removed");
+    assert_eq!(build(), (None, None));
+    let _ = std::fs::remove_dir_all(&root);
+}

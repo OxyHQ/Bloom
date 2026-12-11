@@ -280,6 +280,11 @@ pub struct AppSettings {
     /// packages and content providers the app talks to (Android 11's package visibility: what is not
     /// listed does not exist for it).
     pub queries: Vec<Query>,
+    /// `googleServices: "google-services.json"`: the app's Firebase config for Android, the file Firebase gives, relative to the
+    /// package root. An app that uses `Notifications` takes the client of its id (and of `<id>.dev`, a development build's) from
+    /// it as the resources Firebase starts from. A file that is not there, or has no client for the id, builds the app without
+    /// Firebase: it runs the same, with no push token.
+    pub google_services: Option<String>,
     /// `widgets: [Widget(name: "TrendsList", view: "TrendsListWidget", data: "trendsWidgetData", …)]`:
     /// the app's home-screen widgets (docs/home-screen-widgets.mdx). Each draws a view of the package's
     /// `Widgets` module (`widgets/`) from what its data function last returned; the Android build compiles
@@ -378,6 +383,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "declaredPermissions",
     "queries",
     "widgets",
+    "googleServices",
 ];
 
 /// What a `Widget(…)` of `widgets:` says.
@@ -1824,6 +1830,7 @@ impl Eval<'_> {
         let url = text(self, "url");
         let social_image = text(self, "socialImage");
         let social_image_alt = text(self, "socialImageAlt");
+        let google_services = text(self, "googleServices");
         let mut settings = AppSettings {
             id,
             version,
@@ -1839,6 +1846,7 @@ impl Eval<'_> {
             url,
             social_image,
             social_image_alt,
+            google_services,
             ..AppSettings::default()
         };
         if let Some(v) = self.take(&mut args, "colorPreset") {
