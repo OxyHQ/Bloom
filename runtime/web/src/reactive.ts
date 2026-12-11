@@ -521,21 +521,30 @@ export function $uniqueId(): { readonly string: string } {
  * the getter this returns: it subscribes to `fields` (bloomc emits the fields the view reads), so
  * a `$set` of one of them runs again what read it, and a new model (its state or prop changed) is
  * subscribed in its place. The subscription goes with the view.
+ *
+ * The model is held by its identity: a prop handed by a parent that observes the same model is the
+ * parent's getter, which runs again on every write to the parent's fields. Read through, a write to
+ * a field only the parent reads ran again what this view built from the model (oxy's sign-in: its
+ * dialog observes every field of the flow, its steps' `switch flow.stage` was built again on each
+ * key typed, the field with it, so the browser's focus left after the first character).
  */
 export function $observed<M extends ObservedModel | null | undefined>(
   model: () => M,
   fields: readonly string[],
 ): Getter<M> {
   const [version, setVersion] = $signal(0);
+  // The model itself: a write of the same object is no change ($signal's `Object.is`).
+  const [current, setCurrent] = $signal<M>(undefined as M);
+  effect(() => setCurrent(model()));
   let writes = 0;
   effect(() => {
-    const current = model();
-    if (current == null) return;
-    onCleanup(untrack(() => current.$subscribe(fields, () => setVersion(++writes))));
+    const held = current();
+    if (held == null) return;
+    onCleanup(untrack(() => held.$subscribe(fields, () => setVersion(++writes))));
   });
   return $r(() => {
     version();
-    return model();
+    return current();
   });
 }
 
