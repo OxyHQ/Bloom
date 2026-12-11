@@ -6,7 +6,7 @@
 //       ])),
 //     ])
 //
-//     public struct FeedIllustration: View {
+//     struct FeedIllustrationArt: View {
 //       let size: Double
 //       var body: some View { IllustrationView(art, size: size) }
 //     }
@@ -14,8 +14,10 @@
 // An illustration is a tree of groups (a transform matrix, a clip of path outlines) and paths
 // (filled and stroked, each with a solid colour or a linear gradient): the part of SVG that
 // app art compiled for theming uses. `bloom gen illustrations <dir>… --out <dir>` writes one
-// file like the one above per SVG, failing on anything outside that subset. Each is its own
-// module, so a web build loads an illustration's art only with the view that draws it. A colour
+// file like the one above per SVG, failing on anything outside that subset, and beside it the
+// public view (`FeedIllustration`), which imports the art lazily and draws it in a `Deferred`:
+// a web build loads an art the first time a view draws it, Bloom's skeleton in its square
+// until then. A colour
 // with a `role` is the theme's: drawn as `hex * (1 - w) + role * w` per RGB channel, `w` its
 // `strength` / 100, rounded (`surface` is the theme's `primaryLight`, `vivid` its `vivid` (its
 // `tint` on themes without one), `secondary` its `secondary`). On the web it draws an inline

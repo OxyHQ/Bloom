@@ -1,10 +1,13 @@
 //! `bloom gen illustrations <dir>… --out <dir> [--check]`: SVG art as `Bloom.Illustration`
 //! values (stdlib/Bloom/Illustration.bloom), one `.bloom` file per SVG.
 //!
-//! Each file is a public view, `<Name>Illustration(size:)`, drawing its art (a file-private
-//! constant) with `IllustrationView`: its own module, so a web build loads only the art it draws,
-//! when it draws it. The source is an `.svg`, or an `.svg.json` (the SVG as one JSON string, what
-//! an app bundles); for a name with both, the `.svg.json`.
+//! Each SVG is two files: the public view, `<Name>Illustration(size:)`, and its art,
+//! `<Name>IllustrationArt.bloom` (a file-private constant drawn by `IllustrationView`), which the
+//! view imports lazily (`import lazy`) and draws in a `Deferred`: a web build loads an art the first
+//! time a view draws it, a chunk of its own, never with the page that names it, and draws Bloom's
+//! skeleton in its square until then (the square is the art's from the first frame). Kotlin and
+//! Swift draw the art at once. The source is an `.svg`, or an `.svg.json` (the SVG as one JSON
+//! string, what an app bundles); for a name with both, the `.svg.json`.
 //!
 //! Only the subset `Illustration` holds is read: `svg` (a `viewBox` at 0 0), `defs`, `g`
 //! (`transform="matrix(…)"`, `clip-path="url(#…)"`), `clipPath` (of `path`s), `path` (`d`, `fill`
@@ -78,8 +81,9 @@ pub fn run(dirs: &[PathBuf], out: &Path, check: bool) -> Result<bool, String> {
         } else {
             text
         };
-        let source = generate(view, &file, &svg).map_err(|e| format!("{}: {e}", path.display()))?;
-        generated.push((out.join(format!("{view}.bloom")), path, source));
+        for (name, source) in generate(view, &file, &svg).map_err(|e| format!("{}: {e}", path.display()))? {
+            generated.push((out.join(name), path, source));
+        }
     }
     let mut ok = true;
     let mut written = BTreeSet::new();
@@ -138,26 +142,45 @@ pub fn view_name(stem: &str) -> Option<String> {
     Some(out)
 }
 
-/// The `.bloom` file of view `view` drawing `svg` (read from `file`), formatted as `bloom fmt`
-/// writes it, or what in the SVG is outside the subset.
-pub fn generate(view: &str, file: &str, svg: &str) -> Result<String, String> {
+/// The files of view `view` drawing `svg` (read from `file`), each formatted as `bloom fmt` writes it and named: the view
+/// (`<view>.bloom`), which draws the art in a `Deferred` once it has loaded, and the art (`<view>Art.bloom`), or what in the SVG is
+/// outside the subset. A view's name ends in `Illustration`, so no art's name is another view's.
+pub fn generate(view: &str, file: &str, svg: &str) -> Result<[(String, String); 2], String> {
     let root = parse_xml(svg)?;
     let art = Reader::read(&root)?;
-    let mut out = String::new();
-    let _ = writeln!(out, "{HEADER} from {file}. Do not edit.");
-    out.push('\n');
-    out.push_str("private let art = ");
-    art.write(&mut out);
-    out.push_str("\n\n");
-    let _ = writeln!(out, "/// `{file}`, in the app's theme.");
-    let _ = writeln!(out, "public struct {view}: View {{");
-    out.push_str(
+    let drawing = format!("{view}Art");
+    let mut art_file = String::new();
+    let _ = writeln!(art_file, "{HEADER} from {file}. Do not edit.");
+    art_file.push('\n');
+    art_file.push_str("private let art = ");
+    art.write(&mut art_file);
+    art_file.push_str("\n\n");
+    let _ = writeln!(art_file, "/// `{file}`'s art, which `{view}` loads the first time it draws it.");
+    let _ = writeln!(art_file, "struct {drawing}: View {{");
+    art_file.push_str(
         "  let size: Double\n\n  var body: some View {\n    IllustrationView(art, size: size)\n  }\n}\n",
     );
-    bloom_fmt::format(&out, &format!("{view}.bloom")).map_err(|diagnostics| {
-        let shown: Vec<String> = diagnostics.iter().map(|d| d.message.clone()).collect();
-        format!("the generated Bloom does not parse: {}", shown.join("; "))
-    })
+    let mut view_file = String::new();
+    let _ = writeln!(view_file, "{HEADER} from {file}. Do not edit.");
+    view_file.push('\n');
+    let _ = writeln!(view_file, "import lazy {{ {drawing} }} from \"./{drawing}\"");
+    view_file.push('\n');
+    let _ = writeln!(
+        view_file,
+        "/// `{file}`, in the app's theme: its art (`{drawing}`) loads the first time it is drawn, Bloom's skeleton in its square until then."
+    );
+    let _ = writeln!(view_file, "public struct {view}: View {{");
+    let _ = write!(
+        view_file,
+        "  let size: Double\n\n  var body: some View {{\n    Deferred {{ {drawing}(size: size) }} placeholder: {{ Skeleton(\"box\").frame(width: size, height: size) }}\n  }}\n}}\n"
+    );
+    let formatted = |name: String, source: String| {
+        bloom_fmt::format(&source, &name).map(|text| (name, text)).map_err(|diagnostics| {
+            let shown: Vec<String> = diagnostics.iter().map(|d| d.message.clone()).collect();
+            format!("the generated Bloom does not parse: {}", shown.join("; "))
+        })
+    };
+    Ok([formatted(format!("{view}.bloom"), view_file)?, formatted(format!("{drawing}.bloom"), art_file)?])
 }
 
 // ---- the XML subset -----------------------------------------------------------------------

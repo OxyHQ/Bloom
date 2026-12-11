@@ -9,8 +9,11 @@ use bloom_lang::{Options, compile, stdlib};
 
 const MANIFEST: &str = "let package = Package(\n  name: \"App\",\n  targets: [\n    .app(\"App\"),\n  ]\n)\n";
 
-/// A generated illustration (`bloom gen illustrations`), as committed for the Jest test.
+/// A generated illustration's art (`bloom gen illustrations`), as committed in the test package.
 const BADGE: &str =
+    include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustrationArt.bloom");
+/// The view that draws it once it has loaded.
+const BADGE_VIEW: &str =
     include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustration.bloom");
 
 fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -74,11 +77,38 @@ fn only_an_illustration_reaches_react_native_svg() {
 /// `illustration-canvas.ts` (an inline `<svg>`), with no diagnostic.
 #[test]
 fn the_dom_renderer_draws_an_illustration() {
-    let root = package("dom", &[("Sources/App/BadgeMarkIllustration.bloom", BADGE)]);
-    let path = root.join("Sources/App/BadgeMarkIllustration.bloom");
+    let root = package("dom", &[("Sources/App/BadgeMarkIllustrationArt.bloom", BADGE)]);
+    let path = root.join("Sources/App/BadgeMarkIllustrationArt.bloom");
     let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(BADGE, &path.to_string_lossy(), &dom);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     // `IllustrationView` is a live view function: the reactive size is handed as a getter, in the call's region.
     assert!(out.code.contains("$r(() => IllustrationView(art, $r(() => props.size)))"), "{}", out.code);
+}
+
+/// The generated view loads its art when it first draws it: the art's file is a dynamic import (a chunk of its own in a web build), drawn
+/// in a `Deferred` with Bloom's skeleton in the art's square until it is there.
+#[test]
+fn the_dom_renderer_loads_an_illustrations_art_when_it_draws_it() {
+    let root = package(
+        "dom-lazy",
+        &[
+            ("Sources/App/BadgeMarkIllustrationArt.bloom", BADGE),
+            ("Sources/App/BadgeMarkIllustration.bloom", BADGE_VIEW),
+        ],
+    );
+    let path = root.join("Sources/App/BadgeMarkIllustration.bloom");
+    let dom = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(BADGE_VIEW, &path.to_string_lossy(), &dom);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(
+        out.code.contains(
+            "const BadgeMarkIllustrationArt = $lazy(\"BadgeMarkIllustrationArt\", () => import(\"./BadgeMarkIllustrationArt.bloom\"));"
+        ),
+        "{}",
+        out.code
+    );
+    assert!(!out.code.contains("from \"./BadgeMarkIllustrationArt"), "{}", out.code);
+    assert!(out.code.contains("$deferred(() => "), "{}", out.code);
+    assert!(out.code.contains("Skeleton(\"box\")"), "{}", out.code);
 }

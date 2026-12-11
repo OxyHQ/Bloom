@@ -2,11 +2,11 @@
 //! classes, sealed interfaces) and a generated illustration's art one top-level `val`, built once.
 //! The drawing (`illustrationCanvas`, a Compose Canvas) is the runtime's.
 
-/// A generated illustration (`bloom gen illustrations`), as committed for the Jest test.
 mod scratch;
 
+/// A generated illustration's art (`bloom gen illustrations`), as committed in the test package.
 const BADGE: &str =
-    include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustration.bloom");
+    include_str!("../../../test/packages/illustrations/Sources/Art/BadgeMarkIllustrationArt.bloom");
 
 #[test]
 fn an_illustration_is_kotlin_data_and_one_top_level_value() {
@@ -18,7 +18,7 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
         "let package = Package(\n  name: \"Art\",\n  platforms: [.android(26)],\n  targets: [.module(\"Art\")]\n)\n",
     )
     .expect("manifest");
-    std::fs::write(module.join("BadgeMarkIllustration.bloom"), BADGE).expect("source");
+    std::fs::write(module.join("BadgeMarkIllustrationArt.bloom"), BADGE).expect("source");
     let app =
         bloom_native::load_with_std(&root, &["Illustration"]).unwrap_or_else(|p| panic!("{}", p[0].message));
     let (files, problems) = bloom_native::kotlin::emit_all(&app);
@@ -42,10 +42,10 @@ fn an_illustration_is_kotlin_data_and_one_top_level_value() {
     ] {
         assert!(std.contains(expected), "{expected}\n{std}");
     }
-    let art = file("BadgeMarkIllustration.kt");
+    let art = file("BadgeMarkIllustrationArt.kt");
     assert!(art.contains("\nprivate val art = Illustration(384.0, 330.0, listOf("), "{art}");
     assert!(art.contains("IllustrationColor(\"#aabbcc\", IllustrationRole.vivid, 40L)"), "{art}");
-    assert!(art.contains("fun BadgeMarkIllustration(size: Double, modifier: Modifier = Modifier) {\n  IllustrationView(art, size)\n}"), "{art}");
+    assert!(art.contains("fun BadgeMarkIllustrationArt(size: Double, modifier: Modifier = Modifier) {\n  IllustrationView(art, size)\n}"), "{art}");
 }
 
 /// The test package's generated art (`test/packages/illustrations`, a badge with strokes and
@@ -65,7 +65,9 @@ fn the_test_packages_art_matches_its_goldens() {
     let mut seen = 0;
     for (name, case) in [
         ("BadgeMarkIllustration.kt", "illustration_badge_mark"),
+        ("BadgeMarkIllustrationArt.kt", "illustration_badge_mark_art"),
         ("FeedIllustration.kt", "illustration_feed"),
+        ("FeedIllustrationArt.kt", "illustration_feed_art"),
     ] {
         let file = files.iter().find(|f| f.path.ends_with(name)).unwrap_or_else(|| panic!("no {name}"));
         let path = golden.join(format!("{case}.kt"));
@@ -77,5 +79,5 @@ fn the_test_packages_art_matches_its_goldens() {
         }
         seen += 1;
     }
-    assert_eq!(seen, 2);
+    assert_eq!(seen, 4);
 }
