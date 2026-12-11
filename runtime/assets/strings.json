@@ -17,7 +17,10 @@
     "add": "Add",
     "ok": "OK",
     "next": "Next",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "failed": "Something went wrong",
+    "noResults": "No results",
+    "loadMore": "Load more"
   },
   "es": {
     "back": "Atrás",
@@ -37,7 +40,10 @@
     "add": "Añadir",
     "ok": "Aceptar",
     "next": "Siguiente",
-    "loading": "Cargando…"
+    "loading": "Cargando…",
+    "failed": "Algo salió mal",
+    "noResults": "Sin resultados",
+    "loadMore": "Cargar más"
   },
   "ca": {
     "back": "Enrere",
@@ -57,7 +63,10 @@
     "add": "Afegeix",
     "ok": "D'acord",
     "next": "Següent",
-    "loading": "S’està carregant…"
+    "loading": "S’està carregant…",
+    "failed": "Alguna cosa ha anat malament",
+    "noResults": "Cap resultat",
+    "loadMore": "Carrega'n més"
   },
   "de": {
     "back": "Zurück",
@@ -77,7 +86,10 @@
     "add": "Hinzufügen",
     "ok": "OK",
     "next": "Weiter",
-    "loading": "Wird geladen…"
+    "loading": "Wird geladen…",
+    "failed": "Etwas ist schiefgelaufen",
+    "noResults": "Keine Ergebnisse",
+    "loadMore": "Mehr laden"
   },
   "fr": {
     "back": "Retour",
@@ -97,7 +109,10 @@
     "add": "Ajouter",
     "ok": "OK",
     "next": "Suivant",
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "failed": "Une erreur s’est produite",
+    "noResults": "Aucun résultat",
+    "loadMore": "Charger plus"
   },
   "it": {
     "back": "Indietro",
@@ -117,7 +132,10 @@
     "add": "Aggiungi",
     "ok": "OK",
     "next": "Avanti",
-    "loading": "Caricamento…"
+    "loading": "Caricamento…",
+    "failed": "Qualcosa è andato storto",
+    "noResults": "Nessun risultato",
+    "loadMore": "Carica altro"
   },
   "pt": {
     "back": "Anterior",
@@ -137,7 +155,10 @@
     "add": "Adicionar",
     "ok": "OK",
     "next": "Seguinte",
-    "loading": "A carregar…"
+    "loading": "A carregar…",
+    "failed": "Algo correu mal",
+    "noResults": "Nenhum resultado",
+    "loadMore": "Carregar mais"
   },
   "ru": {
     "back": "Назад",
@@ -157,7 +178,10 @@
     "add": "Добавить",
     "ok": "ОК",
     "next": "Далее",
-    "loading": "Загрузка…"
+    "loading": "Загрузка…",
+    "failed": "Что-то пошло не так",
+    "noResults": "Ничего не найдено",
+    "loadMore": "Загрузить ещё"
   },
   "tr": {
     "back": "Geri",
@@ -177,7 +201,10 @@
     "add": "Ekle",
     "ok": "Tamam",
     "next": "İleri",
-    "loading": "Yükleniyor…"
+    "loading": "Yükleniyor…",
+    "failed": "Bir şeyler ters gitti",
+    "noResults": "Sonuç yok",
+    "loadMore": "Daha fazla yükle"
   },
   "ar": {
     "back": "رجوع",
@@ -197,7 +224,10 @@
     "add": "إضافة",
     "ok": "حسنًا",
     "next": "التالي",
-    "loading": "جارٍ التحميل…"
+    "loading": "جارٍ التحميل…",
+    "failed": "حدث خطأ ما",
+    "noResults": "لا توجد نتائج",
+    "loadMore": "تحميل المزيد"
   },
   "bn": {
     "back": "পূর্ববর্তী",
@@ -217,7 +247,10 @@
     "add": "যোগ করুন",
     "ok": "ঠিক আছে",
     "next": "পরবর্তী",
-    "loading": "লোড হচ্ছে…"
+    "loading": "লোড হচ্ছে…",
+    "failed": "কিছু একটা ভুল হয়েছে",
+    "noResults": "কোনো ফলাফল নেই",
+    "loadMore": "আরও লোড করুন"
   },
   "hi": {
     "back": "पीछे",
@@ -237,7 +270,10 @@
     "add": "जोड़ें",
     "ok": "ठीक है",
     "next": "आगे",
-    "loading": "लोड हो रहा है…"
+    "loading": "लोड हो रहा है…",
+    "failed": "कुछ गलत हो गया",
+    "noResults": "कोई परिणाम नहीं",
+    "loadMore": "और लोड करें"
   },
   "id": {
     "back": "Kembali",
@@ -257,7 +293,10 @@
     "add": "Tambah",
     "ok": "OK",
     "next": "Berikutnya",
-    "loading": "Memuat…"
+    "loading": "Memuat…",
+    "failed": "Terjadi kesalahan",
+    "noResults": "Tidak ada hasil",
+    "loadMore": "Muat lebih banyak"
   },
   "ja": {
     "back": "戻る",
@@ -277,7 +316,10 @@
     "add": "追加",
     "ok": "OK",
     "next": "次へ",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "failed": "問題が発生しました",
+    "noResults": "結果がありません",
+    "loadMore": "さらに読み込む"
   },
   "zh": {
     "back": "返回",
@@ -297,6 +339,9 @@
     "add": "添加",
     "ok": "确定",
     "next": "下一步",
-    "loading": "加载中…"
+    "loading": "加载中…",
+    "failed": "出了点问题",
+    "noResults": "无结果",
+    "loadMore": "加载更多"
   }
 }

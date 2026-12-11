@@ -357,6 +357,8 @@ const BUILTIN_ATTRS: &[&str] = &[
     "Query",
     "PagedQuery",
     "CodingKey",
+    // `Codable`'s: a field that takes what it can read (`codable.rs`).
+    "Lenient",
     // `Validatable`'s constraints (`validate.rs`): reserved, never a property wrapper's.
     "Min",
     "Max",

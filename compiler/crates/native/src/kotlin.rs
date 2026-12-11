@@ -3770,7 +3770,11 @@ impl<'a> Emitter<'a> {
             .cloned()
             .collect();
         self.actor = c.actor;
+        // Its static functions are top-level (`Mutation__make`): they take the class's type parameters as a struct's do.
+        let own_generics = self.decl_generics(name, &c.generics);
+        let outer_generics = std::mem::replace(&mut self.owner_generics, own_generics);
         let methods = self.class_body(name, &rest, 1);
+        self.owner_generics = outer_generics;
         self.actor = false;
         self.observed_stores = saved_stores;
         self.class_fields = saved_fields;
@@ -12501,6 +12505,8 @@ impl<'a> Emitter<'a> {
             .or_else(|| self.decls.funcs.get(callee))
             .or_else(|| self.decls.views.get(callee))
             .or_else(|| self.decls.structs.get(callee))
+            // A class's construction with a trailing closure (`Mutation(failure:) { … }`): the closure is its init's parameter by name.
+            .or_else(|| call.trailing.as_ref().and_then(|_| self.decls.class_inits.get(callee)))
             .cloned();
         self.args_by(params.as_deref(), call)
     }

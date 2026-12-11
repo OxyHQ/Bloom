@@ -146,6 +146,12 @@ extension Array {
     return try items.map { try element($0, at) }
   }
 
+  /// Each item decoded by `element`, an item that does not decode left out, anything but an array no items (`@Lenient`).
+  public static func decodeLenient(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) -> [Element] {
+    guard case .array(let items) = value else { return [] }
+    return items.compactMap { try? element($0, at) }
+  }
+
   /// Each item encoded by `element`.
   public static func encode(_ value: [Element], _ element: (Element) -> JSONValue) -> JSONValue { .array(value.map(element)) }
 }

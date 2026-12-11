@@ -95,9 +95,9 @@ extension String {
   }
 }
 
-/// A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in every build under
+/// A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in each language an app ships under
 /// `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with
-/// no key in the app's catalogs. Bloom's own controls name themselves with them (a `TopToolbar`'s back button, `Button(icon: .close)`).
+/// no key in the app's catalogs.
 public enum CommonString {
   case back
   case cancel
@@ -117,6 +117,9 @@ public enum CommonString {
   case ok
   case next
   case loading
+  case failed
+  case noResults
+  case loadMore
 }
 
 extension String {
@@ -141,6 +144,9 @@ extension String {
     case .ok: return localize("bloom.ok", [:], none, none, "OK")
     case .next: return localize("bloom.next", [:], none, none, "Next")
     case .loading: return localize("bloom.loading", [:], none, none, "Loading…")
+    case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")
+    case .noResults: return localize("bloom.noResults", [:], none, none, "No results")
+    case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")
     }
   }
 }

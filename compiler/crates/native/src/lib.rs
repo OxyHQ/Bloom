@@ -240,6 +240,8 @@ pub struct Decls {
     pub inherits: BTreeMap<String, Vec<String>>,
     /// The classes (reference types: their fields are written in place).
     pub classes: BTreeSet<String>,
+    /// Each class's `init` parameters, for its constructions (`Mutation(failure:) { … }`: the trailing closure is `perform`'s).
+    pub class_inits: BTreeMap<String, Vec<ParamInfo>>,
     /// The app's environment keys (`let session = EnvironmentKey(…)`), each to the Kotlin package
     /// of the module that declares it (a view of another module reads it from there).
     pub env_keys: BTreeMap<String, String>,
@@ -431,6 +433,13 @@ impl Decls {
                 ItemKind::Class(c) => {
                     self.declared.insert(c.name.name.clone());
                     self.classes.insert(c.name.name.clone());
+                    if let Some(init) = c.body.members.iter().find_map(|m| match &m.kind {
+                        TypeMemberKind::Func(f) if f.name.name == "init" => Some(f),
+                        _ => None,
+                    }) {
+                        let params = init.params.iter().map(|p| param_info(p, init.func)).collect();
+                        self.class_inits.insert(c.name.name.clone(), params);
+                    }
                     self.members(&c.name.name, &c.body);
                     self.conformances(&c.name.name, &c.body.conformances);
                 }
