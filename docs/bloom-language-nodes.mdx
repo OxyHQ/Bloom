@@ -221,11 +221,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [gallery](#gallery) | `Gallery` | `@oxy.so/bloom-language/zoomable-media-gallery` |
 | [meetingScheduler](#meetingscheduler) | `MeetingScheduler` | `@oxy.so/bloom-language/date-picker` |
 | [inlineMarkdown](#inlinemarkdown) | `InlineMarkdown` | `@oxy.so/bloom-language/markdown` |
-| [dataTable](#datatable) | `DataTable` | `@oxy.so/bloom-language/data-table` |
-| [dataColumn](#datacolumn) | `DataColumn` | `@oxy.so/bloom-language/data-table` |
-| [dataTableFilter](#datatablefilter) | `DataTableFilter` | `@oxy.so/bloom-language/data-table` |
-| [dataTableSearch](#datatablesearch) | `DataTableSearch` | `@oxy.so/bloom-language/data-table` |
-| [dataTableSelect](#datatableselect) | `DataTableSelect` | `@oxy.so/bloom-language/data-table` |
 | [sortableChipRow](#sortablechiprow) | `SortableChipRow` | `@oxy.so/bloom-language/sortable-chip-row` |
 | [sortableChip](#sortablechip) | `SortableChip` | `@oxy.so/bloom-language/sortable-chip-row` |
 | [viewport](#viewport) | `Viewport` | `@oxy.so/bloom-language/viewport` |
@@ -446,7 +441,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [routeStops](#routestops) | `RouteStops` | `@oxy.so/bloom-language/route-stops` |
 | [connectionDots](#connectiondots) | `ConnectionDots` | `@oxy.so/bloom-language/generic` |
 | [outlineNav](#outlinenav) | `OutlineNav` | `@oxy.so/bloom-language/generic` |
-| [pagination](#pagination) | `Pagination` | `@oxy.so/bloom-language/generic` |
 | [progressiveBlur](#progressiveblur) | `ProgressiveBlur` | `@oxy.so/bloom-language/generic` |
 | [addressRow](#addressrow) | `AddressRow` | `@oxy.so/bloom-language/address` |
 | [addressList](#addresslist) | `AddressList` | `@oxy.so/bloom-language/address` |
@@ -465,7 +459,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [cartTipPicker](#carttippicker) | `CartTipPicker` | `@oxy.so/bloom-language/cart-panel` |
 | [menuItemRow](#menuitemrow) | `MenuItemRow` | `@oxy.so/bloom-language/menu-item` |
 | [menuItemOptions](#menuitemoptions) | `MenuItemOptions` | `@oxy.so/bloom-language/menu-item` |
-| [rowActions](#rowactions) | `RowActions` | `@oxy.so/bloom-language/generic` |
 | [rowActionButton](#rowactionbutton) | `RowActionButton` | `@oxy.so/bloom-language/generic` |
 | [swipeRow](#swiperow) | `SwipeRow` | `@oxy.so/bloom-language/generic` |
 | [themeToggle](#themetoggle) | `ThemeToggle` | `@oxy.so/bloom-language/generic` |
@@ -2981,11 +2974,13 @@ Imported from `@oxy.so/bloom-language/table`.
 Token sets:
 
 - `.size()`: [tableSize](bloom-language-tokens.mdx#tablesize), `'sm'`, `'md'`
+- `.style()`: [tableStyle](bloom-language-tokens.mdx#tablestyle), `'table'`, `'inset'`
 
 Modifiers:
 
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: TableSize)`: Row density: `md` (default) or `sm`.
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken)`: The table's narrowest width: a narrower container scrolls it sideways.
+- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): The table's narrowest width, a token or points: a narrower container scrolls it sideways.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: TableStyle)`: Its look: `table` (default), or `inset`, the dashboard's flex-row table (a 12 leading gutter the first column is flush against, row hairlines after it, no selection fill, a sorted column's label in the foreground, a 40 band for the empty state).
 
 And every universal modifier.
 
@@ -3005,9 +3000,9 @@ Imported from `@oxy.so/bloom-language/table`.
 
 Modifiers:
 
-- [`.width()`](bloom-language-modifiers.mdx#width) `(value: ColumnWidthToken)`: A fixed width, or `fit` to hug the content. Wins over `share`.
+- [`.width()`](bloom-language-modifiers.mdx#width) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): A fixed width (a token or points), or `fit` to hug the content. Wins over `share`.
 - [`.share()`](bloom-language-modifiers.mdx#share) `(value: number)`: Its share of the remaining width (1 by default).
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken)`: The narrowest a shared column gets.
+- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): The narrowest a shared column gets, a token or points.
 - [`.align()`](bloom-language-modifiers.mdx#align) `(value: TableAlign)` (here: [tableAlign](bloom-language-tokens.mdx#tablealign)): Where its content sits: `start` (default), `center` or `end`.
 - [`.sort()`](bloom-language-modifiers.mdx#sort) `(direction: TableSort, action: () => void)`: The header is a sort button: its direction (`none` draws no chevron) and what pressing it does.
 - [`.prefix()`](bloom-language-modifiers.mdx#prefix) `(value: Child)`: What sits before the label, outside the sort button (a select-all checkbox).
@@ -3046,9 +3041,9 @@ Imported from `@oxy.so/bloom-language/table`.
 
 Modifiers:
 
-- [`.width()`](bloom-language-modifiers.mdx#width) `(value: ColumnWidthToken)`: A fixed width, or `fit` to hug the content. Wins over `share`.
+- [`.width()`](bloom-language-modifiers.mdx#width) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): A fixed width (a token or points), or `fit` to hug the content. Wins over `share`.
 - [`.share()`](bloom-language-modifiers.mdx#share) `(value: number)`: Its share of the remaining width (1 by default).
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken)`: The narrowest a shared column gets.
+- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: TableWidth)` (here: [tableWidth](bloom-language-tokens.mdx#tablewidth)): The narrowest a shared column gets, a token or points.
 - [`.align()`](bloom-language-modifiers.mdx#align) `(value: TableAlign)` (here: [tableAlign](bloom-language-tokens.mdx#tablealign)): Where its content sits: `start` (default), `center` or `end`.
 
 And every universal modifier.
@@ -4234,90 +4229,6 @@ Modifiers:
 - [`.plainRun()`](bloom-language-modifiers.mdx#plainrun) `(value: (text: string) => TextRuns)`: Runs of your own for each plain run (mentions, tags), not inside links or code: one run or several, strings beside spans, as a `Text` takes them.
 - [`.linkView()`](bloom-language-modifiers.mdx#linkview) `(value: (link: InlineMarkdownLink) => TextRuns)`: A link of your own, as runs of the text; `undefined` keeps Bloom's.
 - [`.suffix()`](bloom-language-modifiers.mdx#suffix) `(value: TextRuns)`: What follows the runs, in the line (a "Read more"): runs of the text.
-
-And every universal modifier.
-
-### `dataTable`
-
-- `DataTable(rows: readonly T[], rowId: (row: T, index: number) => string, ...columns: DataColumnView<T>[])`: Bloom `DataTable`: every row (already filtered), each named by `rowId`, in its `DataColumn`s. `.label()` names the table.
-
-Imported from `@oxy.so/bloom-language/data-table`.
-
-Token sets:
-
-- `.size()`: [tableSize](bloom-language-tokens.mdx#tablesize), `'sm'`, `'md'`
-- `.style()`: [dataTableStyle](bloom-language-tokens.mdx#datatablestyle), `'table'`, `'inset'`
-
-Modifiers:
-
-- [`.summary()`](bloom-language-modifiers.mdx#summary) `(value: TableContent)`: The count line under the title (`48 customers`).
-- [`.sorting()`](bloom-language-modifiers.mdx#sorting) `(value: Binding<DataTableSort | null>)`: The sort, `null` unsorted: what a header press writes.
-- [`.rowSelection()`](bloom-language-modifiers.mdx#rowselection) `(value: Binding<readonly string[]>)`: A checkbox per row and a select-all: the selected rows' ids.
-- [`.pageSize()`](bloom-language-modifiers.mdx#pagesize) `(value: number)`: Rows per page (8 by default).
-- [`.page()`](bloom-language-modifiers.mdx#page) `(value: Binding<number>)`: The current page, from 1.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: DataTableSize)`: Row density: `md` (default) or `sm`.
-- [`.sizeToggle()`](bloom-language-modifiers.mdx#sizetoggle) `(value: Binding<DataTableSize>)`: The Normal / Compact control under the table, and the density it sets.
-- [`.bordered()`](bloom-language-modifiers.mdx#bordered) `(value: boolean)`: `false` drops the table's own border, inside a surface that draws one.
-- [`.emptyState()`](bloom-language-modifiers.mdx#emptystate) `(value: TableContent)`: What fills the empty band with no rows.
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken)`: The table's narrowest width: a narrower container scrolls it sideways.
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: DataTableStyle)`: `table` (default) or the dashboards' `inset` rows.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: DataTableLabels<T>)`
-
-And every universal modifier.
-
-### `dataColumn`
-
-- `DataColumn(id: string, header: TableContent, value?: (row: T) => DataTableSortValue)`: A column: its `id` (its sort key), its header, and the row's value (what it sorts by and shows).
-
-Imported from `@oxy.so/bloom-language/data-table`.
-
-Modifiers:
-
-- [`.label()`](bloom-language-modifiers.mdx#label) `(value: string)`: The header's name, when the header is not a string.
-- [`.width()`](bloom-language-modifiers.mdx#width) `(value: ColumnWidthToken)`: A fixed width, or `fit` to hug the content.
-- [`.share()`](bloom-language-modifiers.mdx#share) `(value: number)`: Its share of the remaining width.
-- [`.minWidth()`](bloom-language-modifiers.mdx#minwidth) `(value: SpaceToken)`: The narrowest a shared column gets.
-- [`.basis()`](bloom-language-modifiers.mdx#basis) `(value: SpaceToken)` (here: [space](bloom-language-tokens.mdx#space)): A preferred width that grows and shrinks in proportion with the other columns'.
-- [`.align()`](bloom-language-modifiers.mdx#align) `(value: TableAlign)` (here: [tableAlign](bloom-language-tokens.mdx#tablealign))
-- [`.cell()`](bloom-language-modifiers.mdx#cell) `(value: (context: DataTableCellContext<T>) => Child)`: Draws the cell (the row's value as body text by default).
-- [`.sortable()`](bloom-language-modifiers.mdx#sortable) `(value?: boolean)`: Whether its header sorts (it does when the column has a value).
-- [`.sortsDescendingFirst()`](bloom-language-modifiers.mdx#sortsdescendingfirst) `(value?: boolean)`: The first press sorts descending (numbers and dates do by default).
-
-Takes only the modifiers above (no universal modifiers).
-
-### `dataTableFilter`
-
-- `DataTableFilter(value: Binding<string>, label: string, options: readonly DataTableOption[])`: Bloom `DataTableFilter`: the binding's value among `options`; `label` names it.
-
-Imported from `@oxy.so/bloom-language/data-table`.
-
-Takes the universal modifiers.
-
-### `dataTableSearch`
-
-- `DataTableSearch(text: Binding<string>, label: string)`: Bloom `DataTableSearch`: the binding's text; `label` names it.
-
-Imported from `@oxy.so/bloom-language/data-table`.
-
-Modifiers:
-
-- [`.placeholder()`](bloom-language-modifiers.mdx#placeholder) `(value: string)`
-
-And every universal modifier.
-
-### `dataTableSelect`
-
-- `DataTableSelect(value: Binding<string>, label: string, options: readonly DataTableSelectOption[], width: SpaceToken)`: Bloom `DataTableSelect`: the binding's value among `options`, its trigger `width` wide; `label` names it.
-
-Imported from `@oxy.so/bloom-language/data-table`.
-
-Token sets:
-
-- `.size()`: [tableSize](bloom-language-tokens.mdx#tablesize), `'sm'`, `'md'`
-
-Modifiers:
-
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: DataTableSize)`: The cell's density.
 
 And every universal modifier.
 
@@ -7276,14 +7187,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `pagination`
-
-- `Pagination(page: Binding<number>, totalPages: number, options: PaginationOptions = {})`: Bloom `Pagination` of `totalPages`, its binding the page shown (from 1).
-
-Imported from `@oxy.so/bloom-language/generic`.
-
-Takes the universal modifiers.
-
 ### `progressiveBlur`
 
 - `ProgressiveBlur(options: ProgressiveBlurOptions = {})`
@@ -7536,22 +7439,6 @@ Modifiers:
 
 - [`.value()`](bloom-language-modifiers.mdx#value) `(value: Bound<MenuItemOptionsProps, 'value'>)`
 - [`.quantity()`](bloom-language-modifiers.mdx#quantity) `(value: Bound<MenuItemOptionsProps, 'quantity'>)`
-
-And every universal modifier.
-
-### `rowActions`
-
-- `RowActions(name: string, options: RowActionsOptions = {})`: Bloom `RowActions` of the row `name` names.
-
-Imported from `@oxy.so/bloom-language/generic`.
-
-Token sets:
-
-- `.style()`: [rowActionStyle](bloom-language-tokens.mdx#rowactionstyle), `'plain'`, `'outline'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: RowActionStyle)`: The menu button's look: `plain` (default) or `outline`.
 
 And every universal modifier.
 

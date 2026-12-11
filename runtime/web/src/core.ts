@@ -21,6 +21,12 @@ import { childrenChanged } from './marks';
 /** A region: children between two markers, built again by its computation. */
 export interface Region {
   readonly $region: (parent: globalThis.Node, before: globalThis.Node | null) => void;
+  /**
+   * A `for`'s rows as nodes, built from its list as it is now (a tracked read): what a control that reads its options from its children
+   * (a picker's `Option`s written in a `for` over the screen's data) takes them from, as it never inserts them. `within` builds each row
+   * (under an environment the region was given).
+   */
+  readonly $rows?: (within?: <T>(build: () => T) => T) => readonly Node[];
 }
 
 /** What a view's body draws: an element, a region, a text, or a list of them. */
@@ -373,6 +379,8 @@ export function $each<T>(
   key?: (item: Getter<T>, index: Getter<number>) => unknown,
 ): Node {
   return {
+    $rows: (within = (build) => build()) =>
+      list().map((item, i) => within(() => untrack(() => row(constant(item), constant(i))))),
     $region(parent, before) {
       const [start] = startOf(parent, before);
       const end = marker();

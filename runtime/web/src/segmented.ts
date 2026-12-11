@@ -52,11 +52,22 @@ export function Option(value: Value<unknown>, label: Value<string>): BloomElemen
   return node;
 }
 
-/** The options among `children` (a segmented control's, a radio group's, a picker's), in order. */
+/**
+ * The options among `children` (a segmented control's, a radio group's, a picker's), in order. Options written in a `for` are its rows
+ * as its list is now: read in a computation, the options follow the list.
+ */
 export function optionsOf(children: readonly Child[]): OptionBody[] {
   const out: OptionBody[] = [];
   const walk = (child: Child) => {
     if (Array.isArray(child)) child.forEach(walk);
+    else if (
+      child &&
+      typeof child === 'object' &&
+      '$rows' in child &&
+      typeof child.$rows === 'function'
+    ) {
+      child.$rows().forEach((row) => walk(row as Child));
+    }
     // An option a function of the program builds (`modeOption(.all, …)`) comes as a getter: the option it gives, read once.
     else if (isGetter(child as Value<Node>)) walk(untrack(child as () => Node));
     else if (child instanceof HTMLElement) {

@@ -11,7 +11,12 @@
 // header is a track (a fixed `.width`, `fit` to its content, else its `.share` of what is left, at least its `.minWidth`), and every row
 // is a subgrid of it, so a cell lines up with its column however its rows are built (a `for` over the data, rows added later). A column's
 // `.align` reaches the cells under it through the table's `--bl-tc-align-<n>`. `.minWidth` on the table keeps it at least that wide: a
-// narrower container scrolls it sideways. Roles are ARIA's table set (`table` › `rowgroup` › `row` › `columnheader` | `cell`).
+// narrower container scrolls it sideways. A width is a token or points (`.width(130)`, a column's width the app computes). Roles are
+// ARIA's table set (`table` › `rowgroup` › `row` › `columnheader` | `cell`).
+//
+// `.style(.inset)` is the dashboard's flex-row table: its rows sit behind a 12 leading gutter (the first track is 12 wider, so every column
+// keeps its width) that the first column is flush against, a row's hairline starts after the gutter, a selected row takes no fill, a
+// sorted column's label reads in the foreground, and the empty state is a 40 band in place of the 160 one.
 
 import { bind, type Child, el, insert } from './core';
 import { space } from './modifiers';
@@ -51,14 +56,23 @@ function layoutOf(e: BloomElement): Record<string, (...args: never[]) => void> {
   };
 }
 
-/** The grid track of a layout: a fixed width, `max-content` for `fit`, else a share of what is left, at least its least width. */
-function track(layout: Layout | undefined): string {
-  if (!layout) return 'minmax(0, 1fr)';
+/** The inset style's leading gutter: the first track is this much wider, and its rows sit behind it. */
+const INSET_GUTTER = 12;
+
+/**
+ * The grid track of a layout: a fixed width, `max-content` for `fit`, else a share of what is left, at least its least width. `gutter`
+ * widens a fixed width and a least width by the inset style's leading gutter (the first track's); `max-content` and a share already
+ * take the gutter in, as the rows' own inset.
+ */
+function track(layout: Layout | undefined, gutter = 0): string {
+  const plus = (css: string | undefined) =>
+    css == null ? (gutter ? `${gutter}px` : '0') : gutter ? `calc(${css} + ${gutter}px)` : css;
+  if (!layout) return `minmax(${plus(undefined)}, 1fr)`;
   const width = layout.width();
   if (width === 'fit' || width === 'auto') return 'max-content';
-  if (width != null) return space(width) ?? 'minmax(0, 1fr)';
-  const share = layout.share() ?? 1;
-  return `minmax(${space(layout.minWidth()) ?? '0'}, ${share}fr)`;
+  const fixed = width != null ? space(width) : undefined;
+  if (fixed != null) return plus(fixed);
+  return `minmax(${plus(space(layout.minWidth()))}, ${layout.share() ?? 1}fr)`;
 }
 
 /** Strings and numbers in the table's type; a view as it is. */
@@ -103,8 +117,14 @@ export function Table(...children: Child[]): BloomElement {
     c.classList.contains('bl-table-cell'),
   );
   const columns = lead.map((cell) => layouts.get(cell));
+  const [inset, setInset] = $signal(false);
   bind(
-    $r(() => columns.map(track).join(' ') || 'minmax(0, 1fr)'),
+    $r(
+      () =>
+        columns
+          .map((layout, i) => track(layout, i === 0 && inset() ? INSET_GUTTER : 0))
+          .join(' ') || 'minmax(0, 1fr)',
+    ),
     (tracks) => grid.style.setProperty('--bl-table-cols', tracks),
   );
   columns.forEach((layout, i) => {
@@ -130,6 +150,11 @@ export function Table(...children: Child[]): BloomElement {
           e.classList.toggle('bl-table-scrolls', width != null);
           if (width == null) grid.style.removeProperty('min-width');
           else grid.style.minWidth = width;
+        }),
+      style: (v: Value<string | null | undefined>) =>
+        bind(v, (s) => {
+          e.classList.toggle('bl-table-inset', s === 'inset');
+          setInset(s === 'inset');
         }),
     },
     'table',

@@ -1,0 +1,126 @@
+import DataTable
+
+test("a header press cycles its first direction, the other, then no sort") {
+  let first = dataNextSort(none, columnId: "name", startsDescending: false)
+  #expect(first == DataSort(columnId: "name", direction: .ascending))
+  let second = dataNextSort(first, columnId: "name", startsDescending: false)
+  #expect(second == DataSort(columnId: "name", direction: .descending))
+  #expect(dataNextSort(second, columnId: "name", startsDescending: false) == none)
+  // Another column replaces the sort.
+  #expect(
+    dataNextSort(second, columnId: "amount", startsDescending: true) ==
+      DataSort(columnId: "amount", direction: .descending),
+  )
+}
+
+test("text starts ascending, numbers and dates descending, unless the column says") {
+  #expect(!dataStartsDescending([DataValue.empty, DataValue.text("Ana")]))
+  #expect(dataStartsDescending([DataValue.empty, DataValue.number(3.0)]))
+  #expect(dataStartsDescending([DataValue.instant(Date(millisecondsSince1970: 0.0))]))
+  #expect(!dataStartsDescending([DataValue.number(3.0)], override: false))
+  #expect(!dataStartsDescending([]))
+}
+
+test("text sorts in natural order and without regard to case") {
+  #expect(dataCompareText("Row 9", "Row 10") < 0)
+  #expect(dataCompareText("row 10", "Row 9") > 0)
+  #expect(dataCompareText("Beta", "alpha") > 0)
+  #expect(dataCompareText("Ana", "ana") == 0)
+  #expect(dataTextRuns("Row 10b") == ["Row ", "10", "b"])
+}
+
+test("empty values sort last both ways, and ties keep the rows' order") {
+  let values = [
+    DataValue.number(2.0),
+    DataValue.empty,
+    DataValue.number(1.0),
+    DataValue.number(2.0),
+    DataValue.text(""),
+  ]
+  #expect(dataSortedOrder(values, direction: .ascending) == [2, 0, 3, 1, 4])
+  #expect(dataSortedOrder(values, direction: .descending) == [0, 3, 2, 1, 4])
+}
+
+test("a cell writes a number in plain digits and nothing for empty") {
+  #expect(dataText(DataValue.number(1234.0)) == "1234")
+  #expect(dataText(DataValue.number(2.5)) == "2.5")
+  #expect(dataText(DataValue.text("Pro")) == "Pro")
+  #expect(dataText(DataValue.empty) == "")
+}
+
+test("rows fill whole pages, and a page past the last shows the last") {
+  #expect(dataPageCount(0, pageSize: 8) == 1)
+  #expect(dataPageCount(17, pageSize: 8) == 3)
+  #expect(dataClampPage(5, rowCount: 17, pageSize: 8) == 3)
+  #expect(dataClampPage(0, rowCount: 17, pageSize: 8) == 1)
+}
+
+test("selection toggles a row, or every row of the page, and says how much of the page is chosen") {
+  #expect(dataToggled(["a", "b"], "c", on: true) == ["a", "b", "c"])
+  #expect(dataToggled(["a", "b"], "a", on: false) == ["b"])
+  #expect(dataToggledPage(["x", "a"], page: ["a", "b"], on: true) == ["x", "a", "b"])
+  #expect(dataToggledPage(["x", "a"], page: ["a", "b"], on: false) == ["x"])
+  #expect(dataPageSelection(["a", "b"], page: ["a", "b"]) == true)
+  #expect(dataPageSelection(["a"], page: ["a", "b"]) == none)
+  #expect(dataPageSelection([], page: ["a", "b"]) == false)
+  #expect(dataPageSelection(["a"], page: []) == false)
+}
+
+test("a pagination shows the first and last pages, the current one and its siblings, with dots where pages fold") {
+  #expect(
+    paginationItems(1, total: 5, siblings: 1) ==
+      [
+        PaginationItem.page(1),
+        PaginationItem.page(2),
+        PaginationItem.page(3),
+        PaginationItem.page(4),
+        PaginationItem.page(5),
+      ],
+  )
+  #expect(
+    paginationItems(1, total: 10, siblings: 1) ==
+      [
+        PaginationItem.page(1),
+        PaginationItem.page(2),
+        PaginationItem.page(3),
+        PaginationItem.page(4),
+        PaginationItem.page(5),
+        PaginationItem.dots,
+        PaginationItem.page(10),
+      ],
+  )
+  #expect(
+    paginationItems(10, total: 10, siblings: 1) ==
+      [
+        PaginationItem.page(1),
+        PaginationItem.dots,
+        PaginationItem.page(6),
+        PaginationItem.page(7),
+        PaginationItem.page(8),
+        PaginationItem.page(9),
+        PaginationItem.page(10),
+      ],
+  )
+  #expect(
+    paginationItems(5, total: 10, siblings: 1) ==
+      [
+        PaginationItem.page(1),
+        PaginationItem.dots,
+        PaginationItem.page(4),
+        PaginationItem.page(5),
+        PaginationItem.page(6),
+        PaginationItem.dots,
+        PaginationItem.page(10),
+      ],
+  )
+  #expect(
+    paginationItems(5, total: 10, siblings: 0) ==
+      [
+        PaginationItem.page(1),
+        PaginationItem.dots,
+        PaginationItem.page(5),
+        PaginationItem.dots,
+        PaginationItem.page(10),
+      ],
+  )
+}

@@ -19,16 +19,20 @@ fn scratch(name: &str) -> PathBuf {
     root
 }
 
-/// A view generic over its item type-checks and the native backends emit it, but the DOM renderer
-/// does not draw it yet: B0960 on the web only.
+/// A view generic over an item that conforms to a protocol type-checks and the native backends emit it, but the DOM renderer does not
+/// draw it yet (its witnesses are not passed): B0960 on the web only. A view generic over any item is drawn (a generic TS function).
 const GENERIC_VIEW: &str = "/// A view generic over what it frames.
-public struct Framed<Item>: View {
+public struct Framed<Item: Labelled>: View {
   public let item: Item
-  public let label: String
 
   public var body: some View {
-    Text(label)
+    Text(item.label)
   }
+}
+
+/// What a framed item says.
+public protocol Labelled {
+  var label: String { get }
 }
 ";
 
@@ -58,7 +62,10 @@ fn check_reports_what_the_dom_renderer_does_not_draw() {
     let broken = bloom(&app, &["check"]);
     let out = text(&broken);
     assert!(!broken.status.success(), "a view the DOM does not draw fails the check: {out}");
-    assert!(out.contains("error[B0960]: the DOM renderer does not draw a generic view yet"), "{out}");
+    assert!(
+        out.contains("error[B0960]: the DOM renderer does not draw a generic view whose type parameters conform to a protocol yet"),
+        "{out}"
+    );
     assert!(out.contains("lib/greeting/Framed.bloom:2:15"), "{out}");
     assert!(out.contains("(1 error)"), "{out}");
     // A failed file is compiled again, so its report is never lost to the cache.

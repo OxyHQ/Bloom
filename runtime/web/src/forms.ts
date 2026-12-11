@@ -15,7 +15,7 @@ import { bind, bindClass, type Child, el, insert } from './core';
 import { ownCall } from './environment';
 import { type Listbox, openListbox } from './listbox';
 import { type BloomElement, own, RadioIndicator } from './nodes';
-import { $r, $v, onCleanup, untrack, type Value } from './reactive';
+import { $derive, $r, $v, onCleanup, untrack, type Value } from './reactive';
 import { type OptionBody, optionsOf } from './segmented';
 import { colors } from './tokens.generated';
 
@@ -266,24 +266,27 @@ export function Picker<V>(
   const value = el('span', 'bl-select-value');
   field.append(leading, value, chevron());
   e.append(field);
-  const items: OptionBody[] = optionsOf(children);
+  // The options, followed when they are written in a `for` over the screen's data.
+  const items = $derive((): OptionBody[] => optionsOf(children));
   let placeholder: string | null | undefined;
   let at = -1;
   let labels: (string | null | undefined)[] = [];
   const chosenIndex = () => {
     const current = $v(selection[0]);
-    return current == null ? -1 : items.findIndex((option) => Object.is($v(option.value), current));
+    return current == null
+      ? -1
+      : items().findIndex((option) => Object.is($v(option.value), current));
   };
   const draw = () => {
     const chosen = at >= 0;
     value.textContent = chosen ? (labels[at] ?? '') : (placeholder ?? '');
     value.classList.toggle('bl-picker-placeholder', !chosen);
-    const mark = chosen ? copyOf(items[at]?.leading) : null;
+    const mark = chosen ? copyOf(untrack(items)[at]?.leading) : null;
     leading.replaceChildren(...(mark ? [mark] : []));
     leading.hidden = mark === null;
   };
   bind(
-    $r(() => [chosenIndex(), items.map((option) => $v(option.label))] as const),
+    $r(() => [chosenIndex(), items().map((option) => $v(option.label))] as const),
     ([index, words]) => {
       at = index;
       labels = words;
@@ -306,7 +309,7 @@ export function Picker<V>(
     open = openListbox({
       anchor: e,
       label: e.getAttribute('aria-label') ?? placeholder ?? '',
-      options: items.map((option, i) => ({
+      options: untrack(items).map((option, i) => ({
         value: String(i),
         label: untrack(() => $v(option.label)) ?? '',
         leading: option.leading ? () => copyOf(option.leading) ?? el('span') : undefined,
@@ -315,7 +318,7 @@ export function Picker<V>(
       selected: String(at),
       keyboard: fromKeyboard,
       choose: (v) => {
-        const option = items[Number(v)];
+        const option = untrack(items)[Number(v)];
         if (option) void selection[1](untrack(() => $v(option.value)) as V);
       },
       dismiss: close,

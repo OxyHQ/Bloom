@@ -1,0 +1,30 @@
+// The dashboard's inset table (`.style(.inset)`) with widths the app computes: a column's width and least width in points (a `Double`,
+// as a data table's columns give them), and the table's own least width.
+
+public struct Plan: Equatable {
+  public let id: String
+  public let name: String
+}
+
+public struct Plans: View {
+  let plans: [Plan]
+  let nameWidth: Double
+  let least: Double
+
+  public var body: some View {
+    Table(
+      TableHeader(
+        TableColumn("Name").width(nameWidth),
+        TableColumn("Plan").share(2.0).minWidth(least),
+      ),
+      TableBody {
+        for plan in plans {
+          TableRow(TableCell(plan.name), TableCell(plan.id)).id(plan.id)
+        }
+      }
+      .emptyState("No plans"),
+    )
+    .style(.inset)
+    .minWidth(least)
+  }
+}

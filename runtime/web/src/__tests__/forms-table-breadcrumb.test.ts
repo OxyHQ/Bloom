@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Breadcrumb, BreadcrumbItem, collapsedAncestorCount } from '../breadcrumb';
-import { mount } from '../core';
+import { $each, mount } from '../core';
+import { $provide, environmentValues } from '../environment';
 import { Fill } from '../fill';
 import { Field, Label, Picker, RadioGroup } from '../forms';
 import {
@@ -146,6 +147,50 @@ test('a picker shows the placeholder, then the chosen option, and writes a choic
   }
 });
 
+test("a picker takes its options from a `for` over the screen's data, and follows the list", async () => {
+  const [status, setStatus] = $signal('paid');
+  const [statuses, setStatuses] = $signal([
+    { value: 'all', label: 'All statuses' },
+    { value: 'paid', label: 'Paid' },
+  ]);
+  // Under an environment (the compiler's `$provide` for a `.disabled(…)` on the picker), as a data table's filter writes it.
+  const { app, dispose } = inPage(() =>
+    Picker(
+      [status, setStatus] as const,
+      ...$provide([[environmentValues.disabled, false]], () => [
+        $each(statuses, (option) =>
+          Option(
+            $r(() => option().value),
+            $r(() => option().label),
+          ),
+        ),
+      ]),
+    ),
+  );
+  try {
+    const value = app.querySelector('.bl-picker .bl-select-value')!;
+    expect(value.textContent).toBe('Paid');
+    setStatuses([
+      { value: 'all', label: 'All statuses' },
+      { value: 'paid', label: 'Settled' },
+    ]);
+    await flush();
+    expect(value.textContent).toBe('Settled');
+    app.querySelector<HTMLButtonElement>('.bl-picker')!.click();
+    const lists = document.querySelectorAll('.bl-listbox');
+    const options = Array.from(
+      lists[lists.length - 1]!.querySelectorAll<HTMLElement>('[role="option"]'),
+    );
+    expect(options.map((o) => o.textContent)).toEqual(['All statuses', 'Settled']);
+    options[0]!.click();
+    await flush();
+    expect(status()).toBe('all');
+    expect(value.textContent).toBe('All statuses');
+  } finally {
+    dispose();
+  }
+});
+
 test('a radio group checks the chosen option, moves with the arrows and skips a disabled one', async () => {
   const [method, setMethod] = $signal('card');
   const { app, dispose } = inPage(() =>
@@ -220,6 +265,47 @@ test('a table lays its rows on its columns, sorts from a header and shows its em
   ]);
   const empty = m$emptyState(TableBody(), 'No payments');
   expect(empty.querySelector('.bl-table-empty')!.textContent).toBe('No payments');
+});
+
+test('a table takes points for its widths, and its inset style widens the first track by the gutter', async () => {
+  const table = m$style(
+    m$minWidth(
+      Table(
+        TableHeader(
+          m$width(TableColumn('Name'), 130),
+          m$minWidth(m$share(TableColumn('Plan'), 2), 170),
+        ),
+        TableBody(TableRow(TableCell('Ana'), TableCell('Pro'))),
+      ),
+      770,
+    ),
+    'inset',
+  );
+  expect(table.classList.contains('bl-table-inset')).toBe(true);
+  await flush();
+  const grid = table.querySelector<HTMLElement>('.bl-table-grid')!;
+  expect(grid.style.getPropertyValue('--bl-table-cols')).toBe(
+    'calc(130px + 12px) minmax(170px, 2fr)',
+  );
+  expect(grid.style.minWidth).toBe('770px');
+  const plain = m$style(
+    Table(TableHeader(m$width(TableColumn('Name'), 130)), TableBody()),
+    'table',
+  );
+  expect(plain.classList.contains('bl-table-inset')).toBe(false);
+  expect(
+    plain.querySelector<HTMLElement>('.bl-table-grid')!.style.getPropertyValue('--bl-table-cols'),
+  ).toBe('130px');
+  // The inset's rules: the rows' gutter, the cells' hairlines after it, the first column flush, no selection's fill.
+  const css = readFileSync(join(__dirname, '../table.css'), 'utf8');
+  expect(css).toContain('.bl-table-inset .bl-table-row {\n  padding-left: 12px;');
+  expect(css).toContain(
+    '.bl-table-inset .bl-table-row > .bl-table-cell:first-child {\n  padding-left: 0;',
+  );
+  expect(css).toContain(
+    '.bl-table-inset .bl-table-row[aria-selected="true"] {\n  background: none;',
+  );
+  expect(css).not.toMatch(/\.bl-table-inset[^{]*\{[^}]*margin/);
 });
 
 test('a breadcrumb is a list in a nav: links, a pressed item and the current page', () => {

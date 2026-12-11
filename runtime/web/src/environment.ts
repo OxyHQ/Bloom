@@ -104,8 +104,16 @@ function under(built: unknown, given: Context): unknown {
   if (Array.isArray(built)) return built.map((child) => under(child, given));
   const region = typeof built === 'object' && built !== null && '$region' in built;
   if (!region && !isGetter(built as Value<unknown>)) return built;
+  const inner = built as Region;
   const drawn: Region = {
-    $region: (parent, before) => root(() => insert(parent, built as Region, before), false, given),
+    $region: (parent, before) => root(() => insert(parent, inner, before), false, given),
+    // A `for`'s rows, built under the environment too (a picker's options in a `for`, under the picker's `.disabled`).
+    ...(region && inner.$rows
+      ? {
+          $rows: (within = (build) => build()) =>
+            inner.$rows!((build) => root(() => within(build), false, given)),
+        }
+      : {}),
   };
   return drawn;
 }

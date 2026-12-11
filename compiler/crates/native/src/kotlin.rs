@@ -1053,6 +1053,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("TableColumn" | "TableCell", "width") => "Length",
         ("TableColumn" | "TableCell", "alignment" | "align") => "HAlign",
         ("TableColumn", "sort") => "TableSort",
+        // A table's look (spec `tableStyle`): its own, or the dashboard's inset rows.
+        ("Table", "style") => "TableStyle",
         // A settings section's label inset, a rung of the space scale.
         ("SettingsSection", "inset") => "Space",
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
@@ -15488,7 +15490,8 @@ fn witness_name(name: &str) -> String {
 fn token_set_class(set: &str) -> String {
     match set {
         "color" | "colorRole" | "foreground" => "Colors".into(),
-        "space" | "spacing" | "padding" | "margin" => "Space".into(),
+        // A table's widths are the space scale's rungs (or points, which are no token).
+        "space" | "spacing" | "padding" | "margin" | "tableWidth" => "Space".into(),
         "font" | "textStyle" => "Font".into(),
         "corner" | "radius" => "Corner".into(),
         "tone" => "Tone".into(),
