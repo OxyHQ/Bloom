@@ -1033,6 +1033,24 @@ fun Video(
       VideoPool.sync(slot)
     }
   }
+  // Picture in picture (`.allowsPictureInPicture`, [BloomPictureInPicture]): a video playing in front with its sound is the one that floats
+  // if the reader leaves the app now (a muted preview of a feed does not), from its place on screen; it withdraws as it stops or goes.
+  val pipBounds = remember(slot) { arrayOfNulls<android.graphics.Rect>(1) }
+  val offersPip = allowsPictureInPicture && playing && !muted
+  if (allowsPictureInPicture) {
+    SideEffect { if (offersPip) BloomPictureInPicture.offer(slot, pipBounds[0]) else BloomPictureInPicture.withdraw(slot) }
+    DisposableEffect(slot) { onDispose { BloomPictureInPicture.withdraw(slot) } }
+  }
+  val pipPlace = if (!allowsPictureInPicture) Modifier else Modifier.onGloballyPositioned { c ->
+    val b = c.boundsInWindow()
+    val rect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+    if (rect != pipBounds[0]) {
+      pipBounds[0] = rect
+      if (offersPip) BloomPictureInPicture.offer(slot, rect)
+    }
+  }
+  // While the window shows this video, its place in the page is black (the window draws the picture), as full screen leaves it.
+  val pipped = BloomPictureInPicture.shows(slot)
   // The position, the length and the buffered part, while it plays.
   LaunchedEffect(player, playing) {
     while (playing) {
@@ -1063,8 +1081,8 @@ fun Video(
   }
   if (screen != null) DisposableEffect(screen, slot) { onDispose { screen.media.remove(slot) } }
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed)) {
-    if (!fullscreen) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
+  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
+    if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }

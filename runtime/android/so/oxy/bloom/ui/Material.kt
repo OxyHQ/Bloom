@@ -667,6 +667,11 @@ fun FloatingRegion(content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalFloatingRegion provides true, content = content)
 }
 
+/** Every window's glass drawn again: picture in picture came or went ([BloomPictureInPicture]), which hides it. */
+internal fun invalidateWindowGlass() {
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) WindowGlass.invalidateAll()
+}
+
 /**
  * The lens drawn by the window: bloom-lens's resting trigger as its window overlay draws one
  * (`GlassMenuOverlay.drawRestingAnchor`), over the window's backdrop (`GlassBackdrop`: the page,
@@ -853,7 +858,8 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
   }
 
   override fun onDraw(canvas: Canvas) {
-    if (!canvas.isHardwareAccelerated) return
+    // In picture in picture the window shows the video alone (`PictureInPictureHost`): no glass over it.
+    if (!canvas.isHardwareAccelerated || BloomPictureInPicture.active) return
     root.getLocationInWindow(rootAt)
     getLocationInWindow(ownAt)
     val ox = (ownAt[0] - rootAt[0]).toFloat()
@@ -989,6 +995,9 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
     private val byRoot = java.util.WeakHashMap<ViewGroup, WindowGlass>()
 
     fun obtain(root: ViewGroup): WindowGlass = byRoot.getOrPut(root) { WindowGlass(root) }
+
+    /** Every window's glass drawn again (picture in picture came or went). */
+    fun invalidateAll() = byRoot.values.forEach { it.invalidate() }
 
     /** A band's edges, on this grid (px): a pressed glass's jelly stays inside its band. */
     private const val BAND_GRID = 32

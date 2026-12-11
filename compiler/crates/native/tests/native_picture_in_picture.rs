@@ -1,0 +1,64 @@
+//! Picture in picture on Kotlin: the activity declares it, hands its leaving and its mode changes to the runtime, and draws the app inside
+//! the host that shows the floating video alone; the runtime offers the playing video and keeps its window's shape within Android's.
+
+#[test]
+fn the_activity_floats_the_playing_video_as_the_reader_leaves() {
+    let root = std::env::temp_dir().join(format!("bloom-native-pip-{}", std::process::id()));
+    let module = root.join("Sources/Clips");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Clips\",\n  platforms: [.android(26)],\n  app: App(id: \"org.example.clips\"),\n  targets: [.module(\"Clips\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Video(url: URL.parse(\"https://example.org/a.m3u8\")!).allowsPictureInPicture(true)\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let dir = root.join("project");
+    bloom_native::android::write_project(&dir, &program, "org.example.clips").expect("project");
+    let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
+    let activity = std::fs::read_to_string(dir.join("app/src/main/kotlin/org/example/clips/MainActivity.kt"))
+        .unwrap_or_default();
+    let runtime: String = bloom_native::android::runtime_sources(&program)
+        .into_iter()
+        .filter(|file| file.path.ends_with("PictureInPicture.kt") || file.path.ends_with("Video.kt"))
+        .map(|file| file.text)
+        .collect();
+    let material = bloom_native::android::runtime_sources(&program)
+        .into_iter()
+        .find(|file| file.path.ends_with("Material.kt"))
+        .map(|file| file.text)
+        .unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&root);
+    // The window's glass (a tab bar) draws in the root's overlay, over the video alone: it hides in the window.
+    assert!(material.contains("if (!canvas.isHardwareAccelerated || BloomPictureInPicture.active) return"));
+    assert!(manifest.contains("android:supportsPictureInPicture=\"true\""), "{manifest}");
+    assert!(
+        activity.contains("override fun onUserLeaveHint()")
+            && activity.contains("so.oxy.bloom.ui.BloomPictureInPicture.leaving(this)")
+            && activity
+                .contains("override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean")
+            && activity.contains("so.oxy.bloom.ui.BloomPictureInPicture.changed(isInPictureInPictureMode)")
+            && activity.contains("so.oxy.bloom.ui.PictureInPictureHost {"),
+        "{activity}"
+    );
+    for want in [
+        "object BloomPictureInPicture",
+        "setAutoEnterEnabled(slot != null)",
+        "host.enterPictureInPictureMode(p)",
+        "BloomPictureInPicture.offer(slot, pipBounds[0])",
+        "if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize())",
+        // A muted preview of a feed never floats; a reel or a watched video with its sound does.
+        "val offersPip = allowsPictureInPicture && playing && !muted",
+        // The window's shape within Android's 2.39:1 to 1:2.39 (a tall reel floats tall).
+        "val clamped = ratio.coerceIn(1f / 2.39f, 2.39f)",
+        // The theme's wrappers are unwrapped to reach the activity, and androidx's listener hears the mode.
+        "LocalContext.current.pipActivity()",
+        "modes.addOnPictureInPictureModeChangedListener(listener)",
+    ] {
+        assert!(runtime.contains(want), "{want}");
+    }
+}
