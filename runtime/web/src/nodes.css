@@ -151,6 +151,7 @@
 .bl-item-title,
 .bl-item-description,
 .bl-section-title,
+.bl-section-caption,
 .bl-ss-title,
 .bl-ss-description,
 .bl-adm-text,
@@ -354,6 +355,14 @@
   font-weight: 600;
   letter-spacing: 0.6px;
   text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+/* The note under a section's rows (`.caption`), Android's: caption-1, 20 in from the card's edges, 6 under it, in the secondary text. */
+.bl-section-caption {
+  margin: 0;
+  padding: 6px 20px 0;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--muted-foreground);
 }
 .bl-grouped {

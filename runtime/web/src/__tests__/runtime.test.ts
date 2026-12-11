@@ -51,6 +51,7 @@ import {
   m$selection,
   m$tag,
   m$title,
+  m$caption,
   Loading,
   m$anchor,
   m$background,
@@ -333,6 +334,25 @@ describe('nodes and modifiers', () => {
     await flush();
     expect(on()).toBe(true);
     expect(button.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test("a group's caption is the note under its rows, hidden when empty", async () => {
+    const [note, setNote] = $signal<string | null>('Select the default quality.');
+    const root = host();
+    const dispose = mount(
+      () => m$caption(m$title(GroupedSection(GroupedSectionItem('Standard')), 'Quality'), note),
+      root,
+    );
+    const section = root.querySelector('.bl-section')!;
+    const caption = section.querySelector('.bl-section-caption') as HTMLElement;
+    expect(caption.textContent).toBe('Select the default quality.');
+    expect(caption.hidden).toBe(false);
+    expect(section.lastElementChild).toBe(caption);
+    expect(caption.previousElementSibling?.classList.contains('bl-grouped')).toBe(true);
+    setNote(null);
+    await flush();
+    expect(caption.hidden).toBe(true);
+    dispose();
   });
 
   test('changing the group separator keeps its rows mounted', async () => {

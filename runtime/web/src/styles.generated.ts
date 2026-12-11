@@ -1223,7 +1223,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-divider-label{flex:none;font-size:14px;line-height:20px;font-weight:500;color:var(--muted-foreground)}
 .bl-group-contents{display:contents}
 .bl-scroll{display:flex;flex-direction:column;overscroll-behavior:auto;overflow-x:hidden;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
-.bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
+.bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-section-caption,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
 .bl-text,.bl-raw{text-align:start}
 :is(.bl-text,.bl-raw) .bl-text,:is(.bl-text,.bl-raw) .bl-raw{text-align:inherit;white-space:inherit;overflow-wrap:inherit}
 .bl-text{font-size:var(--bl-text-size, 13px);line-height:var(--bl-text-leading, var(--bl-type-leading, normal))}
@@ -1250,6 +1250,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-section{display:flex;flex-direction:column;margin-bottom:16px}
 .bl-gapped>.bl-section,.bl-gapped>.bl-group-contents>.bl-section,.bl-gapped>.bl-group-contents>.bl-group-contents>.bl-section,.bl-gapped>.bl-group-contents>.bl-group-contents>.bl-group-contents>.bl-section{margin-bottom:0}
 .bl-section-title{margin:0;padding:4px 20px 6px;font-size:11px;line-height:15px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted-foreground)}
+.bl-section-caption{margin:0;padding:6px 20px 0;font-size:12px;line-height:16px;color:var(--muted-foreground)}
 .bl-grouped{--bl-grouped-gap: 2px;display:flex;flex-direction:column;border-radius:28px;overflow:clip;overflow-clip-margin:1px}
 .bl-grouped>:not(.bl-group-contents):not(:first-child),.bl-grouped>.bl-group-contents:not(:first-child)>:first-child,.bl-grouped>.bl-group-contents>*+*{--bl-item-separator: var(--bl-grouped-gap);border-top:var(--bl-item-separator) solid var(--bl-under)}
 .bl-grouped[data-bl-separator=none],.bl-grouped[data-bl-separator=line]{--bl-grouped-gap: 0px}

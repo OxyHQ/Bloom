@@ -602,6 +602,15 @@ export function GroupedSection(...children: Child[]): BloomElement {
       });
       e.insertBefore(h, group);
     },
+    // `.caption("…")`: the note under the rows (a list's footer), as Android draws it: caption-1 in the secondary text, under the card.
+    caption: (text: Value<string | null | undefined>) => {
+      const p = el('p', 'bl-section-caption');
+      bind(text, (t) => {
+        p.textContent = t ?? '';
+        p.hidden = t == null || t === '';
+      });
+      e.appendChild(p);
+    },
   });
 }
 
