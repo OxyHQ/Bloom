@@ -17,8 +17,8 @@ import { copyBuilt, NPM_DIR, ROOT } from './platform-packages.mjs';
 const [artifacts, out] = process.argv.slice(2).map((dir) => resolve(dir));
 if (!artifacts || !out) throw new Error('usage: stage-prebuilt.mjs <artifacts-dir> <out-dir>');
 
-// The repository root is two levels above the package (packages/<name>).
-const fromRepository = relative(resolve(ROOT, '..', '..'), NPM_DIR);
+// The repository root is the package's parent (the package is compiler/).
+const fromRepository = relative(resolve(ROOT, '..'), NPM_DIR);
 const copied = copyBuilt(artifacts, (platform) => join(out, fromRepository, platform));
 if (copied.length !== 1)
   throw new Error(`expected one platform's build in ${artifacts}, found ${copied.length}`);
