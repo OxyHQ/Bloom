@@ -1,0 +1,31 @@
+# iOS status (paused 2026-12-11)
+
+The owner paused iOS app work. This is where it stands and what comes next; the mappings themselves are [ADR 0016](adr/0016-swiftui-mappings.md).
+
+## Done
+
+- **Gemies** builds and launches on iOS; its `ios-apps.yml` step is required. Its signed-out welcome matches the web side by side
+  (theme page colour, packed images, start-aligned title, bare tab bar, tabs built on first visit).
+- **Mention** builds and launches locally (the common length type unblocked `ProfileSkeleton`); its CI step only reports.
+- **One length type** (token, percentage or points) in the Swift emitter and runtime, so `Space`/`Length` values like `"55%"`
+  behave as on Android and the web (goldens: `compiler/crates/native/tests/golden-swift/lengths.*`).
+- **Video keepAlive** (a docked video plays on, as Android's and the web's) and the **back swipe** answering `present()`,
+  `canDismiss()` and `.onBack` (`BackGesture.swift`, `Present.swift`), with Swift tests.
+
+## Next
+
+1. **Lengths:** check that Kotlin and the DOM read the same contract in every modifier that takes a length, and add a test per
+   runtime where one is missing.
+2. **Mention:** run its screens side by side with the web (Home, profile, post, watch, clips, settings) and fix layout gaps in
+   Bloom; then make its CI step required again (drop `continue-on-error` and `BLOOM_IOS_REPORT`).
+3. **Visual comparisons:** screens behind a route need a tap: `xcrun simctl openurl` of a custom scheme now asks "Open in …?",
+   which only a tap answers. Pending on Gemies: the heading's weight (the web draws it heavier), the ambient field (strong on iOS,
+   faint on the web), the tab bar's tints, the menu button's ring.
+4. **keepAlive and the back swipe:** try both in a running app (the dock's video, the swipe and the sheet's drag); the `sheets:`
+   routes use the system's sheet, not Bloom's.
+5. **LiveAudio** needs LiveKit on iOS (listed, not started).
+
+## How to build
+
+`bloom build ios --generate` in the app, then `xcodebuild` of `.bloom/native/ios/<Name>.xcodeproj` for the simulator
+(`scripts/ios-smoke.sh` does both and launches it). The apps' layout is the owner's checkout, as `ios-apps.yml` builds it.
