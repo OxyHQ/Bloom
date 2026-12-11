@@ -1,0 +1,10 @@
+import Tok
+
+struct HomeScreen: View {
+  var body: some View {
+    VStack(spacing: .none) {
+      Text("a").foreground(aliasTokens.color.live)
+      VStack(spacing: .none) {}.frame(width: aliasTokens.space.dot, height: baseTokens.space.dot).background(baseTokens.color.live)
+    }
+  }
+}

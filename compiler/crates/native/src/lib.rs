@@ -253,6 +253,10 @@ pub struct Decls {
     pub static_getters: BTreeSet<String>,
     /// The app's token tables (`let sizes = defineTokens(…)`), in any file of the program.
     pub token_tables: BTreeSet<String>,
+    /// Each token table's scales (`color`, `space`…), by its name: what an alias of it re-exports.
+    pub token_scales: BTreeMap<String, Vec<String>>,
+    /// `public let liveRoomTokens = liveTokens`: a token table re-exported under another name, by the alias, its table's name.
+    pub token_aliases: BTreeMap<String, String>,
 }
 
 /// Derived code's spans (`codable.rs`'s `SYNTHETIC`): at or past `0xF000_0000`.
@@ -482,6 +486,21 @@ impl Decls {
                         if matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")) =>
                 {
                     self.token_tables.insert(c.name.name.clone());
+                    if let ExprKind::Call(call) = &c.value.kind {
+                        let mut scales: Vec<String> = Vec::new();
+                        for arg in &call.args {
+                            if let Some(label) = &arg.label {
+                                scales.push(label.name.clone());
+                            } else if let ExprKind::Record(entries) = &arg.value.kind {
+                                for entry in entries {
+                                    if let RecordEntry::Field { key, .. } = entry {
+                                        scales.push(key.name.clone());
+                                    }
+                                }
+                            }
+                        }
+                        self.token_scales.insert(c.name.name.clone(), scales);
+                    }
                 }
                 ItemKind::Const(c)
                     if matches!(&c.value.kind, ExprKind::Call(call)
@@ -514,6 +533,8 @@ impl Decls {
                         && let ExprKind::Name(target) = &c.value.kind =>
                 {
                     self.view_aliases.insert(c.name.name.clone(), target.clone());
+                    // `public let liveRoomTokens = liveTokens`: or another name for a token table (resolved once every file is read).
+                    self.token_aliases.insert(c.name.name.clone(), target.clone());
                 }
                 ItemKind::Extension(x) => {
                     self.members(&x.name.name, &x.body);

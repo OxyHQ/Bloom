@@ -1,0 +1,3 @@
+/// A table of the app's tokens, and the same table under another name (an app that keeps one live red for several modules).
+public let baseTokens = defineTokens({ color: { live: "#FF4458" }, space: { dot: 6 } })
+public let aliasTokens = baseTokens

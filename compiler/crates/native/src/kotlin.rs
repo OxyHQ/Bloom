@@ -2641,6 +2641,20 @@ impl<'a> Emitter<'a> {
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
             // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
+            // `public let liveRoomTokens = liveTokens`: another name for a token table. Kotlin reaches a nested object through its
+            // object's name only, never through a value holding it (`val a = liveTokens; a.color` does not compile), so the alias is
+            // an object of its own whose scales are the table's (`val color = liveTokens.color`), read as the table's are.
+            ItemKind::Const(c)
+                if let ExprKind::Name(target) = &c.value.kind
+                    && let Some(scales) = self.decls.token_scales.get(target) =>
+            {
+                let mut out = format!("{vis}object {} {{\n", decl_name(&c.name.name));
+                for scale in scales {
+                    out.push_str(&format!("  val {0} = {1}.{0}\n", kw(scale), decl_name(target)));
+                }
+                out.push_str("}\n");
+                out
+            }
             ItemKind::Const(c) if self.decls.view_aliases.contains_key(&c.name.name) => String::new(),
             // `let sizes = defineTokens({ space: { trendW: 50 }, avatarSize: { face: 18 } })`: an
             // app's own tokens, a scale at a time (`sizes.space.trendW`), as nested objects.
@@ -4078,6 +4092,14 @@ impl<'a> Emitter<'a> {
     /// Whether `name` is this file's `let name = defineTokens(…)`, or another file's of the program that this file does not
     /// shadow with a declaration of its own.
     fn is_token_table(&self, name: &str) -> bool {
+        // An alias of a table (`let liveRoomTokens = liveTokens`) is read as its table is.
+        if let Some(target) = self.decls.token_aliases.get(name)
+            && target != name
+            && self.decls.token_tables.contains(target)
+            && !self.file.ast.items.iter().any(|i| matches!(&i.kind, ItemKind::Const(c) if c.name.name == name && !matches!(&c.value.kind, ExprKind::Name(_))))
+        {
+            return true;
+        }
         if self.decls.token_tables.contains(name)
             && !self
                 .file
