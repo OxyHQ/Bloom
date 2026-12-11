@@ -1,0 +1,12 @@
+// `Sparkline(…).activeIndex($hovered)`: the point a finger scrubs across, a Bloom `Int?` state, which Kotlin holds as a `Long?`.
+// The runtime's `activeIndex` is a `Binding<Long?>`: a `Binding<Int?>` refused the app's binding at kotlinc (scripts/compile-goldens.sh).
+public struct Lines: View {
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    VStack {
+      Text("\(hovered ?? -1)")
+      Sparkline([1.0, 3.0, 2.0]).activeIndex($hovered)
+    }
+  }
+}

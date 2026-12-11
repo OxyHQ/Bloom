@@ -770,7 +770,8 @@ fun Sparkline(
   foreground: Color? = null,
   label: String? = null,
   // `.activeIndex($index)`: the point a finger scrubs across (a horizontal drag), marked with a hairline and a dot; none when it lifts.
-  activeIndex: Binding<Int?>? = null,
+  // A Bloom `Int` is a Kotlin `Long`, so the app's `@State var hovered: Int?` binds as a `Binding<Long?>`.
+  activeIndex: Binding<Long?>? = null,
   modifier: Modifier = Modifier,
 ) {
   val stroke = foreground ?: when (tint) {
@@ -790,10 +791,10 @@ fun Sparkline(
   } else {
     Modifier.pointerInput(data, activeIndex) {
       val inset = 1.5.dp.toPx() + 1.dp.toPx()
-      fun nearest(x: Float): Int? {
+      fun nearest(x: Float): Long? {
         val points = sparklinePoints(data, size.width.toFloat(), size.height.toFloat(), inset)
         if (points.size < 2) return null
-        return points.indices.minByOrNull { kotlin.math.abs(points[it].x - x) }
+        return points.indices.minByOrNull { kotlin.math.abs(points[it].x - x) }?.toLong()
       }
       detectHorizontalDragGestures(
         onDragStart = { start -> activeIndex.set(nearest(start.x)) },
@@ -829,7 +830,7 @@ fun Sparkline(
       onDrawBehind {
         if (area != null) drawPath(area, fill)
         drawPath(line, stroke, style = outline)
-        val at = activeIndex?.value?.let { points.getOrNull(it) }
+        val at = activeIndex?.value?.let { points.getOrNull(it.toInt()) }
         if (at != null) {
           val top = androidx.compose.ui.geometry.Offset(at.x, 0f)
           val floor = androidx.compose.ui.geometry.Offset(at.x, size.height)
