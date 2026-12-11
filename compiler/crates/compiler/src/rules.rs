@@ -146,6 +146,8 @@ struct Place {
     in_content: bool,
     in_group: bool,
     in_list: bool,
+    /// Inside a text's runs (`Text(Text(a), Text(b).onPress { … })`): a run is a piece of the sentence, not a control.
+    in_text: bool,
 }
 
 /// A scope entered by [`Rules::enter_children`], [`Rules::enter_modifier`] or
@@ -189,7 +191,7 @@ impl Rules {
             self.errors.push(problem);
         }
         // One Button and one Surface (ADR 0015): warnings while the apps move to them.
-        self.warnings.extend(hand_made_button(chain, self.place.in_list));
+        self.warnings.extend(hand_made_button(chain, self.place.in_list || self.place.in_text));
         self.warnings.extend(repainted_button(chain));
         self.warnings.extend(colour_by_scheme(chain));
         if let Some(problem) = light_on_a_stand_in(chain) {
@@ -207,6 +209,7 @@ impl Rules {
         self.place.in_glass |= glass;
         self.place.in_content |= CONTENT_KINDS.contains(&chain.kind);
         self.place.in_group |= chain.kind == "glassGroup";
+        self.place.in_text |= chain.kind == "text";
         let group = chain.kind == "glassGroup" || chain.kind == "toolbarGroup";
         self.enter_group(outer, group.then_some(chain.root))
     }
@@ -496,29 +499,24 @@ const ACCENT_INKS: &[&str] = &["primary", "primaryText", "accent", "tint", "link
 
 /// A bare `Icon(…)` with `.onPress` (an icon button drawn by hand: no target, no states, no label), or a `Text` with `.onPress` drawn as
 /// something to press (the accent's ink, an underline, `.role(.link)`) that is no `.link(…)`: a text button or a link made by hand ("See
-/// more" in the accent). A text that opens what it names in the reading ink (an author's name in a post) is content, not a control, and
-/// so are a rich text's runs (`Text(..runs.map { r in Text(r.text).foreground(.primary).onPress { … } })`: a mention, a hashtag, a link
-/// in a post's words), drawn per item of a `.map`.
-fn hand_made_icon_or_text_button(chain: &Chain, in_list: bool) -> Option<Problem> {
+/// more" in the accent). A text that opens what it names in the reading ink (an author's name in a post) is content, not a control; so is
+/// one that says it is a link (`.role(.link)`: a name in the accent that opens its profile), and so are a rich text's runs (a run of
+/// `Text(Text(a), Text(b).underline().onPress { … })`, or `Text(..runs.map { r in Text(r.text).foreground(.primary).onPress { … } })`:
+/// a mention, a hashtag, the terms in a sentence).
+fn hand_made_icon_or_text_button(chain: &Chain, in_run: bool) -> Option<Problem> {
     let (message, instead) = match chain.kind {
         "icon" => (
             "an icon button made by hand: `.onPress` on an `Icon`".to_string(),
             "Button(Icon(…)).iconOnly().style(.plain).size(.compact) (or .style(.glass), .shape(.circle)), with .label(…)",
         ),
-        "text" if !chain.has("link") && !in_list => {
+        "text" if !chain.has("link") && !in_run && !says_link(chain) => {
             let accent = chain.modifiers.iter().find(|m| {
                 matches!(m.name, "foreground" | "foregroundStyle" | "foregroundColor")
                     && matches!(&m.value, Value::Path { root, .. } if ACCENT_INKS.contains(root))
             });
-            let drawn = accent.map(|m| format!("`.{}`", m.name)).or_else(|| {
-                chain.modifiers.iter().find_map(|m| match (m.name, &m.value) {
-                    ("underline", _) => Some("`.underline()`".to_string()),
-                    ("role", Value::Path { root: "link", .. } | Value::Str("link")) => {
-                        Some("`.role(.link)`".to_string())
-                    }
-                    _ => None,
-                })
-            })?;
+            let drawn = accent
+                .map(|m| format!("`.{}`", m.name))
+                .or_else(|| chain.has("underline").then(|| "`.underline()`".to_string()))?;
             (
                 format!(
                     "a text button made by hand: `.onPress` on a `Text` drawn as something to press ({drawn})"
@@ -534,6 +532,21 @@ fn hand_made_icon_or_text_button(chain: &Chain, in_list: bool) -> Option<Problem
         help: Some(format!("use Bloom's Button, which draws the sizes, states, target and focus: {instead}")),
         docs: vec![Doc::Node("button")],
     })
+}
+
+/// `.role(.link)`: the view says it goes somewhere (a name that opens its profile), which assistive technology reads as a link.
+fn says_link(chain: &Chain) -> bool {
+    chain.modifiers.iter().any(|m| {
+        m.name == "role" && matches!(&m.value, Value::Path { root: "link", .. } | Value::Str("link"))
+    })
+}
+
+/// A heading (`.role(.header)`, `.headingLevel(…)`): it may take the lines its words need.
+fn heading(chain: &Chain) -> bool {
+    chain.has("headingLevel")
+        || chain.modifiers.iter().any(|m| {
+            m.name == "role" && matches!(&m.value, Value::Path { root: "header", .. } | Value::Str("header"))
+        })
 }
 
 /// The names of a value a row shows on one line: who it is (`name`, `displayName`, `username`, `handle`), what it is called
@@ -571,7 +584,7 @@ fn unlimited_identity_in_row(chain: &Chain) -> Vec<Problem> {
         // A row the language writes for a form (`Toggle(title, isOn:)`, a settings row) carries the form's own span: its
         // label wraps as a setting's does, and is not the app's row.
         .filter(|text| text.root.start > chain.root.start)
-        .filter(|text| !limited(text) && text.subject.is_some_and(is_identity))
+        .filter(|text| !limited(text) && !heading(text) && text.subject.is_some_and(is_identity))
         .map(|text| {
             let subject = text.subject.unwrap_or_default();
             Problem {
@@ -597,7 +610,19 @@ fn spacer_box(chain: &Chain) -> Option<Problem> {
     let sized = chain.modifiers.iter().find(|m| matches!(m.name, "frame" | "height" | "width" | "size"))?;
     let drawn = chain.modifiers.iter().any(|m| {
         PAINT.contains(&m.name)
-            || matches!(m.name, "onPress" | "aliaLight" | "aliaVoice" | "skeleton" | "shimmer" | "fill")
+            || matches!(
+                m.name,
+                "onPress"
+                    | "aliaLight"
+                    | "aliaVoice"
+                    | "skeleton"
+                    | "shimmer"
+                    | "fill"
+                    | "drag"
+                    | "gesture"
+                    | "onTapGesture"
+                    | "onHover"
+            )
     });
     if drawn {
         return None;

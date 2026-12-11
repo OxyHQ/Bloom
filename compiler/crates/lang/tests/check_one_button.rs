@@ -56,11 +56,9 @@ fn a_look_chosen_by_the_scheme_is_warned() {
 fn a_press_on_a_bare_icon_or_an_accented_text_is_a_button_made_by_hand() {
     let icon = problems("Icon(\"close\").onPress { }");
     assert!(icon.iter().any(|p| p.contains("an icon button made by hand")), "{icon:#?}");
-    for body in [
-        "Text(\"See more\").foreground(.primary).onPress { }",
-        "Text(\"Terms\").underline().onPress { }",
-        "Text(\"Open\").role(.link).onPress { }",
-    ] {
+    for body in
+        ["Text(\"See more\").foreground(.primary).onPress { }", "Text(\"Terms\").underline().onPress { }"]
+    {
         let found = problems(body);
         assert!(found.iter().any(|p| p.contains("a text button made by hand")), "{body}: {found:#?}");
     }
@@ -70,6 +68,8 @@ fn a_press_on_a_bare_icon_or_an_accented_text_is_a_button_made_by_hand() {
         "Text(\"Terms\").link(\"https://oxy.so/terms\")",
         "Text(\"Terms\").foreground(.primary).link(\"/terms\").onPress { }",
         "Text(..[\"a\", \"b\"].map { r in Text(r).foreground(.primary).onPress { } })",
+        "Text(Text(\"Read the \"), Text(\"Terms\").underline().onPress { })",
+        "Text(\"Ada\").foreground(.primary).role(.link).onPress { }",
     ] {
         assert!(!problems(body).iter().any(|p| p.contains("made by hand")), "{body}");
     }
