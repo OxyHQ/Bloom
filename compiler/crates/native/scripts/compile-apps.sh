@@ -164,6 +164,9 @@ EOF
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
     printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'
     printf '        let _ = await MediaRender.transcode(clip, maxShortSide: 720, bitrate: 2500000)\n      }\n'
+    printf '      let stopOpens = Notifications.onOpen { _ in }\n      defer { stopOpens() }\n'
+    printf '      let stopTokens = Notifications.onPushTokenChange { _ in }\n      defer { stopTokens() }\n'
+    printf '      let _ = await Notifications.pushToken()\n      await Notifications.setBadge(0)\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"

@@ -389,6 +389,10 @@
         "socialImageAlt": {
           "type": "string"
         },
+        "googleServices": {
+          "$ref": "#/definitions/file",
+          "description": "Android's Firebase config (google-services.json). An app that uses Notifications takes its id's client from it; without the file or the client it builds without Firebase and has no push token."
+        },
         "fonts": {
           "type": "array",
           "items": {
