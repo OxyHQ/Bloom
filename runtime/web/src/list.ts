@@ -206,6 +206,8 @@ export function VirtualList<T>(
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
+  // `.onAwayFromTop { away in … }`: told when the scroller the list is in leaves its top and comes back to it.
+  let awayFromTop: ((away: boolean) => unknown) | undefined;
   // `.scrollTargetBehavior(.paging)`: a row a page of the scroller the screen is in (`nodes.css`), and `.scrollPosition(id:)` both ways.
   let paging = false;
   // While a paging list is in the page: what tells it the page in front (the row across its scroller's middle), each row as it is built, and
@@ -414,6 +416,25 @@ export function VirtualList<T>(
       end.observe(mark);
       return () => end.disconnect();
     });
+  // `.onAwayFromTop`: the scroller the list is in (the window, a Deck's panel, a pane) is away from its top once it has moved more than a point from
+  // it, as a reader who has scrolled down is reading (Mention's Deck columns hold their updates then). It reads the scroller's offset on each of its
+  // scrolls, nothing else, and says it only when it changes: first when the list is put in the page already away (a restored place).
+  const watchTop = () =>
+    whenPlaced((root) => {
+      const doc = e.ownerDocument;
+      const target: EventTarget = root ?? doc;
+      const offset = () => (root ?? page()).scrollTop;
+      let away = false;
+      const check = () => {
+        const now = offset() > 1;
+        if (now === away) return;
+        away = now;
+        void awayFromTop?.(now);
+      };
+      target.addEventListener('scroll', check, { passive: true });
+      queueMicrotask(check);
+      return () => target.removeEventListener('scroll', check);
+    });
   // The window starts once the list is in the page (its scroller known): the rows drawn so far are watched, and give their content back when far.
   if (typeof IntersectionObserver !== 'undefined')
     whenPlaced((rootOf) => {
@@ -444,6 +465,11 @@ export function VirtualList<T>(
       const first = reached === undefined;
       reached = callback(action);
       if (first) watchEnd();
+    },
+    onAwayFromTop: (action: ((away: boolean) => unknown) | null | undefined) => {
+      const first = awayFromTop === undefined;
+      awayFromTop = callback(action) ?? (() => undefined);
+      if (first) watchTop();
     },
     contentMargins: (v: Value<string | number>) => {
       const px = $v(v);
