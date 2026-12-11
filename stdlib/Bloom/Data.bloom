@@ -745,6 +745,14 @@ func queryScope(_ refetch: QueryRefetch) -> String {
 ///     try await like(id)     // its result, or what it threw
 ///     like.start(id)         // started, not awaited
 ///
+/// `success:` and `failure:` are what it tells the person (a toast) when a call succeeds or fails; a cancelled call says nothing.
+/// With them a save is the mutation and its button, nothing else:
+///
+///     @State private var save = Mutation(success: String(localized: "settings.saved"), failure: String(localized: "settings.saveError")) {
+///       (prefs: Prefs) in try await settings.update(prefs)
+///     }
+///     Button("Save") { save.start(prefs) }.loading(save.isPending)
+///
 /// `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change
 /// edits the stores and is rolled back by them.
 @Observable
@@ -764,9 +772,14 @@ public final class Mutation<Input, Output> {
   @ObservationIgnored var onSuccess: ((Output, Input) -> Unit)?
   @ObservationIgnored var onError: ((Error, Input) -> Unit)?
   @ObservationIgnored var onSettled: (() -> Unit)?
+  /// What a call that succeeded or failed tells the person, as a toast (`none`: nothing).
+  @ObservationIgnored var success: String?
+  @ObservationIgnored var failure: String?
 
   public init(
     key: QueryKey = [],
+    success: String? = none,
+    failure: String? = none,
     optimistic: ((QueryCache, Input) -> Unit)? = none,
     onSuccess: ((Output, Input) -> Unit)? = none,
     onError: ((Error, Input) -> Unit)? = none,
@@ -774,6 +787,8 @@ public final class Mutation<Input, Output> {
     _ perform: (Input) async throws -> Output,
   ) {
     self.key = key
+    self.success = success
+    self.failure = failure
     self.perform = perform
     self.optimistic = optimistic
     self.onSuccess = onSuccess
@@ -795,6 +810,7 @@ public final class Mutation<Input, Output> {
       let output = try await self.perform(input)
       done()
       self.isPending = false
+      if let message = self.success { toast(message, type: "success") }
       if let handler = self.onSuccess { handler(output, input) }
       if let handler = self.onSettled { handler() }
       return output
@@ -803,6 +819,7 @@ public final class Mutation<Input, Output> {
       done()
       self.isPending = false
       self.error = error
+      if let message = self.failure, !isCancelled(error) { toast(message, type: "error") }
       if let handler = self.onError { handler(error, input) }
       if let handler = self.onSettled { handler() }
       throw error

@@ -25,5 +25,11 @@ fun formatCurrency(n: Double, locale: String, currency: String, minFraction: Lon
   return format.format(n)
 }
 
-fun formatCompact(n: Double, locale: String): String =
-  CompactDecimalFormat.getInstance(localeOf(locale), CompactDecimalFormat.CompactStyle.SHORT).format(n)
+/** `Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 })`, as the web and iOS write it: ICU's own default is two
+ * significant digits, so 15,500 was "16K" on Android and "15.5K" everywhere else. */
+fun formatCompact(n: Double, locale: String): String {
+  val format = CompactDecimalFormat.getInstance(localeOf(locale), CompactDecimalFormat.CompactStyle.SHORT)
+  format.minimumFractionDigits = 0
+  format.maximumFractionDigits = 1
+  return format.format(n)
+}

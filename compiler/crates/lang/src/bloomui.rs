@@ -8,6 +8,7 @@
 //! | `Button(action: f) { Label("12", icon: .heart) }` | `Button { Icon(.heart); Text("12") }.style("plain").size("sm").onPress(f)` |
 //! | `Button { f() } label: { Label(…) }` | the same |
 //! | `Button("Save", action: f)`, `Button("Save") { f() }` | `Button(Text("Save")).onPress(f)` |
+//! | `Button(icon: .close, label: "Close")` | `Button(Icon(.close)).iconOnly().tint(.neutral).style(.plain).shape(.circle).size(.compact).label("Close")` |
 //! | `Label("Likes", icon: .heart)` | `HStack { Icon(.heart); Text("Likes") }.spacing(.xs)` |
 //! | `Toggle("Likes", isOn: $on)` | `HStack { Text("Likes"); Spacer(); Toggle($on).label("Likes") }` |
 //! | `Toggle("Likes", isOn: $on).description(d)` | the same, its title `VStack { Text("Likes"); Text(d).foreground(.muted).font(.body2) }.align(.leading)` |
@@ -680,7 +681,41 @@ impl Lowering<'_> {
         *e = inner;
     }
 
+    /// `Button(icon: .close, label: "Close")`: the one Button, configured as Bloom's own icon buttons are (ADR 0015: a text field's
+    /// clear, a code block's copy): icon-only, neutral, plain, a circle, compact, its name the label every icon-only control needs. A
+    /// modifier after it (`.style(.subtle)`, `.size(.regular)`, `.shape(.squircle)`) replaces the default it names. Rewritten before
+    /// the walk, so the `Icon(.close)` it makes is lowered as a written one is.
+    fn icon_button(&mut self, e: &mut Expr) {
+        let ExprKind::Call(c) = &mut e.kind else { return };
+        if name_of(&c.callee) != Some("Button")
+            || c.trailing.is_some()
+            || c.args.len() != 2
+            || !self.ours("Button")
+        {
+            return;
+        }
+        let labeled = |a: &Arg, name: &str| a.label.as_ref().is_some_and(|l| l.name == name);
+        if !c.args.iter().any(|a| labeled(a, "icon")) || !c.args.iter().any(|a| labeled(a, "label")) {
+            return;
+        }
+        let span = e.span;
+        let (Some(icon), Some(label)) =
+            (take_label(&mut c.args, &["icon"]), take_label(&mut c.args, &["label"]))
+        else {
+            return;
+        };
+        let mut out = node("Button", vec![arg(node("Icon", vec![arg(icon)], None, span))], None, span);
+        out = modifier(out, "iconOnly", Vec::new(), None);
+        for (name, value) in
+            [("tint", "neutral"), ("style", "plain"), ("shape", "circle"), ("size", "compact")]
+        {
+            out = modifier(out, name, vec![arg(str_lit(value, span))], None);
+        }
+        *e = modifier(out, "label", vec![arg(label)], None);
+    }
+
     fn expr(&mut self, e: &mut Expr) {
+        self.icon_button(e);
         self.toggle_description(e);
         self.button_content(e);
         match &mut e.kind {

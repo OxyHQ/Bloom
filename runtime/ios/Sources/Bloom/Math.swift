@@ -45,8 +45,11 @@ extension Double {
     formatted(fractionDigits: fractionDigits...fractionDigits, currency: currency, locale: locale)
   }
 
-  /// Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
-  public func compact(locale: String = "") -> String { formatCompact(self, locale) }
+  /// Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a
+  /// figure the value has not reached (`9,999` is "9.9K"). The standard library's rule is Swift's own `FloatingPointRoundingRule`.
+  public func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String {
+    formatCompact(rounding == .towardZero ? compactTowardZero(self) : self, locale)
+  }
 
   /// A uniformly distributed value in `from..<to`.
   public static func random(in from: Double, to: Double) -> Double { from + Double.random(in: 0..<1) * (to - from) }
@@ -60,8 +63,10 @@ extension Int {
     return formatNumber(Double(self), locale, 0, 0)
   }
 
-  /// Compact (`1.2K`, `3.4M`): how Mention shows counts.
-  public func compact(locale: String = "") -> String { formatCompact(Double(self), locale) }
+  /// Compact (`1.2K`, `3.4M`, at most one decimal); `rounding: .towardZero` never rounds up (`9,999` is "9.9K").
+  public func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String {
+    Double(self).compact(rounding: rounding, locale: locale)
+  }
 
   /// Whether the value is even.
   public var isEven: Bool { self % 2 == 0 }
@@ -88,6 +93,16 @@ func formatCurrency(_ n: Double, _ locale: String, _ code: String, _ minFraction
     .rounded(rule: .toNearestOrAwayFromZero)
   if minFraction >= 0 { style = style.precision(.fractionLength(minFraction...Swift.max(minFraction, maxFraction))) }
   return n.formatted(style)
+}
+
+/// `n` cut toward zero to what `compact` shows of it: a tenth of its unit, a whole number under a thousand (`Math.bloom`).
+func compactTowardZero(_ n: Double) -> Double {
+  if !n.isFinite { return n }
+  let size = Swift.abs(n)
+  var unit = 1.0
+  for step in [1000.0, 1_000_000.0, 1_000_000_000.0, 1_000_000_000_000.0] where size >= step { unit = step }
+  let shown = unit == 1.0 ? size.rounded(.down) : (size * 10.0 / unit).rounded(.down) * unit / 10.0
+  return n < 0 ? -shown : shown
 }
 
 /// `Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(n)`.

@@ -317,6 +317,13 @@ The inverse hyperbolic tangent of `x` (NaN outside -1...1).
 
 The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemainder`).
 
+### `enum FloatingPointRoundingRule`
+
+How a value is rounded to the digits it is shown with (Swift's `FloatingPointRoundingRule`, the two rules Bloom's formatters take).
+
+- `case toNearestOrAwayFromZero`: To the nearest shown figure, a half away from zero (`9,999` is "10K").
+- `case towardZero`: Cut toward zero, never reaching a figure the value has not (`9,999` is "9.9K").
+
 ### `extension Double`
 
 - `func truncatingRemainder(dividingBy other: Double) -> Double`: The remainder of dividing by `other`, with this value's sign (Swift's `%` on `Double`).
@@ -330,7 +337,7 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 - `var isNaN: Bool`: Whether the value is NaN.
 - `var isInfinite: Bool`: Whether the value is infinite, positive or negative (Swift's `isInfinite`).
 - `func formatted(digits: Int? = none, fractionDigits: ClosedRange<Int>? = none, currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`""`: the device's locale), Swift's `FormatStyle` over `Intl.NumberFormat`:  - `formatted(digits: 1)`: exactly that many decimal places (`1234.5` is `1,234.5` in English); - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`; `{ maximumFractionDigits: n }` is `0...n`); - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places unless `fractionDigits` says otherwise (`$1,234.50`).  With none of them, no decimal places.
-- `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
+- `func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String`: Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a figure the value has not reached (`9,999` is "9.9K", not "10K"): how a social app shows counts.
 - `static func random(in from: Double, to: Double) -> Double`: A uniformly distributed value in `from..<to`.
 
 ### `extension Int`
@@ -339,7 +346,7 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 - `static let max: Int`: The greatest `Int` (Swift's `Int.max`): JS's greatest safe integer, 2^53 − 1, as an `Int` is a JS number.
 - `static let min: Int`: The least `Int` (Swift's `Int.min`): −(2^53 − 1).
 - `func formatted(currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that currency (`$1,234.00`).
-- `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`): how Mention shows counts.
+- `func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String`: Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a figure the count has not reached (`9,999` is "9.9K", not "10K"): how a social app shows counts.
 - `var isEven: Bool`: Whether the value is even.
 - `static func random(in from: Int, to: Int) -> Int`: A uniformly distributed integer in `from..<to`.
 
@@ -521,6 +528,7 @@ The calendar fields of a date (`month` 1–12, `weekday` 1 = Sunday … 7).
 - `var milliseconds: Double`: The length in milliseconds.
 - `func plus(_ other: Duration) -> Duration`: The two durations added.
 - `func times(_ factor: Double) -> Duration`: The duration `factor` times over.
+- `var unitsText: String`: Its two largest units, as a timer or a live room says how long: "1h 5m", "5m 3s", "42s" (whole seconds, cut; a negative length is 0s).
 - `var clockText: String`: "1:05", "1:02:03": as a player shows it.
 
 ### `struct ContinuousClock: Equatable`
@@ -3930,7 +3938,7 @@ The app's cache of keyed queries: what `@Query` reads, by key.  QueryCache.share
 
 ### `final class Mutation<Input, Output>`
 
-A change sent to the server: `isPending` while it runs, `error` when it failed, and an optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.  @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) } optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }  try await like(id)     // its result, or what it threw like.start(id)         // started, not awaited  `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change edits the stores and is rolled back by them.
+A change sent to the server: `isPending` while it runs, `error` when it failed, and an optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.  @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) } optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }  try await like(id)     // its result, or what it threw like.start(id)         // started, not awaited  `success:` and `failure:` are what it tells the person (a toast) when a call succeeds or fails; a cancelled call says nothing. With them a save is the mutation and its button, nothing else:  @State private var save = Mutation(success: String(localized: "settings.saved"), failure: String(localized: "settings.saveError")) { (prefs: Prefs) in try await settings.update(prefs) } Button("Save") { save.start(prefs) }.loading(save.isPending)  `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change edits the stores and is rolled back by them.
 
 ### `struct Realtime`
 
