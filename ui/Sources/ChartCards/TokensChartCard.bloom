@@ -1,0 +1,105 @@
+// TokensChartCard: daily token usage as a sharp line over a fading area, idle days a dashed baseline, the plot across the card's
+// whole width.
+//
+//     TokensChartCard(
+//       title: "Tokens per day",
+//       data: days.map { TokensPoint(label: $0.label, value: $0.tokens) },
+//       format: { $0.formatted() },
+//       startLabel: days.first?.label,
+//       endLabel: "Today",
+//     )
+//
+//   card     the card fill, a 20 corner, 12 in at the top and the foot only
+//   header   16 in, 4 from the top: the label (body medium, muted) over the number (title 2 medium, tabular), 2 apart
+//   plot     Bloom's `ChartPlot` in its line look, 173 tall and the card's whole width, its floor 2 in: the categories edge to edge,
+//            `[0, nice max]` from five nice ticks; the area under the line fading from the theme's sixth chart colour at 32% to nothing,
+//            the line 2 thick in that colour with every run of idle days (zero) a 5 5 dashed line in the tertiary text
+//   axis     8 under the plot, 16 in: the start and end labels (caption 2 medium, the tertiary text)
+//
+// Hovering inside the plot (the pointer, or a finger pressed and drawn across it) picks the nearest day: the label becomes its label,
+// the number its value, the cursor and the dot (the tertiary text on an idle day) stand on it. Outside the plot it clears.
+
+/// One day of a `TokensChartCard`: its label (as the hovered header names it) and its value; zero is an idle day.
+public struct TokensPoint: Equatable {
+  public let label: String
+  public let value: Double
+}
+
+/// The plot's height (its floor 2 in) and the five nice ticks its scale is read from.
+let TOKENS_PLOT_HEIGHT: Double = 173.0
+let TOKENS_PLOT_FLOOR: Double = 2.0
+let TOKENS_TICKS = 5
+/// The theme's chart colour the line and its area take.
+let TOKENS_HUE = 6
+
+/// Daily token usage: a header over Bloom's `ChartPlot` in its line look, with its start and end labels under it.
+public struct TokensChartCard: View {
+  /// One point per day, left to right.
+  public let data: [TokensPoint]
+  /// The header's label at rest ("Tokens" by default).
+  public var title: String? = none
+  /// The number at rest: the sum of `data` by default.
+  public var headline: Double? = none
+  /// How the number is written, at rest and hovered ("667.7M tokens" by default).
+  public var format: ((Double) -> String)? = none
+  /// The labels under the plot's edges: the first day's and "Today" by default.
+  public var startLabel: String? = none
+  public var endLabel: String? = none
+  /// The plot's name for assistive tech ("<title> line chart: <day> <value>, …" by default).
+  public var accessibilityLabel: String? = none
+
+  @State private var hovered: Int? = none
+
+  public var body: some View {
+    let values = data.map { $0.value }
+    let ticks = chartNiceTicks(0.0, values.reduce(0.0) { max($0, $1) }, tickCount: TOKENS_TICKS)
+    let top = ticks.last ?? 0.0
+    let line = values.map { top > 0.0 ? $0 / top : 0.0 }
+    let at = hovered.flatMap { $0 >= 0 && $0 < data.count ? $0 : none }
+    let heading = title ?? String(localized: "chartCards.tokens", defaultValue: "Tokens")
+    let total: Double = headline ?? values.reduce(0.0) { $0 + $1 }
+    let value: Double = at.map { values[$0] } ?? total
+    Card {
+      VStack(alignment: .leading, spacing: .none) {
+        ChartHeadline(label: at.map { data[$0].label } ?? heading, value: written(value), large: false)
+          .padding(.horizontal, .lg)
+          .padding(.top, .xs)
+        ChartPlot([line], $hovered)
+          .style(.line)
+          .shape(.sharp)
+          .palette(TOKENS_HUE)
+          .padding(.bottom, TOKENS_PLOT_FLOOR)
+          .frame(width: .full, height: TOKENS_PLOT_HEIGHT)
+          .label(accessibilityLabel ?? describe(heading))
+        HStack(alignment: .top, spacing: .md) {
+          Text(startLabel ?? data.first?.label ?? "").font("caption-2").weight(.medium).foreground(.textTertiary).lines(1)
+          Text(endLabel ?? String(localized: "chartCards.today", defaultValue: "Today"))
+            .font("caption-2")
+            .weight(.medium)
+            .foreground(.textTertiary)
+            .lines(1)
+        }
+        .justify(.between)
+        .padding(.horizontal, .lg)
+        .padding(.top, .sm)
+        .frame(width: .full)
+      }
+      .padding(.vertical, .md)
+    }
+    .radius(.xl)
+    .elevation(.none)
+    .frame(width: .full)
+  }
+
+  /// The number as the header writes it.
+  func written(_ value: Double) -> String {
+    if let format { return format(value) }
+    return String(localized: "chartCards.tokensValue", args: ["value": value.formatted(digits: 1)], defaultValue: "{value}M tokens")
+  }
+
+  /// The plot's name: a line chart of the title, and every day's value.
+  func describe(_ heading: String) -> String {
+    let days = data.map { "\($0.label) \(written($0.value))" }.joined(separator: ", ")
+    return String(localized: "chartCards.lineChart", args: ["title": heading], defaultValue: "{title} line chart") + ": " + days
+  }
+}

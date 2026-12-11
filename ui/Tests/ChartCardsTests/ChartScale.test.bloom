@@ -1,0 +1,70 @@
+import ChartCards
+
+test("an automatic axis takes nice ticks and widens to them") {
+  #expect(chartNiceTicks(0.0, 12200.0, tickCount: 4) == [0.0, 4500.0, 9000.0, 13500.0])
+  #expect(chartNiceTicks(0.0, 100.0, tickCount: 5) == [0.0, 25.0, 50.0, 75.0, 100.0])
+  #expect(chartNiceTicks(0.0, 7.0, tickCount: 4) == [0.0, 3.0, 6.0, 9.0])
+  #expect(chartNiceTicks(0.0, 1.0, tickCount: 4) == [0.0, 0.35, 0.7, 1.05])
+  #expect(chartNiceTicks(0.0, 48.0, tickCount: 4) == [0.0, 20.0, 40.0, 60.0])
+  #expect(chartNiceTicks(0.0, 123456.0, tickCount: 5) == [0.0, 35000.0, 70000.0, 105000.0, 140000.0])
+  #expect(chartNiceTicks(0.0, 0.003, tickCount: 4) == [0.0, 0.001, 0.002, 0.003])
+}
+
+test("a flat axis has ticks around its value") {
+  #expect(chartNiceTicks(0.0, 0.0, tickCount: 4) == [0.0, 1.0, 2.0, 3.0])
+  #expect(chartNiceTicks(5.0, 5.0, tickCount: 4) == [4.0, 5.0, 6.0, 7.0])
+}
+
+test("a step is cleaned of floating-point noise") {
+  #expect(chartClean(0.1 + 0.2) == 0.3)
+  #expect(chartClean(4500.000000000001) == 4500.0)
+  #expect(chartClean(0.0) == 0.0)
+}
+
+test("series stack bottom up, and to a 100% total") {
+  let bands = chartStack([[1.0, 2.0], [3.0, 0.0]])
+  #expect(bands[0] == ChartBand(lower: [0.0, 0.0], upper: [1.0, 2.0]))
+  #expect(bands[1] == ChartBand(lower: [1.0, 2.0], upper: [4.0, 2.0]))
+  let expanded = chartStack([[1.0, 0.0], [3.0, 0.0]], expand: true)
+  #expect(expanded[0].upper == [0.25, 0.0])
+  #expect(expanded[1] == ChartBand(lower: [0.25, 0.0], upper: [1.0, 0.0]))
+}
+
+test("overlapping series each start at the floor") {
+  #expect(chartOverlap([[2.0, 4.0]]) == [ChartBand(lower: [0.0, 0.0], upper: [2.0, 4.0])])
+}
+
+test("a value's place along the axis") {
+  #expect(chartFraction(4500.0, min: 0.0, max: 13500.0) == 1.0 / 3.0)
+  #expect(chartFraction(3.0, min: 2.0, max: 2.0) == 0.0)
+}
+
+test("an axis writes the first and the last category and an even stride between") {
+  #expect(chartAxisLabelIndices(7, maxLabels: 7) == [0, 1, 2, 3, 4, 5, 6])
+  #expect(chartAxisLabelIndices(30, maxLabels: 7) == [0, 5, 10, 15, 20, 25, 29])
+  #expect(chartAxisLabelIndices(90, maxLabels: 7) == [0, 15, 30, 45, 60, 75, 89])
+  #expect(chartAxisLabelIndices(14, maxLabels: 7) == [0, 3, 6, 9, 13])
+  #expect(chartAxisLabelIndices(1, maxLabels: 7) == [0])
+  #expect(chartAxisLabelIndices(0, maxLabels: 7) == [])
+}
+
+test("a delta is a signed percent to a tenth, and its tone follows what it shows") {
+  #expect(chartDeltaLabel(0.052, locale: "en-US") == ChartDelta(label: "+5.2%", tone: .positive))
+  #expect(chartDeltaLabel(-0.05, locale: "en-US") == ChartDelta(label: "-5%", tone: .negative))
+  #expect(chartDeltaLabel(0.0004, locale: "en-US") == ChartDelta(label: "0.0%", tone: .neutral))
+}
+
+test("a headline keeps up to three decimals, an axis is compact from a thousand") {
+  #expect(chartFormatNumber(48.8, locale: "en-US") == "48.8")
+  #expect(chartFormatNumber(12500.0, locale: "en-US") == "12,500")
+  #expect(chartFormatNumber(-0.0001, locale: "en-US") == "0")
+  #expect(chartCompactNumber(4500.0, locale: "en-US") == "4.5K")
+  #expect(chartCompactNumber(13500.0, locale: "en-US") == "13.5K")
+  #expect(chartCompactNumber(850.4, locale: "en-US") == "850")
+  #expect(chartPercentTick(0.25, locale: "en-US") == "25%")
+}
+
+test("an axis is scaled to the highest top of the bands") {
+  #expect(chartPeak(chartStack([[1.0, 2.0], [3.0, 0.0]])) == 4.0)
+  #expect(chartPeak([]) == 0.0)
+}

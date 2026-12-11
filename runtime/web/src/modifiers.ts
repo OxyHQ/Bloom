@@ -1961,6 +1961,8 @@ export const m$fillDuration = /* @__PURE__ */ ownModifier('fillDuration');
 export const m$reveal = /* @__PURE__ */ ownModifier('reveal');
 export const m$revealMotion = /* @__PURE__ */ ownModifier('revealMotion');
 export const m$filled = /* @__PURE__ */ ownModifier('filled');
+export const m$gridLines = /* @__PURE__ */ ownModifier('gridLines');
+export const m$palette = /* @__PURE__ */ ownModifier('palette');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');
 export const m$shape = /* @__PURE__ */ ownModifier('shape');

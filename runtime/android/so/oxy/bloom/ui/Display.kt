@@ -710,7 +710,7 @@ internal fun sparklinePoints(data: List<Double>, width: Float, height: Float, in
 }
 
 /** The tangents of d3's `curveMonotoneX` (Fritsch-Carlson), at each point. */
-private fun monotoneTangents(p: List<androidx.compose.ui.geometry.Offset>): FloatArray {
+internal fun monotoneTangents(p: List<androidx.compose.ui.geometry.Offset>): FloatArray {
   val n = p.size
   fun sign(x: Float) = if (x < 0f) -1f else 1f
   val t = FloatArray(n)

@@ -95,6 +95,8 @@ pub(crate) const NODES: &[&str] = &[
     "MeterRing",
     "ProgressRing",
     "Sparkline",
+    // A cartesian chart's plot: its series' areas and lines, the grid, the hovered category (`chart-plot.ts`).
+    "ChartPlot",
     "CappedChipRow",
     "SortableChipRow",
     "SortableChip",
@@ -538,6 +540,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "reveal",
     "revealMotion",
     "filled",
+    // A `ChartPlot`'s own (`chart-plot.ts`): its grid and the chart colour of its first series.
+    "gridLines",
+    "palette",
     "dot",
     "max",
     "placement",

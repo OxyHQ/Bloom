@@ -920,6 +920,8 @@ const NODES: &[&str] = &[
     "MeterRing",
     "ProgressRing",
     "Sparkline",
+    // A cartesian chart's plot (`ChartPlot.kt`): its series' areas and lines, the grid, the hovered category.
+    "ChartPlot",
     "CappedChipRow",
     "SortableChipRow",
     "SortableChip",
@@ -1100,6 +1102,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("MeterRing" | "ProgressRing", "thickness" | "size") => "Space",
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
+        ("ChartPlot", "style") => "ChartPlotStyle",
+        ("ChartPlot", "shape") => "ChartShape",
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
         // A slider's colours are the theme's roles, its rail and thumb a rung of the space scale.
         ("Slider", "fillTint" | "trackTint" | "thumbTint") => "Colors",

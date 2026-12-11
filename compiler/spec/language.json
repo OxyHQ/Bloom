@@ -1169,7 +1169,7 @@
     "composerButtonTone": ["plain", "accent"],
     "attachmentLayout": ["grid", "list"],
     "reactionPickerSize": ["sm", "md"],
-    "areaVariant": ["stacked", "overlap", "percent"],
+    "chartPlotStyle": ["stacked", "overlap", "line"],
     "chartShape": ["curved", "sharp"],
     "radarVariant": ["filled", "dots", "lines", "score"],
     "sparklineTone": ["accent", "positive", "negative", "neutral"],
@@ -2214,6 +2214,8 @@
     "valueLabel": ["value"],
     "labelWidth": ["space"],
     "reveal": ["meterReveal"],
+    "gridLines": ["value"],
+    "palette": ["value"],
     "valueText": ["value"],
     "decorative": [],
     "trackTint": ["color"],
@@ -4906,10 +4908,10 @@
       "params": { "surface": ["boolean?"] }
     },
     "messageContextMenu": { "constructors": ["MessageContextMenu"], "modifiers": ["presented"] },
-    "areaChartCard": {
-      "constructors": ["AreaChartCard"],
-      "modifiers": ["style", "shape", "activeIndex", "range"],
-      "style": "areaVariant",
+    "chartPlot": {
+      "constructors": ["ChartPlot"],
+      "modifiers": ["style", "shape", "gridLines", "palette"],
+      "style": "chartPlotStyle",
       "shape": "chartShape"
     },
     "chartCardSurface": { "constructors": ["ChartCardSurface"], "modifiers": ["spacing"] },
@@ -4949,11 +4951,6 @@
     },
     "stepsCard": {
       "constructors": ["StepsCard"],
-      "modifiers": ["tint", "activeTint", "activeIndex"],
-      "tint": "color"
-    },
-    "tokensChartCard": {
-      "constructors": ["TokensChartCard"],
       "modifiers": ["tint", "activeTint", "activeIndex"],
       "tint": "color"
     },
@@ -6012,7 +6009,7 @@
     "EmojiPicker": ["value", "value?"],
     "ReactionPicker": ["value?", "value?"],
     "MessageContextMenu": ["view", "value", "value?"],
-    "AreaChartCard": ["value?"],
+    "ChartPlot": ["value", "binding?"],
     "ChartCardSurface": ["view", "value?"],
     "ChartHeadline": ["string", "value?"],
     "ChartStatTiles": ["value", "value?"],
@@ -6024,7 +6021,6 @@
     "Sparkline": ["value", "value?"],
     "StageBarsCard": ["value?"],
     "StepsCard": ["value", "value?"],
-    "TokensChartCard": ["value", "value?"],
     "PowerSelector": ["binding", "value", "string", "action"],
     "KeyboardOverlay": ["binding", "...children"],
     "DetentTrack": ["binding", "value", "action?"],

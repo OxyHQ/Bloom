@@ -6320,6 +6320,45 @@ html.bl-root-chat > body {
   pointer-events: none;
 }
 /*end*/
+/* `ChartPlot`: a block as big as its frame says (the whole width by default), its SVG over its padding box, the lines and dots free to
+   reach past its content box (a dot on the first point). A finger drawn across it sideways scrubs; up and down still scrolls. */
+/*needs:bl-chart-plot*/
+.bl-chart-plot {
+  display: grid;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  touch-action: pan-y;
+}
+.bl-chart-plot > svg {
+  grid-area: 1 / 1;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.bl-chart-plot-grid,
+.bl-chart-plot-cursor {
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.bl-chart-plot-grid {
+  stroke: var(--muted);
+}
+.bl-chart-plot-cursor {
+  stroke: var(--border);
+}
+.bl-chart-plot-line {
+  fill: none;
+  stroke-width: 2;
+}
+.bl-chart-plot-idle {
+  stroke-dasharray: 5 5;
+}
+.bl-chart-plot-dot {
+  stroke: var(--card);
+  stroke-width: 2;
+}
+/*end*/
 /* A wrapping row of pills held to its lines (`CappedChipRow`), the "+N" pill last. A hidden pill takes no room. */
 /*needs:bl-capped*/
 .bl-capped {

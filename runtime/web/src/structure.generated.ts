@@ -1462,6 +1462,14 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @keyframes bl-meter-timer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .bl-sparkline{color:var(--bl-spark-tone, var(--chart-6-active, var(--primary)));display:inline-flex;flex:none;line-height:0}
 .bl-sparkline>svg{display:block;overflow:visible;pointer-events:none}
+.bl-chart-plot{display:grid;box-sizing:border-box;width:100%;min-width:0;touch-action:pan-y}
+.bl-chart-plot>svg{grid-area:1 / 1;display:block;overflow:visible;pointer-events:none}
+.bl-chart-plot-grid,.bl-chart-plot-cursor{stroke-width:1;stroke-dasharray:4 4}
+.bl-chart-plot-grid{stroke:var(--muted)}
+.bl-chart-plot-cursor{stroke:var(--border)}
+.bl-chart-plot-line{fill:none;stroke-width:2}
+.bl-chart-plot-idle{stroke-dasharray:5 5}
+.bl-chart-plot-dot{stroke:var(--card);stroke-width:2}
 .bl-capped{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .bl-capped>[hidden]{display:none!important}
 .bl-capped>.bl-chip{max-width:100%}

@@ -1,0 +1,199 @@
+// The cartesian charts' maths, in plain functions: the "nice" ticks of an axis whose domain is automatic, stacking (to a 100% total
+// too), a value's place along the axis as a fraction, the category labels an axis writes, a delta's chip and the numbers an axis and
+// a headline write. `ChartPlot` draws what they give it: each series' line as fractions of its height, the grid at fractions.
+
+/// `n` with the floating-point noise of a decimal step taken off: rounded to 12 significant digits.
+public func chartClean(_ n: Double) -> Double {
+  if n == 0.0 || !n.isFinite { return n }
+  let digits = 12.0 - chartCeil(log10(abs(n)))
+  let scale = pow(10.0, digits)
+  return (n * scale).rounded() / scale
+}
+
+/// The least whole number not below `x`, as a `Double` (the standard library's `ceil` is an `Int` on some platforms).
+func chartCeil(_ x: Double) -> Double {
+  let whole = Double(Int(x))
+  return whole < x ? whole + 1.0 : whole
+}
+
+/// The greatest whole number not above `x`, as a `Double`.
+func chartFloor(_ x: Double) -> Double {
+  let whole = Double(Int(x))
+  return whole > x ? whole - 1.0 : whole
+}
+
+/// How many digits `n` has before its decimal point (1 for zero).
+func chartDigitCount(_ n: Double) -> Double {
+  n == 0.0 ? 1.0 : chartFloor(log10(abs(n))) + 1.0
+}
+
+/// A rough step rounded up to a nice one (1, 2, 2.5, 5 … of its power of ten), `correction` steps of the rounding further.
+func chartNiceStep(_ rough: Double, correction: Double) -> Double {
+  if rough <= 0.0 { return 0.0 }
+  let digits = chartDigitCount(rough)
+  let digitValue = pow(10.0, digits)
+  let scale = digits != 1.0 ? 0.05 : 0.1
+  return chartClean(chartClean((chartCeil(chartClean(rough / digitValue / scale)) + correction) * scale) * digitValue)
+}
+
+/// The step and the first and last tick for `tickCount` ticks over `[min, max]`, widened until they fit.
+func chartTickSpan(_ min: Double, _ max: Double, tickCount: Int, correction: Double) -> [Double] {
+  let rough = (max - min) / Double(tickCount - 1)
+  if !rough.isFinite { return [0.0, 0.0, 0.0] }
+  let step = chartNiceStep(rough, correction: correction)
+  if step <= 0.0 { return [0.0, 0.0, 0.0] }
+  var middle = 0.0
+  if !(min <= 0.0 && max >= 0.0) {
+    middle = chartClean((min + max) / 2.0)
+    let over = middle.truncatingRemainder(dividingBy: step)
+    middle = chartClean(middle - (over < 0.0 ? over + step : over))
+  }
+  var below = chartCeil(chartClean((middle - min) / step))
+  var up = chartCeil(chartClean((max - middle) / step))
+  let count = below + up + 1.0
+  let wanted = Double(tickCount)
+  if count > wanted { return chartTickSpan(min, max, tickCount: tickCount, correction: correction + 1.0) }
+  if count < wanted {
+    if max > 0.0 { up = up + (wanted - count) } else { below = below + (wanted - count) }
+  }
+  return [step, chartClean(middle - below * step), chartClean(middle + up * step)]
+}
+
+/// The "nice" ticks of an axis whose domain is automatic, bottom to top: `[0, 4500, 9000, 13500]` for a peak of 12,200 at four ticks.
+/// The domain widens to the first and the last tick. A flat range gives ticks around its value.
+public func chartNiceTicks(_ min: Double, _ max: Double, tickCount: Int) -> [Double] {
+  let count = tickCount < 2 ? 2 : tickCount
+  let lo = min < max ? min : max
+  let hi = min < max ? max : min
+  if !lo.isFinite || !hi.isFinite { return [] }
+  if lo == hi {
+    let middleIndex = (tickCount - 1) / 2
+    let middle = lo == 0.0 ? Double(middleIndex) : chartFloor(lo)
+    return (0..<tickCount).map { middle + Double($0 - middleIndex) }
+  }
+  let span = chartTickSpan(lo, hi, tickCount: count, correction: 0.0)
+  let step = span[0]
+  if step <= 0.0 { return [lo, hi] }
+  var ticks: [Double] = []
+  let end = span[2] + 0.1 * step
+  var value = span[1]
+  var index = 0
+  while value < end && index < 100000 {
+    ticks.append(value)
+    index += 1
+    value = chartClean(span[1] + step * Double(index))
+  }
+  return ticks
+}
+
+/// One series' band, category by category: from `lower` to `upper`, in the data's units.
+public struct ChartBand: Equatable {
+  public let lower: [Double]
+  public let upper: [Double]
+}
+
+/// `values[series][category]` stacked bottom up in series order; `expand` makes every category's total 1 (the 100% chart), a category
+/// whose total is 0 staying at 0.
+public func chartStack(_ values: [[Double]], expand: Bool = false) -> [ChartBand] {
+  let count = values.reduce(0) { $0 > $1.count ? $0 : $1.count }
+  var totals: [Double] = []
+  for i in 0..<count {
+    totals.append(values.reduce(0.0) { $0 + (i < $1.count ? $1[i] : 0.0) })
+  }
+  var running = Array(repeating: 0.0, count: count)
+  var bands: [ChartBand] = []
+  for series in values {
+    var lower: [Double] = []
+    var upper: [Double] = []
+    for i in 0..<count {
+      let raw = i < series.count ? series[i] : 0.0
+      let value = expand ? (totals[i] == 0.0 ? 0.0 : raw / totals[i]) : raw
+      lower.append(running[i])
+      running[i] = running[i] + value
+      upper.append(running[i])
+    }
+    bands.append(ChartBand(lower: lower, upper: upper))
+  }
+  return bands
+}
+
+/// The highest top of `bands`: what an automatic axis is scaled to (0 for none).
+public func chartPeak(_ bands: [ChartBand]) -> Double {
+  var peak = 0.0
+  for band in bands {
+    for value in band.upper where value > peak { peak = value }
+  }
+  return peak
+}
+
+/// Each series from the floor, not stacked (the overlapping chart).
+public func chartOverlap(_ values: [[Double]]) -> [ChartBand] {
+  values.map { series in ChartBand(lower: series.map { _ in 0.0 }, upper: series) }
+}
+
+/// Where `value` sits between `min` (0) and `max` (1); `0` when the domain is flat.
+public func chartFraction(_ value: Double, min: Double, max: Double) -> Double {
+  if max == min { return 0.0 }
+  return (value - min) / (max - min)
+}
+
+/// The categories an axis of `count` writes, at most `maxLabels`: the first, the last, and those between at an even stride, so the
+/// labels never crowd (the stride's last before the final one is dropped when it would sit closer to it than half a stride).
+public func chartAxisLabelIndices(_ count: Int, maxLabels: Int) -> [Int] {
+  if count <= 0 { return [] }
+  if count == 1 { return [0] }
+  let most = maxLabels < 2 ? 2 : maxLabels
+  if count <= most { return Array(0..<count) }
+  let stride = (count - 1 + most - 2) / (most - 1)
+  var indices: [Int] = []
+  var i = 0
+  while i < count - 1 {
+    if count - 1 - i >= (stride + 1) / 2 || i == 0 { indices.append(i) }
+    i += stride
+  }
+  indices.append(count - 1)
+  return indices
+}
+
+/// A delta chip's tone: a rise, a fall, or no change.
+public enum ChartDeltaTone: Equatable {
+  case positive
+  case negative
+  case neutral
+}
+
+/// A delta chip: its label and its tone.
+public struct ChartDelta: Equatable {
+  public let label: String
+  public let tone: ChartDeltaTone
+}
+
+/// A change as a ratio (`0.052`) written as its chip: "+5.2%" (rounded to the tenth of a percent it shows, so the sign and the tone
+/// agree with it), "-5%", and "0.0%" for no change, the locale's way.
+public func chartDeltaLabel(_ delta: Double, locale: String = "") -> ChartDelta {
+  let rounded = (delta * 1000.0).rounded() / 1000.0
+  if rounded == 0.0 {
+    return ChartDelta(label: 0.0.formatted(fractionDigits: 1...1, percent: true, locale: locale), tone: .neutral)
+  }
+  let written = abs(rounded).formatted(fractionDigits: 0...1, percent: true, locale: locale)
+  if rounded > 0.0 { return ChartDelta(label: "+" + written, tone: .positive) }
+  return ChartDelta(label: "-" + written, tone: .negative)
+}
+
+/// A headline number: grouped, with up to three decimals (`48.8`, `12,500`), never "-0".
+public func chartFormatNumber(_ value: Double, locale: String = "") -> String {
+  if !value.isFinite { return "\(value)" }
+  let rounded = (value * 1000.0).rounded() / 1000.0
+  return (rounded == 0.0 ? 0.0 : rounded).formatted(fractionDigits: 0...3, locale: locale)
+}
+
+/// An axis tick: compact from a thousand up (`4.5K`, `13.5K`), the rounded number under it.
+public func chartCompactNumber(_ value: Double, locale: String = "") -> String {
+  if abs(value) < 1000.0 { return value.rounded().formatted(locale: locale) }
+  return value.compact(locale: locale)
+}
+
+/// A 100% chart's tick: `0.25` is "25%" ("25 %" in Spanish).
+public func chartPercentTick(_ value: Double, locale: String = "") -> String {
+  value.formatted(percent: true, locale: locale)
+}

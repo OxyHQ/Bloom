@@ -241,7 +241,7 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [emojiPicker](#emojipicker) | `EmojiPicker` | `@oxy.so/bloom-language/chat-composer` |
 | [reactionPicker](#reactionpicker) | `ReactionPicker` | `@oxy.so/bloom-language/chat-composer` |
 | [messageContextMenu](#messagecontextmenu) | `MessageContextMenu` | `@oxy.so/bloom-language/chat-composer` |
-| [areaChartCard](#areachartcard) | `AreaChartCard` | `@oxy.so/bloom-language/chart-cards` |
+| [chartPlot](#chartplot) | `ChartPlot` | `@oxy.so/bloom-language/chart-cards` |
 | [chartCardSurface](#chartcardsurface) | `ChartCardSurface` | `@oxy.so/bloom-language/chart-cards` |
 | [chartHeadline](#chartheadline) | `ChartHeadline` | `@oxy.so/bloom-language/chart-cards` |
 | [chartStatTiles](#chartstattiles) | `ChartStatTiles` | `@oxy.so/bloom-language/chart-cards` |
@@ -253,7 +253,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [sparkline](#sparkline) | `Sparkline` | `@oxy.so/bloom-language/chart-cards` |
 | [stageBarsCard](#stagebarscard) | `StageBarsCard` | `@oxy.so/bloom-language/chart-cards` |
 | [stepsCard](#stepscard) | `StepsCard` | `@oxy.so/bloom-language/chart-cards` |
-| [tokensChartCard](#tokenschartcard) | `TokensChartCard` | `@oxy.so/bloom-language/chart-cards` |
 | [powerSelector](#powerselector) | `PowerSelector` |  |
 | [keyboardOverlay](#keyboardoverlay) | `KeyboardOverlay` |  |
 | [detentTrack](#detenttrack) | `DetentTrack` |  |
@@ -4532,23 +4531,23 @@ Modifiers:
 
 And every universal modifier.
 
-### `areaChartCard`
+### `chartPlot`
 
-- `AreaChartCard(options: AreaChartCardOptions = {})`
+- `ChartPlot(series: readonly (readonly number[])[], hovered?: Binding<number | null>)`: A cartesian chart's plot, drawn in its own canvas: each series' line as fractions of its height (0 its floor, 1 its top), one value per category spread edge to edge across its content box (its `.padding` insets it; a dot may reach into the padding). Each series is a band filled with its colour fading down and its top 2 thick; at the hovered category a dashed cursor and a dot per series ringed in the card fill. The pointer over it, or a finger pressed and drawn across it, sets `hovered` to the nearest category, and leaving it `none`. BloomUI's chart cards compose the header, the axes' labels and the legend around it.
 
 Imported from `@oxy.so/bloom-language/chart-cards`.
 
 Token sets:
 
-- `.style()`: [areaVariant](bloom-language-tokens.mdx#areavariant), `'stacked'`, `'overlap'`, `'percent'`
+- `.style()`: [chartPlotStyle](bloom-language-tokens.mdx#chartplotstyle), `'stacked'`, `'overlap'`, `'line'`
 - `.shape()`: [chartShape](bloom-language-tokens.mdx#chartshape), `'curved'`, `'sharp'`
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: AreaVariant)`: `stacked` (default), `overlap` or `percent`.
-- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (default) or `sharp`.
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<AreaChartCardProps, 'activeIndex'>)`
-- [`.range()`](bloom-language-modifiers.mdx#range) `(value: Bound<AreaChartCardProps, 'range'>)`
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChartPlotStyle)`: `stacked` (each band on the series before it, the default: the screen hands the running totals), `overlap` (each from the floor), or `line` (a fill under each line fading to nothing, a run of zeros dashed in the tertiary text).
+- [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (a monotone cubic, never past a point) or `sharp`.
+- [`.gridLines()`](bloom-language-modifiers.mdx#gridlines) `(value: readonly number[])`: A dashed line across at each fraction, in the muted fill.
+- [`.palette()`](bloom-language-modifiers.mdx#palette) `(value: number)`: The theme's chart colour of the first series; the next series the next.
 
 And every universal modifier.
 
@@ -4719,24 +4718,6 @@ Modifiers:
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The series' colour: a colour role (Bloom's chart colour by default).
 - [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
 - [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<StepsCardProps, 'activeIndex'>)`
-
-And every universal modifier.
-
-### `tokensChartCard`
-
-- `TokensChartCard(data: readonly TokensPoint[], options: TokensChartCardOptions = {})`
-
-Imported from `@oxy.so/bloom-language/chart-cards`.
-
-Token sets:
-
-- `.tint()`: [color](bloom-language-tokens.mdx#color), `'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'onError'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'vivid'`, `'onVivid'`, `'secondaryText'`, `'tertiaryText'`, `'primarySubtle'`, `'secondarySubtle'`, `'tertiarySubtle'`, `'successSubtle'`, `'warningSubtle'`, `'errorSubtle'`, `'infoSubtle'`, `'page'`, `'surfaceFill'`, `'raisedFill'`
-
-Modifiers:
-
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: ColorToken)`: The series' colour: a colour role (Bloom's chart colour by default).
-- [`.activeTint()`](bloom-language-modifiers.mdx#activetint) `(value: ColorToken)`: The active point's colour.
-- [`.activeIndex()`](bloom-language-modifiers.mdx#activeindex) `(value: Bound<TokensChartCardProps, 'activeIndex'>)`
 
 And every universal modifier.
 

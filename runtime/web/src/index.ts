@@ -175,6 +175,7 @@ export {
   SplitBar,
   StatBar,
 } from './display';
+export { ChartPlot } from './chart-plot';
 export { AvatarGroup } from './avatar-group';
 export { ActivityHeatmap } from './activity-heatmap';
 export { HoverCard } from './hover-card';
