@@ -428,3 +428,18 @@ fn an_app_that_reads_its_parent_window_links_the_no_op_externs_only_then() {
     assert_eq!(p.gradle, plain.gradle);
     assert!(!plain.files.iter().any(|f| f.ends_with("std/ParentWindowExterns.kt")), "{:?}", plain.files);
 }
+
+const INSTALLED: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      shown = InstalledApps.isInstalled(android: \"so.oxy.allo\", ios: \"allo\") ? \"Allo\" : \"here\"\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_asks_for_another_app_links_the_package_manager_only_then() {
+    let p = project("installed-apps", INSTALLED, &["InstalledApps"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/InstalledAppsExterns.kt")), "{:?}", p.files);
+    assert!(p.std.contains("installedAppsHas("), "{}", p.std);
+    // It asks for no permission and no library (the app names the package in `queries:`), and an app that never names it
+    // links no Kotlin for it.
+    let plain = project("installed-apps-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert_eq!(p.gradle, plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/InstalledAppsExterns.kt")), "{:?}", plain.files);
+}

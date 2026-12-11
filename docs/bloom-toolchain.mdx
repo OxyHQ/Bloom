@@ -717,7 +717,7 @@ Native's own Gradle plugin (ADR 0002, section 7):
   app: App(id: "ai.gemies.app",
            permissions: [.camera, "so.oxy.permission.IDENTITY"],
            declaredPermissions: ["so.oxy.permission.DEVICE_SESSION"],
-           queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity")]),
+           queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity"), .scheme("allo")]),
   ```
 
   - `permissions:` are `<uses-permission>`: a leading-dot name, or any string as Android names it.
@@ -726,7 +726,11 @@ Native's own Gradle plugin (ADR 0002, section 7):
     another key cannot be installed beside it, so the key is the ecosystem's (see
     [the store release](#the-store-release-and-the-ecosystem-key)).
   - `queries:` are `<queries>`: the `.package("<application id>")` and `.provider("<authority>")`
-    the app can see on Android 11+; what is not listed does not exist for it.
+    the app can see on Android 11+; what is not listed does not exist for it. A `.scheme("<URL scheme>")`
+    is iOS's: the iOS project lists it in `Info.plist`'s `LSApplicationQueriesSchemes`, the schemes
+    `canOpenURL` may be asked about (lowercase letters, digits, `+`, `.` and `-`, starting with a letter;
+    any other is B0811), and Android ignores it. `InstalledApps.isInstalled(android:ios:)` needs both
+    sides listed: `bloom.json` says `"queries": [{ "package": "so.oxy.allo" }, { "scheme": "allo" }]`.
 - **The launcher icon.** It comes from the same fields in every Android build: React Native's,
   the native host's (`bloom-native --android-project`) and a store release.
   - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon

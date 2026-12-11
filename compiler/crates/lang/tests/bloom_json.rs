@@ -45,7 +45,7 @@ const MANIFEST: &str = r#"{
     "build": 12,
     "schemes": ["shop"],
     "permissions": ["camera", "android.permission.VIBRATE"],
-    "queries": [{ "provider": "so.oxy.commons.identity" }],
+    "queries": [{ "provider": "so.oxy.commons.identity" }, { "scheme": "allo" }],
     "platforms": { "android": 28, "web": true },
   },
   "dependencies": { "Bloom": "24.5.0" },
@@ -114,7 +114,10 @@ fn the_folders_are_the_modules_and_the_imports_their_dependencies() {
     assert_eq!(manifest.app.id.as_deref(), Some("so.example.shop"));
     assert_eq!(manifest.app.build, Some(12));
     assert_eq!(manifest.app.permissions.len(), 2);
-    assert_eq!(manifest.app.queries.len(), 1);
+    assert_eq!(
+        manifest.app.queries,
+        [package::Query::Provider("so.oxy.commons.identity".into()), package::Query::Scheme("allo".into())]
+    );
     assert_eq!(manifest.platforms, [package::Platform::Android(28), package::Platform::Web]);
     // `assets/` is packed.
     assert_eq!(manifest.app.fonts, ["assets/fonts/Inter.ttf"]);

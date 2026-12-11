@@ -110,3 +110,6 @@ test("a lenient field reads what it can, a strict one fails the value") {
   let strict = try? JSON.decode(LoosePost.self, from: "{\"likes\": 1}")
   #expect(strict == none)
 }
+test("a page sees no other app: InstalledApps.isInstalled is false on the web") {
+  #expect(alloOnTheWeb() == false)
+}

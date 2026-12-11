@@ -418,6 +418,15 @@ pub enum Query {
     Package(String),
     /// `.provider("so.oxy.commons.identity")`: a content provider, by its authority.
     Provider(String),
+    /// `.scheme("allo")`: another app on iOS, by a URL scheme it opens (`LSApplicationQueriesSchemes`, which
+    /// `InstalledApps.isInstalled` asks `canOpenURL` about). Android has no such entry and ignores it.
+    Scheme(String),
+}
+
+/// A URL scheme: lowercase letters, digits, `+`, `.` and `-`, starting with a letter.
+fn is_url_scheme(scheme: &str) -> bool {
+    scheme.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && scheme.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c))
 }
 
 /// The Android manifest's `<uses-permission>` lines: `base` (`android.permission.INTERNET`), then
@@ -464,12 +473,14 @@ impl AppSettings {
     /// The manifest's `<queries>` element: the packages and providers the app talks to; none
     /// when `queries:` lists none.
     pub fn android_queries(&self) -> String {
-        if self.queries.is_empty() {
+        if !self.queries.iter().any(|q| matches!(q, Query::Package(_) | Query::Provider(_))) {
             return String::new();
         }
         let mut out = String::from("  <queries>\n");
         for query in &self.queries {
             match query {
+                // iOS's: Android names apps by package.
+                Query::Scheme(_) => {}
                 Query::Package(name) => {
                     out.push_str(&format!("    <package android:name=\"{}\" />\n", xml_attribute(name)));
                 }
@@ -483,6 +494,18 @@ impl AppSettings {
         }
         out.push_str("  </queries>\n");
         out
+    }
+
+    /// The URL schemes iOS lets the app ask `canOpenURL` about (`Info.plist`'s `LSApplicationQueriesSchemes`): the
+    /// `queries:`' `.scheme`s, in their order.
+    pub fn ios_query_schemes(&self) -> Vec<String> {
+        self.queries
+            .iter()
+            .filter_map(|q| match q {
+                Query::Scheme(scheme) => Some(scheme.clone()),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -1815,11 +1838,7 @@ impl Eval<'_> {
         {
             for item in items {
                 if let Some((scheme, span)) = self.string(item, "a URL scheme") {
-                    let valid = scheme.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-                        && scheme
-                            .chars()
-                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+.-".contains(c));
-                    if !valid {
+                    if !is_url_scheme(&scheme) {
                         self.error(
                             Diagnostic::error("B0811", span, format!("\"{scheme}\" is not a URL scheme"))
                                 .label("a scheme is lowercase letters, digits, `+`, `.` and `-`, starting with a letter")
@@ -1990,7 +2009,9 @@ impl Eval<'_> {
             && let Some((items, _)) = self.array(v, "`queries:`")
         {
             for item in items {
-                let Some(kind) = self.member(&item, "query", &["package", "provider"]) else { continue };
+                let Some(kind) = self.member(&item, "query", &["package", "provider", "scheme"]) else {
+                    continue;
+                };
                 let Some(mut call) = self.labeled(item, &format!(".{kind}"), Some("name"), &["name"]) else {
                     continue;
                 };
@@ -2000,22 +2021,39 @@ impl Eval<'_> {
                 else {
                     continue;
                 };
-                // A provider is named by its authority, which may carry `-`; a package by its id.
-                let valid = if kind == "package" { is_android_name(&name) } else { is_authority(&name) };
+                // A provider is named by its authority, which may carry `-`; a package by its id; a scheme as a URL's.
+                let valid = match kind.as_str() {
+                    "package" => is_android_name(&name),
+                    "provider" => is_authority(&name),
+                    _ => is_url_scheme(&name),
+                };
                 if !valid {
+                    let (label, help) = match kind.as_str() {
+                        "package" => {
+                            ("an application id, such as \"so.oxy.commons\"", "write it as Android names it")
+                        }
+                        "provider" => (
+                            "a provider authority, such as \"so.oxy.commons.identity\"",
+                            "write it as Android names it",
+                        ),
+                        _ => (
+                            "a scheme is lowercase letters, digits, `+`, `.` and `-`, starting with a letter",
+                            "write the scheme alone, such as \"allo\", without `://`",
+                        ),
+                    };
                     self.error(
                         Diagnostic::error("B0811", span, format!("\"{name}\" is not a {kind} name"))
-                            .label(if kind == "package" {
-                                "an application id, such as \"so.oxy.commons\""
-                            } else {
-                                "a provider authority, such as \"so.oxy.commons.identity\""
-                            })
-                            .help("write it as Android names it")
+                            .label(label)
+                            .help(help)
                             .toolchain(SPEC),
                     );
                     continue;
                 }
-                let query = if kind == "package" { Query::Package(name) } else { Query::Provider(name) };
+                let query = match kind.as_str() {
+                    "package" => Query::Package(name),
+                    "provider" => Query::Provider(name),
+                    _ => Query::Scheme(name),
+                };
                 if !settings.queries.contains(&query) {
                     settings.queries.push(query);
                 }
@@ -3033,7 +3071,7 @@ let package = Package(
     id: "ai.gemies.app",
     permissions: ["so.oxy.permission.IDENTITY", .camera],
     declaredPermissions: ["so.oxy.permission.DEVICE_SESSION"],
-    queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity"), .provider("so.oxy.accounts.dev.devicesession")]
+    queries: [.package("so.oxy.commons"), .provider("so.oxy.commons.identity"), .provider("so.oxy.accounts.dev.devicesession"), .scheme("allo"), .scheme("oxy-auth+v1.x"), .scheme("allo")]
   ),
   targets: [.app("Gemies")]
 )"##,
@@ -3048,8 +3086,12 @@ let package = Package(
                 Query::Package("so.oxy.commons".into()),
                 Query::Provider("so.oxy.commons.identity".into()),
                 Query::Provider("so.oxy.accounts.dev.devicesession".into()),
+                Query::Scheme("allo".into()),
+                Query::Scheme("oxy-auth+v1.x".into()),
             ]
         );
+        // The schemes are iOS's (`LSApplicationQueriesSchemes`), each once; Android's `<queries>` leaves them out.
+        assert_eq!(m.app.ios_query_schemes(), ["allo", "oxy-auth+v1.x"]);
         assert_eq!(
             m.app.android_declared_permissions(),
             "  <permission android:name=\"so.oxy.permission.DEVICE_SESSION\" android:protectionLevel=\"signature\" />\n"
@@ -3064,6 +3106,24 @@ let package = Package(
         assert!(e.iter().any(|e| e.contains("\"not a name\" is not a permission name")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"x y\" is not a package name")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("intent")), "{e:?}");
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(queries: [.scheme(\"Allo\"), .scheme(\"allo://\"), .scheme(\"1allo\"), .scheme(\"allo\")]), targets: [.app(\"A\")])",
+        );
+        for bad in ["Allo", "allo://", "1allo"] {
+            assert!(
+                e.iter().any(|e| e.contains(&format!("B0811: \"{bad}\" is not a scheme name"))),
+                "{bad}: {e:?}"
+            );
+        }
+        assert_eq!(e.len(), 3, "{e:?}");
+        // An app that queries only schemes adds nothing to Android's manifest.
+        let m = parse(
+            "let package = Package(name: \"A\", app: App(queries: [.scheme(\"allo\")]), targets: [.app(\"A\")])",
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.android_queries(), "");
+        assert_eq!(m.app.ios_query_schemes(), ["allo"]);
     }
 
     /// `links:`: the web hosts the app opens, each a host alone.

@@ -611,6 +611,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/AppIntegrityExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/AppIntegrityExterns.kt"),
     ),
+    // InstalledApps.bloom's question: the package manager, for the packages the manifest's `<queries>` names.
+    (
+        "InstalledApps",
+        "so/oxy/bloom/std/InstalledAppsExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/InstalledAppsExterns.kt"),
+    ),
     // Haptics.bloom's effects: the system's predefined vibrations.
     (
         "Haptics",
