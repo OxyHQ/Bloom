@@ -57,6 +57,9 @@ pub struct Site {
     pub favicon_ico: bool,
     /// The link preview's picture (`socialImage:`).
     pub social: Option<Social>,
+    /// The route a share opens (`App(shareTarget:)`): the manifest's `share_target`, which an installed web app is offered for in
+    /// the system's share menu (the title, text and link it carries, as the route's query).
+    pub share_path: Option<String>,
     /// The files the icons are written from.
     source: IconSource,
 }
@@ -150,6 +153,7 @@ impl Site {
             touch_icon: None,
             favicon_ico: false,
             social: None,
+            share_path: None,
             source: IconSource::None,
         }
     }
@@ -193,6 +197,7 @@ impl Site {
             page_theme,
             base: crate::dom::normalize_base(base),
             url: app.url.as_ref().map(|u| u.trim_end_matches('/').to_string()),
+            share_path: app.share_target.as_ref().map(|t| t.path.clone()),
             ..Site::plain("", "/")
         };
         if let Some(file) = &app.social_image {
@@ -386,6 +391,19 @@ impl Site {
             .collect();
         if !icons.is_empty() {
             map.insert("icons".into(), Value::Array(icons));
+        }
+        // A share's title, text and link go to the route as its query (`GET`): the web shares no files without a service worker.
+        if let Some(path) = &self.share_path {
+            let mut params = std::collections::BTreeMap::new();
+            params.insert("title".into(), text("title"));
+            params.insert("text".into(), text("text"));
+            params.insert("url".into(), text("url"));
+            let mut target = std::collections::BTreeMap::new();
+            target.insert("action".into(), text(&format!("{}{}", self.base, path.trim_start_matches('/'))));
+            target.insert("method".into(), text("GET"));
+            target.insert("enctype".into(), text("application/x-www-form-urlencoded"));
+            target.insert("params".into(), Value::Object(params));
+            map.insert("share_target".into(), Value::Object(target));
         }
         json::write(&Value::Object(map)) + "\n"
     }
@@ -853,6 +871,14 @@ mod tests {
         let manifest = json::parse(&titled.manifest()).unwrap();
         assert_eq!(manifest.get("name").as_str(), Some("Mention"));
         assert_eq!(manifest.get("start_url").as_str(), Some("/app/"));
+        assert!(manifest.get("share_target").is_null());
+        // A share target: a share's title, text and link open the route, under the base.
+        titled.share_path = Some("/compose".into());
+        let manifest = json::parse(&titled.manifest()).unwrap();
+        let target = manifest.get("share_target");
+        assert_eq!(target.get("action").as_str(), Some("/app/compose"));
+        assert_eq!(target.get("method").as_str(), Some("GET"));
+        assert_eq!(target.get("params").get("text").as_str(), Some("text"));
     }
 
     /// The decoded sides of the PNGs a build wrote.

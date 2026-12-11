@@ -316,6 +316,7 @@ pub fn read(source: &str, filename: &str, root: &Path) -> Result<Manifest, Vec<D
                     "permissions" => s.permissions(value),
                     "queries" => s.queries(value),
                     "adaptiveIcon" => s.call("AdaptiveIcon", value),
+                    "shareTarget" => s.call("ShareTarget", value),
                     "widgets" => s.calls("Widget", value),
                     _ => s.literal(value),
                 }

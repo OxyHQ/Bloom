@@ -60,7 +60,8 @@ fn a_deep_link_opens_the_route_its_path_names() {
         "{manifest}"
     );
     assert!(
-        activity.contains("intent?.data?.let { Navigation.open(it) }")
+        activity.contains("(so.oxy.bloom.ui.BloomShareTarget.route(this, intent, null) ?: intent?.data)?.let { Navigation.open(it) }")
+            && !manifest.contains("android.intent.action.SEND")
             && activity.contains("override fun onNewIntent(intent: android.content.Intent)"),
         "{activity}"
     );
@@ -78,6 +79,56 @@ fn a_deep_link_opens_the_route_its_path_names() {
         "return nav.open(segments, query)",
     ] {
         assert!(navigation.contains(want), "{want}");
+    }
+}
+
+/// `App(shareTarget:)`: the manifest offers the app for a share of its types (and several files of its file types), and the activity
+/// hands a share to the route it names, at a cold start and while the app runs.
+#[test]
+fn a_share_opens_the_route_the_share_target_names() {
+    let root = std::env::temp_dir().join(format!("bloom-native-share-{}", std::process::id()));
+    let module = root.join("Sources/Share");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  app: App(id: \"org.mention.app\", shareTarget: ShareTarget(path: \"/compose\", types: [\"text/*\", \"image/*\", \"video/*\"])),\n  targets: [.module(\"Share\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case compose(text: String?, files: String?)\n}\n\n\
+         public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      Text(\"Hi\")\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let dir = root.join("project");
+    bloom_native::android::write_project(&dir, &program, "org.mention.app").expect("project");
+    let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
+    let activity = std::fs::read_to_string(dir.join("app/src/main/kotlin/org/mention/app/MainActivity.kt"))
+        .unwrap_or_default();
+    let runtime = bloom_native::android::runtime_sources(&program)
+        .into_iter()
+        .find(|file| file.path.ends_with("ShareTarget.kt"))
+        .expect("ShareTarget.kt")
+        .text;
+    let _ = std::fs::remove_dir_all(&root);
+    let send = "<action android:name=\"android.intent.action.SEND\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:mimeType=\"text/*\" />\n        <data android:mimeType=\"image/*\" />\n        <data android:mimeType=\"video/*\" />\n";
+    let multiple = "<action android:name=\"android.intent.action.SEND_MULTIPLE\" />\n        <category android:name=\"android.intent.category.DEFAULT\" />\n        <data android:mimeType=\"image/*\" />\n        <data android:mimeType=\"video/*\" />\n      </intent-filter>";
+    assert!(manifest.contains(send) && manifest.contains(multiple), "{manifest}");
+    assert_eq!(
+        activity
+            .matches("(so.oxy.bloom.ui.BloomShareTarget.route(this, intent, \"/compose\") ?: intent")
+            .count(),
+        2,
+        "{activity}"
+    );
+    for want in [
+        "appendQueryParameter(\"text\", it)",
+        "appendQueryParameter(\"title\", it)",
+        "appendQueryParameter(\"files\"",
+        "appendQueryParameter(\"fileTypes\"",
+    ] {
+        assert!(runtime.contains(want), "{want}");
     }
 }
 
