@@ -1,0 +1,339 @@
+// `TreeSection` (kit `src/sidebar/SidebarTreeSection.tsx` and `SidebarSection.tsx`, the sidebar's `tree`): one labelled section of the sidebar's tree, the app's rows
+// under its heading, each row opening into its own rows.
+//
+//     TreeSection(
+//       label: "Applications",
+//       items: apps.map { app in
+//         TreeItem(id: app.id, label: app.name, leading: { AppIcon(app) }, href: app.href, actions: { CopyAndOpen(app) }, actionsOnHover: true,
+//                  children: tabs(app), expanded: open[app.id] ?? false, onExpandedChange: { now in open[app.id] = now })
+//       },
+//       selected: current, collapsible: true, actions: { NewAppButton() }, actionsOnHover: true,
+//       loading: apps.loading, emptyLabel: "No applications yet",
+//     )
+//
+//   heading   the label (the tree's label step, the secondary text, one line), 6 in like the rows' content, its actions at its end 4 in; a `collapsible` section's
+//             label is a disclosure (a chevron one step under the glyph, the tertiary text, turned a quarter while open) that shows and hides the rows; 10 above them
+//   status    "Loading…" (the tertiary text), the error (the error text, a polite status) or `emptyLabel` with no rows, the tree's status step, 6 in, in place of rows
+//   rows      2 apart, each a full pill one step denser than the sidebar's own rows (`SidebarTreeMetrics`): the glyph's box, 8, the label (the secondary text; the
+//             text colour selected) and its second line, then its `meta` chip and its actions. A row that opens into rows has its disclosure lane before it (the glyph's
+//             box, 4 from the row), its rows under it 16 further in; when any row of the section opens, every row keeps the lane. Selected: the tertiary fill;
+//             hovered: the same. Actions `actionsOnHover` show while the pointer is over the row or the keyboard is in it, on a window with a fine pointer; on a touch
+//             screen they always show.
+//
+// Built from the nodes every backend draws: the web, Android and iOS draw the same tree.
+
+/// The tree's rows, one step denser than the sidebar's own at every size (the kit's `SIDEBAR_METRICS[size].tree`).
+public struct SidebarTreeMetrics {
+  /// A row's vertical inset.
+  public let padding: Double
+  /// The glyph's box, and the disclosure lane's side.
+  public let icon: Double
+  public let iconSize: IconSize
+  /// The label of the section and of every row.
+  public let label: Font
+  /// A row's `meta` chip and its second line.
+  public let meta: Font
+  /// The loading, error and empty lines.
+  public let status: Font
+}
+
+/// The tree's metrics at a sidebar size.
+public func sidebarTreeMetrics(_ size: SidebarSize) -> SidebarTreeMetrics {
+  switch size {
+  case .sm:
+    SidebarTreeMetrics(padding: 4.0, icon: 16.0, iconSize: .sm, label: .body2, meta: .caption2, status: .body2)
+  case .md:
+    SidebarTreeMetrics(padding: 5.0, icon: 20.0, iconSize: .md, label: .body, meta: .caption1, status: .body)
+  case .lg:
+    SidebarTreeMetrics(padding: 6.0, icon: 22.0, iconSize: "22", label: .headline, meta: .body2, status: .headline)
+  }
+}
+
+/// The room between a row's edge and its content, and the heading's (`TREE_INSET`, a compact list row's).
+public let TREE_INSET: Double = 6.0
+/// The room after a row's or the heading's actions (`TREE_ACTIONS_INSET`).
+public let TREE_ACTIONS_INSET: Double = 4.0
+/// One level of nesting: a row's content starts this much further in than its parent's (`TREE_INDENT`).
+public let TREE_INDENT: Double = 16.0
+
+/// One row of the tree (`SidebarTreeItem`): its key, label and what leads it, where it goes, its actions, and the rows it opens into.
+public struct TreeItem: Identifiable {
+  public let id: String
+  public let label: String
+  /// Its glyph, in the tree's glyph box (the secondary icon).
+  public var icon: Glyph? = none
+  /// What leads it in the glyph's place when it is not a glyph (`leading`): an application's icon, a person's picture.
+  public var leading: (() -> View)? = none
+  /// A second line under the label (`description`).
+  public var description: String? = none
+  /// A short chip at its end (`meta`): a count, a version.
+  public var meta: String? = none
+  /// Its address: the row is a link to it (the web's anchor: its address on hover, a new tab on a middle click), the current page announced while selected.
+  public var href: String? = none
+  /// What pressing it does (`onPress`), beside the section's `onSelect`.
+  public var onPress: (() -> Unit)? = none
+  /// Its actions at its end (`actions`: the row's icon buttons).
+  public var actions: (() -> View)? = none
+  /// Its actions show only while the row is hovered or holds the keyboard, with a fine pointer (`actionsVisibility: 'hover'`).
+  public var actionsOnHover: Bool = false
+  /// The rows it opens into (`items`).
+  public var children: [TreeItem] = []
+  /// Whether it is open (`open`). Without `onExpandedChange` the section keeps it from here.
+  public var expanded: Bool = false
+  /// The app's own open state (`onOpenChange`): told the disclosure's press.
+  public var onExpandedChange: ((Bool) -> Unit)? = none
+  /// Takes no press and draws its text quieter.
+  public var disabled: Bool = false
+}
+
+/// One labelled section of the sidebar's tree: its heading and its rows.
+public struct TreeSection: View {
+  public let label: String
+  public let items: [TreeItem]
+  /// The selected row's key (`selectedTreeItem`).
+  public var selected: String? = none
+  /// What pressing a row does with its key (`onTreeItemPress`), after the row's own `onPress`.
+  public var onSelect: (String) -> Unit = { _ in }
+  public var size: SidebarSize = .sm
+  /// The heading folds the section (`collapsible`): a disclosure that shows and hides its rows.
+  public var collapsible: Bool = false
+  /// The heading's actions at its end (`actions`).
+  public var actions: (() -> View)? = none
+  /// The heading's actions show only while the heading is hovered or holds the keyboard, with a fine pointer (`actionsVisibility: 'hover'`).
+  public var actionsOnHover: Bool = false
+  /// The rows are being read: "Loading…" in their place.
+  public var loading: Bool = false
+  /// The rows could not be read: what went wrong, in their place.
+  public var error: String? = none
+  /// What the section says with no rows.
+  public var emptyLabel: String? = none
+  /// The words of the loading line, in the app's language.
+  public var loadingLabel: String = "Loading…"
+  @State private var folded: Bool = false
+  @State private var opened: [String: Bool] = [:]
+  @State private var headingHovered: Bool = false
+
+  /// Whether a row is open: the app's state when it keeps it, else the section's.
+  func isOpen(_ item: TreeItem) -> Bool {
+    if item.onExpandedChange != none { return item.expanded }
+    return opened[item.id] ?? item.expanded
+  }
+
+  func toggle(_ item: TreeItem) {
+    let now = !isOpen(item)
+    if let change = item.onExpandedChange {
+      change(now)
+    } else {
+      var next = opened
+      next[item.id] = now
+      opened = next
+    }
+  }
+
+  func press(_ item: TreeItem) {
+    if let action = item.onPress { action() }
+    onSelect(item.id)
+  }
+
+  public var body: some View {
+    let metrics = sidebarTreeMetrics(size)
+    let shown = !collapsible || !folded
+    let reveal = !actionsOnHover || headingHovered || !Viewport.shared.regular
+    VStack(alignment: .leading, spacing: "10") {
+      HStack(alignment: .center, spacing: .sm) {
+        if collapsible {
+          HStack(alignment: .center, spacing: "2xs") {
+            Text(label).font(metrics.label).weight(.medium).foreground(.muted).lines(1).shrink(.normal)
+            Icon(.arrowRightS).size(metrics.iconSize).foreground(.textTertiary).rotation(shown ? .quarter : .none)
+          }
+          .corner("6")
+          .when(.focused) { v in v.ring(.primary, .thick) }
+          .role(.button)
+          .accessibilityState(expanded: shown)
+          .label(label)
+          .id("tree-disclosure")
+          .onPress { folded = !folded }
+          .shrink(.normal)
+        } else {
+          Text(label).font(metrics.label).weight(.medium).foreground(.muted).lines(1).role(.header).shrink(.normal)
+        }
+        Spacer()
+        if let actions {
+          HStack(alignment: .center, spacing: .none) { actions() }
+            .opacity(reveal ? .opaque : .transparent)
+            .shrink(.never)
+        }
+      }
+      .padding(.leading, TREE_INSET)
+      .padding(.trailing, actions != none ? TREE_ACTIONS_INSET : TREE_INSET)
+      .frame(width: .full)
+      .corner(.full)
+      .onHover({ headingHovered = true }, { headingHovered = false })
+      .id("tree-heading")
+      if shown {
+        VStack(alignment: .leading, spacing: .xs) {
+          if loading {
+            Text(loadingLabel).font(metrics.status).foreground(.textTertiary).padding(.horizontal, TREE_INSET)
+          } else if let error {
+            Text(error).font(metrics.status).foreground(.errorText).liveRegion(.polite).padding(.horizontal, TREE_INSET)
+          } else if items.isEmpty {
+            if let emptyLabel {
+              Text(emptyLabel).font(metrics.status).foreground(.textTertiary).padding(.horizontal, TREE_INSET)
+            }
+          } else {
+            TreeRows(
+              items: items, nests: treeNests(items), selected: selected, metrics: metrics, isOpen: { item in isOpen(item) },
+              onToggle: { item in toggle(item) }, onPress: { item in press(item) },
+            )
+          }
+        }
+        .label(label)
+        .frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+    .id("tree-section")
+  }
+}
+
+/// What a row says of itself: its label, then its second line ("Acme, Admin").
+public func treeItemName(_ item: TreeItem) -> String {
+  guard let description = item.description else { return item.label }
+  return "\(item.label), \(description)"
+}
+
+/// Whether any row of the section opens into rows: then every row keeps the disclosure lane, so their glyphs line up (`nests`).
+public func treeNests(_ items: [TreeItem]) -> Bool {
+  items.contains(where: { item in !item.children.isEmpty })
+}
+
+/// A row as it is drawn: the row, and how deep it is.
+public struct TreeLine: Identifiable {
+  public let item: TreeItem
+  public let depth: Int
+  public var id: String { item.id }
+}
+
+/// The rows a section shows, in order: each row, then the rows it opens into while it is open, a level deeper (`open` says which are).
+public func treeLines(_ items: [TreeItem], _ open: (TreeItem) -> Bool) -> [TreeLine] {
+  var out: [TreeLine] = []
+  var stack: [TreeLine] = []
+  for item in items.reversed() { stack.append(TreeLine(item: item, depth: 0)) }
+  while let line = stack.popLast() {
+    out.append(line)
+    if !line.item.children.isEmpty && open(line.item) {
+      for child in line.item.children.reversed() { stack.append(TreeLine(item: child, depth: line.depth + 1)) }
+    }
+  }
+  return out
+}
+
+/// The section's rows, 2 apart, each nested row under the row it opens from.
+struct TreeRows: View {
+  let items: [TreeItem]
+  let nests: Bool
+  let selected: String?
+  let metrics: SidebarTreeMetrics
+  let isOpen: (TreeItem) -> Bool
+  let onToggle: (TreeItem) -> Unit
+  let onPress: (TreeItem) -> Unit
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: "2xs") {
+      for line in treeLines(items, isOpen) {
+        TreeRow(
+          item: line.item, depth: line.depth, nests: nests, selected: selected == line.item.id, open: isOpen(line.item), metrics: metrics,
+          onToggle: { onToggle(line.item) }, onPress: { onPress(line.item) },
+        )
+        .id(line.item.id)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// One row: its disclosure lane, then the row itself (its glyph, its words, its chip, its actions).
+struct TreeRow: View {
+  let item: TreeItem
+  let depth: Int
+  let nests: Bool
+  let selected: Bool
+  let open: Bool
+  let metrics: SidebarTreeMetrics
+  let onToggle: () -> Unit
+  let onPress: () -> Unit
+  @State private var hovered: Bool = false
+
+  var body: some View {
+    // Nested, its content starts a level further in; with a lane, the inset comes before it.
+    let inset = TREE_INSET + Double(depth) * TREE_INDENT
+    let reveal = !item.actionsOnHover || hovered || !Viewport.shared.regular
+    let ink: Color = item.disabled ? .textTertiary : (selected ? .foreground : .muted)
+    let body = HStack(alignment: .center, spacing: .sm) {
+      if let icon = item.icon {
+        ZStack { Icon(icon).size(metrics.iconSize).foreground(.muted) }
+          .frame(width: metrics.icon, height: metrics.icon)
+          .shrink(.never)
+          .accessibilityHidden()
+      } else if let leading = item.leading {
+        ZStack { leading() }
+          .frame(width: metrics.icon, height: metrics.icon)
+          .shrink(.never)
+          .accessibilityHidden()
+      }
+      VStack(alignment: .leading, spacing: .none) {
+        Text(item.label).font(metrics.label).weight(.medium).foreground(ink).lines(1)
+        if let description = item.description {
+          Text(description).font(metrics.meta).foreground(.textTertiary).lines(1)
+        }
+      }
+      .grow()
+      .shrink(.normal)
+    }
+    .padding(.horizontal, nests ? TREE_INSET : inset)
+    .padding(.vertical, metrics.padding)
+    .grow()
+    .shrink(.normal)
+    .onPress { if !item.disabled { onPress() } }
+    let name = treeItemName(item)
+    HStack(alignment: .center, spacing: .none) {
+      if nests {
+        if !item.children.isEmpty {
+          ZStack { Icon(.arrowRightS).size(metrics.iconSize).foreground(.textTertiary).rotation(open ? .quarter : .none) }
+            .frame(width: metrics.icon, height: metrics.icon)
+            .shrink(.never)
+            .corner("6")
+            .when(.focused) { v in v.ring(.primary, .thick) }
+            .role(.button)
+            .accessibilityState(expanded: open)
+            .label(open ? "Collapse \(item.label)" : "Expand \(item.label)")
+            .id("tree-disclosure")
+            .onPress { onToggle() }
+            .padding(.trailing, .xs)
+        }
+      }
+      if let href = item.href {
+        body.label(name).accessibilityState(selected: selected).link(href)
+      } else {
+        body.role(.button).label(name).accessibilityState(selected: selected, disabled: item.disabled)
+      }
+      if let meta = item.meta {
+        Text(meta).font(metrics.meta).weight(.medium).foreground(.muted).lines(1).padding(.horizontal, .xs).background(.mutedFill).corner(.xs).shrink(.never)
+      }
+      if let actions = item.actions {
+        HStack(alignment: .center, spacing: .none) { actions() }
+          .opacity(reveal ? .opaque : .transparent)
+          .shrink(.never)
+      }
+    }
+    // A row that opens into nothing keeps the lane's room (its glyph's box and the 4 after it) as its own inset, so the glyphs line up.
+    .padding(.leading, nests ? (item.children.isEmpty ? inset + metrics.icon + 4.0 : inset) : 0.0)
+    .padding(.trailing, item.actions != none ? TREE_ACTIONS_INSET : 0.0)
+    .frame(width: .full)
+    .background(selected ? .popover : .transparent)
+    .corner(.full)
+    .when(.hovered) { v in v.background(.popover) }
+    .onHover({ hovered = true }, { hovered = false })
+    .id("tree-row")
+  }
+}

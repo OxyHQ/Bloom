@@ -20,3 +20,35 @@ test("a team's menu is named by its own label, else after the team") {
   #expect(team.menuLabel == none)
   #expect(!team.person)
 }
+
+func app(_ id: String, _ tabs: [TreeItem]) -> TreeItem {
+  TreeItem(id: id, label: id.uppercased(), description: tabs.isEmpty ? none : "\(tabs.count) pages", children: tabs)
+}
+
+test("a tree row says its label, then its second line") {
+  #expect(treeItemName(TreeItem(id: "a", label: "Acme")) == "Acme")
+  #expect(treeItemName(TreeItem(id: "a", label: "Acme", description: "Admin")) == "Acme, Admin")
+}
+
+test("a section nests when any of its rows opens into rows, so every row keeps the lane") {
+  #expect(!treeNests([app("a", []), app("b", [])]))
+  #expect(treeNests([app("a", []), app("b", [TreeItem(id: "b/general", label: "General")])]))
+  #expect(!treeNests([]))
+}
+
+test("the tree is one step denser than the sidebar's rows at every size") {
+  #expect(sidebarTreeMetrics(.sm).icon == 16.0)
+  #expect(sidebarTreeMetrics(.md).icon == 20.0)
+  #expect(sidebarTreeMetrics(.lg).padding == 6.0)
+}
+
+test("a section shows each row, then the rows it opens into while open, a level deeper") {
+  let items = [app("a", [TreeItem(id: "a/x", label: "X")]), app("b", [TreeItem(id: "b/y", label: "Y", children: [TreeItem(id: "b/y/z", label: "Z")])])]
+  let closed = treeLines(items, { _ in false })
+  #expect(closed.map { line in line.item.id } == ["a", "b"])
+  let all = treeLines(items, { _ in true })
+  #expect(all.map { line in line.item.id } == ["a", "a/x", "b", "b/y", "b/y/z"])
+  #expect(all.map { line in line.depth } == [0, 1, 0, 1, 2])
+  let onlyB = treeLines(items, { item in item.id == "b" })
+  #expect(onlyB.map { line in line.item.id } == ["a", "b", "b/y"])
+}
