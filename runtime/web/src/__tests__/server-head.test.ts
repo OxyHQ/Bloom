@@ -5,6 +5,7 @@
 
 import {
   installRoutes,
+  m$documentLanguage,
   m$documentLink,
   m$documentMeta,
   m$documentStructuredData,
@@ -14,6 +15,7 @@ import {
   VStack,
 } from '../index';
 import { navigationBack, navigationPush, navigationRoot } from '../navigator';
+import { localeChanged } from '../locale';
 import { addressChanged } from '../page-address';
 import { resetServerHead } from '../server-head';
 import { traversed } from './traversal';
@@ -49,6 +51,7 @@ beforeEach(() => {
   history.replaceState({}, '', '/p/1');
   document.head.innerHTML = SERVER_HEAD;
   document.documentElement.setAttribute('lang', 'en');
+  document.documentElement.removeAttribute('data-bloom-lang');
   resetServerHead();
 });
 afterEach(() => {
@@ -219,4 +222,40 @@ describe('a stack’s screens', () => {
     await traversed();
     expect(document.title).toBe('Mention');
   });
+});
+
+it('keeps the server’s content language over the app’s locale at that address, then the app’s is the page’s', () => {
+  document.documentElement.setAttribute('lang', 'es');
+  document.documentElement.setAttribute('data-bloom-lang', 'server');
+  resetServerHead();
+  localeChanged('en');
+  expect(document.documentElement.getAttribute('lang')).toBe('es');
+  go('/explore');
+  expect(document.documentElement.getAttribute('lang')).toBe('en');
+  expect(document.documentElement.hasAttribute('data-bloom-lang')).toBe(false);
+  // The app's locale is the page's language from then on.
+  localeChanged('fr');
+  expect(document.documentElement.getAttribute('lang')).toBe('fr');
+});
+
+it('holds a view’s language claim under the server’s, and shows it once the page has left', () => {
+  document.documentElement.setAttribute('lang', 'es');
+  document.documentElement.setAttribute('data-bloom-lang', 'server');
+  resetServerHead();
+  localeChanged('en');
+  draw(() => m$documentLanguage(Text('x'), 'de'));
+  expect(document.documentElement.getAttribute('lang')).toBe('es');
+  go('/explore');
+  expect(document.documentElement.getAttribute('lang')).toBe('de');
+});
+
+it('a page served with only its content language still lets it go', () => {
+  document.head.innerHTML = '<title>Mention</title>';
+  document.documentElement.setAttribute('lang', 'pt');
+  document.documentElement.setAttribute('data-bloom-lang', 'server');
+  resetServerHead();
+  localeChanged('en');
+  expect(document.documentElement.getAttribute('lang')).toBe('pt');
+  go('/explore');
+  expect(document.documentElement.getAttribute('lang')).toBe('en');
 });

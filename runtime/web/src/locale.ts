@@ -4,12 +4,20 @@
 // waited for) changes it. Nothing is mounted again: each binding runs again where it is, and the screens keep their state.
 //
 // The standard library owns which locale it is (its catalogs, the stored preference); this owns only that it changed, and
-// the page's `<html lang>` and `dir`, which follow it.
+// the page's `<html lang>` and `dir`, which follow it (`lang` once the server's content language has gone, `server-head.ts`).
 
 import { $signal } from './reactive';
+import { serverSays } from './server-head';
 
 const [version, setVersion] = /* @__PURE__ */ $signal(0);
 let changes = 0;
+/** The app's language, as last said: the page's `lang` once the server's (its content's) has gone. */
+let current = '';
+
+/** The app's language (empty before the first). */
+export function currentLocale(): string {
+  return current;
+}
 
 /** Reads the page's language: the computation around the read runs again when it changes. */
 export function localeRead(): void {
@@ -56,9 +64,12 @@ export function localeDirection(identifier: string): 'ltr' | 'rtl' {
  */
 export function localeChanged(identifier: string): void {
   setVersion(++changes);
+  if (identifier) current = identifier;
   const root = globalThis.document?.documentElement;
   if (!root || !identifier) return;
-  if (root.getAttribute('lang') !== identifier) root.setAttribute('lang', identifier);
+  // A page served with its content's language keeps it while it is at that address (`server-head.ts`); the direction is the app's.
+  if (!serverSays('lang') && root.getAttribute('lang') !== identifier)
+    root.setAttribute('lang', identifier);
   const direction = localeDirection(identifier);
   if (root.getAttribute('dir') !== direction) root.setAttribute('dir', direction);
 }

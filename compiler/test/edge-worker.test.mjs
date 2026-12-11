@@ -140,7 +140,8 @@ test("a page is the build's page with the origin's head, body and noscript in it
   // What the build's head has for itself stays.
   assert.match(html, /name="theme-color"/);
   assert.match(html, /rel="manifest"/);
-  assert.match(html, /<html lang="es">/);
+  // The content's language, marked as the server's so the runtime keeps it over the app's locale at this address.
+  assert.match(html, /<html data-bloom-lang="server" lang="es">/);
   assert.match(
     html,
     /<body><div id="mention-prerender">Hello<\/div><noscript>Hello world<\/noscript><div id="root">/,
