@@ -52,7 +52,11 @@ widened by the sources listed (`connect`, `images`, `media`, `fonts`, `scripts`,
 `upgrade-insecure-requests`. A script the document origin merges into the head is never hashed, so it never runs. `sensitive` adds `no-referrer`,
 `form-action 'none'`, a `Permissions-Policy` with every powerful feature off (WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.
 No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers its opener through `window.opener`. When the build's page cannot be read the
-answer is a 503, never a page without its policy.
+answer is a 503, never a page without its policy. `webAssembly: true` adds `'wasm-unsafe-eval'` to `script-src` (a page that compiles an
+engine shipped as wasm, Mention's chats: WebAssembly runs, JavaScript's `eval` never does); `trustedTypes: true` adds `require-trusted-types-for
+'script'` and `trusted-types bloom-structured-data` (the runtime writes no markup from strings and makes one policy, for JSON-LD, which passes only
+JSON); `embeds` lists addresses other sites may frame (`/embed/[id]`, file-route syntax): their pages say `frame-ancestors *` and send no
+`X-Frame-Options`, and every other page stays unframable.
 
 ### The Worker
 
