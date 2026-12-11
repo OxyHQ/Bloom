@@ -95,3 +95,6 @@ test("Bloom's own words have their English without a catalog") {
 test("the web proves the app by its origin: no integrity method, and a Play Integrity token is unsupported") {
   #expect(await integrityOnTheWeb() == "none unsupported")
 }
+test("a page nothing frames hears nothing from a parent and posts nothing") {
+  #expect(parentOnTheWeb() == "false false")
+}

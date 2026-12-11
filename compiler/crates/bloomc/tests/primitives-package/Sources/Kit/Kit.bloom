@@ -151,3 +151,11 @@ public func integrityOnTheWeb() async -> String {
     return "\(method) failed"
   }
 }
+
+/// A page `bloom test` runs is framed by nothing: it hears nothing and posts nothing.
+public func parentOnTheWeb() -> String {
+  let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { _ in }
+  stop()
+  let posted = ParentWindow.post(jsonObject(["type": String.encode("ready")]), to: "https://mention.earth")
+  return "\(ParentWindow.isFramed) \(posted)"
+}

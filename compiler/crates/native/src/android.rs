@@ -599,6 +599,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/SecretVaultExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/SecretVaultExterns.kt"),
     ),
+    // ParentWindow.bloom's: no parent window on Android.
+    (
+        "ParentWindow",
+        "so/oxy/bloom/std/ParentWindowExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ParentWindowExterns.kt"),
+    ),
     // AppIntegrity.bloom's proof: Google Play Integrity's standard request (its library linked only then, below).
     (
         "AppIntegrity",

@@ -1,0 +1,50 @@
+// Bloom (I/O): `ParentWindow`, the page that frames this one: the other side of a `WebContent` line, for a page an app embeds
+// on purpose (Allo's frame, whose keys never reach the app that frames it).
+//
+//     let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { message in
+//       if message.data["type"]?.string == "send" {
+//         _ = ParentWindow.post(jsonObject(["type": String.encode("sent")]), to: message.origin)
+//       }
+//     }
+//
+// The web reads the window's `message` events whose source is its parent and whose origin is one of `allowedOrigins`
+// (exact origins; nothing else is read), and posts to the parent at one origin, never `*`. A message is JSON both ways and
+// travels as its JSON text, which `WebContent`'s `onMessage` reads on every platform. A page that is not framed (opened on
+// its own) hears nothing and posts nothing. Android and iOS have no parent window: `isFramed` is false there.
+
+extern module "./parent-window" {
+  /// Whether a parent window frames this page.
+  private func parentWindowFramed() -> Bool
+  /// Calls `onMessage(origin, jsonText)` for each message the parent posts from one of `allowed`; returns the call that stops it.
+  private func parentWindowListen(_ allowed: [String], _ onMessage: (String, String) -> Void) -> () -> Void
+  /// Posts `text` (JSON) to the parent at `origin`: false when there is no parent.
+  private func parentWindowPost(_ origin: String, _ text: String) -> Bool
+}
+
+/// One message the framing page posted.
+public struct ParentMessage: Equatable {
+  /// Its exact origin (`https://mention.earth`).
+  public let origin: String
+  public let data: JSONValue
+}
+
+/// The page that frames this one.
+public struct ParentWindow {
+  /// Whether this page is framed by another.
+  public static var isFramed: Bool { parentWindowFramed() }
+
+  /// Calls `onMessage` for each message the parent posts from one of `allowedOrigins`, from now on; returns the call that stops it.
+  /// A message that is not JSON is dropped.
+  public static func listen(allowedOrigins: [String], _ onMessage: (ParentMessage) -> Void) -> () -> Void {
+    parentWindowListen(allowedOrigins) { origin, text in
+      if let data = try? JSON.parse(text) {
+        onMessage(ParentMessage(origin: origin, data: data))
+      }
+    }
+  }
+
+  /// Posts `message` to the parent at `origin` (one of the origins it heard from): false when no parent frames this page.
+  public static func post(_ message: JSONValue, to origin: String) -> Bool {
+    parentWindowPost(origin, JSON.stringify(message))
+  }
+}
