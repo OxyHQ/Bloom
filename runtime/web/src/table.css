@@ -183,3 +183,29 @@
     transition: none;
   }
 }
+/* `.style(.inset)`: the dashboard's flex-row table. Its rows are inset by a 12 leading gutter (the first track is 12 wider, `table.ts`): the
+   header's fill and hairlines still run edge to edge, a body row's hairline (its cells') starts after the gutter, and the first column
+   is flush against it. A selected row takes no fill, a sorted column's label reads in the foreground, and the empty state is a 40 band. */
+.bl-table-inset .bl-table-row {
+  padding-left: 12px;
+}
+.bl-table-inset .bl-table-body > .bl-table-row:not(:last-child) {
+  border-bottom: 0;
+}
+.bl-table-inset .bl-table-body > .bl-table-row:not(:last-child) > .bl-table-cell {
+  border-bottom: 1px solid var(--color-divider, var(--border));
+}
+.bl-table-inset .bl-table-row > .bl-table-cell:first-child {
+  padding-left: 0;
+  padding-right: 0;
+}
+.bl-table-inset .bl-table-row[aria-selected="true"] {
+  background: none;
+}
+.bl-table-inset .bl-table-column:is([aria-sort="ascending"], [aria-sort="descending"]) {
+  color: var(--foreground);
+}
+.bl-table-inset .bl-table-empty {
+  height: auto;
+  padding: 40px 12px;
+}

@@ -1143,7 +1143,7 @@
     "socialIntent": ["continue", "signIn", "signUp"],
     "galleryStyle": ["overlay", "page"],
     "galleryIndicator": ["dots", "thumbnails"],
-    "dataTableStyle": ["table", "inset"],
+    "tableStyle": ["table", "inset"],
     "agentMood": ["neutral", "sad"],
     "composerButtonTone": ["plain", "accent"],
     "attachmentLayout": ["grid", "list"],
@@ -1390,7 +1390,16 @@
   },
   "lengths": {
     "$comment": "A length, one contract on every platform: a token of a length set (a point value of `scales.space`, negated by a leading '-', or a share of the parent of `scales.length`: full, 1/2 … 4/5, fit, auto), any percentage of the parent ('55%', which the checker takes wherever the `length` set is read, as `edgeDistance` lists its own), or points (a number the view computes). An app's `defineTokens` length (`space: { name: \"55%\", gutter: 20 }`) is one too: a percentage is a share, a number points. The DOM writes it as CSS (a token's value, 'N%', 'Npx'); Compose as a `Dp`, a `LengthFraction` (`fillMaxWidth(f)`) or `LengthFit`, which meet in `bloomFrame(width: Any?)`; SwiftUI as `Tokens.Length`, a struct of the token as written and its measure (points, a share, fit or auto) that a string, an integer or a float literal makes, and every set listed here is that one type (`Tokens.Space`, `Tokens.Padding`… are its aliases), with a computed number a `Double`. A share is of the room the parent offers where a frame reads it (width, height and their bounds) and where a pinned view's edge does; where a gap or a padding reads one the native platforms have no twin of CSS's percentage padding, and it is no room.",
-    "sets": ["length", "space", "padding", "margin", "edgeDistance", "columnWidth", "panelWidth"]
+    "sets": [
+      "length",
+      "space",
+      "padding",
+      "margin",
+      "edgeDistance",
+      "columnWidth",
+      "panelWidth",
+      "tableWidth"
+    ]
   },
   "points": {
     "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes), its scale (SwiftUI's .scaleEffect(s), a factor the view computes: a sticker pinched to its size); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
@@ -1405,7 +1414,8 @@
       "rotation",
       "scale",
       "breakpoint",
-      "panelWidth"
+      "panelWidth",
+      "tableWidth"
     ]
   },
   "numbers": {
@@ -4194,19 +4204,25 @@
       "modifiers": ["tint", "trackTint", "thickness", "trailing", "rangeLabels"],
       "tint": "color"
     },
-    "table": { "constructors": ["Table"], "modifiers": ["size", "minWidth"], "size": "tableSize" },
+    "table": {
+      "constructors": ["Table"],
+      "modifiers": ["size", "minWidth", "style"],
+      "size": "tableSize",
+      "style": "tableStyle",
+      "params": { "minWidth": ["tableWidth"] }
+    },
     "tableHeader": { "constructors": ["TableHeader"], "modifiers": [] },
     "tableColumn": {
       "constructors": ["TableColumn"],
       "modifiers": ["width", "share", "minWidth", "align", "sort", "prefix"],
-      "params": { "align": ["tableAlign"] }
+      "params": { "width": ["tableWidth"], "minWidth": ["tableWidth"], "align": ["tableAlign"] }
     },
     "tableBody": { "constructors": ["TableBody"], "modifiers": ["emptyState"] },
     "tableRow": { "constructors": ["TableRow"], "modifiers": ["selected"] },
     "tableCell": {
       "constructors": ["TableCell"],
       "modifiers": ["width", "share", "minWidth", "align"],
-      "params": { "align": ["tableAlign"] }
+      "params": { "width": ["tableWidth"], "minWidth": ["tableWidth"], "align": ["tableAlign"] }
     },
     "listItem": {
       "constructors": ["ListItem", "PersonRow", "CallRow", "ConversationRow"],
@@ -4793,50 +4809,6 @@
     "inlineMarkdown": {
       "constructors": ["InlineMarkdown"],
       "modifiers": ["streaming", "onLinkPress", "plainRun", "linkView", "suffix"]
-    },
-    "dataTable": {
-      "constructors": ["DataTable"],
-      "modifiers": [
-        "title",
-        "summary",
-        "toolbar",
-        "sorting",
-        "rowSelection",
-        "pageSize",
-        "page",
-        "size",
-        "sizeToggle",
-        "bordered",
-        "emptyState",
-        "minWidth",
-        "style",
-        "labels"
-      ],
-      "size": "tableSize",
-      "style": "dataTableStyle"
-    },
-    "dataColumn": {
-      "constructors": ["DataColumn"],
-      "universal": false,
-      "modifiers": [
-        "label",
-        "width",
-        "share",
-        "minWidth",
-        "basis",
-        "align",
-        "cell",
-        "sortable",
-        "sortsDescendingFirst"
-      ],
-      "params": { "basis": ["space"], "align": ["tableAlign"] }
-    },
-    "dataTableFilter": { "constructors": ["DataTableFilter"], "modifiers": ["disabled"] },
-    "dataTableSearch": { "constructors": ["DataTableSearch"], "modifiers": ["placeholder"] },
-    "dataTableSelect": {
-      "constructors": ["DataTableSelect"],
-      "modifiers": ["size", "disabled"],
-      "size": "tableSize"
     },
     "sortableChipRow": {
       "constructors": ["SortableChipRow"],
@@ -5592,7 +5564,6 @@
       "modifiers": ["style"],
       "style": "outlineNavStyle"
     },
-    "pagination": { "constructors": ["Pagination"], "modifiers": [] },
     "progressiveBlur": { "constructors": ["ProgressiveBlur"], "modifiers": [] },
     "addressRow": {
       "constructors": ["AddressRow"],
@@ -5661,11 +5632,6 @@
     "menuItemOptions": {
       "constructors": ["MenuItemOptions"],
       "modifiers": ["disabled", "value", "quantity"]
-    },
-    "rowActions": {
-      "constructors": ["RowActions"],
-      "modifiers": ["style"],
-      "style": "rowActionStyle"
     },
     "rowActionButton": {
       "constructors": ["RowActionButton"],
@@ -6000,11 +5966,6 @@
     "Gallery": ["value"],
     "MeetingScheduler": ["binding", "value", "value", "string"],
     "InlineMarkdown": ["value"],
-    "DataTable": ["value", "value", "...children"],
-    "DataColumn": ["string", "value", "value?"],
-    "DataTableFilter": ["binding", "string", "value"],
-    "DataTableSearch": ["binding", "string"],
-    "DataTableSelect": ["binding", "string", "value", "value"],
     "SortableChipRow": ["...children"],
     "SortableChip": ["string", "string", "view"],
     "Viewport": ["...children"],
@@ -6227,7 +6188,6 @@
     "RouteStops": ["value", "value?"],
     "ConnectionDots": ["view", "view", "value?"],
     "OutlineNav": ["value", "value?"],
-    "Pagination": ["binding", "number", "value?"],
     "ProgressiveBlur": ["value?"],
     "AddressRow": ["string", "value?"],
     "AddressList": ["value", "value?"],
@@ -6246,7 +6206,6 @@
     "CartTipPicker": ["binding", "value", "value?"],
     "MenuItemRow": ["string", "value"],
     "MenuItemOptions": ["value", "value"],
-    "RowActions": ["string", "value?"],
     "RowActionButton": ["value", "string", "value?"],
     "SwipeRow": ["view", "value", "value?"],
     "ThemeToggle": ["value?"]

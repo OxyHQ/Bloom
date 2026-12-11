@@ -1,0 +1,300 @@
+// DataTable: the advanced data table, Bloom's `Table` with a toolbar, sorting, row selection and pagination. Filtering stays outside:
+// the screen filters `rows`, the table sorts and pages them (`DataRows.bloom`).
+//
+//     @State private var query = ""
+//     @State private var status = "all"
+//     @State private var page = 1
+//
+//     DataTable(
+//       rows: invoices.filter { matches($0, query, status) },
+//       columns: [
+//         DataColumn(id: "number", header: "Invoice", value: { .text($0.number) }, basis: 160.0),
+//         DataColumn(id: "amount", header: "Amount", value: { .number($0.amount) }, cell: { Text($0.total) }, width: 120.0, align: .end),
+//         DataColumn(id: "actions", header: "", headerLabel: "Actions", cell: { invoice in
+//           RowActions(name: invoice.number, actions: [RowActionItem(icon: .download, label: "Download") { download(invoice) }])
+//         }, width: 56.0, align: .end),
+//       ],
+//       id: { $0.id },
+//       label: "Invoices",
+//       title: "Invoices",
+//       summary: "\(invoices.count) invoices",
+//       toolbar: HStack(spacing: "10") {
+//         DataTableFilter(value: $status, label: "Status", options: statuses)
+//         DataTableSearch(text: $query, label: "Search invoices")
+//       },
+//       defaultSort: DataSort(columnId: "number", direction: .descending),
+//       page: page,
+//       onPageChange: { page = $0 },
+//       emptyState: EmptyState("No invoices yet"),
+//       minWidth: 640.0,
+//       layout: .inset,
+//     )
+//
+//   surface     bordered: the `input` hairline, a 16 corner, 8 above; 12 below when it pages
+//   toolbar     12 in, 4 above and below, 12 apart; the title (muted) over the summary (foreground, wraps), both body medium; the
+//               controls 10 apart, wrapping onto further lines when the row has no room
+//   table       8 under the toolbar; `minWidth` scrolls it sideways in a narrower frame
+//   selection   a checkbox before the first column's content, 8 apart; the header's checks every row of the page
+//   footer      a hairline over it (the inset layout's starts after its gutter), 12 in and 12 above, `Pagination`
+//
+// `layout: .inset` is the dashboard's flex-row table (`Table.style(.inset)`): a 12 leading gutter the first column is flush against,
+// row hairlines after it, no selection's fill, a sorted column's label in the foreground and a 40 band for the empty state.
+
+/// The table's two row recipes: its own, or the dashboard's inset rows.
+public enum DataTableLayout: Equatable {
+  case table
+  case inset
+}
+
+/// A column of a `DataTable`: its header, the value it sorts by and writes, the cell it draws instead, and its layout.
+public struct DataColumn<Row> {
+  /// Its stable id: the sort's key.
+  public let id: String
+  /// Its header's label (empty for an actions column, which `headerLabel` names).
+  public let header: String
+  /// The header's name for assistive tech when its label is empty or says less.
+  public var headerLabel: String? = none
+  /// The row's value: what the column sorts by, and what a cell writes when the column draws none (`cell`).
+  public var value: ((Row) -> DataValue)? = none
+  /// What a cell draws, in place of the value's text.
+  public var cell: ((Row) -> View)? = none
+  /// A fixed width, in points.
+  public var width: Double? = none
+  /// A share of the width the fixed columns leave (1 by default).
+  public var share: Double? = none
+  /// A preferred width, in points, that grows and shrinks in proportion with the other `basis` columns (its share of the room).
+  public var basis: Double? = none
+  /// The least width, in points.
+  public var minWidth: Double? = none
+  /// Where its header and cells sit across the column.
+  public var align: TableAlign = .start
+  /// Whether its header sorts: by default, when it has a `value`.
+  public var sortable: Bool? = none
+  /// Whether its first press sorts descending: by default, unless its first value is text.
+  public var sortsDescendingFirst: Bool? = none
+}
+
+/// A data table: the rows sorted by the pressed column and paged, a toolbar over them, and a checkbox per row when it selects.
+public struct DataTable<Row>: View {
+  /// Every row, already filtered.
+  public let rows: [Row]
+  public let columns: [DataColumn<Row>]
+  /// A row's stable id: its key and its selection's.
+  public let id: (Row) -> String
+  /// The table's name for assistive tech.
+  public let label: String
+  /// The muted caption over the summary ("Total results").
+  public var title: String? = none
+  /// The line under the title ("48 customers"); it wraps.
+  public var summary: String? = none
+  /// The controls at the toolbar's trailing end: filters, a search.
+  public var toolbar: View? = none
+  /// The sort it starts with; `none` is the rows' own order.
+  public var defaultSort: DataSort? = none
+  /// A checkbox before every row's first column and one for the whole page in its header.
+  public var selectable: Bool = false
+  /// The chosen rows' ids, when the screen holds them (with `onSelectionChange`); else the table does.
+  public var selectedRowIds: [String]? = none
+  public var onSelectionChange: (([String]) -> Void)? = none
+  /// Rows per page.
+  public var pageSize: Int = 8
+  /// The current page (from 1), when the screen holds it (with `onPageChange`); else the table does.
+  public var page: Int? = none
+  public var onPageChange: ((Int) -> Void)? = none
+  /// Its own hairline, corner and top inset; `false` in a surface that already draws them (a dialog, a sheet, a card).
+  public var bordered: Bool = true
+  /// What an empty table shows (a `Text`, an `EmptyState`).
+  public var emptyState: View? = none
+  /// Its least width, in points: a narrower frame scrolls it sideways.
+  public var minWidth: Double? = none
+  public var layout: DataTableLayout = .table
+
+  @State private var ownSort: DataSort? = defaultSort
+  @State private var ownPage: Int = 1
+  @State private var ownSelection: [String] = []
+
+  public var body: some View {
+    let order = sortedOrder()
+    let current = dataClampPage(page ?? ownPage, rowCount: rows.count, pageSize: pageSize)
+    let pages = rows.isEmpty ? 0 : dataPageCount(rows.count, pageSize: pageSize)
+    let from = min((current - 1) * pageSize, order.count)
+    let shown = Array(order[from..<min(from + pageSize, order.count)])
+    let ids = shown.map { id(rows[$0]) }
+    let chosen = selectedRowIds ?? ownSelection
+    let paged = pages > 1
+    let header = TableHeader {
+      for (index, column) in columns.enumerated() {
+        headerCell(column, index: index, ids: ids, chosen: chosen)
+      }
+    }
+    let lines = TableBody {
+      for index in shown {
+        let row = rows[index]
+        let rowId = id(row)
+        bodyRow(row, rowId: rowId, chosen: chosen).id(rowId)
+      }
+    }
+    if let empty = emptyState {
+      frame(table(header, lines.emptyState(empty)), current: current, pages: pages, paged: paged)
+    } else {
+      frame(table(header, lines), current: current, pages: pages, paged: paged)
+    }
+  }
+
+  func setPage(_ next: Int) {
+    ownPage = next
+    onPageChange?(next)
+  }
+
+  func setSelection(_ ids: [String]) {
+    ownSelection = ids
+    onSelectionChange?(ids)
+  }
+
+  /// How column `columnId`'s header shows the sort.
+  func sortOf(_ columnId: String) -> TableSort {
+    guard let sort = ownSort, sort.columnId == columnId else { return .none }
+    return sort.direction == .ascending ? .ascending : .descending
+  }
+
+  /// A header press: the next sort, and the first page.
+  func pressSort(_ column: DataColumn<Row>) {
+    let values = column.value.map { value in rows.map { value($0) } } ?? []
+    ownSort = dataNextSort(ownSort, columnId: column.id, startsDescending: dataStartsDescending(values, override: column.sortsDescendingFirst))
+    setPage(1)
+  }
+
+  /// The rows' indices in the table's order.
+  func sortedOrder() -> [Int] {
+    guard let sort = ownSort, let column = columns.first(where: { $0.id == sort.columnId }), let value = column.value else {
+      return Array(0..<rows.count)
+    }
+    return dataSortedOrder(rows.map { value($0) }, direction: sort.direction)
+  }
+
+  /// What the first column draws beside its checkbox: its cell, or its value's text on one line.
+  func cellContent(_ row: Row, _ column: DataColumn<Row>) -> View {
+    if let draw = column.cell { return draw(row) }
+    return Text(dataText(column.value?(row) ?? DataValue.empty)).font(.body).weight(.medium).foreground(.foreground).lines(1).shrink(.normal)
+  }
+
+  /// The title and summary at the leading end, the controls at the trailing end; the controls wrap onto further lines without room.
+  func toolbarRow() -> View {
+    HStack(alignment: .center, spacing: .md) {
+      VStack(alignment: .leading, spacing: .none) {
+        if let title { Text(title).font(.body).weight(.medium).foreground(.muted).lines(1) }
+        if let summary { Text(summary).font(.body).weight(.medium).foreground(.foreground) }
+      }
+      .grow()
+      if let toolbar {
+        HStack(alignment: .center, spacing: "10") { toolbar }.wrap()
+      }
+    }
+    .wrap()
+    .padding(.horizontal, .md)
+    .padding(.vertical, .xs)
+    .frame(width: .full)
+  }
+
+  /// The pagination under the rows: a hairline over it (after the inset layout's gutter), 12 in, 12 above.
+  func footer(current: Int, pages: Int) -> View {
+    VStack(alignment: .leading, spacing: .none) {
+      if layout == .inset { Divider().padding(.leading, .md) } else { Divider() }
+      Pagination(page: current, totalPages: pages, onChange: { setPage($0) })
+        .padding(.horizontal, .md)
+        .padding(.top, .md)
+    }
+    .frame(width: .full)
+  }
+
+  /// The table, inset or not, at its least width.
+  func table(_ header: View, _ lines: View) -> View {
+    let style: TableStyle = layout == .inset ? .inset : .table
+    if let least = minWidth {
+      return Table(header, lines).style(style).minWidth(least)
+    }
+    return Table(header, lines).style(style)
+  }
+
+  /// The header's checkbox for the whole page: checked when every row of it is chosen, mixed when some are.
+  func pageCheckbox(ids: [String], chosen: [String]) -> View {
+    let all = dataPageSelection(chosen, page: ids)
+    return Checkbox(Binding(get: all ?? false, set: { on in setSelection(dataToggledPage(chosen, page: ids, on: on)) }))
+      .indeterminate(all == none)
+      .label(String(localized: "dataTable.selectAll", defaultValue: "Select all rows on this page"))
+  }
+
+  /// A column's header: its label, its layout (a fixed width, else its share and least width), the sort when it sorts, and the page's
+  /// checkbox before the first one when the table selects. Each a whole chain: a node's own modifiers go on the node as it is written.
+  func headerCell(_ column: DataColumn<Row>, index: Int, ids: [String], chosen: [String]) -> View {
+    let name = column.headerLabel ?? column.header
+    let sorts = column.sortable ?? (column.value != none)
+    let share = column.basis ?? column.share ?? 1.0
+    let least = column.minWidth ?? 0.0
+    if selectable && index == 0 {
+      let box = pageCheckbox(ids: ids, chosen: chosen)
+      if let width = column.width {
+        if sorts {
+          return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).label(name)
+        }
+        return TableColumn(column.header).align(column.align).width(width).prefix(box).label(name)
+      }
+      if sorts {
+        return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.prefix(box).label(name)
+      }
+      return TableColumn(column.header).align(column.align).share(share).minWidth(least).prefix(box).label(name)
+    }
+    if let width = column.width {
+      if sorts {
+        return TableColumn(column.header).align(column.align).width(width).sort(sortOf(column.id)) { pressSort(column) }.label(name)
+      }
+      return TableColumn(column.header).align(column.align).width(width).label(name)
+    }
+    if sorts {
+      return TableColumn(column.header).align(column.align).share(share).minWidth(least).sort(sortOf(column.id)) { pressSort(column) }.label(name)
+    }
+    return TableColumn(column.header).align(column.align).share(share).minWidth(least).label(name)
+  }
+
+  /// One row: a cell per column, the first behind its checkbox when the table selects.
+  func bodyRow(_ row: Row, rowId: String, chosen: [String]) -> View {
+    let on = chosen.contains(rowId)
+    // A selecting table says each row's state (chosen or not); another says none.
+    return TableRow {
+      for (index, column) in columns.enumerated() {
+        if selectable && index == 0 {
+          TableCell(
+            HStack(alignment: .center, spacing: .sm) {
+              Checkbox(Binding(get: on, set: { next in setSelection(dataToggled(chosen, rowId, on: next)) }))
+                .label(String(localized: "dataTable.selectRow", args: ["id": rowId], defaultValue: "Select row {id}"))
+              cellContent(row, column)
+            },
+          )
+        } else if let draw = column.cell {
+          TableCell(draw(row))
+        } else {
+          TableCell(dataText(column.value?(row) ?? DataValue.empty))
+        }
+      }
+    }
+    .selected(selectable ? on : none)
+  }
+
+  /// The surface: the toolbar over the table, the footer under it, and the frame when it is bordered.
+  func frame(_ table: View, current: Int, pages: Int, paged: Bool) -> View {
+    let column = VStack(alignment: .leading, spacing: .none) {
+      VStack(alignment: .leading, spacing: .sm) {
+        if title != none || summary != none || toolbar != none { toolbarRow() }
+        table
+      }
+      .frame(width: .full)
+      if paged { footer(current: current, pages: pages) }
+    }
+    .padding(.bottom, paged ? .md : .none)
+    .frame(width: .full)
+    if bordered {
+      return column.padding(.top, .sm).border(.input, .thin).corner(.lg)
+    }
+    return column
+  }
+}

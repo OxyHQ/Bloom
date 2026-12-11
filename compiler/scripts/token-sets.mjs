@@ -53,6 +53,8 @@ export function tokenSetsOf(spec) {
     columnWidth: [...Object.keys(scales.space), ...enums.columnWidthExtra],
     // A shell panel's widths: the space scale, or points (a column's width, `.width(620)`).
     panelWidth: Object.keys(scales.space),
+    // A table's widths (a column's, a cell's, the table's least width): the space scale, `fit` for a column, or points (`.width(130)`).
+    tableWidth: [...Object.keys(scales.space), ...enums.columnWidthExtra],
     // `.separator()` is a grouped section's and a list's: either's separators.
     separator: [...new Set([...enums.groupedSeparator, ...enums.listSeparator])],
     font: [...typeFamiliesOf(typeRamp), ...Object.keys(scales.fontSize), ...enums.fontFamily],

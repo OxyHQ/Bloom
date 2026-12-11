@@ -24,6 +24,9 @@ public enum Tokens {
   /// `panelWidth`: a length (the spec's `lengths`).
   public typealias PanelWidth = Length
 
+  /// `tableWidth`: a length (the spec's `lengths`).
+  public typealias TableWidth = Length
+
   /// The length tokens' measures (the spec's `scales.space` and `scales.length`), by the token as written.
   static let lengthTokens: [String: Length.Measure] = [
     "1": .points(1),
@@ -1474,15 +1477,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
-  }
-
-  /// `dataTableStyle`: 2 token(s).
-  public enum DataTableStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case table = "table"
-    case inset = "inset"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .table }
   }
 
   /// `dialogActionColor`: 3 token(s).
@@ -3526,6 +3520,15 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .ascending }
+  }
+
+  /// `tableStyle`: 2 token(s).
+  public enum TableStyle: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case table = "table"
+    case inset = "inset"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .table }
   }
 
   /// `tabsStyle`: 3 token(s).

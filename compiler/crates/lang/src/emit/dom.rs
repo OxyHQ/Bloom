@@ -1164,8 +1164,11 @@ impl Emitter<'_> {
             return self
                 .dom_unsupported(v.name.span, format!("a `{name}` of this kind (menus and view modifiers)"));
         }
-        if !v.generics.is_empty() {
-            return self.dom_unsupported(v.name.span, "a generic view");
+        // A view generic over its rows (`DataTable<Row>`) is a generic TS function: JS erases the parameters. One whose parameters
+        // conform to a protocol needs its witnesses passed, which the DOM's views do not take yet.
+        if !v.constraints.is_empty() {
+            return self
+                .dom_unsupported(v.name.span, "a generic view whose type parameters conform to a protocol");
         }
         if self.ck.view_handles.contains_key(&name) {
             return self
@@ -1183,6 +1186,9 @@ impl Emitter<'_> {
             }
         }
         self.view = Some(ViewState { setters });
+        // Its type parameters: the function's, its props', and a closure's hoisted out of it (`view_generics`).
+        let generics = self.generics(&v.generics);
+        let saved_generics = std::mem::replace(&mut self.view_generics, generics.clone());
         self.dom = Some(DomView { name: name.clone(), ..DomView::default() });
         self.bufs.push(Vec::new());
         let props = self.props_param();
@@ -1338,10 +1344,12 @@ impl Emitter<'_> {
             self.dom_hooks_fn(&name, &props_name, v, &info, export)
         };
         self.view = None;
+        self.view_generics = saved_generics;
         let mut out = Frag::default();
         if !fields.is_empty() {
-            out.s(&format!("{export}interface {props_name} {{\n{}\n}}\n", fields.join("\n")));
+            out.s(&format!("{export}interface {props_name}{generics} {{\n{}\n}}\n", fields.join("\n")));
         }
+        let props_name = format!("{props_name}{generics}");
         let node = self.dom_import("Node");
         let param = if fields.is_empty() {
             format!("{props}: Record<string, never> = {{}}")
@@ -1357,7 +1365,7 @@ impl Emitter<'_> {
             // its own family; a screen built here is mounted with `mount`).
             _ => "export default ".to_string(),
         };
-        out.mark(item.span).s(&format!("{prefix}function {name}({param}): {node} {{\n"));
+        out.mark(item.span).s(&format!("{prefix}function {name}{generics}({param}): {node} {{\n"));
         out.reserve_lines(&lines);
         for line in lines {
             out.f(line).s("\n");

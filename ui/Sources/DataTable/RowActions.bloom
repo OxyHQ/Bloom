@@ -1,0 +1,63 @@
+// RowActions: what a table row ends with. Its icon buttons, each under its tooltip, then the "⋮" button of a dropdown menu, 220 wide,
+// whose rows lead with their glyph. The menu button is named "More actions for <row>".
+//
+//     RowActions(
+//       name: invoice.number,
+//       actions: [RowActionItem(icon: .download, label: "Download") { download(invoice) }],
+//       menu: [RowActionItem(icon: .deleteBin, label: "Void") { void(invoice) }],
+//     )
+//
+// Bloom's icon Buttons (plain, neutral, a circle, compact) with `.help` as their tooltip, 10 apart at the row's trailing end, and
+// Bloom's Menu.
+
+/// One action of a row: its glyph, its words (the tooltip, and its name unless `accessibilityLabel` says more), and what it does.
+public struct RowActionItem {
+  /// The glyph: an icon button's, a menu row's leading one (`none` for none in the menu).
+  public var icon: Glyph? = none
+  public let label: String
+  /// A fuller name than the tooltip, naming the row: "Delete Invoice.pdf" (an icon button's; a menu row is named by its words).
+  public var accessibilityLabel: String? = none
+  public let onPress: () -> Void
+}
+
+/// A row's icon buttons and its "⋮" menu.
+public struct RowActions: View {
+  /// The row, as the menu's name says it: "More actions for <name>".
+  public let name: String
+  /// The icon buttons before the menu, in order.
+  public var actions: [RowActionItem] = []
+  /// The menu's rows; with none, no menu button.
+  public var menu: [RowActionItem] = []
+  /// The menu button's tooltip ("More actions").
+  public var menuLabel: String? = none
+  /// The menu's width.
+  public var menuWidth: Double = 220.0
+
+  public var body: some View {
+    let more = menuLabel ?? String(localized: "rowActions.more", defaultValue: "More actions")
+    let menuName = String(localized: "rowActions.moreFor", args: ["label": more, "name": name], defaultValue: "{label} for {name}")
+    HStack(alignment: .center, spacing: "10") {
+      for (index, action) in actions.enumerated() {
+        Button(icon: action.icon ?? .more, label: action.accessibilityLabel ?? action.label)
+          .help(action.label)
+          .onPress { action.onPress() }
+          .id("action-\(index)")
+      }
+      if !menu.isEmpty {
+        Menu(Button(icon: .more2Fill, label: menuName).help(more)) {
+          for (index, item) in menu.enumerated() {
+            if let glyph = item.icon {
+              Item(item.label).icon(glyph).iconForeground(.muted).onPress { item.onPress() }.id("item-\(index)")
+            } else {
+              Item(item.label).onPress { item.onPress() }.id("item-\(index)")
+            }
+          }
+        }
+        .menuStyle(.dropdown)
+        .menuWidth(menuWidth)
+        .label(menuName)
+      }
+    }
+    .justify(.end)
+  }
+}

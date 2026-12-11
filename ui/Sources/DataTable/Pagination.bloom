@@ -1,0 +1,73 @@
+// Pagination: Previous, the pages, Next, in one row across its width.
+//
+//     Pagination(page: page, totalPages: 12, onChange: { page = $0 })
+//
+//   row        Previous · pages · Next, spread from edge to edge, 8 apart at least
+//   prev/next  Bloom's Button, plain, neutral, compact, the arrow glyph beside its word
+//   pages      2 apart; each a compact circle in the body's medium type: the current one outlined, the others plain
+//   dots       a compact cell's room, in the tertiary ink, unseen by assistive tech
+//
+// Always the first and the last page, the current one and `siblings` either side of it; the runs between fold into dots
+// (`paginationItems`). One page or none draws nothing.
+
+// bloom:allow B0520 Previous is the page before in a table's pages, not the screen before: its left arrow is no Back
+
+/// A page cell's side: the compact circle's, the dots' room.
+let PAGINATION_CELL: Double = 32.0
+
+/// A row of pages with Previous and Next.
+public struct Pagination: View {
+  /// The current page, from 1.
+  public let page: Int
+  public let totalPages: Int
+  /// What a press on a page, Previous or Next asks for: that page.
+  public let onChange: (Int) -> Void
+  /// How many pages either side of the current one stay unfolded.
+  public var siblings: Int = 1
+
+  public var body: some View {
+    if totalPages > 1 {
+      HStack(alignment: .center, spacing: .sm) {
+        Button(Icon(.arrowLeft), Text(String(localized: "pagination.previous", defaultValue: "Previous")))
+          .style(.plain)
+          .tint(.neutral)
+          .size(.compact)
+          .disabled(page <= 1)
+          .label(String(localized: "pagination.previous", defaultValue: "Previous"))
+          .onPress { onChange(page - 1) }
+        HStack(alignment: .center, spacing: .xxs) {
+          for (index, item) in paginationItems(page, total: totalPages, siblings: siblings).enumerated() {
+            switch item {
+            case .page(let n):
+              Button("\(n)")
+                .style(n == page ? .outline : .plain)
+                .tint(.neutral)
+                .shape(.circle)
+                .size(.compact)
+                .selected(n == page)
+                .label(String(localized: "pagination.goToPage", args: ["page": "\(n)"], defaultValue: "Go to page {page}"))
+                .onPress { onChange(n) }
+                .id("page-\(n)")
+            case .dots:
+              HStack(alignment: .center, spacing: .none) { Text("…").font(.body).weight(.medium).foreground(.textTertiary) }
+                .justify(.center)
+                .frame(width: PAGINATION_CELL, height: PAGINATION_CELL)
+                .accessibilityHidden(true)
+                .id("dots-\(index)")
+            }
+          }
+        }
+        Button(Text(String(localized: "pagination.next", defaultValue: String.common(.next))), Icon(.arrowRight))
+          .style(.plain)
+          .tint(.neutral)
+          .size(.compact)
+          .disabled(page >= totalPages)
+          .label(String(localized: "pagination.next", defaultValue: String.common(.next)))
+          .onPress { onChange(page + 1) }
+      }
+      .justify(.between)
+      .frame(width: .full)
+      .label(String(localized: "pagination.label", defaultValue: "Pagination"))
+    }
+  }
+}

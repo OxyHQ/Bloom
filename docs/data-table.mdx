@@ -1,0 +1,108 @@
+---
+title: DataTable
+description: BloomUI's data table, in Bloom's language — Bloom's Table with a toolbar, sorting, row selection, pagination and row actions, on the web and Android from one source.
+order: 99
+---
+
+# DataTable
+
+`DataTable` is the advanced data table as one BloomUI module (`ui/Sources/DataTable`, `import DataTable`): Bloom's `Table` with a toolbar (a title, a summary and the screen's controls), sorting by a column's header, a checkbox per row, pagination, and the views a dashboard table puts in it: `DataTableSearch`, `DataTableFilter` and `RowActions`. It is the port of the kit's data table, and it is ordinary Bloom: one source the DOM and Compose draw. Filtering stays the screen's: it filters `rows`, the table sorts and pages them.
+
+```swift
+import DataTable
+
+@State private var query = ""
+@State private var status = "all"
+@State private var page = 1
+
+DataTable(
+  rows: invoices.filter { matches($0, query, status) },
+  columns: [
+    DataColumn(id: "number", header: "Invoice", value: { .text($0.number) }, basis: 160.0, minWidth: 120.0),
+    DataColumn(id: "status", header: "Status", value: { .text($0.status) }, cell: { Chip($0.status) }, width: 110.0),
+    DataColumn(id: "amount", header: "Amount", value: { .number($0.amount) }, cell: { Text($0.total) }, width: 130.0, align: .end),
+    DataColumn(id: "actions", header: "", headerLabel: "Actions", cell: { invoice in
+      RowActions(
+        name: invoice.number,
+        actions: [RowActionItem(icon: .eye, label: "Open", onPress: { open(invoice) })],
+        menu: [RowActionItem(icon: .download, label: "Download", onPress: { download(invoice) })],
+      )
+    }, width: 96.0, align: .end),
+  ],
+  id: { $0.id },
+  label: "Invoices",
+  title: "Total results",
+  summary: "\(invoices.count) invoices",
+  toolbar: HStack(alignment: .center, spacing: "10") {
+    DataTableFilter(value: $status, label: "Filter by status", options: statuses)
+    DataTableSearch(text: $query, label: "Search invoices")
+  },
+  defaultSort: DataSort(columnId: "number", direction: .descending),
+  page: page,
+  onPageChange: { page = $0 },
+  emptyState: EmptyState("No invoices yet"),
+  minWidth: 640.0,
+  layout: .inset,
+)
+```
+
+## DataTable
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `rows` | | Every row, already filtered. Any type: the table is generic over its rows. |
+| `columns` | | Its `DataColumn`s, in order. |
+| `id` | | A row's stable id: its key and its selection's. |
+| `label` | | The table's name for assistive tech. |
+| `title` | `none` | The muted caption over the summary ("Total results"). |
+| `summary` | `none` | The line under the title ("48 customers"); it wraps. |
+| `toolbar` | `none` | The controls at the toolbar's trailing end; they wrap onto further lines when the row has no room. |
+| `defaultSort` | `none` | The sort it starts with; `none` is the rows' own order. |
+| `selectable` | `false` | A checkbox before every row's first column, and one for the whole page in its header. |
+| `selectedRowIds`, `onSelectionChange` | `none` | The chosen rows, when the screen holds them; else the table does. |
+| `pageSize` | 8 | Rows per page. |
+| `page`, `onPageChange` | `none` | The current page (from 1), when the screen holds it (a screen that filters sets it back to 1); else the table does. |
+| `bordered` | `true` | Its own hairline (`input`), 16 corner and 8 top inset; `false` inside a surface that draws them. |
+| `emptyState` | `none` | What an empty table shows: a 160 band (`table`), a 40-padded one (`inset`). |
+| `minWidth` | `none` | Its least width in points: a narrower frame scrolls it sideways. |
+| `layout` | `.table` | `.table`, or `.inset`: the dashboard's flex-row table (`Table.style(.inset)`). |
+
+A header press cycles the column's first direction, the other, then no sort, and goes back to the first page. Text starts ascending, numbers and dates descending (`sortsDescendingFirst` says otherwise); text sorts in natural order ("Row 10" after "Row 9") without regard to case; empty values sort last both ways, and the rows' own order breaks ties. A page past the last one (a filter shrank the rows) shows the last one. The row model is plain functions (`DataRows.bloom`: `dataNextSort`, `dataSortedOrder`, `dataPageCount`, `dataClampPage`, `paginationItems`…), tested in `ui/Tests/DataTableTests`.
+
+## DataColumn
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `id` | | Its stable id: the sort's key. |
+| `header` | | Its header's label (empty for an actions column). |
+| `headerLabel` | `none` | The header's name when the label is empty or says less. |
+| `value` | `none` | The row's `DataValue` (`.text`, `.number`, `.instant`, `.empty`): what it sorts by, and what a cell writes when it draws none. |
+| `cell` | `none` | What a cell draws, in place of the value's text. |
+| `width` | `none` | A fixed width in points. |
+| `share` | 1 | A share of the room the fixed columns leave. |
+| `basis` | `none` | A preferred width in points that grows and shrinks in proportion with the other `basis` columns (its share of the room). |
+| `minWidth` | `none` | Its least width in points. |
+| `align` | `.start` | Where its header and cells sit: `.start`, `.center`, `.end`. |
+| `sortable` | when it has a `value` | Whether its header sorts. |
+| `sortsDescendingFirst` | by its first value | Whether its first press sorts descending. |
+
+## The toolbar's controls and the row's actions
+
+- `DataTableSearch(text: $query, label:, placeholder:)`: Bloom's `Search`, 153 wide, "Search" in the person's language unless the screen says.
+- `DataTableFilter(value: $status, label:, options: [DataTableOption(value:, label:)], disabled:)`: Bloom's `Picker`; its pill hugs the chosen option.
+- `RowActions(name:, actions:, menu:, menuLabel:, menuWidth:)`: the row's icon buttons (Bloom's icon `Button`, its `.help` the tooltip), then the "⋮" `Menu`, 220 wide, named "More actions for <name>". A `RowActionItem(icon:, label:, accessibilityLabel:, onPress:)` is one of either.
+- `Pagination(page:, totalPages:, onChange:, siblings:)`: Previous, the pages (the first and the last, the current one and its siblings, dots where pages fold) and Next, spread across the footer. One page draws nothing.
+
+The fixed words (Select all rows on this page, Select row {id}, Previous, Go to page {page}, More actions, {label} for {name}) are `String(localized:)` keys under `dataTable.`, `pagination.` and `rowActions.` with their English as the default: an app's catalog translates them.
+
+## The geometry
+
+All flow: the toolbar row (12 in, 4 above and below, 12 apart; the title over the summary in the body's medium type) sits 8 over the table; the footer is a hairline (after the gutter in the inset layout), then the pagination 12 in and 12 under it, and the surface keeps 12 under it. No margin, offset, absolute box or stacking order. The inset layout is `Table`'s own `.style(.inset)`: the first track is 12 wider and the rows inset by it, so every column keeps its width, the header's fill still runs edge to edge, a row's hairline starts after the gutter, a selected row takes no fill and a sorted column's label reads in the foreground. Column widths are points (`Table`'s `.width`, `.minWidth` and the table's `.minWidth` take a token or points).
+
+## Where it draws
+
+- **Web (DOM):** everything. A generic view (`DataTable<Row>`) is a generic TS function; a `Picker` follows options written in a `for` over the screen's data.
+- **Android (Compose):** everything: `Table.kt` draws `.style(.inset)` and widths in points.
+- **iOS (SwiftUI):** not yet: the SwiftUI runtime does not draw `Table` itself.
+
+Not ported: the kit's density toggle (Normal / Compact) and the controlled sort (`sort` with `onSortChange`), which no consumer used; the pagination's narrow form (the arrows without their words below 420) and the search growing into a narrow toolbar's room, which need a measure of the container the DOM does not give a view yet.

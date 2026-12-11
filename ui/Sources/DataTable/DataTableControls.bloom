@@ -1,0 +1,54 @@
+// The controls of a data table's toolbar: its search and its filters, as every dashboard table writes them.
+//
+//     DataTableFilter(value: $status, label: "Filter by status", options: [
+//       DataTableOption(value: "all", label: "All statuses"),
+//       DataTableOption(value: "paid", label: "Paid"),
+//     ])
+//     DataTableSearch(text: $query, label: "Search invoices")
+//
+// The search is Bloom's Search field, a leading glyph and a full corner, 153 wide (on a narrow table the toolbar's controls wrap onto
+// a row of their own). A filter is Bloom's Picker: its pill hugs the chosen option, its list the standard menu.
+
+/// An option of a `DataTableFilter`: the value it sets and the words it shows.
+public struct DataTableOption: Equatable {
+  public let value: String
+  public let label: String
+}
+
+/// The search's width.
+let DATA_TABLE_SEARCH_WIDTH: Double = 153.0
+
+/// The search of a table's toolbar.
+public struct DataTableSearch: View {
+  @Binding var text: String
+  /// Its name ("Search customers").
+  public let label: String
+  /// The words it shows while empty ("Search").
+  public var placeholder: String? = none
+
+  public var body: some View {
+    Search($text)
+      .label(label)
+      .placeholder(placeholder ?? String.common(.search))
+      .frame(width: DATA_TABLE_SEARCH_WIDTH)
+  }
+}
+
+/// A filter of a table's toolbar: one of its options chosen.
+public struct DataTableFilter: View {
+  @Binding var value: String
+  /// Its name ("Filter by region").
+  public let label: String
+  public let options: [DataTableOption]
+  public var disabled: Bool = false
+
+  public var body: some View {
+    Picker($value) {
+      for option in options {
+        Option(option.value, option.label)
+      }
+    }
+    .label(label)
+    .disabled(disabled)
+  }
+}

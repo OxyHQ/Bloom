@@ -12,7 +12,13 @@
 // cell, else its `.share` of what is left, at least its `.minWidth`), CSS grid's `fr` arithmetic. A column's `.alignment` reaches the
 // cells under it, a cell's own wins. `.minWidth` on the table keeps it at least that wide: a narrower frame scrolls it sideways. A row
 // with `.onPress` takes the muted fill while pressed, a `.selected(true)` one always; an empty body shows its `.emptyState` in a 160 band.
-// Everything is laid out in its first frame: the columns are read as the header composes, and the tracks are the table's measure.
+// A width is a token or points (`.width(130)`, a `Double` the app computes). Everything is laid out in its first frame: the columns are
+// read as the header composes, and the tracks are the table's measure.
+//
+// `style = TableStyle.inset` is the dashboard's flex-row table (the DOM's `.bl-table-inset`): its rows are inset by a 12 leading gutter
+// (the first track is 12 wider, so every column keeps its width) that the first column is flush against, the header's fill and hairlines
+// still run edge to edge, a row's hairline starts after the gutter, a selected row takes no fill, a sorted column's label reads in the
+// foreground, and the empty state is a 40 band in place of the 160 one.
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.background
@@ -68,8 +74,24 @@ import androidx.compose.ui.graphics.vector.toPath
 /** A sortable column's order (`.sort(.descending)`): the chevron down, turned up, or kept unseen. */
 enum class TableSort { ascending, descending, none }
 
+/** A column's alignment across (`.align(.end)`, a `TableAlign` a `.bloom` struct holds): the horizontal alignment's start, centre or end. */
+typealias TableAlign = HAlign
+
+/** A table's look (`.style(.inset)`): its own, or the dashboard's flex-row table behind a leading gutter. */
+enum class TableStyle { table, inset }
+
+/** The inset style's leading gutter. */
+private val INSET_GUTTER = 12.dp
+
+/** A table width as a `Dp`: a token's, or points (a number the app computes); `null` for none (and `fit`, which is no length). */
+private fun tableDp(value: Any?): Dp? = when (value) {
+  is Dp -> value.takeIf { it != Dp.Unspecified && it != Dp.Infinity }
+  is Number -> value.toFloat().dp
+  else -> null
+}
+
 /** A column's (or a cell's own) layout: its width (a `Dp`, or `Length.fit`), its share of what is left, its least width, its alignment. */
-internal class TableTrack(val width: Any?, val share: Number?, val minWidth: Dp?, val alignment: HAlign?)
+internal class TableTrack(val width: Any?, val share: Number?, val minWidth: Any?, val alignment: HAlign?)
 
 /** What a cell carries to its row: its own layout. */
 private class TableCellSlot(val track: TableTrack)
@@ -77,6 +99,7 @@ private class TableCellSlot(val track: TableTrack)
 /** What a table's rows read: its density, its columns (as its header composed them) and the tracks its measure made of them. */
 internal class TableModel {
   var dense = false
+  var inset = false
   var columns: List<TableTrack> = emptyList()
   /** Each column's track in px, from the table's last measure, and where each starts. */
   var tracks = IntArray(0)
@@ -103,16 +126,21 @@ private val LocalTableHeaderCell = staticCompositionLocalOf { false }
 
 private fun isFit(width: Any?): Boolean = width === LengthFit
 
-/** The tracks of [columns] in [width] px: CSS grid's sizing of `<width> | max-content | minmax(<min>, <share>fr)`. */
-private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, px: (Dp) -> Int): IntArray {
+/**
+ * The tracks of [columns] in [width] px: CSS grid's sizing of `<width> | max-content | minmax(<min>, <share>fr)`. [gutter] px widen the
+ * first track (the inset style's leading gutter): a fixed width and a least width by it, a `fit` one with it (its widest cell's).
+ */
+private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, gutter: Int = 0, px: (Dp) -> Int): IntArray {
   val tracks = IntArray(columns.size)
   var left = width
   val flexible = ArrayList<Int>()
+  val least = { i: Int -> px(tableDp(columns[i].minWidth) ?: 0.dp) + if (i == 0) gutter else 0 }
   columns.forEachIndexed { i, c ->
     val w = c.width
+    val fixed = tableDp(w)
     when {
-      isFit(w) -> tracks[i] = fit.getOrElse(i) { 0 }
-      w is Dp && w != Dp.Unspecified && w != Dp.Infinity -> tracks[i] = px(w)
+      isFit(w) -> tracks[i] = fit.getOrElse(i) { 0 } + if (i == 0) gutter else 0
+      fixed != null -> tracks[i] = px(fixed) + if (i == 0) gutter else 0
       else -> flexible.add(i)
     }
     if (i !in flexible) left -= tracks[i]
@@ -122,7 +150,7 @@ private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, px: (
   while (open.isNotEmpty()) {
     val shares = open.sumOf { (columns[it].share ?: 1).toDouble().coerceAtLeast(0.0) }
     val unit = if (shares > 0) left.coerceAtLeast(0) / shares else 0.0
-    val frozen = open.filter { (columns[it].share ?: 1).toDouble() * unit < px(columns[it].minWidth ?: 0.dp) }
+    val frozen = open.filter { (columns[it].share ?: 1).toDouble() * unit < least(it) }
     if (frozen.isEmpty()) {
       var given = 0
       open.forEachIndexed { at, i ->
@@ -134,7 +162,7 @@ private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, px: (
       break
     }
     for (i in frozen) {
-      tracks[i] = px(columns[i].minWidth ?: 0.dp)
+      tracks[i] = least(i)
       left -= tracks[i]
     }
     open = open.filter { it !in frozen }.toMutableList()
@@ -143,22 +171,25 @@ private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, px: (
 }
 
 /**
- * `Table(TableHeader(…), TableBody(…))`: `size` is the denser rows (`.sm`), `minWidth` its narrowest width (a narrower frame scrolls it
- * sideways, as the kit's horizontal `ScrollArea` did).
+ * `Table(TableHeader(…), TableBody(…))`: `size` is the denser rows (`.sm`), `minWidth` its narrowest width (a token or points; a narrower
+ * frame scrolls it sideways, as the kit's horizontal `ScrollArea` did), `style` its look (`TableStyle.inset`).
  */
 @Composable
 fun Table(
   vararg children: @Composable () -> Unit,
   size: ControlSize = ControlSize.md,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
+  style: TableStyle = TableStyle.table,
   modifier: Modifier = Modifier,
   content: (@Composable () -> Unit)? = null,
 ) {
   val model = remember { TableModel() }
   model.dense = size == ControlSize.xs || size == ControlSize.sm
+  model.inset = style == TableStyle.inset
+  val least = tableDp(minWidth)
   // The frame's width, read before the scroll gives the table all the width it wants.
   val viewport = remember { intArrayOf(0) }
-  val frame = if (minWidth != null) {
+  val frame = if (least != null) {
     Modifier
       .layout { measurable, constraints ->
         viewport[0] = if (constraints.hasBoundedWidth) constraints.maxWidth else 0
@@ -175,9 +206,8 @@ fun Table(
       },
       modifier = modifier.fillMaxWidth().then(frame),
     ) { measurables, constraints ->
-      val least = minWidth?.roundToPx() ?: 0
       val width = when {
-        minWidth != null -> maxOf(viewport[0], least)
+        least != null -> maxOf(viewport[0], least.roundToPx())
         constraints.hasBoundedWidth -> constraints.maxWidth
         else -> measurables.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
       }
@@ -188,7 +218,8 @@ fun Table(
         for (m in measurables) m.maxIntrinsicWidth(Constraints.Infinity)
         model.collecting = false
       }
-      model.tracks = tracksOf(model.columns, width, model.fit) { it.roundToPx() }
+      val gutter = if (model.inset) INSET_GUTTER.roundToPx() else 0
+      model.tracks = tracksOf(model.columns, width, model.fit, gutter) { it.roundToPx() }
       model.starts = IntArray(model.tracks.size).also { s -> for (i in 1 until s.size) s[i] = s[i - 1] + model.tracks[i - 1] }
       val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
       val height = placeables.sumOf { it.height }
@@ -221,14 +252,19 @@ private class TableRowPolicy(val model: TableModel?) : MeasurePolicy {
   override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
     val (tracks, starts) = tracks(measurables, width, this)
+    // The inset style: the first track holds the gutter, and the first cell's box reaches back over its own inset, so its content is
+    // flush against the gutter (from `lead` across `reach`).
+    val inset = if (model?.inset == true) (if (model.dense) 10.dp else 12.dp).roundToPx() else null
+    val gutter = INSET_GUTTER.roundToPx()
+    val lead = { i: Int -> starts.getOrElse(i) { 0 } + if (i == 0 && inset != null) gutter - inset else 0 }
+    val reach = { i: Int -> tracks.getOrElse(i) { 0 } - if (i == 0 && inset != null) gutter - inset * 2 else 0 }
     val placeables = measurables.mapIndexed { i, m ->
-      val track = tracks.getOrElse(i) { 0 }
-      m.measure(Constraints(minWidth = 0, maxWidth = track.coerceAtLeast(0)))
+      m.measure(Constraints(minWidth = 0, maxWidth = reach(i).coerceAtLeast(0)))
     }
     val height = maxOf(placeables.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
     return layout(width, height) {
       placeables.forEachIndexed { i, p ->
-        val track = tracks.getOrElse(i) { 0 }
+        val track = reach(i)
         val own = (measurables[i].layoutId as? TableCellSlot)?.track?.alignment
         val alignment = own ?: model?.columns?.getOrNull(i)?.alignment
         val dx = when (alignment) {
@@ -236,8 +272,7 @@ private class TableRowPolicy(val model: TableModel?) : MeasurePolicy {
           HAlign.end, HAlign.trailing -> track - p.width
           else -> 0
         }
-        val start = starts.getOrElse(i) { 0 }
-        p.placeRelative(start + dx.coerceAtLeast(0), (height - p.height) / 2)
+        p.placeRelative(lead(i) + dx.coerceAtLeast(0), (height - p.height) / 2)
       }
     }
   }
@@ -330,15 +365,19 @@ private fun cellInset(): Modifier {
   return if (dense) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
 }
 
+/** A header's label that reads in the foreground (the inset style's sorted column). */
+private val LocalTableHeaderLoud = staticCompositionLocalOf { false }
+
 /** A string in the table's type: one line in the quiet ink in the header, wrapped in the foreground in a row. */
 @Composable
 private fun TableText(text: String) {
   val dense = LocalTable.current?.dense == true
   val header = LocalTableHeaderCell.current
+  val quiet = header && !LocalTableHeaderLoud.current
   val type = if (dense) Font.body2Medium else Font.bodyMedium
   BasicText(
     text,
-    style = rampStyle(type, if (header) Colors.muted else Colors.foreground),
+    style = rampStyle(type, if (quiet) Colors.muted else Colors.foreground),
     maxLines = if (header) 1 else Int.MAX_VALUE,
     overflow = if (header) TextOverflow.Ellipsis else TextOverflow.Clip,
   )
@@ -347,8 +386,8 @@ private fun TableText(text: String) {
 /** A view in a cell, in the cell's ink. */
 @Composable
 private fun TableView(content: @Composable () -> Unit) {
-  val header = LocalTableHeaderCell.current
-  CompositionLocalProvider(LocalForeground provides if (header) Colors.muted else Colors.foreground) { content() }
+  val quiet = LocalTableHeaderCell.current && !LocalTableHeaderLoud.current
+  CompositionLocalProvider(LocalForeground provides if (quiet) Colors.muted else Colors.foreground) { content() }
 }
 
 /**
@@ -361,7 +400,7 @@ fun TableColumn(
   label: @Composable () -> Unit,
   width: Any? = null,
   share: Number? = null,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
   alignment: HAlign? = null,
   sort: TableSort? = null,
   onSort: (() -> Unit)? = null,
@@ -387,7 +426,9 @@ fun TableColumn(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        TableView(label)
+        // The inset style: a sorted column's label reads in the foreground.
+        val loud = LocalTable.current?.inset == true && sort != TableSort.none
+        CompositionLocalProvider(LocalTableHeaderLoud provides loud) { TableView(label) }
         SortChevron(sort)
       }
     } else {
@@ -401,7 +442,7 @@ fun TableColumn(
   label: String,
   width: Any? = null,
   share: Number? = null,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
   alignment: HAlign? = null,
   sort: TableSort? = null,
   onSort: (() -> Unit)? = null,
@@ -423,13 +464,16 @@ fun TableBody(
 ) {
   val hairline = Colors.border
   val marks = remember { ArrayList<Float>() }
+  val inset = LocalTable.current?.inset == true
   val empty: (@Composable () -> Unit)? = emptyState ?: emptyStateText?.let { text ->
     { BasicText(text, style = rampStyle(Font.bodyMedium, Colors.muted)) }
   }
+  // The empty band: 160 high, or the inset style's 40 above and below the state (12 at its sides).
+  val band = if (inset) Modifier.padding(horizontal = 12.dp, vertical = 40.dp) else Modifier.height(160.dp)
   Layout(
     content = {
       if (empty != null) {
-        Box(Modifier.layoutId(TableEmpty).fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.layoutId(TableEmpty).fillMaxWidth().then(band), contentAlignment = Alignment.Center) {
           CompositionLocalProvider(LocalForeground provides Colors.muted) { empty() }
         }
       }
@@ -437,7 +481,9 @@ fun TableBody(
       content?.invoke()
     },
     modifier = modifier.fillMaxWidth().drawBehind {
-      for (y in marks) drawRect(hairline, Offset(0f, y), Size(size.width, 1.dp.toPx()))
+      // The inset style's hairlines start after the gutter.
+      val from = if (inset) INSET_GUTTER.toPx() else 0f
+      for (y in marks) drawRect(hairline, Offset(from, y), Size(size.width - from, 1.dp.toPx()))
     },
   ) { measurables, constraints ->
     val band = measurables.firstOrNull { it.layoutId === TableEmpty }
@@ -483,7 +529,9 @@ fun TableRow(
   val model = LocalTable.current
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
-  val fill = if (selected == true || (onPress != null && pressed)) Colors.mutedFill else Color.Transparent
+  // The inset style paints no selection (a press still takes the fill).
+  val chosen = selected == true && model?.inset != true
+  val fill = if (chosen || (onPress != null && pressed)) Colors.mutedFill else Color.Transparent
   Layout(
     content = {
       for (cell in cells) cell()
@@ -504,7 +552,7 @@ fun TableCell(
   content: @Composable () -> Unit,
   width: Any? = null,
   share: Number? = null,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
   alignment: HAlign? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -518,7 +566,7 @@ fun TableCell(
   text: String,
   width: Any? = null,
   share: Number? = null,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
   alignment: HAlign? = null,
   modifier: Modifier = Modifier,
 ) = TableCell({ TableText(text) }, width, share, minWidth, alignment, modifier)
@@ -528,7 +576,7 @@ fun TableCell(
   value: Number,
   width: Any? = null,
   share: Number? = null,
-  minWidth: Dp? = null,
+  minWidth: Any? = null,
   alignment: HAlign? = null,
   modifier: Modifier = Modifier,
 ) = TableCell(value.toString(), width, share, minWidth, alignment, modifier)

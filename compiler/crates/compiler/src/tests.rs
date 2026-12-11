@@ -1453,13 +1453,14 @@ fn tables_are_checked() {
     let imports = "import { Table, TableHeader, TableColumn, TableBody, TableRow, TableCell, Text } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (sort, box) => Table(TableHeader(TableColumn('Name').width('160').minWidth('96').sort('ascending', sort).prefix(box), TableColumn('Score').share(2).align('end'), TableColumn('').width('fit')), TableBody(TableRow(TableCell('Ana'), TableCell(42).align('center')).selected(true)).emptyState(Text('None'))).size('sm').minWidth('640');\n",
+        "export const x = (sort, box, w) => Table(TableHeader(TableColumn('Name').width('160').minWidth(w).sort('ascending', sort).prefix(box), TableColumn('Score').share(2).align('end'), TableColumn('').width('fit')), TableBody(TableRow(TableCell('Ana'), TableCell(42).align('center').width(w)).selected(true)).emptyState(Text('None'))).size('sm').minWidth('640').style('inset');\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("Table().size('lg')", "Unknown tableSize token 'lg' for .size()"),
         ("TableColumn('a').sort('up', s)", "Unknown tableSort token 'up' for .sort()"),
-        ("TableColumn('a').width('auto')", "Unknown columnWidth token 'auto' for .width()"),
+        ("TableColumn('a').width('auto')", "Unknown tableWidth token 'auto' for .width()"),
+        ("Table().style('grid')", "Unknown tableStyle token 'grid' for .style()"),
         ("TableCell('a').sort('none', s)", "TableCell has no modifier .sort()"),
         ("TableRow().emptyState('x')", "TableRow has no modifier .emptyState()"),
     ];
@@ -2286,25 +2287,6 @@ fn app_layout_shell_options_compile() {
 }
 
 #[test]
-fn data_tables_are_checked() {
-    let imports = "import { DataTable, DataColumn, DataTableFilter, DataTableSearch, DataTableSelect, Text } from '@oxy.so/bloom-language';\n";
-    let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
-    let valid = check(
-        "export const x = (rows, id, f, v, s, p, o) => DataTable(rows, id, DataColumn('a', 'A', f).label('A').width('160').share(2).minWidth('96').basis('120').align('end').cell(() => DataTableSelect(v, 'S', o, '120').size('sm').disabled()).sortable(false).sortsDescendingFirst()).title('T').summary('3').toolbar(DataTableFilter(v, 'F', o).disabled(), DataTableSearch(v, 'Q').placeholder('Search')).sorting(s).rowSelection(s).pageSize(8).page(p).size('sm').sizeToggle(s).bordered(false).emptyState('None').minWidth('640').style('inset').labels({});\n",
-    );
-    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
-    let cases = [
-        ("DataTable(r, i).style('grid')", "Unknown dataTableStyle token 'grid' for .style()"),
-        ("DataTable(r, i).size('lg')", "Unknown tableSize token 'lg' for .size()"),
-        ("DataTableSearch(r, 'Q').loading()", "DataTableSearch has no modifier .loading()"),
-    ];
-    for (chain, message) in cases {
-        let output = check(&format!("export const x = (r, i) => {chain};\n"));
-        assert_eq!(output.diagnostics[0].message, message, "{chain}");
-    }
-}
-
-#[test]
 fn sortable_chip_rows_are_checked() {
     let imports = "import { SortableChipRow, SortableChip, Text, Button } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
@@ -3058,15 +3040,14 @@ fn route_stops_are_checked() {
 
 #[test]
 fn the_generic_components_are_checked() {
-    let imports = "import { ConnectionDots, OutlineNav, Pagination, ProgressiveBlur, Text, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { ConnectionDots, OutlineNav, ProgressiveBlur, Text, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (h, p) => VStack(ConnectionDots(Text('a'), Text('b')).label('Linking'), OutlineNav(h).style('compact'), Pagination(p, 4), ProgressiveBlur().frame({ height: '64' }));\n",
+        "export const x = (h) => VStack(ConnectionDots(Text('a'), Text('b')).label('Linking'), OutlineNav(h).style('compact'), ProgressiveBlur().frame({ height: '64' }));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("OutlineNav(b).style('short')", "Unknown outlineNavStyle token 'short' for .style()"),
-        ("Pagination(b, 4).size('sm')", "Pagination has no modifier .size()"),
         ("ProgressiveBlur().style('top')", "ProgressiveBlur has no modifier .style()"),
     ];
     for (chain, message) in cases {
@@ -3154,14 +3135,15 @@ fn a_border_width_near_miss_names_the_width_it_meant() {
 
 #[test]
 fn row_actions_the_swipe_row_and_the_theme_toggle_are_checked() {
-    let imports = "import { RowActionButton, RowActions, SwipeRow, Text, ThemeToggle, VStack } from '@oxy.so/bloom-language';\n";
+    let imports =
+        "import { RowActionButton, SwipeRow, Text, ThemeToggle, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (i, a) => VStack(RowActions('a').style('outline'), RowActionButton(i, 'Edit').style('outline').active(true).disabled(), SwipeRow(Text('a'), a).tint('card'), ThemeToggle().style('bare-segmented').collapsed());\n",
+        "export const x = (i, a) => VStack(RowActionButton(i, 'Edit').style('outline').active(true).disabled(), SwipeRow(Text('a'), a).tint('card'), ThemeToggle().style('bare-segmented').collapsed());\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
-        ("RowActions('a').style('solid')", "Unknown rowActionStyle token 'solid' for .style()"),
+        ("RowActionButton(b, 'a').style('solid')", "Unknown rowActionStyle token 'solid' for .style()"),
         ("RowActionButton(b, 'a').size('sm')", "RowActionButton has no modifier .size()"),
         ("SwipeRow(Text('a'), b).tint('rose')", "Unknown color token 'rose' for .tint()"),
         ("ThemeToggle().style('switch')", "Unknown themeToggleStyle token 'switch' for .style()"),
