@@ -296,3 +296,13 @@ test("the LIVE pill's box is declared, so its gap is cut out of the ring at the 
   #expect(STORY_LIVE_WIDTH + STORY_LIVE_GAP * 2.0 == 32.5)
   #expect(STORY_LIVE_HEIGHT + STORY_LIVE_GAP * 2.0 == 17.0)
 }
+
+test("an archive opens at the story pressed and goes on through the newer ones, in the order they were posted") {
+  let newestFirst = [item("c"), item("b"), item("a")]
+  let reel = storyArchiveReel(StoryUser(id: "me", name: "Me", isOwn: true), items: newestFirst, from: "b")
+  #expect(reel.id == "me")
+  #expect(reel.isOwn)
+  #expect(reel.items.map { $0.id } == ["a", "b", "c"])
+  #expect(storyStart([reel], userID: "me") == StoryPosition(user: 0, item: 1))
+  #expect(storyNext([reel], StoryPosition(user: 0, item: 1)) == StoryPosition(user: 0, item: 2))
+}

@@ -1,0 +1,69 @@
+// A person's story archive, as Instagram's: every story they shared, up now or come down, as a grid of small 9:16 cards newest first
+// (`StoryCardGrid`, the day each was posted at its top), and a press opens the viewer at that story, unfolding from its card. The
+// viewer turns through the archive in the order the stories were posted, from the one pressed (`storyArchiveReel`), with no reply
+// field, heart or "Seen by" (`responses: false`); its "…" menu is the app's (Add to highlight…).
+//
+// The archive reads nothing: the app hands it the stories it has read, newest first, and reads more (`onMore`) as the grid's end
+// comes into view.
+
+/// A person's archive, with the viewer it opens.
+///
+///     StoryArchive(owner: me, items: archive, more: hasMore, onMore: { loadMore() }, ownMenu: menu, onMenu: { item, action in act(item, action) })
+public struct StoryArchive: View {
+  /// Whose archive it is: their name and picture head the viewer (their `items` are not read).
+  public let owner: StoryUser
+  /// The stories, newest first.
+  public let items: [StoryItem]
+  /// While the first stories load: the skeleton.
+  public var loading: Bool = false
+  /// More stories follow: a skeleton row closes the grid and asks for them.
+  public var more: Bool = false
+  /// The skeleton row came into view: read the next stories.
+  public var onMore: (() -> Void)? = none
+  /// The viewer's "…" menu (on the owner's own archive, `owner.isOwn`); none: no menu.
+  public var ownMenu: [StoryMenuAction] = []
+  /// A menu action: the item in front and the action's id.
+  public var onMenu: ((String, String) -> Void)? = none
+  /// A link or a mention pressed: the item and the overlay's id.
+  public var onOverlay: ((String, String) -> Void)? = none
+  public var onClose: (() -> Void)? = none
+
+  @Namespace private var scope
+  /// The story pressed ("" while the viewer is closed): the viewer opens at it and folds back into its card.
+  @State private var opening: String = ""
+
+  func close() {
+    opening = ""
+    onClose?()
+  }
+
+  func card(_ item: StoryItem) -> View {
+    StoryGridCard(item: item)
+    // The card pressed is the one the viewer (the owner's card) grows out of.
+    .glassID(item.id == opening ? owner.id : item.id, scope)
+    .role(.button)
+    .label(storyGridLabel(item))
+    .onPress { opening = item.id }
+  }
+
+  public var body: some View {
+    StoryPresentation(
+      source: StoryCardGrid(items: items, loading: loading, more: more, onMore: onMore, card: { item in card(item) })
+        .label(String(localized: "stories.archive", defaultValue: "Archive")),
+      isPresented: !opening.isEmpty,
+      front: owner.id,
+      scope: scope,
+      label: String(localized: "stories.archive", defaultValue: "Archive"),
+      onDismiss: { close() },
+      viewer: StoryViewer(
+        users: [storyArchiveReel(owner, items: items, from: opening)],
+        start: owner.id,
+        ownMenu: ownMenu,
+        responses: false,
+        onClose: { close() },
+        onMenu: { _, item, action in onMenu?(item, action) },
+        onOverlay: { _, item, overlay in onOverlay?(item, overlay) },
+      ),
+    )
+  }
+}
