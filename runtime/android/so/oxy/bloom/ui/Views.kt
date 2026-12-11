@@ -1510,6 +1510,18 @@ fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier 
   }
 }
 
+/**
+ * `GroupedSectionIcon(.settings).tint(.success)`: a grouped row's leading badge (Bloom's `GroupedSectionIcon`): the tone's solid fill on a 28
+ * disc, the glyph (16) in that fill mixed 60% toward black (`mixColors(fill, black, 0.6)`). Decorative: the row it leads names it.
+ */
+@Composable
+fun GroupedSectionIcon(icon: IconData, tint: Color = Colors.primary, modifier: Modifier = Modifier) {
+  val ink = Color.Black.copy(alpha = 0.6f).compositeOver(tint)
+  Box(modifier.size(28.dp).clip(CircleShape).background(tint).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Icon(icon, IconSize.sm, ink)
+  }
+}
+
 @Composable
 fun Avatar(
   source: String?,

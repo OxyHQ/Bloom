@@ -78,7 +78,7 @@ export {
 } from './live-audio';
 export { timingOf, type AnimationValue } from './timing';
 export { m$when } from './variants';
-export { ButtonGroup, IconCircle, ListItem } from './rows';
+export { ButtonGroup, GroupedSectionIcon, IconCircle, ListItem } from './rows';
 export { Action, ActionBar } from './actions';
 export { ErrorBoundary, type ErrorBoundaryContext } from './error-boundary';
 export { Kbd } from './kbd';

@@ -27,6 +27,24 @@ export function IconCircle(glyph: Value<string>): BloomElement {
   });
 }
 
+// ---- GroupedSectionIcon -----------------------------------------------------------------------------
+
+/**
+ * `GroupedSectionIcon(.settings).tint(.success)`: a grouped row's leading badge (Bloom's `GroupedSectionIcon`): the tone's solid fill on a
+ * 28 disc, the glyph (16) in that fill mixed 60% toward black, as Android's draws it. Decorative: the row it leads names it.
+ */
+export function GroupedSectionIcon(glyph: Value<string>): BloomElement {
+  const e: BloomElement = el('span', 'bl-grouped-icon');
+  e.setAttribute('aria-hidden', 'true');
+  const icon = Icon(glyph);
+  icon.$own?.size?.('sm' as never);
+  e.appendChild(icon);
+  const setTone = variant(e, 'bl-grouped-icon-', 'primary');
+  return own(e, {
+    tint: (v: Value<string>) => bind(v, (tone) => setTone(tone === 'default' ? 'primary' : tone)),
+  });
+}
+
 // ---- ButtonGroup ------------------------------------------------------------------------------------
 
 /** A Button's sizes (ADR 0015: `compact`, `regular`, `large`; the older rungs still drawn) and `floating`, the floating chrome's (`regular`). */

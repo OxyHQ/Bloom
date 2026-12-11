@@ -815,6 +815,8 @@ const NODES: &[&str] = &[
     "AccordionContent",
     "Icon",
     "IconCircle",
+    // A grouped row's leading badge: the tone's fill on a 28 disc (`Views.kt`).
+    "GroupedSectionIcon",
     "Avatar",
     "AvatarGroup",
     "Image",
@@ -1073,6 +1075,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Item" | "Submenu", "iconSize") => "IconSize",
         ("Item" | "Submenu", "iconForeground") => "Colors",
         ("Icon" | "IconCircle", "size") => "IconSize",
+        ("GroupedSectionIcon", "tint") => "Colors",
         ("AgentAvatar" | "AgentAvatarSelection", "size") => "AvatarSize",
         ("AgentAvatar", "mood") => "AvatarMood",
         ("ComposerBanner", "tint") => "Colors",
@@ -10109,7 +10112,7 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
-                ("Icon" | "IconCircle" | "Action", None) if positional == 0 => {
+                ("Icon" | "IconCircle" | "Action" | "GroupedSectionIcon", None) if positional == 0 => {
                     self.token_or_expr(node, "icon", &a.value)
                 }
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.

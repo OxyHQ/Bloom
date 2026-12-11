@@ -6626,6 +6626,42 @@ a.bl-button[aria-disabled="true"] {
   height: 52px;
 }
 /*end*/
+/*needs:bl-grouped-icon*/
+/* `GroupedSectionIcon`: the tone's solid fill on a 28 disc, its glyph that fill 60% toward black (Bloom's `mixColors(fill, black, 0.6)`). */
+.bl-grouped-icon {
+  --bl-grouped-icon-fill: var(--primary);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--bl-grouped-icon-fill);
+  color: color-mix(in srgb, var(--bl-grouped-icon-fill) 40%, #000);
+}
+.bl-grouped-icon-vivid {
+  --bl-grouped-icon-fill: var(--vivid, var(--primary));
+}
+.bl-grouped-icon-secondary {
+  --bl-grouped-icon-fill: var(--secondary);
+}
+.bl-grouped-icon-tertiary {
+  --bl-grouped-icon-fill: var(--tertiary);
+}
+.bl-grouped-icon-success {
+  --bl-grouped-icon-fill: var(--success);
+}
+.bl-grouped-icon-warning {
+  --bl-grouped-icon-fill: var(--warning);
+}
+.bl-grouped-icon-error {
+  --bl-grouped-icon-fill: var(--error);
+}
+.bl-grouped-icon-info {
+  --bl-grouped-icon-fill: var(--info);
+}
+/*end*/
 /* `ButtonGroup`: Buttons side by side on one island of glass, a hairline between them (60% of the island's height). The group only arranges:
    its Buttons are the Buttons they are alone (`docs/toolbar-contract.md` §7), each at the control size the group stands at (`--bl-group-h`,
    the Button scale's: `regular` by default, as a Button is, in a top toolbar too), and the island is exactly that high, with no room of its
