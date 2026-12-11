@@ -2,7 +2,7 @@ name: iOS apps
 
 # Bloom's iOS output, built and launched: an app made by `bloom new`, the Demo and the NativeBench are built with `bloom build ios`
 # (Bloom's own Xcode project, nothing but Xcode), installed in an iPhone simulator, launched, checked to be still running
-# and photographed (scripts/ios-smoke.sh); a failure fails the job. Gemies and Mention (their `bloom` branches, laid out
+# and photographed (scripts/ios-smoke.sh); a failure fails the job. Gemies (its `bloom` branch) and Mention (its `main`, laid out
 # as the owner's checkout, as their own android-kotlin-bloom.yml do, with Allo's SDK that Mention reads) go through the same
 # steps. Gemies must build and launch; Mention builds and launches too, but its step only reports while iOS work is paused (drop
 # `continue-on-error` and `BLOOM_IOS_REPORT` from it to make it required).
@@ -67,7 +67,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OxyHQ/oxy
-          ref: bloom
+          # oxy's Bloom packages are on its main since oxy#2560.
+          ref: main
           path: oxy
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,7 +88,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OxyHQ/Allo
-          ref: bloom
+          # Allo works on main since its launch (2026-12-11).
+          ref: main
           path: Allo
           persist-credentials: false
       - name: Lay out the owner's tree and record what is built
