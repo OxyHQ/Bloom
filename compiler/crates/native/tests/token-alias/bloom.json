@@ -1,5 +1,10 @@
 {
   "name": "TokenAlias",
-  "app": { "id": "so.example.tokenalias", "version": "1.0.0", "displayName": "TokenAlias", "platforms": { "android": 26, "web": true } },
-  "dependencies": { "Bloom": "3.0.0" },
+  "app": {
+    "id": "so.example.tokenalias",
+    "version": "1.0.0",
+    "displayName": "TokenAlias",
+    "platforms": { "android": 26, "web": true }
+  },
+  "dependencies": { "Bloom": "3.0.0" }
 }
