@@ -66,6 +66,8 @@ describe('FollowButton', () => {
     expect(button.style.getPropertyValue('--bl-btn-label-pad')).toBe('');
     // No type of their own: the size's label type (`.bl-button-md`) reaches them.
     for (const label of button.querySelectorAll<HTMLElement>('.bl-follow-label')) {
+      // Not a Bloom text, whose 13 default would stand over the Button's type.
+      expect(label.classList.contains('bl-text')).toBe(false);
       expect(label.style.fontSize).toBe('');
       expect(label.style.fontWeight).toBe('');
       expect(label.style.lineHeight).toBe('');

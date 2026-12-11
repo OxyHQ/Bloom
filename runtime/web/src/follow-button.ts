@@ -60,8 +60,9 @@ export function FollowButton(
   const stack = el('span', 'bl-follow-labels');
   stack.style.display = 'inline-grid';
   stack.style.overflow = 'hidden';
-  const idle = el('span', 'bl-follow-label bl-text');
-  const active = el('span', 'bl-follow-label bl-text');
+  // Plain spans, not Bloom texts (`bl-text`, the language's 13 by default): they take the Button's label type (its size's).
+  const idle = el('span', 'bl-follow-label');
+  const active = el('span', 'bl-follow-label');
   for (const label of [idle, active]) {
     label.style.gridArea = '1 / 1';
     label.style.whiteSpace = 'nowrap';
