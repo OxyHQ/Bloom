@@ -96,8 +96,8 @@ internal object SheetGeometry {
   val bodyPadding = 20.dp
 
   /**
-   * The grabber: a 36 by 5 pill, the foreground at half, in the middle of a 16 strip that is the top of the sheet's toolbar (the screen's, or the
-   * sheet's own bare one: the strip alone). The DOM's `--bl-toolbar-grabber` and SwiftUI's are the same.
+   * The grabber: a 36 by 5 pill, the foreground at half, in the middle of a 16 strip: the sheet's toolbar, the card's first row, above what scrolls,
+   * so nothing passes under the grabber; a screen's toolbar is the row right under it. The DOM's `--bl-toolbar-grabber` is the same.
    */
   val grabberWidth = 36.dp
   val grabberHeight = 5.dp
@@ -184,15 +184,7 @@ internal val LocalSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null 
 /** Set by a screen's chrome drawn in a sheet: the sheet is then that screen's host and pads nothing of its own. */
 internal val LocalSheetHostsScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
-/**
- * The sheet's grabber strip (0 where there is none): the top toolbar that speaks for the sheet (its screen's, [ScreenChrome]) draws it as its top, above
- * its row ([TopToolbar], [sheetGrabberMark]), and tells the sheet it holds it ([LocalSheetGrabberTaken]); a sheet whose content declares no top toolbar
- * draws the strip itself as its first row ([SheetGrabber]). One header, never a handle of its own over the content.
- */
-internal val LocalSheetGrabber = staticCompositionLocalOf { 0.dp }
-internal val LocalSheetGrabberTaken = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
-
-/** The grabber's pill, in the middle of the [strip] at the top of what it is drawn on (a toolbar's row, lifted by the strip). */
+/** The grabber's pill, in the middle of the [strip] at the top of what it is drawn on ([SheetGrabber]). */
 internal fun Modifier.sheetGrabberMark(strip: Dp): Modifier = if (strip <= 0.dp) this else composed {
   val fg = Colors.foreground.copy(alpha = 0.5f)
   drawBehind {
@@ -550,9 +542,8 @@ fun BloomSheet(
           // toolbar is the sheet's chrome under the handle, its content fills the card, and the sheet adds no padding of its own. The screen
           // is the sheet's, not the one under the sheet: what the stack and the screen below set for their chrome does not reach it.
           val hostsScreen = remember { mutableStateOf(false) }
-          // The grabber is the top of the toolbar that speaks for the sheet: the screen's, which says it holds it, or the sheet's own bare one, the
-          // strip alone as the card's first row.
-          val grabberTaken = remember { mutableStateOf(false) }
+          // The grabber is the sheet's toolbar, the card's first row above what scrolls (nothing passes under it, it shows the card's own surface); a
+          // screen's top toolbar is the row right under it, its edge from its own top.
           val grabber = if (showDragIndicator && !fullScreen) SheetGeometry.grabberStrip else 0.dp
           val padding = when {
             bleed || fullScreen || hostsScreen.value -> PaddingValues(0.dp)
@@ -570,7 +561,7 @@ fun BloomSheet(
           Column(
             Modifier.recordScreenBackdrop(cardSource).fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
           ) {
-          if (grabber > 0.dp && !grabberTaken.value) SheetGrabber(onPress = { close() })
+          if (grabber > 0.dp) SheetGrabber(onPress = { close() })
           Column(
             Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
               .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
@@ -583,8 +574,6 @@ fun BloomSheet(
               LocalSheetPresented provides open,
               LocalSheetDismiss provides { close() },
               LocalSheetHostsScreen provides hostsScreen,
-              LocalSheetGrabber provides grabber,
-              LocalSheetGrabberTaken provides grabberTaken,
               LocalScreenEdge provides null,
               LocalChromeInsets provides ChromeInsets(),
               LocalPushedScreen provides false,
@@ -703,8 +692,8 @@ class DialogButton(
 )
 
 /**
- * The sheet's own bare toolbar: the grabber's strip alone, the card's first row, for a sheet whose content declares no top toolbar (a screen's holds the
- * grabber itself, [sheetGrabberMark]). Pressed, it closes the sheet.
+ * The sheet's toolbar: the grabber's strip, the card's first row above what scrolls (a screen's top toolbar is the row right under it). Pressed, it
+ * closes the sheet.
  */
 @Composable
 private fun SheetGrabber(onPress: () -> Unit) {

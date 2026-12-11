@@ -18,8 +18,9 @@ const CONTROL =
   'button, a, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]';
 
 /**
- * `grabber` is the sheet's grabber, the top of the toolbar that speaks for the sheet (`sheet.ts`): that whole toolbar is the sheet's handle
- * (a drag on it moves the sheet whatever the body has scrolled, and up to a taller rest), except its controls.
+ * `grabber` is the sheet's grabber, the top row of its header (`sheet.ts`): the header (the sheet's toolbar and the toolbar of the screen it holds,
+ * `.bl-sheet-toolbar` and `[data-sheet-header]`) is the sheet's handle (a drag on it moves the sheet whatever the body has scrolled, and up to a
+ * taller rest), except its controls.
  */
 export function installSheetDrag(
   panel: HTMLElement,
@@ -54,10 +55,11 @@ export function installSheetDrag(
     | undefined;
   let offset = 0;
   let suppressClick = false;
-  /** Whether `target` is on the sheet's header (its toolbar, its grabber), off its controls. */
+  /** Whether `target` is on the sheet's header (its grabber, its toolbars), off its controls. */
   const onHandle = (target: Element) => {
-    const header = grabber.parentElement;
-    return !!header && header.contains(target) && (target === grabber || !target.closest(CONTROL));
+    if (target === grabber) return true;
+    const header = target.closest('.bl-sheet-toolbar, [data-sheet-header]');
+    return !!header && panel.contains(header) && !target.closest(CONTROL);
   };
 
   /** The nearest scroller from `target` up to the panel, or the panel's body. */

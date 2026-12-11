@@ -245,9 +245,11 @@ export function m$sheet(
       bind(descriptor.scrollable ?? true, (value) =>
         root.classList.toggle('bl-sheet-own-scroll', !value),
       );
-      // The sheet's header is Bloom's one TopToolbar, and the grabber is its top (toolbar contract §5): the toolbar of the screen the sheet holds
-      // (its title, its actions, the sheet's close), or, when the content declares none, the sheet's own bare toolbar, which is the grabber's strip
-      // alone. The bare one is built with nothing of the sheet's (no close, no Back): it has no title to close beside.
+      // The sheet's header is Bloom's TopToolbar (toolbar contract §5, ADR 0018). Its first row is the sheet's own toolbar (`.bl-sheet-toolbar`): the
+      // grabber's strip, the panel's first row above the body, so nothing scrolls under the grabber (it shows the sheet's own surface). The toolbar
+      // of the screen the sheet holds (its title, its actions, the sheet's close) is the row right under it, sticky in the body, its edge fading the
+      // content from its own top. Both are the sheet's handle (`data-sheet-header`, `sheet-drag.ts`). The sheet's toolbar is built with nothing of
+      // the sheet's (no close, no Back): its title and close are the screen's.
       const grabber = el('div', 'bl-top-toolbar-grabber');
       grabber.setAttribute('aria-hidden', 'true');
       const bare = $provide(
@@ -259,36 +261,27 @@ export function m$sheet(
       );
       bare.classList.add('bl-sheet-toolbar');
       bare.setAttribute('data-bare', '');
-      // Nothing scrolls under it (it is the panel's first row, above the body): it draws no edge, only the grabber.
+      // Nothing scrolls under it (it is above the body): it draws no edge, only the grabber.
       ownCall(bare, 'scrollEdge', ['none']);
+      (bare.$own?.hostGrabber as (g: HTMLElement | null) => void)(grabber);
       panel.prepend(bare);
       const children = el('div', 'bl-sheet-content');
       insert(children, descriptor.children);
-      /** The toolbar that speaks for the sheet: the first one of its content that is not inside another screen's, else the bare one. */
+      /** The toolbar of the screen the sheet holds: the first one of its content that is not inside another screen's. */
       let speaker: BloomElement | undefined;
-      /** The toolbar that holds the grabber now (none while the sheet shows no grabber). */
-      let holder: BloomElement | undefined;
-      let noGrabber = false;
-      const give = (next: BloomElement | undefined) => {
-        if (next === holder) return;
-        (holder?.$own?.hostGrabber as ((g: HTMLElement | null) => void) | undefined)?.(null);
-        holder = next;
-        (next?.$own?.hostGrabber as ((g: HTMLElement | null) => void) | undefined)?.(grabber);
-      };
-      const placeGrabber = () => {
-        // A screen's toolbar that still speaks for the sheet keeps it: a conversation streaming its rows looks no further.
-        if (!(speaker && speaker !== bare && children.contains(speaker))) {
-          let own: BloomElement | undefined;
-          for (const bar of children.querySelectorAll<BloomElement>('.bl-top-toolbar')) {
-            const outer = bar.parentElement?.closest('.bl-top-toolbar-viewport');
-            if (outer && children.contains(outer)) continue;
-            own = bar;
-            break;
-          }
-          speaker = own ?? bare;
+      const markSpeaker = () => {
+        // One that still speaks for the sheet keeps it: a conversation streaming its rows looks no further.
+        if (speaker && children.contains(speaker)) return;
+        let own: BloomElement | undefined;
+        for (const bar of children.querySelectorAll<BloomElement>('.bl-top-toolbar')) {
+          const outer = bar.parentElement?.closest('.bl-top-toolbar-viewport');
+          if (outer && children.contains(outer)) continue;
+          own = bar;
+          break;
         }
-        bare.hidden = speaker !== bare || noGrabber;
-        give(noGrabber ? undefined : speaker);
+        speaker?.removeAttribute('data-sheet-header');
+        own?.setAttribute('data-sheet-header', '');
+        speaker = own;
       };
       // No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull).
       bind(
@@ -297,14 +290,13 @@ export function m$sheet(
             $v(descriptor.dragIndicator) === 'hidden' || $v(descriptor.sizing) === 'full-screen',
         ),
         (hidden) => {
-          noGrabber = hidden;
-          placeGrabber();
+          bare.hidden = hidden;
         },
       );
-      // Placed before the sheet is painted (its content is built by now), and again when a screen comes in later (a deferred one, a step).
-      placeGrabber();
+      // Found before the sheet is painted (its content is built by now), and again when a screen comes in later (a deferred one, a step).
+      markSpeaker();
       const screensComing =
-        typeof MutationObserver === 'undefined' ? null : new MutationObserver(placeGrabber);
+        typeof MutationObserver === 'undefined' ? null : new MutationObserver(markSpeaker);
       screensComing?.observe(children, { childList: true, subtree: true });
       const rests = descriptor.detents
         ? sheetDetents(
@@ -352,7 +344,7 @@ export function m$sheet(
           root.style.removeProperty(name);
         panel.style.removeProperty('--bl-sheet-y');
         screensComing?.disconnect();
-        give(undefined);
+        speaker?.removeAttribute('data-sheet-header');
         speaker = undefined;
         bare.remove();
       });

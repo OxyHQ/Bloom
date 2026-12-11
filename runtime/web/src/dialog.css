@@ -297,10 +297,11 @@
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-/* The sheet's header is Bloom's TopToolbar and the grabber is its top (`sheet.ts`, toolbar contract §5): the toolbar of the screen the sheet holds,
-   sticky in the sheet's body with its edge over what scrolls under it, or the sheet's own bare toolbar (`.bl-sheet-toolbar`), which is the grabber's
-   strip alone, the panel's first row. The strip is the toolbar's top (a column: the strip, then the row), never a block of the sheet's: the title sits
-   right under the grabber, and the room the toolbar reserves is its row and the strip. The whole toolbar is the sheet's handle (`sheet-drag.ts`). */
+/* The sheet's header is Bloom's TopToolbar and the grabber is its first row (`sheet.ts`, toolbar contract §5, ADR 0018): the sheet's own toolbar
+   (`.bl-sheet-toolbar`, the grabber's strip alone, no title, close or row), the panel's first row above the body, so nothing scrolls under the grabber
+   and it shows the sheet's own surface; the toolbar of the screen the sheet holds is the row right under it, sticky in the body, its edge fading the
+   content from its own top. The strip is the toolbar's own row (a column: the strip, then the row), not a margin, a gap or a padding. Both toolbars
+   are the sheet's handle (`sheet-drag.ts`). */
 .bl-sheet-root {
   --bl-toolbar-grabber: 16px;
 }
@@ -328,8 +329,8 @@
 .bl-dialog > .bl-sheet-toolbar[hidden] {
   display: none;
 }
-/* A toolbar that holds the grabber is drawn even with nothing else in it (an empty toolbar is not, `nodes.css`): the sheet's bare one, or a screen's
-   that declares no title or control, is the grabber's strip alone, its row taking no room. */
+/* The sheet's toolbar is drawn though it holds nothing else (an empty toolbar is not, `nodes.css`): it is the grabber's strip alone, its row taking
+   no room. */
 .bl-top-toolbar[data-grabber][data-empty] {
   display: flex;
 }
@@ -340,12 +341,10 @@
   align-self: stretch;
   flex: none;
 }
-.bl-top-toolbar-screen:has(> .bl-top-toolbar[data-grabber]) {
-  --bl-top-toolbar-inset: calc(
-    var(--bl-toolbar-grabber) +
-    var(--bl-top-toolbar-row) +
-    var(--bl-top-inset, 0px)
-  );
+/* The screen's toolbar under it is the sheet's handle too. */
+.bl-top-toolbar[data-sheet-header] {
+  pointer-events: auto;
+  touch-action: none;
 }
 
 @media (min-width: 768px) {
@@ -531,7 +530,7 @@
 .bl-sheet-below-top > .bl-dialog,
 .bl-sheet-below-top
   > .bl-dialog
-  :not(.bl-top-toolbar[data-grabber], .bl-top-toolbar[data-grabber] *) {
+  :not(.bl-sheet-toolbar, .bl-sheet-toolbar *, [data-sheet-header], [data-sheet-header] *) {
   touch-action: pan-x;
 }
 @media (prefers-reduced-motion: reduce) {

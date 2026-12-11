@@ -8606,9 +8606,13 @@ impl<'a> Emitter<'a> {
                 // Android draws the top toolbar inside its screen.
                 "inPage" => {}
                 // A bar drawn in the page pads by nothing on Android (the screen's chrome owns the status bar), as
-                // `.safeArea(false)` asks.
+                // `.safeArea(false)` asks. `.safeArea(true)` (a bar that pads by the device's whole safe area, a full-screen sheet's) is the
+                // screen's: its chrome draws the bar below the status bar (`ScreenChrome`'s `topToolbarSafeArea`, read where the screen is emitted).
                 "safeArea"
-                    if matches!(c.args.first().map(|a| &a.value.kind), Some(ExprKind::Bool(false))) => {}
+                    if matches!(
+                        c.args.first().map(|a| &a.value.kind),
+                        None | Some(ExprKind::Bool(false)) | Some(ExprKind::Bool(true))
+                    ) => {}
                 "testID" => bar_mods.push_str(&self.layout_modifier("TopToolbar", "testID", c)),
                 other => {
                     self.unsupported(
@@ -8836,6 +8840,16 @@ impl<'a> Emitter<'a> {
                                 } else {
                                     format!("topToolbarOverMedia = ({v}) == TopToolbarTone.onImage")
                                 });
+                            }
+                            // `.safeArea(true)`: the bar pads by the device's safe area wherever it is (a full-screen sheet's, which owes
+                            // the status bar nothing of its own): the screen draws it below the status bar and its content below the bar.
+                            let safe = h
+                                .mods
+                                .iter()
+                                .find(|(m, _)| *m == "safeArea")
+                                .map(|(_, c)| c.args.first().map(|a| &a.value.kind));
+                            if matches!(safe, Some(None) | Some(Some(ExprKind::Bool(true)))) {
+                                own.push("topToolbarSafeArea = true".to_string());
                             }
                             args.extend(self.top_toolbar_args(&h, indent));
                         }

@@ -1003,10 +1003,7 @@ fun TopToolbar(
   val hidden = backHidden || LocalBackHidden.current
   val back: (() -> Unit)? = onBack ?: if (pushed && !hidden) ::dismiss else null
   val sheetClose = LocalSheetDismiss.current
-  // The sheet's grabber, when this toolbar speaks for a sheet (`Sheets.kt`): the top of the toolbar, above its row, so the handle and the title are one
-  // header; it lifts the row as a pushed screen's lift does, and its pill is drawn in that room.
-  val grabber = LocalSheetGrabber.current
-  val lift = (if (pushed) m.pushedLift else 0.dp) + grabber
+  val lift = if (pushed) m.pushedLift else 0.dp
   val foot = if (pushed) m.pushedFoot else 0.dp
   val scroll = LocalScreenScroll.current
   // Over media (`.tone(.onImage)`): whether a video of the screen covers the line of the row's foot, and the toolbar's own look (1) or the glyphs alone (0).
@@ -1163,7 +1160,7 @@ fun TopToolbar(
       val hasTrailing = toolbar != null || search != null || sheetClose != null
       Row(
         // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
-        modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().sheetGrabberMark(grabber).padding(top = lift + m.topToolbarTop).height(m.control).then(
+        modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
           // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
           if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
         ).then(
@@ -1603,12 +1600,15 @@ fun ScreenChrome(
   // Its top toolbar is over media (`.tone(.onImage)`): with the overlay placement, the screen's first view (a cover, a reel) runs from the
   // window's top, under the status bar, and the toolbar over it keeps the status bar's room.
   topToolbarOverMedia: Boolean = false,
+  // `TopToolbar(…).safeArea(true)`: the bar pads by the device's safe area wherever the screen is (a full-screen sheet, which is under the status
+  // bar): it is drawn below the status bar and the content starts below it.
+  topToolbarSafeArea: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val hide = backHidden || LocalBackHidden.current
   val reaching: @Composable () -> Unit = { CompositionLocalProvider(LocalBackHidden provides hide, content = content) }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1618,11 +1618,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     }
   }
 }
@@ -1648,6 +1648,7 @@ private fun ScreenChromeBody(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   topToolbarOverMedia: Boolean = false,
+  topToolbarSafeArea: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -1671,7 +1672,7 @@ private fun ScreenChromeBody(
       replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement,
       bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap,
       bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia,
-      modifier = modifier, content = content,
+      topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = content,
     )
   }
 }
@@ -1701,6 +1702,7 @@ private fun ScreenChromeLayers(
   bottomToolbarScrollEdge: ScrollEdge = ScrollEdge.auto,
   bottomToolbarFoot: ChromeFoot = ChromeFoot.inset,
   topToolbarOverMedia: Boolean = false,
+  topToolbarSafeArea: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable () -> Unit,
 ) {
@@ -1782,18 +1784,12 @@ private fun ScreenChromeLayers(
   // A pushed screen's band is lower and deeper (React Native's stack top toolbar): its sticky row docks there.
   val pushed = LocalPushedScreen.current
   val band = if (pushed) ChromeMetrics.pushedLift + ChromeMetrics.topToolbarBand + ChromeMetrics.pushedFoot else ChromeMetrics.topToolbarBand
-  val statusTop = if (behindStatus) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
+  // `.safeArea(true)` on its toolbar: the bar is below the status bar wherever the screen is (a full-screen sheet's), as a screen behind it.
+  val padsSafeArea = topToolbar != null && topToolbarSafeArea && !behindStatus
+  val statusTop = if (behindStatus || padsSafeArea) WindowInsets.statusBars.union(WindowInsets.displayCutout).exclude(LocalAppConsumedInsets.current).asPaddingValues().calculateTopPadding() else 0.dp
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
-  // In a sheet the screen's top toolbar holds the sheet's grabber at its top (`LocalSheetGrabber`, `Sheets.kt`): its band is that much deeper, and
-  // no screen inside this one draws it again.
-  val grabber = if (topToolbar != null && inSheet) LocalSheetGrabber.current else 0.dp
-  val grabberTaken = LocalSheetGrabberTaken.current
-  if (grabber > 0.dp && grabberTaken != null) {
-    androidx.compose.runtime.SideEffect { if (!grabberTaken.value) grabberTaken.value = true }
-    androidx.compose.runtime.DisposableEffect(grabberTaken) { onDispose { grabberTaken.value = false } }
-  }
-  val top = if (topToolbar != null) outer.top + statusTop + grabber + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
+  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
   // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
@@ -1868,8 +1864,6 @@ private fun ScreenChromeLayers(
       LocalScreenBackdrop provides null,
       LocalContentBackdrop provides backdrop,
       LocalScreenScroll provides scroll,
-      LocalSheetGrabber provides (if (topToolbar != null) 0.dp else LocalSheetGrabber.current),
-      LocalSheetGrabberTaken provides (if (topToolbar != null) null else grabberTaken),
     ) {
       // One place for the content whatever the bottom toolbar does: it hides while the keyboard is up, and a content moved to
       // another branch was composed anew (its fields, their `.autoFocus()` and saved state, its lists' scroll). A search whose
@@ -1881,7 +1875,7 @@ private fun ScreenChromeLayers(
       }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand) {
-      if (drawnTopToolbar != null && behindStatus) {
+      if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
       } else {
         drawnTopToolbar?.invoke()
