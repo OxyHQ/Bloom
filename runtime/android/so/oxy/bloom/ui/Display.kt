@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -794,11 +795,11 @@ fun Sparkline(
         if (points.size < 2) return null
         return points.indices.minByOrNull { kotlin.math.abs(points[it].x - x) }
       }
-      androidx.compose.foundation.gestures.detectHorizontalDragGestures(
-        onDragStart = { activeIndex.set(nearest(it.x)) },
+      detectHorizontalDragGestures(
+        onDragStart = { start -> activeIndex.set(nearest(start.x)) },
         onDragEnd = { activeIndex.set(null) },
         onDragCancel = { activeIndex.set(null) },
-      ) { change, _ -> activeIndex.set(nearest(change.position.x)) }
+      ) { change: androidx.compose.ui.input.pointer.PointerInputChange, _: Float -> activeIndex.set(nearest(change.position.x)) }
     }
   }
   Box(
