@@ -83,7 +83,7 @@ runtime, never in the apps. This records the mappings that are not obvious, so t
   the root has none; every way a screen leaves writes the router, which answers its `present(route)` with `none` (`settle`).
 - **Not drawn here, accepted so a chain compiles:** a fine pointer's states (`.cursor`, `.hoverForeground`), a wide window's layout
   (`.panelGap`, a chat shell's rail and page width) and a document's head; each says so where it is declared. So are, for now,
-  `Filtered`'s colour matrix (drawn as it is), `MediaRender`'s files (`probe`, `compose`, `boomerang`, `join` answer none),
+  `Filtered`'s colour matrix (drawn as it is), `MediaRender`'s files (`probe`, `compose`, `boomerang`, `join`, `transcode` answer none),
   `NavigationStack`'s `leading:` page and `FileDrop` (a phone's files come from the pickers, as on Android).
 
 ## Consequences

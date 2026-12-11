@@ -5,7 +5,8 @@
 // through a CSS transform. `probe` reads a picture (`createImageBitmap`) or a video's first frame (a detached `<video>`); `compose` draws
 // the frame on a canvas: the ground's gradient, the media placed by the same matrix as Android's through the colour matrix, the overlay
 // over it; a picture is a JPEG, a video is played once into the canvas frame by frame and recorded with its sound by `MediaRecorder`
-// (MP4 where the browser records it, else WebM). A boomerang and a join (the native camera's) give none here.
+// (MP4 where the browser records it, else WebM). `transcode` plays a video once into a canvas of its new size (its short side
+// capped) and records it the same way at the bitrate asked. A boomerang and a join (the native camera's) give none here.
 
 /** A view as the DOM runtime hands it: its node, or a function that builds it. */
 type Content = unknown;
@@ -443,28 +444,10 @@ function recordingType(): string | undefined {
   return undefined;
 }
 
-/** A video's frame made on the page: played once into a canvas (ground, the video placed and filtered, the overlay) and recorded. */
-async function composeVideo(
-  url: string,
-  frame: readonly number[],
-  ground: readonly string[],
-  filter: readonly number[],
-  overlay: string,
-  onProgress: (share: number) => void,
-): Promise<string[]> {
-  const document = doc();
-  const type = recordingType();
-  if (!document || !type || !url) return [];
-  const width = Math.max(2, Math.round(frame[0] ?? 1080));
-  const height = Math.max(2, Math.round(frame[1] ?? 1920));
-  const [x, y, scale, rotation, fill] = [
-    frame[2] ?? 0.5,
-    frame[3] ?? 0.5,
-    frame[4] ?? 1,
-    frame[5] ?? 0,
-    (frame[6] ?? 0) > 0.5,
-  ];
-  const video = document.createElement('video');
+/** The video at `url` in a detached `<video>` with its sound, once its first frame is loaded; none when it cannot be read. */
+async function loadedVideo(url: string): Promise<HTMLVideoElement | undefined> {
+  const video = doc()?.createElement('video');
+  if (!video || !url) return undefined;
   video.playsInline = true;
   video.preload = 'auto';
   video.crossOrigin = 'anonymous';
@@ -473,34 +456,22 @@ async function composeVideo(
     video.onloadeddata = () => resolve(true);
     video.onerror = () => resolve(false);
   });
-  if (!loaded || video.videoWidth <= 0) return [];
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) return [];
-  const over = overlay ? await picture(overlay) : undefined;
-  const id = matrixFilter(filter);
-  const draw = () => {
-    const gradient = context.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, ground[0] ?? '#000000');
-    gradient.addColorStop(1, ground[1] ?? ground[0] ?? '#000000');
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.filter = 'none';
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, width, height);
-    const w = video.videoWidth;
-    const h = video.videoHeight;
-    const s = (fill ? Math.max(width / w, height / h) : Math.min(width / w, height / h)) * scale;
-    context.translate(x * width, y * height);
-    context.rotate((rotation * Math.PI) / 180);
-    context.scale(s, s);
-    if (id) context.filter = `url(#${id})`;
-    context.drawImage(video, -w / 2, -h / 2);
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.filter = 'none';
-    if (over) context.drawImage(over, 0, 0, width, height);
-  };
+  return loaded && video.videoWidth > 0 ? video : undefined;
+}
+
+/**
+ * `video` played once from its start, `draw` painting each of its frames into `canvas`, recorded as `type` at `bitrate` bits a second
+ * with the video's sound: the file's URL, name (`prefix` and the time), size, MIME type and length in seconds.
+ */
+async function recordPlayback(
+  video: HTMLVideoElement,
+  canvas: HTMLCanvasElement,
+  draw: () => void,
+  type: string,
+  bitrate: number,
+  prefix: string,
+  onProgress: (share: number) => void,
+): Promise<string[]> {
   // The sound through the page's audio graph, heard by the recording only.
   const stream = canvas.captureStream(30);
   let audio: AudioContext | undefined;
@@ -511,7 +482,7 @@ async function composeVideo(
     for (const track of destination.stream.getAudioTracks()) stream.addTrack(track);
     await audio.resume();
   } catch {}
-  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8_000_000 });
+  const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bitrate });
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
@@ -547,14 +518,114 @@ async function composeVideo(
   audio?.close();
   const blob = new Blob(chunks, { type: type.split(';')[0] });
   if (blob.size === 0) return [];
+  onProgress(1);
   const extension = type.startsWith('video/mp4') ? 'mp4' : 'webm';
   return [
     URL.createObjectURL(blob),
-    `story-${Date.now()}.${extension}`,
+    `${prefix}-${Date.now()}.${extension}`,
     String(blob.size),
     blob.type,
     String(video.duration || 0),
   ];
+}
+
+/** A video's frame made on the page: played once into a canvas (ground, the video placed and filtered, the overlay) and recorded. */
+async function composeVideo(
+  url: string,
+  frame: readonly number[],
+  ground: readonly string[],
+  filter: readonly number[],
+  overlay: string,
+  onProgress: (share: number) => void,
+): Promise<string[]> {
+  const document = doc();
+  const type = recordingType();
+  if (!document || !type || !url) return [];
+  const width = Math.max(2, Math.round(frame[0] ?? 1080));
+  const height = Math.max(2, Math.round(frame[1] ?? 1920));
+  const [x, y, scale, rotation, fill] = [
+    frame[2] ?? 0.5,
+    frame[3] ?? 0.5,
+    frame[4] ?? 1,
+    frame[5] ?? 0,
+    (frame[6] ?? 0) > 0.5,
+  ];
+  const video = await loadedVideo(url);
+  if (!video) return [];
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return [];
+  const over = overlay ? await picture(overlay) : undefined;
+  const id = matrixFilter(filter);
+  const draw = () => {
+    const gradient = context.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, ground[0] ?? '#000000');
+    gradient.addColorStop(1, ground[1] ?? ground[0] ?? '#000000');
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.filter = 'none';
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, height);
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    const s = (fill ? Math.max(width / w, height / h) : Math.min(width / w, height / h)) * scale;
+    context.translate(x * width, y * height);
+    context.rotate((rotation * Math.PI) / 180);
+    context.scale(s, s);
+    if (id) context.filter = `url(#${id})`;
+    context.drawImage(video, -w / 2, -h / 2);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.filter = 'none';
+    if (over) context.drawImage(over, 0, 0, width, height);
+  };
+  return recordPlayback(video, canvas, draw, type, 8_000_000, 'story', onProgress);
+}
+
+/**
+ * The size a video of `width` × `height` is encoded again at: its short side brought down to `maxShortSide` (never up), its aspect
+ * kept, each side even (an H.264 encoder's 4:2:0 needs it) and at least 2. Android's `transcodeSize` is the same.
+ */
+export function transcodeSize(
+  width: number,
+  height: number,
+  maxShortSide: number,
+): [number, number] {
+  const short = Math.min(width, height);
+  const scale = maxShortSide > 0 && short > maxShortSide ? maxShortSide / short : 1;
+  const even = (side: number) => Math.max(2, Math.floor(Math.round(side * scale) / 2) * 2);
+  return [even(width), even(height)];
+}
+
+/** The video at `url` played once into a canvas of its new size and recorded at `bitrate`, its sound kept. */
+export async function mediaTranscode(
+  url: string,
+  maxShortSide: number,
+  bitrate: number,
+  onProgress: (share: number) => void,
+): Promise<string[]> {
+  const document = doc();
+  const type = recordingType();
+  if (!document || !type || !url) return [];
+  const video = await loadedVideo(url);
+  if (!video) return [];
+  const [width, height] = transcodeSize(video.videoWidth, video.videoHeight, maxShortSide);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return [];
+  context.imageSmoothingQuality = 'high';
+  const draw = () => context.drawImage(video, 0, 0, width, height);
+  return recordPlayback(
+    video,
+    canvas,
+    draw,
+    type,
+    Math.max(1, Math.round(bitrate)),
+    'video',
+    onProgress,
+  );
 }
 
 export async function mediaBoomerang(

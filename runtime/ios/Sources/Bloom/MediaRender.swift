@@ -1,7 +1,7 @@
 // Bloom (media): `stdlib/Bloom/MediaRender.bloom` on Swift. The colour matrices, where media stands and what a render made are
 // plain data, as there; the views that record, filter and place what the app draws are BloomUI's (`Nodes/MediaRender.swift`).
 //
-// On iOS the files are not made yet: `probe`, `compose`, `boomerang` and `join` answer none, as the web's `boomerang` and `join` do,
+// On iOS the files are not made yet: `probe`, `compose`, `boomerang`, `join` and `transcode` answer none, as the web's `boomerang` and `join` do,
 // so an editor keeps the media it has (a story shares its picture unbaked).
 import Foundation
 
@@ -172,4 +172,12 @@ public enum MediaRender {
 
   /// `clips` one after another as one video.
   public static func join(_ clips: [MediaClip], onProgress: @escaping @MainActor (Double) -> Void = { _ in }) async -> RenderedMedia? { nil }
+
+  /// The video at `url` encoded again for an upload, its short side at most `maxShortSide`, at about `bitrate` bits a second.
+  public static func transcode(
+    _ url: BloomURL,
+    maxShortSide: Int,
+    bitrate: Int,
+    onProgress: @escaping @MainActor (Double) -> Void = { _ in }
+  ) async -> RenderedMedia? { nil }
 }
