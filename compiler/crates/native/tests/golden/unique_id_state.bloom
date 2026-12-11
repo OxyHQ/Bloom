@@ -1,0 +1,11 @@
+// `@State private var id = UniqueID()`: a view's identity, made once for its life. Kotlin's `UniqueID` is a value class
+// of its string with no other constructor: the state starts as `UniqueID(bloomUniqueId())`, the runtime's fresh string.
+public struct HoverRow: View {
+  @State private var owner = UniqueID()
+  @State private var hovered: String? = nil
+
+  public var body: some View {
+    Text(hovered == owner.string ? "mine" : "other")
+      .onPress { hovered = owner.string }
+  }
+}

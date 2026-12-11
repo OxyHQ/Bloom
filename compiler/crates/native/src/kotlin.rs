@@ -2461,6 +2461,26 @@ impl<'a> Emitter<'a> {
 
     // ---- types -------------------------------------------------------------------------
 
+    /// A written type as the storage of a `var` that owns its array or dictionary: `[String: String]` is
+    /// `MutableMap<String, String>`, and so is an alias of one (`typealias Params = [String: String]`, whose Kotlin
+    /// `typealias` is the read-only `Map`: `var out: Params = [:]` then `out[k] = v` did not compile).
+    fn mutable_written(&mut self, t: &TypeExpr) -> String {
+        let written = self.ty(t);
+        let mutable = mutable_ty(&written);
+        if mutable != written {
+            return mutable;
+        }
+        self.file
+            .checked
+            .type_exprs
+            .get(&t.span)
+            .cloned()
+            .and_then(|ty| self.kty(&ty))
+            .map(|k| mutable_ty(&k))
+            .filter(|m| m.starts_with("Mutable"))
+            .unwrap_or(written)
+    }
+
     fn ty(&mut self, t: &TypeExpr) -> String {
         match &t.kind {
             TypeKind::Named { name, args, .. }
@@ -3886,8 +3906,11 @@ impl<'a> Emitter<'a> {
             && !m.modifiers.is_lazy
             && self.owned_field_named(owner, &field.name)
         {
-            let kty = ty.map(|t| self.ty(t)).or_else(|| self.class_field_kty(owner, &field.name));
-            let annotated = kty.map(|t| format!(": {}", mutable_ty(&t))).unwrap_or_default();
+            let kty = match ty {
+                Some(t) => Some(self.mutable_written(t)),
+                None => self.class_field_kty(owner, &field.name).map(|t| mutable_ty(&t)),
+            };
+            let annotated = kty.map(|t| format!(": {t}")).unwrap_or_default();
             let name = kw(&field.name);
             return match value {
                 Some(v) => {
@@ -5501,13 +5524,13 @@ impl<'a> Emitter<'a> {
             // A `var` that writes its array or dictionary in place: its own mutable storage.
             StmtKind::Var(v) if let Some(local) = self.owned_decl(v.name.span) => {
                 let ty = match &v.ty {
-                    Some(t) => Some(self.ty(t)),
+                    Some(t) => Some(self.mutable_written(t)),
                     None => {
                         let ty = self.file.checked.locals[local].ty.clone();
-                        self.kty(&ty)
+                        self.kty(&ty).map(|t| mutable_ty(&t))
                     }
                 };
-                let ty = ty.map(|t| format!(": {}", mutable_ty(&t))).unwrap_or_default();
+                let ty = ty.map(|t| format!(": {t}")).unwrap_or_default();
                 let value = self.mutable_value(&v.value);
                 format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
             }
@@ -14350,6 +14373,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn call(&mut self, _e: &Expr, call: &Call) -> String {
+        // `@State private var id = UniqueID()`: a fresh identity, made once for the view's life (the state's
+        // `remember`). The value class has only its string's constructor, so the runtime makes the string.
+        if self.file.checked.unique_ids.contains(&_e.id) {
+            return "UniqueID(bloomUniqueId())".into();
+        }
         // A method read through the optional chain (`box?.range.contains(2)`): against the bound
         // object. A mutating one keeps its own path: it writes its receiver back.
         if let ExprKind::Field(object, _) = &call.callee.kind
