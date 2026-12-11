@@ -98,3 +98,15 @@ test("the web proves the app by its origin: no integrity method, and a Play Inte
 test("a page nothing frames hears nothing from a parent and posts nothing") {
   #expect(parentOnTheWeb() == "false false")
 }
+test("a lenient field reads what it can, a strict one fails the value") {
+  let page = try! JSON.decode(LoosePage.self, from: "{\"items\": [{\"id\": \"a\", \"likes\": 2}, {\"likes\": 3}, 7, {\"id\": \"b\"}], \"hasMore\": \"yes\", \"nextCursor\": 4}")
+  #expect(page.items.count == 2)
+  #expect(page.items[0].likes == 2)
+  #expect(page.items[1].id == "b")
+  #expect(!page.hasMore)
+  #expect(page.nextCursor == none)
+  let empty = try! JSON.decode(LoosePage.self, from: "{}")
+  #expect(empty.items.isEmpty)
+  let strict = try? JSON.decode(LoosePost.self, from: "{\"likes\": 1}")
+  #expect(strict == none)
+}

@@ -9,5 +9,3 @@ section: Added
   ("1h 5m", "5m 3s", "42s"), as a timer or a live room says how long.
 - `Mutation(success:failure:)`: what a call tells the person when it succeeds or fails, as a toast (a cancelled call says nothing), so a
   save is the mutation and its button's `.loading(save.isPending)`.
-- `Button(icon: .close, label: "Close")`: the one Button configured as Bloom's own icon buttons are (icon-only, neutral, plain, a circle,
-  compact), named by its label; a modifier after it replaces the default it names.

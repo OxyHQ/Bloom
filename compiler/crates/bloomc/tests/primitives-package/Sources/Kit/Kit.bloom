@@ -159,3 +159,16 @@ public func parentOnTheWeb() -> String {
   let posted = ParentWindow.post(jsonObject(["type": String.encode("ready")]), to: "https://mention.earth")
   return "\(ParentWindow.isFramed) \(posted)"
 }
+
+/// A post a loose API sends (`@Lenient`'s test).
+public struct LoosePost: Codable {
+  public let id: String
+  public var likes: Int = 0
+}
+
+/// A page of a loose API: what reads is kept, the rest takes its default.
+public struct LoosePage: Codable {
+  @Lenient public var items: [LoosePost] = []
+  @Lenient public var hasMore: Bool = false
+  @Lenient public var nextCursor: String? = none
+}

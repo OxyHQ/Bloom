@@ -643,7 +643,10 @@ the keys no other field is coded as, and encoding writes the named fields first,
 never over a named key (even one left out). On TS the other keys are the object's own, as on the
 wire: the interface is `{ …named; readonly [key: string]: unknown }` (Oxy's `UserNameResponse`), a
 read of `extra` is the object less its named fields (`$rest(name, ["first", "last"])`), and a
-construction spreads `extra` under the named fields. On Kotlin it is a `Map` field. A generic
+construction spreads `extra` under the named fields. On Kotlin it is a `Map` field. A field marked
+`@Lenient` reads what it can of a loose API: a `@Lenient` list keeps the items that decode and leaves out the others (anything but
+an array is no items), a `@Lenient T?` is `none` where its value is absent, `null` or of another shape, and a `@Lenient T = d` is
+`d` there; a strict field would fail the whole value (`@Lenient var items: [Post] = []`, `@Lenient var hasMore: Bool = false`). A generic
 `Codable` enum is not yet. A `JSONValue` field (`[String: JSONValue]`, `[JSONValue]`) is free-form
 JSON, coded as it is: `JSONValue.self` decodes and encodes any value unchanged (TS's `unknown`,
 Kotlin's `Any?`). `Sendable` and other built-in protocols with nothing a body reads pass no witness.

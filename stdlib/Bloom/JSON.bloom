@@ -295,6 +295,17 @@ extension Array {
     return try jsonItems(value).map { try element($0, at) }
   }
 
+  /// Each item decoded by `element`, an item that does not decode left out, and anything but an array no items: what a
+  /// `@Lenient` list reads (one malformed post leaves the feed's others).
+  public static func decodeLenient(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) -> [Element] {
+    if jsonKind(value) != "array" { return [] }
+    var out: [Element] = []
+    for item in jsonItems(value) {
+      if let decoded = try? element(item, at) { out.append(decoded) }
+    }
+    return out
+  }
+
   public static func encode(_ value: [Element], _ element: (Element) -> JSONValue) -> JSONValue {
     jsonOfArray(value.map { element($0) })
   }

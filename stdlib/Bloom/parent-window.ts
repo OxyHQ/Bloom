@@ -20,7 +20,7 @@ export function parentWindowFramed(): boolean {
 }
 
 export function parentWindowListen(
-  allowed: string[],
+  allowed: readonly string[],
   onMessage: (origin: string, text: string) => void,
 ): () => void {
   const w = page();

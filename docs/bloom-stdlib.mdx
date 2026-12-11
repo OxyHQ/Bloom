@@ -840,6 +840,7 @@ The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"rad
 ### `extension Array`
 
 - `static func decode(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) throws -> [Element]`: Each item decoded by `element`.
+- `static func decodeLenient(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) -> [Element]`: Each item decoded by `element`, an item that does not decode left out, and anything but an array no items: what a `@Lenient` list reads (one malformed post leaves the feed's others).
 - `static func encode(_ value: [Element], _ element: (Element) -> JSONValue) -> JSONValue`
 - `static func decoder(_ element: (JSONValue, String) throws -> Element) -> (JSONValue, String) throws -> [Element]`: The decoder of arrays of what `element` decodes (for nested types).
 - `static func encoder(_ element: (Element) -> JSONValue) -> ([Element]) -> JSONValue`: The encoder of arrays of what `element` encodes.
@@ -3403,7 +3404,7 @@ The name `Locale.HourCycle` had before types nested.
 
 ### `enum CommonString`
 
-A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in every build under `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with no key in the app's catalogs. Bloom's own controls name themselves with them (a `TopToolbar`'s back button, `Button(icon: .close)`).
+A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in each language an app ships under `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with no key in the app's catalogs.
 
 - `case back`
 - `case cancel`
@@ -3423,6 +3424,9 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case ok`
 - `case next`
 - `case loading`
+- `case failed`
+- `case noResults`
+- `case loadMore`
 
 ### `extension String`
 
@@ -3445,6 +3449,9 @@ A word every app's controls say, in every language Bloom ships (`runtime/assets/
 - `case .ok: return localize("bloom.ok", [:], none, none, "OK")`
 - `case .next: return localize("bloom.next", [:], none, none, "Next")`
 - `case .loading: return localize("bloom.loading", [:], none, none, "Loading…")`
+- `case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")`
+- `case .noResults: return localize("bloom.noResults", [:], none, none, "No results")`
+- `case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")`
 
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
