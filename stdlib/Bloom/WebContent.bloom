@@ -49,6 +49,7 @@ extern module "./web-content" {
     _ title: String,
     _ listens: Bool,
     _ appPage: Bool,
+    _ referrer: String,
     _ onMessage: (String, String) -> Void,
     _ onLoad: () -> Void,
   ) -> View
@@ -69,6 +70,13 @@ public enum WebContentPermission: String {
   case clipboardWrite = "clipboard-write"
   /// Going full screen.
   case fullscreen = "fullscreen"
+  /// Starting to play by itself: a media player the reader asked for with a press outside it (a poster's play button)
+  /// plays at once, instead of waiting for a second press inside it. Android plays its media without a gesture.
+  case autoplay = "autoplay"
+  /// Playing protected media (EME: a music or video service's encrypted streams).
+  case encryptedMedia = "encrypted-media"
+  /// Picture in picture, from the page's own player.
+  case pictureInPicture = "picture-in-picture"
   /// Sending the app's page to another address after a press in the frame (a bank's page a payment hands over to).
   /// Off by default: a page inside the app never navigates it otherwise.
   case topNavigation = "top-navigation"
@@ -124,6 +132,10 @@ public struct WebContent: View {
   /// inside the provider's fields). It is trusted as the app is, since a page of the app's origin running scripts can lift
   /// its own sandbox. Off by default: a page of the app's origin is otherwise opaque. The web only (Android has no app origin).
   public var appPage: Bool = false
+  /// The address the page is asked from (its `Referer`), on Android: a provider that names who embeds it (YouTube's player
+  /// refuses a page asked with none) is given the app's site there, as the web gives its own origin
+  /// (`strict-origin-when-cross-origin`). Empty: none, as before. The web ignores it: a frame's referrer is the page's.
+  public var referrer: String = ""
 
   public var body: some View {
     let line = channel ?? WebContentChannel()
@@ -135,6 +147,7 @@ public struct WebContent: View {
       title,
       onMessage != none,
       appPage,
+      referrer,
       { origin, text in
         if let handler = onMessage {
           handler(WebContentMessage(origin: origin, data: webMessageData(text)))

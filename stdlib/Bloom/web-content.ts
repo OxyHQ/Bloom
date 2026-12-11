@@ -25,7 +25,15 @@ export function webContentChannel(): Channel {
 }
 
 /** The browser features a page may use (`allow`), from the view's permissions; `top-navigation` is the sandbox's, not one. */
-const FEATURES = new Set(['payment', 'publickey-credentials-get', 'clipboard-write', 'fullscreen']);
+const FEATURES = new Set([
+  'payment',
+  'publickey-credentials-get',
+  'clipboard-write',
+  'fullscreen',
+  'autoplay',
+  'encrypted-media',
+  'picture-in-picture',
+]);
 
 /** `https:` anywhere, `http:` for this machine only (development): the page's origin, or undefined for any other URL. */
 export function contentOrigin(url: string): string | undefined {
@@ -106,6 +114,8 @@ export function webContentSurface(
   title: string,
   listens: boolean,
   appPage: boolean,
+  // Android's `Referer` for the first load; a frame's is the page's own (`referrerpolicy` below).
+  _referrer: string,
   onMessage: (origin: string, json: string) => void,
   onLoad: () => void,
 ): Node {

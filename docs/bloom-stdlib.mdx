@@ -1826,6 +1826,9 @@ A browser feature a page inside the app may use, beyond running its scripts and 
 - `case publicKeyCredentials`: A passkey or security key (WebAuthn's `get`), for a provider's sign-in.
 - `case clipboardWrite`: Writing to the clipboard (a "copy" button of the page).
 - `case fullscreen`: Going full screen.
+- `case autoplay`: Starting to play by itself: a media player the reader asked for with a press outside it (a poster's play button) plays at once, instead of waiting for a second press inside it. Android plays its media without a gesture.
+- `case encryptedMedia`: Playing protected media (EME: a music or video service's encrypted streams).
+- `case pictureInPicture`: Picture in picture, from the page's own player.
 - `case topNavigation`: Sending the app's page to another address after a press in the frame (a bank's page a payment hands over to). Off by default: a page inside the app never navigates it otherwise.
 
 ### `struct WebContentMessage`
@@ -1851,6 +1854,7 @@ A third party's page, drawn in the app's layout: it fills the width it is given 
 - `var onMessage: ((WebContentMessage) -> Void)?`: Each message the page posts, from an allowed origin. With none, the page's messages are not read at all.
 - `var onLoad: (() -> Void)?`: Each time a page of the frame has loaded.
 - `var appPage: Bool`: The page is one this app serves itself, from its own origin (`Browser.origin`), such as the small page that mounts a payment provider's fields: it keeps that origin instead of an opaque one, so it can talk to the app (an opaque page's messages never reach `onMessage`), keep its storage, and run what needs the top page's origin (a wallet's pay sheet inside the provider's fields). It is trusted as the app is, since a page of the app's origin running scripts can lift its own sandbox. Off by default: a page of the app's origin is otherwise opaque. The web only (Android has no app origin).
+- `var referrer: String`: The address the page is asked from (its `Referer`), on Android: a provider that names who embeds it (YouTube's player refuses a page asked with none) is given the app's site there, as the web gives its own origin (`strict-origin-when-cross-origin`). Empty: none, as before. The web ignores it: a frame's referrer is the page's.
 - `var body: some View`
 
 ## PasteboardNative

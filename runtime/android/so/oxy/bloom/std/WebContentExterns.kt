@@ -75,7 +75,11 @@ internal fun webContentPost(channel: Any?, json: String): Boolean {
   return sendNow(line, json)
 }
 
-/** [permissions] are the web's `allow`: a `WebView` grants none of those features (its permission requests are refused). */
+/**
+ * [permissions] are the web's `allow`: a `WebView` grants none of those features (its permission requests are refused), except
+ * `autoplay`, which lets the page play its media without a gesture inside it. [referrer], when not empty, is the first load's
+ * `Referer` (a provider that names who embeds it).
+ */
 @SuppressLint("SetJavaScriptEnabled")
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -88,6 +92,7 @@ internal fun webContentSurface(
   listens: Boolean,
   // The web's `appPage` (a page of the app's own origin keeps it); Android has no app origin, so a page is always its own.
   @Suppress("UNUSED_PARAMETER") appPage: Boolean,
+  referrer: String,
   onMessage: (String, String) -> Unit,
   onLoad: () -> Unit,
 ) {
@@ -108,6 +113,7 @@ internal fun webContentSurface(
       settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
       settings.setSupportMultipleWindows(false)
       settings.javaScriptCanOpenWindowsAutomatically = false
+      if ("autoplay" in permissions) settings.mediaPlaybackRequiresUserGesture = false
       if (title.isNotEmpty()) contentDescription = title
       webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -145,7 +151,7 @@ internal fun webContentSurface(
       line.view = this
       line.origin = origin
       line.loaded = false
-      loadUrl(url)
+      if (referrer.isNotEmpty()) loadUrl(url, mapOf("Referer" to referrer)) else loadUrl(url)
     }
   }
   // Another URL is another view: the one before it is released (and destroyed) with its key.
