@@ -1,0 +1,20 @@
+// A native sheet's tokens chosen as it is drawn: `.sizing(creating ? .fill : .content)` (a list that fits, an editor that needs
+// the room), a material, a handle and a sheet that is the window only while it plays. Each is the runtime's argument of that
+// condition; a literal one stays as before (`fill = true`, or nothing for the default).
+public struct HighlightSheet: View {
+  @State private var open = false
+  @State private var creating = false
+
+  public var body: some View {
+    Button("Add").onPress { open = true }
+      .sheet(open, {
+        BottomSheet(Button("New").onPress { creating = true })
+          .sizing(creating ? .fill : .content)
+          .material(creating ? .flat : .surface)
+          .dragIndicator((creating) ? .hidden : .visible)
+      }, { onDismiss: { open = false } })
+      .sheet(creating, {
+        BottomSheet(Text("Editor")).sizing(open ? .content : (creating ? .fullScreen : .fill))
+      }, { onDismiss: { creating = false } })
+  }
+}
