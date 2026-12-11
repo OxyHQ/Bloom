@@ -239,3 +239,11 @@ fun Double.bloomToFixed(digits: Long): String {
 }
 
 fun Long.bloomToFixed(digits: Long): String = toDouble().bloomToFixed(digits)
+
+// ---- Identity ----------------------------------------------------------------------------
+
+private val uniqueIds = java.util.concurrent.atomic.AtomicLong(0)
+
+/** `@State private var id = UniqueID()`: the string of an identity for a view's life, unique in the app while it
+ * runs (the web's `$uniqueId()`: `b` and a counter in base 36). The emitter writes `UniqueID(bloomUniqueId())`. */
+fun bloomUniqueId(): String = "b" + uniqueIds.incrementAndGet().toString(36)

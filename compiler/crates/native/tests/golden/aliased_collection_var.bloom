@@ -1,0 +1,23 @@
+// A `var` of an alias of a dictionary or an array (`typealias Params = [String: String]`) that is written in place: its
+// storage is the mutable form of the alias's type. Kotlin's `typealias Params = Map<String, String>` is read-only, so
+// `var out: Params = [:]` then `out[key] = v` did not compile.
+public typealias Params = [String: String]
+public typealias Names = [String]
+
+public func params(_ given: [(String, String?)]) -> Params {
+  var out: Params = [:]
+  for (key, value) in given {
+    if let v = value {
+      out[key] = v
+    }
+  }
+  return out
+}
+
+public func names(_ given: [String]) -> Names {
+  var out: Names = []
+  for name in given {
+    out.append(name)
+  }
+  return out
+}
