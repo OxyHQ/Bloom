@@ -259,7 +259,7 @@ function writeApp(cases, dir, scope = '') {
   name: "Parity",
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
-    .package("Bloom", from: "24.5.0"),
+    .package("Bloom", from: "3.0.0"),
   ],
   app: App(id: "${PACKAGE}", version: "0.1.0", build: 1, displayName: "Parity", schemes: ["parity"]),
   targets: [

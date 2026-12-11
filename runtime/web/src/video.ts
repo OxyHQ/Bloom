@@ -5,7 +5,29 @@
 // least recently pauses and gives its source up (its position kept) until it plays again. The players are `<video>` elements here.
 // HLS (`.m3u8`, Oxy's `?variant=hls_master`) plays where the browser plays it itself (Safari, Chrome on Android) and through hls.js
 // elsewhere (`video-hls.ts`, loaded only then); a playlist that fails falls back to the original file given with `.fallback(…)`.
+// The sound is the app's audio session's (`audio-session.ts`): a player is silent when it says `.muted()` or the session is muted, and
+// one player holds the sound at a time.
 
+// The audio session, for the standard library's `AudioSession` (`audio-session.ts` in the standard library re-exports them from here).
+export {
+  audioLocked,
+  audioMuted,
+  audioPreferenceMuted,
+  onAudioChange,
+  setAudioMuted,
+  toggleAudioMuted,
+} from './audio-session';
+
+import {
+  audioLocked,
+  audioMuted,
+  audioRefused,
+  claimAudio,
+  onAudioChange,
+  releaseAudio,
+  setAudioMuted,
+  toggleAudioMuted,
+} from './audio-session';
 import { bind, el } from './core';
 import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
@@ -13,6 +35,7 @@ import { Observable } from './observable';
 import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 import {
   claimSession,
+  floatingTransport,
   holdsSession,
   releaseSession,
   type SessionHost,
@@ -94,6 +117,16 @@ function captionSource(url: string): Promise<string> {
   return source;
 }
 
+/** A cue's text without its markup: tags removed until none is left, so one that removing another joins is removed too. */
+function cueWords(text: string): string {
+  let words = text;
+  for (let before = ''; before !== words; ) {
+    before = words;
+    words = words.replace(/<[^>]*>/g, '');
+  }
+  return words;
+}
+
 /** The words of the cues showing on `track`, one per line: their markup (`<i>`, `<c.x>`, a voice) and entities read as text. */
 export function cueText(track: TextTrack | null | undefined): string {
   const cues = track?.activeCues;
@@ -107,7 +140,7 @@ export function cueText(track: TextTrack | null | undefined): string {
     const words =
       typeof cue.getCueAsHTML === 'function'
         ? (cue.getCueAsHTML().textContent ?? '')
-        : (cue.text ?? '').replace(/<[^>]*>/g, '');
+        : cueWords(cue.text ?? '');
     if (words.trim()) lines.push(words.trim());
   }
   return lines.join('\n');
@@ -252,8 +285,6 @@ interface Lease {
   /** The position to start from when it plays again (after giving its decoder up, or a seek). */
   resume: number;
   stops: (() => void)[];
-  /** The browser would not start it with sound: it plays muted instead, until the reader turns the sound on. */
-  policyMuted: boolean;
   /** Who draws it: a view subscribed here draws again when its player comes or goes. */
   readonly views: Set<() => void>;
   /** Who shows its renditions: told when they or the one playing change (the quality menu). */
@@ -280,8 +311,6 @@ interface Lease {
 const leases = new WeakMap<object, Lease>();
 /** The leases that hold a decoder, the least recently played first. */
 const decoding: Lease[] = [];
-/** The kept leases (`videoKeep`). */
-const keptLeases = new Set<Lease>();
 /** The attribute a kept player's element carries: a covered screen leaves it playing (`navigator.ts`'s `cover`). */
 export const VIDEO_KEPT = 'data-bl-kept';
 /** The event a covered screen sends a kept element before it hides it: its place on screen is noted for the hand-over's movement. */
@@ -370,7 +399,6 @@ export function videoAttach(model: VideoModel, url?: string): void {
     player: null,
     resume: 0,
     stops: [],
-    policyMuted: false,
     views: new Set(),
     levelViews: new Set(),
     fallback: null,
@@ -397,8 +425,6 @@ export function videoKeep(
   const lease = leaseOf(model);
   lease.kept = on;
   lease.superseded = on ? (superseded ?? null) : null;
-  if (on) keptLeases.add(lease);
-  else keptLeases.delete(lease);
   lease.player?.element.toggleAttribute(VIDEO_KEPT, on);
   if (!on) trim();
 }
@@ -464,6 +490,30 @@ function leaseOf(model: VideoModel): Lease {
   return lease;
 }
 
+/** Whether `model` plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted. */
+export function videoSilent(model: VideoModel): boolean {
+  return model.isMuted || audioMuted();
+}
+
+/**
+ * The lease's player sounds as the session and the model say; one that sounds while it plays holds the session, and the one that held it
+ * before yields: a kept player (the shell's dock) is told it was superseded, any other pauses.
+ */
+function applySound(lease: Lease, player: PooledPlayer): void {
+  const silent = videoSilent(lease.model);
+  player.muted = silent;
+  if (silent) releaseAudio(lease);
+  else if (lease.wantsPlay) claimSound(lease);
+}
+
+function claimSound(lease: Lease): void {
+  claimAudio(lease, () => {
+    if (!lease.wantsPlay) return;
+    if (lease.kept) void lease.superseded?.();
+    else videoPause(lease.model);
+  });
+}
+
 function changed(lease: Lease): void {
   for (const view of [...lease.views]) view();
 }
@@ -477,6 +527,7 @@ function detach(lease: Lease): void {
   player.pause();
   player.release();
   lease.player = null;
+  releaseAudio(lease);
   const at = decoding.indexOf(lease);
   if (at >= 0) decoding.splice(at, 1);
   lease.model.$set('isPlaying', false);
@@ -510,7 +561,7 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
       for (const view of [...lease.levelViews]) view();
     },
   });
-  player.muted = model.isMuted;
+  player.muted = videoSilent(model);
   player.loop = model.loops;
   player.element.toggleAttribute(VIDEO_KEPT, lease.kept);
   // A covered screen tells a kept element before it hides it: where it was is where the hand-over to the dock starts.
@@ -534,10 +585,12 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   });
   lease.stops.push(
     model.$subscribe(['isMuted', 'loops'], () => {
-      player.muted = model.isMuted;
+      applySound(lease, player);
       player.loop = model.loops;
     }),
   );
+  // The app's sound turned on or off (any video's mute button, a gesture that unlocks the page): every player follows.
+  lease.stops.push(onAudioChange(() => applySound(lease, player)));
   lease.player = player;
   decoding.push(lease);
   changed(lease);
@@ -548,19 +601,19 @@ export function videoPlay(model: VideoModel): void {
   const lease = leaseOf(model);
   lease.wantsPlay = true;
   lease.played = true;
-  // Another video with its sound supersedes the kept ones playing (a muted loop does not).
-  if (!lease.kept && !(model.isMuted && model.loops))
-    for (const other of [...keptLeases]) if (other.wantsPlay) void other.superseded?.();
   const player = acquire(lease);
-  // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): it starts muted instead, and the controls
-  // offer the sound back; refused even muted, the player stays paused, and says so. A source that fails is the pool's (`failed`).
+  // Started with its sound, it holds the app's audio session: the source that held it yields (a kept player is superseded; a muted loop,
+  // a feed's preview, takes nothing).
+  if (!videoSilent(model)) claimSound(lease);
+  // A browser may refuse a sound it was not asked for (its autoplay policy, a `NotAllowedError`): the session plays everything muted until
+  // the next gesture on the page (`audioRefused`), the controls offer the sound back, and this one starts muted; refused even muted, it
+  // stays paused, and says so. A source that fails is the pool's (`failed`).
   void Promise.resolve(player.play()).catch((error: unknown) => {
     if (lease.player !== player || player.playing) return;
     const refused = (error as { name?: string } | null)?.name === 'NotAllowedError';
     if (refused && !player.muted) {
+      audioRefused();
       player.muted = true;
-      lease.policyMuted = true;
-      model.$set('isMuted', true);
       changed(lease);
       void Promise.resolve(player.play()).catch(() => {
         if (lease.player === player && !player.playing) model.$set('isPlaying', false);
@@ -576,6 +629,7 @@ export function videoPause(model: VideoModel): void {
   const lease = leaseOf(model);
   lease.wantsPlay = false;
   lease.player?.pause();
+  releaseAudio(lease);
   model.$set('isPlaying', false);
 }
 
@@ -663,7 +717,9 @@ function handOver(view: HTMLElement, from: DOMRect): void {
 
 /**
  * `Video(url: u, poster: p)`, `Video(player: p)`: the picture of a player, drawn from the pool's decoders, with its poster until the video plays.
- * The view builds and owns the player of a URL and frees it with the view. `.muted()` and `.loops()` are that player's, `.autoplay()` plays it while
+ * The view builds and owns the player of a URL and frees it with the view. Its sound is the app's audio session's (`audio-session.ts`):
+ * `.muted()` keeps it silent whatever the session says (a GIF, a preview), `.muted(false)` leaves it to the session. `.muted()` and
+ * `.loops()` are that player's, `.autoplay()` plays it while
  * it is on screen and pauses it off it (the pool keeps one decoding), `.contentFit` and `.videoGravity` fit the picture.
  *
  * `.controls(.automatic)` draws Bloom's player over it (`video-controls.ts`: the progress bar, then a floating toolbar of glass islands: play,
@@ -698,6 +754,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let element: HTMLVideoElement | null = null;
   let nativeControls = false;
   let pip = true;
+  // `.startsPictureInPictureAutomatically`: Chromium's `autopictureinpicture`, floating on its own as the reader leaves while it plays.
+  let autoPip = false;
+  // `.onPreviousVideo` / `.onNextVideo`: the picture-in-picture window's previous and next, the media session's tracks while it floats.
+  let onPreviousVideo: (() => unknown) | undefined;
+  let onNextVideo: (() => unknown) | undefined;
   // What `.muted()` and `.loops()` asked for, given to each player the view draws.
   let muted: boolean | undefined;
   let loops: boolean | undefined;
@@ -770,6 +831,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (t && t.mode !== 'showing') t.mode = 'showing';
   };
   /** The reader turned captions on, changed them or turned them off (the controls): the language kept for the next video drawn here. */
+  /** Chromium's `autopictureinpicture` (only where it is allowed); a browser without it ignores the attribute. */
+  const setAutoPip = (el: HTMLVideoElement) => {
+    el.toggleAttribute('autopictureinpicture', autoPip && pip);
+  };
+  /** The media session's previous and next track while this video floats (the window's buttons), withdrawn as it comes back. */
+  const pipTransport = (on: boolean) => floatingTransport(sessionHost, on);
   const captionsChanged = () => {
     if (onCaption || !element) return;
     const tracks = [...element.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
@@ -835,6 +902,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   };
   // The element's events the view follows: its size (the box's shape), a failure, waiting for data, the end.
   const events: Record<string, (event: Event) => void> = {
+    // Floating, the window shows the app's previous and next as the media session's (Chromium draws them in the window).
+    enterpictureinpicture: () => pipTransport(true),
+    leavepictureinpicture: () => pipTransport(false),
     // Its shape once, a number (`video.css` multiplies a ceiling by it); a ratio the app gave (`.aspectRatio`) still wins.
     loadedmetadata: () => {
       if (element && element.videoWidth > 0 && element.videoHeight > 0)
@@ -898,6 +968,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       element.className = 'bl-video-el';
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
+      setAutoPip(element);
       // Moved in one step (never left out of the page), so a playing element plays on: the same decoder, its position and its buffer.
       e.insertBefore(element, image);
       if (from) handOver(e, from);
@@ -916,11 +987,15 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     isPlaying: () => model.isPlaying,
     currentTime: () => model.currentTime,
     duration: () => model.duration,
-    isMuted: () => model.isMuted,
+    // The sound is the app's (`audio-session.ts`): the speaker turns it on or off for every video, now and at the next launch.
+    isMuted: () => videoSilent(model),
     setMuted: (on) => {
-      const lease = leases.get(model);
-      if (lease && !on) lease.policyMuted = false;
-      model.$set('isMuted', on);
+      setAudioMuted(on);
+      if (!on && model.isMuted) model.$set('isMuted', false);
+    },
+    toggleMuted: () => {
+      toggleAudioMuted();
+      if (!audioMuted() && model.isMuted) model.$set('isMuted', false);
     },
     element: () => element,
     play: () => {
@@ -939,7 +1014,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       videoPlay(model);
     },
     pictureInPicture: () => pip,
-    policyMuted: () => (leases.get(model)?.policyMuted ?? false) && model.isMuted,
+    policyMuted: () => audioLocked() && !model.isMuted,
     ended: () => ended,
     quality: () => videoQuality(model),
     chooseQuality: (index) => videoChooseQuality(model, index),
@@ -956,7 +1031,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     currentTime: () => model.currentTime,
     duration: () => model.duration,
     rate: () => element?.playbackRate ?? 1,
-    next: () => (upNext && onNext ? () => void onNext?.() : null),
+    next: () =>
+      onNextVideo ? () => void onNextVideo?.() : upNext && onNext ? () => void onNext?.() : null,
+    previous: () => (onPreviousVideo ? () => void onPreviousVideo?.() : null),
   };
   const followSession = () => {
     if (nowPlaying && model.isPlaying && !holdsSession(sessionHost))
@@ -964,6 +1041,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     syncSession(sessionHost, true, model.isPlaying);
   };
   onCleanup(() => releaseSession(sessionHost));
+  // The controls' speaker follows the app's sound as any video changes it.
+  onCleanup(onAudioChange(() => chrome?.sync()));
   // The same player given again (the view around it drawn again) is no change: the view keeps it, and so its place among the player's views.
   bind(isGetter(source) ? $derive(() => $v(source)) : source, (given) =>
     untrack(() => {
@@ -1135,8 +1214,20 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       bind(v, (on) => {
         pip = !!on;
         if (element) element.disablePictureInPicture = !pip;
+        if (element) setAutoPip(element);
         untrack(() => chrome?.attach(element));
       }),
+    startsPictureInPictureAutomatically: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        autoPip = !!on;
+        if (element) setAutoPip(element);
+      }),
+    onPreviousVideo: (f: (() => unknown) | null | undefined) => {
+      onPreviousVideo = f ?? undefined;
+    },
+    onNextVideo: (f: (() => unknown) | null | undefined) => {
+      onNextVideo = f ?? undefined;
+    },
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
     // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
     nowPlaying: (v: Value<VideoNowPlaying | null | undefined>) =>

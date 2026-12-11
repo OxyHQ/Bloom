@@ -82,3 +82,19 @@ test("a slide up from a held shutter zooms in, slowly at first, up to the most")
   #expect(cameraShutterZoom(rise: 999.0) == 8.0)
   #expect(cameraShutterZoom(rise: 10.0, travel: 0.0) == 1.0)
 }
+
+test("the mute button names what a press does: Unmute while the sound is off, Mute while it is on") {
+  #expect(muteButtonLabel(muted: true, mute: "Mute", unmute: "Unmute") == "Unmute")
+  #expect(muteButtonLabel(muted: false, mute: "Mute", unmute: "Unmute") == "Mute")
+}
+
+test("the app's sound is one choice: muting and unmuting through the session is what every video reads") {
+  let audio = AudioSession.shared
+  audio.setMuted(true)
+  #expect(audio.isMuted)
+  audio.toggleMuted()
+  #expect(!audio.isMuted)
+  #expect(!audio.isLocked)
+  audio.setMuted(true)
+  #expect(audio.isMuted)
+}

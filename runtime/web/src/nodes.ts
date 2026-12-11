@@ -23,6 +23,7 @@ import {
   restoreFocus,
 } from './overlay';
 import { $v, context, onCleanup, type Value, callback } from './reactive';
+import { refusedLink } from './open-url';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -483,7 +484,8 @@ function bindHref(
 ): void {
   let keys = false;
   bind(v, (address) => {
-    const href = address == null || address === '' ? null : address;
+    // A refused scheme (`javascript:`, `data:`, …: `refusedLink`) is no address at all.
+    const href = address == null || address === '' || refusedLink(address) ? null : address;
     if (href == null) {
       e.removeAttribute('href');
       e.removeAttribute('target');

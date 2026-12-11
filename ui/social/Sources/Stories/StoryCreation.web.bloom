@@ -1,8 +1,9 @@
-// The web views stories, replies and reacts, and never makes one: the reader's own tile has no "+" and, with no story, its press does
-// nothing (`StoryCreation.bloom` is the native hosts', where a story is made in the app's camera and editor).
+// The web makes stories too, in the app's editor from a picture or a video of the device (no camera page): the reader's own tile
+// carries the "+" and, with no story yet, its press asks the app to make one. It differs from the native hosts' (`StoryCreation.bloom`)
+// only in how a print develops.
 
-/// The reader's own tile offers to make a story (its "+", and `onAdd` on a press with none): never on the web.
-public let STORY_CREATION = false
+/// The reader's own tile offers to make a story (its "+", and `onAdd` on a press with none).
+public let STORY_CREATION = true
 
 /// A print's hint says "Press and hold to reveal": a window may have no motion to shake (a held press develops a print everywhere,
 /// and a phone's browser that reports its motion develops it on a shake too).

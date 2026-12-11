@@ -148,3 +148,9 @@ test("a drawing's strokes are drawn in the order they were drawn, whatever their
   #expect(runs.map { $0.id } == ["0", "1", "2", "3"])
   #expect(storyStrokeRuns([]).isEmpty)
 }
+
+test("a picture's or a video's caption shows; a text story's words and a blank caption do not") {
+  #expect(storyCaption(StoryItem(id: "p", kind: .image, text: " A day at the sea ")) == "A day at the sea")
+  #expect(storyCaption(StoryItem(id: "v", kind: .video, text: "   ")) == none)
+  #expect(storyCaption(StoryItem(id: "t", kind: .text, text: "Words")) == none)
+}

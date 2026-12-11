@@ -96,6 +96,11 @@ public struct OrderedDictionary<Key: Hashable, Value> {
     return out
   }
 
+  /// The entries `predicate` accepts (`$0.key`, `$0.value`), in order: still a dictionary, as Bloom's `filter` of a map is.
+  public func filter(_ predicate: ((key: Key, value: Value)) throws -> Bool) rethrows -> OrderedDictionary<Key, Value> {
+    try filter { k, v in try predicate((key: k, value: v)) }
+  }
+
   /// The dictionary with `value` at `key` (a held key keeps its position).
   public func setting(_ key: Key, _ value: Value) -> OrderedDictionary<Key, Value> {
     var out = self

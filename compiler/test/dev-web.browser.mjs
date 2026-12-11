@@ -119,7 +119,7 @@ write(
   name: "Probe",
   platforms: [.iOS(17), .android(26), .web],
   dependencies: [
-    .package("Bloom", from: "24.5.0"),
+    .package("Bloom", from: "3.0.0"),
   ],
   targets: [
     .app("Probe", dependencies: ["ProbeKit"]),

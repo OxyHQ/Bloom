@@ -395,10 +395,7 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
   const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
   const waited = [];
   const ctx = { waitUntil: (promise) => waited.push(promise) };
-  assert.match(
-    await (await worker.fetch(get('/p/1', { host: 'beta.mention.org' }), assets(), ctx)).text(),
-    /<title[^>]*>v1</,
-  );
+  assert.match(await (await worker.fetch(get('/p/1'), assets(), ctx)).text(), /<title[^>]*>v1</);
   // Kept under the public address, so a purge of https://mention.org/p/1 purges it.
   assert.deepEqual([...store.keys()], ['https://mention.org/p/1']);
   const second = await worker.fetch(get('/p/1'), assets(), ctx);
@@ -482,4 +479,86 @@ test('other methods go to the origin as they came', async () => {
   assert.equal(response.status, 202);
   assert.equal(asked[0].method, 'POST');
   assert.equal(asked[0].headers.get('x-forwarded-host'), 'mention.org');
+});
+
+/** A fake edge cache: the zone's one cache, shared by every host and Worker in it. */
+function edgeCache() {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        const hit = store.get(request.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+    },
+  };
+  return store;
+}
+
+test("a beta keeps its pages under its own host, never the public host's, and briefly", async () => {
+  const store = edgeCache();
+  let served = 0;
+  origin(() => {
+    served += 1;
+    return parts(
+      { document: 'page', head: `<title>v${served}</title>` },
+      { headers: { 'cache-control': 'public, s-maxage=300, stale-while-revalidate=3600' } },
+    );
+  });
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const beta = await worker.fetch(get('/p/1?x=1', { host: 'beta.mention.org' }), assets());
+  assert.equal(beta.headers.get('x-bloom-edge-cache'), 'miss');
+  // The zone's cache holds nothing under mention.org: production's pages (and its cache rules) never see the beta's.
+  assert.deepEqual([...store.keys()], ['https://beta.mention.org/p/1?x=1']);
+  // Nothing purges a beta's copy, so it is kept a minute at most, fresh and stale together.
+  const kept = store.get('https://beta.mention.org/p/1?x=1');
+  assert.equal(kept.headers.get('x-bloom-fresh'), '60');
+  assert.equal(kept.headers.get('x-bloom-stale'), '0');
+  const again = await worker.fetch(get('/p/1?x=1', { host: 'beta.mention.org' }), assets());
+  assert.equal(again.headers.get('x-bloom-edge-cache'), 'hit');
+  // Production neither reads the beta's copy nor shares a key with it.
+  const production = await worker.fetch(get('/p/1?x=1'), assets());
+  assert.equal(production.headers.get('x-bloom-edge-cache'), 'miss');
+  assert.match(await production.text(), /<title[^>]*>v2</);
+  assert.deepEqual([...store.keys()].sort(), [
+    'https://beta.mention.org/p/1?x=1',
+    'https://mention.org/p/1?x=1',
+  ]);
+  // Production keeps what the origin says: its copy is the public address, which the backend's purge reaches.
+  assert.equal(store.get('https://mention.org/p/1?x=1').headers.get('x-bloom-fresh'), '300');
+  assert.equal(store.get('https://mention.org/p/1?x=1').headers.get('x-bloom-stale'), '3600');
+});
+
+test("a beta's gone page is kept under its own host too", async () => {
+  const store = edgeCache();
+  origin(() => parts({ document: 'page', head: '<title>Gone</title>' }, { status: 410 }));
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const gone = await worker.fetch(get('/p/9', { host: 'beta.mention.org' }), assets());
+  assert.equal(gone.status, 410);
+  assert.deepEqual([...store.keys()], ['https://beta.mention.org/p/9']);
+});
+
+test('an address of web.notFound is a 404 though a route draws it, the body still the app', async () => {
+  origin(() => parts({ document: 'app' }, { headers: { 'cache-control': 'no-store' } }));
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: [...ROUTES, '/clips/:postId?/:mediaIndex?'],
+    notFound: ['/clips', '/clips/[postId]/[mediaIndex]'],
+  });
+  const bare = await worker.fetch(get('/clips'), assets());
+  assert.equal(bare.status, 404);
+  assert.equal(bare.headers.get('x-robots-tag'), 'noindex');
+  assert.match(await bare.text(), /\/entry\.js/);
+  assert.equal((await worker.fetch(get('/clips/'), assets())).status, 404);
+  assert.equal((await worker.fetch(get('/clips/1/0'), assets())).status, 404);
+  const clip = await worker.fetch(get('/clips/1'), assets());
+  assert.equal(clip.status, 200);
+  assert.equal(clip.headers.get('x-robots-tag'), null);
+  // Without a document origin too.
+  const plain = createWorker({ routes: ['/', '/clips/:postId?'], notFound: ['/clips'] });
+  assert.equal((await plain.fetch(get('/clips'), assets())).status, 404);
+  assert.equal((await plain.fetch(get('/clips/1'), assets())).status, 200);
 });

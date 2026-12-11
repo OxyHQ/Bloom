@@ -19,7 +19,7 @@
     },
     "app": { "$ref": "#/definitions/app" },
     "dependencies": {
-      "description": "Bloom packages the package depends on, by name: a version (`\"24.5.0\"`, that version or a later one with the same major), or where it is. A package on disk makes its modules importable by their own names.",
+      "description": "Bloom packages the package depends on, by name: a version (`\"3.0.0\"`, that version or a later one with the same major), or where it is. A package on disk makes its modules importable by their own names.",
       "type": "object",
       "additionalProperties": {
         "oneOf": [
@@ -84,9 +84,14 @@
             "host": {
               "type": "string",
               "pattern": "^[a-z0-9.-]+(:\\d+)?$",
-              "description": "The host whose pages it is asked for (`X-Forwarded-Host`), and the edge cache's key; by default the request's own host."
+              "description": "The host whose pages it is asked for (`X-Forwarded-Host`); by default the request's own host. The edge cache's key is always the host the Worker answers: on this host the public address, which a purge of it reaches."
             }
           }
+        },
+        "notFound": {
+          "description": "Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them 404 with `noindex`, the body still the app. Written as the file routes are (`/clips/[id]/[index]`).",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^/" }
         },
         "redirects": {
           "description": "Addresses that moved, each to where it is now: 301, the query kept. Written as the file routes are (`/post/[id]`: one segment, `/docs/[...rest]`: the rest), the target naming the same values.",

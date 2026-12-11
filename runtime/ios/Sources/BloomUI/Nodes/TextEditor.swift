@@ -13,6 +13,21 @@ public struct TextEditor: View {
   private var maximumRows: Int?
   private var grows = false
   private var floating = false
+  /// `.maxLength(n)`: the draft holds that many characters at most.
+  private var limit: Int?
+  /// `.invalid()`: the field on the error's subtle fill.
+  private var isInvalid = false
+  private var focusOnAppear = false
+  private var focusBinding: Binding<Bool>?
+  private var capitalization: Tokens.Autocapitalize?
+  private var correction: Bool?
+  /// `.textAlign(.center)`: the lines in the editor (a story's words).
+  private var alignment: Tokens.TextAlign = .start
+  /// `.caret($at)`: where the caret stands, in UTF-16 units (the web's `selectionStart`): the draft's end after each edit, as
+  /// SwiftUI's vertical field before iOS 18 reports no selection.
+  private var caretBinding: Binding<Int>?
+  /// `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the editor; `true` takes it.
+  private var keyCommand: (@MainActor (String) -> Bool)?
   @FocusState private var focused: Bool
 
   public init(_ draft: Binding<String>, _ label: String = "") {
@@ -54,15 +69,63 @@ public struct TextEditor: View {
 
   public var body: some View {
     let limit = grows ? maximumRows ?? Int.max : minimumRows
-    SwiftUI.TextField(label, text: $draft, prompt: floating ? nil : hint.map { SwiftUI.Text(verbatim: $0) }, axis: .vertical)
+    let cap = self.limit
+    let bound = Binding(get: { draft }, set: { text in draft = cap.map { max in String(text.prefix(max)) } ?? text })
+    SwiftUI.TextField(label, text: bound, prompt: floating ? nil : hint.map { SwiftUI.Text(verbatim: $0) }, axis: .vertical)
       .textFieldStyle(.plain)
       .font(BloomTextStyle.step(.body).font)
       .foregroundStyle(palette.color(.foreground))
       .lineLimit(minimumRows...max(minimumRows, limit))
+      .multilineTextAlignment(alignment.lines)
+      .onChange(of: draft) { _, text in caretBinding?.wrappedValue = text.utf16.count }
+      .onKeyPress(keys: [.upArrow, .downArrow, .return, .tab, .escape]) { press in
+        guard let keyCommand else { return .ignored }
+        let name = switch press.key {
+        case .upArrow: "ArrowUp"
+        case .downArrow: "ArrowDown"
+        case .return: "Enter"
+        case .tab: "Tab"
+        default: "Escape"
+        }
+        return keyCommand(name) ? .handled : .ignored
+      }
       .focused($focused)
       .accessibilityLabel(label.isEmpty ? hint ?? "" : label)
       .modifier(FloatingFieldLabel(label: label, on: floating, floated: focused || !draft.isEmpty))
       .disabled(disabled)
+      .modifier(BloomSecureTraits(capitalization: capitalization, correction: correction, content: nil))
+      .onAppear { if focusOnAppear || focusBinding?.wrappedValue == true { focused = true } }
+      .onChange(of: focused) { _, now in if let focusBinding, focusBinding.wrappedValue != now { focusBinding.wrappedValue = now } }
+      .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
+      .background { if isInvalid { RoundedRectangle(cornerRadius: 12).fill(palette.color(BloomColor(.errorSubtle))).padding(-8) } }
+  }
+}
+extension TextEditor {
+  public func maxLength(_ count: Int) -> Self { var copy = self; copy.limit = count; return copy }
+  public func invalid(_ value: Bool = true) -> Self { var copy = self; copy.isInvalid = value; return copy }
+  public func autoFocus(_ value: Bool = true) -> Self { var copy = self; copy.focusOnAppear = value; return copy }
+  public func focused(_ binding: Binding<Bool>) -> Self { var copy = self; copy.focusBinding = binding; return copy }
+  public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var copy = self; copy.capitalization = value; return copy }
+  public func autocorrect(_ value: Bool) -> Self { var copy = self; copy.correction = value; return copy }
+  public func textAlign(_ value: Tokens.TextAlign) -> Self { var copy = self; copy.alignment = value; return copy }
+  public func caret(_ value: Binding<Int>) -> Self { var copy = self; copy.caretBinding = value; return copy }
+  public func onKeyCommand(_ handler: @escaping @MainActor (String) -> Bool) -> Self { var copy = self; copy.keyCommand = handler; return copy }
+  /// What the system's text view decides itself here (its size, a resize handle, a counter), kept so a chain compiles.
+  public func size(_ value: Tokens.ControlSize) -> Self { self }
+  public func required(_ value: Bool = true) -> Self { self }
+  public func showCount(_ value: Bool = true) -> Self { self }
+  public func description(_ value: String?) -> Self { self }
+  public func keyboard(_ value: Tokens.Keyboard) -> Self { self }
+  public func maxLength(_ count: Double) -> Self { maxLength(Int(count)) }
+}
+extension Tokens.TextAlign {
+  /// SwiftUI's alignment of a text's lines (`start` and `left` lead, `end` and `right` trail; a justified text leads).
+  var lines: SwiftUI.TextAlignment {
+    switch self {
+    case .start, .left, .justify: .leading
+    case .center: .center
+    case .end, .right: .trailing
+    }
   }
 }
 #endif

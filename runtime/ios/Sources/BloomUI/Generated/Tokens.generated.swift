@@ -6,6 +6,101 @@
 // type ramp. The colours are the theme's (BloomTheme), never here.
 
 public enum Tokens {
+  /// `space`: a length (the spec's `lengths`).
+  public typealias Space = Length
+
+  /// `padding`: a length (the spec's `lengths`).
+  public typealias Padding = Length
+
+  /// `margin`: a length (the spec's `lengths`).
+  public typealias Margin = Length
+
+  /// `edgeDistance`: a length (the spec's `lengths`).
+  public typealias EdgeDistance = Length
+
+  /// `columnWidth`: a length (the spec's `lengths`).
+  public typealias ColumnWidth = Length
+
+  /// `panelWidth`: a length (the spec's `lengths`).
+  public typealias PanelWidth = Length
+
+  /// The length tokens' measures (the spec's `scales.space` and `scales.length`), by the token as written.
+  static let lengthTokens: [String: Length.Measure] = [
+    "1": .points(1),
+    "3": .points(3),
+    "6": .points(6),
+    "10": .points(10),
+    "11": .points(11),
+    "14": .points(14),
+    "28": .points(28),
+    "30": .points(30),
+    "36": .points(36),
+    "38": .points(38),
+    "44": .points(44),
+    "48": .points(48),
+    "56": .points(56),
+    "64": .points(64),
+    "72": .points(72),
+    "76": .points(76),
+    "80": .points(80),
+    "96": .points(96),
+    "120": .points(120),
+    "128": .points(128),
+    "140": .points(140),
+    "160": .points(160),
+    "192": .points(192),
+    "200": .points(200),
+    "224": .points(224),
+    "240": .points(240),
+    "256": .points(256),
+    "260": .points(260),
+    "280": .points(280),
+    "288": .points(288),
+    "300": .points(300),
+    "320": .points(320),
+    "360": .points(360),
+    "380": .points(380),
+    "384": .points(384),
+    "400": .points(400),
+    "420": .points(420),
+    "422": .points(422),
+    "440": .points(440),
+    "448": .points(448),
+    "480": .points(480),
+    "512": .points(512),
+    "520": .points(520),
+    "540": .points(540),
+    "560": .points(560),
+    "640": .points(640),
+    "672": .points(672),
+    "720": .points(720),
+    "768": .points(768),
+    "1200": .points(1200),
+    "none": .points(0),
+    "2xs": .points(2),
+    "xs": .points(4),
+    "sm": .points(8),
+    "md": .points(12),
+    "lg": .points(16),
+    "xl": .points(20),
+    "2xl": .points(24),
+    "3xl": .points(32),
+    "4xl": .points(40),
+    "5xl": .points(60),
+    "full": .fraction(1),
+    "1/2": .fraction(0.5),
+    "1/3": .fraction(0.33333333000000004),
+    "2/3": .fraction(0.66666667),
+    "1/4": .fraction(0.25),
+    "3/4": .fraction(0.75),
+    "1/5": .fraction(0.2),
+    "2/5": .fraction(0.4),
+    "3/5": .fraction(0.6),
+    "4/5": .fraction(0.8),
+    "fit": .fit,
+    "auto": .auto,
+  ]
+
   /// `accentTone`: 9 token(s).
   public enum AccentTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case `default` = "default"
@@ -1162,25 +1257,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .vivid }
   }
 
-  /// `columnWidth`: 12 token(s).
-  public enum ColumnWidth: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-    case fit = "fit"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-  }
-
   /// `columnWidthExtra`: 1 token(s).
   public enum ColumnWidthExtra: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case fit = "fit"
@@ -1542,24 +1618,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .all }
-  }
-
-  /// `edgeDistance`: 11 token(s).
-  public enum EdgeDistance: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
   /// `emptyStateMedia`: 2 token(s).
@@ -2107,27 +2165,6 @@ public enum Tokens {
     }
   }
 
-  /// `length`: 14 token(s).
-  public enum Length: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-    case full = "full"
-    case fit = "fit"
-    case auto = "auto"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-  }
-
   /// `linkTone`: 3 token(s).
   public enum LinkTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case primary = "primary"
@@ -2289,25 +2326,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`default` }
   }
 
-  /// `margin`: 12 token(s).
-  public enum Margin: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-    case auto = "auto"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-  }
-
   /// `marginExtra`: 1 token(s).
   public enum MarginExtra: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case auto = "auto"
@@ -2441,6 +2459,28 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
+
+    /// The motion's timing (the spec's `motion` and `easing`): its duration in milliseconds and its cubic Bézier; a spring's
+    /// response, eased in and out.
+    public var timing: (duration: Double, curve: [Double]) {
+      switch self {
+      case .press: (100, [0.455, 0.03, 0.515, 0.955])
+      case .select: (420, [0.42, 0, 0.58, 1])
+      case .expand: (380, [0.42, 0, 0.58, 1])
+      case .present: (220, [0.455, 0.03, 0.515, 0.955])
+      case .dismiss: (150, [0.455, 0.03, 0.515, 0.955])
+      case .fade: (160, [0.455, 0.03, 0.515, 0.955])
+      case .slide: (200, [0.25, 0.1, 0.25, 1])
+      case .thumb: (300, [0.34, 1.2, 0.64, 1])
+      case .pop: (300, [0.16, 1, 0.3, 1])
+      case .roll: (400, [0.16, 1, 0.3, 1])
+      case .enter: (300, [0.165, 0.84, 0.44, 1])
+      case .exit: (180, [0, 0, 1, 1])
+      case .restack: (600, [0.165, 0.84, 0.44, 1])
+      case .spin: (1000, [0, 0, 1, 1])
+      case .pulse: (2000, [0.4, 0, 0.6, 1])
+      }
+    }
   }
 
   /// `navigationScope`: 3 token(s).
@@ -2554,24 +2594,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .center }
   }
 
-  /// `padding`: 11 token(s).
-  public enum Padding: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-  }
-
   /// `pageTransition`: 3 token(s).
   public enum PageTransition: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case slide = "slide"
@@ -2635,24 +2657,6 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .solid }
-  }
-
-  /// `panelWidth`: 11 token(s).
-  public enum PanelWidth: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
   }
 
   /// `paymentStatusStyle`: 2 token(s).
@@ -3417,41 +3421,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .`continue` }
   }
 
-  /// `space`: 11 token(s).
-  public enum Space: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case none = "none"
-    case xxs = "2xs"
-    case xs = "xs"
-    case sm = "sm"
-    case md = "md"
-    case lg = "lg"
-    case xl = "xl"
-    case xxl = "2xl"
-    case xxxl = "3xl"
-    case xxxxl = "4xl"
-    case xxxxxl = "5xl"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .none }
-
-    /// The token's value in points (the spec's `scales.space`).
-    public var value: Double {
-      switch self {
-      case .none: 0
-      case .xxs: 2
-      case .xs: 4
-      case .sm: 8
-      case .md: 12
-      case .lg: 16
-      case .xl: 20
-      case .xxl: 24
-      case .xxxl: 32
-      case .xxxxl: 40
-      case .xxxxxl: 60
-      }
-    }
-  }
-
   /// `sparklineTone`: 4 token(s).
   public enum SparklineTone: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case accent = "accent"
@@ -3720,6 +3689,26 @@ public enum Tokens {
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .press }
+
+    /// The motion's timing (the spec's `motion` and `easing`): its duration in milliseconds and its cubic Bézier; a spring's
+    /// response, eased in and out.
+    public var timing: (duration: Double, curve: [Double]) {
+      switch self {
+      case .press: (100, [0.455, 0.03, 0.515, 0.955])
+      case .present: (220, [0.455, 0.03, 0.515, 0.955])
+      case .dismiss: (150, [0.455, 0.03, 0.515, 0.955])
+      case .fade: (160, [0.455, 0.03, 0.515, 0.955])
+      case .slide: (200, [0.25, 0.1, 0.25, 1])
+      case .thumb: (300, [0.34, 1.2, 0.64, 1])
+      case .pop: (300, [0.16, 1, 0.3, 1])
+      case .roll: (400, [0.16, 1, 0.3, 1])
+      case .enter: (300, [0.165, 0.84, 0.44, 1])
+      case .exit: (180, [0, 0, 1, 1])
+      case .restack: (600, [0.165, 0.84, 0.44, 1])
+      case .spin: (1000, [0, 0, 1, 1])
+      case .pulse: (2000, [0.4, 0, 0.6, 1])
+      }
+    }
   }
 
   /// `timeFieldSize`: 2 token(s).
@@ -4114,6 +4103,24 @@ public enum Tokens {
     "caption-2-semibold": TypeStyle(size: 11, lineHeight: 15, tracking: 0.2, weight: 600),
     "caption-2-bold": TypeStyle(size: 11, lineHeight: 15, tracking: 0.2, weight: 700),
   ]
+}
+
+/// The length tokens with a Swift name (`.md`, `.full`), each a `Tokens.Length`.
+extension Tokens.Length {
+  public static let none = Tokens.Length(token: "none", measure: .points(0))
+  public static let xxs = Tokens.Length(token: "2xs", measure: .points(2))
+  public static let xs = Tokens.Length(token: "xs", measure: .points(4))
+  public static let sm = Tokens.Length(token: "sm", measure: .points(8))
+  public static let md = Tokens.Length(token: "md", measure: .points(12))
+  public static let lg = Tokens.Length(token: "lg", measure: .points(16))
+  public static let xl = Tokens.Length(token: "xl", measure: .points(20))
+  public static let xxl = Tokens.Length(token: "2xl", measure: .points(24))
+  public static let xxxl = Tokens.Length(token: "3xl", measure: .points(32))
+  public static let xxxxl = Tokens.Length(token: "4xl", measure: .points(40))
+  public static let xxxxxl = Tokens.Length(token: "5xl", measure: .points(60))
+  public static let full = Tokens.Length(token: "full", measure: .fraction(1))
+  public static let fit = Tokens.Length(token: "fit", measure: .fit)
+  public static let auto = Tokens.Length(token: "auto", measure: .auto)
 }
 
 /// Every colour role as a `BloomColor`, so `.primary.opacity(0.1)` reads as `.bloom` writes it.

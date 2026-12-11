@@ -8,7 +8,7 @@ import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
 import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
-import { Button, Icon, type BloomElement } from './nodes';
+import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
@@ -16,11 +16,6 @@ import * as tokens from './tokens.generated';
 
 /** The namespace of an SVG element (a `Sparkline`'s curve). */
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 /** A glyph of Bloom's set (its path), drawn `size` across. */
 function glyph(path: Value<unknown>, size: string): BloomElement {

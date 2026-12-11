@@ -21,6 +21,8 @@ public struct BottomSheetPresentation: Equatable, Sendable {
   public var maxHeightRatio: Double?
   public var maxWidth: Double?
   public var glassTransition: Tokens.GlassTransition?
+  /// `.keyboardAvoiding(false)`: the sheet stays where it is when the keyboard comes up (its content makes its own room).
+  public var keyboardAvoiding = true
 
   public init() {}
 }
@@ -53,6 +55,7 @@ public struct BottomSheet<Content: View>: View {
   public func scrollable(_ value: Bool = true) -> Self { with { $0.scrollable = value } }
   public func sizing(_ value: Tokens.SheetSizing) -> Self { with { $0.sizing = value } }
   public func bleed(_ value: Bool = true) -> Self { with { $0.bleed = value } }
+  public func bloomKeyboardAvoiding(_ value: Bool = true) -> Self { with { $0.keyboardAvoiding = value } }
   public func interactiveDismissDisabled(_ value: Bool = true) -> Self { with { $0.interactiveDismissDisabled = value } }
   public func manualActivation(_ value: Bool = true) -> Self { with { $0.manualActivation = value } }
   public func maxHeightRatio(_ ratio: Double) -> Self { with { $0.maxHeightRatio = ratio } }

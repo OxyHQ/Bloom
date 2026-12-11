@@ -8,9 +8,11 @@ public final class Counter {
   var count = 0
 
   public func increment() -> Int {
-    count += 1
-    return count
+    self.count += 1
+    return self.count
   }
+
+  public init() {}
 }
 
 nonisolated func wait() async {

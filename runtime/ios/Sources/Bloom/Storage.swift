@@ -191,7 +191,7 @@ public final class JSONFileStorage: StorageBackend, @unchecked Sendable {
   private func load(_ name: String, _ cache: inout [String: OrderedDictionary<String, String>]) -> OrderedDictionary<String, String> {
     if let found = cache[name] { return found }
     var values = OrderedDictionary<String, String>()
-    if let text = try? String(contentsOf: file(name), encoding: .utf8), case .object(let members)? = try? JSON.parse(text) {
+    if let text = try? String(contentsOf: file(name), encoding: .utf8), case .object(let members) = JSON.parse(text) {
       for (k, v) in members { if let s = v.stringValue { values[k] = s } }
     }
     cache[name] = values

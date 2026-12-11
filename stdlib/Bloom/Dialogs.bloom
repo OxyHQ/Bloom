@@ -20,7 +20,7 @@
 extern module "./system-dialogs" {
   private func dialogConfirm(_ title: String, _ message: String?, _ confirmLabel: String?, _ cancelLabel: String?, _ destructive: Bool) async throws -> Bool
   private func dialogAlert(_ title: String, _ message: String?) async throws
-  private func dialogChoose(_ title: String, _ message: String?, _ confirmLabel: String, _ alternateLabel: String, _ cancelLabel: String?, _ destructiveAlternate: Bool) async throws -> String
+  private func dialogChoose(_ title: String, _ message: String?, _ confirmLabel: String, _ alternateLabel: String, _ cancelLabel: String?, _ destructiveAlternate: Bool, _ destructiveConfirm: Bool) async throws -> String
 }
 
 /// Asks the person to confirm: `true` when they press the confirm button, `false` when they
@@ -50,8 +50,8 @@ public enum DialogChoice {
 /// alternate one (in the negative colour when `destructiveAlternate`), and cancel (the locale's
 /// "Cancel" without `cancelLabel`), stacked in that order. Dismissing the dialog is `.cancel`, and
 /// it opens on cancel when the alternate is destructive, so Enter never discards.
-public func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false) async -> DialogChoice {
-  let answer = (try? await dialogChoose(title, message, confirmLabel, alternateLabel, cancelLabel, destructiveAlternate)) ?? "cancel"
+public func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false, destructiveConfirm: Bool = false) async -> DialogChoice {
+  let answer = (try? await dialogChoose(title, message, confirmLabel, alternateLabel, cancelLabel, destructiveAlternate, destructiveConfirm)) ?? "cancel"
   switch answer {
   case "confirm":
     return .confirm

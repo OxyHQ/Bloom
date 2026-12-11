@@ -79,6 +79,8 @@ public struct StoryAvatar: View {
   public var live: Bool = false
   /// The blue "+" at the bottom-trailing corner (the reader's own, which adds a story).
   public var adds: Bool = false
+  /// A press of the "+" itself adds a story even when the reader has one (Instagram's); none: the "+" only marks the tile.
+  public var onAdd: (() -> Void)? = none
   /// The picture's diameter; the ring adds its gap and stroke round it.
   public var size: Double = STORY_AVATAR
   /// The gradient of something unseen.
@@ -102,6 +104,17 @@ public struct StoryAvatar: View {
       )
     }
     .padding(.all, outerGap)
+  }
+
+  /// The "+": a 16 disc in its 20 box (the room round the disc is the gap cut out of the ring).
+  func badge() -> View {
+    ZStack {
+      ZStack { Icon(.add).size("14").foregroundStyle(.white) }
+      .frame(width: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0, height: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0)
+      .background(.info)
+      .corner(.full)
+    }
+    .frame(width: STORY_ADD_BADGE, height: STORY_ADD_BADGE)
   }
 
   public var body: some View {
@@ -142,14 +155,16 @@ public struct StoryAvatar: View {
       }
       if adds && !live {
         // The badge's box at the bottom-trailing corner, the disc centred in it: the room round the disc is the gap cut above.
-        ZStack {
-          ZStack { Icon(.add).size("14").foregroundStyle(.white) }
-          .frame(width: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0, height: STORY_ADD_BADGE - STORY_ADD_BADGE_GAP * 2.0)
-          .background(.info)
-          .corner(.full)
+        if let add = onAdd {
+          Card { badge() }
+          .style(.plain)
+          .hitSlop(.md)
+          .label(String(localized: "stories.addToStory", defaultValue: "Add to your story"))
+          .onPress { add() }
+          .layerAlignment(x: 1.0, y: 1.0)
+        } else {
+          badge().layerAlignment(x: 1.0, y: 1.0)
         }
-        .frame(width: STORY_ADD_BADGE, height: STORY_ADD_BADGE)
-        .layerAlignment(x: 1.0, y: 1.0)
       }
     }
     .alignment(.bottom)

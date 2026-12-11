@@ -154,7 +154,8 @@ public struct DestinationAvatar: Equatable {
 /// there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app
 /// draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the
 /// navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))`
-/// draws a person's picture in the glyph's place.
+/// draws a person's picture in the glyph's place. `.onReselect { }` is what a press on the tab already in front, at its root, does (a feed back to
+/// its top and read again): the tab stays selected and nothing is pushed.
 public struct Tab<R> {
   public let route: R
   public let title: String
@@ -162,16 +163,20 @@ public struct Tab<R> {
   public var marker: TabBadge? = none
   public var action: (() -> Void)? = none
   public var picture: DestinationAvatar? = none
+  public var reselect: (() -> Void)? = none
 
   /// The tab with a badge on it (`none` takes it off).
-  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge, action: action, picture: picture) }
+  public func badge(_ badge: TabBadge?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: badge, action: action, picture: picture, reselect: reselect) }
 
   /// The tab whose press runs `action` instead of selecting it.
-  public func onSelect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
+  public func onSelect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture, reselect: reselect) }
+
+  /// The tab whose press, while it is already in front at its root, runs `action` (the screen's reselect: back to the top, read again).
+  public func onReselect(_ action: () -> Void) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: self.action, picture: picture, reselect: action) }
 
   /// The tab with a person's picture in its glyph's place (`DestinationAvatar`: its `url`, else the initial of its `name`, else Bloom's empty avatar; a
   /// skeleton disc while `loading`); `none` gives the glyph back.
-  public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture) }
+  public func avatar(_ picture: DestinationAvatar?) -> Tab<R> { Tab(route: route, title: title, icon: icon, marker: marker, action: action, picture: picture, reselect: reselect) }
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as

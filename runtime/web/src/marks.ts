@@ -275,8 +275,3 @@ function flush(): void {
     });
   }
 }
-
-/** Settles what is pending now (a test reads the marks without waiting for the microtask). */
-export function settleMarks(): void {
-  if (queued) flush();
-}

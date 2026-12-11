@@ -59,6 +59,31 @@ enum class PressOpenTab { report, reselect }
  */
 val LocalScreenReselect = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/**
+ * What a tab's page scrolls (its lists, `VirtualList`), for the tab pressed again (`Tab.onReselect`): a page scrolled down goes back to its top,
+ * and only a page already at its top runs the reselect, as the web's `Browser.scrollPageToTop()` before it. The page's first list that registers
+ * is its own (a list nested in a row registers after it).
+ */
+class TabScrollTargets {
+  /** One list: whether it is at its top, and taking it there. */
+  class Target(val atTop: () -> Boolean, val toTop: suspend () -> Unit)
+
+  private val targets = mutableListOf<Target>()
+
+  fun add(target: Target) { targets.add(target) }
+
+  fun remove(target: Target) { targets.remove(target) }
+
+  /** The page's own list: the first registered. */
+  val main: Target? get() = targets.firstOrNull()
+
+  /** Whether the page is at its top: true with nothing that scrolls. */
+  fun atTop(): Boolean = main?.atTop?.invoke() ?: true
+}
+
+/** The scroll targets of the tab's page a list is drawn in; none outside a tab bar's pages. */
+val LocalTabScroll = staticCompositionLocalOf<TabScrollTargets?> { null }
+
 private class TabsState(val selection: Binding<*>, val style: TabsStyle, val pressOpenTab: PressOpenTab)
 
 private val LocalTabs = staticCompositionLocalOf<TabsState?> { null }

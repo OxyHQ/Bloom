@@ -262,6 +262,12 @@ public struct Button<Label: View>: View {
   public func bloomFrame(width: Double? = nil, height: Double? = nil) -> Self {
     var b = self; b.fixedWidth = width.map { CGFloat($0) }; b.fixedHeight = height.map { CGFloat($0) }; return b
   }
+  /// `.frame(width: .full)`: the button itself spans the stack (its fill too), as `.fullWidth()`.
+  public func bloomFrame(width: Tokens.Length?, height: Tokens.Length? = nil) -> FrameHost<Self> {
+    var b = self
+    if width == .full { b.spansWidth = true }
+    return FrameHost(width: width, height: height, content: b)
+  }
   public func bloomBackground(_ fill: BloomColor) -> Self { var b = self; b.fillOverride = fill; return b }
   public func bloomCorner(_ token: Tokens.Corner) -> Self { bloomCorner(token.value ?? 0) }
   public func bloomCorner(_ points: Double) -> Self { var b = self; b.cornerRadius = points; return b }
@@ -371,6 +377,9 @@ public struct Loading: View {
   var explicitSide: Tokens.ControlSize? = nil
   var tone: Tokens.Tone = .accent
   var inkOverride: BloomColor? = nil
+  /// `.style(.inline)`: centred in 16 of room (`spinner`), in the line's flow with no room of its own (`inline`), or a band across
+  /// its container twice the spinner's height (`top`), as Android's and the DOM's.
+  var placement: Tokens.LoadingStyle = .spinner
   @Environment(\.bloomControlSize) private var envSide
   var side: Tokens.ControlSize { explicitSide ?? envSide }
   @Environment(\.bloomPalette) private var palette
@@ -384,10 +393,16 @@ public struct Loading: View {
     case .md: 24
     case .lg, .xl: 44
     }
-    BloomSpinner(diameter: d, color: inkOverride.map { palette.color($0) } ?? palette.color(Loading.role(tone)))
-      .padding(16)
-      .accessibilityElement()
-      .accessibilityLabel("Loading")
+    let spinner = BloomSpinner(diameter: d, color: inkOverride.map { palette.color($0) } ?? palette.color(Loading.role(tone)))
+    Group {
+      switch placement {
+      case .spinner: spinner.padding(16)
+      case .inline: spinner
+      case .top: spinner.frame(maxWidth: .infinity).frame(height: d * 2)
+      }
+    }
+    .accessibilityElement()
+    .accessibilityLabel("Loading")
   }
 
   /// A tone's colour role, as the DOM's `.bl-progress.bl-tone-*`.
@@ -408,6 +423,7 @@ public struct Loading: View {
   public func size(_ size: Tokens.ControlSize) -> Loading { controlSize(size) }
   public func tint(_ tone: Tokens.Tone) -> Loading { var l = self; l.tone = tone; return l }
   public func bloomForeground(_ ink: BloomColor) -> Loading { var l = self; l.inkOverride = ink; return l }
+  public func style(_ value: Tokens.LoadingStyle) -> Loading { var l = self; l.placement = value; return l }
 }
 
 /// `ProgressView()` is Bloom's `Loading()`.

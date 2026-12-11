@@ -49,8 +49,19 @@ actor ImagePipeline {
     memory.totalCostLimit = 64 * 1024 * 1024
   }
 
+  /// An image the app packs (`App(resources:)`), named without its extension (`Image("gemies-welcome")`): its file URL in the
+  /// bundle, else none (a URL, a data URL, or a name the app does not pack).
+  static func packed(_ name: String) -> String? {
+    guard !name.isEmpty, !name.contains(":"), !name.contains("/") else { return nil }
+    for ext in ["png", "webp", "jpg", "jpeg", "gif", "heic"] {
+      if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url.absoluteString }
+    }
+    return nil
+  }
+
   /// The picture at `source`, decoded for `pixels` on its longest side (0: as stored).
   func image(_ source: String, pixels: Int) async -> UIImage? {
+    let source = Self.packed(source) ?? source
     let key = "\(pixels)@\(source)"
     if let hit = memory.object(forKey: key as NSString) { return hit }
     if let running = inflight[key] { return await running.value }
@@ -75,6 +86,8 @@ actor ImagePipeline {
       return header.hasSuffix(";base64") ? Data(base64Encoded: payload) : payload.removingPercentEncoding.map { Data($0.utf8) }
     }
     guard let url = URL(string: source) else { return nil }
+    // A packed image: read from the bundle, never cached again.
+    if url.isFileURL { return try? Data(contentsOf: url) }
     let file = disk.appendingPathComponent(stableKey(source))
     if let cached = try? Data(contentsOf: file) { return cached }
     for delay in [0.0, 2.0, 8.0] {
@@ -120,9 +133,18 @@ func stableKey(_ source: String) -> String {
 /// The loaded picture, drawn in whatever frame its parent gives it (an unsized `Image` is
 /// 0 × 0, as in React Native: `.frame` and `.aspectRatio` size it).
 struct RemotePicture: View {
+  /// The pixels the picture is decoded at: its longer side at the screen's scale; none while it is measured with endless room (a
+  /// stack asking how far a full-width child would go).
+  static func pixels(_ size: CGSize, _ scale: CGFloat) -> Int {
+    let side = max(size.width, size.height) * scale
+    return side.isFinite && side > 0 ? Int(min(side, 16384)) : 0
+  }
+
   let source: String
   let fit: Tokens.ContentFit
   let placeholder: Tokens.Color?
+  var onError: ((String) -> Void)? = nil
+  var onLoad: (() -> Void)? = nil
   @Environment(\.displayScale) private var scale
   @Environment(\.bloomPalette) private var palette
   #if canImport(UIKit)
@@ -141,10 +163,12 @@ struct RemotePicture: View {
         #endif
       }
       #if canImport(UIKit)
-      .task(id: "\(source)#\(Int(max(geo.size.width, geo.size.height) * scale))") {
-        let pixels = Int(max(geo.size.width, geo.size.height) * scale)
+      .task(id: "\(source)#\(Self.pixels(geo.size, scale))") {
+        let pixels = Self.pixels(geo.size, scale)
         guard pixels > 0 else { return }
         image = await ImagePipeline.shared.image(source, pixels: pixels)
+        if Task.isCancelled { return }
+        if image == nil { onError?("The picture could not be loaded") } else { onLoad?() }
       }
       #endif
     }
@@ -165,6 +189,8 @@ public struct Image: View {
   let alt: String?
   var fit: Tokens.ContentFit = .cover
   var ratio: Double? = nil
+  var failed: ((String) -> Void)? = nil
+  var loaded: (() -> Void)? = nil
 
   public init(_ source: String, _ alt: String? = nil) {
     self.source = source
@@ -174,9 +200,9 @@ public struct Image: View {
   public var body: some View {
     Group {
       if let ratio {
-        BloomAspectRatioLayout(ratio: ratio) { RemotePicture(source: source, fit: fit, placeholder: nil) }
+        BloomAspectRatioLayout(ratio: ratio) { RemotePicture(source: source, fit: fit, placeholder: nil, onError: failed, onLoad: loaded) }
       } else {
-        BloomZeroSizeLayout { RemotePicture(source: source, fit: fit, placeholder: nil) }
+        BloomZeroSizeLayout { RemotePicture(source: source, fit: fit, placeholder: nil, onError: failed, onLoad: loaded) }
       }
     }
     .accessibilityLabel(alt ?? "")
@@ -185,6 +211,10 @@ public struct Image: View {
   }
 
   public func contentFit(_ fit: Tokens.ContentFit) -> Image { var i = self; i.fit = fit; return i }
+  /// `.onError { message in … }`: the picture could not be loaded (a dead link, no network).
+  public func onError(_ run: @escaping (String) -> Void) -> Image { var i = self; i.failed = run; return i }
+  /// `.onLoad { … }`: the picture is drawn.
+  public func onLoad(_ run: @escaping () -> Void) -> Image { var i = self; i.loaded = run; return i }
   /// `.aspectRatio(4.0 / 3.0)`: the picture's height is its width over the ratio.
   public func bloomAspectRatio(_ ratio: Double) -> Image { var i = self; i.ratio = ratio; return i }
 }

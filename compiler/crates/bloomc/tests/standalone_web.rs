@@ -423,8 +423,8 @@ fn a_dom_build_gives_a_dependency_on_disk_the_standard_library_and_the_nodes() {
     let manifest = kept
         .join("\n")
         .replace(
-            ".package(\"Bloom\", from: \"24.5.0\"),",
-            ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
+            ".package(\"Bloom\", from: \"3.0.0\"),",
+            ".package(\"Bloom\", from: \"3.0.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
         )
         .replace(
             ".app(\"Shelf\", dependencies: [\"ShelfKit\"], routes: \"app\")",

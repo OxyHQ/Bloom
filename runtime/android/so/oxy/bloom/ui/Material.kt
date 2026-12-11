@@ -54,11 +54,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -91,59 +89,18 @@ data class GlassValue(
 }
 
 /**
- * BloomMaterial: the ONE material of the native runtime. Every surface (`.glass()`, `.blur()`, a
- * button's glass styles, a grouped section's card) draws through it, and no other file of the
- * runtime blurs, stretches or vibrates (`tests/material_gate.rs`).
- *
- * Rectangular and rounded surfaces use the same resting Lens as a control. The shape is
- * resolved for this size and layout direction; software canvases draw its semantic body.
+ * BloomMaterial's solid surface (ADR 0015's `solid`: a card, a toast, a field, a solid, subtle or outline button): its fill, as the web's
+ * `.bl-material` paints `--bl-fill`, and nothing more. It carries no rim, sheen or lens: those are the glass's ([bloomGlass]). An
+ * elevation is the surface's hairline, drawn by the surface that asks for it ([Card]), never a shadow. [pressable] gives it the material's
+ * press. No other file of the runtime blurs, stretches or vibrates (`tests/material_gate.rs`).
  */
 fun Modifier.bloomMaterial(
   shape: Shape,
   fill: Color?,
-  sheen: Boolean = true,
-  rim: Boolean = true,
   pressable: Boolean = false,
 ): Modifier = composed {
-  val backing = LocalBacking.current ?: Colors.page
-  val body = (fill ?: Colors.surface).compositeOver(backing)
   val press = if (pressable) rememberMaterialPress().modifier else Modifier
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (!sheen && !rim)) {
-    return@composed this.then(press).background(body, shape)
-  }
-  val density = LocalDensity.current.density
-  val view = LocalView.current
-  val dark = LocalDark.current
-  var frame by remember { mutableIntStateOf(0) }
-  val lens = remember(view, density) { PageLens(density, view.context) { frame++ } }
-  DisposableEffect(lens) { onDispose { lens.release() } }
-  val trigger = remember(fill, rim, sheen) {
-    GlassTriggerConfigRecord(
-      blur = GlassTokens.BlurDp,
-      tintColor = fill?.let { android.graphics.Color.valueOf(it.toArgb()) },
-      tintOpacity = fill?.let { if (it.alpha < 1f) it.alpha else LENS_FILL_TINT },
-      rim = if (rim) 1f else 0f, shine = if (sheen) 1f else 0f,
-    )
-  }
-  val placement = rememberScreenLensPlacement()
-  this.then(press).then(placement?.modifier ?: Modifier).drawWithCache {
-    val outline = shape.createOutline(size, layoutDirection, this)
-    val rounded = (outline as? Outline.Rounded)?.roundRect
-    val corners = rounded?.let { listOf(it.topLeftCornerRadius.x, it.topRightCornerRadius.x,
-      it.bottomLeftCornerRadius.x, it.bottomRightCornerRadius.x) }
-    val corner = corners?.firstOrNull() ?: 0f
-    val custom = corners?.takeIf { it.any { radius -> radius != corner } }
-    val bounds = RectF()
-    onDrawBehind {
-      frame.let { }
-      val canvas = drawContext.canvas.nativeCanvas
-      if (canvas.isHardwareAccelerated && outline !is Outline.Generic) {
-        lens.draw(this, corner, backing.toArgb(), dark, trigger, bounds, placement, custom)
-      } else {
-        drawOutline(outline, body)
-      }
-    }
-  }
+  this.then(press).background(fill ?: Colors.surface, shape)
 }
 
 /**
@@ -157,7 +114,7 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
       bloomWindowLens(value, corner) else bloomLens(value, corner)
   }
   val body = value.tint?.let { it.copy(alpha = value.tintOpacity?.value ?: GlassTokens.TintedVeil) } ?: Colors.surface
-  bloomMaterial(materialShape(corner), body, sheen = true, pressable = value.interactive)
+  bloomMaterial(materialShape(corner), body, pressable = value.interactive)
 }
 
 /** A dialog owns its drawing layer. Its glass samples the presenting window, which never
@@ -165,16 +122,33 @@ fun Modifier.bloomGlass(value: GlassValue = GlassValue.regular, corner: Dp = Dp.
 internal fun sheetShape(corner: Dp, detached: Boolean): Shape =
   if (detached) RoundedCornerShape(corner) else RoundedCornerShape(topStart = corner, topEnd = corner)
 
-internal fun Modifier.bloomSheetGlass(presenter: View, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
+/**
+ * A floating panel's glass (a sheet, a dialog, a popover, an anchored menu): the overlay's glass over the presenting window. [scrim] is how far
+ * the modal scrim under the panel has faded in (0 to 1; none under a popover or a menu): the panel's glass reads the window through it, as the
+ * web's panel reads the page through `.bl-backdrop`.
+ */
+internal fun Modifier.bloomSheetGlass(
+  presenter: View,
+  corner: Dp,
+  detached: Boolean,
+  scrim: () -> Float = { 0f },
+  origin: () -> Offset?,
+): Modifier = composed {
   val root = presenter.rootView as? ViewGroup
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || root == null) {
     return@composed background(Colors.background, sheetShape(corner, detached))
   }
-  bloomDialogGlass(root, corner, detached, origin)
+  bloomDialogGlass(root, corner, detached, scrim, origin)
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boolean, origin: () -> Offset?): Modifier = composed {
+private fun Modifier.bloomDialogGlass(
+  root: ViewGroup,
+  corner: Dp,
+  detached: Boolean,
+  scrim: () -> Float,
+  origin: () -> Offset?,
+): Modifier = composed {
   val view = LocalView.current
   val dark = LocalDark.current
   val base = Colors.page
@@ -218,6 +192,7 @@ private fun Modifier.bloomDialogGlass(root: ViewGroup, corner: Dp, detached: Boo
       val y = position.y - rootAt[1]
       state.physicalCorners = corners
       prepareLensState(state, jelly, x, y, size.width, size.height, radius, dark, trigger, menu, density)
+      state.scrim = scrim()
       limits.set(0, 0, root.width, root.height)
       state.captureBounds.roundOut(sample)
       val guard = kotlin.math.ceil(2f + 2f * max(menu.blur, trigger.blur) * density).toInt()
@@ -245,6 +220,10 @@ val LocalBacking = staticCompositionLocalOf<Color?> { null }
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = composed {
   val view = LocalView.current
+  val placement = rememberScreenLensPlacement()
+  // In a screen's or a sheet's content (not its chrome): the content's host draws this glass over the content, sampling it.
+  val content = if (placement == null) LocalContentBackdrop.current?.takeIf { it.view === view } else null
+  if (content != null) return@composed bloomContentLens(content, value, corner)
   val density = LocalDensity.current.density
   val dark = LocalDark.current
   val backing = (LocalBacking.current ?: Colors.page).toArgb()
@@ -253,7 +232,6 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
   DisposableEffect(lens) { onDispose { lens.release() } }
   val trigger = rememberLensTrigger(value)
   val cornerPx = if (corner == Dp.Infinity) null else corner.value * density
-  val placement = rememberScreenLensPlacement()
   val jelly = lens.jelly
   val shape = remember { RectF() }
   this.then(placement?.modifier ?: Modifier)
@@ -289,8 +267,9 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
 @Composable
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
-  val source = if (LocalSheetContent.current) null else LocalScreenBackdrop.current
-  if (source == null) return null
+  // The chrome of the screen in scope, in that screen's window (a sheet's screen is its own; a popover's content is not the page's chrome).
+  val view = LocalView.current
+  val source = LocalScreenBackdrop.current?.takeIf { it.view == null || it.view === view } ?: return null
   val placement = remember(source) { ScreenLensPlacement(source) }
   DisposableEffect(placement) { onDispose { placement.release() } }
   return placement
@@ -298,7 +277,8 @@ private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class ScreenLensPlacement(private val source: ScreenBackdrop) {
-  private var coordinates: LayoutCoordinates? = null
+  var coordinates: LayoutCoordinates? = null
+    private set
   val modifier = Modifier.onGloballyPositioned { coordinates = it }
   private val matrix = Matrix()
   private val recorded = Matrix()
@@ -338,6 +318,146 @@ private class ScreenLensPlacement(private val source: ScreenBackdrop) {
   }
 
   fun release() { node?.discardDisplayList() }
+}
+
+/** A glass the content's host draws over the content ([ContentGlassHost]): its glass and its content, at its place. */
+internal interface ContentGlass {
+  fun draw(scope: DrawScope, host: LayoutCoordinates)
+}
+
+/**
+ * Draws the content's glass over the content ([LocalContentBackdrop]), in the order it arrived: each where its view is, clipped as its
+ * view is, sampling the content's recording ([ScreenBackdrop.layer]) as a toolbar's island does. A glass in the content cannot sample the
+ * recording it is drawn in (the display list would hold itself), so the view draws nothing in its place and this host, a sibling after
+ * the content, draws its glass and then its content: the web's `backdrop-filter` reads the page under an element the same way. Placed
+ * after the recorded content and before the screen's toolbars, so a glass in the content passes under them.
+ */
+@Composable
+internal fun ContentGlassHost(source: ScreenBackdrop?, modifier: Modifier) {
+  if (source == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+  androidx.compose.foundation.layout.Spacer(
+    modifier.onGloballyPositioned { source.host = it }.drawBehind {
+      source.frame.intValue.let { }
+      val host = source.host?.takeIf { it.isAttached } ?: return@drawBehind
+      if (source.glass.isEmpty() || !drawContext.canvas.nativeCanvas.isHardwareAccelerated) return@drawBehind
+      val canvas = drawContext.canvas.nativeCanvas
+      val saved = canvas.save()
+      canvas.clipRect(0f, 0f, size.width, size.height)
+      for (glass in source.glass) glass.draw(this, host)
+      canvas.restoreToCount(saved)
+    },
+  )
+}
+
+/**
+ * A glass in the content ([ContentGlassHost]): Bloom's one glass ([PageLens], the screen's sample of the content), drawn by the host. The
+ * view records its content into [ContentSurface.content] and draws nothing in its place; its touches, focus and semantics stay its own.
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun Modifier.bloomContentLens(source: ScreenBackdrop, value: GlassValue, corner: Dp): Modifier = composed {
+  val view = LocalView.current
+  val density = LocalDensity.current.density
+  val surface = remember(source, view, density) { ContentSurface(source, density, view.context) }
+  surface.dark = LocalDark.current
+  surface.backing = (LocalBacking.current ?: source.background).toArgb()
+  surface.trigger = rememberLensTrigger(value)
+  surface.corner = if (corner == Dp.Infinity) null else corner.value * density
+  DisposableEffect(surface) {
+    source.glass.add(surface)
+    source.redraw()
+    onDispose {
+      source.glass.remove(surface)
+      source.redraw()
+      surface.release()
+    }
+  }
+  this.then(surface.placement.modifier)
+    .onGloballyPositioned { source.redraw() }
+    .lensPress(surface.lens.jelly, value.interactive) { source.redraw() }
+    .drawWithContent {
+      val canvas = drawContext.canvas
+      if (!canvas.nativeCanvas.isHardwareAccelerated) {
+        // A software capture: the content in its place, on the backing.
+        drawRect(Color(surface.backing))
+        drawContent()
+        return@drawWithContent
+      }
+      val w = size.width.toInt().coerceAtLeast(1)
+      val h = size.height.toInt().coerceAtLeast(1)
+      surface.content.setPosition(0, 0, w, h)
+      val recording = surface.content.beginRecording(w, h)
+      drawContext.canvas = androidx.compose.ui.graphics.Canvas(recording)
+      try {
+        drawContent()
+      } finally {
+        drawContext.canvas = canvas
+        surface.content.endRecording()
+      }
+      source.redraw()
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class ContentSurface(source: ScreenBackdrop, private val density: Float, context: android.content.Context) : ContentGlass {
+  val placement = ScreenLensPlacement(source)
+  val lens = PageLens(density, context) { source.redraw() }
+  val content = RenderNode("BloomMaterial.contentGlass").apply { clipToBounds = false }
+  private val shape = RectF()
+  private val scope = CanvasDrawScope()
+  var dark = false
+  var backing = android.graphics.Color.BLACK
+  var trigger = GlassTriggerConfigRecord()
+  var corner: Float? = null
+
+  override fun draw(scope: DrawScope, host: LayoutCoordinates) {
+    val plate = placement.coordinates?.takeIf { it.isAttached } ?: return
+    val w = plate.size.width
+    val h = plate.size.height
+    if (w <= 0 || h <= 0) return
+    val at = host.localPositionOf(plate, Offset.Zero)
+    // Clipped as its view is (a row's clip, a pager's page, a scroller's viewport); a glass in full view keeps its jelly's reach.
+    val full = host.localBoundingBoxOf(plate, clipBounds = false)
+    val seen = host.localBoundingBoxOf(plate, clipBounds = true)
+    if (seen.width <= 0f || seen.height <= 0f) return
+    val canvas = scope.drawContext.canvas.nativeCanvas
+    val saved = canvas.save()
+    try {
+      if (seen != full) canvas.clipRect(seen.left, seen.top, seen.right, seen.bottom)
+      canvas.translate(at.x, at.y)
+      val size = androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())
+      this.scope.draw(scope, scope.layoutDirection, androidx.compose.ui.graphics.Canvas(canvas), size) {
+        lens.draw(this, corner, backing, dark, trigger, shape, placement)
+      }
+      if (!content.hasDisplayList()) return
+      if (lens.jelly.isSettled || shape.isEmpty) {
+        canvas.drawRenderNode(content)
+      } else {
+        canvas.translate(shape.left, shape.top)
+        canvas.scale(shape.width() / w, shape.height() / h)
+        canvas.drawRenderNode(content)
+      }
+    } finally {
+      canvas.restoreToCount(saved)
+    }
+  }
+
+  fun release() {
+    placement.release()
+    lens.release()
+    content.discardDisplayList()
+  }
+}
+
+/**
+ * What a floating panel's glass is, as one colour (a sheet's card under the scrim, at the overlay's veil): the backing of what is drawn
+ * on it, which its content's glass samples under what the content draws.
+ */
+@Composable
+internal fun overlayPanelBacking(): Color {
+  val dark = LocalDark.current
+  val scrim = Color(GlassTokens.ScrimColor).copy(alpha = GlassTokens.ScrimAlpha)
+  val veil = if (dark) GlassTokens.OverlayVeilDark else GlassTokens.OverlayVeilLight
+  return Colors.background.copy(alpha = veil).compositeOver(scrim.compositeOver(Colors.page))
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -547,6 +667,11 @@ fun FloatingRegion(content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalFloatingRegion provides true, content = content)
 }
 
+/** Every window's glass drawn again: picture in picture came or went ([BloomPictureInPicture]), which hides it. */
+internal fun invalidateWindowGlass() {
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) WindowGlass.invalidateAll()
+}
+
 /**
  * The lens drawn by the window: bloom-lens's resting trigger as its window overlay draws one
  * (`GlassMenuOverlay.drawRestingAnchor`), over the window's backdrop (`GlassBackdrop`: the page,
@@ -733,7 +858,8 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
   }
 
   override fun onDraw(canvas: Canvas) {
-    if (!canvas.isHardwareAccelerated) return
+    // In picture in picture the window shows the video alone (`PictureInPictureHost`): no glass over it.
+    if (!canvas.isHardwareAccelerated || BloomPictureInPicture.active) return
     root.getLocationInWindow(rootAt)
     getLocationInWindow(ownAt)
     val ox = (ownAt[0] - rootAt[0]).toFloat()
@@ -870,6 +996,9 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
 
     fun obtain(root: ViewGroup): WindowGlass = byRoot.getOrPut(root) { WindowGlass(root) }
 
+    /** Every window's glass drawn again (picture in picture came or went). */
+    fun invalidateAll() = byRoot.values.forEach { it.invalidate() }
+
     /** A band's edges, on this grid (px): a pressed glass's jelly stays inside its band. */
     private const val BAND_GRID = 32
     private const val WARM_PAGES = 4
@@ -931,8 +1060,6 @@ private fun prepareLensState(
   state.rimLift = 0f
 }
 
-/** `LENS_FILL_TINT`: a solid control's tint over its lens (`src/floating/lens/lens-tint.ts`). */
-private const val LENS_FILL_TINT = 0.8f
 
 /**
  * `.blur()`: the view floats over the content as an island (Bloom's `BlurIsland`), a capsule unless

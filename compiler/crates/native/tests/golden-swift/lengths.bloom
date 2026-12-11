@@ -1,0 +1,26 @@
+/// A length (the spec's `lengths`): a token, a share of the parent or points, one type on every platform. An app's
+/// `defineTokens` percentage is a share a `Space` holds, as on Android and the web.
+let lineSizes = defineTokens({ space: { name: "55%", gutter: 20 } })
+
+/// A bar as wide as a share of its column.
+struct LengthLine: View {
+  let width: Space
+  let height: Double
+
+  var body: some View {
+    Skeleton("box").frame(width: width, height: height)
+  }
+}
+
+public struct Lengths: View {
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      LengthLine(width: lineSizes.space.name, height: 14.0)
+      LengthLine(width: .md, height: 14.0)
+      Skeleton("box").frame(width: "1/2", height: "14")
+      Skeleton("box").frame(width: "48%", height: lineSizes.space.gutter)
+      Text("Bubble").frame(maxWidth: "4/5")
+    }
+    .padding(.horizontal, lineSizes.space.gutter)
+  }
+}

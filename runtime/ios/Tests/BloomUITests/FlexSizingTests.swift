@@ -27,6 +27,28 @@ import Testing
     }
   }
 
+  /// A full-width child widens the leading column around it (SwiftUI's and Compose's rule): the sign-in sheet's
+  /// "Continue with Oxy" and its divider span the sheet, not the widest word.
+  @Test func aFullWidthChildWidensTheLeadingColumnAroundIt() throws {
+    let sheet = BloomUI.VStack(alignment: .leading, spacing: .none) {
+      BloomUI.VStack(alignment: .leading, spacing: .none) {
+        SwiftUI.Color.red.frame(width: 10, height: 4)
+        SwiftUI.Color.green.frame(height: 4).bloomFrame(width: .full)
+      }
+    }.frame(width: 120)
+    let image = try #require(ImageRenderer(content: sheet).cgImage)
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    try pixels.withUnsafeMutableBytes { bytes in
+      let context = try #require(CGContext(data: bytes.baseAddress, width: image.width, height: image.height,
+        bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    #expect(image.width == 120)
+    // The green rule's last column, on the bottom row.
+    #expect(pixels[((image.height - 1) * image.width + 119) * 4 + 1] > 100)
+  }
+
   @Test func numericFlexSharesTheRowAfterAnotherModifierSetsShrink() throws {
     let row = BloomUI.HStack(alignment: .center, spacing: .none) {
       SwiftUI.Color.red.frame(height: 4).bloomFlex("1").bloomShrink(.normal)

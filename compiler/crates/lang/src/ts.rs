@@ -161,6 +161,41 @@ pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
     stamp
 }
 
+/// What is at a path: nothing, a file or a directory (through symlinks, as `Path::is_file` reads it).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Missing,
+    File,
+    Dir,
+}
+
+/// What is at `path`, read once per generation of frozen files: resolving an import asks of each candidate (`x.d.ts`, `x.ts`,
+/// `index.ts`, every `node_modules` above) whether it is there, for every import of every file compiled.
+pub(crate) fn entry(path: &Path) -> Entry {
+    let read = || match std::fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => Entry::Dir,
+        Ok(_) => Entry::File,
+        Err(_) => Entry::Missing,
+    };
+    let Some(generation) = frozen() else { return read() };
+    let known =
+        ENTRIES.with(|e| e.borrow().get(path).filter(|(g, _)| *g == generation).map(|(_, entry)| *entry));
+    if let Some(entry) = known {
+        return entry;
+    }
+    let entry = read();
+    ENTRIES.with(|e| e.borrow_mut().insert(path.to_path_buf(), (generation, entry)));
+    entry
+}
+
+pub(crate) fn is_file(path: &Path) -> bool {
+    entry(path) == Entry::File
+}
+
+fn is_dir(path: &Path) -> bool {
+    entry(path) == Entry::Dir
+}
+
 fn read_stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
     Some((meta.modified().ok(), meta.len()))
@@ -238,6 +273,8 @@ thread_local! {
     static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// Each file's stamp in a generation of frozen files ([`freeze_files`]).
     static STAMPS: ThreadCache<HashMap<PathBuf, (u64, Option<Stamp>)>> = thread_cache(HashMap::default());
+    /// What is at each path asked of ([`entry`]) in a generation of frozen files.
+    static ENTRIES: ThreadCache<HashMap<PathBuf, (u64, Entry)>> = thread_cache(HashMap::default());
 }
 
 /// The current compile (see [`next_epoch`]).
@@ -1067,7 +1104,7 @@ pub fn resolve(from: &Path, specifier: &str, options: &Options) -> Option<PathBu
             base.join("node_modules").join(package),
             base.join("node_modules/@types").join(types_name(package)),
         ] {
-            if !package_dir.is_dir() {
+            if !is_dir(&package_dir) {
                 continue;
             }
             if let Some(found) = in_package(&package_dir, sub) {
@@ -1275,7 +1312,6 @@ fn json_field<'j>(json: &'j str, field: &str) -> Option<&'j str> {
 
 fn with_extensions(base: &Path) -> Option<PathBuf> {
     let text = base.to_string_lossy();
-    let is_file = |p: &Path| p.is_file();
     if (text.ends_with(".ts") || text.ends_with(".tsx") || text.ends_with(".bloom")) && is_file(base) {
         return Some(base.to_path_buf());
     }
@@ -1315,7 +1351,7 @@ pub struct Mapper<'m> {
     /// (file, declaration name) → its mapped type, so a recursive interface maps once.
     pub named: &'m mut HashMap<(PathBuf, String), Ty>,
     /// Every file the mapping reads (a compile's dependencies).
-    pub reads: &'m mut std::collections::BTreeSet<PathBuf>,
+    pub reads: &'m mut crate::check::FileSet,
     /// The module a `.bloom` file imports, and the specifier it names it by: its exported
     /// types are named `import("specifier").Name` where nothing else names them (a generic's
     /// type argument, `UseBoundStore<TrendsState>`).

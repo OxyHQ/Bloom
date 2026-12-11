@@ -1,4 +1,4 @@
-import { $r, $state, Button, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $r, $state, Button, Text, VStack, m$onPress, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 import { type InstallmentPrefs } from "@/payments/prefs";
 
@@ -6,7 +6,7 @@ export interface SettingsProps {
   readonly value: InstallmentPrefs;
 }
 export function Settings(props: SettingsProps): Node {
-const [draft, setDraft] = $state<InstallmentPrefs>("draft:InstallmentPrefs", props.value);
+const [draft, setDraft] = $state<InstallmentPrefs>("draft:InstallmentPrefs", $untrack(() => (props.value)));
 const $view = VStack(Text($r(() => draft().enabled ? "On" : "Off")), m$onPress(Button(Text("Toggle")), () => {
 const $t0 = draft();
 setDraft({ countries: $t0.countries, message: $t0.message, enabled: !draft().enabled });

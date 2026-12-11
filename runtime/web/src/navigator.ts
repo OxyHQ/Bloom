@@ -117,6 +117,8 @@ export interface TabValue {
   readonly marker?: TabBadgeValue | null;
   /** `.avatar(DestinationAvatar(url:name:))`: a person's picture in the glyph's place. */
   readonly picture?: DestinationAvatarValue | null;
+  /** `.onReselect { }`: what a press on the tab already in front, at its root, does (the screen back to its top, read again). */
+  readonly reselect?: (() => void) | null;
 }
 
 /** An icon's glyph paths by name: the outline, and the filled one a selected tab draws. */
@@ -1656,8 +1658,15 @@ function tabBar(
   (bar.$own?.selection as (binding: unknown) => void)([
     $derive(() => navigator.stack()[0]?.kind ?? ''),
     (kind: string) => {
-      const route = untrack(tabs).find((tab) => tab.route.kind === kind)?.route;
-      if (route) navigator.reset(route);
+      const tab = untrack(tabs).find((tab) => tab.route.kind === kind);
+      if (!tab) return;
+      // The tab in front pressed again at its root is the screen's reselect (`Tab.onReselect`), never a reset that changes nothing.
+      const stack = untrack(() => navigator.stack());
+      if (tab.reselect && stack.length === 1 && stack[0]?.kind === kind) {
+        tab.reselect();
+        return;
+      }
+      navigator.reset(tab.route);
     },
   ]);
   const given = untrack(action);

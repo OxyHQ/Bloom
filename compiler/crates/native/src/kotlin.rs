@@ -3720,18 +3720,24 @@ impl<'a> Emitter<'a> {
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
                 // `var identifier` beside `func setIdentifier(_:)` (or `let x` beside `func getX()`):
-                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged.
+                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged. Kotlin names
+                // an `isMuted` property's setter `setMuted` (its getter stays `isMuted`), so `func setMuted(_:)`
+                // beside `var isMuted` is that clash too.
                 let cap = capitalize(&field.name);
-                let clashes = |prefix: &str, arity: usize| {
+                let set_cap = match field.name.strip_prefix("is") {
+                    Some(rest) if rest.starts_with(|c: char| c.is_ascii_uppercase()) => rest.to_string(),
+                    _ => cap.clone(),
+                };
+                let clashes = |prefix: &str, named: &str, arity: usize| {
                     members.iter().any(|f| {
                         matches!(&f.kind, TypeMemberKind::Func(g)
-                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{cap}") && g.params.len() == arity)
+                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{named}") && g.params.len() == arity)
                     })
                 };
-                if *mutable && clashes("set", 1) {
+                if *mutable && clashes("set", &set_cap, 1) {
                     let _ = writeln!(body, "  @set:JvmName(\"set{cap}\\$field\")");
                 }
-                if clashes("get", 0) {
+                if clashes("get", &cap, 0) {
                     let _ = writeln!(body, "  @get:JvmName(\"get{cap}\\$field\")");
                 }
                 body.push_str(&self.stored(
@@ -7190,6 +7196,13 @@ impl<'a> Emitter<'a> {
             if let Some(c) = chain.call.trailing.as_deref() {
                 out.push_str(&self.view_block(&c.body, indent, None));
             }
+            // A sheet the group presents (`Group { button; Dialog(…) }.sheet(open, …)`, Oxy's account button) needs no box: it is
+            // drawn after the group's views, as after any view's. It was dropped, and the account button of Mention's drawer opened nothing.
+            for (name, call) in &chain.mods {
+                if *name == "sheet" {
+                    out.push_str(&self.sheet_presentation(call, indent));
+                }
+            }
             return Some(out);
         }
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
@@ -8278,6 +8291,9 @@ impl<'a> Emitter<'a> {
             Some(None) => args.push("bleed = true".to_string()),
             Some(Some(value)) => args.push(format!("bleed = {}", self.expr(value))),
         }
+        if let Some(Some(value)) = sheet.keyboard_avoiding {
+            args.push(format!("keyboardAvoiding = {}", self.expr(value)));
+        }
         if let Some(fill) = sheet.background {
             let fill = self.token_or_expr("Text", "foregroundStyle", fill);
             args.push(format!("background = {fill}"));
@@ -9254,7 +9270,7 @@ impl<'a> Emitter<'a> {
                 return ".weight(1f)".into();
             }
             // In a row, React Native's flex-shrink (the runtime's `FlexRow`): `.first` gives way
-            // before `.normal`; in a column, a weight measured after its siblings.
+            // before `.normal`; in a column, a weight measured after its siblings, and nothing for `.never`.
             if self.scopes.last() == Some(&"row") {
                 let factor = match call.args.first().map(|a| &a.value.kind) {
                     Some(ExprKind::ImplicitMember(m)) if m.name == "first" => "10f",
@@ -9262,6 +9278,13 @@ impl<'a> Emitter<'a> {
                     _ => "1f",
                 };
                 return format!(".flexShrink({factor})");
+            }
+            // `.shrink(.never)` in a column is CSS's `flex-shrink: 0`: the child keeps its own height, which a plain child of a
+            // Compose column already does. A weight there took a share of the room left from a growing sibling (a sidebar's
+            // fixed top and foot each took a third of the panel, and its scrolling destinations were cut to the last third).
+            if matches!(call.args.first().map(|a| &a.value.kind), Some(ExprKind::ImplicitMember(m)) if m.name == "never" || m.name == "none")
+            {
+                return String::new();
             }
             return ".weight(1f, fill = false)".into();
         }
@@ -9321,12 +9344,24 @@ impl<'a> Emitter<'a> {
                 },
                 _ => None,
             };
+            // `.safeAreaPadding(edge, .content)`: the content's safe area, the chrome's room over the content as well as the device's.
+            let content = call.args.get(1).is_some_and(|a| match &a.value.kind {
+                ExprKind::ImplicitMember(m) => m.name == "content",
+                ExprKind::Str { parts, .. } => {
+                    matches!(parts.as_slice(), [StrPart::Text(t)] if t == "content")
+                }
+                _ => false,
+            });
             return match edge {
                 Some(e)
                     if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"]
                         .contains(&e.as_str()) =>
                 {
-                    format!(".bloomSafeAreaPadding(\"{e}\")")
+                    if content {
+                        format!(".bloomSafeAreaPadding(\"{e}\", \"content\")")
+                    } else {
+                        format!(".bloomSafeAreaPadding(\"{e}\")")
+                    }
                 }
                 _ => {
                     self.unsupported(call.callee.span, "this `.safeAreaPadding` edge");
@@ -15372,6 +15407,8 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "sleepTimer",
     "sleepTimerOff",
     "endOfVideo",
+    "previous",
+    "next",
 ];
 
 /// Whether the type `ty` is one the checker left unsolved (an inference variable, or unknown): Kotlin's `Any?` for it.

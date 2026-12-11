@@ -100,6 +100,12 @@ declare module '@oxy.so/bloom-language/video-view' {
   export function videoPause(model: object): void;
   export function videoSeek(model: object, seconds: number): void;
   export function videoKeep(model: object, on: boolean, superseded?: (() => unknown) | null): void;
+  // The app's audio session (`AudioSession.bloom`'s externs, `audio-session.ts`).
+  export function audioMuted(): boolean;
+  export function audioLocked(): boolean;
+  export function setAudioMuted(muted: boolean): void;
+  export function toggleAudioMuted(): void;
+  export function onAudioChange(listener: () => void): () => void;
 }
 TS
 for ts in "$std"/*.ts; do

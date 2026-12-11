@@ -4,7 +4,7 @@
 // Drawn as the Kotlin runtime draws it (`ui/SortableChipRow.kt`); its rules are `nodes.css`'s (`bl-sortable-chip-row`).
 
 import { bind, type Child, el, insert } from './core';
-import type { BloomElement } from './nodes';
+import { own, type BloomElement } from './nodes';
 import { callback, type Value } from './reactive';
 
 /** Pointer travel (px) before a press becomes a drag, so a click still reaches the chip. */
@@ -51,11 +51,6 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
 /** The fixed strings the row announces (`Move Site earlier`). */
 const moveEarlier = (label: string) => `Move ${label} earlier`;
 const moveLater = (label: string) => `Move ${label} later`;
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 /**
  * `SortableChip(key, label, content)`: one chip of a row. `key` is its identity across moves, `label` what a screen reader

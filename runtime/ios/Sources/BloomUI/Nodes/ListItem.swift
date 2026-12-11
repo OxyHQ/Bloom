@@ -105,6 +105,7 @@ public struct ListItem: View {
   }
 
   public func bloomSubtitle(_ text: String) -> Self { var r = self; r.subtitleText = text; return r }
+  @_disfavoredOverload public func bloomSubtitle(_ text: String?) -> Self { var r = self; r.subtitleText = text; return r }
   public func subtitle(_ text: String) -> Self { bloomSubtitle(text) }
   public func supporting(_ text: String) -> Self { var r = self; r.supportingText = text; return r }
   public func supportingLines(_ count: Int) -> Self { var r = self; r.supportingLineCount = max(count, 1); return r }

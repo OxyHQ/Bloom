@@ -52,15 +52,6 @@ export function initialVectorMood(mood: AgentAvatarMood | undefined): VectorMood
   return { sadness: 0, declineTime: mood === 'sad' ? 0 : Number.POSITIVE_INFINITY };
 }
 
-/** The mood the character is now asked for. Becoming sad shakes the head once. */
-export function setVectorMood(
-  state: VectorMoodState,
-  mood: AgentAvatarMood | undefined,
-  previous: AgentAvatarMood | undefined,
-) {
-  if (mood === 'sad' && previous !== 'sad') state.declineTime = 0;
-}
-
 /** One frame of a running character: the shake moves on and the droop eases towards the mood. */
 export function advanceVectorMood(
   state: VectorMoodState,

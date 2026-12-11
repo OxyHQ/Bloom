@@ -38,7 +38,7 @@ public struct SettingsChoiceCheck: View {
   public var body: some View {
     GroupedSection {
       GroupedSectionItem("Language")
-      .trailing(SettingsSelect("Language", Binding(get: { value }, set: { next in onChange(next) }), options, value: \.value, label: \.label)
+      .trailing(SettingsSelect("Language", Binding<String>(get: { value }, set: { next in onChange(next) }), options, value: \.value, label: \.label)
         .compact()
         .size(.md)
         .bloomDisabled(locked)

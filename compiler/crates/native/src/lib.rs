@@ -685,16 +685,20 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("LiveAudio", &["Concurrency", "Permissions"]),
     ("Geolocation", &["Permissions"]),
     ("ImageManipulator", &["URL"]),
+    ("MediaRender", &["URL"]),
+    ("FileDrop", &["Documents", "URL"]),
     ("JSON", &["Core", "URL", "Time", "Logger"]),
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
     ("Localization", &["Core"]),
     ("Validation", &["JSON", "Core", "Localization", "Regex", "URL"]),
     ("SecureRandom", &["Core"]),
+    ("SecretVault", &["Core"]),
     ("Haptics", &["Core"]),
     ("QRCode", &["Core"]),
     ("Appearance", &["Core", "Storage"]),
     ("AppLifecycle", &["Core"]),
+    ("AudioSession", &["Core"]),
     ("Browser", &["Core", "JSON", "URL", "Concurrency"]),
     ("WebContent", &["Core", "JSON", "URL"]),
     ("BigInt", &["Core", "JSON"]),
@@ -826,7 +830,7 @@ pub fn load_modules_for_target(
             // A directory of `Sources/` inside a target is that target's (or a nested one's).
             module_dirs.retain(|d| !d.starts_with(&target_dir));
             dirs.insert(target.name.clone(), target_dir);
-            sets.push((target.name.clone(), graph.files_for(index, true), false));
+            sets.push((target.name.clone(), graph.files_for(index, true).as_ref().clone(), false));
         }
         // The modules of the packages it depends on by `path:` (`.package("OxyCore", path: "../core/bloom")`),
         // compiled with the app's as modules of its program: a module's Kotlin package is the app's

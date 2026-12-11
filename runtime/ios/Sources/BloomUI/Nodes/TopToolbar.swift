@@ -34,6 +34,12 @@ public struct TopToolbar {
 
   public init(_ title: String = "") { self.title = title }
 
+  /// `TopToolbar(HStack { name; marks })`: a title the app draws itself, in the bar's principal slot.
+  @MainActor public init<Title: View>(_ title: Title) {
+    self.title = ""
+    self.visual = AnyView(title)
+  }
+
   public func presentation(_ style: Tokens.TopToolbarPresentation) -> Self {
     var copy = self; copy.presentationStyle = style; return copy
   }
@@ -87,7 +93,16 @@ public struct TopToolbar {
   }
 
   /// `.onBack { … }`: the screen's own back (a leading back button in place of the system's); `nil` keeps the system's.
-  public func bloomOnBack(_ action: (@MainActor () -> Void)?) -> Self { var copy = self; copy.backAction = action; return copy }
+  public func bloomOnBack(_ action: (() -> Void)?) -> Self {
+    var copy = self
+    if let action {
+      nonisolated(unsafe) let run = action
+      copy.backAction = { @MainActor in run() }
+    } else {
+      copy.backAction = nil
+    }
+    return copy
+  }
 
   /// `.backLabel("Back")`: the back button's accessible name.
   public func bloomBackLabel(_ text: String) -> Self { var copy = self; copy.backText = text; return copy }
@@ -107,6 +122,13 @@ public struct TopToolbar {
   @MainActor public func bloomToolbar<each Item: View>(_ items: repeat each Item) -> Self {
     var copy = self
     repeat copy.trailing.append(AnyView(each items))
+    return copy
+  }
+
+  /// `.toolbar { … }` as a builder (its controls chosen by `if`s): what it draws, at the trailing end.
+  @MainActor public func bloomToolbar<Items: View>(@ViewBuilder _ items: () -> Items) -> Self {
+    var copy = self
+    copy.trailing.append(AnyView(items()))
     return copy
   }
 }
@@ -136,7 +158,11 @@ private struct NavigationTopToolbar: ViewModifier {
   @ViewBuilder func body(content: Content) -> some View {
     let field = topToolbar.searchField
     let editing = field.map { !$0.canCollapse || searchOpen } ?? false
-    let titled = content.navigationTitle(editing ? "" : topToolbar.title).toolbar {
+    // A start-aligned inline title (Bloom's default, as Android's and the web's bars draw it) is the runtime's, beside the leading
+    // controls: the system's inline title is centred.
+    let leadingTitle = topToolbar.align == .start && topToolbar.titleDisplay == .inline
+      && (topToolbar.drawsIdentity || !topToolbar.title.isEmpty)
+    let titled = content.navigationTitle(editing || leadingTitle ? "" : topToolbar.title).toolbar {
       if editing, let field {
         ToolbarItem(placement: .principal) {
           BoundSearchField(field: field, focusOnOpen: field.canCollapse,
@@ -158,7 +184,13 @@ private struct NavigationTopToolbar: ViewModifier {
           ForEach(topToolbar.leading.indices, id: \.self) { topToolbar.leading[$0].environment(\.bloomInSystemToolbar, true) }
         }
       }
-      if !editing, topToolbar.drawsIdentity {
+      if !editing, leadingTitle {
+        if #available(iOS 26.0, macOS 26.0, *) {
+          ToolbarItem(placement: leading) { identity.fixedSize() }.sharedBackgroundVisibility(.hidden)
+        } else {
+          ToolbarItem(placement: leading) { identity.fixedSize() }
+        }
+      } else if !editing, topToolbar.drawsIdentity {
         ToolbarItem(placement: .principal) { identity }
       }
       if !editing, !topToolbar.trailing.isEmpty {
@@ -174,6 +206,8 @@ private struct NavigationTopToolbar: ViewModifier {
     }
     let backed = titled
       .navigationBarBackButtonHidden(topToolbar.backHidden || topToolbar.backAction != nil)
+      // The back swipe runs the toolbar's own back (`.onBack`), as Android's Back does (BackGesture.swift).
+      .bloomBackGesture(ownBack: topToolbar.backAction)
       .onPreferenceChange(BloomScrollOffsetKey.self) { y in
         MainActor.assumeIsolated {
           if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = y }
@@ -314,5 +348,17 @@ extension View {
   public func bloomTopToolbar(_ topToolbar: TopToolbar) -> some View {
     modifier(NavigationTopToolbar(topToolbar: topToolbar))
   }
+
+  /// `.topToolbar(screenToolbar())` of a function the program declares to return a view (`func screenToolbar() -> View`): the
+  /// toolbar it makes. Anything else is no toolbar.
+  @_disfavoredOverload @ViewBuilder public func bloomTopToolbar<Bar: View>(_ bar: Bar) -> some View {
+    if let topToolbar = bar as? TopToolbar { bloomTopToolbar(topToolbar) } else { self }
+  }
+}
+
+/// A top toolbar is a view where the program says so (a function returning `View` that makes one, as on Android and the web): it
+/// configures its destination's navigation bar through `.topToolbar(…)`, and drawn where a view goes it is nothing.
+extension TopToolbar: View {
+  public var body: some View { EmptyView() }
 }
 #endif

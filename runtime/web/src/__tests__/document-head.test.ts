@@ -3,6 +3,7 @@
 // was, the tags a claim makes are its own, and a value that reads state is followed.
 
 import { headClaims } from '../document-head';
+import { keepAlive } from '../navigator';
 import {
   $r,
   $signal,
@@ -181,5 +182,91 @@ describe('structured data', () => {
     setJson(undefined);
     await settle();
     expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+  });
+});
+
+describe('a covered screen', () => {
+  it('claims nothing while it is covered, and claims again in front', async () => {
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    hosts.push(page);
+    // A profile, then a post pushed over it: the stack keeps the profile alive and covered (`keepAlive`).
+    const profile = keepAlive(page, 'screen', null, () =>
+      m$documentStructuredData(
+        m$documentLink(
+          m$documentMeta(
+            m$documentTitle(Text('profile'), 'Pepe (@pepe) on Mention'),
+            'description',
+            'His bio',
+          ),
+          'canonical',
+          'https://mention.org/@pepe',
+        ),
+        '{"@type":"ProfilePage"}',
+      ),
+    );
+    disposers.push(() => profile.dispose());
+    expect(meta('link[rel=canonical]')?.getAttribute('href')).toBe('https://mention.org/@pepe');
+    profile.cover();
+    await settle();
+    const post = keepAlive(page, 'screen', null, () =>
+      m$documentMeta(
+        m$documentTitle(Text('post'), 'Pepe on Mention'),
+        'robots',
+        'noindex,nofollow',
+      ),
+    );
+    disposers.push(() => post.dispose());
+    // The post's head alone: the profile's canonical, description and structured data are not the post's.
+    expect(document.title).toBe('Pepe on Mention');
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('noindex,nofollow');
+    expect(meta('link[rel=canonical]')?.getAttribute('href')).toBe('https://mention.earth/');
+    expect(meta('meta[name=description]')?.getAttribute('content')).toBe('A network');
+    expect(document.head.querySelector('script[type="application/ld+json"]')).toBeNull();
+    // Back: the post goes, the profile is in front and claims again.
+    post.dispose();
+    profile.uncover();
+    await settle();
+    expect(document.title).toBe('Pepe (@pepe) on Mention');
+    expect(meta('link[rel=canonical]')?.getAttribute('href')).toBe('https://mention.org/@pepe');
+    expect(meta('meta[name=description]')?.getAttribute('content')).toBe('His bio');
+    expect(meta('meta[name=robots]')).toBeNull();
+    expect(document.head.querySelector('script[type="application/ld+json"]')?.textContent).toBe(
+      '{"@type":"ProfilePage"}',
+    );
+  });
+});
+
+describe('the app around its screens', () => {
+  it('says what a page says unless its screen says otherwise, whichever claimed first', async () => {
+    const page = document.createElement('div');
+    document.body.appendChild(page);
+    hosts.push(page);
+    // A stack builds its first screen (Home, which says `index,follow`) before the layout's modifier on the stack claims `noindex`.
+    const home = keepAlive(page, 'screen', null, () =>
+      m$documentMeta(
+        m$documentTitle(Text('home'), 'Mention: a social network'),
+        'robots',
+        'index,follow',
+      ),
+    );
+    disposers.push(() => home.dispose());
+    draw(() => m$documentMeta(Text('layout'), 'robots', 'noindex'));
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('index,follow');
+    // A screen that says no robots of its own: the app's `noindex`.
+    home.cover();
+    const lists = keepAlive(page, 'screen', null, () =>
+      m$documentTitle(Text('lists'), 'Lists - Mention'),
+    );
+    disposers.push(() => lists.dispose());
+    await settle();
+    expect(document.title).toBe('Lists - Mention');
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('noindex');
+    // Back to Home: its own robots again.
+    lists.dispose();
+    home.uncover();
+    await settle();
+    expect(meta('meta[name=robots]')?.getAttribute('content')).toBe('index,follow');
+    expect(document.title).toBe('Mention: a social network');
   });
 });

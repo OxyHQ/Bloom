@@ -10,7 +10,6 @@ mod init;
 mod members;
 
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -24,6 +23,17 @@ use crate::ui;
 pub(crate) use call::method_names;
 pub use exhaust::Pat;
 pub use members::{Bound, Conformance, Read, WitnessArg, Witnessed, witness_param};
+
+/// A set of files read, hashed: each import adds every file its module read (hundreds in an app), and a `BTreeSet` compared paths
+/// component by component on each insert (a seventh of Mention's cold check). [`sorted_files`] gives them in path order.
+pub type FileSet = HashSet<PathBuf>;
+
+/// `files` in path order (what a `BTreeSet` of them iterated in).
+pub fn sorted_files(files: FileSet) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = files.into_iter().collect();
+    files.sort_unstable();
+    files
+}
 
 pub type LocalId = usize;
 
@@ -583,7 +593,7 @@ pub struct CheckResult {
     pub foreign_checks: HashMap<ExprId, Ty>,
     /// Every file the check read: imported `.bloom` modules, TS declarations
     /// (through re-exports), the `tsconfig.json` whose `paths` resolved them.
-    pub dependencies: BTreeSet<PathBuf>,
+    pub dependencies: FileSet,
     /// Struct constructions passed as a record type with fewer fields (emitted through a temp).
     pub widened: HashSet<ExprId>,
     /// Builder lines that are a list of views (`Menu { glyph; rows }`): their items are the
@@ -5482,7 +5492,11 @@ impl<'o> Checker<'o> {
                 self.comparable.insert(map[*d]);
             }
         }
-        self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
+        for (file, _) in &module.files {
+            if !self.out.dependencies.contains(file) {
+                self.out.dependencies.insert(file.clone());
+            }
+        }
         // A type's members read through it (`post.label`, `Badge.text()`) are called by their lowered names, whichever import names them.
         self.out.model_fns.extend(module.model_fns.iter().filter(|n| n.contains('$')).cloned());
         for (name, local, spec_span) in names {
@@ -13081,7 +13095,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         .iter()
         .filter_map(|(name, id)| sub.key_values.get(id).map(|ty| (name.clone(), sub.zonk(ty))))
         .collect();
-    let mut files: Vec<PathBuf> = std::mem::take(&mut sub.out.dependencies).into_iter().collect();
+    let mut files = sorted_files(std::mem::take(&mut sub.out.dependencies));
     files.push(path.to_path_buf());
     let files = files.into_iter().map(|p| {
         let stamp = ts::stamp(&p).unwrap_or((None, 0));
@@ -14057,43 +14071,58 @@ fn own_init(item: &Item) -> bool {
     })
 }
 
+/// What makes two defs one type across imports: the name, the number of generics, the kind, whether it is a class and where it is
+/// from (every `.bloom` module is one place; a record type and each TS path another). Borrowed, so the index costs no allocation:
+/// it was a `format!` of each def (its origin through `Debug`) for every def of the file on every import.
+#[derive(PartialEq, Eq, Hash)]
+struct DefKey<'a> {
+    name: &'a str,
+    generics: usize,
+    kind: std::mem::Discriminant<DefKind>,
+    class: bool,
+    record: bool,
+    ts: Option<&'a str>,
+}
+
+impl<'a> DefKey<'a> {
+    fn of(d: &'a Def) -> DefKey<'a> {
+        DefKey {
+            name: &d.name,
+            generics: d.generics.len(),
+            kind: std::mem::discriminant(&d.kind),
+            class: d.class.is_some(),
+            record: matches!(d.origin, Origin::Record),
+            ts: match &d.origin {
+                Origin::Ts { path } => Some(path),
+                _ => None,
+            },
+        }
+    }
+}
+
 /// `defs` (another module's types, numbered from 0 there) as defs of `here`: each one already
 /// there when it is the same declaration, else added. The map from theirs to ours.
 fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
-    let key = |d: &Def| -> (String, String) {
-        let origin = match &d.origin {
-            Origin::Bloom { .. } | Origin::Local => "bloom".to_string(),
-            other => format!("{other:?}"),
-        };
-        (
-            format!(
-                "{}/{}/{:?}/{}",
-                d.name,
-                d.generics.len(),
-                std::mem::discriminant(&d.kind),
-                d.class.is_some()
-            ),
-            origin,
-        )
-    };
-    let mut here: HashMap<(String, String), DefId> = HashMap::default();
+    let mut here: HashMap<DefKey, DefId> = HashMap::default();
+    here.reserve(here_defs.len() + defs.len());
     for (id, d) in here_defs.iter().enumerate() {
-        here.entry(key(d)).or_insert(id);
+        here.entry(DefKey::of(d)).or_insert(id);
     }
     let mut next = here_defs.len();
     let mut map = Vec::with_capacity(defs.len());
     let mut added = Vec::new();
     for (index, d) in defs.iter().enumerate() {
-        match here.get(&key(d)) {
-            Some(&id) => map.push(id),
-            None => {
-                here.insert(key(d), next);
+        match here.entry(DefKey::of(d)) {
+            std::collections::hash_map::Entry::Occupied(found) => map.push(*found.get()),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(next);
                 map.push(next);
                 added.push(index);
                 next += 1;
             }
         }
     }
+    drop(here);
     for index in added {
         let def = remap_def(&defs[index], &map);
         here_defs.push(def);

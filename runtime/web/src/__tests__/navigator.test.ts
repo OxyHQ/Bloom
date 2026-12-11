@@ -354,6 +354,28 @@ describe('the tab bar', () => {
   const bar = () => document.querySelector<HTMLElement>('.bl-bottom-bar');
   const tabButtons = () => [...document.querySelectorAll<HTMLElement>('.bl-bottom-tab')];
 
+  it('a press on the tab in front at its root is its reselect, a press on another tab still switches', async () => {
+    let reselected = 0;
+    const withReselect = [{ ...tabs[0]!, reselect: () => (reselected += 1) }, tabs[1]!];
+    const dispose = mount(() => navigationRoot(withReselect, [], undefined, screen), document.body);
+    try {
+      await settle();
+      tabButtons()[0]!.click();
+      await painted();
+      expect(reselected).toBe(1);
+      expect(location.pathname).toBe('/');
+      tabButtons()[1]!.click();
+      await painted();
+      expect(location.pathname).toBe('/search');
+      tabButtons()[0]!.click();
+      await painted();
+      expect(location.pathname).toBe('/');
+      expect(reselected).toBe(1);
+    } finally {
+      dispose();
+    }
+  });
+
   it('draws the tabs under the page, switches by replacing it, and the bar goes under a pushed screen', async () => {
     const dispose = mount(() => navigationRoot(tabs, [], compose, screen), document.body);
     try {

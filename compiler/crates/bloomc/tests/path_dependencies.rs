@@ -30,7 +30,7 @@ fn fixture(name: &str, dependencies: &str) -> (PathBuf, PathBuf) {
   name: \"Kit\",
   platforms: [.android(26), .web],
   dependencies: [
-    .package(\"Bloom\", from: \"24.5.0\"),
+    .package(\"Bloom\", from: \"3.0.0\"),
   ],
   targets: [
     .module(\"KitCore\", dependencies: [\"Probe\"]),
@@ -72,8 +72,8 @@ func hidden() -> Int { 1 }
         &travel.join("Package.bloom"),
         &manifest
             .replace(
-                ".package(\"Bloom\", from: \"24.5.0\"),",
-                ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
+                ".package(\"Bloom\", from: \"3.0.0\"),",
+                ".package(\"Bloom\", from: \"3.0.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
             )
             .replace(".module(\"TravelKit\"),", &format!(".module(\"TravelKit\"{dependencies}),")),
     );
@@ -206,8 +206,8 @@ fn pure_fixture(name: &str) -> (PathBuf, PathBuf) {
         &travel.join("Package.bloom"),
         &manifest
             .replace(
-                ".package(\"Bloom\", from: \"24.5.0\"),",
-                ".package(\"Bloom\", from: \"24.5.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
+                ".package(\"Bloom\", from: \"3.0.0\"),",
+                ".package(\"Bloom\", from: \"3.0.0\"),\n    .package(\"Kit\", path: \"../Kit\"),",
             )
             .replace(".module(\"TravelKit\"),", ".module(\"TravelKit\", dependencies: [\"Kit\"]),"),
     );

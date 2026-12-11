@@ -10,6 +10,9 @@ public struct Search: View {
   private(set) var submitAction: (() -> Void)?
   private(set) var focusBinding: Binding<Bool>?
   private(set) var returnKey: SwiftUI.SubmitLabel = .search
+  private(set) var capitalization: Tokens.Autocapitalize?
+  private(set) var correction: Bool?
+  private(set) var isEditable = true
   @State private var expanded = false
 
   public init(_ query: Binding<String>) { self.query = query }
@@ -36,6 +39,21 @@ public struct Search: View {
 
   public func submitLabel(_ value: SwiftUI.SubmitLabel) -> Self {
     var copy = self; copy.returnKey = value; return copy
+  }
+
+  /// `.autocapitalize(.none)`: how the keyboard capitalises what is typed (a name, a handle: none).
+  public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self {
+    var copy = self; copy.capitalization = value; return copy
+  }
+
+  /// `.editable(false)`: the query stays as it is (a full list takes no more).
+  public func editable(_ value: Bool = true) -> Self {
+    var copy = self; copy.isEditable = value; return copy
+  }
+
+  /// `.autocorrect(false)`: whether the keyboard corrects what is typed.
+  public func autocorrect(_ enabled: Bool) -> Self {
+    var copy = self; copy.correction = enabled; return copy
   }
 
   var accessiblePrompt: SwiftUI.Text {
@@ -75,6 +93,8 @@ struct BoundSearchField: View {
       SwiftUI.Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
       SwiftUI.TextField("", text: field.query, prompt: field.accessiblePrompt)
         .textFieldStyle(.plain)
+        .modifier(BloomSecureTraits(capitalization: field.capitalization, correction: field.correction, content: nil))
+        .disabled(!field.isEditable)
         .submitLabel(field.returnKey)
         .onSubmit { field.submitAction?() }
         .focused($focused)

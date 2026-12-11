@@ -35,7 +35,7 @@
 //   the way (and leaving first on close). Closing, it takes no presses. With reduced motion, or `morph: false`, it is
 //   150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`, from the side it opens on.
 
-import { doc, el } from './core';
+import { doc } from './core';
 import {
   acquireRank,
   containingLayer,

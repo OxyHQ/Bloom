@@ -12,6 +12,13 @@ import UIKit
 // ---- accessibility ------------------------------------------------------------------------
 
 extension View {
+  /// The view as an `AnyView`: the compiler writes it in a long run of presentations (an app root's sheets), whose nested types
+  /// would otherwise make one whose metadata overflows the main thread's stack.
+  public func bloomErased() -> AnyView { AnyView(self) }
+
+  /// `.accessibilityHidden()`: out of what VoiceOver reads (Bloom's default is hidden).
+  public func accessibilityHidden() -> some View { accessibilityHidden(true) }
+
   /// What VoiceOver says a press will do.
   public func bloomHint(_ text: String) -> some View { accessibilityHint(text) }
 
@@ -24,6 +31,23 @@ extension View {
       .accessibilityValue(checked.map { $0 ? "checked" : "unchecked" } ?? expanded.map { $0 ? "expanded" : "collapsed" } ?? "")
       .accessibilityElement(children: .combine)
       .modifier(BusyTrait(busy: busy == true, disabled: disabled == true))
+  }
+}
+
+/// `.accessibilityState({ selected: on })`: the states as one record (the spec's `objects.accessibilityState`), each left out unsaid.
+public struct BloomAccessibilityState: BloomOptions, Sendable, Equatable {
+  public var selected: Bool? = nil
+  public var checked: Bool? = nil
+  public var busy: Bool? = nil
+  public var expanded: Bool? = nil
+  public var disabled: Bool? = nil
+  public init() {}
+}
+
+extension View {
+  public func bloomAccessibilityState(_ state: BloomAccessibilityState) -> some View {
+    bloomAccessibilityState(
+      selected: state.selected, checked: state.checked, busy: state.busy, expanded: state.expanded, disabled: state.disabled)
   }
 }
 
@@ -123,6 +147,11 @@ public struct BloomLayoutEvent: Sendable {
   }
   public struct Native: Sendable { public let layout: Layout }
   public let nativeEvent: Native
+  /// The frame's own numbers, as Android's `LayoutChangeEvent` reads them (`size in sized(size.width, size.height)`).
+  public var x: Double { nativeEvent.layout.x }
+  public var y: Double { nativeEvent.layout.y }
+  public var width: Double { nativeEvent.layout.width }
+  public var height: Double { nativeEvent.layout.height }
 
   init(_ frame: CGRect) {
     nativeEvent = Native(layout: Layout(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height))
@@ -198,6 +227,11 @@ extension View {
   /// `.animation(timing, value)`: a change of `value` animates what changed with `timing`; with Reduce Motion it is instant.
   public func bloomAnimation<V: Equatable>(_ timing: BloomAnimation, _ value: V) -> some View {
     modifier(TimedChange(timing: timing, value: value))
+  }
+
+  /// `.animation(.fade, loading)`: one of Bloom's motions (its duration and curve, the spec's `motion`).
+  public func bloomAnimation<V: Equatable>(_ motion: Tokens.Motion, _ value: V) -> some View {
+    bloomAnimation(BloomAnimation(duration: motion.timing.duration, curve: motion.timing.curve, wait: 0), value)
   }
 
   /// `.keyframes(track, active)`: once `active`, the track plays from its start and holds its last value; inactive, the view rests at
@@ -278,8 +312,13 @@ extension View {
   public func bloomBackLabel(_ text: String) -> some View { self }
 
   /// `.onBack { }`: the top toolbar's back arrow runs `action` instead of popping (the system's own back hidden for it).
-  public func bloomOnBack(_ action: @escaping @MainActor () -> Void) -> some View {
-    modifier(OwnBack(action: action))
+  @ViewBuilder public func bloomOnBack(_ action: (() -> Void)?) -> some View {
+    if let action {
+      nonisolated(unsafe) let run = action
+      modifier(OwnBack(action: { run() }))
+    } else {
+      self
+    }
   }
 
   /// The system's back button hidden (a screen that draws its own way out).
@@ -323,6 +362,8 @@ private struct OwnBack: ViewModifier {
           Button(action: action) { Icon(.arrowLeft).size(.md) }.style(.plain).iconOnly().bloomLabel("Back")
         }
       }
+      // The back swipe runs it too, as Android's Back does (BackGesture.swift).
+      .bloomBackGesture(ownBack: action)
     #else
     content
     #endif
@@ -545,5 +586,143 @@ extension Avatar {
 extension BloomColor {
   /// `.clear`: SwiftUI's name of the transparent colour.
   public static var clear: BloomColor { .transparent }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.toolbar { … }` on a screen: its controls at the trailing end of the top toolbar (the system bar's).
+  public func bloomToolbar<Items: View>(@ViewBuilder _ items: () -> Items) -> some View {
+    let content = items()
+    #if os(iOS)
+    return toolbar { ToolbarItemGroup(placement: .topBarTrailing) { content } }
+    #else
+    return toolbar { ToolbarItemGroup { content } }
+    #endif
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension Text {
+  /// `.lines(n)` of an optional count: that many lines, every line without one.
+  @_disfavoredOverload public func lines(_ count: Int?) -> Text { var t = self; t.maxLines = count; return t }
+}
+
+extension View {
+  /// `.keyboardAvoiding(false)`: the view keeps its place when the keyboard comes up (it makes its own room for it).
+  @ViewBuilder public func bloomKeyboardAvoiding(_ avoids: Bool = true) -> some View {
+    if avoids { self } else { ignoresSafeArea(.keyboard) }
+  }
+
+  /// `.lines(3)` of a text a value holds (drawn as `AnyView`): at most that many lines of every text inside it.
+  @_disfavoredOverload public func lines(_ count: Int) -> some View { lineLimit(count > 0 ? count : nil) }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.frame(maxWidth: .full)`, `.frame(maxHeight: .full)`: as wide or tall as the room allows; a token's points, or a share
+  /// of the room the parent offers (`.frame(maxWidth: "4/5")`, a chat bubble), the view still hugging its content up to it.
+  public func bloomFrame(maxWidth: Tokens.Length? = nil, maxHeight: Tokens.Length? = nil) -> some View {
+    func points(_ l: Tokens.Length?) -> CGFloat? {
+      guard let l else { return nil }
+      if l.isFull { return .infinity }
+      return l.framePoints
+    }
+    return frame(maxWidth: points(maxWidth), maxHeight: points(maxHeight))
+      .bloomFractionBounds(maxWidth: maxWidth?.partialFraction, maxHeight: maxHeight?.partialFraction)
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension OpenURLAction {
+  /// `openURL(url)` of Bloom's URL.
+  @MainActor public func callAsFunction(_ url: BloomURL) {
+    if let target = URL(string: url.absoluteString) { self(target) }
+  }
+
+  /// `openURL(url) { accepted in … }`: whether the system took it (an address no app opens is not).
+  @MainActor public func callAsFunction(_ url: BloomURL, completion: @escaping (Bool) -> Void) {
+    guard let target = URL(string: url.absoluteString) else { return completion(false) }
+    self(target, completion: completion)
+  }
+}
+
+extension View {
+  /// `.background(role)` of a colour role value.
+  @_disfavoredOverload public func bloomBackground(_ role: Tokens.ColorRole) -> some View { bloomBackground(BloomColor(stringLiteral: role.rawValue)) }
+
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.foreground(role)` of a colour role value.
+  @_disfavoredOverload public func bloomForeground(_ role: Tokens.ColorRole) -> some View {
+    bloomForeground(BloomColor(stringLiteral: role.rawValue))
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.label(on ? text : none)`: what VoiceOver reads, when there is something to read.
+  @_disfavoredOverload @ViewBuilder public func bloomLabel(_ text: String?) -> some View {
+    if let text { accessibilityLabel(text) } else { self }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+extension View {
+  /// `.frame(width: sizes.avatarSize.card, height: …)`: an avatar or icon size's points as the frame.
+  @_disfavoredOverload public func bloomFrame(width: Tokens.AvatarSize, height: Tokens.AvatarSize) -> some View {
+    frame(width: CGFloat(width.value), height: CGFloat(height.value))
+  }
+  @_disfavoredOverload public func bloomFrame(width: Tokens.IconSize, height: Tokens.IconSize) -> some View {
+    frame(width: CGFloat(width.value), height: CGFloat(height.value))
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+private struct PathnameKey: EnvironmentKey { static let defaultValue = "/" }
+private struct BloomLocaleKey: EnvironmentKey {
+  static var defaultValue: BloomLocale { BloomLocale.current }
+}
+
+extension EnvironmentValues {
+  /// `@Environment(\.pathname)`: the path of the route on screen (`/post/42`), set by the navigation stack.
+  public var pathname: String {
+    get { self[PathnameKey.self] }
+    set { self[PathnameKey.self] = newValue }
+  }
+
+  /// `@Environment(\.locale)` as Bloom reads it: the standard library's `Locale` (the preferred one, else the device's).
+  public var bloomLocale: BloomLocale {
+    get { self[BloomLocaleKey.self] }
+    set { self[BloomLocaleKey.self] = newValue }
+  }
+}
+#endif
+
+#if canImport(SwiftUI)
+private struct BottomBarStyleKey: EnvironmentKey { static let defaultValue = Tokens.BottomBarStyle.glass }
+
+extension EnvironmentValues {
+  /// `.tabBarStyle(.bare)`: the bottom bar's look (its glass capsule, or the bare bar with its plate).
+  public var bloomBottomBarStyle: Tokens.BottomBarStyle {
+    get { self[BottomBarStyleKey.self] }
+    set { self[BottomBarStyleKey.self] = newValue }
+  }
+}
+
+extension View {
+  /// `.tabBarStyle(.glass)`, `.tabBarStyle(.bare)`: Bloom's bottom bar, in that look.
+  public func bloomTabBarStyle(_ style: Tokens.BottomBarStyle) -> some View {
+    environment(\.bloomBottomBarStyle, style).environment(\.bloomTabBarStyle, .bloom)
+  }
 }
 #endif

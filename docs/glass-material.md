@@ -12,12 +12,22 @@ by every runtime. There is no clear glass: every glass is tinted and blurred.
 | Layer | What it draws | Web (`.bl-glass`, `nodes.css`) | Android (`GlassRenderer`, `GlassShaders.kt`) |
 | --- | --- | --- | --- |
 | Body | what is behind, blurred 5 dp, saturated (1.2 light, 1.3 dark), its levels lifted (black 0.4 light; 0.125 and a roll-off of highlights dark) | `::before`, `backdrop-filter: var(--glass-body)`: blur, then `saturate` `contrast` `brightness` (the levels as a line) | the recorded backdrop through `createBlurEffect` and the face shader (`face`) |
-| Veil | the theme's background over the body, 20 % light, 12 % dark; a floating panel's (menu, popover, hover card, select, date picker, dialog, sheet: `overlay`) 50 % light, 40 % dark; a tinted glass: its own colour, 72 % | `::before`'s background, `--glass-veil` of `--glass-tint` or `--background` (`--glass-overlay-veil` on `[data-bl-glass=overlay]`) | `faceFill` |
+| Veil | the theme's background over the body, 20 % light, 12 % dark; a floating panel's (menu, popover, hover card, select, date picker, dialog, sheet: `overlay`) 50 % light, 40 % dark; a tinted glass: its own colour, 72 % | `::before`'s background, `--glass-veil` of `--glass-tint` or `--background` (`--glass-overlay-veil` on `[data-bl-glass=overlay]`) | the face shader's `tint` |
 | Rim | a line 1 dp inside the edge, the glass under it passed through vibrance (gain 0.9117 × saturation 1.29, + 0.1471); full above and below, 0.55 on the sides in light | `::after`, `backdrop-filter: var(--glass-rim)` masked to the ring and the light's direction | `glassVibrant`, `rimAlpha` |
 | Shadow | none, nor an inner band (the owner's call: no shadow he did not ask for) | none | none |
+| Lens | none: nothing behind is bent, and no glow spreads inward from the rim | none | none (`overlay_glass.rs`) |
 
 The scrim, behind every modal: `spec.glass.scrim`, `#0f0f0f` at 73 % over the page blurred 16 px and saturated 1.8 (web `--scrim-color`,
-`--scrim-filter`; Android `OverlayBackdrop`; iOS the same numbers).
+`--scrim-filter`; Android `OverlayBackdrop`; iOS the same numbers). A modal's panel (a sheet, a dialog) reads what is behind through the
+scrim: on the web its glass samples the page under `.bl-backdrop`; on Android the panel's window draws the scrim and its glass samples the
+presenting window, so the renderer lays the scrim's wash, blur and saturation over that sample as the scrim fades in
+(`GlassSurfaceState.scrim`). A menu is blurred as every glass is (5 dp), on Android as on the web.
+
+A glass in a screen's or a sheet's content (a video's mute button, the composer in Ask Alia's sheet) blurs what is behind it as the web's
+does. Android has no backdrop filter and a display list cannot hold itself, so the content is recorded once (`ScreenBackdrop`, the same
+recording the toolbars' islands sample) and the content's host (`ContentGlassHost`, after the content and before the toolbars) draws each
+such glass and its content where its view is, clipped as its view is; the view draws nothing in its place and keeps its touches. A solid
+surface (`bloomMaterial`: a card, a toast, a field) is its fill alone, as the web's `.bl-material`: no rim, sheen or lens (`content_glass.rs`).
 
 ## How the web draws it
 

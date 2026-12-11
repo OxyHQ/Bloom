@@ -55,6 +55,7 @@ class DialogQueue : BloomDialogs {
     alternateLabel: String,
     cancelLabel: String?,
     destructiveAlternate: Boolean,
+    destructiveConfirm: Boolean,
   ): String = show(
     DialogRequest(
       title,
@@ -62,6 +63,7 @@ class DialogQueue : BloomDialogs {
       confirm = true,
       confirmLabel = confirmLabel,
       cancelLabel = cancelLabel,
+      destructive = destructiveConfirm,
       alternateLabel = alternateLabel,
       destructiveAlternate = destructiveAlternate,
     ),

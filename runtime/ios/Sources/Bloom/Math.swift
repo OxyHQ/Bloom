@@ -13,10 +13,37 @@ extension Double {
   /// The square root (Bloom's property; Swift's method `squareRoot()` is the same value).
   public var squareRoot: Double { Foundation.sqrt(self) }
 
-  /// The value with `digits` decimal places, as a person in `locale` writes it (`""`: the
-  /// device's): `1234.5.formatted(digits: 1)` is `1,234.5` in English. Halves round away from
-  /// zero, as `Intl` rounds. (Pass `digits:` or `locale:`: `formatted()` alone is Foundation's.)
-  public func formatted(digits: Int = 0, locale: String = "") -> String { formatNumber(self, locale, digits, digits) }
+  /// The value as a person in `locale` writes it (`""`: the device's locale), as Math.bloom says:
+  ///
+  /// - `formatted(digits: 1)`: exactly that many decimal places (`1234.5` is `1,234.5` in English);
+  /// - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`);
+  /// - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places unless
+  ///   `fractionDigits` (or `digits`) says otherwise (`$1,234.50`).
+  ///
+  /// With none of them, no decimal places. Halves round away from zero, as `Intl` rounds. (Pass at
+  /// least one argument: `formatted()` alone is Foundation's.)
+  public func formatted(
+    digits: Int? = nil, fractionDigits: ClosedRange<Int>? = nil, currency: String? = nil, locale: String = ""
+  ) -> String {
+    // A negative bound is the currency's own decimal places.
+    var lo = -1
+    var hi = -1
+    if let range = fractionDigits {
+      lo = range.lowerBound
+      hi = range.upperBound
+    } else if let exactly = digits {
+      lo = exactly
+      hi = exactly
+    }
+    if let code = currency { return formatCurrency(self, locale, code, lo, hi) }
+    if lo < 0 { return formatNumber(self, locale, 0, 0) }
+    return formatNumber(self, locale, lo, hi)
+  }
+
+  /// `formatted(fractionDigits: 4)`: exactly that many decimal places.
+  public func formatted(fractionDigits: Int, currency: String? = nil, locale: String = "") -> String {
+    formatted(fractionDigits: fractionDigits...fractionDigits, currency: currency, locale: locale)
+  }
 
   /// Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
   public func compact(locale: String = "") -> String { formatCompact(self, locale) }
@@ -26,8 +53,12 @@ extension Double {
 }
 
 extension Int {
-  /// The value as a person in `locale` writes it (`1234` is `1,234` in English).
-  public func formatted(locale: String) -> String { formatNumber(Double(self), locale, 0, 0) }
+  /// The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that
+  /// currency (`$1,234.00`). (Pass at least one argument: `formatted()` alone is Foundation's.)
+  public func formatted(currency: String? = nil, locale: String = "") -> String {
+    if let code = currency { return formatCurrency(Double(self), locale, code, -1, -1) }
+    return formatNumber(Double(self), locale, 0, 0)
+  }
 
   /// Compact (`1.2K`, `3.4M`): how Mention shows counts.
   public func compact(locale: String = "") -> String { formatCompact(Double(self), locale) }
@@ -46,6 +77,16 @@ func formatNumber(_ n: Double, _ locale: String, _ minFraction: Int, _ maxFracti
     .precision(.fractionLength(minFraction...Swift.max(minFraction, maxFraction)))
     .rounded(rule: .toNearestOrAwayFromZero)
     .locale(foundationLocale(locale))
+  return n.formatted(style)
+}
+
+/// `Intl.NumberFormat(locale, { style: "currency", currency: code, minimumFractionDigits, maximumFractionDigits })`: a
+/// negative bound leaves the currency's own decimal places.
+func formatCurrency(_ n: Double, _ locale: String, _ code: String, _ minFraction: Int, _ maxFraction: Int) -> String {
+  if n.isNaN { return "NaN" }
+  var style = FloatingPointFormatStyle<Double>.Currency(code: code.uppercased(), locale: foundationLocale(locale))
+    .rounded(rule: .toNearestOrAwayFromZero)
+  if minFraction >= 0 { style = style.precision(.fractionLength(minFraction...Swift.max(minFraction, maxFraction))) }
   return n.formatted(style)
 }
 

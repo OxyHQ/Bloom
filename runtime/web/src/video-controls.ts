@@ -102,6 +102,9 @@ export interface VideoLabels {
   readonly sleepTimer?: string;
   readonly sleepTimerOff?: string;
   readonly endOfVideo?: string;
+  /** The picture-in-picture window's previous and next (`.onPreviousVideo`, `.onNextVideo`; Android draws them with these names). */
+  readonly previous?: string;
+  readonly next?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -136,6 +139,8 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   sleepTimer: 'Sleep timer',
   sleepTimerOff: 'Off',
   endOfVideo: 'End of video',
+  previous: 'Previous',
+  next: 'Next',
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
@@ -403,6 +408,8 @@ export interface ChromeHost {
   duration(): number;
   isMuted(): boolean;
   setMuted(muted: boolean): void;
+  /** The speaker pressed: the sound on or off (the app's, for every video). */
+  toggleMuted(): void;
   element(): HTMLVideoElement | null;
   play(): void;
   pause(): void;
@@ -1113,9 +1120,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     schedule();
   }
   const toggleMute = () => {
-    const next = !host.isMuted();
-    host.setMuted(next);
-    if (!next && volume === 0) setVolume(1);
+    host.toggleMuted();
+    if (!host.isMuted() && volume === 0) setVolume(1);
     drawSound();
     schedule();
   };

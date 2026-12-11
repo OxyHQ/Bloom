@@ -115,8 +115,15 @@ public struct JSONSyntaxError: Error, Equatable, Sendable, LocalizedError, Custo
 
 /// Bloom's `JSON`: parsing, writing, and `Codable` values to and from JSON text.
 public enum JSON {
-  /// `text` parsed (throws a `JSONSyntaxError` on invalid JSON, as `JSON.parse`).
-  public static func parse(_ text: String) throws -> JSONValue {
+  /// `text` parsed. JSON.bloom declares it without `throws` (`-> JSONValue`), so a call needs no `try` (one written anyway is
+  /// a warning); Swift cannot throw from it, so text that is not JSON gives `.absent`, which reads as nothing (`.read`, `.object`,
+  /// `.string` answer `none`). `HTTPResponse.json()` and `JSON.decode` still throw the `JSONSyntaxError` (`parseStrict`).
+  public static func parse(_ text: String) -> JSONValue {
+    (try? parseStrict(text)) ?? .absent
+  }
+
+  /// `text` parsed, throwing a `JSONSyntaxError` on invalid JSON (as JS's `JSON.parse`).
+  public static func parseStrict(_ text: String) throws -> JSONValue {
     var parser = JSONParser(Array(text.utf8))
     return try parser.document()
   }
@@ -132,7 +139,7 @@ public enum JSON {
   /// The `T` that `text` holds (`JSON.decode(Post.self, from: text)`); throws a
   /// `BloomDecodingError` naming the field that did not decode.
   public static func decode<T: Decodable>(_ type: T.Type, from text: String) throws -> T {
-    try decodeValue(type, from: try parse(text), at: "JSON")
+    try decodeValue(type, from: try parseStrict(text), at: "JSON")
   }
 
   /// `value` as JSON text (`JSON.encode(Post.self, post)`).
@@ -432,3 +439,20 @@ extension JSONValue {
   public var array: [JSONValue]? { arrayValue }
   public var object: OrderedDictionary<String, JSONValue>? { objectValue }
 }
+
+// MARK: - JSON.bloom's lenient reads of a `JSONValue` (what a hand-written decoder checks before it reads)
+
+/// Whether `value` is a JSON object.
+public func jsonIsObject(_ value: JSONValue) -> Bool { value.kind == "object" }
+
+/// Whether `value` is absent: a key the object does not have.
+public func jsonIsAbsent(_ value: JSONValue) -> Bool { value == .absent }
+
+/// Whether `value` is absent or `null`: what an optional field takes as `none`.
+public func jsonIsAbsentOrNull(_ value: JSONValue) -> Bool { value == .absent || value == .null }
+
+/// The member `key` of `value`, absent when it has none or `value` is no object (check with `jsonIsObject` to tell them apart).
+public func jsonMemberOf(_ value: JSONValue, _ key: String) -> JSONValue { value[key] }
+
+/// The keys of the object `value` (none when it is not one).
+public func jsonKeysOf(_ value: JSONValue) -> [String] { value.objectValue?.keys ?? [] }

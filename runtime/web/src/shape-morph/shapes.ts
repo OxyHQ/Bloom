@@ -3,7 +3,6 @@ import {
   cornerRounding,
   createCircle,
   createPolygonFromVertices,
-  createRectangle,
   createStar,
   unrounded,
 } from './polygon';
@@ -124,10 +123,7 @@ function rotatePolygon(polygon: RoundedPolygon, degrees: number): RoundedPolygon
 }
 
 const r15 = cornerRounding(0.15);
-const r20 = cornerRounding(0.2);
-const r30 = cornerRounding(0.3);
 const r50 = cornerRounding(0.5);
-const r100 = cornerRounding(1);
 
 function oval(): RoundedPolygon {
   const scaled = createCircle().transformed((x, y) => ({ x, y: y * 0.64 }));

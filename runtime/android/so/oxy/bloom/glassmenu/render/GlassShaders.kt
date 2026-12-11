@@ -145,13 +145,12 @@ float nativeHighlightStrip(float depth, float height, float curvature, float aa)
 float nativeHighlightAngular(float alignment, float threshold) {
     return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
 }
-float nativeHighlightBias(float coverage, float bias) {
-    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
-}
 float nativeGlassShapeCoverage(float3 field) {
     float aa = max(abs(field.y) + abs(field.z), 0.0001);
     return clamp(.5 - field.x / aa, 0.0, 1.0);
 }
+// The rim's light, from above and below (80 degrees each way), on the rim's own width alone: the web's `.bl-glass::after` mask. No glow
+// spreads inward from it (ADR 0015: one glass, the same on the web and Android).
 float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     float height, float angle, float curvature) {
     float depth = -signedDistance;
@@ -160,15 +159,8 @@ float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
     float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
     float alignment = dot(normal, float2(sin(angle), -cos(angle)));
     float direct = nativeHighlightStrip(depth, height, curvature, aa);
-    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
     float spread = cos(1.3962634015954636);
-    float diffuseSpread = cos(1.3962634015954636 * 0.65);
-    float key = direct * nativeHighlightAngular(alignment, spread);
-    float fill = direct * nativeHighlightAngular(-alignment, spread);
-    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
-    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
-    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
-        + nativeHighlightBias(diffuseFill, 11.333333333333334);
+    return direct * (nativeHighlightAngular(alignment, spread) + nativeHighlightAngular(-alignment, spread));
 }
 """
 const val GlassMaterialShader = """
@@ -176,10 +168,6 @@ uniform shader content;
 uniform float2 nodeOrigin;
 uniform float2 sampleExtent;
 uniform float density;
-uniform float lensHeight;
-uniform float lensAmount;
-uniform float outerHeight;
-uniform float outerAmount;
 uniform float4 face;
 uniform float4 tint;
 uniform float highlightAlpha;
@@ -190,10 +178,6 @@ uniform float pressLift;
 uniform float rimLift;
 uniform float magnify;
 """ + FieldFunctions + EdgeFunctions + """
-float glassDisplacement(float signedDistance, float inverseHeight, float signedAmount) {
-    float u = clamp(-signedDistance * inverseHeight, 0.0, 1.0);
-    return signedAmount * (1.0 - clamp(sqrt(u * (2.0 - u)), 0.0, 1.0));
-}
 float3 glassSample(float2 coord) {
     half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
     return float3(color.rgb) / max(float(color.a), 0.000001);
@@ -227,21 +211,9 @@ half4 main(float2 coord) {
     // glass's edge is its rim and light, inside the shape.
     if (coverage <= 0.0) return half4(0.0);
 
+    // What is behind, as it is under the glass: no lens bends it (the web's glass bends nothing).
     float3 original = glassSample(coord + magOffset);
-    float3 filtered = original;
-    if (coverage > 0.0) {
-        float2 grad = field.yz;
-        if (lensHeight > 0.0 && depth < lensHeight) {
-            filtered = glassSample(coord + magOffset + glassDisplacement(field.x, 1.0 / lensHeight, lensAmount) * grad);
-        }
-        float weight = clamp((field.x + density) / density, 0.0, 1.0) * .6;
-        if (outerHeight > 0.0 && weight > 0.0) {
-            float3 outer = glassSample(coord + magOffset + glassDisplacement(field.x, 1.0 / outerHeight, outerAmount) * grad);
-            filtered = mix(filtered, outer, weight);
-        }
-    }
-
-    float4 covered = float4(glassFace(filtered), 1.0) * coverage;
+    float4 covered = float4(glassFace(original), 1.0) * coverage;
 
     float pool = 0.0;
     if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {

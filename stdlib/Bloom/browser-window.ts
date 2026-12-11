@@ -93,6 +93,14 @@ export function pageIsFramed(): boolean {
   return parentWindow() !== undefined;
 }
 
+/** `Browser.scrollPageToTop()`: the window back to its top, smoothly, when it is scrolled down; false at the top or with no window. */
+export function pageScrollToTop(): boolean {
+  const win = globalThis as { scrollY?: number; scrollTo?: (options: ScrollToOptions) => void };
+  if (typeof win.scrollTo !== 'function' || (win.scrollY ?? 0) <= 0) return false;
+  win.scrollTo({ top: 0, behavior: 'smooth' });
+  return true;
+}
+
 /** An origin as a browser compares it, or undefined for anything else (`*` included). */
 function originOf(text: string): string | undefined {
   try {

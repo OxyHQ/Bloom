@@ -146,7 +146,13 @@ EOF
   {
     echo "import Bloom"
     for m in $modules; do echo "import $m"; done
-    printf '\nstruct App: View {\n  var body: some View { Text("UIBench") }\n}\n'
+    # The standard library modules with Kotlin of their own that no example uses are compiled through the bench too: an
+    # app links a module only when its code names it.
+    printf '\nstruct App: View {\n  var body: some View {\n    Text("UIBench").task {\n'
+    printf '      let vault = SecretVault(name: "uibench")\n'
+    printf '      try? await vault.put(SecureRandom.bytes(32), for: "k", policy: .thisDeviceOnly)\n'
+    printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'
+    printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"
 }

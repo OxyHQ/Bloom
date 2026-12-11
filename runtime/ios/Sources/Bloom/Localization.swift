@@ -124,6 +124,19 @@ extension String {
     self = localize(key, args, count, locale, defaultValue)
   }
 
+  /// `String(localized: key, count: n, args: …)`: the labels in that order too.
+  public init(
+    localized key: String, count: Int, args: OrderedDictionary<String, String>, locale: String? = nil, defaultValue: String? = nil
+  ) {
+    self = localize(key, args, Double(count), locale, defaultValue)
+  }
+
+  public init(
+    localized key: String, count: Double, args: OrderedDictionary<String, String>, locale: String? = nil, defaultValue: String? = nil
+  ) {
+    self = localize(key, args, count, locale, defaultValue)
+  }
+
   /// The plural form an integer `count` chooses.
   public init(
     localized key: String, args: OrderedDictionary<String, String> = [:], count: Int, locale: String? = nil,

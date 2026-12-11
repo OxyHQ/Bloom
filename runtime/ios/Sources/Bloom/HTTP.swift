@@ -47,6 +47,42 @@ public struct HTTPRequest: Equatable, Hashable, Sendable {
 /// (`HTTPClient.transport = …`).
 public protocol HTTPTransport: Sendable {
   func send(_ request: HTTPRequest, cancellation: TaskSignal?) async throws -> HTTPReply
+  /// `send`, the body handed to `onChunk` as it arrives (on the caller's actor, never split inside a character); the reply's
+  /// `text` is empty unless the status is outside 200–299, whose body is read whole. A transport that has no streaming of its
+  /// own (a test's) answers with `send` and hands a 200–299 body over as one chunk.
+  func stream(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onChunk: (String) -> Void, isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply
+  /// `request` whose body is the file `body` (a multipart form `HTTPClient.upload` wrote), streamed from it; `onProgress` hears
+  /// the bytes sent, on the caller's actor. A transport that has no uploads of its own (a test's) sends the file as the body text.
+  func upload(
+    _ request: HTTPRequest, fromFile body: Foundation.URL, cancellation: TaskSignal?, onProgress: ((Int) -> Void)?,
+    isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply
+}
+
+extension HTTPTransport {
+  public func stream(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onChunk: (String) -> Void, isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply {
+    let reply = try await send(request, cancellation: cancellation)
+    guard reply.status >= 200 && reply.status < 300 else { return reply }
+    if !reply.text.isEmpty { onChunk(reply.text) }
+    return HTTPReply(status: reply.status, text: "", headers: reply.headers)
+  }
+
+  public func upload(
+    _ request: HTTPRequest, fromFile body: Foundation.URL, cancellation: TaskSignal?, onProgress: ((Int) -> Void)?,
+    isolation: isolated (any Actor)?
+  ) async throws -> HTTPReply {
+    let data = try Data(contentsOf: body)
+    let whole = HTTPRequest(
+      method: request.method, url: request.url, headers: request.headers, body: String(decoding: data, as: UTF8.self),
+      timeoutSeconds: request.timeoutSeconds)
+    let reply = try await send(whole, cancellation: cancellation)
+    onProgress?(data.count)
+    return reply
+  }
 }
 
 /// A response: its status, headers (lower-cased names) and body.
@@ -65,7 +101,7 @@ public struct HTTPResponse: Equatable, Hashable, Sendable {
   public var isSuccess: Bool { status >= 200 && status < 300 }
 
   /// The body as JSON.
-  public func json() throws -> JSONValue { try JSON.parse(text) }
+  public func json() throws -> JSONValue { try JSON.parseStrict(text) }
 
   /// The body decoded as a `T` (`response.decode(Post.self)`).
   public func decode<T: Decodable>(_ type: T.Type) throws -> T { try JSON.decode(type, from: text) }
@@ -95,17 +131,108 @@ public struct HTTPError: Error, Equatable, Hashable, Sendable, LocalizedError, C
   public static func cast(_ error: any Error) -> HTTPError? { error as? HTTPError }
 }
 
-/// A client for one server: its base URL, the headers every request sends and a timeout.
+/// What an authorizer is told about the request it authorizes.
+public struct HTTPRequestInfo: Equatable, Hashable, Sendable {
+  /// The verb: "GET", "POST"…
+  public let method: String
+  /// The whole URL, its query included.
+  public let url: BloomURL
+
+  public init(method: String, url: BloomURL) {
+    self.method = method
+    self.url = url
+  }
+}
+
+/// What authorizes a client's requests: the authorizer asked for each one and the hook asked on a 401. A class, so that two
+/// clients are equal when they share the very same one (a closure has no equality of its own); it also keeps the one refresh
+/// at a time that its 401s share (`singleFlight`).
+public final class HTTPAuthorization: Hashable, Sendable {
+  /// Asked before every request (a retry too) for its `Authorization` value ("Bearer …"): `none` leaves the request as the client's headers have it.
+  public let authorizer: (@Sendable (HTTPRequestInfo) async -> String?)?
+  /// Asked once when a response is 401, to refresh what `authorizer` reads: `true` sends the request again, `false` is the 401.
+  public let onUnauthorized: (@Sendable () async -> Bool)?
+  fileprivate let flight = Locked(HTTPRefreshFlight())
+
+  public init(
+    authorizer: (@Sendable (HTTPRequestInfo) async -> String?)? = nil, onUnauthorized: (@Sendable () async -> Bool)? = nil
+  ) {
+    self.authorizer = authorizer
+    self.onUnauthorized = onUnauthorized
+  }
+
+  public static func == (a: HTTPAuthorization, b: HTTPAuthorization) -> Bool { a === b }
+  public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+
+  /// How many refreshes have succeeded: a request notes it before it is sent.
+  var generation: Int { flight.withLock { $0.generation } }
+
+  /// The one refresh at a time: the first caller runs `onUnauthorized`, whoever comes while it runs waits for that very answer,
+  /// and a caller whose request was sent before the last successful refresh (`seen` is older) needs none and answers `true`.
+  func singleFlight(_ seen: Int) async -> Bool {
+    guard let work = onUnauthorized else { return false }
+    enum Role { case done, leader, waiter }
+    let role = flight.withLock { s -> Role in
+      if s.generation > seen { return .done }
+      if s.running { return .waiter }
+      s.running = true
+      return .leader
+    }
+    switch role {
+    case .done:
+      return true
+    case .waiter:
+      return await withCheckedContinuation { (c: CheckedContinuation<Bool, Never>) in
+        let answered = flight.withLock { s -> Bool? in
+          if s.running {
+            s.waiters.append(c)
+            return nil
+          }
+          return s.last
+        }
+        if let answered { c.resume(returning: answered) }
+      }
+    case .leader:
+      let ok = await work()
+      let waiters = flight.withLock { s -> [CheckedContinuation<Bool, Never>] in
+        if ok { s.generation += 1 }
+        s.running = false
+        s.last = ok
+        defer { s.waiters = [] }
+        return s.waiters
+      }
+      for w in waiters { w.resume(returning: ok) }
+      return ok
+    }
+  }
+}
+
+/// An `HTTPAuthorization`'s refresh: how many succeeded, whether one runs, who waits for it and what the last answered.
+struct HTTPRefreshFlight {
+  var generation = 0
+  var running = false
+  var last = false
+  var waiters: [CheckedContinuation<Bool, Never>] = []
+}
+
+/// A client for one server: its base URL, the headers every request sends, a timeout, and optionally what authorizes each
+/// request (`.authorizing`, `.whenUnauthorized`, as HTTP.bloom).
 public struct HTTPClient: Equatable, Hashable, Sendable {
   public let baseURL: BloomURL
   public var headers: OrderedDictionary<String, String> = [:]
   /// Each request's timeout, in seconds (`timeout(_:)` sets it from a `Duration`).
   public var timeoutSeconds: Double = 30.0
+  /// What authorizes each request, when something does.
+  public var authorization: HTTPAuthorization? = nil
 
-  public init(baseURL: BloomURL, headers: OrderedDictionary<String, String> = [:], timeoutSeconds: Double = 30.0) {
+  public init(
+    baseURL: BloomURL, headers: OrderedDictionary<String, String> = [:], timeoutSeconds: Double = 30.0,
+    authorization: HTTPAuthorization? = nil
+  ) {
     self.baseURL = baseURL
     self.headers = headers
     self.timeoutSeconds = timeoutSeconds
+    self.authorization = authorization
   }
 
   private static let installed = Locked<any HTTPTransport>(URLSessionTransport())
@@ -118,12 +245,47 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
 
   /// The client with one more header on every request.
   public func adding(header name: String, value: String) -> HTTPClient {
-    HTTPClient(baseURL: baseURL, headers: headers.setting(name, value), timeoutSeconds: timeoutSeconds)
+    HTTPClient(baseURL: baseURL, headers: headers.setting(name, value), timeoutSeconds: timeoutSeconds, authorization: authorization)
   }
 
   /// The client with this timeout per request.
   public func timeout(_ duration: Duration) -> HTTPClient {
-    HTTPClient(baseURL: baseURL, headers: headers, timeoutSeconds: duration.seconds)
+    HTTPClient(baseURL: baseURL, headers: headers, timeoutSeconds: duration.seconds, authorization: authorization)
+  }
+
+  /// The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token):
+  /// `none` sends the request with the client's headers as they are.
+  public func authorizing(_ authorizer: @escaping @Sendable (HTTPRequestInfo) async -> String?) -> HTTPClient {
+    HTTPClient(
+      baseURL: baseURL, headers: headers, timeoutSeconds: timeoutSeconds,
+      authorization: HTTPAuthorization(authorizer: authorizer, onUnauthorized: authorization?.onUnauthorized))
+  }
+
+  /// The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the
+  /// request again with the authorizer asked anew. `false` leaves the 401 as the `HTTPError`.
+  public func whenUnauthorized(_ refresh: @escaping @Sendable () async -> Bool) -> HTTPClient {
+    HTTPClient(
+      baseURL: baseURL, headers: headers, timeoutSeconds: timeoutSeconds,
+      authorization: HTTPAuthorization(authorizer: authorization?.authorizer, onUnauthorized: refresh))
+  }
+
+  /// The refresh generation a request is sent in (see `HTTPAuthorization.singleFlight`).
+  func refreshGeneration() -> Int { authorization?.generation ?? 0 }
+
+  /// A 401's refresh: one for all the requests that got it, the others waiting for its answer. `true` sends the request again.
+  func refreshed(_ seen: Int) async -> Bool {
+    guard let authorization else { return false }
+    return await authorization.singleFlight(seen)
+  }
+
+  /// `request` with the authorizer's `Authorization` over the client's (any spelling of the name replaced).
+  func authorized(_ request: HTTPRequest) async -> HTTPRequest {
+    guard let authorize = authorization?.authorizer, let target = BloomURL.parse(request.url) else { return request }
+    guard let value = await authorize(HTTPRequestInfo(method: request.method, url: target)) else { return request }
+    let kept = request.headers.filter { name, _ in name.lowercased() != "authorization" }
+    return HTTPRequest(
+      method: request.method, url: request.url, headers: kept.setting("authorization", value), body: request.body,
+      timeoutSeconds: request.timeoutSeconds)
   }
 
   /// The URL of `path` (relative to `baseURL`) with `query`.
@@ -132,25 +294,37 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
   }
 
   /// The request `send` makes.
-  public func request(_ method: HTTPMethod, _ path: String, query: OrderedDictionary<String, String> = [:], json body: JSONValue? = nil) -> HTTPRequest {
+  public func request(
+    _ method: HTTPMethod, _ path: String, query: OrderedDictionary<String, String> = [:], json body: JSONValue? = nil,
+    text plain: String? = nil
+  ) -> HTTPRequest {
     let target = url(path, query: query)
-    let headers = body == nil ? self.headers : self.headers.setting("content-type", "application/json")
+    let headers =
+      body != nil
+      ? self.headers.setting("content-type", "application/json")
+      : (plain != nil ? self.headers.setting("content-type", "text/plain;charset=UTF-8") : self.headers)
     return HTTPRequest(
-      method: method.rawValue, url: target.absoluteString, headers: headers, body: body.map { JSON.stringify($0) },
+      method: method.rawValue, url: target.absoluteString, headers: headers, body: body.map { JSON.stringify($0) } ?? plain,
       timeoutSeconds: timeoutSeconds)
   }
 
-  /// One request; throws an `HTTPError` unless its status is 200–299.
+  /// One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text, or none.
+  /// The authorizer (when there is one) is asked for its `Authorization`, and a 401 refreshes once (`whenUnauthorized`).
   @discardableResult
   public func send(
     _ method: HTTPMethod,
     _ path: String,
     query: OrderedDictionary<String, String> = [:],
     json body: JSONValue? = nil,
+    text plain: String? = nil,
     cancellation: TaskSignal? = nil
   ) async throws -> HTTPResponse {
-    let request = self.request(method, path, query: query, json: body)
-    let reply = try await HTTPClient.transport.send(request, cancellation: cancellation)
+    let request = self.request(method, path, query: query, json: body, text: plain)
+    let seen = refreshGeneration()
+    var reply = try await HTTPClient.transport.send(await authorized(request), cancellation: cancellation)
+    if reply.status == 401, await refreshed(seen) {
+      reply = try await HTTPClient.transport.send(await authorized(request), cancellation: cancellation)
+    }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
       throw HTTPError(status: reply.status, body: reply.text, message: "\(method.rawValue) \(request.url): \(reply.status)", response: response)
@@ -185,6 +359,9 @@ extension Error {
 
   /// The response's body, when this is an `HTTPError`.
   public var httpBody: String? { (self as? HTTPError)?.body }
+
+  /// What went wrong, in words (`error.message` in a `catch`, as JS's).
+  public var message: String { (self as? LocalizedError)?.errorDescription ?? String(describing: self) }
 }
 
 /// Requests over `URLSession` (no cache, as `fetch` from an app reads the network).
@@ -429,8 +606,13 @@ private final class PutRangeDelegate: NSObject, URLSessionDataDelegate, @uncheck
 
   private let state = Locked(State())
   private let onProgress: PutRangeProgress
+  /// `HTTPClient.upload` follows redirects (as Android's); a presigned part's PUT does not.
+  private let followsRedirects: Bool
 
-  init(onProgress: PutRangeProgress) { self.onProgress = onProgress }
+  init(onProgress: PutRangeProgress, followsRedirects: Bool = false) {
+    self.onProgress = onProgress
+    self.followsRedirects = followsRedirects
+  }
 
   func begin(_ continuation: CheckedContinuation<(Data, URLResponse), any Error>) {
     state.withLock { $0.continuation = continuation }
@@ -447,7 +629,7 @@ private final class PutRangeDelegate: NSObject, URLSessionDataDelegate, @uncheck
     _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
   ) {
-    completionHandler(nil)
+    completionHandler(followsRedirects ? request : nil)
   }
 
   func urlSession(
@@ -474,5 +656,364 @@ private final class PutRangeDelegate: NSObject, URLSessionDataDelegate, @uncheck
     } else {
       continuation?.resume(throwing: URLError(.badServerResponse))
     }
+  }
+}
+
+// MARK: - Streamed responses, multipart uploads, beacons (HTTP.bloom's `stream`, `streamLines`, `upload`, `beacon`)
+
+extension HTTPClient {
+  /// One request whose body is read as it arrives: `onChunk` gets each piece of text (never split inside a character) while
+  /// the request is open, on the caller's actor, and the call returns the status and headers (its `text` empty) when the body
+  /// ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a
+  /// network failure, a timeout (the silence between chunks) or a cancellation (`cancellation`, or the task's) throws the
+  /// platform's error and stops the body. A 401 (which delivered no chunk) refreshes once and goes again, as `send`.
+  @discardableResult
+  public func stream(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: OrderedDictionary<String, String> = [:],
+    json body: JSONValue? = nil,
+    cancellation: TaskSignal? = nil,
+    onChunk: (String) -> Void,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    let request = self.request(method, path, query: query, json: body)
+    let seen = refreshGeneration()
+    var reply = try await HTTPClient.transport.stream(
+      await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
+    if reply.status == 401, await refreshed(seen) {
+      reply = try await HTTPClient.transport.stream(
+        await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
+    }
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(status: reply.status, body: reply.text, message: "\(method.rawValue) \(request.url): \(reply.status)", response: response)
+    }
+    return response
+  }
+
+  /// `stream`, read a line at a time (`\n` or `\r\n`; a line is whole when it ends): what a server-sent events or a
+  /// newline-delimited JSON body is read by. A last line with no ending is delivered when the body ends.
+  @discardableResult
+  public func streamLines(
+    _ method: HTTPMethod,
+    _ path: String,
+    query: OrderedDictionary<String, String> = [:],
+    json body: JSONValue? = nil,
+    cancellation: TaskSignal? = nil,
+    onLine: (String) -> Void,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    let splitter = HTTPLineSplitter()
+    let response = try await stream(
+      method, path, query: query, json: body, cancellation: cancellation, onChunk: { chunk in splitter.push(chunk, onLine) },
+      isolation: isolation)
+    splitter.finish(onLine)
+    return response
+  }
+
+  /// A file as `multipart/form-data` (`POST` by default): `file`, a `file:` URL (a picked document, a captured photo, a
+  /// recording), is the part `field` (`file`) called `name`, of type `mimeType` (`application/octet-stream` when none), and
+  /// `fields` are the form's text fields, written first; the client's headers go along (`Authorization`, the authorizer's too),
+  /// and its `content-type` is the multipart's own. The file is streamed, not held whole. `onProgress` hears the share of the
+  /// file sent (0 to 1, on the caller's actor); `cancellation` (or the task's cancellation) stops it. Throws an `HTTPError`
+  /// unless the status is 200–299. A 401 is not retried: the file was already sent.
+  @discardableResult
+  public func upload(
+    _ method: HTTPMethod = .post,
+    _ path: String,
+    file: BloomURL,
+    name: String = "file",
+    field: String = "file",
+    mimeType: String? = nil,
+    fields: OrderedDictionary<String, String> = [:],
+    query: OrderedDictionary<String, String> = [:],
+    cancellation: TaskSignal? = nil,
+    onProgress: ((Double) -> Void)? = nil,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPResponse {
+    guard let source = HTTPClient.putRangeFileURL(file) else { throw URLError(.fileDoesNotExist) }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    let target = url(path, query: query)
+    let boundary = "----bloom" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+    let headers = self.headers.filter { name, _ in name.lowercased() != "content-type" }
+      .setting("content-type", "multipart/form-data; boundary=\(boundary)")
+    let request = await authorized(
+      HTTPRequest(method: method.rawValue, url: target.absoluteString, headers: headers, body: nil, timeoutSeconds: timeoutSeconds))
+    let form = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-form-\(UUID().uuidString.lowercased())")
+    defer { try? FileManager.default.removeItem(at: form) }
+    let kind = mimeType ?? "application/octet-stream"
+    // Off the caller's actor (the main one, for a screen's upload): the file is copied into the form a slice at a time.
+    let (prefix, length) = try await Task.detached {
+      try HTTPClient.writeMultipart(
+        to: form, boundary: boundary, fields: fields, field: field, fileName: name, mimeType: kind, source: source,
+        cancellation: cancellation)
+    }.value
+    onProgress?(0.0)
+    let share: ((Int) -> Void)? = onProgress.map { report in
+      { sent in if length > 0 { report(Swift.min(1.0, Swift.max(0.0, Double(sent - prefix) / Double(length)))) } }
+    }
+    let reply = try await HTTPClient.transport.upload(
+      request, fromFile: form, cancellation: cancellation, onProgress: share, isolation: isolation)
+    onProgress?(1.0)
+    let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
+    if !response.isSuccess {
+      throw HTTPError(status: reply.status, body: reply.text, message: "\(method.rawValue) \(request.url): \(reply.status)", response: response)
+    }
+    return response
+  }
+
+  /// A request that outlives the screen (`POST` by default): what a report flushed as the app leaves the front is sent with (an
+  /// analytics batch), with the client's headers and the authorizer's `Authorization`. Its answer is not read, a 401 is not
+  /// refreshed and a failure is dropped: it returns once the request is handed to the platform.
+  public func beacon(
+    _ path: String, method: HTTPMethod = .post, query: OrderedDictionary<String, String> = [:], json body: JSONValue? = nil
+  ) async {
+    let request = await authorized(self.request(method, path, query: query, json: body))
+    let sent = HTTPRequest(method: request.method, url: request.url, headers: request.headers, body: request.body, timeoutSeconds: 30)
+    Task.detached { _ = try? await HTTPClient.transport.send(sent, cancellation: nil) }
+  }
+
+  /// A form field's or a file name's characters that would end its quotes or its line.
+  static func multipartQuoted(_ text: String) -> String {
+    text.replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+  }
+
+  /// The `multipart/form-data` body written to `destination`: the text `fields`, then `source` (copied a slice at a time, never
+  /// held whole) as the part `field` named `fileName`, then the closing boundary. Answers how many bytes come before the file's
+  /// and how many the file has.
+  static func writeMultipart(
+    to destination: Foundation.URL, boundary: String, fields: OrderedDictionary<String, String>, field: String, fileName: String,
+    mimeType: String, source: Foundation.URL, cancellation: TaskSignal? = nil
+  ) throws -> (prefix: Int, length: Int) {
+    guard FileManager.default.createFile(atPath: destination.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+    let writer = try FileHandle(forWritingTo: destination)
+    defer { try? writer.close() }
+    var head = ""
+    for (name, value) in fields {
+      head += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(multipartQuoted(name))\"\r\n\r\n\(value)\r\n"
+    }
+    head +=
+      "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(multipartQuoted(field))\"; filename=\"\(multipartQuoted(fileName))\"\r\n"
+      + "Content-Type: \(mimeType)\r\n\r\n"
+    let headBytes = Data(head.utf8)
+    try writer.write(contentsOf: headBytes)
+    let reader = try FileHandle(forReadingFrom: source)
+    defer { try? reader.close() }
+    var length = 0
+    while true {
+      try cancellation?.checkCancellation()
+      try Task.checkCancellation()
+      let slice = try reader.read(upToCount: 1 << 20) ?? Data()
+      if slice.isEmpty { break }
+      try writer.write(contentsOf: slice)
+      length += slice.count
+    }
+    try writer.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+    return (headBytes.count, length)
+  }
+}
+
+/// Whole lines out of the chunks of a body: the end of a chunk is not the end of a line.
+public final class HTTPLineSplitter {
+  private var pending: String = ""
+
+  public init() {}
+
+  /// Calls `onLine` with each line `chunk` completes (without its ending, `\r\n` or `\n`).
+  public func push(_ chunk: String, _ onLine: (String) -> Void) {
+    let parts = (pending + chunk).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    // The last part is a line still being written.
+    pending = parts.last ?? ""
+    for line in parts.dropLast() { onLine(line) }
+  }
+
+  /// Calls `onLine` with the line that has no ending, when there is one.
+  public func finish(_ onLine: (String) -> Void) {
+    let rest = pending
+    pending = ""
+    if !rest.isEmpty { onLine(rest) }
+  }
+}
+
+/// Text out of a body's bytes as they arrive, never cut inside a character: the bytes of a character still arriving wait for
+/// the next chunk.
+struct HTTPUTF8Chunker {
+  private var pending: [UInt8] = []
+
+  /// The text `data` completes.
+  mutating func push(_ data: Data) -> String {
+    pending.append(contentsOf: data)
+    let cut = HTTPUTF8Chunker.completeLength(pending)
+    let text = String(decoding: pending[..<cut], as: UTF8.self)
+    pending.removeFirst(cut)
+    return text
+  }
+
+  /// What is left when the body ends (a broken character decodes as U+FFFD).
+  mutating func finish() -> String {
+    defer { pending = [] }
+    return pending.isEmpty ? "" : String(decoding: pending, as: UTF8.self)
+  }
+
+  /// How many of `bytes` end on a whole character.
+  static func completeLength(_ bytes: [UInt8]) -> Int {
+    var i = bytes.count - 1
+    var back = 0
+    while i >= 0 && back < 4 {
+      let byte = bytes[i]
+      if byte & 0xC0 != 0x80 {
+        let need = byte < 0x80 ? 1 : byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC0 ? 2 : 1
+        return bytes.count - i >= need ? bytes.count : i
+      }
+      i -= 1
+      back += 1
+    }
+    return bytes.count
+  }
+}
+
+/// A response's lower-cased headers, sorted (as `fetch`'s `Headers` iterates them).
+private func bloomHeaders(of http: HTTPURLResponse) -> OrderedDictionary<String, String> {
+  var headers: [(String, String)] = []
+  for (name, value) in http.allHeaderFields {
+    headers.append((String(describing: name).lowercased(), String(describing: value)))
+  }
+  headers.sort { $0.0 < $1.0 }
+  return OrderedDictionary(headers)
+}
+
+extension URLSessionTransport {
+  public func stream(
+    _ request: HTTPRequest, cancellation: TaskSignal?, onChunk: (String) -> Void, isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPReply {
+    guard let url = Foundation.URL(string: request.url) else { throw URLError(.badURL) }
+    // The timeout is the silence between chunks (URLSession's request timeout), as Android's read timeout.
+    let timeout = request.timeoutSeconds > 0 ? request.timeoutSeconds : 60
+    var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    r.httpMethod = request.method
+    for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
+    r.httpBody = request.body.map { Data($0.utf8) }
+    try cancellation?.checkCancellation()
+    try Task.checkCancellation()
+    let (events, sink) = AsyncThrowingStream<HTTPStreamEvent, any Error>.makeStream()
+    let configuration = URLSessionConfiguration.default
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = timeout
+    let session = URLSession(configuration: configuration, delegate: HTTPStreamDelegate(sink), delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    let task = session.dataTask(with: r)
+    let unsubscribe = cancellation?.onCancel { task.cancel() }
+    defer { unsubscribe?() }
+    var status = 0
+    var headers: OrderedDictionary<String, String> = [:]
+    var failed = Data()
+    var text = HTTPUTF8Chunker()
+    do {
+      try await withTaskCancellationHandler {
+        task.resume()
+        for try await event in events {
+          switch event {
+          case .response(let code, let names):
+            status = code
+            headers = names
+          case .data(let bytes):
+            if status >= 200 && status < 300 {
+              try cancellation?.checkCancellation()
+              let chunk = text.push(bytes)
+              if !chunk.isEmpty { onChunk(chunk) }
+            } else {
+              failed.append(bytes)
+            }
+          }
+        }
+      } onCancel: {
+        task.cancel()
+      }
+    } catch {
+      if cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      throw error
+    }
+    if status >= 200 && status < 300 {
+      let rest = text.finish()
+      if !rest.isEmpty { onChunk(rest) }
+      return HTTPReply(status: status, text: "", headers: headers)
+    }
+    var body = String(decoding: failed, as: UTF8.self)
+    if body.hasPrefix("\u{FEFF}") { body.removeFirst() }
+    return HTTPReply(status: status, text: body, headers: headers)
+  }
+
+  public func upload(
+    _ request: HTTPRequest, fromFile body: Foundation.URL, cancellation: TaskSignal?, onProgress: ((Int) -> Void)?,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> HTTPReply {
+    guard let url = Foundation.URL(string: request.url) else { throw URLError(.badURL) }
+    let timeout = request.timeoutSeconds > 0 ? request.timeoutSeconds : 60
+    var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+    r.httpMethod = request.method
+    for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
+    let configuration = URLSessionConfiguration.default
+    configuration.urlCache = nil
+    configuration.timeoutIntervalForRequest = timeout
+    let progress = PutRangeProgress(report: onProgress, isolation: isolation)
+    let delegate = PutRangeDelegate(onProgress: progress, followsRedirects: true)
+    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    defer { session.finishTasksAndInvalidate() }
+    let task = session.uploadTask(with: r, fromFile: body)
+    let unsubscribe = cancellation?.onCancel { task.cancel() }
+    defer { unsubscribe?() }
+    let (data, response): (Data, URLResponse)
+    do {
+      (data, response) = try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+          delegate.begin(continuation)
+          task.resume()
+        }
+      } onCancel: {
+        task.cancel()
+      }
+    } catch {
+      await progress.drain()
+      if cancellation?.aborted == true || Task.isCancelled { throw CancellationError() }
+      throw error
+    }
+    await progress.drain()
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    var text = String(decoding: data, as: UTF8.self)
+    if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+    return HTTPReply(status: http.statusCode, text: text, headers: bloomHeaders(of: http))
+  }
+}
+
+/// What a streamed request's delegate hands over: the response (status, headers), then the body's bytes as they arrive.
+enum HTTPStreamEvent: Sendable {
+  case response(Int, OrderedDictionary<String, String>)
+  case data(Data)
+}
+
+/// A streamed request's delegate: every event into the stream the request reads, and its end (or failure) once.
+private final class HTTPStreamDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private let sink: AsyncThrowingStream<HTTPStreamEvent, any Error>.Continuation
+
+  init(_ sink: AsyncThrowingStream<HTTPStreamEvent, any Error>.Continuation) { self.sink = sink }
+
+  func urlSession(
+    _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+  ) {
+    if let http = response as? HTTPURLResponse {
+      sink.yield(.response(http.statusCode, bloomHeaders(of: http)))
+    }
+    completionHandler(.allow)
+  }
+
+  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    sink.yield(.data(data))
+  }
+
+  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+    if let error { sink.finish(throwing: error) } else { sink.finish() }
   }
 }

@@ -92,3 +92,24 @@ fn a_sheet_takes_its_corner_and_bleeds() {
     // The controls over a bleeding panel keep clear of the gesture bar.
     assert!(sheet.contains(".bloomSafeAreaPadding(\"bottom\")"), "{text}");
 }
+
+/// A full-screen editor's sheet the keyboard rises over: it keeps its height (a story's card stays put).
+#[test]
+fn a_sheet_can_let_the_keyboard_rise_over_it() {
+    let source = r#"public struct Menus: View {
+  @State var open = false
+  var body: some View {
+    VStack { Text("x") }
+      .sheet(open, {
+        BottomSheet { Text("editor") }.sizing(.fullScreen).keyboardAvoiding(false)
+      }, { onDismiss: { open = false } })
+  }
+}"#;
+    let (text, problems) = emit("keyboard", source);
+    assert!(problems.is_empty(), "{problems:?}");
+    let (_, sheet) = text.split_once("BloomSheet(open = open, ").expect("native sheet");
+    assert!(sheet.contains("keyboardAvoiding = false"), "{text}");
+    // Unsaid, the sheet avoids the keyboard as before.
+    let (plain, _) = emit("keyboard-default", &source.replace(".keyboardAvoiding(false)", ""));
+    assert!(!plain.contains("keyboardAvoiding"), "{plain}");
+}

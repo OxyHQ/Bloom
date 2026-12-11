@@ -1,5 +1,5 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { $derive, $each, $r, $state, $switch, $task, $toast, $unwrapped, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing } from "@oxy.so/bloom-language/dom";
+import { $derive, $each, $r, $state, $switch, $task, $toast, $unwrapped, Button, HStack, Spacer, Text, TextField, Toggle, VStack, m$disabled, m$foreground, m$label, m$onPress, m$padding, m$spacing, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
@@ -69,7 +69,7 @@ export interface ComposerProps {
   readonly onSend: (p0: Draft) => Promise<$Result<undefined, string>>;
 }
 export function Composer(props: ComposerProps): Node {
-const [draft, setDraft] = $state<Draft>("draft:Draft", { text: "", sensitive: false, tags: [] });
+const [draft, setDraft] = $state<Draft>("draft:Draft", $untrack(() => ({ text: "", sensitive: false, tags: [] })));
 const [sending, setSending] = $state<boolean>("sending:boolean", false);
 const [sent, setSent] = $state<number>("sent:number", 0);
 const left = $derive(() => (props.maxLength ?? 280) - $characterCount(draft().text));

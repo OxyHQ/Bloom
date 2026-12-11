@@ -8,7 +8,7 @@
 import { glass } from './glass';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
-import { bind, el, heighten, insert, widen, type Child, type Node } from './core';
+import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
@@ -27,16 +27,9 @@ import {
 import { keyboardShortcut } from './shortcuts';
 import { drawConcentric, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
+import { refusedLink } from './open-url';
 
 type Css = Partial<Record<string, string>>;
-
-/** The element a chain's node is (an SVG mark is one: its frame, colour and padding are its own); anything else (a view's nodes, a region) wrapped in one. */
-function element(node: Node): BloomElement {
-  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
-  const e: BloomElement = el('div', 'bl-v');
-  insert(e, node);
-  return e;
-}
 
 function style(e: HTMLElement, css: Css): void {
   for (const [k, v] of Object.entries(css)) {
@@ -1317,7 +1310,7 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
         if (focus.role && e.getAttribute('role') === 'button') e.removeAttribute('role');
       }
     }
-    if (address == null) {
+    if (address == null || refusedLink(address)) {
       a.removeAttribute('href');
       a.removeAttribute('target');
       a.removeAttribute('rel');
@@ -1652,6 +1645,28 @@ export function m$underlay(node: Node, view: Child): BloomElement {
 }
 
 /**
+ * `.overlay(view, alignment)`: a view over this one, as SwiftUI's: the size of this one, the view placed in it at `alignment` (centred by
+ * default: `top`, `bottom`, `leading`, `trailing` and the four corners). The node and the layer share one grid cell, the layer last, so it is
+ * over the node by order; the layer takes no press of its own, only the view's content does, so what is under it stays pressable.
+ */
+export function m$overlay(
+  node: Node,
+  view: Child,
+  alignment: Value<string> = 'center',
+): BloomElement {
+  const e = element(node);
+  const outer: BloomElement = el('div', 'bl-overlaid');
+  const layer = el('div', 'bl-overlay');
+  insert(layer, view);
+  bind(alignment, (a) => {
+    layer.dataset.align = a || 'center';
+  });
+  outer.append(e, layer);
+  outer.$control = e;
+  return outer;
+}
+
+/**
  * `.safeAreaPadding(.bottom)`: the edge keeps clear of the device's safe area (a notch, a gesture bar): its padding grows by the
  * page's `env(safe-area-inset-*)`, which is 0 where the page has none.
  */
@@ -1941,6 +1956,8 @@ export const m$scrollable = /* @__PURE__ */ ownModifier('scrollable');
 export const m$sizing = /* @__PURE__ */ ownModifier('sizing');
 export const m$presentationCornerRadius = /* @__PURE__ */ ownModifier('presentationCornerRadius');
 export const m$bleed = /* @__PURE__ */ ownModifier('bleed');
+// `BottomSheet(…).keyboardAvoiding(false)`: the sheet's own (`sheet.ts`); a page's keyboard already overlays a sheet on the DOM.
+export const m$keyboardAvoiding = /* @__PURE__ */ ownModifier('keyboardAvoiding');
 export const m$interactiveDismissDisabled = /* @__PURE__ */ ownModifier(
   'interactiveDismissDisabled',
 );
@@ -2138,6 +2155,13 @@ export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
 export const m$controls = /* @__PURE__ */ ownModifier('controls');
 export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
 export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
+/** `.startsPictureInPictureAutomatically(on)`: it floats on its own as the reader leaves while it plays (`autopictureinpicture`). */
+export const m$startsPictureInPictureAutomatically = /* @__PURE__ */ ownModifier(
+  'startsPictureInPictureAutomatically',
+);
+/** `.onPreviousVideo { … }` and `.onNextVideo { … }`: the picture-in-picture window's previous and next (the media session's tracks). */
+export const m$onPreviousVideo = /* @__PURE__ */ ownModifier('onPreviousVideo');
+export const m$onNextVideo = /* @__PURE__ */ ownModifier('onNextVideo');
 export const m$poster = /* @__PURE__ */ ownModifier('poster');
 /** `.onTimeUpdate { seconds in … }`: the video's position as it plays; `.onEnded { … }`: it played to its end. */
 export const m$onTimeUpdate = /* @__PURE__ */ ownModifier('onTimeUpdate');

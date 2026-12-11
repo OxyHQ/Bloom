@@ -15,9 +15,12 @@ public final class BloomRouter: ObservableObject {
   /// The router of the app's `NavigationStack` (the one `push(_:)` drives).
   public static var current: BloomRouter? = nil
 
-  @Published var paths: [Int: [AnyHashable]] = [:]
+  /// Each tab's pushed screens. Whatever writes them (a push, `dismiss()`, the system's back swipe through the stack's path
+  /// binding) answers the presentations whose screen it took away (`BloomPresentations.settle`).
+  @Published var paths: [Int: [AnyHashable]] = [:] { didSet { BloomPresentations.settle(self) } }
   @Published var selected = 0
-  @Published var sheet: AnyHashable? = nil
+  /// The sheet in front; its drag down writes nil, as `dismiss()` does.
+  @Published var sheet: AnyHashable? = nil { didSet { BloomPresentations.settle(self) } }
   var sheetRoutes: Set<AnyHashable> = []
 
   public init() {}
@@ -37,14 +40,222 @@ public final class BloomRouter: ObservableObject {
     paths[selected] = path
   }
 
+  /// Back, as Android's Back and the web's history back: the sheet closed, else the screen in front away, else the first tab.
   func back() {
     if sheet != nil {
       sheet = nil
     } else if var path = paths[selected], !path.isEmpty {
       path.removeLast()
       paths[selected] = path
+    } else if !tabRoutes.isEmpty && selected != 0 {
+      selected = 0
     }
   }
+
+  /// Whether Back has somewhere to go (`canDismiss()`): the sheet, a screen pushed, or a tab other than the first.
+  var canGoBack: Bool {
+    sheet != nil || !(paths[selected] ?? []).isEmpty || (!tabRoutes.isEmpty && selected != 0)
+  }
+
+  /// The route an address names in the stack's `Routable` enum (`routeOfAddress`), set by its `NavigationStack`.
+  var routeOfHref: ((String) -> AnyHashable?)?
+  /// The stack's root and its tabs' routes: an address of one shows it with nothing over it.
+  var rootRoute: AnyHashable?
+  var tabRoutes: [AnyHashable] = []
+
+  /// `push(href:)` / `replace(href:)`: the route `href` names, pushed over the screen in front (or in its place); the root or a tab is
+  /// selected with nothing over it (the root is the first tab). False when no route has that address.
+  @discardableResult
+  func open(href: String, replacing: Bool) -> Bool {
+    guard let route = routeOfHref?(href) else { return false }
+    let tab = tabRoutes.firstIndex(of: route) ?? (route == rootRoute && !tabRoutes.isEmpty ? 0 : nil)
+    if let tab {
+      sheet = nil
+      selected = tab
+      paths[tab] = []
+    } else if route == rootRoute {
+      sheet = nil
+      paths[selected] = []
+    } else if replacing {
+      replace(route)
+    } else {
+      push(route)
+    }
+    return true
+  }
+}
+
+/// A `Routable` enum's addresses as its `@route` patterns write them (`"conversation": "/c/:id"`, `"gemie": "/@:handle"`,
+/// `"notFound": "/*path"`), by case name; a case left out is its name in kebab-case then its values (`/trend-graph`, `/post/:id`). The
+/// backend writes it beside `routeTable` (`bloom_lang::route`).
+public protocol RoutableAddresses: Routable {
+  static var routePatterns: OrderedDictionary<String, String> { get }
+}
+
+/// One segment of a route pattern: a literal prefix (all of it without a parameter), the parameter after it, or `*name`'s rest.
+struct RoutePatternSegment: Equatable {
+  var prefix: String
+  var param: String?
+  var rest = false
+}
+
+/// Parses `/@:handle/details` (`bloom_lang::route::parse`); `nil` for a malformed pattern.
+func parseRoutePattern(_ text: String) -> [RoutePatternSegment]? {
+  guard text.hasPrefix("/"), text.count > 1 else { return nil }
+  var segments: [RoutePatternSegment] = []
+  for part in text.dropFirst().split(separator: "/", omittingEmptySubsequences: false) {
+    let raw = String(part)
+    if raw.isEmpty { return nil }
+    if raw.hasPrefix("*") {
+      segments.append(RoutePatternSegment(prefix: "", param: String(raw.dropFirst()), rest: true))
+    } else if raw.contains(":") {
+      let halves = part.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+      segments.append(RoutePatternSegment(prefix: String(halves[0]), param: String(halves[1])))
+    } else {
+      segments.append(RoutePatternSegment(prefix: raw, param: nil))
+    }
+  }
+  return segments
+}
+
+/// A case's name in kebab-case, its default path segment (`trendGraph` is `trend-graph`).
+func routeSegmentName(_ name: String) -> String {
+  var out = ""
+  for c in name {
+    if c.isUppercase {
+      if !out.isEmpty { out.append("-") }
+      out.append(contentsOf: c.lowercased())
+    } else {
+      out.append(c)
+    }
+  }
+  return out
+}
+
+/// The parameters `segments` give the pattern (`["c", "42"]` over `/c/:id` is `["id": "42"]`), or `nil` when it does not match. The
+/// trailing whole-segment parameters may be left off, the last first (the case's reader then refuses a required one); a catch-all takes the
+/// rest of the path, one segment or more, joined by `/`.
+func matchRoutePattern(_ pattern: [RoutePatternSegment], _ segments: [String]) -> OrderedDictionary<String, String>? {
+  let catchAll = pattern.last?.rest ?? false
+  let tail = pattern.reversed().prefix { !$0.rest && $0.prefix.isEmpty && $0.param != nil }.count
+  if catchAll {
+    guard segments.count >= pattern.count else { return nil }
+  } else {
+    guard segments.count <= pattern.count, segments.count >= pattern.count - tail else { return nil }
+  }
+  var params = OrderedDictionary<String, String>()
+  for (i, part) in pattern.enumerated() where i < segments.count {
+    let segment = segments[i]
+    guard let param = part.param else {
+      if segment != part.prefix { return nil }
+      continue
+    }
+    if part.rest {
+      params[param] = segments[i...].joined(separator: "/")
+      break
+    }
+    guard segment.hasPrefix(part.prefix), segment.count > part.prefix.count else { return nil }
+    params[param] = String(segment.dropFirst(part.prefix.count))
+  }
+  return params
+}
+
+/// The route an address names (`/c/42`, `/@pepe?tab=x`, a deep link's `gemies://c/42`, a web URL): the root for `/`; each case tried by
+/// how fixed its first segment is (a literal, then a prefix and a parameter, then a bare parameter; a catch-all last), fewer parameters
+/// first, then as declared (`bloom_lang::route`), a label the path does not name read from the query; then the path as `routePath` writes
+/// it (`/conversation/42`, what `href(route)` gives). `nil` when no case has that address. Group segments (`(tabs)`) are skipped.
+public func routeOfAddress<R: Routable>(_ href: String, as type: R.Type = R.self) -> R? {
+  var address = Substring(href)
+  if let hash = address.firstIndex(of: "#") { address = address[..<hash] }
+  var queryText: Substring = ""
+  if let mark = address.firstIndex(of: "?") {
+    queryText = address[address.index(after: mark)...]
+    address = address[..<mark]
+  }
+  // A deep link's or a web URL's path: a custom scheme's "host" is the first segment, a web URL's host is not.
+  if let scheme = address.range(of: "://"), isExternalAddress(String(address[..<scheme.upperBound])) {
+    let name = address[..<scheme.lowerBound].lowercased()
+    address = address[scheme.upperBound...]
+    if name == "http" || name == "https" { address = address[(address.firstIndex(of: "/") ?? address.endIndex)...] }
+  }
+  let segments = address.split(separator: "/")
+    .filter { !($0.hasPrefix("(") && $0.hasSuffix(")")) }
+    .map { String($0).removingPercentEncoding ?? String($0) }
+  var query = OrderedDictionary<String, String>()
+  for pair in queryText.split(separator: "&") where !pair.isEmpty {
+    let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+    let decode = { (text: Substring) in
+      let spaced = text.replacingOccurrences(of: "+", with: " ")
+      return spaced.removingPercentEncoding ?? spaced
+    }
+    query[decode(parts[0])] = parts.count > 1 ? decode(parts[1]) : ""
+  }
+  let table = R.routeTable
+  if segments.isEmpty { return R.route(tag: table.root, params: query) }
+  let patterns = (R.self as? any RoutableAddresses.Type).map { routePatterns(of: $0) } ?? [:]
+  var candidates: [(order: (Int, Int, Int), tag: String, pattern: [RoutePatternSegment])] = []
+  for (index, (tag, labels)) in table.routes.enumerated() {
+    let pattern = patterns[tag].flatMap(parseRoutePattern)
+      ?? [RoutePatternSegment(prefix: routeSegmentName(tag), param: nil)] + labels.map { RoutePatternSegment(prefix: "", param: $0) }
+    let rank: Int = switch pattern.first {
+    case .some(let first) where first.param == nil: 0
+    case .some(let first) where first.rest: 3
+    case .some(let first) where !first.prefix.isEmpty: 1
+    case .some: 2
+    case .none: 0
+    }
+    candidates.append(((rank * 2 + (pattern.last?.rest == true ? 1 : 0), pattern.filter { $0.param != nil }.count, index), tag, pattern))
+  }
+  candidates.sort { $0.order < $1.order }
+  for candidate in candidates {
+    guard var params = matchRoutePattern(candidate.pattern, segments) else { continue }
+    for label in table.routes[candidate.tag] ?? [] where params[label] == nil {
+      if let value = query[label] { params[label] = value }
+    }
+    if let route = R.route(tag: candidate.tag, params: params) { return route }
+  }
+  return R(path: String(address))
+}
+
+private func routePatterns<A: RoutableAddresses>(of type: A.Type) -> OrderedDictionary<String, String> { A.routePatterns }
+
+/// Whether an address leaves the app: a scheme (`https:`, `mailto:`) or `//host`.
+func isExternalAddress(_ href: String) -> Bool {
+  if href.hasPrefix("//") { return true }
+  guard let first = href.first, first.isASCII, first.isLetter else { return false }
+  for c in href.dropFirst() {
+    if c == ":" { return true }
+    if !(c.isASCII && (c.isLetter || c.isNumber || "+.-".contains(c))) { return false }
+  }
+  return false
+}
+
+/// `push(href: "/p/42")`: goes to an address as expo-router's router does, from a view or from any function (Android's
+/// `navigationAddress`). A path the app has a route for opens that route in the stack a bare `push(route)` goes to, pushed over the screen
+/// in front (the root or a tab selected with nothing over it); a URL with a scheme or `//host` opens outside the app (`Browser.open`). A
+/// path no route names opens nothing. Callable from any code: Bloom code runs on the main actor, which this asserts.
+public func push(href: String, transition: NavigationTransition = .automatic) { openAddress(href, replacing: false) }
+
+/// `replace(href: "/")`: goes to an address as `push(href:)` does, in place of the screen in front.
+public func replace(href: String, transition: NavigationTransition = .automatic) { openAddress(href, replacing: true) }
+
+private func openAddress(_ href: String, replacing: Bool) {
+  if href.isEmpty { return }
+  if isExternalAddress(href) {
+    if let url = BloomURL(string: href.hasPrefix("//") ? "https:" + href : href) { Browser.open(url) }
+    return
+  }
+  MainActor.assumeIsolated { _ = BloomRouter.current?.open(href: href, replacing: replacing) }
+}
+
+/// The route `href` names in the enum `R` (when it is `Routable`), type-erased for the router.
+func routeOfAddress<R>(_ href: String, erasing type: R.Type) -> AnyHashable? {
+  guard let routable = type as? any Routable.Type else { return nil }
+  return erasedRoute(href, routable)
+}
+
+private func erasedRoute<R: Routable>(_ href: String, _ type: R.Type) -> AnyHashable? {
+  routeOfAddress(href, as: type).map { AnyHashable($0) }
 }
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is accepted and iOS plays its own push for every
@@ -101,8 +312,11 @@ public struct NavigationTransition: Sendable, Equatable {
   public static func sweep(from: SweepEdge = .top) -> NavigationTransition { NavigationTransition(kind: .sweep, from: from) }
 }
 
-/// Back to the screen under this one (or closes the sheet in front).
-public func dismiss() { MainActor.assumeIsolated { BloomRouter.current?.back() } }
+/// Back to the screen under this one (or closes the sheet in front). A screen opened with `present(route)` that goes so hands back
+/// nothing (the router answers it as the screen leaves).
+public func dismiss() {
+  MainActor.assumeIsolated { BloomRouter.current?.back() }
+}
 
 /// Whose tab bar the navigation draws.
 public enum BloomTabBarStyle: Sendable { case bloom, system }
@@ -138,7 +352,11 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   let sheets: [R]
   let destination: (R) -> Destination
   @StateObject private var router = BloomRouter()
+  /// The tabs opened so far: a tab is built the first time it is in front, and kept after (as the web's and Android's tabs:
+  /// a tab never opened runs none of its screen's tasks, such as a signed-out screen's sign-in).
+  @State private var visited: Set<Int> = []
   @Environment(\.bloomTabBarStyle) private var tabBarStyle
+  @Environment(\.bloomPalette) private var palette
   /// The `NavigationPanel` the stack is drawn in (NavigationPanel.swift), none for the page's own stack.
   @Environment(\.bloomPanelHost) private var panelHost
 
@@ -157,6 +375,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         SwiftUI.ZStack {
           ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
             let front = router.selected == index
+            if front || visited.contains(index) {
             stack(index, tab.route)
               // The bar claims the bottom edge at its expanded height (the content scrolls
               // under it, and ends above it).
@@ -168,6 +387,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
               .accessibilityHidden(!front)
               // Only the tab in front drives the chrome.
               .transformPreference(BloomScrollOffsetKey.self) { if !front { $0 = 0 } }
+              .onAppear { visited.insert(index) }
+            }
           }
         }
         .overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .bottom) { y in
@@ -190,8 +411,22 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
       }
     }
     .environment(\.bloomInsideNavigation, true)
+    // A `sheets:` route (`push`, `present`): the system's sheet over the stack, its own stack inside for the screen's toolbar. Its
+    // drag down writes the router's sheet away, as `dismiss()` does, so a presentation of it is answered with nothing.
+    .sheet(item: Binding(
+      get: { router.sheet.map(BloomSheetRoute.init) },
+      set: { if $0 == nil { router.sheet = nil } }
+    )) { item in
+      if let route = item.route.base as? R {
+        SwiftUI.NavigationStack { destination(route) }
+      }
+    }
     .onAppear {
       router.sheetRoutes = Set(sheets.map { AnyHashable($0) })
+      // `push(href:)`'s addresses, read in the stack's route enum.
+      router.routeOfHref = { routeOfAddress($0, erasing: R.self) }
+      router.rootRoute = AnyHashable(root)
+      router.tabRoutes = tabs.map { AnyHashable($0.route) }
       // In a panel, the stack is the one a bare `push` drives only while its panel is the active one.
       panelHost?.router = router
       if panelHost?.isActive ?? true { BloomRouter.current = router }
@@ -202,13 +437,25 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
     let path = Binding<[AnyHashable]>(
       get: { router.paths[index] ?? [] },
       set: { router.paths[index] = $0 })
+    // The back swipe (BackGesture.swift): each screen pushed follows it whether or not it shows the system's back button.
+    // Each screen on the theme's page colour, under the bars too (the system's is white): the web's page and Android's
+    // screens are the palette's background.
+    let page = palette.color(.background)
     return SwiftUI.NavigationStack(path: path) {
       destination(start)
+        .bloomBackGesture()
+        .background(page.ignoresSafeArea())
         .navigationDestination(for: AnyHashable.self) { route in
-          if let r = route.base as? R { destination(r) }
+          if let r = route.base as? R { destination(r).bloomBackGesture().background(page.ignoresSafeArea()) }
         }
     }
   }
+}
+
+/// The router's sheet route, as the system's `.sheet(item:)` takes it.
+struct BloomSheetRoute: Identifiable {
+  let route: AnyHashable
+  var id: AnyHashable { route }
 }
 
 /// The tab bar over the stacks: the progressive blur band under it, the bar 16 above the bottom
@@ -220,6 +467,8 @@ struct TabBarHost: View {
   @State private var minimizer = BloomTabBarMinimizer()
   @State private var minimized = 0.0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// `.tabBarStyle(.bare)`: no capsule and no labels, a plate on the tab in front.
+  @Environment(\.bloomBottomBarStyle) private var barStyle
 
   var body: some View {
     GeometryReader { proxy in
@@ -229,7 +478,7 @@ struct TabBarHost: View {
         BloomProgressiveBlur(edge: .bottom, height: bottom + BloomTabBarMetrics.height + BloomTabBarMetrics.blurBleed)
         // `bottom` from the screen's edge; the band under it reaches the edge (padding the whole stack by the inset
         // after `ignoresSafeArea` lifted the band too, and left the home indicator's strip unpainted and sharp).
-        BloomTabBar(items, selection: $selection, minimized: minimized)
+        BloomTabBar(items, selection: $selection, minimized: minimized, appearance: barStyle)
           .padding(.bottom, CGFloat(bottom))
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

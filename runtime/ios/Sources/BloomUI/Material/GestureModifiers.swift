@@ -255,6 +255,15 @@ extension View {
   /// `.allowsHitTesting(false)`: presses pass through the view.
   public func bloomAllowsHitTesting(_ allows: Bool) -> some View { allowsHitTesting(allows) }
 
+  /// `.allowsHitTesting(.children)`: presses pass through the view's own area to what is under it, its children still take
+  /// theirs (a SwiftUI stack without a fill already does); `.self`: the view takes them, never its children.
+  @ViewBuilder public func bloomAllowsHitTesting(_ mode: Tokens.HitTesting) -> some View {
+    switch mode {
+    case .children: self
+    case .self: allowsHitTesting(false).overlay(Color.clear.contentShape(Rectangle()))
+    }
+  }
+
   /// `.cursor(.pointer)`: the web's pointer shape; a touch screen draws none.
   public func bloomCursor(_ cursor: Tokens.Cursor) -> some View { self }
 
@@ -349,6 +358,11 @@ extension View {
   /// `.popover($open, view)`: a floating panel; on a phone the system presents it as a sheet.
   public func bloomPopover<Panel: View>(_ isPresented: Binding<Bool>, _ panel: Panel) -> some View {
     popover(isPresented: isPresented) { panel }
+  }
+
+  /// `.popover($open, Popover { … }.side(.top))`: Bloom's popover, a floating panel on every size class (a phone's too).
+  public func bloomPopover<Content: View>(_ isPresented: Binding<Bool>, _ panel: Popover<Content>) -> some View {
+    popover(isPresented: isPresented, arrowEdge: panel.arrowEdge) { panel.presentationCompactAdaptation(.popover) }
   }
 
   /// `.fullScreenCover($open, view)`: a screen over the whole app (the media viewer).

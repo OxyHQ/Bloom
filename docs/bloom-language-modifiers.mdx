@@ -5615,6 +5615,35 @@ Whether it can float in picture in picture.
 - Signature: `.allowsPictureInPicture(value: boolean)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
+### `startsPictureInPictureAutomatically`
+
+Floats on its own in picture in picture as the reader leaves the app while it plays with its sound (where it allows it): Android's window
+(auto-enter on 12+), iOS's `canStartPictureInPictureAutomaticallyFromInline`, Chromium's `autopictureinpicture`. Off by default.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.startsPictureInPictureAutomatically(value: boolean)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onPreviousVideo`
+
+The previous video, as the picture-in-picture window's button: Android draws it in the window (with play and pause), the web gives it to the
+media session while it floats. AVKit has no such button.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onPreviousVideo(action: () => void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onNextVideo`
+
+The next video, as the picture-in-picture window's button (see `onPreviousVideo`).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onNextVideo(action: () => void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
 ### `length`
 
 How many boxes: 6 by default.

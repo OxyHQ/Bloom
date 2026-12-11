@@ -61,6 +61,13 @@ public struct GroupedSection<Content: View>: View {
   /// `.title("General")`: the section's heading (the universal `title` is the node's here).
   public func bloomTitle(_ text: String) -> Self { var s = self; s.heading = text; return s }
   public func footer(_ text: String) -> Self { var s = self; s.footnote = text; return s }
+  /// `.caption(…)`: the line under the section (its footer).
+  public func caption(_ text: String?) -> Self { var s = self; s.footnote = text; return s }
+  public func bloomTitle(_ text: String?) -> Self { var s = self; s.heading = text; return s }
+  /// What the iOS grouped list draws its own way (the inset card's radius, a row's density), kept so a chain compiles.
+  public func style(_ value: Tokens.GroupedSectionStyle) -> Self { self }
+  public func radius(_ value: Double) -> Self { self }
+  public func density(_ value: ListItemDensity) -> Self { self }
 }
 
 public struct GroupedSectionItem: View {
@@ -75,6 +82,10 @@ public struct GroupedSectionItem: View {
   var press: (@MainActor () -> Void)? = nil
   var showsChevron: Bool? = nil
   var isDestructive = false
+  /// `.disabled(on)`: the row dimmed and taking no press.
+  var isDisabled = false
+  /// `.label(…)`: what VoiceOver reads for the row, over its title.
+  var spoken: String?
   @Environment(\.bloomPalette) private var palette
 
   public init(_ title: String) { self.title = title }
@@ -90,9 +101,11 @@ public struct GroupedSectionItem: View {
     .padding(.vertical, 12)
     .frame(minHeight: 52)
     .background(palette.color(.card))
+    .opacity(isDisabled ? 0.5 : 1)
+    .disabled(isDisabled)
     if let press {
       row.bloomPress(.flat, in: Rectangle(), pressedOpacity: 0.6, action: press)
-        .accessibilityLabel(title)
+        .accessibilityLabel(spoken ?? title)
         .accessibilityValue(valueText ?? "")
     } else if trailingView == nil {
       row.accessibilityElement(children: .combine)
@@ -136,11 +149,17 @@ public struct GroupedSectionItem: View {
   public func leadingView<V: View>(_ icon: V) -> Self { var s = self; s.leadingIcon = AnyView(icon); return s }
   public func leadingView<V: View>(@ViewBuilder _ content: () -> V) -> Self { leadingView(content()) }
   public func description(_ text: String) -> Self { var s = self; s.detail = text; return s }
+  /// `.description(signedIn ? none : "…")`: no line under the title when there is none.
+  @_disfavoredOverload public func description(_ text: String?) -> Self { var s = self; s.detail = text; return s }
   public func trailing<V: View>(_ view: V) -> Self { var s = self; s.trailingView = AnyView(view); return s }
   public func trailing<V: View>(@ViewBuilder _ content: () -> V) -> Self { trailing(content()) }
   public func wrapControl(_ on: Bool = true) -> Self { var s = self; s.wraps = on; return s }
   public func chevron(_ on: Bool = true) -> Self { var s = self; s.showsChevron = on; return s }
   public func destructive(_ on: Bool = true) -> Self { var s = self; s.isDestructive = on; return s }
+  public func bloomDisabled(_ on: Bool = true) -> Self { var s = self; s.isDisabled = on; return s }
+  public func bloomLabel(_ text: String?) -> Self { var s = self; s.spoken = text; return s }
+  public func bloomHint(_ text: String) -> Self { self }
+  public func bloomTestID(_ text: String) -> Self { self }
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Self { var s = self; s.press = action; return s }
 }
 

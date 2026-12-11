@@ -1249,7 +1249,7 @@
       "overlay: the veil of the glass a floating panel is made of (a menu, a popover, a hover card, a select's list, a date picker, a dialog, a sheet), light and dark: the same glass as a bar's islands, more opaque, so what it holds reads over busy content.",
       "rim: the rim light, width dp inside the edge; its colour is the glass under it passed through vibrance (Android's glassVibrant: gain times saturation, plus lift).",
       "state: the layer a highlighted row or control lays over the glass: its content colour at hover (hover, keyboard focus, chosen) and pressed, never an opaque fill.",
-      "menuBlur: the radius in dp a menu's glass grows into as it opens. media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
+      "media: what a picture or a video sits on (canvas), the ink over it and the one scrim over it (scrim, its share of the canvas: a video's foot, the up-next and unavailable layers, the pulse); every scheme the same. scrim: the one backdrop behind every modal: color at alpha over the page blurred (blur, a CSS standard deviation in px) and saturated."
     ],
     "light": {
       "blur": 5,
@@ -1272,7 +1272,6 @@
     "tinted": { "veil": 0.72 },
     "overlay": { "light": { "veil": 0.5 }, "dark": { "veil": 0.4 } },
     "rim": { "width": 1, "vibrance": { "gain": 0.9117, "saturation": 1.29, "lift": 0.1471 } },
-    "menuBlur": 24,
     "state": { "hover": 0.1, "pressed": 0.14 },
     "media": { "canvas": "#000000", "ink": "#ffffff", "scrim": 0.6 },
     "wash": 0.08,
@@ -1388,6 +1387,10 @@
       "$comment": "`.presentationDetents([.medium, .large], selection: $detent)`: the detent the sheet rests at, both ways, as SwiftUI's: the sheet opens at it and moves to the one written there, and writes the one a drag settles on.",
       "fields": { "selection": "binding" }
     }
+  },
+  "lengths": {
+    "$comment": "A length, one contract on every platform: a token of a length set (a point value of `scales.space`, negated by a leading '-', or a share of the parent of `scales.length`: full, 1/2 … 4/5, fit, auto), any percentage of the parent ('55%', which the checker takes wherever the `length` set is read, as `edgeDistance` lists its own), or points (a number the view computes). An app's `defineTokens` length (`space: { name: \"55%\", gutter: 20 }`) is one too: a percentage is a share, a number points. The DOM writes it as CSS (a token's value, 'N%', 'Npx'); Compose as a `Dp`, a `LengthFraction` (`fillMaxWidth(f)`) or `LengthFit`, which meet in `bloomFrame(width: Any?)`; SwiftUI as `Tokens.Length`, a struct of the token as written and its measure (points, a share, fit or auto) that a string, an integer or a float literal makes, and every set listed here is that one type (`Tokens.Space`, `Tokens.Padding`… are its aliases), with a computed number a `Double`. A share is of the room the parent offers where a frame reads it (width, height and their bounds) and where a pinned view's edge does; where a gap or a padding reads one the native platforms have no twin of CSS's percentage padding, and it is no room.",
+    "sets": ["length", "space", "padding", "margin", "edgeDistance", "columnWidth", "panelWidth"]
   },
   "points": {
     "$comment": "The parameters that take points besides their tokens: a number the view computes as it renders (a size from a prop, a column's width from its container, an inset), as SwiftUI's .frame, .position and .zIndex take any CGFloat and Double. Geometry: a frame's lengths, a pinned view's edges, its stacking order, its offset from where it is laid out (a glyph nudged by a size's own amount), its turn in degrees (SwiftUI's .rotationEffect(.degrees(angle)), an angle the view computes), its scale (SwiftUI's .scaleEffect(s), a factor the view computes: a sticker pinched to its size); and a padding the view computes (a thread's indent times its depth, a bar's measured height plus a gap), the same rule. An aspect ratio is a number already (a literal 16 / 9 or a media's own ratio), not a token. Spacing between views, type and colour stay tokens, and a number written out is a token ('44'), never a literal (the compiler rejects one).",
@@ -2273,6 +2276,9 @@
     "controls": ["videoControls"],
     "loops": ["value?"],
     "allowsPictureInPicture": ["value"],
+    "startsPictureInPictureAutomatically": ["value"],
+    "onPreviousVideo": ["value"],
+    "onNextVideo": ["value"],
     "onTimeUpdate": ["value"],
     "onEnded": ["value"],
     "length": ["value"],
@@ -3718,6 +3724,7 @@
         "scrollable",
         "sizing",
         "bleed",
+        "keyboardAvoiding",
         "interactiveDismissDisabled",
         "onDismissAttempt",
         "manualActivation",
@@ -3729,7 +3736,11 @@
         "label",
         "id"
       ],
-      "params": { "material": ["sheetMaterial"], "maxWidth": ["value"] }
+      "params": {
+        "material": ["sheetMaterial"],
+        "maxWidth": ["value"],
+        "keyboardAvoiding": ["value?"]
+      }
     },
     "sidebar": {
       "constructors": ["Sidebar"],
@@ -4529,6 +4540,9 @@
         "contentFit",
         "nativeControls",
         "allowsPictureInPicture",
+        "startsPictureInPictureAutomatically",
+        "onPreviousVideo",
+        "onNextVideo",
         "poster",
         "videoGravity",
         "controls",

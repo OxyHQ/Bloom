@@ -1330,6 +1330,73 @@ The platform's cryptographically secure random generator.
 
 `bytes` (each 0 to 255) as base64url without padding (RFC 4648 section 5).
 
+## SecretVault
+
+Bloom (I/O): `SecretVault`, bytes kept secret on the device: keys, seeds, the storage key of a local database.
+
+```swift
+let vault = SecretVault(name: "allo.\(accountId)")
+try await vault.put(SecureRandom.bytes(32), for: "instance-signing", policy: .thisDeviceOnly)
+let key = try await vault.get("instance-signing")        // [Int]? (each 0 to 255), none when absent
+try await vault.delete("instance-signing")
+try await vault.wipe()                                   // every key of the vault, and its wrapping key
+
+```
+
+Every call is asynchronous (the platforms' key stores and disks are), and a value is never kept readable at rest:
+
+- **Web**: IndexedDB (database `bloom.secret-vault`). Each vault has one AES-256-GCM `CryptoKey` made with
+  `extractable: false` and stored by structured clone, so it is never exported and its bytes never reach script or disk in
+  the clear; it seals each value with a fresh 12-byte IV and additional data binding the vault's name and the key's, so a
+  sealed value moved to another key does not open. The first `put` asks for persistent storage
+  (`navigator.storage.persist()`). Nothing goes to `localStorage` or `sessionStorage`. This stops export and reading the
+  browser's files from disk; it does not stop a malicious script running in the same origin, which can call the vault as
+  the app does, so keep secrets on an origin that runs only the app's own code. Without WebCrypto (a page served over plain
+  `http` other than `localhost`) every call throws `.unavailable`.
+- **Android**: one AndroidKeyStore AES-256-GCM key per vault (its alias derived from the vault's name; StrongBox where the
+  device has one, else the TEE), usable while the device is locked, so a push handler can open a value in the background, and
+  with no user authentication. The sealed values live in the app's `noBackupFilesDir`, which Android never backs up or
+  moves to another device (a restored copy without its Keystore key could not be opened anyway). Disk and Keystore work runs
+  off the main thread.
+- **iOS**: Keychain generic passwords, service the vault's name, account the key, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
+  and never synchronizable (iCloud Keychain never sees them).
+- **Tests** (`bloom test`, Bun or Node with WebCrypto and no IndexedDB): the web's sealing over an in-memory store, so what
+  would reach the disk is only ever the sealed value.
+
+`SecureStore` stays what it was (synchronous strings; `localStorage` on the web): never keep a key there on the web.
+
+Later: a shared Keychain access group (a Notification Service Extension reading the vault) and a Secure Enclave key wrapping
+the iOS items; more `SecretPolicy` cases.
+
+### `enum SecretPolicy: Equatable`
+
+Where a secret may go beyond this app on this device.
+
+- `case thisDeviceOnly`: Only this device: never synchronised (iCloud Keychain) or backed up, and lost with the app. The default, and today the only policy; others (a value a backup may carry, one that needs the person's authentication) would be added beside it.
+
+### `enum SecretVaultError: Error, Equatable`
+
+Why a `SecretVault` call failed.
+
+- `case unavailable`: This platform cannot keep secrets here: no WebCrypto (a page over plain `http`), no IndexedDB the browser lets the page open, no usable key store.
+- `case unreadable`: The value is there but does not open: its wrapping key is gone (the app's data restored without its Keystore key, the site's storage partly cleared) or the stored value was altered. Delete it and make a new one.
+- `case invalidValue`: A byte outside 0 to 255 was given to `put`.
+- `case failed`: The store refused the read or the write (the disk full, the database closed under the call).
+
+### `struct SecretVault: Equatable`
+
+Bytes kept secret on the device, under one name: wrapped by a key the platform's key store holds, never readable at rest.
+
+- `let name: String`: The vault's namespace (`"allo.<accountId>"`): vaults with different names never see each other's keys.
+
+### `extension SecretVault`
+
+- `func put(_ bytes: [Int], for key: String, policy: SecretPolicy = .thisDeviceOnly) async throws`: Stores `bytes` (each 0 to 255) at `key`, replacing what was there.
+- `func get(_ key: String) async throws -> [Int]?`: The bytes at `key`, or `none` when there are none.
+- `func delete(_ key: String) async throws`: Removes `key` (nothing when it is absent).
+- `func wipe() async throws`: Removes every key of the vault, and the key that wrapped them: what was sealed under it can never be opened again.
+- `func keys() async throws -> [String]`: Every key of the vault, in order.
+
 ## Haptics
 
 Bloom (I/O): a short tap of the phone's vibration motor the program asks for, for the moments a finger meets something: a
@@ -1586,7 +1653,8 @@ Where `Browser.open` shows an address.
 
 The system's browser.
 
-- `static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool`: Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the browser) on Android. False when there is nothing to show it in.  if let next = session.successURL { _ = Browser.open(next, target: .sameTab) }
+- `static func scrollPageToTop() -> Bool`: Shows `url` outside the app: a new tab on the web (`.sameTab`: this one, leaving the app), a Custom Tab (or the browser) on Android. False when there is nothing to show it in.  if let next = session.successURL { _ = Browser.open(next, target: .sameTab) } The page back to its top, smoothly, when the window is scrolled down (a screen's reselect: `Tab.onReselect`, a destination pressed again): true when it moved, false at the top already or off the web, where a list goes back itself.  if !Browser.scrollPageToTop() { reload() }
+- `static func open(_ url: URL, target: BrowserTarget = .newTab) -> Bool`
 - `static var origin: String?`: The origin of the page the app runs in (`https://app.example.com`: scheme, host and a port that is not the default), as a browser compares origins. `none` off the web, and for a page whose origin is opaque (a `file:` page).
 - `static var fragment: String?`: The fragment of the page's address, without its `#` (`cs=…` of `/c/cs_1#cs=…`), read as it is now. A page handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the fragment. `none` off the web, and when the address has none.
 
@@ -1777,6 +1845,32 @@ What a video says is playing to the system's media controls (`Video(…).nowPlay
 - `let title: String`
 - `var artist: String?`
 - `var artwork: String?`
+
+## AudioSession
+
+Bloom (media): the app's one audio session (ADR 0017). Whether media plays with sound is one choice for the whole app, kept on the
+device: unmuting any video (a feed's, a post's, Watch, Clips, a story, the dock) unmutes them all, now and at the next launch, and
+muting likewise. Every `Video` reads it; a player is silent when it says `.muted()` (a GIF, a preview) or when the session is muted.
+
+```swift
+private let audio = AudioSession.shared
+Button(Icon(audio.isMuted ? .volumeMute : .volumeUp)).onPress { audio.toggleMuted() }     // what `MuteButton` (BloomUI) is
+
+```
+
+One source holds the sound at a time: a video that starts with its sound pauses the one that had it (the shell's dock is told it was
+superseded). The platform's rules come with it:
+
+- **Web.** A page may start sound only after the person touched it (the browser's autoplay policy): a page opened fresh plays muted
+  whatever was saved (`isLocked`) and its first gesture brings the saved sound back; a sound the browser refuses locks it again until the
+  next one. The press of a mute button that unlocks the page turns the sound on. Where nothing was saved the web starts muted.
+- **Android.** The sound takes the system's audio focus only while a video sounds (a muted feed never stops the person's music): another
+  app's sound or a call pauses it for good or for a while (it resumes after a transient loss) and ducks it for a short sound; headphones
+  unplugged pause it; the phone on silent plays muted until the person unmutes. Where nothing was saved it starts with sound.
+- **iOS.** The silent switch is AVAudioSession's ambient category while muted; sound is its playback category.
+
+### `final class AudioSession`
+
 
 ## Gallery
 
@@ -2416,6 +2510,7 @@ The system's photo picker, and the system's camera.
 The device's own photos and videos, newest first, read in place (a camera's gallery tile, an in-app picker's grid). It needs the photos permission (`Permissions.request(.photos)`); without it, and on the web, it gives none.  if let last = (await PhotoLibrary.recent(limit: 1)).first { tile = last.url }
 
 - `static func recent(limit: Int = 30) async -> [PickedDocument]`: The newest `limit` photos and videos, newest first; none without the permission or where there is no library.
+- `static func save(_ url: URL, name: String, mimeType: String) async -> Bool`: Saves the picture or the video at `url` (a file the app made) into the device's photos, in an album named after the app (Android 10 and later: no permission is asked), or downloads it as `name` on the web. False when it could not be saved.  if await PhotoLibrary.save(story.url, name: story.name, mimeType: story.mimeType) { toast("Saved") }
 
 ### `struct VideoMetadata: Equatable`
 
@@ -2795,6 +2890,168 @@ Changes images and writes them again.
 What `ImageManipulator` throws when it has no image to give.
 
 - `let message: String`
+
+## MediaRender
+
+Bloom (media): pictures and videos made on the device from what the app draws, as a story or a reel editor makes them.
+
+```swift
+@State private var snapshot = ViewSnapshot()
+...
+SnapshotView(snapshot: snapshot) { ZStack { words; drawing } }          // what the editor drew over the picture
+Placed(layout: placed) { Filtered(matrix: MEDIA_WARM) { Image(photo).contentFit(.contain) } }   // moved, sized, turned; a colour filter
+...
+let overlay = await snapshot.image(width: 1080, height: 1920)          // a PNG, clear where nothing was drawn
+let story = await MediaRender.compose(photo, video: false, layout: placed, ground: ["#203040", "#101820"],
+                                      filter: MEDIA_WARM, overlay: overlay?.url)
+let loop = await MediaRender.boomerang(clip)                            // forwards, backwards, three times
+let reel = await MediaRender.join([one, two], onProgress: { share in progress = share })
+
+```
+
+`SnapshotView` records what its content draws, and `ViewSnapshot.image` replays it at the size asked for (a display list, so words
+and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `Filtered` draws its
+content through a colour matrix: a layer whose paint carries the matrix on Android (a video's picture too), an SVG `feColorMatrix` on the web;
+`Placed` moves, sizes and turns its content as `compose` places media (a layer's transform, a CSS transform on the web).
+`MediaRender.compose` writes a picture or a video of the frame asked for: the ground (a gradient top to bottom), the media placed by
+its `MediaLayout` (fitted or filling at scale 1, then moved, sized and turned about its middle), filtered by the same matrix, and the
+overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
+Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
+encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
+files are the app's (its cache), each a `file:` URL an upload reads. The web keeps the same contract with a browser's means:
+`ViewSnapshot.image` draws the content as the page does (each element with its computed style, pictures and fonts inlined, in an SVG
+`foreignObject` on a canvas), `compose` draws a picture on a canvas (a JPEG) and plays a video once into one, recorded with its sound by
+`MediaRecorder` (an MP4 where the browser records one, else a WebM), each a `blob:` URL; a boomerang and a join give none there.
+
+### `typealias ViewSnapshotSession`
+
+The runtime's recorder of a view's drawing.
+
+### `struct ColorMatrix: Equatable`
+
+A colour matrix: four rows (red, green, blue, alpha out) of five numbers (the red, green, blue and alpha in, and an offset from 0 to 1), as Android's `ColorMatrix` and SVG's `feColorMatrix` read them.
+
+- `let values: [Double]`: The twenty numbers, row by row.
+
+### `extension ColorMatrix`
+
+- `static let identity`: Colours as they are.
+- `static func saturation(_ amount: Double) -> ColorMatrix`: Colours `amount` times as vivid (0 is grey, 1 as they are).
+- `static func brightness(_ amount: Double) -> ColorMatrix`: Every channel `amount` lighter (-1 to 1).
+- `static func contrast(_ amount: Double) -> ColorMatrix`: The contrast `amount` times (1 as it is), about the middle grey.
+- `static func channels(red: Double = 1.0, green: Double = 1.0, blue: Double = 1.0, lift: Double = 0.0) -> ColorMatrix`: Each channel scaled and lifted: `red`, `green`, `blue` times, plus `lift` (a fade lifts the blacks).
+- `static func warmth(_ amount: Double) -> ColorMatrix`: Warmer (more red, less blue) by `amount` (-1 cooler to 1 warmer).
+- `static func sepia(_ amount: Double) -> ColorMatrix`: Sepia, `amount` of it (0 none, 1 all).
+- `func then(_ next: ColorMatrix) -> ColorMatrix`: This matrix, then `next` over what it gave.
+- `func mixed(_ amount: Double) -> ColorMatrix`: This matrix at `amount` of its strength (0 is the identity, 1 the matrix itself).
+- `var isIdentity: Bool`: Whether it leaves colours as they are.
+
+### `struct MediaLayout: Equatable`
+
+Where a picture or a video stands in the frame `MediaRender.compose` makes: at scale 1 it fits inside the frame whole (`fill` false) or covers it (`fill` true); then it is sized `scale` times and turned `rotation` degrees (clockwise) about its middle, and its middle stands at `x`, `y` (fractions of the frame).
+
+- `var x: Double`
+- `var y: Double`
+- `var scale: Double`
+- `var rotation: Double`
+- `var fill: Bool`
+
+### `struct MediaProbe: Equatable`
+
+A picture or a video, as `MediaRender.probe` reads it: its size upright and the colours of its top and its foot.
+
+- `let width: Double`
+- `let height: Double`
+- `let top: String`: `#rrggbb`: the average of its top quarter and of its bottom quarter (a ground's gradient behind it).
+- `let bottom: String`
+- `let thumbnail: URL?`: A still of it, 320 across at most (a video's first frame): a strip of clips' thumbnails.
+
+### `struct RenderedMedia: Equatable`
+
+A picture or a video `MediaRender` made, as a file the app owns.
+
+- `let url: URL`: A `file:` URL on Android.
+- `let name: String`
+- `let size: Int?`
+- `let mimeType: String`: `image/jpeg`, `image/png` or `video/mp4`.
+- `let duration: Double`: A video's length in seconds (0 for a picture).
+
+### `struct MediaClip: Equatable`
+
+One clip `MediaRender.join` plays: its file, the part kept (`start` to `end` seconds; an `end` of 0 runs to its end) and its speed (0.5 half as fast, 2 twice).
+
+- `let url: URL`
+- `var start: Double`
+- `var end: Double`
+- `var speed: Double`
+
+### `struct MediaMusic: Equatable`
+
+A song played under a joined clip in place of its own sound: its file or address, the second it starts at and how long it plays.
+
+- `let url: URL`
+- `var start: Double`
+- `var length: Double`
+
+### `final class ViewSnapshot`
+
+Records what a `SnapshotView` draws, for `image(width:height:)`. Hold it in a `@State`.
+
+### `struct SnapshotView: View`
+
+Its content, drawn as it is, and recorded for its `ViewSnapshot`.
+
+- `let snapshot: ViewSnapshot`
+- `let content: View`
+- `var body: some View`
+
+### `struct Filtered: View`
+
+Its content drawn through a colour matrix (a picture's or a video's filter), on the GPU (Android, and the web).
+
+- `let matrix: ColorMatrix`
+- `let content: View`
+- `var body: some View`
+
+### `struct Placed: View`
+
+Its content as big as its frame, then placed by `layout` as `MediaRender.compose` places media (`layout.fill` is the content's own: an image's `.contentFit`): sized and turned about its middle, its middle moved to `layout.x`, `layout.y` of the frame. An editor's picture moved by two fingers draws as the file it bakes.
+
+- `let layout: MediaLayout`
+- `let content: View`
+- `var body: some View`
+
+### `enum MediaRender`
+
+Pictures and videos made on the device.
+
+- `static func probe(_ url: URL, video: Bool) async -> MediaProbe?`: The size and the top and foot colours of the picture or video at `url`; none where it cannot be read.
+- `static func compose(_ url: URL?, video: Bool, width: Double = 1080.0, height: Double = 1920.0, layout: MediaLayout = MediaLayout(), ground: [String] = ["#000000"], filter: ColorMatrix = ColorMatrix.identity, overlay: URL? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a JPEG; a video an MP4 (H.264, its sound kept; a WebM in a browser that records no MP4). `onProgress` hears a video's share done, 0 to 1. None when it cannot be made.
+- `static func boomerang(_ url: URL, seconds: Double = 1.0, loops: Int = 3) async -> RenderedMedia?`: A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times, silent. None when it cannot be made, and on the web.
+- `static func join(_ clips: [MediaClip], music: MediaMusic? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia?`: `clips` one after another as one video (each cut to its part, at its speed), its sound kept, or `music` in its place. None when it cannot be made, and on the web.
+
+## FileDrop
+
+Bloom (I/O): files dropped onto a view from the desktop or another window, as a browser's drag and drop gives them.
+
+```swift
+FileDrop(onDrop: { files in if let picture = files.first { attach(picture) } }) {
+  Editor()
+}
+
+```
+
+Each file is a `PickedDocument` (Documents.bloom), as a picker's: its `blob:` URL on the web, its name, size and MIME type. The web
+listens for the drop on the content (a file dragged over it is taken, a drop of anything else is left to the page); Android and iOS
+draw the content as it is (a phone's files come from the pickers).
+
+### `struct FileDrop: View`
+
+Its content, taking the files dropped onto it (the web's drag and drop).
+
+- `let onDrop: ([PickedDocument]) -> Void`: The files dropped, in their order.
+- `let content: View`
+- `var body: some View`
 
 ## Regex
 
@@ -3221,7 +3478,7 @@ A person's picture in a destination's glyph place (an app's Profile: the reader'
 
 ### `struct Tab<R>`
 
-A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))` draws a person's picture in the glyph's place.
+A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"home"`, `"settings"`). `.badge(.dot)` marks it with something new there (announced as "New activity"). The route may carry values (`Route.profile(handle: me)`: the reader's own page) and may change as the app draws the stack again: the tab is then that route, and it stays selected if it was. `.onSelect { }` makes a press the app's instead of the navigator's (a signed-out reader's Profile opens the sign-in in place): the tab is not selected and nothing is pushed. `.avatar(DestinationAvatar(url:name:))` draws a person's picture in the glyph's place. `.onReselect { }` is what a press on the tab already in front, at its root, does (a feed back to its top and read again): the tab stays selected and nothing is pushed.
 
 - `let route: R`
 - `let title: String`
@@ -3229,8 +3486,10 @@ A page of the tab bar: its route, its title and its icon (a Bloom icon name, `"h
 - `var marker: TabBadge?`
 - `var action: (() -> Void)?`
 - `var picture: DestinationAvatar?`
+- `var reselect: (() -> Void)?`
 - `func badge(_ badge: TabBadge?) -> Tab<R>`: The tab with a badge on it (`none` takes it off).
 - `func onSelect(_ action: () -> Void) -> Tab<R>`: The tab whose press runs `action` instead of selecting it.
+- `func onReselect(_ action: () -> Void) -> Tab<R>`: The tab whose press, while it is already in front at its root, runs `action` (the screen's reselect: back to the top, read again).
 - `func avatar(_ picture: DestinationAvatar?) -> Tab<R>`: The tab with a person's picture in its glyph's place (`DestinationAvatar`: its `url`, else the initial of its `name`, else Bloom's empty avatar; a skeleton disc while `loading`); `none` gives the glyph back.
 
 ### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, leading: View? = none, leadingOpen: Binding<Bool>? = none, destination: (R) -> View) -> View`
@@ -3408,7 +3667,7 @@ Which button of a three-way dialog (`choose`) the person pressed.
 - `case alternate`: The second button (`alternateLabel`): another way on, as "Discard" beside "Save draft".
 - `case cancel`: The cancel button, or the dialog dismissed (the backdrop, Escape, back).
 
-### `func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false) async -> DialogChoice`
+### `func choose(title: String, message: String? = none, confirmLabel: String, alternateLabel: String, cancelLabel: String? = none, destructiveAlternate: Bool = false, destructiveConfirm: Bool = false) async -> DialogChoice`
 
 Asks the person to choose between two ways on, or neither: the confirm button (primary), the alternate one (in the negative colour when `destructiveAlternate`), and cancel (the locale's "Cancel" without `cancelLabel`), stacked in that order. Dismissing the dialog is `.cancel`, and it opens on cancel when the alternate is destructive, so Enter never discards.
 

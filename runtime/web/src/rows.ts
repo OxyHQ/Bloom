@@ -4,13 +4,8 @@
 
 import { glass } from './glass';
 import { bind, type Child, el, insert, variant } from './core';
-import { Icon, type BloomElement } from './nodes';
+import { Icon, own, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 // ---- IconCircle -------------------------------------------------------------------------------------
 

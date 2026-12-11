@@ -31,6 +31,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Appearance.bloom", include_str!("../../../../stdlib/Bloom/Appearance.bloom")),
     ("Pasteboard.bloom", include_str!("../../../../stdlib/Bloom/Pasteboard.bloom")),
     ("SecureRandom.bloom", include_str!("../../../../stdlib/Bloom/SecureRandom.bloom")),
+    // Bytes kept secret on the device, async, never readable at rest (`SecretVault`): IndexedDB under a non-extractable
+    // `CryptoKey` on the web, the Keystore on Android, the Keychain on iOS.
+    ("SecretVault.bloom", include_str!("../../../../stdlib/Bloom/SecretVault.bloom")),
     // A short tap of the vibration motor (`Haptics.selection()`, `Haptics.impact(.medium)`).
     ("Haptics.bloom", include_str!("../../../../stdlib/Bloom/Haptics.bloom")),
     // A QR code's modules and the view that draws them, pure Bloom (`QRCode`, `QRCodeView`).
@@ -46,6 +49,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("PasteboardNative.bloom", include_str!("../../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../../stdlib/Bloom/Video.bloom")),
+    // The app's one sound choice, kept on the device, that every `Video` reads (`AudioSession.shared`, ADR 0017).
+    ("AudioSession.bloom", include_str!("../../../../stdlib/Bloom/AudioSession.bloom")),
     // `GalleryMedia`: a picture of the media viewer (`Gallery`).
     ("Gallery.bloom", include_str!("../../../../stdlib/Bloom/Gallery.bloom")),
     ("Illustration.bloom", include_str!("../../../../stdlib/Bloom/Illustration.bloom")),
@@ -67,6 +72,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
     ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
+    // A view recorded and replayed as a picture, a colour filter, and pictures and videos made on the device (`MediaRender`).
+    ("MediaRender.bloom", include_str!("../../../../stdlib/Bloom/MediaRender.bloom")),
+    // Files dropped onto a view (`FileDrop`): the web's drag and drop.
+    ("FileDrop.bloom", include_str!("../../../../stdlib/Bloom/FileDrop.bloom")),
     ("Regex.bloom", include_str!("../../../../stdlib/Bloom/Regex.bloom")),
     ("Validation.bloom", include_str!("../../../../stdlib/Bloom/Validation.bloom")),
     ("Logger.bloom", include_str!("../../../../stdlib/Bloom/Logger.bloom")),
@@ -103,6 +112,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("device-location.ts", include_str!("../../../../stdlib/Bloom/device-location.ts")),
     // `ImageManipulator` on the web: `createImageBitmap` and a canvas (`OffscreenCanvas` or `<canvas>`), no React.
     ("image-manipulator.ts", include_str!("../../../../stdlib/Bloom/image-manipulator.ts")),
+    // `MediaRender` on the web: `SnapshotView` drawn as it is, `Filtered` through an SVG `feColorMatrix`, no file made.
+    ("media-render.ts", include_str!("../../../../stdlib/Bloom/media-render.ts")),
+    // `FileDrop` on the web: a drag of files over the content and their drop.
+    ("file-drop.ts", include_str!("../../../../stdlib/Bloom/file-drop.ts")),
     // A view's read of the preferred locale and the stores, each its own file, imported by the one
     // standard library file that needs it.
     ("locale-hook.ts", include_str!("../../../../stdlib/Bloom/locale-hook.ts")),
@@ -113,6 +126,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("stores.ts", include_str!("../../../../stdlib/Bloom/stores.ts")),
     // `SecureRandom`'s generator, `crypto.getRandomValues` (no React).
     ("secure-random.ts", include_str!("../../../../stdlib/Bloom/secure-random.ts")),
+    // `SecretVault`'s store: IndexedDB and WebCrypto (memory where there is no IndexedDB, as in `bloom test`), no React.
+    ("secret-vault.ts", include_str!("../../../../stdlib/Bloom/secret-vault.ts")),
     // `Haptics`' effects on the web, `navigator.vibrate` where the browser has it.
     ("haptic-feedback.ts", include_str!("../../../../stdlib/Bloom/haptic-feedback.ts")),
     // `AppLifecycle`'s page visibility, and `Browser`'s `window.open` and popup messages (no React).
@@ -136,6 +151,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Dialogs.bloom's: a card over a dimmed page, no React.
     ("system-dialogs.ts", include_str!("../../../../stdlib/Bloom/system-dialogs.ts")),
     ("players.ts", include_str!("../../../../stdlib/Bloom/players.ts")),
+    // `AudioSession` on the web: the DOM runtime's session, from the video pool's entry (not `audio.ts`, which a case-blind file system
+    // could read as `Audio.ts`).
+    ("audio-session.ts", include_str!("../../../../stdlib/Bloom/audio-session.ts")),
     // `Illustration.bloom`'s drawing: an inline `<svg>` painted with the theme's variables, no React, imported only by the module
     // of an illustration a view draws (not `illustration.ts`, which a case-blind file system reads as `Illustration.ts`).
     ("illustration-canvas.ts", include_str!("../../../../stdlib/Bloom/illustration-canvas.ts")),

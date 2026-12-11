@@ -72,6 +72,9 @@ public struct Text: View, TextRunConvertible {
   /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: the words' own shadow, for legibility over a picture (CSS's `text-shadow`,
   /// Android's TextStyle shadow): the one shadow Bloom draws (ADR 0015 allows a text's, as Android's).
   var textShadow: TextShadowPaint?
+  /// `.onPress { … }` on a text (a mention, a link drawn by the app): a press runs it, the text staying a text (a run of a
+  /// `Text([…])` keeps its look; the whole text takes the press).
+  var press: (@MainActor () -> Void)?
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -88,6 +91,15 @@ public struct Text: View, TextRunConvertible {
 
   /// `Text(words.map { … })`: a list of runs.
   public init(_ parts: [Text]) { runs = parts.flatMap { $0.textRuns } }
+
+  /// `Text(..runs.map { r in … })` whose parts are not all text (a mention's hover card, a chip): the parts flow in lines as
+  /// words do, each in the text's font and ink (a web paragraph's inline boxes).
+  public init(_ parts: [AnyView]) {
+    runs = []
+    inlineViews = parts
+  }
+
+  var inlineViews: [AnyView]? = nil
 
   public var textRuns: [TextRun] {
     runs.map { run in
@@ -128,6 +140,18 @@ public struct Text: View, TextRunConvertible {
   }
 
   public var body: some View {
+    if let parts = inlineViews {
+      BloomWrapLayout(gap: 0, lineGap: 0) {
+        ForEach(parts.indices, id: \.self) { parts[$0] }
+      }
+      .environment(\.bloomInk, merged(own, over: ink))
+      .lineLimit(maxLines)
+    } else {
+      runsBody
+    }
+  }
+
+  @ViewBuilder private var runsBody: some View {
     let whole = linked(merged(own, over: ink))
     let base = style(whole)
     let leading = base.leading
@@ -150,6 +174,7 @@ public struct Text: View, TextRunConvertible {
       .truncationMode(truncation)
       .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
       .modifier(TextShadowModifier(paint: textShadow))
+      .modifier(TextPress(action: press))
     if liveRegion == .none {
       text
     } else {
@@ -223,6 +248,7 @@ public struct Text: View, TextRunConvertible {
 
   public func bloomTracking(_ token: Tokens.Tracking) -> Text { bloomTracking(.em(token.value)) }
 
+  public func bloomTracking(_ points: Double) -> Text { bloomTracking(.points(points)) }
   public func bloomTracking(_ amount: BloomTracking) -> Text { var t = self; t.own.tracking = amount; return t }
 
   public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; t.own.pointSize = nil; return t }
@@ -320,5 +346,20 @@ struct TextShadowModifier: ViewModifier {
 extension Text {
   /// `.textShadow("0 1px 3px rgb(0 0 0 / 0.8)")`: a CSS text shadow under the words.
   public func textShadow(_ css: String) -> Text { var t = self; t.textShadow = TextShadowPaint(css: css); return t }
+}
+struct TextPress: ViewModifier {
+  let action: (@MainActor () -> Void)?
+  @ViewBuilder func body(content: Content) -> some View {
+    if let action {
+      content.contentShape(Rectangle()).onTapGesture { action() }.accessibilityAddTraits(.isButton)
+    } else {
+      content
+    }
+  }
+}
+
+extension Text {
+  /// `.onPress { … }`: the text, pressable.
+  public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Text { var t = self; t.press = action; return t }
 }
 #endif

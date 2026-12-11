@@ -20,6 +20,9 @@ import {
   m$controls,
   m$onCaption,
   m$nowPlaying,
+  m$onNextVideo,
+  m$onPreviousVideo,
+  m$startsPictureInPictureAutomatically,
   m$scrollTargetBehavior,
   m$startAt,
   VirtualList,
@@ -40,6 +43,7 @@ import {
   videoSeek,
   videoWarm,
 } from '../video';
+import { audioMuted, resetAudioSession } from '../audio-session';
 
 class Model extends Observable {
   isMuted = false;
@@ -76,6 +80,8 @@ function decoded(video: HTMLVideoElement | null): void {
 let played: { element: HTMLVideoElement; muted: boolean; connected: boolean }[] = [];
 
 beforeEach(() => {
+  // A page the person touched, sound on: each test starts from the same audio session.
+  resetAudioSession({ muted: false });
   played = [];
   setVideoDecoders(1);
   // jsdom has no media: the element's play and pause only flip what the pool reads.
@@ -305,6 +311,8 @@ describe('a paging list keeps the videos beside the front ready', () => {
   test('a warm player never takes another’s decoder: it waits for one to come free', () => {
     videoPager(true);
     const models = ['a', 'b', 'c', 'd'].map((n) => new Model(`https://x/${n}.mp4`));
+    // Silent, so both may play at once (two with their sound would be one source too many: the audio session's test below).
+    for (const m of models) m.isMuted = true;
     for (const m of models.slice(0, 3)) videoWarm(m, true);
     videoPlay(models[0] as Model);
     videoWarm(models[3] as Model, true);
@@ -566,6 +574,32 @@ describe('the system media controls', () => {
     dispose();
     expect(fake.metadata).toBeNull();
     expect(handlers.get('play')).toBeNull();
+  });
+
+  test("floating in picture in picture, the window's previous and next are the app's, withdrawn as it comes back", async () => {
+    const model = new Model('https://x/a.mp4');
+    const went: string[] = [];
+    const { host, dispose } = mounted(() =>
+      m$onPreviousVideo(
+        m$onNextVideo(m$startsPictureInPictureAutomatically(Video(model), true), () =>
+          went.push('next'),
+        ),
+        () => went.push('previous'),
+      ),
+    );
+    videoPlay(model);
+    await Promise.resolve();
+    const video = host.querySelector<HTMLVideoElement>('.bl-video-el');
+    // Chromium's own: it floats as the reader leaves while it plays.
+    expect(video?.hasAttribute('autopictureinpicture')).toBe(true);
+    video?.dispatchEvent(new Event('enterpictureinpicture'));
+    handlers.get('nexttrack')?.({});
+    handlers.get('previoustrack')?.({});
+    expect(went).toEqual(['next', 'previous']);
+    video?.dispatchEvent(new Event('leavepictureinpicture'));
+    expect(handlers.get('nexttrack')).toBeNull();
+    expect(handlers.get('previoustrack')).toBeNull();
+    dispose();
   });
 });
 

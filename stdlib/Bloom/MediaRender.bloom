@@ -1,0 +1,301 @@
+// Bloom (media): pictures and videos made on the device from what the app draws, as a story or a reel editor makes them.
+//
+//     @State private var snapshot = ViewSnapshot()
+//     ...
+//     SnapshotView(snapshot: snapshot) { ZStack { words; drawing } }          // what the editor drew over the picture
+//     Placed(layout: placed) { Filtered(matrix: MEDIA_WARM) { Image(photo).contentFit(.contain) } }   // moved, sized, turned; a colour filter
+//     ...
+//     let overlay = await snapshot.image(width: 1080, height: 1920)          // a PNG, clear where nothing was drawn
+//     let story = await MediaRender.compose(photo, video: false, layout: placed, ground: ["#203040", "#101820"],
+//                                           filter: MEDIA_WARM, overlay: overlay?.url)
+//     let loop = await MediaRender.boomerang(clip)                            // forwards, backwards, three times
+//     let reel = await MediaRender.join([one, two], onProgress: { share in progress = share })
+//
+// `SnapshotView` records what its content draws, and `ViewSnapshot.image` replays it at the size asked for (a display list, so words
+// and paths are drawn sharp at that size, pictures from their own pixels): Compose's `GraphicsLayer` on Android. `Filtered` draws its
+// content through a colour matrix: a layer whose paint carries the matrix on Android (a video's picture too), an SVG `feColorMatrix` on the web;
+// `Placed` moves, sizes and turns its content as `compose` places media (a layer's transform, a CSS transform on the web).
+// `MediaRender.compose` writes a picture or a video of the frame asked for: the ground (a gradient top to bottom), the media placed by
+// its `MediaLayout` (fitted or filling at scale 1, then moved, sized and turned about its middle), filtered by the same matrix, and the
+// overlay over it. A picture is drawn with Android's `Canvas` and written as a JPEG; a video is encoded on the device by Media3's
+// Transformer (the hardware encoder) with one GL pass doing the same, its sound kept. `boomerang` decodes a short video's frames and
+// encodes them forwards and backwards; `join` cuts each clip to its part and plays them one after another, each at its speed. The
+// files are the app's (its cache), each a `file:` URL an upload reads. The web keeps the same contract with a browser's means:
+// `ViewSnapshot.image` draws the content as the page does (each element with its computed style, pictures and fonts inlined, in an SVG
+// `foreignObject` on a canvas), `compose` draws a picture on a canvas (a JPEG) and plays a video once into one, recorded with its sound by
+// `MediaRecorder` (an MP4 where the browser records one, else a WebM), each a `blob:` URL; a boomerang and a join give none there.
+
+extern module "./media-render" {
+  private func snapshotSession() -> ViewSnapshotSession
+  private func snapshotSurface(_ session: ViewSnapshotSession, _ content: View) -> View
+  /// The content as a PNG of `width` × `height` pixels: its URL, name, size in bytes, MIME type; none when nothing was drawn yet.
+  private func snapshotCapture(_ session: ViewSnapshotSession, _ width: Double, _ height: Double) async throws -> [String]
+  private func filteredSurface(_ matrix: [Double], _ content: View) -> View
+  /// The content at its frame's size, then sized `scale` times and turned about its middle, its middle moved to `x`, `y` of the frame.
+  private func placedSurface(_ placement: [Double], _ content: View) -> View
+  /// The media's width and height upright (a video's first frame), the colours of its top and its foot (`#rrggbb`) and a still of it
+  /// (a JPEG's URL), as five strings.
+  private func mediaProbe(_ url: String, _ video: Bool) async throws -> [String]
+  /// The frame made: its URL, name, size, MIME type and length in seconds (0 for a picture).
+  private func mediaCompose(
+    _ url: String,
+    _ video: Bool,
+    _ frame: [Double],
+    _ ground: [String],
+    _ filter: [Double],
+    _ overlay: String,
+    _ onProgress: (Double) -> Void,
+  ) async throws -> [String]
+  private func mediaBoomerang(_ url: String, _ seconds: Double, _ loops: Double) async throws -> [String]
+  private func mediaJoin(
+    _ urls: [String],
+    _ starts: [Double],
+    _ ends: [Double],
+    _ speeds: [Double],
+    _ music: [String],
+    _ musicSpan: [Double],
+    _ onProgress: (Double) -> Void,
+  ) async throws -> [String]
+}
+
+/// The runtime's recorder of a view's drawing.
+public typealias ViewSnapshotSession = Foreign<"any">
+
+/// A colour matrix: four rows (red, green, blue, alpha out) of five numbers (the red, green, blue and alpha in, and an offset from 0
+/// to 1), as Android's `ColorMatrix` and SVG's `feColorMatrix` read them.
+public struct ColorMatrix: Equatable {
+  /// The twenty numbers, row by row.
+  public let values: [Double]
+}
+
+extension ColorMatrix {
+  /// Colours as they are.
+  public static let identity = ColorMatrix(values: [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+
+  /// Colours `amount` times as vivid (0 is grey, 1 as they are).
+  public static func saturation(_ amount: Double) -> ColorMatrix {
+    let r = 0.2126 * (1.0 - amount)
+    let g = 0.7152 * (1.0 - amount)
+    let b = 0.0722 * (1.0 - amount)
+    return ColorMatrix(values: [r + amount, g, b, 0.0, 0.0, r, g + amount, b, 0.0, 0.0, r, g, b + amount, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+  }
+
+  /// Every channel `amount` lighter (-1 to 1).
+  public static func brightness(_ amount: Double) -> ColorMatrix {
+    ColorMatrix(values: [1.0, 0.0, 0.0, 0.0, amount, 0.0, 1.0, 0.0, 0.0, amount, 0.0, 0.0, 1.0, 0.0, amount, 0.0, 0.0, 0.0, 1.0, 0.0])
+  }
+
+  /// The contrast `amount` times (1 as it is), about the middle grey.
+  public static func contrast(_ amount: Double) -> ColorMatrix {
+    let shift = 0.5 * (1.0 - amount)
+    return ColorMatrix(values: [amount, 0.0, 0.0, 0.0, shift, 0.0, amount, 0.0, 0.0, shift, 0.0, 0.0, amount, 0.0, shift, 0.0, 0.0, 0.0, 1.0, 0.0])
+  }
+
+  /// Each channel scaled and lifted: `red`, `green`, `blue` times, plus `lift` (a fade lifts the blacks).
+  public static func channels(red: Double = 1.0, green: Double = 1.0, blue: Double = 1.0, lift: Double = 0.0) -> ColorMatrix {
+    ColorMatrix(values: [red, 0.0, 0.0, 0.0, lift, 0.0, green, 0.0, 0.0, lift, 0.0, 0.0, blue, 0.0, lift, 0.0, 0.0, 0.0, 1.0, 0.0])
+  }
+
+  /// Warmer (more red, less blue) by `amount` (-1 cooler to 1 warmer).
+  public static func warmth(_ amount: Double) -> ColorMatrix {
+    ColorMatrix.channels(red: 1.0 + 0.12 * amount, green: 1.0 + 0.02 * amount, blue: 1.0 - 0.12 * amount)
+  }
+
+  /// Sepia, `amount` of it (0 none, 1 all).
+  public static func sepia(_ amount: Double) -> ColorMatrix {
+    ColorMatrix(values: [0.393, 0.769, 0.189, 0.0, 0.0, 0.349, 0.686, 0.168, 0.0, 0.0, 0.272, 0.534, 0.131, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
+      .mixed(amount)
+  }
+
+  /// This matrix, then `next` over what it gave.
+  public func then(_ next: ColorMatrix) -> ColorMatrix {
+    let a = values
+    let b = next.values
+    var out: [Double] = []
+    for row in 0..<4 {
+      for column in 0..<5 {
+        var sum = 0.0
+        for k in 0..<4 { sum += b[row * 5 + k] * a[k * 5 + column] }
+        if column == 4 { sum += b[row * 5 + 4] }
+        out.append(sum)
+      }
+    }
+    return ColorMatrix(values: out)
+  }
+
+  /// This matrix at `amount` of its strength (0 is the identity, 1 the matrix itself).
+  public func mixed(_ amount: Double) -> ColorMatrix {
+    let base = ColorMatrix.identity.values
+    var out: [Double] = []
+    for i in 0..<20 { out.append(base[i] + (values[i] - base[i]) * amount) }
+    return ColorMatrix(values: out)
+  }
+
+  /// Whether it leaves colours as they are.
+  public var isIdentity: Bool { self == ColorMatrix.identity }
+}
+
+/// Where a picture or a video stands in the frame `MediaRender.compose` makes: at scale 1 it fits inside the frame whole (`fill`
+/// false) or covers it (`fill` true); then it is sized `scale` times and turned `rotation` degrees (clockwise) about its middle, and its
+/// middle stands at `x`, `y` (fractions of the frame).
+public struct MediaLayout: Equatable {
+  public var x: Double = 0.5
+  public var y: Double = 0.5
+  public var scale: Double = 1.0
+  public var rotation: Double = 0.0
+  public var fill: Bool = false
+}
+
+/// A picture or a video, as `MediaRender.probe` reads it: its size upright and the colours of its top and its foot.
+public struct MediaProbe: Equatable {
+  public let width: Double
+  public let height: Double
+  /// `#rrggbb`: the average of its top quarter and of its bottom quarter (a ground's gradient behind it).
+  public let top: String
+  public let bottom: String
+  /// A still of it, 320 across at most (a video's first frame): a strip of clips' thumbnails.
+  public let thumbnail: URL?
+}
+
+/// A picture or a video `MediaRender` made, as a file the app owns.
+public struct RenderedMedia: Equatable {
+  /// A `file:` URL on Android.
+  public let url: URL
+  public let name: String
+  public let size: Int?
+  /// `image/jpeg`, `image/png` or `video/mp4`.
+  public let mimeType: String
+  /// A video's length in seconds (0 for a picture).
+  public let duration: Double
+}
+
+/// One clip `MediaRender.join` plays: its file, the part kept (`start` to `end` seconds; an `end` of 0 runs to its end) and its speed
+/// (0.5 half as fast, 2 twice).
+public struct MediaClip: Equatable {
+  public let url: URL
+  public var start: Double = 0.0
+  public var end: Double = 0.0
+  public var speed: Double = 1.0
+}
+
+/// A song played under a joined clip in place of its own sound: its file or address, the second it starts at and how long it plays.
+public struct MediaMusic: Equatable {
+  public let url: URL
+  public var start: Double = 0.0
+  public var length: Double = 0.0
+}
+
+func renderedFrom(_ parts: [String]) -> RenderedMedia? {
+  guard parts.count >= 4, let url = URL.parse(parts[0]) else { return none }
+  return RenderedMedia(
+    url: url,
+    name: parts[1],
+    size: Int(parts[2]),
+    mimeType: parts[3],
+    duration: parts.count >= 5 ? (Double(parts[4]) ?? 0.0) : 0.0,
+  )
+}
+
+/// Records what a `SnapshotView` draws, for `image(width:height:)`. Hold it in a `@State`.
+public final class ViewSnapshot {
+  public let session: ViewSnapshotSession
+
+  public init() { self.session = snapshotSession() }
+
+  /// What the view drew last, as a PNG of `width` × `height` pixels (clear where it drew nothing): none before it has drawn.
+  public func image(width: Double, height: Double) async -> RenderedMedia? {
+    do { return renderedFrom(try await snapshotCapture(self.session, width, height)) } catch { return none }
+  }
+}
+
+/// Its content, drawn as it is, and recorded for its `ViewSnapshot`.
+public struct SnapshotView: View {
+  public let snapshot: ViewSnapshot
+  public let content: View
+
+  public var body: some View { snapshotSurface(snapshot.session, content) }
+}
+
+/// Its content drawn through a colour matrix (a picture's or a video's filter), on the GPU (Android, and the web).
+public struct Filtered: View {
+  public let matrix: ColorMatrix
+  public let content: View
+
+  public var body: some View { filteredSurface(matrix.values, content) }
+}
+
+/// Its content as big as its frame, then placed by `layout` as `MediaRender.compose` places media (`layout.fill` is the content's own:
+/// an image's `.contentFit`): sized and turned about its middle, its middle moved to `layout.x`, `layout.y` of the frame. An editor's
+/// picture moved by two fingers draws as the file it bakes.
+public struct Placed: View {
+  public let layout: MediaLayout
+  public let content: View
+
+  public var body: some View { placedSurface([layout.x, layout.y, layout.scale, layout.rotation], content) }
+}
+
+/// Pictures and videos made on the device.
+public enum MediaRender {
+  /// The size and the top and foot colours of the picture or video at `url`; none where it cannot be read.
+  public static func probe(_ url: URL, video: Bool) async -> MediaProbe? {
+    do {
+      let parts = try await mediaProbe(url.absoluteString, video)
+      guard parts.count >= 4, let width = Double(parts[0]), let height = Double(parts[1]) else { return none }
+      return MediaProbe(width: width, height: height, top: parts[2], bottom: parts[3], thumbnail: parts.count >= 5 ? URL.parse(parts[4]) : none)
+    } catch {
+      return none
+    }
+  }
+
+  /// A frame `width` × `height` pixels: `ground` (one colour, or a gradient top to bottom), the picture or video at `url` (none: the
+  /// ground alone) placed by `layout` and filtered by `filter`, and the PNG at `overlay` (as big as the frame) over it. A picture is a
+  /// JPEG; a video an MP4 (H.264, its sound kept; a WebM in a browser that records no MP4). `onProgress` hears a video's share done, 0
+  /// to 1. None when it cannot be made.
+  public static func compose(
+    _ url: URL?,
+    video: Bool,
+    width: Double = 1080.0,
+    height: Double = 1920.0,
+    layout: MediaLayout = MediaLayout(),
+    ground: [String] = ["#000000"],
+    filter: ColorMatrix = ColorMatrix.identity,
+    overlay: URL? = none,
+    onProgress: (Double) -> Void = { _ in },
+  ) async -> RenderedMedia? {
+    let frame = [width, height, layout.x, layout.y, layout.scale, layout.rotation, layout.fill ? 1.0 : 0.0]
+    do {
+      return renderedFrom(
+        try await mediaCompose(url?.absoluteString ?? "", video && url != none, frame, ground, filter.values, overlay?.absoluteString ?? "", onProgress),
+      )
+    } catch {
+      return none
+    }
+  }
+
+  /// A boomerang of the video at `url`: its first `seconds` forwards then backwards, `loops` times, silent. None when it cannot be
+  /// made, and on the web.
+  public static func boomerang(_ url: URL, seconds: Double = 1.0, loops: Int = 3) async -> RenderedMedia? {
+    do { return renderedFrom(try await mediaBoomerang(url.absoluteString, seconds, Double(loops))) } catch { return none }
+  }
+
+  /// `clips` one after another as one video (each cut to its part, at its speed), its sound kept, or `music` in its place. None when it
+  /// cannot be made, and on the web.
+  public static func join(_ clips: [MediaClip], music: MediaMusic? = none, onProgress: (Double) -> Void = { _ in }) async -> RenderedMedia? {
+    if clips.isEmpty { return none }
+    do {
+      return renderedFrom(
+        try await mediaJoin(
+          clips.map { $0.url.absoluteString },
+          clips.map { $0.start },
+          clips.map { $0.end },
+          clips.map { $0.speed },
+          music.map { [$0.url.absoluteString] } ?? [],
+          music.map { [$0.start, $0.length] } ?? [],
+          onProgress,
+        ),
+      )
+    } catch {
+      return none
+    }
+  }
+}

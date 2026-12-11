@@ -1,4 +1,4 @@
-import { $effect, $r, $state, $task, $v, Button, HStack, Text, TextField, Toggle, VStack, m$onPress, m$spacing } from "@oxy.so/bloom-language/dom";
+import { $effect, $r, $state, $task, $v, Button, HStack, Text, TextField, Toggle, VStack, m$onPress, m$spacing, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node, Value } from "@oxy.so/bloom-language/dom";
 
 export interface Post {
@@ -46,7 +46,7 @@ return { count: feed.count + 1 };
 }
 
 export function FeedScreen(props: Record<string, never> = {}): Node {
-const [feed, setFeed] = $state<Feed>("feed:Feed", { count: 0 });
+const [feed, setFeed] = $state<Feed>("feed:Feed", $untrack(() => ({ count: 0 })));
 const $view = Text($r(() => `${feed().count}`));
 $task(async ($signal: AbortSignal) => {
 const $t0 = await (refresh(feed()));

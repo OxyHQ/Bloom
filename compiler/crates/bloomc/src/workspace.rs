@@ -114,7 +114,7 @@ pub fn exports(root: &Path, file: &Path) -> Vec<Export> {
     let mut modules: Vec<(String, Vec<PathBuf>)> = Vec::new();
     for (index, target) in graph.manifest.targets.iter().enumerate() {
         if Some(index) != own && matches!(target.kind, TargetKind::Module) {
-            modules.push((target.name.clone(), graph.files(index)));
+            modules.push((target.name.clone(), graph.files(index).as_ref().clone()));
         }
     }
     if let Ok(packages) = bloom_lang::modules::dependency_packages(graph) {

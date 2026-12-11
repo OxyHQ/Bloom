@@ -191,7 +191,57 @@ const scaleTables = Object.fromEntries(
   ]),
 );
 const swiftEnums = [];
+let lengthStatics = '';
+// The spec's `lengths`: one type, `Tokens.Length` (BloomUI's Layout/Length.swift), a token, a share of the parent or points;
+// every other length set is its alias. Its tokens are written here from the scales: a space token's points, a length token's
+// share (`"50%"`), `fit` and `auto`.
+const lengthSets = new Set(spec.lengths.sets);
+{
+  const named = new Map();
+  for (const set of spec.lengths.sets) {
+    for (const token of sets[set] ?? []) {
+      const name = swiftName(token);
+      if (name !== null && !named.has(name)) named.set(name, token);
+    }
+  }
+  const measure = (token) => {
+    const space = scaleTables.space[token];
+    if (typeof space === 'number') return `.points(${Number(space)})`;
+    const length = scaleTables.length[token];
+    if (length === 'fit-content') return '.fit';
+    if (length === 'auto') return '.auto';
+    if (typeof length === 'string' && length.endsWith('%'))
+      return `.fraction(${Number(length.slice(0, -1)) / 100})`;
+    throw new Error(`lengths: the token "${token}" is neither a space nor a length`);
+  };
+  const tokenArms = [...Object.keys(scaleTables.space), ...Object.keys(scaleTables.length)].map(
+    (token) => `    ${JSON.stringify(token)}: ${measure(token)},`,
+  );
+  const statics = [...named].map(
+    ([name, token]) =>
+      `  public static let ${swiftCase(name)} = Tokens.Length(token: ${JSON.stringify(token)}, measure: ${measure(token)})`,
+  );
+  const aliases = spec.lengths.sets
+    .filter((set) => set !== 'length')
+    .map(
+      (set) =>
+        `  /// \`${set}\`: a length (the spec's \`lengths\`).\n  public typealias ${typeName(set)} = Length`,
+    );
+  swiftEnums.push(`${aliases.join('\n\n')}
+
+  /// The length tokens' measures (the spec's \`scales.space\` and \`scales.length\`), by the token as written.
+  static let lengthTokens: [String: Length.Measure] = [
+${tokenArms.join('\n')}
+  ]`);
+  lengthStatics = `
+/// The length tokens with a Swift name (\`.md\`, \`.full\`), each a \`Tokens.Length\`.
+extension Tokens.Length {
+${statics.join('\n')}
+}
+`;
+}
 for (const [set, tokens] of Object.entries(sets).sort(([a], [b]) => a.localeCompare(b))) {
+  if (lengthSets.has(set)) continue;
   const cases = [];
   const seen = new Set();
   for (const token of tokens) {
@@ -233,6 +283,27 @@ for (const [set, tokens] of Object.entries(sets).sort(([a], [b]) => a.localeComp
     public var value: Double${total ? '' : '?'} {
       switch self {
 ${arms.join('\n')}${total ? '' : '\n      default: nil'}
+      }
+    }`;
+  }
+  // A motion's timing (the spec's `motion`, its curve from `easing`): a duration in milliseconds and a cubic Bézier; a spring's
+  // response is its duration, eased in and out.
+  if (set === 'motion' || set === 'timedMotion') {
+    const easing = withoutCommentOf(spec.easing);
+    const motion = withoutCommentOf(spec.motion);
+    const arms = primary.map(([name, token]) => {
+      const m = motion[token];
+      const duration = 'duration' in m ? Number(m.duration) : Number(m.response) * 1000;
+      const curve = 'easing' in m ? easing[m.easing] : [0.42, 0, 0.58, 1];
+      return `      case .${swiftCase(name)}: (${duration}, [${curve.join(', ')}])`;
+    });
+    values += `
+
+    /// The motion's timing (the spec's \`motion\` and \`easing\`): its duration in milliseconds and its cubic Bézier; a spring's
+    /// response, eased in and out.
+    public var timing: (duration: Double, curve: [Double]) {
+      switch self {
+${arms.join('\n')}
       }
     }`;
   }
@@ -346,7 +417,7 @@ ${swiftEnums.join('\n\n')}
 ${rampLines.join('\n')}
   ]
 }
-
+${lengthStatics}
 /// Every colour role as a \`BloomColor\`, so \`.primary.opacity(0.1)\` reads as \`.bloom\` writes it.
 extension BloomColor {
 ${colorValues}

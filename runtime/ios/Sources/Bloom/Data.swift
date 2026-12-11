@@ -76,7 +76,7 @@ final class ModelDatabase: @unchecked Sendable {
     queue.sync {
       guard let db,
         let row = try? db.query("SELECT ids, json FROM bloom_lists WHERE type = ? AND key = ?", [.text(type), .text(key)]).first,
-        let idsText = row[0].text, case .array(let items)? = try? JSON.parse(idsText)
+        let idsText = row[0].text, case .array(let items) = JSON.parse(idsText)
       else { return nil }
       let ids = items.compactMap(\.stringValue)
       var records: [String: String] = [:]
@@ -479,7 +479,7 @@ public final class Source<T: Codable & Sendable>: @unchecked Sendable {
       return !s.loadedFromDisk
     }
     guard needed, let stored = BloomData.database.readList(type: listType, key: name, recordType: store.name) else { return }
-    let next = (try? JSON.parse(stored.json))?["next"].stringValue
+    let next = JSON.parse(stored.json)["next"].stringValue
     state.withLock { s in
       if s.ids.isEmpty {
         s.ids = stored.ids

@@ -348,3 +348,51 @@ fn an_app_that_downloads_asks_where_to_save_through_the_activity() {
     }
     assert!(p.std.contains("requestDownload("), "requestDownload");
 }
+
+const RENDER: &str = "public struct App: View {\n  @State private var snapshot = ViewSnapshot()\n  @State private var made = \"\"\n  public var body: some View {\n    SnapshotView(snapshot: snapshot) {\n      Placed(layout: MediaLayout(x: 0.4, scale: 2.0)) { Filtered(matrix: ColorMatrix.saturation(0.0)) { Text(\"x\") } }\n    }\n    .task {\n      let overlay = await snapshot.image(width: 1080.0, height: 1920.0)\n      if let url = URL.parse(\"file:///a.mp4\") {\n        let story = await MediaRender.compose(url, video: true, overlay: overlay?.url)\n        let loop = await MediaRender.boomerang(url)\n        let clip = await MediaRender.join([MediaClip(url: url, speed: 2.0)])\n        let read = await MediaRender.probe(url, video: true)\n        made = story?.name ?? loop?.name ?? clip?.name ?? read?.top ?? \"\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_renders_media_links_media3_transformer_only_then() {
+    let p = project("render", RENDER, &["MediaRender"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/MediaRenderExterns.kt")), "{:?}", p.files);
+    for artifact in ["media3-transformer", "media3-effect"] {
+        assert!(p.gradle.contains(&format!("androidx.media3:{artifact}:")), "{artifact}\n{}", p.gradle);
+    }
+    for call in [
+        "snapshotSurface(",
+        "snapshotCapture(",
+        "filteredSurface(",
+        "placedSurface(",
+        "mediaCompose(",
+        "mediaBoomerang(",
+        "mediaJoin(",
+        "mediaProbe(",
+    ] {
+        assert!(p.std.contains(call), "{call}");
+    }
+    // It asks for no permission.
+    for permission in ["CAMERA", "RECORD_AUDIO"] {
+        assert!(!p.manifest.contains(permission), "{permission}\n{}", p.manifest);
+    }
+    let plain = project("no-render", PLAIN, &[]);
+    assert!(!plain.gradle.contains("media3-transformer"), "{}", plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/MediaRenderExterns.kt")), "{:?}", plain.files);
+}
+
+const VAULT: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let vault = SecretVault(name: \"allo.account\")\n      do {\n        try await vault.put(SecureRandom.bytes(32), for: \"instance-signing\", policy: .thisDeviceOnly)\n        let key = try await vault.get(\"instance-signing\") ?? []\n        let names = try await vault.keys()\n        try await vault.delete(\"instance-signing\")\n        try await vault.wipe()\n        shown = \"\\(key.count) \\(names.count)\"\n      } catch let failure as SecretVaultError {\n        shown = failure == SecretVaultError.unreadable ? \"unreadable\" : \"failed\"\n      } catch {\n        shown = \"failed\"\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_keeps_secrets_links_the_keystore_vault_only_then() {
+    let p = project("secret-vault", VAULT, &["SecretVault", "SecureRandom"]);
+    assert!(p.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", p.files);
+    for call in
+        ["secretVaultPut(", "secretVaultGet(", "secretVaultDelete(", "secretVaultWipe(", "secretVaultKeys("]
+    {
+        assert!(p.std.contains(call), "{call}\n{}", p.std);
+    }
+    // Nothing of the vault reaches the manifest or the build: the Keystore and `noBackupFilesDir` need no permission or library.
+    let plain = project("secret-vault-none", PLAIN, &[]);
+    assert_eq!(p.manifest, plain.manifest);
+    assert_eq!(p.gradle, plain.gradle);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/SecretVaultExterns.kt")), "{:?}", plain.files);
+}

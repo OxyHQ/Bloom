@@ -983,8 +983,10 @@ pub struct KnownPackage {
 pub const KNOWN_PACKAGES: &[KnownPackage] = &[
     KnownPackage {
         name: "Bloom",
-        npm: "@oxy.so/bloom",
-        runtime: &["@oxy.so/bloom-language"],
+        // The language's web runtime is the released Bloom (`@oxy.so/bloom-language`, 3.0.0 on); the React kit
+        // `@oxy.so/bloom` it once named is no longer released from this repository.
+        npm: "@oxy.so/bloom-language",
+        runtime: &[],
         // The UI nodes and modifiers are the language's own: nothing to import.
         specifier: None,
     },

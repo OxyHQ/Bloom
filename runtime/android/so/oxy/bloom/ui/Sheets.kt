@@ -200,6 +200,8 @@ fun BloomSheet(
   cornerRadius: Dp = SheetGeometry.corner,
   /** `.bleed()`: the content runs to the window's edges: no body padding, no width limit, down under the navigation bar (a camera's panel, a map). */
   bleed: Boolean = false,
+  /** `.keyboardAvoiding(false)`: the keyboard rises over the sheet, which keeps its height (a story editor's card stays put). */
+  keyboardAvoiding: Boolean = true,
   /** `.sizing(.fill)`: the card is as tall as its room (a conversation's screen, its composer at the card's foot), not as its content. */
   fill: Boolean = false,
   /**
@@ -346,11 +348,11 @@ fun BloomSheet(
     val navigationBars = WindowInsets.navigationBars
     val edgeGapPx = with(density) { SheetGeometry.edgeGap.roundToPx() }
     val bottomGapPx: Density.() -> Int = {
-      val keyboard = ime.getBottom(this)
+      val keyboard = if (keyboardAvoiding) ime.getBottom(this) else 0
       if (detached && !fullScreen) maxOf(navigationBars.getBottom(this), keyboard) + edgeGapPx else keyboard
     }
     val navigationPaddingPx: Density.() -> Int = {
-      val keyboard = ime.getBottom(this)
+      val keyboard = if (keyboardAvoiding) ime.getBottom(this) else 0
       val navigation = navigationBars.getBottom(this)
       if (!detached && !bleed && !fullScreen && keyboard < navigation) navigation - keyboard else 0
     }
@@ -512,7 +514,7 @@ fun BloomSheet(
           .clip(shape)
           .then(
             if (background != null) Modifier.background(background, shape)
-            else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached) { glassOrigin }
+            else if (material == SheetMaterial.surface && !fullScreen) Modifier.bloomSheetGlass(presenter, cornerRadius, detached, backdropProgress) { glassOrigin }
             else Modifier.background(Colors.background, shape)
           )
           .semantics {
@@ -529,8 +531,17 @@ fun BloomSheet(
             hostsScreen.value -> PaddingValues(top = if (showDragIndicator) SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp else 0.dp)
             else -> bodyPadding
           }
+          // What the card's content stands on, as one colour (its glass, its own background or the page's): the backing a glass in the
+          // content samples under what the content draws. The content is recorded for that glass, which the card's host draws over it.
+          val cardBacking = background
+            ?: if (material == SheetMaterial.surface && !fullScreen) overlayPanelBacking() else Colors.background
+          val cardView = androidx.compose.ui.platform.LocalView.current
+          val cardSource = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val layer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+            remember(layer, cardBacking, cardView) { ScreenBackdrop(layer, cardBacking, cardView) }
+          } else null
           Column(
-            Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
+            Modifier.recordScreenBackdrop(cardSource).fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
               .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
               .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
               .footPadding(navigationPaddingPx).padding(padding),
@@ -549,6 +560,7 @@ fun BloomSheet(
               LocalScreenUnderlay provides null,
               LocalScreenScroll provides null,
               LocalScreenBackdrop provides null,
+              LocalContentBackdrop provides cardSource,
               LocalBarReplaced provides null,
               LocalOwnScreen provides null,
               // The sheet sits below the status bar and above the navigation bar and the keyboard: a toolbar in it owes them nothing. A
@@ -560,6 +572,7 @@ fun BloomSheet(
               content = content,
             )
           }
+          ContentGlassHost(cardSource, Modifier.matchParentSize())
           if (showDragIndicator && !fullScreen) SheetHandle(onPress = { close() })
         }
       }

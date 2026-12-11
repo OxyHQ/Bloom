@@ -80,6 +80,19 @@ impl Emitter<'_> {
                 let value = self.expr_value(&a.value, indent);
                 format!("{p}{target} {} {value}\n", a.op.text())
             }
+            StmtKind::Return(Some(e))
+                if self.returns_optional_view
+                    && matches!(e.kind, ExprKind::Call(_))
+                    && !matches!(
+                        self.file.checked.types.get(&e.id),
+                        Some(bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown) | None
+                    ) =>
+            {
+                format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+            }
+            StmtKind::Return(Some(e)) if self.erases_view_returns => {
+                format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+            }
             StmtKind::Return(Some(e)) => format!("{p}return {}\n", self.expr_value(e, indent)),
             StmtKind::Return(None) => format!("{p}return\n"),
             StmtKind::Defer(b) => {
@@ -106,6 +119,14 @@ impl Emitter<'_> {
                 // Swift's own `enumerated()` is the sequence a `for` takes.
                 let iter = match super::view::enumerated_base(&f.iter) {
                     Some(base) => format!("{}.enumerated()", self.postfix_base(base)),
+                    // A text's characters are Bloom's `Character`, a `String` here (`Renames.swift`), not Swift's `Character`.
+                    None if matches!(
+                        self.file.checked.types.get(&f.iter.id),
+                        Some(bloom_lang::backend::Ty::Str)
+                    ) =>
+                    {
+                        format!("{}.characters", self.postfix_base(&f.iter))
+                    }
                     None => self.expr(&f.iter),
                 };
                 let body = self.block(&f.body.stmts, indent + 1, Mode::Unit);
@@ -151,6 +172,16 @@ impl Emitter<'_> {
                     format!("{p}{}\n", self.expr(e))
                 }
                 (Mode::Value, ExprKind::None) => format!("{p}return nil\n"),
+                (Mode::Value, ExprKind::Call(_))
+                    if self.returns_optional_view
+                        && !matches!(
+                            self.file.checked.types.get(&e.id),
+                            Some(bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
+                                | None
+                        ) =>
+                {
+                    format!("{p}return AnyView({})\n", self.view_expr(e, indent))
+                }
                 (Mode::Value, _) => format!("{p}return {}\n", self.expr_value(e, indent)),
                 (_, _) => format!("{p}{}\n", self.expr_stmt(e)),
             },
@@ -170,6 +201,7 @@ impl Emitter<'_> {
             Cond::Expr(e) => self.expr(e),
             Cond::Let(pat, value) => {
                 let v = self.expr(value);
+
                 match &pat.kind {
                     PatternKind::Bind(n) => format!("let {} = {v}", kw(&n.name)),
                     _ => format!("case {} = {v}", self.pattern(pat)),

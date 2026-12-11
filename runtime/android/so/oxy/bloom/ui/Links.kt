@@ -8,6 +8,9 @@
 //   and "open in browser" menu, and Back returns to the app as it was; the browser's engine is warmed up as the app starts. With no
 //   Custom Tabs browser on the device, the default browser opens it;
 // - `mailto:`, `tel:`, `geo:`, an app's own scheme and the rest go to the system, to whatever app takes them;
+// - a scheme that runs or reads something instead of naming a place (`javascript:`, `data:`, `file:`, `content:`, `intent:`, …) opens
+//   nothing: links come from what people write (a post, a bio, a federated account), so these are refused, as Mention's original
+//   `openExternalLink` refused every scheme but the web's and the OS handlers';
 // - a path of the app's own (`/p/42`) is a route of the app.
 package so.oxy.bloom.ui
 
@@ -37,6 +40,9 @@ import androidx.compose.ui.platform.UriHandler
 /** Where a link goes ([BloomLinks.destination]). */
 enum class LinkDestination { app, browser, system, route, none }
 
+/** The schemes no link opens ([BloomLinks.destination]): they run code, read the device's files or launch a component, never name a place. */
+val REFUSED_LINK_SCHEMES = setOf("javascript", "vbscript", "data", "file", "content", "intent", "android-app", "blob", "filesystem", "about")
+
 object BloomLinks {
   private var session: CustomTabsSession? = null
   private var connection: CustomTabsServiceConnection? = null
@@ -52,6 +58,7 @@ object BloomLinks {
     return when (uri.scheme?.lowercase()) {
       null -> LinkDestination.route
       "http", "https" -> if (answers(uri)) LinkDestination.app else LinkDestination.browser
+      in REFUSED_LINK_SCHEMES -> LinkDestination.none
       else -> LinkDestination.system
     }
   }

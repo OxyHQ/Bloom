@@ -176,9 +176,10 @@ extension Double {
 
   /// Bloom's `x.rounded()`: the nearest integer, halves toward +∞ (JS's `Math.round`:
   /// `-2.5` is `-2`, where Swift's `rounded()` gives `-3.0`).
-  public func bloomRounded() -> Int {
+  /// A `Float`, as the checker types it (`x.rounded().toInt()` for the whole number).
+  public func bloomRounded() -> Double {
     let down = Foundation.floor(self)
-    return clampedInt(self - down >= 0.5 ? down + 1 : down)
+    return self - down >= 0.5 ? down + 1 : down
   }
 
   /// The largest integer not above the value (`Math.floor`).

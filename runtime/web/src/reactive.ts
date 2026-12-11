@@ -23,9 +23,11 @@ interface Computation {
   readonly user: boolean;
   queued: boolean;
   disposed: boolean;
-  readonly sources: Set<SignalState>;
-  readonly owned: Computation[];
-  readonly cleanups: (() => void)[];
+  /** The signals it read in its last run, each once (a signal's observers say whether it is there). */
+  sources: SignalState[];
+  /** What it made in its last run and its cleanups: most computations (a text, an attribute) make none, so neither is allocated until used. */
+  owned: Computation[] | null;
+  cleanups: (() => void)[] | null;
   /** What the mount gave everything under it (the React host), inherited from the owner. */
   context: Context | null;
   /** Where an error this computation throws goes: the nearest `root(…, catcher)` around it (an `ErrorBoundary`). */
@@ -112,11 +114,23 @@ function flush(): void {
   }
 }
 
+/** Subscribes the running computation to `s`. */
+function track(s: SignalState): void {
+  if (!listener || s.observers.has(listener)) return;
+  s.observers.add(listener);
+  listener.sources.push(s);
+}
+
 function cleanup(c: Computation): void {
-  for (const s of c.sources) s.observers.delete(c);
-  c.sources.clear();
-  for (const child of c.owned.splice(0)) dispose(child);
-  for (const f of c.cleanups.splice(0)) f();
+  if (c.sources.length > 0) {
+    for (const s of c.sources) s.observers.delete(c);
+    c.sources = [];
+  }
+  const { owned, cleanups } = c;
+  c.owned = null;
+  c.cleanups = null;
+  if (owned) for (const child of owned) dispose(child);
+  if (cleanups) for (const f of cleanups) f();
 }
 
 function dispose(c: Computation): void {
@@ -151,13 +165,16 @@ function computation(fn: () => void, user: boolean): Computation {
     user,
     queued: false,
     disposed: false,
-    sources: new Set(),
-    owned: [],
-    cleanups: [],
+    sources: [],
+    owned: null,
+    cleanups: null,
     context: owner?.context ?? null,
     catcher: owner?.catcher ?? null,
   };
-  if (owner) owner.owned.push(c);
+  if (owner) {
+    owner.owned ??= [];
+    owner.owned.push(c);
+  }
   return c;
 }
 
@@ -212,23 +229,33 @@ export function $v<T>(value: Value<T>): T {
 export function $signal<T>(value: T): readonly [Getter<T>, (next: T) => void] {
   const s: SignalState = { value, observers: new Set() };
   const read = $r(() => {
-    if (listener) {
-      s.observers.add(listener);
-      listener.sources.add(s);
-    }
+    track(s);
     return s.value as T;
   });
+  // Scheduling only queues (nothing runs until the flush), so the observers are walked as they are.
   const write = (next: T) => {
     if (Object.is(s.value, next)) return;
     s.value = next;
-    for (const o of [...s.observers]) schedule(o);
+    for (const o of s.observers) schedule(o);
   };
   return [read, write];
 }
 
 /** A DOM computation: runs now, and again in the flush after a signal it read changes. */
 export function effect(fn: () => void): void {
-  run(computation(fn, false));
+  const c = computation(fn, false);
+  run(c);
+  // One that read no signal and made nothing (a binding of a constant: `$r(() => props.title)` of a plain prop) never runs again and has
+  // nothing to dispose: its owner does not keep it.
+  const kept = owner?.owned;
+  if (
+    kept &&
+    kept[kept.length - 1] === c &&
+    c.sources.length === 0 &&
+    c.owned === null &&
+    c.cleanups === null
+  )
+    kept.pop();
 }
 
 /** A view's effect: runs in the flush, after the DOM computations, and again on its reads. */
@@ -249,7 +276,9 @@ export function untrack<T>(fn: () => T): T {
 
 /** Runs `fn` when the computation (or root) around it is disposed or runs again. */
 export function onCleanup(fn: () => void): void {
-  if (owner) owner.cleanups.push(fn);
+  if (!owner) return;
+  owner.cleanups ??= [];
+  owner.cleanups.push(fn);
 }
 
 /**
@@ -525,13 +554,12 @@ Observable.$reader = (model, field) => {
   if (!s) {
     const state: SignalState = { value: undefined, observers: new Set() };
     model.$subscribe([field], () => {
-      for (const o of [...state.observers]) schedule(o);
+      for (const o of state.observers) schedule(o);
     });
     fields.set(field, state);
     s = state;
   }
-  s.observers.add(listener);
-  listener.sources.add(s);
+  track(s);
 };
 
 /** What `$observed` reads of a model: `Observable`'s subscription (`./observable`). */

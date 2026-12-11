@@ -4,7 +4,7 @@
 // time what it plays (a phrase that travels its own overflow), never to lay a view out from it.
 //
 // `.onVisible { visible in … }` is whether the view is on screen past a share of it, as an `IntersectionObserver` sees it.
-import { el, insert, type Node } from './core';
+import { element, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, effect, onCleanup, type Value } from './reactive';
 
@@ -186,11 +186,7 @@ export function m$onVisible(
     | Value<((visible: boolean) => unknown) | undefined | null>,
   action?: Value<((visible: boolean) => unknown) | undefined | null>,
 ): BloomElement {
-  const e: BloomElement =
-    node instanceof HTMLElement || node instanceof SVGElement
-      ? (node as BloomElement)
-      : el('div', 'bl-v');
-  if (e !== node) insert(e, node);
+  const e = element(node);
   const threshold = (action === undefined ? 0.5 : thresholdOrAction) as Value<
     number | undefined | null
   >;

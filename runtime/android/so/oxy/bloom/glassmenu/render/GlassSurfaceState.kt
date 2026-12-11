@@ -33,6 +33,10 @@ class GlassSurfaceState {
   var magnify = 1f
   // Width of the refraction band in dp. 0 = the default band (min(extent * 0.25, 20 dp)). The menu never sets it.
   var lensBand = 0f
+  // How far the modal scrim under this glass has faded in (0 to 1): a sheet's or a dialog's panel lies over the scrim, which its own
+  // window draws, while its glass samples the window behind; the renderer lays the scrim (its wash, blur and saturation) over what it samples,
+  // as the web's panel reads the page through `.bl-backdrop`.
+  var scrim = 0f
   // The trigger drawn as several shapes (a group of glasses), in its place: empty, the trigger is its one rect.
   val members = GlassShapes()
   var config = GlassMenuConfigRecord()

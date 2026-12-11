@@ -4,18 +4,13 @@
 
 import { bind, type Child, el, insert, variant } from './core';
 import { marksAncestors, pageFlag } from './marks';
-import { Button, type BloomElement } from './nodes';
+import { Button, own, type BloomElement } from './nodes';
 import { Menu } from './menu';
 import { choice } from './choice';
 import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, onCleanup } from './reactive';
 import { wakeOnInteraction } from './glass';
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 // ---- ScrollArea -----------------------------------------------------------------------------------
 

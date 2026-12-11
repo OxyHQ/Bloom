@@ -4,18 +4,9 @@
 // scrim 4 by 2 round it, rounded `xs`. It sits over a picture, whatever the scheme, so its ink and its scrim are the picture's, never the theme's.
 // The caller places it (a poster's `ZStack` at `.bottomTrailing`, its room from the corner the caller's padding).
 
-/// `formatDuration`: `m:ss`, or `h:mm:ss` from an hour; a negative length is 0.
+/// `formatDuration`: `m:ss`, or `h:mm:ss` from an hour (the standard library's `Duration.clockText`); a negative length is 0.
 public func mediaDuration(_ seconds: Double) -> String {
-  let total = max(0, Int(seconds))
-  let h = total / 3600
-  let m = (total / 60) % 60
-  let s = total % 60
-  let ss = s < 10 ? "0\(s)" : "\(s)"
-  if h > 0 {
-    let mm = m < 10 ? "0\(m)" : "\(m)"
-    return "\(h):\(mm):\(ss)"
-  }
-  return "\(m):\(ss)"
+  Duration(seconds: max(0.0, seconds)).clockText
 }
 
 /// The length of a video, `seconds` long, as its poster's badge.

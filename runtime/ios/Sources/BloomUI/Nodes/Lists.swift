@@ -79,17 +79,17 @@ private struct BloomScrollContentFrameKey: PreferenceKey {
 /// `refreshing` is false again.
 public struct BloomRefreshOptions: BloomOptions {
   public var refreshing = false
-  public var onRefresh: (@MainActor () -> Void)?
+  public var onRefresh: (() -> Void)?
   public init() {}
 }
 
 /// Holds the system's pull to refresh until the app says it is done (`refreshing` back to false).
 @MainActor final class BloomRefreshGate {
   var refreshing = false
-  var action: (@MainActor () -> Void)?
+  var action: (() -> Void)?
   private var waiters: [CheckedContinuation<Void, Never>] = []
 
-  func hold(_ action: (@MainActor () -> Void)?) { self.action = action }
+  func hold(_ action: (() -> Void)?) { self.action = action }
 
   func update(_ now: Bool) {
     refreshing = now
@@ -130,6 +130,7 @@ public struct ScrollArea<Content: View>: View {
   let content: Content
   var direction: Tokens.Axis = .vertical
   var indicators = true
+  var dismissal: Tokens.KeyboardDismiss?
 
   public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
@@ -138,15 +139,33 @@ public struct ScrollArea<Content: View>: View {
   public func scrollbar(_ visible: Bool) -> Self { var s = self; s.indicators = visible; return s }
   /// `.scrollbar(.never)`: the token's visibility (`never` hides the indicators; the system shows them while scrolling otherwise).
   public func scrollbar(_ visibility: Tokens.ScrollbarVisibility) -> Self { scrollbar(visibility != .never) }
+  /// `.keyboardTaps(.handled)`: a UIKit scroll view always hands a tap to what is under it while the keyboard is up (`ScrollView`'s).
+  public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { self }
+  /// `.scrollDismissesKeyboard(.interactively)`: SwiftUI's own, set on the scroll.
+  public func scrollDismissesKeyboard(_ value: Tokens.KeyboardDismiss) -> Self { var s = self; s.dismissal = value; return s }
+  /// `.restorationKey(id)`: the web's scroll restored by key; a SwiftUI scroll keeps its offset while its view lives.
+  public func restorationKey(_ key: String) -> Self { self }
+  /// `.scrollbarSide(…)`, `.size(…)`: a desktop scrollbar's; the system's indicator is drawn.
+  public func scrollbarSide(_ side: Tokens.ScrollbarSide) -> Self { self }
+  public func size(_ size: Tokens.ScrollbarSize) -> Self { self }
 
   public var body: some View {
-    if direction == .horizontal {
-      SwiftUI.ScrollView(.horizontal, showsIndicators: indicators) {
-        BloomFlexLayout(axis: .horizontal) { content }
-      }
-    } else {
-      ScrollView { content }
+    let mode: ScrollDismissesKeyboardMode = switch dismissal {
+    case .never: .never
+    case .immediately: .immediately
+    case .interactively: .interactively
+    case nil: .automatic
     }
+    Group {
+      if direction == .horizontal {
+        SwiftUI.ScrollView(.horizontal, showsIndicators: indicators) {
+          BloomFlexLayout(axis: .horizontal) { content }
+        }
+      } else {
+        ScrollView { content }
+      }
+    }
+    .scrollDismissesKeyboard(mode)
   }
 }
 
@@ -248,20 +267,20 @@ public struct VirtualList<Item, Row: View>: View {
           trailingSlot
         } else {
           let parts = bloomStickySegments(count: entries.count, sticky: sticky)
-          Section {
+          SwiftUI.Section {
             leadingSlots(entries)
             ForEach(entries[parts.lead]) { entryRow($0) }
           }
           .listSectionSeparator(.hidden)
           ForEach(parts.sections, id: \.head) { part in
-            Section {
+            SwiftUI.Section {
               ForEach(entries[part.rows]) { entryRow($0) }
             } header: {
               entryRow(entries[part.head])
             }
             .listSectionSeparator(.hidden)
           }
-          Section { trailingSlot }
+          SwiftUI.Section { trailingSlot }
             .listSectionSeparator(.hidden)
         }
       }

@@ -58,7 +58,7 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] = &["documents", "redirects"];
+const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `modules` says of a module found in the folders.
 const MODULE_KEYS: &[&str] = &["native"];
@@ -1017,6 +1017,9 @@ pub struct WebSettings {
     pub documents: Option<Documents>,
     /// Addresses that moved: (from, to), in file-route syntax (`/post/[id]` → `/p/[id]`), in the order written.
     pub redirects: Vec<(String, String)>,
+    /// Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them
+    /// 404 and `noindex`, the body still the app. In file-route syntax, in the order written.
+    pub not_found: Vec<String>,
 }
 
 /// `web.documents`.
@@ -1173,6 +1176,32 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
             ),
         }
     }
+    if let Some(not_found) = value.get("notFound") {
+        match &not_found.kind {
+            Kind::Array(items) => {
+                for item in items {
+                    let problem = match item.as_str() {
+                        None => Some(format!("an address is a string, this is {}", item.describe())),
+                        Some(address) if !address.starts_with('/') => {
+                            Some("an address that is no page starts with `/`".to_string())
+                        }
+                        Some(address) => pattern_values(address).err(),
+                    };
+                    match problem {
+                        Some(message) => {
+                            errors.push(error("B0811", item.span, message).label("this address"))
+                        }
+                        None => settings.not_found.push(item.as_str().unwrap_or_default().to_string()),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", not_found.span, "`web.notFound` is a list of addresses")
+                    .label(format!("this is {}", not_found.describe()))
+                    .help("write `[\"/clips\", \"/clips/[id]/[index]\"]`"),
+            ),
+        }
+    }
     settings
 }
 
@@ -1192,6 +1221,9 @@ mod web_tests {
             Some(Documents { origin: "https://api.shop.example".into(), host: Some("shop.example".into()) })
         );
         assert_eq!(settings.redirects[0], ("/post/[id]".into(), "/p/[id]".into()));
+        let settings =
+            web_settings(r#"{ "web": { "notFound": ["/clips", "/clips/[id]/[index]"] } }"#).unwrap();
+        assert_eq!(settings.not_found, vec!["/clips".to_string(), "/clips/[id]/[index]".to_string()]);
         assert_eq!(web_settings(r#"{ "name": "Shop" }"#).unwrap(), WebSettings::default());
     }
 

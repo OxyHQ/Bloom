@@ -7,7 +7,7 @@
 // in the top layer (`popover="manual"`) so nothing has to raise it, and placed under the view, centred on it, above it where it does not
 // fit below, 8 px inside the window.
 
-import { bind, el, insert, type Node } from './core';
+import { bind, element, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { onCleanup, type Value } from './reactive';
 
@@ -18,13 +18,6 @@ const GAP = 6;
 const EDGE = 8;
 
 let helpIds = 0;
-
-function element(node: Node): BloomElement {
-  if (node instanceof HTMLElement || node instanceof SVGElement) return node as BloomElement;
-  const e: BloomElement = el('div', 'bl-v');
-  insert(e, node);
-  return e;
-}
 
 /** Places `tip` under `anchor`, centred on it, above it where it does not fit below, inside the window. */
 function place(tip: HTMLElement, anchor: Element): void {

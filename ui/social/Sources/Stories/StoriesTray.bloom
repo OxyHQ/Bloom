@@ -19,8 +19,7 @@ let STORY_SKELETON_TILES = 6
 public struct StoriesTray: View {
   public let users: [StoryUser]
   /// The reader's own: first, as "Your story". Its press opens their stories when they have some; on Android and iOS it carries the
-  /// "+" and, with none, asks for one (`onAdd`). The web never makes a story (`STORY_CREATION`): no "+", and a press with none does
-  /// nothing.
+  /// "+" and, with none, asks for one (`onAdd`), where the platform makes stories (`STORY_CREATION`).
   public var own: StoryUser? = none
   /// While the people load: the skeleton.
   public var loading: Bool = false
@@ -30,7 +29,7 @@ public struct StoriesTray: View {
   /// The viewer's "…" menu on the reader's own stories (Delete…).
   public var ownMenu: [StoryMenuAction] = []
   public var reactions: [String] = STORY_REACTIONS
-  /// Make a story (Android and iOS only, `STORY_CREATION`): the reader's own tile pressed with no story yet. Never called on the web.
+  /// Make a story (`STORY_CREATION`): the reader's own tile pressed with no story yet.
   public var onAdd: (() -> Void)? = none
   public var onSeen: ((String, String) -> Void)? = none
   public var onReply: ((String, String, String) -> Void)? = none
@@ -87,6 +86,7 @@ public struct StoriesTray: View {
         ring: ring,
         live: user.live,
         adds: adds,
+        onAdd: adds && STORY_CREATION && !user.items.isEmpty ? onAdd : none,
         colors: colors,
         closeFriendsColors: closeFriendsColors,
       )

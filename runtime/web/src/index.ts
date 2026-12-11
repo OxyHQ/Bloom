@@ -47,7 +47,7 @@ export { barTab, BottomBar, FAB, m$glyphBadge } from './bottom-bar';
 export { bottomToolbarControlEnvironment, BottomToolbar, ToolbarGroup } from './bottom-toolbar';
 export { ChatComposer, Composer, ComposerFocusLayout } from './composer';
 export { Search, SecureField, TextEditor, TextField, type TextBinding } from './text-field';
-export { openURLAction } from './open-url';
+export { openURLAction, REFUSED_LINK_SCHEMES, refusedLink } from './open-url';
 export { Navigation, type Navigate, setNavigator } from './navigation';
 export { $deferred, $lazy, $preload, type LazyComponent } from './route-views';
 export { $state } from './row-state';

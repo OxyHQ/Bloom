@@ -94,8 +94,7 @@ fn the_material_draws_through_the_shared_lens_engine() {
         "so.oxy.bloom.glassmenu.motion.GlassJelly",
         "GlassFeedback.tick",
         "PageLens(density, view.context)",
-        "shape.createOutline(size, layoutDirection, this)",
-        "drawOutline(outline, body)",
+        "GlassRenderer(density, density * FIELD_STEP)",
     ] {
         assert!(material.contains(needed), "{MATERIAL} no longer uses {needed}");
     }

@@ -70,6 +70,18 @@ fn fn_result(ty: &str) -> Option<&str> {
     at.map(|i| ty[i..].trim())
 }
 
+/// Whether the call is not a struct's memberwise `init` (a struct with its own `init`, or not a construction at all).
+fn own_init_or_none(em: &Emitter<'_>, e: &Expr) -> bool {
+    let ExprKind::Call(call) = &e.kind else { return true };
+    let ExprKind::Name(n) = &call.callee.kind else { return true };
+    match em.file.checked.types.get(&e.id) {
+        Some(bloom_lang::backend::Ty::Adt(def, _)) => {
+            em.file.checked.defs.get(*def).is_none_or(|d| d.own_init || d.class.is_some() || d.name != *n)
+        }
+        _ => true,
+    }
+}
+
 impl Emitter<'_> {
     /// An expression in a place that takes Swift's `if`/`switch` expressions (a `let`'s
     /// value, a `return`, an assignment): written as one when each branch is a single
@@ -131,6 +143,15 @@ impl Emitter<'_> {
                     Some(s) => s,
                     None if n.starts_with('$') => n.clone(),
                     None => kw(n),
+                };
+                // A class's own member named alone (`client()` in a closure of one of its methods): Swift wants `self.` written
+                // in a closure that may outlive the call, and it says the same everywhere.
+                let text = if self.class_members.contains(n.as_str())
+                    && !self.file.checked.names.contains_key(&e.id)
+                {
+                    format!("self.{text}")
+                } else {
+                    text
                 };
                 if self.narrowed(e) { format!("{text}!") } else { text }
             }
@@ -210,11 +231,48 @@ impl Emitter<'_> {
                     UnaryOp::Neg => format!("-{inner}"),
                 }
             }
+            // `header ?? VStack { }`: an optional view (a generic slot) or another view, both erased (their types differ).
+            ExprKind::Binary(BinaryOp::Default, a, b)
+                if matches!(self.file.checked.types.get(&a.id), Some(bloom_lang::backend::Ty::Option(inner)) if matches!(**inner, bloom_lang::backend::Ty::View(_)))
+                    && matches!(
+                        self.file.checked.types.get(&b.id),
+                        Some(bloom_lang::backend::Ty::View(_))
+                    ) =>
+            {
+                let left = self.expr(a);
+                let right = self.view_expr(b, self.indent);
+                format!("({left}.map {{ AnyView($0) }} ?? AnyView({right}))")
+            }
             ExprKind::Binary(op, a, b) => self.binary(*op, a, b),
             ExprKind::Ternary(c, a, b) => {
+                // Two views (`on ? Avatar(…) : Avatar(…).onPress { … }`) are two types in Swift: each erased.
+                // Two texts stay texts (a `Text`'s own modifiers keep it one: `[Text]` of runs reads them).
+                fn text_of(this: &Emitter, x: &Expr) -> bool {
+                    match &x.kind {
+                        ExprKind::Paren(inner) => text_of(this, inner),
+                        ExprKind::Ternary(_, a, b) => text_of(this, a) && text_of(this, b),
+                        _ => {
+                            let chain = this.view_chain(x);
+                            super::view::constructor(chain.base)
+                                .is_some_and(|c| c == "Text" || c == "RawText")
+                        }
+                    }
+                }
+                let is_view = |x: &Expr| {
+                    matches!(self.file.checked.types.get(&x.id), Some(bloom_lang::backend::Ty::View(_)))
+                };
+                let views = (is_view(e) || is_view(a) || is_view(b))
+                    && !matches!(a.kind, ExprKind::None)
+                    && !matches!(b.kind, ExprKind::None)
+                    && !(text_of(self, a) && text_of(self, b));
                 let c = self.ternary_part(c);
-                let a = self.ternary_part(a);
-                let b = self.ternary_part(b);
+                let (a, b) = if views {
+                    let a = self.view_expr(a, self.indent);
+                    let b = self.view_expr(b, self.indent);
+                    (format!("AnyView({a})"), format!("AnyView({b})"))
+                } else {
+                    (self.ternary_part(a), self.ternary_part(b))
+                };
                 format!("{c} ? {a} : {b}")
             }
             ExprKind::Await(inner) => match &inner.kind {
@@ -226,12 +284,25 @@ impl Emitter<'_> {
                 self.unsupported(e.span, "`expr?` (0.x early return; write `try`)");
                 self.expr(inner)
             }
-            ExprKind::Force(inner) => format!("{}!", self.postfix_base(inner)),
+            ExprKind::Force(inner) => {
+                // A name the checker already narrowed present is written forced (`editing!`): one `!` is enough.
+                let text = self.postfix_base(inner);
+                if text.ends_with('!') { text } else { format!("{text}!") }
+            }
             ExprKind::Throwing(kind, inner) => format!("{} {}", try_word(*kind), self.expr(inner)),
             ExprKind::Field(base, field) => {
                 let text = self.field(base, field);
                 // A member chain read where the checker narrowed it present (`u.name!`).
                 if self.file.checked.narrowed_paths.contains(&e.id) { format!("{text}!") } else { text }
+            }
+            // `x?.f` of an `x` the checker knows present (Bloom chains through a value too): Swift's plain member.
+            ExprKind::OptField(base, field)
+                if matches!(base.kind, ExprKind::Name(_))
+                    && self.file.checked.types.get(&base.id).is_some_and(|t| {
+                        !matches!(t, bloom_lang::backend::Ty::Option(_) | bloom_lang::backend::Ty::Unknown)
+                    }) =>
+            {
+                format!("{}.{}", self.postfix_base(base), kw(&field.name))
             }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.postfix_base(base), kw(&field.name)),
             // A `JSONValue`'s member or element, `none` where it has none (a lenient read).
@@ -251,6 +322,14 @@ impl Emitter<'_> {
             }
             ExprKind::Index(base, index) => format!("{}[{}]", self.postfix_base(base), self.expr(index)),
             ExprKind::OptIndex(base, index) => format!("{}?[{}]", self.postfix_base(base), self.expr(index)),
+            // `T.encode(v)` (a derived codec): Swift also sees the curried `encode(to:)` of `T`; the result's type picks the static one.
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
+                    && matches!(&base.kind, ExprKind::Name(n) if n.chars().next().is_some_and(char::is_uppercase)))
+                    && call.args.len() == 1 =>
+            {
+                format!("({} as JSONValue)", self.call(e, call))
+            }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             ExprKind::If(i) => {
@@ -397,6 +476,17 @@ impl Emitter<'_> {
             && !matches!(**inner, bloom_lang::backend::Ty::Bool)
         {
             return format!("bloomOr({}, {})", self.expr(a), self.expr(b));
+        }
+        // `a || await b`: Swift's `||` and `&&` take their right side as an autoclosure, which cannot await; the same choice as a
+        // conditional, which can.
+        if matches!(op, BinaryOp::Or | BinaryOp::And) && contains_await(b) {
+            let left = self.operand(a);
+            let right = self.operand(b);
+            return if op == BinaryOp::Or {
+                format!("({left} ? true : {right})")
+            } else {
+                format!("({left} ? {right} : false)")
+            };
         }
         let (prec, right) = swift_precedence(op);
         let side = |this: &mut Self, child: &Expr, is_right: bool| -> String {
@@ -638,11 +728,56 @@ impl Emitter<'_> {
         items.join(", ")
     }
 
-    fn arg_value(&mut self, e: &Expr) -> String {
+    /// Whether `e` is a function by name, or a ternary with one (what `fn_reference` makes a closure of).
+    pub(crate) fn fn_valued(&self, e: &Expr) -> bool {
+        let is_fn = |x: &Expr| {
+            matches!(x.kind, ExprKind::Name(_))
+                && matches!(self.file.checked.types.get(&x.id), Some(bloom_lang::backend::Ty::Fn(f)) if !f.is_async && !f.throws)
+        };
+        match &e.kind {
+            ExprKind::Ternary(_, a, b) => is_fn(a) || is_fn(b),
+            _ => is_fn(e),
+        }
+    }
+
+    pub(crate) fn arg_value(&mut self, e: &Expr) -> String {
         self.options_at = Some(e.span);
         match &e.kind {
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
+            ExprKind::Name(_) => self.fn_reference(e).unwrap_or_else(|| self.expr(e)),
+            // `cond ? loadMore : nil`: the method as a closure too.
+            ExprKind::Ternary(c, a, b)
+                if matches!(a.kind, ExprKind::Name(_)) || matches!(b.kind, ExprKind::Name(_)) =>
+            {
+                let branch = |em: &mut Self, x: &Expr| em.fn_reference(x).unwrap_or_else(|| em.expr(x));
+                let (c, a, b) = (self.expr(c), branch(self, a), branch(self, b));
+                format!("{c} ? {a} : {b}")
+            }
+            // A view with its modifiers handed to a function (`page(title, FormSkeleton().padding(.lg))`): its modifiers are BloomUI's,
+            // as where it is drawn.
+            ExprKind::Call(_)
+                if matches!(self.file.checked.types.get(&e.id), Some(bloom_lang::backend::Ty::View(_)))
+                    && !self.view_chain(e).mods.is_empty() =>
+            {
+                self.view_expr(e, self.indent)
+            }
             _ => self.expr(e),
+        }
+    }
+
+    /// A main-actor function passed by name (`Telemetry(reader: sessionReader)`, a view's `onMore: loadMore`): a closure calling
+    /// it, which takes the caller's isolation, where the bare reference would lose the main actor's.
+    fn fn_reference(&mut self, e: &Expr) -> Option<String> {
+        let ExprKind::Name(n) = &e.kind else { return None };
+        let _ = n;
+        match self.file.checked.types.get(&e.id) {
+            Some(bloom_lang::backend::Ty::Fn(f)) if !f.is_async && !f.throws => {
+                // Its parameters with no default (`openURL`'s completion has one): what a function type it is passed as takes.
+                let arity = f.params.iter().filter(|p| !p.optional).count();
+                let params: Vec<String> = (0..arity).map(|i| format!("${i}")).collect();
+                Some(format!("{{ {}({}) }}", self.expr(e), params.join(", ")))
+            }
+            _ => None,
         }
     }
 
@@ -697,6 +832,16 @@ impl Emitter<'_> {
                 return self.view_expr(e, self.indent);
             }
         }
+        // A view of the program made where a value goes (`.environment(\.leading, { ShellMain(main: screen) })`): drawn as a view, so
+        // its slots are its builders.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && ((self.decls.views.contains_key(n.as_str()) && self.program_witnesses_slots(n))
+                || (call.trailing.is_some()
+                    && super::nodes::takes_children(n)
+                    && !self.decls.funcs.contains_key(n.as_str())))
+        {
+            return self.view_expr(e, self.indent);
+        }
         if let Some(bloom_lang::backend::CallRes::With(def)) = self.file.checked.calls.get(&e.id)
             && let Some(text) = self.with_call(call, *def)
         {
@@ -721,9 +866,57 @@ impl Emitter<'_> {
                     format!("{label}: {value}")
                 });
             }
-            return format!("Binding({})", items.join(", "));
+            // Its value's type written out (`Binding<String>(…)`): the setter's parameter is known before the closure is read, which a
+            // menu's long builder needs to type-check in time.
+            let value_type = call
+                .args
+                .iter()
+                .find(|a| a.label.as_ref().is_some_and(|l| l.name == "get"))
+                .and_then(|a| self.type_at(a.value.span))
+                .map(|t| self.swift_type_text(t))
+                .filter(|t| !t.is_empty() && !t.ends_with('?') && !t.contains('_') && !t.contains("Unknown"));
+            return match value_type {
+                Some(t) => format!("Binding<{t}>({})", items.join(", ")),
+                None => format!("Binding({})", items.join(", ")),
+            };
         }
+        // The standard library's dialogs (`alert(title:)`, `confirm(…)`, `choose(…)`): BloomUI's, by its name, since inside a view
+        // SwiftUI's `alert` modifier is the name's first meaning.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && matches!(n.as_str(), "alert" | "confirm" | "choose")
+            && !self.decls.funcs.contains_key(n.as_str())
+            && call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "title"))
+        {
+            return format!("BloomUI.{n}({})", self.args(call));
+        }
+        // `a.compare(b)`: the standard library's `compare(_:locale:)` at its default locale (the device's), written out, as without
+        // `locale:` Swift takes Foundation's `compare(_:)`, which answers a `ComparisonResult`, not Bloom's `-1`, `0` or `1`.
+        if let ExprKind::Field(base, method) = &call.callee.kind
+            && method.name == "compare"
+            && !call.optional
+            && let [arg] = call.args.as_slice()
+            && arg.label.is_none()
+            && matches!(
+                self.file.checked.types.get(&base.id),
+                Some(bloom_lang::backend::Ty::Str | bloom_lang::backend::Ty::Strings(_))
+            )
+        {
+            let b = self.postfix_base(base);
+            return format!("{b}.compare({}, locale: \"\")", self.expr(&arg.value));
+        }
+        let renamed = if call.args.is_empty() && call.trailing.is_none() {
+            match &call.callee.kind {
+                ExprKind::Name(n) => self.method_renames.get(n.as_str()).cloned(),
+                ExprKind::Field(base, method) if matches!(&base.kind, ExprKind::Name(s) if s == "self") => {
+                    self.method_renames.get(&method.name).map(|r| format!("self.{r}"))
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
         let callee = match &call.callee.kind {
+            _ if renamed.is_some() => renamed.unwrap_or_default(),
             ExprKind::Field(base, method) => {
                 let b = self.postfix_base(base);
                 format!("{b}.{}", self.member_name(base, &method.name))
@@ -731,7 +924,61 @@ impl Emitter<'_> {
             _ => self.postfix_base(&call.callee),
         };
         let q = if call.optional { "?" } else { "" };
-        let args = self.args(call);
+        // Labelled arguments in the order the function or memberwise `init` declares them (Bloom takes them in any order).
+        let reordered = match self.file.checked.calls.get(&e.id) {
+            Some(bloom_lang::backend::CallRes::Bloom { order, rest })
+                if rest.is_empty()
+                    && order.iter().flatten().count() == call.args.len()
+                    && call.args.iter().all(|a| a.label.is_some() && !a.spread) =>
+            {
+                let args: Vec<Arg> =
+                    order.iter().flatten().filter_map(|i| call.args.get(*i).cloned()).collect();
+                Some(Call { args, ..call.clone() })
+            }
+            // A struct's memberwise `init`: its fields' order, from the struct the checker resolved.
+            _ if !own_init_or_none(self, e) && call.args.iter().all(|a| a.label.is_some() && !a.spread) => {
+                match self.file.checked.types.get(&e.id) {
+                    Some(bloom_lang::backend::Ty::Adt(def, _)) => {
+                        match self.file.checked.defs.get(*def).map(|d| &d.kind) {
+                            Some(bloom_lang::backend::DefKind::Struct(fields)) => {
+                                let mut args = call.args.clone();
+                                args.sort_by_key(|a| {
+                                    fields
+                                        .iter()
+                                        .position(|f| a.label.as_ref().is_some_and(|l| l.name == f.name))
+                                        .unwrap_or(usize::MAX)
+                                });
+                                Some(Call { args, ..call.clone() })
+                            }
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        // A view of the program drawn where a value goes (`renderNestedPost: { quote in PostItem(post: …, nested: true, now: now) }`):
+        // its props' order, as `view.rs` draws a view's call.
+        let reordered = reordered.or_else(|| {
+            let ExprKind::Name(name) = &call.callee.kind else { return None };
+            let props = self.decls.views.get(name.as_str())?;
+            // Every label one of its props (two modules' views may share a name: another's props are not this one's).
+            if !call.args.iter().all(|a| {
+                !a.spread && a.label.as_ref().is_some_and(|l| props.iter().any(|p| p.name == l.name))
+            }) {
+                return None;
+            }
+            let mut args = call.args.clone();
+            args.sort_by_key(|a| {
+                props
+                    .iter()
+                    .position(|p| a.label.as_ref().is_some_and(|l| l.name == p.name))
+                    .unwrap_or(usize::MAX)
+            });
+            Some(Call { args, ..call.clone() })
+        });
+        let args = self.args(reordered.as_ref().unwrap_or(call));
         let trailing = self.trailing(call, e.span);
         let text = if call.parens || call.trailing.is_none() {
             format!("{callee}{q}({args}){trailing}")
@@ -756,14 +1003,14 @@ impl Emitter<'_> {
         } else {
             format!("{callee}{q}({args}){trailing}")
         };
-        // `xs.enumerated()` is Bloom's list of pairs, `[(Int, T)]`; Swift's is a sequence of
-        // `(offset:element:)`.
+        // `xs.enumerated()` is Bloom's list of pairs, `[(offset: Int, element: T)]` (read `.0` or `.offset`); Swift's is a
+        // sequence of them.
         if let ExprKind::Field(base, method) = &call.callee.kind
             && method.name == "enumerated"
             && call.args.is_empty()
             && self.receiver_type(base).is_some_and(|t| t.starts_with('[') && !t.contains(':'))
         {
-            return format!("{text}.map {{ ($0.offset, $0.element) }}");
+            return format!("{text}.map {{ (offset: $0.offset, element: $0.element) }}");
         }
         // `xs.prefix(2)` is an `ArraySlice` in Swift, `[T]` in Bloom.
         if let ExprKind::Field(base, method) = &call.callee.kind
@@ -810,6 +1057,25 @@ impl Emitter<'_> {
         {
             return format!("{{{head} {} }}", self.expr(x));
         }
+        // A closure whose type the checker left open (`ids.map { id in let user = …; Face(id: id, …) }`): its value is its last
+        // expression when that makes a value (a type's construction, a literal), as Bloom reads it.
+        let returns = returns.or_else(|| match c.body.last().map(|st| &st.kind) {
+            Some(StmtKind::Expr(x)) => {
+                let valued = !matches!(
+                    self.file.checked.types.get(&x.id),
+                    None | Some(bloom_lang::backend::Ty::Unit | bloom_lang::backend::Ty::Never | bloom_lang::backend::Ty::Unknown)
+                );
+                let constructs = match &x.kind {
+                    ExprKind::Call(call) => {
+                        matches!(&call.callee.kind, ExprKind::Name(n) if n.starts_with(|ch: char| ch.is_ascii_uppercase()))
+                    }
+                    ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Str { .. } | ExprKind::Bool(_) | ExprKind::Name(_) => true,
+                    _ => false,
+                };
+                Some(valued && constructs)
+            }
+            _ => None,
+        });
         let mode = if returns == Some(true) { Mode::Value } else { Mode::Unit };
         let body = self.block(&c.body, indent + 1, mode);
         format!("{{{head}\n{body}{}}}", pad(indent))
@@ -838,4 +1104,45 @@ fn is_choice_record(t: &str) -> bool {
     let Some(inner) = t.strip_prefix("{ ").and_then(|t| t.strip_suffix(" }")) else { return false };
     let fields: Vec<&str> = inner.split(", ").collect();
     fields.len() == 2 && fields.iter().any(|f| f.starts_with("value: ")) && fields.contains(&"label: String")
+}
+
+/// Whether `e` awaits somewhere outside a closure of its own.
+pub(crate) fn contains_await(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Await(_) => true,
+        ExprKind::Closure(_) => false,
+        ExprKind::Paren(inner)
+        | ExprKind::Unary(_, inner)
+        | ExprKind::Force(inner)
+        | ExprKind::Throwing(_, inner) => contains_await(inner),
+        ExprKind::Binary(_, a, b) => contains_await(a) || contains_await(b),
+        ExprKind::Call(call) => {
+            contains_await(&call.callee) || call.args.iter().any(|a| contains_await(&a.value))
+        }
+        ExprKind::Field(base, _) | ExprKind::OptField(base, _) => contains_await(base),
+        _ => false,
+    }
+}
+
+/// Whether a closure's statements await at their own level (not in a closure or a task of theirs).
+pub(crate) fn block_awaits(stmts: &[Stmt]) -> bool {
+    stmts.iter().any(|st| match &st.kind {
+        StmtKind::Expr(e) => match &e.kind {
+            ExprKind::If(i) => {
+                block_awaits(&i.then.stmts)
+                    || i.otherwise.as_deref().is_some_and(|o| match o {
+                        bloom_lang::ast::Else::Block(b) => block_awaits(&b.stmts),
+                        bloom_lang::ast::Else::If(e) => {
+                            block_awaits(&[Stmt { kind: StmtKind::Expr(e.clone()), ..st.clone() }])
+                        }
+                    })
+            }
+            _ => contains_await(e),
+        },
+        StmtKind::Let(l) => contains_await(&l.value),
+        StmtKind::Var(v) => contains_await(&v.value),
+        StmtKind::Assign(a) => contains_await(&a.value),
+        StmtKind::Return(Some(e)) => contains_await(e),
+        _ => false,
+    })
 }

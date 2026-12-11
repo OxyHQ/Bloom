@@ -27,18 +27,13 @@ public struct Card<Children: View>: View {
     VStack {
       Text(title)
       if let children = children {
-        children
+        AnyView(children)
       }
     }
   }
 
-  public init(title: String, @ViewBuilder children: () -> Children?) {
+  public init(title: String, @ViewBuilder children: () -> Children? = { Optional<EmptyView>.none }) {
     self.children = children()
-    self.title = title
-  }
-
-  public init(title: String) where Children == EmptyView {
-    self.children = nil
     self.title = title
   }
 }
@@ -48,7 +43,7 @@ public struct Panel<Content: View>: View {
 
   public var body: some View {
     HStack {
-      content
+      AnyView(content)
     }
   }
 

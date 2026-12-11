@@ -33,7 +33,7 @@ fails until the list is edited. An Expo app says none of that: its folders are i
     "platforms": { "android": 26, "ios": 17, "web": true },
   },
   "dependencies": {
-    "Bloom": "24.5.0",
+    "Bloom": "3.0.0",
     "BloomUI": { "path": "../../../Bloom/ui" },
   },
 }

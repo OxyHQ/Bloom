@@ -21,11 +21,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -80,6 +84,8 @@ private val CARD_PADDING = 20.dp
 @Composable
 private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer: (Boolean) -> Unit) {
   val messages = dialogMessages(preferredLocale())
+  // The window the card's glass samples: the app's, which the dialog's own window covers.
+  val presenter = LocalView.current
   Dialog(
     onDismissRequest = { onAnswer(false) },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -103,6 +109,7 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
           .clickable(interactionSource = null, indication = null) { onAnswer(false) },
       )
       val shape = RoundedCornerShape(CARD_RADIUS)
+      var glassOrigin by remember { mutableStateOf<Offset?>(null) }
       Column(
         Modifier
           .align(Alignment.Center)
@@ -110,8 +117,10 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
           .padding(horizontal = CARD_GUTTER)
           .widthIn(max = CARD_MAX_WIDTH)
           .fillMaxWidth()
-          .bloomMaterial(shape, BloomTheme.palette.surface)
+          // A floating panel: Bloom's one glass at the overlay's veil, as the web's dialog (`glass(panel, true, 'overlay')`).
+          .onGloballyPositioned { glassOrigin = it.localToScreen(Offset.Zero) }
           .clip(shape)
+          .bloomSheetGlass(presenter, CARD_RADIUS, true, { fade.value }) { glassOrigin }
           .semantics { paneTitle = request.title }
           .padding(CARD_PADDING),
       ) {

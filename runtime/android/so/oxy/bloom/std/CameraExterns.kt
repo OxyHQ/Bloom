@@ -16,6 +16,7 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -131,7 +132,8 @@ internal fun cameraSurface(
         val recorder = Recorder.Builder()
           .setQualitySelector(QualitySelector.from(Quality.HD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
           .build()
-        val video = VideoCapture.withOutput(recorder)
+        // The front camera's video is mirrored as its preview is (Instagram's and the system camera's way), as its photos are.
+        val video = VideoCapture.Builder(recorder).setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY).build()
         try {
           provider.unbindAll()
           try {

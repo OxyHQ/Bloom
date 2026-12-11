@@ -7,14 +7,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
-  # `bloom` is pushed to directly (no pull request, no merge queue): every push
-  # runs build and language (the Rust workspace, the compiler's gates with the
-  # standard library's tsc, the DOM runtime's Jest), so a red suite on it is
-  # seen on the push that made it, not inherited by the next agent as "already
-  # failing on origin". Android stays on pull requests and main (the pre-push
-  # hook compiles the apps' Kotlin where the toolchain is installed).
+  # main moves only through the merge queue (scripts/ship.sh opens the pull
+  # request and enqueues it); a push to main is the group the queue verified.
   push:
-    branches: [main, bloom]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -234,8 +230,20 @@ jobs:
     name: Language packages
     needs: [provenance, scope]
     if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',language,')) }}
-    runs-on: *seldon-lane
+    # Hosted, never the Seldon lane (2026-12-10): on Seldon this job lost its runner after about 19
+    # minutes on every pull request run (#1731, #1733, #1734: no logs, no steps), and its hosted rescue
+    # then ran the whole suite again, 20 minutes more on the queue's critical path. Hosted it takes
+    # about 20 minutes, the longest of the required jobs.
+    runs-on: ubuntu-latest
     timeout-minutes: 45
+    # A CI build is never rebuilt incrementally and never debugged: no incremental cache and no debug
+    # info shortens the test profile's compile and link (the workspace's dev profile is opt-level 2).
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      # The addon the JS gates load, built in the dev profile beside the tests (compiler/scripts/build-addon.sh).
+      BLOOM_ADDON_PROFILE: dev
     permissions: *lane-permissions
     outputs: *lane-outputs
     steps: &language-steps
@@ -277,6 +285,9 @@ jobs:
           for package in runtime/editor-model tools/codemod; do
             (cd "$package" && bun run typescript && bun run test)
           done
+          # The codemod's package build, which the release runs (its own tsconfig: module node16, where a
+          # lazy import needs its file's extension). Release packages for 2.0.0 stopped there (2026-12-10).
+          (cd tools/codemod && bun run build && rm -rf lib)
       # The VS Code extension's .bloom grammar against its scope fixtures, run
       # through vscode-textmate, the engine VS Code uses; and its snippets,
       # expanded, through the compiler's addon built above.
@@ -358,7 +369,7 @@ jobs:
   android:
     name: Android (${{ matrix.variant }})
     needs: [provenance, scope]
-    if: ${{ !cancelled() && !(github.event_name == 'push' && github.ref == 'refs/heads/bloom') && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true && (github.event_name != 'pull_request' || needs.scope.result != 'success' || contains(needs.scope.outputs.families, ',android,')) }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): 5 min, against 3 hosted. Slower, so
     # the router sends it here only while Seldon is the sooner start.
     runs-on: *seldon-lane
@@ -621,7 +632,6 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
           IS_DRAFT: ${{ github.event.pull_request.draft == true }}
-          BLOOM_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/bloom' }}
           SCOPE_RESULT: ${{ needs.scope.result }}
           SCOPE_FAMILIES: ${{ needs.scope.outputs.families }}
         run: |
@@ -676,12 +686,6 @@ jobs:
                 exit 1
                 ;;
             esac
-            # A push to `bloom` runs build and language; Android is left to pull requests and main.
-            if [ "$BLOOM_PUSH" = true ] && [ "$job" = android ]; then
-              [ "$result" = skipped ] || [ "$result" = success ] || failures+=("android did not pass on a push to bloom: $result")
-              echo "android: not run on a push to bloom"
-              continue
-            fi
             if [ -n "$scoped" ] && [[ "$scoped" != *",$job,"* ]]; then
               [ "$result" = skipped ] || failures+=("$job ran outside this pull request's scope: $result")
               echo "$job: not in this pull request's scope ($scoped), skipped"

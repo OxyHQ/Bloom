@@ -26,7 +26,7 @@ import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
 import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
-import { Icon, type BloomElement } from './nodes';
+import { Icon, own, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
 import { colors } from './tokens.generated';
 
@@ -50,11 +50,6 @@ interface SectionElement extends BloomElement {
 const MIN_WIDTH = 266;
 /** Every row a key can land on. */
 const ROWS = '.bl-menu-item';
-
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
-  e.$own = { ...e.$own, ...handlers };
-  return e;
-}
 
 /** The section of choices `row` is in, when it is one. */
 function selectionOf(row: Row): SectionElement | null {

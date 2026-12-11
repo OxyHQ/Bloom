@@ -15,7 +15,7 @@ nonisolated public struct Counter {
 }
 
 nonisolated func apply(_ xs: [Int], _ f: @escaping (Int) -> Int) -> [Int] {
-  return xs.map(f)
+  return xs.map({ f($0) })
 }
 
 nonisolated func doubled(_ xs: [Int]) -> [Int] {
@@ -25,7 +25,7 @@ nonisolated func doubled(_ xs: [Int]) -> [Int] {
 nonisolated func labels(_ xs: [Int]) -> [String] {
   return xs.map { n in
     let half = n / 2
-    "\(n) is \(half) twice"
+    return "\(n) is \(half) twice"
   }
 }
 

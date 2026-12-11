@@ -1,0 +1,44 @@
+// MediaParts: the one mute button of every media (ADR 0017), over a feed's video, a reel, a story or a player: Bloom's Button, glass and
+// round, the speaker crossed out while the app's sound is off. It writes the app's audio session (`AudioSession.shared`), so a press
+// unmutes every video of the app, now and at the next launch; on the web the press that unlocks the page turns the sound on. Its press
+// is its own: a Button is the innermost pressable, so the row or the picture under it never hears it. The caller places it (a video's
+// `ZStack` at `.bottomTrailing`, its room from the corner the caller's padding).
+
+/// Its name for the speaker's state: `unmute` while the sound is off (what a press does), `mute` while it is on.
+public func muteButtonLabel(muted: Bool, mute: String, unmute: String) -> String {
+  muted ? unmute : mute
+}
+
+/// How the mute button sits over its media: `glass` (a feed's video, a reel; a glass circle) or `plain` (a story's chrome; the glyph alone,
+/// in the media's ink).
+public enum MuteButtonLook {
+  case glass
+  case plain
+}
+
+/// The app's mute button, compact. `mute` and `unmute` are its names in the app's language; `look` how it sits over its media.
+public struct MuteButton: View {
+  public var mute: String = "Mute"
+  public var unmute: String = "Unmute"
+  public var look: MuteButtonLook = .glass
+  private let audio = AudioSession.shared
+
+  public var body: some View {
+    if look == .plain {
+      Button(Icon(audio.isMuted ? .volumeMute : .volumeUp).foregroundStyle(.white))
+      .iconOnly()
+      .style(.plain)
+      .tint(.neutral)
+      .label(muteButtonLabel(muted: audio.isMuted, mute: mute, unmute: unmute))
+      .onPress { audio.toggleMuted() }
+    } else {
+      Button(Icon(audio.isMuted ? .volumeMute : .volumeUp).size("18"))
+      .iconOnly()
+      .style(.glass)
+      .shape(.circle)
+      .size(.compact)
+      .label(muteButtonLabel(muted: audio.isMuted, mute: mute, unmute: unmute))
+      .onPress { audio.toggleMuted() }
+    }
+  }
+}

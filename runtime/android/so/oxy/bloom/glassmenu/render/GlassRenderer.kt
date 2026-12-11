@@ -184,7 +184,15 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val trigger = state.trigger
     val clearing = min(t * 6f, 1f)
     val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
-    val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
+    val glassBlur = max(base + (config.blur - base) * t * t * t, .01f) * density
+    // Over the scrim, what the glass samples is first the scrim's: blurred by it (two Gaussians in a row are one, their sigmas adding in
+    // quadrature), saturated by it and washed by its colour below.
+    val scrim = state.scrim.coerceIn(0f, 1f)
+    val blurRadius = if (scrim > 0f) {
+      val a = sigma(glassBlur)
+      val b = sigma(GlassTokens.ScrimBlurDp * density * scrim)
+      ((kotlin.math.sqrt(a * a + b * b) - .5f) / .57735f).coerceAtLeast(.01f)
+    } else glassBlur
 
     val reach = 9f * density + state.smoothing
     glassRect.set(union.left - reach, union.top - reach, union.right + reach, union.bottom + reach)
@@ -209,7 +217,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     material.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
     material.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
     material.setFloatUniform("density", density)
-    val saturation = recipe.saturation * mix(trigger.saturation, config.saturation)
+    val saturation = recipe.saturation * mix(trigger.saturation, config.saturation) * (1f + (GlassTokens.ScrimSaturation - 1f) * scrim)
     material.setFloatUniform("face", saturation, recipe.black, recipe.white, recipe.rollOff)
     val tintProgress = min(t * 3f, 1f)
     val menuTint = config.tintColor
@@ -229,18 +237,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       channel(menuTint?.blue(), triggerTint?.blue()),
       triggerAlpha + (menuAlpha - triggerAlpha) * tintProgress,
     )
-    // refractionScale is 1 for the menu; the chrome sets 0 (ChromeMaterial): no lens, no outer displacement.
-    val refraction = mix(trigger.refraction, config.refraction) * state.refractionScale
-    val extent = min(union.width(), union.height()) / density
-    val innerHeight = min(extent * .25f, 20f) * density
-    val innerAmount = min(extent * .5f, 60f) * density
-    val outerHeight = max(16f, extent * .2f) * density
-    val outerAmount = max(16f, extent * .25f) * density
-    val lensHeight = if (state.lensBand > 0f) state.lensBand * density else max(state.lensHeight, innerHeight)
-    material.setFloatUniform("lensHeight", lensHeight)
-    material.setFloatUniform("lensAmount", min(state.lensAmount, -innerAmount) * refraction)
-    material.setFloatUniform("outerHeight", outerHeight)
-    material.setFloatUniform("outerAmount", -outerAmount * refraction)
+    // The glass bends nothing behind it (the web's glass does not): its body is the blur, the face and the veil, its edge the rim.
     material.setFloatUniform("highlightAlpha", 1f)
     material.setFloatUniform("rimAlpha", ((if (state.dark) GlassTokens.RimAlphaDark else GlassTokens.RimAlphaLight) * mix(trigger.rim, config.rim)).coerceIn(0f, 1f))
     material.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
@@ -272,6 +269,10 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
       val recording = glassNode.beginRecording(width, height)
       recording.translate(-nodeRect.left.toFloat(), -nodeRect.top.toFloat())
       recording.drawRenderNode(requireNotNull(source))
+      if (scrim > 0f) {
+        val wash = GlassTokens.ScrimColor.toInt()
+        recording.drawColor(Color.argb((GlassTokens.ScrimAlpha * scrim * 255f).toInt(), Color.red(wash), Color.green(wash), Color.blue(wash)))
+      }
     }
     glassNode.endRecording()
     canvas.drawRenderNode(glassNode)
@@ -295,7 +296,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     for (corner in 0..3) put(state.physicalCorners?.get(corner) ?: -1f)
     put(state.radiusX); put(state.radiusY); put(state.sourceRadius); put(state.smoothing); put(state.lockedFieldStep)
     put(state.lensHeight); put(state.lensAmount); put(state.lensBand); put(state.materialProgress)
-    put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify)
+    put(state.surfaceOpacity); put(state.refractionScale); put(state.magnify); put(state.scrim)
     put(state.pressX); put(state.pressY); put(state.pressRadius); put(state.poolGain); put(state.pressLift); put(state.rimLift)
     val shapes = state.members
     put(shapes.count.toFloat()); put(shapes.blend)
@@ -345,6 +346,9 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     canvas.drawRenderNode(foregroundNode)
   }
 
+  // Android's createBlurEffect(radius) is a Gaussian of this sigma (device px).
+  private fun sigma(radius: Float) = .57735f * radius + .5f
+
   private fun clampedRect(out: Rect, bounds: RectF, guard: Float, limits: Rect) {
     out.set(
       max(floor(bounds.left - guard).toInt(), limits.left),
@@ -372,7 +376,7 @@ class GlassRenderer(private val density: Float, private val minimumFieldStep: Fl
     val fieldWarmed = AtomicBoolean(false)
     val pipelinesWarmed = AtomicBoolean(false)
     const val MorphBlur = 1.2f
-    const val SignatureSize = 42 + GlassShapes.Capacity * 5
+    const val SignatureSize = 43 + GlassShapes.Capacity * 5
     // The shader's member uniforms: a trigger's shapes beyond its first.
     const val MemberSlots = GlassShapes.Capacity - 1
     const val BlurReach = 2f

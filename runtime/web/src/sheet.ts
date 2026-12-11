@@ -96,6 +96,8 @@ export function BottomSheet(...children: Child[]): BloomElement {
     // `.manualActivation()`: which gesture moves the sheet on a touch screen (the handle's own, or the body's). On the DOM the grip is the one
     // handle and a body that scrolls keeps its scroll, which is that mode already: nothing more to set.
     manualActivation: (_value?: Value<boolean>) => {},
+    // `.keyboardAvoiding(false)`: the keyboard rises over the sheet (Android's). A page's keyboard already overlays it on the DOM.
+    keyboardAvoiding: (_value?: Value<boolean>) => {},
     bleed: (value: Value<boolean> = true) => {
       body.bleed = value;
     },

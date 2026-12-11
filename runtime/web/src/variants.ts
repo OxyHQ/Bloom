@@ -35,7 +35,7 @@ import {
   px,
   space,
 } from './modifiers';
-import { type Node, el, insert } from './core';
+import { type Node, element } from './core';
 import { $v, effect, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { type VariantModifier, variantModifiers } from './tokens.generated';
@@ -285,14 +285,9 @@ export function m$when(
   condition: Value<string | boolean>,
   build: (v: Recorder) => unknown,
 ): BloomElement {
-  let e: BloomElement;
   // An SVG mark (`SVGIcon`, an icon) is an element of its own too: its colour is set on it (`.foregroundStyle(…)`), so a variant on a wrapper around it
   // would set a colour the mark's own overrides (MentionMark's `.foregroundStyle(.foreground).when(.dark) { v in v.foregroundStyle(.tertiary) }`).
-  if (node instanceof HTMLElement || node instanceof SVGElement) e = node as BloomElement;
-  else {
-    e = el('div', 'bl-v');
-    insert(e, node);
-  }
+  const e = element(node);
   const first = $v(condition);
   const breakpoint = typeof first === 'string' ? BREAKPOINT(first) : undefined;
   const state = typeof first === 'string' && STATES.includes(first);

@@ -126,12 +126,66 @@ extension Tokens.Anchor {
 }
 
 /// A line between views: 1 pt of `input` (`borderLight`), full width; vertical in a row.
+/// A line between things (Kotlin's `Divider`): the input colour, 1 high, the row's width; with a label, the label between two lines
+/// (`align` puts it at the start or the end), its own words body-medium in the muted colour; `.lineStyle(.double)` a line above and
+/// below, `.fill` a filled band; `.axis(.vertical)` a 1 wide line the stack's height.
 public struct Divider: View {
+  private var label: AnyView?
+  private var style: Tokens.DividerStyle = .single
+  private var placement: Tokens.DividerAlign = .center
+  private var gap: Double = 0
+  private var ink: BloomColor?
+  private var direction: Tokens.Axis = .horizontal
   @Environment(\.bloomPalette) private var palette
+
   public init() {}
-  public var body: some View {
-    Rectangle().fill(palette.color(.input)).frame(height: 1).frame(maxWidth: .infinity)
+
+  public init(_ text: String) {
+    label = AnyView(Text(text).bloomFont(.body).bloomWeight(.medium).bloomForeground(BloomColor(.muted)))
   }
+
+  public init<Label: View>(_ view: Label) { label = AnyView(view) }
+
+  public var body: some View {
+    let line = palette.color(ink ?? BloomColor(.input))
+    if direction == .vertical {
+      Rectangle().fill(line).frame(width: 1).frame(maxHeight: .infinity).padding(.horizontal, CGFloat(gap))
+    } else if let label {
+      SwiftUI.HStack(spacing: 12) {
+        if style == .single && placement != .start { Rectangle().fill(line).frame(height: 1).frame(maxWidth: .infinity) }
+        label
+        if style == .single && placement != .end { Rectangle().fill(line).frame(height: 1).frame(maxWidth: .infinity) }
+      }
+      .padding(.horizontal, style == .fill ? 16 : 0)
+      .padding(.vertical, style == .single ? 0 : 10)
+      .frame(maxWidth: .infinity, alignment: placement == .start ? .leading : placement == .end ? .trailing : .center)
+      .background {
+        if style == .fill { RoundedRectangle(cornerRadius: 10).fill(palette.color(.card)) }
+        if style == .double { VStack(spacing: 0) { Rectangle().fill(line).frame(height: 1); Spacer(minLength: 0); Rectangle().fill(line).frame(height: 1) } }
+      }
+      .padding(.vertical, CGFloat(gap))
+    } else {
+      Group {
+        switch style {
+        case .double:
+          SwiftUI.VStack(spacing: 6) { Rectangle().fill(line).frame(height: 1); Rectangle().fill(line).frame(height: 1) }
+        case .fill:
+          Capsule().fill(palette.color(.card)).frame(height: 8)
+        case .single:
+          Rectangle().fill(line).frame(height: 1)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, CGFloat(gap))
+    }
+  }
+
+  public func lineStyle(_ value: Tokens.DividerStyle) -> Self { var d = self; d.style = value; return d }
+  public func align(_ value: Tokens.DividerAlign) -> Self { var d = self; d.placement = value; return d }
+  public func spacing(_ value: Tokens.Space) -> Self { var d = self; d.gap = value.value; return d }
+  public func spacing(_ value: Double) -> Self { var d = self; d.gap = value; return d }
+  public func tint(_ value: BloomColor) -> Self { var d = self; d.ink = value; return d }
+  public func axis(_ value: Tokens.Axis) -> Self { var d = self; d.direction = value; return d }
 }
 #endif
 

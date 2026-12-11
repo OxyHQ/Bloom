@@ -520,8 +520,6 @@ package so.oxy.bloom.glassmenu.render
 object GlassTokens {
   /** The body's blur radius, dp (\`createBlurEffect\`). */
   const val BlurDp = ${f(glass.light.blur)}
-  /** A menu's glass as it opens: the radius its blur grows into, dp (the menu is the same glass, veiled the same way). */
-  const val MenuBlurDp = ${f(glass.menuBlur)}
   /** The body: saturation, the levels and the roll-off; its veil is the theme's background at [VeilLight] or [VeilDark]. */
   val Light = ${recipe(glass.light)}
   val Dark = ${recipe(glass.dark)}
@@ -539,6 +537,8 @@ object GlassTokens {
   const val ScrimColor = 0xFF${hex}
   const val ScrimAlpha = ${f(glass.scrim.alpha)}
   const val ScrimBlurDp = ${f(scrimRadiusDp)}
+  /** The scrim's saturation of what it covers (the web's \`--scrim-filter\`). */
+  const val ScrimSaturation = ${f(glass.scrim.saturation)}
   /** What media sits on, the ink over it and its one scrim (\`spec.glass.media\`, the web's \`--media-*\`): every scheme the same. */
   const val MediaCanvas = 0xFF${glass.media.canvas.slice(1).toUpperCase()}
   const val MediaInk = 0xFF${glass.media.ink.slice(1).toUpperCase()}

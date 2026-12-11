@@ -101,9 +101,12 @@ class VideoPlayer(val url: String) {
   /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
   internal var superseded: (() -> Unit)? = null
 
+  /** Whether it plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted ([BloomAudio]). */
+  val isSilent: Boolean get() = isMuted || BloomAudio.muted
+
   fun play() {
-    // Another video with its sound supersedes the kept ones playing (a muted loop does not).
-    if (!kept && !(isMuted && loops)) VideoPool.supersede()
+    // Another video with its sound supersedes the kept ones playing (a silent one, a feed's muted preview, does not): one source at a time.
+    if (!kept && !isSilent) VideoPool.supersede()
     isPlaying = true
   }
 
@@ -159,7 +162,10 @@ internal class VideoDecoder(context: Context, id: Int) {
   init {
     // Built on its own thread, the looper it plays on.
     handler.post {
-      exo = ExoPlayer.Builder(context).setLooper(thread.looper).setLoadControl(VideoPool.loadControl()).build()
+      // Its audio is media's; it takes the system's focus only while its video sounds ([VideoPool.sync]).
+      exo = ExoPlayer.Builder(context).setLooper(thread.looper).setLoadControl(VideoPool.loadControl())
+        .setAudioAttributes(VideoPool.audioAttributes, false)
+        .build()
     }
   }
 
@@ -275,6 +281,21 @@ internal object VideoPool {
     for (p in keptPlayers.toList()) if (p.isPlaying) p.superseded?.invoke()
   }
 
+  /** Whether a video plays now (a view's decoder asked to play): what the volume keys act on ([BloomAudio.volumeKey]). */
+  fun playing(): Boolean = lent.keys.any { it.play } || keptPlayers.any { it.isPlaying }
+
+  /** The app's sound turned on ([BloomAudio.setMuted]): a video playing now holds it, and a kept one playing beside it yields. */
+  fun soundOn() {
+    if (lent.keys.any { it.play && !it.player.kept && !it.player.isMuted }) supersede()
+  }
+
+  /** Media's audio, a movie's: what the system's focus, ducking and routing read. */
+  val audioAttributes: androidx.media3.common.AudioAttributes =
+    androidx.media3.common.AudioAttributes.Builder()
+      .setUsage(C.USAGE_MEDIA)
+      .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+      .build()
+
   /** A kept player paused while no view holds its decoder: the parked decoder pauses too. */
   fun pauseParked(player: VideoPlayer) {
     parked[player]?.run { it.playWhenReady = false }
@@ -314,8 +335,16 @@ internal object VideoPool {
     slot.played = slot.play
     val want = VideoApplied(slot.play, slot.muted, slot.loops, slot.rate, slot.volume)
     if (slot.applied != want) {
+      val before = slot.applied
       slot.applied = want
       d.run { exo ->
+        // The system's audio focus only while it sounds: another app's sound or a call pauses it (for good, or until a transient loss
+        // ends, when media3 resumes it) and ducks it for a short sound; headphones unplugged pause it. A muted video takes nothing (the
+        // person's music plays on).
+        if (before == null || before.muted != want.muted) {
+          exo.setAudioAttributes(audioAttributes, !want.muted)
+          exo.setHandleAudioBecomingNoisy(!want.muted)
+        }
         exo.volume = if (want.muted) 0f else want.volume
         exo.repeatMode = if (want.loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         if (exo.playbackParameters.speed != want.rate) exo.setPlaybackSpeed(want.rate)
@@ -702,6 +731,22 @@ internal class VideoSlot(val player: VideoPlayer) {
       VideoPool.main.post { if (listener === me) levels = found }
     }
 
+    // The system paused it (another app took the audio focus for good, headphones unplugged): the player says so, and stays paused (as
+    // the reader's pause: autoplay does not start it again) until it is played again.
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+      if (playWhenReady) return
+      if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS &&
+        reason != Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
+      ) return
+      val me = this
+      VideoPool.main.post {
+        if (listener === me && player.isPlaying) {
+          player.held = true
+          player.pause()
+        }
+      }
+    }
+
     override fun onRenderedFirstFrame() {
       val me = this
       VideoPool.main.post { if (listener === me) firstFrame = true }
@@ -890,6 +935,9 @@ fun Video(
   onCaption: ((String) -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  startsPictureInPictureAutomatically: Boolean = false,
+  onPreviousVideo: (() -> Unit)? = null,
+  onNextVideo: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -969,7 +1017,8 @@ fun Video(
   val inFront = LocalRouteInFront.current || fullscreen
   val playing = player.isPlaying && inFront
   val warm = LocalVideoWarm.current && inFront
-  val muted = player.isMuted
+  // Silent when it says so or when the app's audio session is muted (read here, so a change of the session draws it again).
+  val muted = player.isSilent
   val loops = player.loops
   SideEffect {
     slot.context = context.applicationContext
@@ -987,6 +1036,32 @@ fun Video(
       VideoPool.sync(slot)
     }
   }
+  // Picture in picture ([BloomPictureInPicture]): a video that allows it and starts it on its own (`.allowsPictureInPicture`,
+  // `.startsPictureInPictureAutomatically`, as expo-video's pair), playing in front with its sound, is the one that floats if the reader
+  // leaves the app now (a muted preview never does), from its place on screen; it withdraws as it stops or goes. Its window has play and
+  // pause, and the app's previous and next (`.onPreviousVideo`, `.onNextVideo`).
+  val pipBounds = remember(slot) { arrayOfNulls<android.graphics.Rect>(1) }
+  val floats = allowsPictureInPicture && startsPictureInPictureAutomatically
+  val offersPip = floats && playing && !muted
+  val words = videoWords(labels)
+  val transport = PictureInPictureTransport(
+    play = words.play, pause = words.pause, previous = onPreviousVideo?.let { words.previous to it },
+    next = onNextVideo?.let { words.next to it },
+  )
+  if (floats) {
+    SideEffect { if (offersPip) BloomPictureInPicture.offer(slot, pipBounds[0], transport) else BloomPictureInPicture.withdraw(slot) }
+    DisposableEffect(slot) { onDispose { BloomPictureInPicture.withdraw(slot) } }
+  }
+  val pipPlace = if (!floats) Modifier else Modifier.onGloballyPositioned { c ->
+    val b = c.boundsInWindow()
+    val rect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+    if (rect != pipBounds[0]) {
+      pipBounds[0] = rect
+      if (offersPip) BloomPictureInPicture.offer(slot, rect, transport)
+    }
+  }
+  // While the window shows this video, its place in the page is black (the window draws the picture), as full screen leaves it.
+  val pipped = BloomPictureInPicture.shows(slot)
   // The position, the length and the buffered part, while it plays.
   LaunchedEffect(player, playing) {
     while (playing) {
@@ -1017,8 +1092,8 @@ fun Video(
   }
   if (screen != null) DisposableEffect(screen, slot) { onDispose { screen.media.remove(slot) } }
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed)) {
-    if (!fullscreen) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
+  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
+    if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false)
     }
@@ -1072,6 +1147,9 @@ fun Video(
   onCaption: ((String) -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  startsPictureInPictureAutomatically: Boolean = false,
+  onPreviousVideo: (() -> Unit)? = null,
+  onNextVideo: (() -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1081,6 +1159,6 @@ fun Video(
   Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
-    endScreen, onEndScreen,
+    endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo,
   )
 }
