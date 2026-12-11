@@ -161,8 +161,6 @@ EOF
     printf '      try? await vault.put(SecureRandom.bytes(32), for: "k", policy: .thisDeviceOnly)\n'
     printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'
     printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n'
-    printf '      if AppIntegrity.method == .playIntegrity {\n'
-    printf '        let _ = try? await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")\n      }\n'
     printf '      let _ = InstalledApps.isInstalled(android: "so.oxy.allo", ios: "allo")\n'
     printf '      if let clip = URL.parse("file:///uibench.mp4") {\n'
     printf '        let _ = await MediaRender.transcode(clip, maxShortSide: 720, bitrate: 2500000)\n      }\n'

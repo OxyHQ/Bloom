@@ -269,7 +269,7 @@ Bloom becomes one language and platform for everything. Expo leaves completely; 
 | `expo-blur`, `expo-glass-effect`, `expo-linear-gradient`, `expo-gl` | all (gl: Mention) | `BloomUI` materials and glass (Bloom's glass engine), `LinearGradient`, `Canvas` |
 | `expo-haptics`, `expo-keep-awake`, `expo-sensors` | all (sensors: Inbox) | `Bloom.Device` (`Haptics`, `Screen.keepAwake`, `Motion`) |
 | `expo-file-system`, `expo-document-picker`, `expo-sharing`, `expo-share-intent`, `expo-print` | all | `Bloom.Files` (`FileStore`, `DocumentPicker`, `ShareSheet`, incoming shares, `Print`) |
-| `expo-secure-store`, `expo-local-authentication`, `expo-crypto`, `@expo/app-integrity` | all | `Bloom.Security` (`SecureStore`, `Biometrics`, `Crypto`, `AppIntegrity`) |
+| `expo-secure-store`, `expo-local-authentication`, `expo-crypto` | all | `Bloom.Security` (`SecureStore`, `Biometrics`, `Crypto`) |
 | `expo-sqlite` | Mention, Allo | `BloomData` persistence (SQLite native module) |
 | `expo-notifications` | all | `Bloom.Notifications` (permissions, tokens, local and push) |
 | `expo-location`, `expo-contacts`, `expo-network` | Mention, Allo / Allo / Inbox | `Bloom.Location`, `Bloom.Contacts`, `Bloom.Network` (reachability) |
