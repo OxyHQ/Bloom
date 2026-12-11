@@ -2578,24 +2578,12 @@ fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier
 }
 
 /**
- * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
- * tone's tint behind its accent text; a tone with no tint of its own takes the muted fill.
- */
-@Composable
-@ReadOnlyComposable
-private fun subtlePair(tint: Tone): Pair<Color, Color> = when (tint) {
-  Tone.support, Tone.secondary -> BloomTheme.palette.secondarySubtle to BloomTheme.palette.secondaryText
-  Tone.accent, Tone.vivid, Tone.primary -> BloomTheme.palette.primarySubtle to BloomTheme.palette.primaryText
-  else -> Colors.mutedFill to Colors.foreground
-}
-
-/**
  * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
- * a toggle button whose label slides from [label] to [followingLabel], 8 points and a fade over
- * 180 ms, as Bloom's does. It is `subtle` and `support` by default, at `sm`. While [following]
- * it takes the button's selected paint (Bloom's `palette.selected`: the active state's fill, the
- * rest fill 8% toward black). A press writes the binding's opposite; a disabled or loading one
- * takes no press. Its width is the longer label's, so it does not jump as it toggles.
+ * Bloom's one [Button] as a toggle whose label slides from [label] to [followingLabel], 8 points
+ * and a fade over 180 ms. It is `subtle` and `support` by default, at `sm`; every size, shape,
+ * paint and the label's type are the Button's, and while [following] it takes the Button's
+ * `pressed` paint. A press writes the binding's opposite; a disabled or loading one takes no
+ * press. Its label is the longer word's width, so it does not jump as it toggles.
  */
 @Composable
 fun FollowButton(
@@ -2612,52 +2600,54 @@ fun FollowButton(
   modifier: Modifier = Modifier,
 ) {
   val on = following.get()
-  val (rest, fg) = when (style) {
-    // The tint composited onto the card, once (`resolveCanonicalButtonPalette`'s
-    // `resolveSurfaceFill(tint, c.card)`): an opaque body, as React Native's native button
-    // draws it, never the bare translucent tint over whatever is behind (a reel's frame).
-    ButtonStyle.subtle -> subtlePair(tint).let { (tintFill, text) -> tintFill.compositeOver(Colors.card) to text }
-    ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
-    else -> Colors.transparent to tint.color
-  }
-  // 8% toward black per channel, in sRGB (`mixColors`); Compose's `lerp` mixes in Oklab.
-  val selected = if (rest == Colors.transparent) rest else Color.Black.copy(alpha = 0.08f).compositeOver(rest)
   val progress by androidx.compose.animation.core.animateFloatAsState(
     if (on) 1f else 0f,
     tween(180),
     label = "follow",
   )
-  val (h, padX) = when (size.control) {
-    ControlSize.xs -> 24.dp to 10.dp
-    ControlSize.sm -> 32.dp to 10.dp
-    ControlSize.md -> 36.dp to 12.dp
-    ControlSize.lg -> 44.dp to 16.dp
-    ControlSize.xl -> 56.dp to 20.dp
+  val rung = when (size) {
+    FollowButtonSize.sm -> ButtonSize.sm
+    FollowButtonSize.md -> ButtonSize.md
+    FollowButtonSize.lg -> ButtonSize.lg
   }
-  val shape = RoundedCornerShape(h / 2)
-  // The old kit's `FollowLabel`: `body-semibold` at every size, not the button's own label type.
-  val text = Font.body.copy(color = fg, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label
-  Box(
-    modifier
-      .height(h)
-      .then(
-        when {
-          style == ButtonStyle.plain -> Modifier
-          // Where the device has the lens (Android 13+), React Native's Button is drawn by it, in the
-          // page (`useLensFrame`): untinted unless solid (`withLens`'s `tint` is a solid's fill), so
-          // a subtle follow button is the neutral lens over what it sits on, followed or not.
-          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU ->
-            Modifier.bloomGlass(
-              if (style == ButtonStyle.solid || style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive()
-              else GlassValue.regular.interactive(),
-              h / 2,
-            )
-          else -> Modifier.bloomMaterial(shape, if (on && !loading) selected else rest)
-        },
-      )
-      .clip(shape)
+  // The one Button (ADR 0015): its height, padding, shape, paint (the `.pressed` paint while following), spinner and press are
+  // the Button's; the toggle only lays its two words in the label, the button's own type and ink.
+  Button(
+    content = {
+      val (font, weight) = buttonType(rung)
+      val text = font.copy(color = currentForeground, fontWeight = weight)
+      // Both labels laid out: the label is the longer one's width; each slides and fades by progress.
+      Box(Modifier.clipToBounds(), contentAlignment = Alignment.Center) {
+        BasicText(
+          label,
+          style = wholePx(text),
+          maxLines = 1,
+          modifier = Modifier.graphicsLayer {
+            alpha = 1f - progress
+            translationY = -8.dp.toPx() * progress
+          },
+        )
+        BasicText(
+          followingLabel,
+          style = wholePx(text),
+          maxLines = 1,
+          modifier = Modifier.graphicsLayer {
+            alpha = progress
+            translationY = 8.dp.toPx() * (1f - progress)
+          },
+        )
+      }
+    },
+    onPress = { if (!inert) following.set(!on) },
+    size = rung,
+    style = style,
+    tint = tint,
+    loading = loading,
+    pressed = on && !loading,
+    modifier = modifier
+      .bloomDisabled(disabled)
       .semantics(mergeDescendants = true) {
         contentDescription = describe
         role = Role.Switch
@@ -2665,34 +2655,8 @@ fun FollowButton(
         if (inert) disabled()
         // Android's hint is the action's label ("double-tap to …").
         if (!inert) onClick(label = accessibilityHint) { following.set(!on); true }
-      }
-      .clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) }
-      .padding(horizontal = padX)
-      .graphicsLayer { alpha = if (disabled) 0.5f else 1f },
-    contentAlignment = Alignment.Center,
-  ) {
-    // Both labels laid out: the box is the longer one's width; each slides and fades by progress.
-    Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
-      BasicText(
-        label,
-        style = wholePx(text),
-        maxLines = 1,
-        modifier = Modifier.graphicsLayer {
-          alpha = 1f - progress
-          translationY = -8.dp.toPx() * progress
-        },
-      )
-      BasicText(
-        followingLabel,
-        style = wholePx(text),
-        maxLines = 1,
-        modifier = Modifier.graphicsLayer {
-          alpha = progress
-          translationY = 8.dp.toPx() * (1f - progress)
-        },
-      )
-    }
-  }
+      },
+  )
 }
 
 /**

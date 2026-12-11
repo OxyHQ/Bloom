@@ -3,9 +3,10 @@
 // presses, focuses, disables and paints as every button does.
 //
 //   labels    both laid out in one cell, so the button is the longer one's width and never jumps as it toggles; the one shown
-//             slides in 8 and fades over 180 ms (`ease-out`), the other slides out; no motion under reduced motion.
-//   paint     `subtle` and `support` at `sm` by default (each of `.style`, `.tint`, `.size` its own); while following, the
-//             button's pressed paint (`bl-pressed`: the rest fill 8% toward black, as Android's `selected`).
+//             slides in 8 and fades over 180 ms (`ease-out`), the other slides out; no motion under reduced motion. They are the
+//             button's own label: its type, its padding and its ink at each size, nothing of their own (ADR 0015's one Button).
+//   paint     `subtle` and `support` at `sm` by default (each of `.style`, `.tint`, `.size`, `.shape` the Button's own); while
+//             following, the Button's `.pressed` paint (`bl-pressed`: the rest fill 8% toward black, as Android's `selected`).
 //   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: it never
 //             reaches a pressable around it (a row's `.onPress`), as the old kit's `preventParentActions`.
 //   a11y      a switch, checked while following, named by `accessibilityLabel` (else the label shown) and described by its hint.
@@ -63,19 +64,12 @@ export function FollowButton(
     label.style.gridArea = '1 / 1';
     label.style.whiteSpace = 'nowrap';
     label.style.textAlign = 'center';
-    // The old kit's `FollowLabel`: `body-semibold` (body's 14 on 20, semibold), whatever the button's size, not the button's
-    // own label type.
-    label.style.fontSize = '14px';
-    label.style.lineHeight = '20px';
-    label.style.fontWeight = '600';
     label.setAttribute('aria-hidden', 'true');
   }
   stack.append(idle, active);
+  // The Button itself: its label slot holds the two words, and every size, shape, padding, type and paint is the Button's.
   const e = Button(stack);
   e.classList.add('bl-follow-button');
-  // The labels are the button's `trailing` view in the old kit, which keeps no label padding: the button is the longer
-  // label and its own 8 on each side.
-  e.style.setProperty('--bl-btn-label-pad', '0px');
   e.setAttribute('role', 'switch');
   const base = { ...e.$own };
   base.style?.('subtle' as never);
@@ -102,7 +96,9 @@ export function FollowButton(
     active.style.opacity = on ? '1' : '0';
     active.style.transform = on ? 'translateY(0)' : `translateY(${SLIDE_PX}px)`;
     e.setAttribute('aria-checked', on ? 'true' : 'false');
-    e.classList.toggle('bl-pressed', on && !loading);
+    base.pressed?.((on && !loading) as never);
+    // A switch says its state by `aria-checked`; the Button's `.pressed` paint is all it takes from the toggle.
+    e.removeAttribute('aria-pressed');
     e.setAttribute('aria-label', name ?? (on ? activeText : idleText));
     if (hint) e.setAttribute('aria-description', hint);
     else e.removeAttribute('aria-description');

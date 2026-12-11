@@ -53,6 +53,37 @@ describe('FollowButton', () => {
     expect(active.style.opacity).toBe('1');
   });
 
+  it("is the one Button: its labels take the button's type and padding, nothing drawn of their own", () => {
+    const [following, setFollowing] = $signal(false);
+    const button = draw(() =>
+      m$size(
+        FollowButton([following, setFollowing], { label: 'Follow', followingLabel: 'Following' }),
+        'md',
+      ),
+    );
+    // The button's own label slot holds the words, at the button's padding (no override of `--bl-btn-label-pad`).
+    expect(button.querySelector(':scope > .bl-button-label .bl-follow-labels')).not.toBeNull();
+    expect(button.style.getPropertyValue('--bl-btn-label-pad')).toBe('');
+    // No type of their own: the size's label type (`.bl-button-md`) reaches them.
+    for (const label of button.querySelectorAll<HTMLElement>('.bl-follow-label')) {
+      expect(label.style.fontSize).toBe('');
+      expect(label.style.fontWeight).toBe('');
+      expect(label.style.lineHeight).toBe('');
+    }
+    // No surface of its own: no inline paint, height, padding, border or corner on the button.
+    for (const prop of [
+      'background',
+      'background-color',
+      'height',
+      'padding',
+      'border',
+      'border-radius',
+      'box-shadow',
+    ]) {
+      expect(button.style.getPropertyValue(prop)).toBe('');
+    }
+  });
+
   it('says its name and hint, and takes no press while loading or disabled', () => {
     const [following, setFollowing] = $signal(true);
     const [busy] = $signal(true);
