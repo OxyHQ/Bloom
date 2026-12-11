@@ -98,6 +98,8 @@ pub(crate) const NODES: &[&str] = &[
     // A cartesian chart's plot: its series' areas and lines, the grid, the hovered category (`chart-plot.ts`).
     "ChartPlot",
     "CappedChipRow",
+    // Chips in a row that scrolls sideways, its ends fading (`app-nodes.ts`).
+    "ChipRow",
     "SortableChipRow",
     "SortableChip",
     // A phone number and its country's calling code (`phone-input.ts`).
@@ -114,6 +116,8 @@ pub(crate) const NODES: &[&str] = &[
     "AvatarGroup",
     // A card that opens while the pointer rests on its trigger (`hover-card.ts`), and the profile it presents (`user-hover-card.ts`).
     "HoverCard",
+    // A bubble of words or a view that shows while the pointer rests on its trigger, `.help`'s (`help.ts`).
+    "Tooltip",
     "UserHoverCard",
     // A product's plans, the chosen one's price and benefits, and its purchase action (`subscription-plans.ts`).
     "SubscriptionPlans",
@@ -203,6 +207,8 @@ pub(crate) const NODES: &[&str] = &[
     "AccordionItem",
     "AccordionTrigger",
     "AccordionContent",
+    // Children shown while a binding says so, opening by their height (`collapsible.ts`).
+    "Collapsible",
 ];
 
 /// The modifiers of the spec's variant list (`variants.modifiers`) the DOM's recorder does not record, as the DOM
@@ -539,6 +545,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "fillDuration",
     "reveal",
     "revealMotion",
+    // A collapsible's reveal: drawn open, it opens from nothing; shut, its content leaves the page.
+    "revealsOnAppear",
+    "keepsMounted",
+    // A chip row's room at its ends and for its chips' focus rings.
+    "contentInset",
+    "ringInset",
     "filled",
     // A `ChartPlot`'s own (`chart-plot.ts`): its grid and the chart colour of its first series.
     "gridLines",

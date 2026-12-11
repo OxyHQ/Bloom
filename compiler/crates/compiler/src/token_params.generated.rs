@@ -309,7 +309,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "search.submitLabel(submitLabel)", constructor: "Search", call: "Search().submitLabel(@)", sets: &["submitLabel"], tokens: &[], opacity: false },
     TokenParam { label: "chipRow.spacing(space)", constructor: "ChipRow", call: "ChipRow().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "chipRow.contentInset(space)", constructor: "ChipRow", call: "ChipRow().contentInset(@)", sets: &["space"], tokens: &[], opacity: false },
-    TokenParam { label: "chipRow.fade(color)", constructor: "ChipRow", call: "ChipRow().fade(@)", sets: &["color"], tokens: &[], opacity: true },
     TokenParam { label: "chipRow.ringInset(space)", constructor: "ChipRow", call: "ChipRow().ringInset(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "chipRow.keyboardTaps(keyboardTaps)", constructor: "ChipRow", call: "ChipRow().keyboardTaps(@)", sets: &["keyboardTaps"], tokens: &[], opacity: false },
     TokenParam { label: "cappedChipRow.spacing(space)", constructor: "CappedChipRow", call: "CappedChipRow().spacing(@)", sets: &["space"], tokens: &[], opacity: false },

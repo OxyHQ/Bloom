@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -969,4 +970,26 @@ fun CappedChipRow(
       }
     }
   }
+}
+
+/**
+ * `ChipRow { … }` (the kit's `ChipRow`), as the DOM draws it: its chips in a row that scrolls sideways, `spacing` apart (8), centred across
+ * it, with `ringInset` of room on every side for a chip's focus ring (4) and `contentInset` more at both ends, inside the scroll. Its ends
+ * do not fade here: a phone's scroll shows its own edge, as the kit's native row did.
+ */
+@Composable
+fun ChipRow(
+  spacing: Dp = 8.dp,
+  contentInset: Dp = 0.dp,
+  ringInset: Dp = 4.dp,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  androidx.compose.foundation.layout.Row(
+    modifier
+      .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+      .padding(horizontal = ringInset + contentInset, vertical = ringInset),
+    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(spacing),
+    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+  ) { content() }
 }

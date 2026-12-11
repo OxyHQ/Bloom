@@ -3067,12 +3067,12 @@ The colour its edges fade into on the web: a role or an app's own (the surface b
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [color](bloom-language-tokens.mdx#color)
 - Signature: `.fade(value: InkToken)`
-- Taken by: [chipRow](bloom-language-nodes.mdx#chiprow), [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
+- Taken by: [scrollSurface](bloom-language-nodes.mdx#scrollsurface)
 - `color` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
 
 ### `ringInset`
 
-The room kept on every side for a chip's focus ring (4 by default).
+The room kept on every side for a chip's focus ring (4 by default), inside the row: the chips sit that far in from its edges (`.ringInset(.none)` sets them flush, where a ring at an end is cut).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [space](bloom-language-tokens.mdx#space)

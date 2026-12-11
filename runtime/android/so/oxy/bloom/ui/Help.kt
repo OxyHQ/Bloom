@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,8 +39,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** How long the bubble stays once the finger that showed it lets go. */
 private const val HELP_LINGER_MS = 1500L
 
-/** Under the view, centred on it, above it where it does not fit below, 8 dp inside the window (the DOM's `place`). */
-private class HelpPosition(private val gap: Int, private val edge: Int) : PopupPositionProvider {
+/** Under the view (or above it, `top`), centred on it, on the other side where it does not fit, 8 dp inside the window (the DOM's `place`). */
+private class HelpPosition(private val gap: Int, private val edge: Int, private val top: Boolean) : PopupPositionProvider {
   override fun calculatePosition(
     anchorBounds: IntRect,
     windowSize: IntSize,
@@ -47,36 +48,70 @@ private class HelpPosition(private val gap: Int, private val edge: Int) : PopupP
     popupContentSize: IntSize,
   ): IntOffset {
     val below = anchorBounds.bottom + gap
-    val y = if (below + popupContentSize.height > windowSize.height - edge && anchorBounds.top - gap - popupContentSize.height >= edge) {
-      anchorBounds.top - gap - popupContentSize.height
-    } else below
+    val above = anchorBounds.top - gap - popupContentSize.height
+    val fitsBelow = below + popupContentSize.height <= windowSize.height - edge
+    val fitsAbove = above >= edge
+    val y = if (top) (if (fitsAbove || !fitsBelow) above else below) else (if (fitsBelow || !fitsAbove) below else above)
     val centred = anchorBounds.left + anchorBounds.width / 2 - popupContentSize.width / 2
     val x = centred.coerceAtMost(windowSize.width - edge - popupContentSize.width).coerceAtLeast(edge)
     return IntOffset(x, y)
   }
 }
 
-/** `.help(text)`: the view's tooltip, shown by a hold, and its spoken description. `null` or empty: neither. */
-fun Modifier.bloomHelp(text: String?): Modifier = if (text.isNullOrBlank()) this else composed {
-  var shown by remember { mutableStateOf(false) }
+/** `Tooltip(…).side(…)`: the side of its trigger the bubble prefers. */
+enum class TooltipSide { top, bottom }
+
+/** `Tooltip(…).size(…)`: the kit's sizes, `sm` 12 on 16 medium 6 by 10 in with an 8 corner, `md` 14 on 20 medium 8 by 12 in with a 10 corner. */
+enum class TooltipSize { sm, md }
+
+/** The bubble's look: `.help`'s own (12 on 16 medium, 4 by 8 in, an 8 corner) or a `Tooltip`'s size. */
+private class BubbleLook(val padH: Int, val padV: Int, val corner: Int, val size: Int, val line: Int, val tracking: Double)
+
+private val HelpLook = BubbleLook(8, 4, 8, 12, 16, 0.0)
+private fun TooltipSize.look() = if (this == TooltipSize.md) BubbleLook(12, 8, 10, 14, 20, 0.0) else BubbleLook(10, 6, 8, 12, 16, 0.15)
+
+/**
+ * The bubble that describes a view: its words over the page while a finger holds the view past the long-press time (and a moment after
+ * it lets go), or while `shown` says so; `onShown` is told when a hold shows or hides it. The words are the view's state description.
+ */
+private fun Modifier.helpBubble(
+  text: String,
+  look: BubbleLook,
+  top: Boolean = false,
+  shown: Boolean? = null,
+  onShown: ((Boolean) -> Unit)? = null,
+): Modifier = composed {
+  var held by remember { mutableStateOf(false) }
   var released by remember { mutableStateOf(0) }
   val density = androidx.compose.ui.platform.LocalDensity.current
-  if (shown) {
+  fun hold(on: Boolean) {
+    held = on
+    onShown?.invoke(on)
+  }
+  if (held) {
     LaunchedEffect(released) {
       if (released > 0) {
         delay(HELP_LINGER_MS)
-        shown = false
+        hold(false)
       }
     }
-    val position = remember(density) { with(density) { HelpPosition(6.dp.roundToPx(), 8.dp.roundToPx()) } }
+  }
+  if (shown ?: held) {
+    val position = remember(density, top) { with(density) { HelpPosition(6.dp.roundToPx(), 8.dp.roundToPx(), top) } }
     Popup(popupPositionProvider = position) {
       BasicText(
         text,
         Modifier
           .widthIn(max = 240.dp)
-          .background(Colors.foreground, RoundedCornerShape(8.dp))
-          .padding(horizontal = 8.dp, vertical = 4.dp),
-        style = TextStyle(color = Colors.background, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+          .background(Colors.foreground, RoundedCornerShape(look.corner.dp))
+          .padding(horizontal = look.padH.dp, vertical = look.padV.dp),
+        style = TextStyle(
+          color = Colors.background,
+          fontSize = look.size.sp,
+          lineHeight = look.line.sp,
+          letterSpacing = look.tracking.sp,
+          fontWeight = FontWeight.Medium,
+        ),
       )
     }
   }
@@ -93,7 +128,7 @@ fun Modifier.bloomHelp(text: String?): Modifier = if (text.isNullOrBlank()) this
         true
       }
       if (lifted != null) return@awaitEachGesture
-      shown = true
+      hold(true)
       // The rest of this hold is the bubble's: the view's press never sees it end.
       while (true) {
         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -103,4 +138,31 @@ fun Modifier.bloomHelp(text: String?): Modifier = if (text.isNullOrBlank()) this
       released += 1
     }
   }
+}
+
+/** `.help(text)`: the view's tooltip, shown by a hold, and its spoken description. `null` or empty: neither. */
+fun Modifier.bloomHelp(text: String?): Modifier = if (text.isNullOrBlank()) this else helpBubble(text, HelpLook)
+
+/**
+ * `Tooltip(trigger, text)` (the kit's `Tooltip`), as the DOM draws it: `.help`'s bubble around its trigger, which keeps its own box, set in
+ * the kit's sizes (`sm` by default). A hold past the long-press time shows it (a pointer's `.openDelay` is the web's); `presented` shows it
+ * while true and is told when a hold shows or hides it; `side` the side it prefers (under the trigger by default).
+ */
+@Composable
+fun Tooltip(
+  text: String,
+  presented: so.oxy.bloom.std.Binding<Boolean>? = null,
+  side: TooltipSide = TooltipSide.bottom,
+  size: TooltipSize = TooltipSize.sm,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val bubble = if (text.isBlank()) Modifier else Modifier.helpBubble(
+    text,
+    size.look(),
+    top = side == TooltipSide.top,
+    shown = presented?.get(),
+    onShown = presented?.let { binding -> { on: Boolean -> if (binding.get() != on) binding.set(on) } },
+  )
+  androidx.compose.foundation.layout.Box(modifier.then(bubble), propagateMinConstraints = true) { content() }
 }

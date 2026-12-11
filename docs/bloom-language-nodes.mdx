@@ -1988,7 +1988,7 @@ Takes only the modifiers above (no universal modifiers).
 
 ### `chipRow`
 
-- `ChipRow(...chips: Child[])`: Bloom `ChipRow`: its chips, in a row that scrolls sideways.
+- `ChipRow(...chips: Child[])`: Bloom `ChipRow`: its chips, in a row that scrolls sideways, 8 apart, a group (named by `.label`). On the web its ends fade over 18 where there is more to see (a mask: the fade shows what is behind it) and a mouse drags it; Android draws no fade, as the kit's native row. The web and Android draw it.
 
 Imported from `@oxy.so/bloom-language/containers`.
 
@@ -1996,7 +1996,6 @@ Modifiers:
 
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between chips.
 - [`.contentInset()`](bloom-language-modifiers.mdx#contentinset) `(value: SpaceToken)`: The padding at both ends, inside the scroll.
-- [`.fade()`](bloom-language-modifiers.mdx#fade) `(value: InkToken)`: The colour its edges fade into on the web: a role or an app's own (the surface behind it by default).
 - [`.ringInset()`](bloom-language-modifiers.mdx#ringinset) `(value: SpaceToken)`: The room kept on every side for a chip's focus ring (4 by default).
 - [`.keyboardTaps()`](bloom-language-modifiers.mdx#keyboardtaps) `(value: KeyboardTaps)`: Whether a tap on a chip reaches it while the keyboard is open (`handled` by default).
 
@@ -3478,7 +3477,7 @@ And every universal modifier.
 
 ### `tooltip`
 
-- `Tooltip(trigger: Child, content: string | Child)`: Bloom `Tooltip` around `trigger`; `content` is its bubble (a string, also its accessible text, or a view named with `.label()`).
+- `Tooltip(trigger: Child, content: string | Child)`: Bloom `Tooltip` around `trigger`; `content` is its bubble (a string, also its accessible text, or a view named with `.label()`). One bubble with `.help`'s: on the web it shows once the pointer rests (1 s by default), at once for the keyboard's focus, never for a touch; on Android while a finger holds the trigger. The trigger keeps its own box. A view as the bubble's content is the web's alone.
 
 Imported from `@oxy.so/bloom-language/tooltip`.
 
@@ -3740,7 +3739,7 @@ And every universal modifier.
 
 ### `collapsible`
 
-- `Collapsible(open: boolean, ...children: Child[])`: Bloom `Collapsible`: `children`, shown while `open` is true. What opens it is the screen's (a row, a button): the collapsible draws no trigger.
+- `Collapsible(open: boolean, ...children: Child[])`: Bloom `Collapsible`: `children`, shown while `open` is true. What opens it is the screen's (a row, a button): the collapsible draws no trigger. It opens by its height (nothing measured on the web: its grid row) while its content fades in, over 300 ms ease-in-out; shut, it takes no room and nothing in it takes the focus or a press; open and at rest it stops clipping. The web and Android draw it.
 
 Imported from `@oxy.so/bloom-language/collapsible`.
 

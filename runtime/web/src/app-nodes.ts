@@ -12,6 +12,7 @@ import { colors } from './tokens.generated';
 import type { Value } from './reactive';
 import { $v, onCleanup } from './reactive';
 import { wakeOnInteraction } from './glass';
+import { space } from './modifiers';
 
 // ---- ScrollArea -----------------------------------------------------------------------------------
 
@@ -133,6 +134,34 @@ export function ScrollArea(...children: Child[]): BloomElement {
     safeAreaInset: () => {},
     safeAreaBar: () => {},
   });
+}
+
+/**
+ * `ChipRow { … }` (the kit's `ChipRow`): its chips in a row that scrolls sideways, 8 apart (`.spacing`), whose ends fade where there is more
+ * to see (a mask, so the edge fades into whatever is behind the row; a scroll-driven animation sets each end, nothing measured). `.ringInset`
+ * keeps room on every side for a chip's focus ring (4 by default), so the scroller never cuts it; `.contentInset` pads both ends inside the
+ * scroll. A mouse drags it as a finger does. Its semantics are the caller's (`.label`, a group by default).
+ */
+export function ChipRow(...chips: Child[]): BloomElement {
+  // Greedy across its column (`bl-wide`, as the kit's row stretches): chips wider than the column scroll it rather than widen it.
+  const e: BloomElement = el('div', 'bl-chip-row bl-wide');
+  e.setAttribute('role', 'group');
+  insert(e, chips);
+  dragToScroll(e);
+  return own(
+    e,
+    {
+      spacing: (v: Value<string | number>) =>
+        bind(v, (s) => e.style.setProperty('--bl-chip-row-gap', space(s) ?? '0px')),
+      contentInset: (v: Value<string | number>) =>
+        bind(v, (s) => e.style.setProperty('--bl-chip-row-inset', space(s) ?? '0px')),
+      ringInset: (v: Value<string | number>) =>
+        bind(v, (s) => e.style.setProperty('--bl-chip-row-ring', space(s) ?? '0px')),
+      // A tap on a chip reaches it whether or not a keyboard is open: the web keeps no keyboard to dismiss first.
+      keyboardTaps: () => {},
+    },
+    'chipRow',
+  );
 }
 
 // ---- LinearGradient -------------------------------------------------------------------------------
