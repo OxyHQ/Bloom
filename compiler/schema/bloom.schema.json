@@ -98,6 +98,19 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "webAssembly": {
+              "description": "The page compiles WebAssembly (an engine shipped as wasm): `'wasm-unsafe-eval'` in `script-src`, which lets `WebAssembly.instantiate` run and never JavaScript's `eval`.",
+              "type": "boolean"
+            },
+            "trustedTypes": {
+              "description": "The page requires Trusted Types (`require-trusted-types-for 'script'`) and only the runtime's own policy may be made (`trusted-types bloom-structured-data`, JSON-LD): no string reaches an HTML or script sink.",
+              "type": "boolean"
+            },
+            "embeds": {
+              "description": "Addresses other sites may frame (an embeddable post), written as the file routes are (`/embed/[id]`): their pages say `frame-ancestors *` and send no `X-Frame-Options`; every other page stays unframable.",
+              "type": "array",
+              "items": { "type": "string", "pattern": "^/." }
+            },
             "sensitive": {
               "description": "An origin that holds a sign-in (an identity provider): `Referrer-Policy: no-referrer`, `form-action 'none'`, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.",
               "type": "boolean"

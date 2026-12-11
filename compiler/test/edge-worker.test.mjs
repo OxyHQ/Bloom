@@ -685,3 +685,31 @@ test('web.security reads a script whose end tag carries spaces, as HTML ends it'
     csp,
   );
 });
+
+test('web.security webAssembly and trustedTypes: the engine compiles, eval never runs, only the runtime makes a policy', async () => {
+  const worker = createWorker({
+    routes: ROUTES,
+    security: { sensitive: false, webAssembly: true, trustedTypes: true, sources: [] },
+  });
+  const csp = (await worker.fetch(get('/'), assets())).headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self' 'wasm-unsafe-eval' 'sha256-/);
+  assert.doesNotMatch(csp, /'unsafe-eval'|'unsafe-inline'[^;]*script/);
+  assert.match(csp, /require-trusted-types-for 'script'; trusted-types bloom-structured-data/);
+  const plain = createWorker({ routes: ROUTES, security: { sensitive: false, sources: [] } });
+  const without = (await plain.fetch(get('/'), assets())).headers.get('content-security-policy');
+  assert.doesNotMatch(without, /wasm-unsafe-eval|trusted-types/);
+});
+
+test('web.security embeds: only those addresses may be framed by other sites', async () => {
+  const worker = createWorker({
+    routes: [...ROUTES, '/embed/:id'],
+    security: { sensitive: false, embeds: ['/embed/[id]'], sources: [] },
+  });
+  const embed = await worker.fetch(get('/embed/123'), assets());
+  assert.equal(embed.status, 200);
+  assert.match(embed.headers.get('content-security-policy'), /frame-ancestors \*/);
+  assert.equal(embed.headers.get('x-frame-options'), null);
+  const page = await worker.fetch(get('/p/1'), assets());
+  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+});

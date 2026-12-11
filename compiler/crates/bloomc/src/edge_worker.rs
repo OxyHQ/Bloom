@@ -47,6 +47,9 @@ pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
     let security = match &settings.security {
         Some(s) => object([
             ("sensitive", Value::Bool(s.sensitive)),
+            ("webAssembly", Value::Bool(s.web_assembly)),
+            ("trustedTypes", Value::Bool(s.trusted_types)),
+            ("embeds", Value::Array(s.embeds.iter().map(|a| Value::from(a.as_str())).collect())),
             (
                 "sources",
                 Value::Array(
@@ -143,13 +146,16 @@ mod tests {
         let settings = WebSettings {
             security: Some(bloom_lang::layout::WebSecurity {
                 sensitive: true,
+                web_assembly: true,
+                trusted_types: true,
+                embeds: vec!["/embed/[id]".into()],
                 sources: vec![("connect-src".into(), vec!["https://api.oxy.so".into()])],
             }),
             ..WebSettings::default()
         };
         let worker = source(&config(&settings, None));
         assert!(worker.contains(
-            "\"security\":{\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]]}"
+            "\"security\":{\"embeds\":[\"/embed/[id]\"],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
         ));
     }
 

@@ -61,8 +61,19 @@ const TOP_KEYS: &[&str] =
 const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: `sensitive`, and each key of [`SECURITY_SOURCES`].
-const SECURITY_KEYS: &[&str] =
-    &["sensitive", "connect", "images", "media", "fonts", "scripts", "frames", "workers"];
+const SECURITY_KEYS: &[&str] = &[
+    "sensitive",
+    "webAssembly",
+    "trustedTypes",
+    "embeds",
+    "connect",
+    "images",
+    "media",
+    "fonts",
+    "scripts",
+    "frames",
+    "workers",
+];
 /// The keys of `web.security` that name where the page reaches beyond itself, and the CSP directive each one widens.
 pub const SECURITY_SOURCES: &[(&str, &str)] = &[
     ("connect", "connect-src"),
@@ -1044,6 +1055,15 @@ pub struct WebSecurity {
     /// An origin that holds a sign-in (an identity provider): no referrer, no form posts, every powerful feature off and
     /// its files kept to itself (`Cross-Origin-Resource-Policy: same-origin`).
     pub sensitive: bool,
+    /// The page compiles WebAssembly (an engine shipped as wasm, Allo's): `'wasm-unsafe-eval'` in `script-src`, which lets
+    /// `WebAssembly.instantiate` run and never JavaScript's `eval`.
+    pub web_assembly: bool,
+    /// The page requires Trusted Types (`require-trusted-types-for 'script'`), and only the runtime's own policy
+    /// (`trusted-types bloom-structured-data`, JSON-LD) may be made: a string never reaches an HTML or script sink.
+    pub trusted_types: bool,
+    /// Addresses other sites may frame (an embeddable post, `/embed/[id]`), in file-route syntax: their pages say
+    /// `frame-ancestors *` and send no `X-Frame-Options`; every other page stays unframable.
+    pub embeds: Vec<String>,
     /// The sources each directive adds to the page's own (`connect-src` → `https://api.example.com`), in
     /// [`SECURITY_SOURCES`]' order, only the directives written.
     pub sources: Vec<(String, Vec<String>)>,
@@ -1290,6 +1310,45 @@ fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecu
             ),
         }
     }
+    for (key, slot) in
+        [("webAssembly", &mut security.web_assembly), ("trustedTypes", &mut security.trusted_types)]
+    {
+        if let Some(flag) = value.get(key) {
+            match flag.kind {
+                Kind::Bool(on) => *slot = on,
+                _ => errors.push(
+                    error("B0811", flag.span, format!("`web.security.{key}` is true or false"))
+                        .label(format!("this is {}", flag.describe())),
+                ),
+            }
+        }
+    }
+    if let Some(embeds) = value.get("embeds") {
+        match &embeds.kind {
+            Kind::Array(items) => {
+                for item in items {
+                    let problem = match item.as_str() {
+                        None => Some(format!("an address is a string, this is {}", item.describe())),
+                        Some(address) if !address.starts_with('/') || address == "/" => Some(
+                            "an embeddable address starts with `/` and is not the whole site".to_string(),
+                        ),
+                        Some(address) => pattern_values(address).err(),
+                    };
+                    match problem {
+                        Some(message) => {
+                            errors.push(error("B0811", item.span, message).label("this address"))
+                        }
+                        None => security.embeds.push(item.as_str().unwrap_or_default().to_string()),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", embeds.span, "`web.security.embeds` is a list of addresses")
+                    .label(format!("this is {}", embeds.describe()))
+                    .help("write `[\"/embed/[id]\"]`"),
+            ),
+        }
+    }
     for (key, directive) in SECURITY_SOURCES {
         let Some(list) = value.get(key) else { continue };
         let Kind::Array(items) = &list.kind else {
@@ -1348,6 +1407,7 @@ mod web_tests {
 
     #[test]
     fn web_security_says_the_sources_beyond_the_page() {
+        let said_of = |json: &str| web_settings(json).unwrap_err();
         let settings = web_settings(
             r#"{ "web": { "security": { "sensitive": true,
                  "connect": ["https://api.oxy.so", "wss://api.oxy.so", "https://api.oxy.so"],
@@ -1362,8 +1422,20 @@ mod web_tests {
                     ("connect-src".into(), vec!["https://api.oxy.so".into(), "wss://api.oxy.so".into()]),
                     ("img-src".into(), vec!["data:".into(), "https://*.oxy.so".into()]),
                 ],
+                ..WebSecurity::default()
             })
         );
+        let wasm = web_settings(
+            r#"{ "web": { "security": { "webAssembly": true, "trustedTypes": true, "embeds": ["/embed/[id]"] } } }"#,
+        )
+        .unwrap()
+        .security
+        .unwrap();
+        assert!(wasm.web_assembly && wasm.trusted_types);
+        assert_eq!(wasm.embeds, vec!["/embed/[id]".to_string()]);
+        assert!(said_of(r#"{ "web": { "security": { "webAssembly": "yes" } } }"#).contains("true or false"));
+        assert!(said_of(r#"{ "web": { "security": { "embeds": ["/"] } } }"#).contains("not the whole site"));
+        assert!(said_of(r#"{ "web": { "security": { "embeds": ["embed"] } } }"#).contains("starts with `/`"));
         assert_eq!(web_settings(r#"{ "web": {} }"#).unwrap().security, None);
         let said = |json: &str| web_settings(json).unwrap_err();
         assert!(

@@ -57,7 +57,10 @@
 // `'unsafe-inline'` (the runtime writes `<style>` elements). `sensitive` (an identity provider) adds no referrer, no form
 // posts, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy:
 // same-origin`. No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers the page that opened it through
-// `window.opener`, which that header severs.
+// `window.opener`, which that header severs. `webAssembly` adds `'wasm-unsafe-eval'` to `script-src` (WebAssembly compiles,
+// JavaScript's `eval` still never runs); `trustedTypes` requires Trusted Types for scripts and lets only the runtime's own
+// policy be made (`bloom-structured-data`, JSON-LD); an address of `embeds` (file-route syntax, `/embed/[id]`) is a page other
+// sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable.
 
 const PARTS = 'application/vnd.bloom.document+json';
 const HASHED = /^\/chunk-[a-z0-9]+\.js$/;
@@ -90,6 +93,7 @@ function createWorker(config) {
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
   const security = config.security ?? null;
+  const embeds = (security?.embeds ?? []).map((address) => redirectRule(address, '/'));
   /** This release's Content Security Policy, from its page's inline scripts: read once per isolate, again after a failure. */
   let policy = null;
 
@@ -389,7 +393,12 @@ function createWorker(config) {
           url,
         );
       }
-      return finish(secured(await answer(request, env, ctx, url), security, csp), request, url);
+      const embeddable = embeds.some((rule) => rule(url.pathname) !== null);
+      return finish(
+        secured(await answer(request, env, ctx, url), security, csp, embeddable),
+        request,
+        url,
+      );
     },
   };
 }
@@ -547,7 +556,7 @@ function contentSecurityPolicy(security, hashes) {
     'form-action': [security.sensitive ? "'none'" : "'self'"],
     'frame-ancestors': ["'none'"],
     'object-src': ["'none'"],
-    'script-src': ["'self'", ...hashes],
+    'script-src': ["'self'", ...(security.webAssembly ? ["'wasm-unsafe-eval'"] : []), ...hashes],
     'script-src-attr': ["'none'"],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:'],
@@ -560,6 +569,9 @@ function contentSecurityPolicy(security, hashes) {
   }
   return [
     ...Object.entries(directives).map(([name, sources]) => `${name} ${sources.join(' ')}`),
+    ...(security.trustedTypes
+      ? ["require-trusted-types-for 'script'", 'trusted-types bloom-structured-data']
+      : []),
     'upgrade-insecure-requests',
   ].join('; ');
 }
@@ -585,13 +597,21 @@ async function inlineScriptHashes(html) {
   return [...hashes];
 }
 
-/** `response` with `web.security`'s headers: the policy on a page, the rest on every answer. */
-function secured(response, security, csp) {
+/**
+ * `response` with `web.security`'s headers: the policy on a page, the rest on every answer. An `embeddable` address (`embeds`) may be
+ * framed by any site: its policy's `frame-ancestors` is `*` and it sends no `X-Frame-Options`.
+ */
+function secured(response, security, csp, embeddable = false) {
   const served = new Response(response.body, response);
   const headers = served.headers;
-  if (csp && isHtml(served)) headers.set('content-security-policy', csp);
+  if (csp && isHtml(served)) {
+    headers.set(
+      'content-security-policy',
+      embeddable ? csp.replace("frame-ancestors 'none'", 'frame-ancestors *') : csp,
+    );
+  }
   headers.set('x-content-type-options', 'nosniff');
-  headers.set('x-frame-options', 'DENY');
+  if (!embeddable) headers.set('x-frame-options', 'DENY');
   headers.set(
     'referrer-policy',
     security.sensitive ? 'no-referrer' : 'strict-origin-when-cross-origin',
