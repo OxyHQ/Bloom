@@ -1,13 +1,18 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** `Card.style` (spec `appearance`): the preset; each sets a default border and elevation. */
 enum class CardStyle { solid, subtle, outline, plain }
@@ -67,3 +72,42 @@ fun Card(
     }
   }
 }
+
+/**
+ * A card's parts (`CardHeader`, `CardBody`, `CardFooter`, as the kit's card draws them): columns 16 in from the card's sides; the
+ * header 16 from its top and 8 above what follows, the body 8 above and below, the footer 8 under what precedes and 16 from the
+ * bottom, its actions a row at the trailing end, 8 apart.
+ */
+@Composable
+fun CardHeader(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  VStack(alignment = HAlign.stretch, modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) { content() }
+}
+
+@Composable
+fun CardBody(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  VStack(alignment = HAlign.stretch, modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
+}
+
+@Composable
+fun CardFooter(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  HStack(
+    spacing = 8.dp,
+    justify = Justify.end,
+    modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+  ) { content() }
+}
+
+/** A card's title: 17 on 22, semibold, in the card's ink. `lines` caps it, the last line ellipsized. */
+@Composable
+fun CardTitle(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
+  Text(text, font = CardTitleType, lines = lines, modifier = modifier)
+}
+
+/** A card's description: 14 on 20 in the muted ink. */
+@Composable
+fun CardDescription(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
+  Text(text, font = CardDescriptionType, foreground = Colors.muted, lines = lines, modifier = modifier)
+}
+
+private val CardTitleType = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+private val CardDescriptionType = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)

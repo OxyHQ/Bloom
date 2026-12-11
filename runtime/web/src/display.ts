@@ -570,6 +570,42 @@ export function Card(...children: Child[]): BloomElement {
   });
 }
 
+/**
+ * A card's parts (the kit's `CardHeader`, `CardBody`, `CardFooter`): columns inset 16 from the card's sides, the header 16 from its
+ * top and 8 above what follows, the body 8 above and below, the footer 8 under what precedes and 16 from the bottom, its actions in
+ * a row at the trailing end, 8 apart. Each stretches across the card as its content does.
+ */
+export function CardHeader(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-card-header');
+  insert(e, children);
+  return e;
+}
+
+export function CardBody(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-card-body');
+  insert(e, children);
+  return e;
+}
+
+export function CardFooter(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-card-footer');
+  insert(e, children);
+  return e;
+}
+
+/** A card's title (17 on 22, semibold, the card's ink) and its description (14 on 20, the muted ink); `.lines(n)` caps either. */
+export function CardTitle(text: Child): BloomElement {
+  const e: BloomElement = el('span', 'bl-card-title');
+  insert(e, text);
+  return e;
+}
+
+export function CardDescription(text: Child): BloomElement {
+  const e: BloomElement = el('span', 'bl-card-description');
+  insert(e, text);
+  return e;
+}
+
 /** The corner rungs of a card (`radius`), in px. */
 const CARD_RADII: Readonly<Record<string, number>> = {
   none: 0,

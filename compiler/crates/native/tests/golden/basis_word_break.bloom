@@ -1,0 +1,17 @@
+// `.basis(length)`: a child's length along its stack's axis before the room left is shared, its width in a row and its height in a
+// column. `.wordBreak(.all)`: a key's lines filled before they break, inside the key where they must.
+
+public struct KeyRow: View {
+  let label: String
+  let key: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      HStack(alignment: .top, spacing: .md) {
+        Text(label).basis("120")
+        Text(key).font(.mono).wordBreak(.all).grow()
+      }
+      Text(label).wordBreak(.words).basis("1/2")
+    }
+  }
+}

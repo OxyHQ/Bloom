@@ -120,6 +120,12 @@ pub(crate) const NODES: &[&str] = &[
     // A contribution graph (`activity-heatmap.ts`).
     "ActivityHeatmap",
     "Card",
+    // A card's header, body and footer, its title and description (`display.ts`).
+    "CardHeader",
+    "CardBody",
+    "CardFooter",
+    "CardTitle",
+    "CardDescription",
     "Image",
     "Video",
     // A Lottie animation (`lottie.ts`): Oxy's stickers.
@@ -224,6 +230,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "flex",
     "grow",
     "shrink",
+    "basis",
     "aspectRatio",
     "alignSelf",
     "wrap",
@@ -270,6 +277,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "leading",
     "textAlign",
     "monospacedDigit",
+    "wordBreak",
     "lines",
     "tracking",
     "textCase",

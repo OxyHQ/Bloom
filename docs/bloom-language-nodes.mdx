@@ -541,7 +541,7 @@ Modifiers:
 - [`.strikethrough()`](bloom-language-modifiers.mdx#strikethrough) `()`
 - [`.textCase()`](bloom-language-modifiers.mdx#textcase) `(value: TextCase)`: Draws the text in upper case, lower case, or with each word capitalised.
 - [`.monospacedDigit()`](bloom-language-modifiers.mdx#monospaceddigit) `()`: Digits of one width, so numbers in a column or a counter line up (`font-variant: tabular-nums`).
-- [`.wordBreak()`](bloom-language-modifiers.mdx#wordbreak) `(value: WordBreak)`: Web: where a line may break inside a word (`all`, `words`); native text keeps its platform's breaking.
+- [`.wordBreak()`](bloom-language-modifiers.mdx#wordbreak) `(value: WordBreak)`: Where a line may break inside a word: `all` between any two letters (the web's `break-all`; Android fills each line before it breaks), `words` only inside a word too long for its line (the web's `break-word`, Android's own breaking).
 - [`.textShadow()`](bloom-language-modifiers.mdx#textshadow) `(value: TextShadowName)`: A shadow under the glyphs, each named by its exact CSS `text-shadow` (`'0 1px 3px rgb(0 0 0 / 0.8)'`): React Native's `textShadowColor`, `textShadowOffset` and `textShadowRadius`, the web's `text-shadow`. For text over a photo or a video.
 - [`.contentTransition()`](bloom-language-modifiers.mdx#contenttransition) `(value: ContentTransition, direction?: number)`: How a change of the text inside an animation plays, up when `direction` rose and down when it fell: `roll` rolls the old text out and the new one in; `numeric` (SwiftUI's `.contentTransition(.numericText(value:))`) rolls each character that changed, the rest staying put.
 
@@ -1289,6 +1289,8 @@ And every universal modifier.
 
 ### `cardHeader`
 
+A card's header: a column 16 in from the card's sides and top, 8 above what follows (its `CardTitle` over its `CardDescription`). The web and Android draw it.
+
 - `CardHeader(...children: Child[])`
 
 Imported from `@oxy.so/bloom-language/containers`.
@@ -1296,6 +1298,8 @@ Imported from `@oxy.so/bloom-language/containers`.
 Takes the universal modifiers.
 
 ### `cardBody`
+
+A card's body: a column 16 in from the card's sides, 8 above and below. The web and Android draw it.
 
 - `CardBody(...children: Child[])`
 
@@ -1305,6 +1309,8 @@ Takes the universal modifiers.
 
 ### `cardFooter`
 
+A card's footer: its actions in a row at the trailing end, 8 apart, 16 in from the card's sides and bottom, 8 under what precedes. The web and Android draw it.
+
 - `CardFooter(...children: Child[])`
 
 Imported from `@oxy.so/bloom-language/containers`.
@@ -1312,6 +1318,8 @@ Imported from `@oxy.so/bloom-language/containers`.
 Takes the universal modifiers.
 
 ### `cardTitle`
+
+A card's title: 17 on 22, semibold, in the card's ink. The web and Android draw it.
 
 - `CardTitle(text: string)`
 
@@ -1325,6 +1333,8 @@ Modifiers:
 Takes only the modifiers above (no universal modifiers).
 
 ### `cardDescription`
+
+A card's description: 14 on 20 in the muted ink. The web and Android draw it.
 
 - `CardDescription(text: string)`
 
