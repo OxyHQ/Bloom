@@ -43,6 +43,8 @@ const WINDOW_MARGIN = '200%';
 const BATCH_AT_ONCE = 4;
 /** How long rows may take to draw in one frame, in ms, before the rest wait for the next. */
 const FRAME_BUDGET_MS = 6;
+/** Where the browser sends no `scrollend`: how long a paging list's scroller goes without a scroll before it is at rest, in ms. */
+const PAGE_REST_MS = 120;
 
 /** A row's content, drawn or given back: what `windowRows` keeps of each row. */
 interface RowContent {
@@ -540,24 +542,63 @@ export function VirtualList<T>(
         const warm = warmNearFront(body);
         // The page in front is the one across the middle of the scroller the screen is in (the window, a pane, a sheet's body), as the old kit's
         // pager rounded its offset to a page: the browser says when a row crosses that line (an observer whose root is the scroller narrowed to
-        // its middle), so nothing is read while the page scrolls.
+        // its middle), so nothing is read while the page scrolls. It is told once the scroll comes to rest on it (`scrollend`: the finger
+        // lifted and the snap done), as Android's pager tells its settled page: the pages' players change (the one that plays, the warm ones
+        // beside it) after the swipe, never in a frame of it.
         if (typeof IntersectionObserver !== 'undefined') {
+          const target: EventTarget = root ?? e.ownerDocument;
+          const view = e.ownerDocument.defaultView;
+          let crossed: HTMLElement | null = null;
+          let told: HTMLElement | null = null;
+          let scrolling = false;
+          let rest: ReturnType<typeof setTimeout> | undefined;
+          const tell = () => {
+            const row = crossed;
+            if (!row || row === told || row.parentElement !== body) return;
+            told = row;
+            warm.front(row);
+            for (const hear of fronts) hear(row);
+          };
+          const settled = () => {
+            scrolling = false;
+            clearTimeout(rest);
+            tell();
+          };
+          // Where the browser does not say when a scroll ends, it has ended once no scroll has come for a moment.
+          const endless = !view || !('onscrollend' in view);
+          const moved = () => {
+            scrolling = true;
+            if (endless) {
+              clearTimeout(rest);
+              rest = setTimeout(settled, PAGE_REST_MS);
+            }
+          };
+          target.addEventListener('scroll', moved, { passive: true });
+          target.addEventListener('scrollend', settled);
           front = new IntersectionObserver(
             (entries) => {
               for (const entry of entries) {
                 const row = entry.target as HTMLElement;
                 if (!entry.isIntersecting || row.parentElement !== body) continue;
-                warm.front(row);
-                for (const hear of fronts) hear(row);
+                crossed = row;
+                // At rest already (the first page, a row put across the middle with no scroll): told at once.
+                if (!scrolling) tell();
               }
             },
             { root, rootMargin: '-50% 0px -50% 0px' },
           );
           for (const row of body.children) front.observe(row);
+          return () => {
+            front?.disconnect();
+            front = undefined;
+            target.removeEventListener('scroll', moved);
+            target.removeEventListener('scrollend', settled);
+            clearTimeout(rest);
+            release();
+            warm.stop();
+          };
         }
         return () => {
-          front?.disconnect();
-          front = undefined;
           release();
           warm.stop();
         };

@@ -227,8 +227,8 @@ object ImagePipeline {
 }
 
 /**
- * Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives, then
- * none. `onError` hears a load that failed, with its message (BloomImage's `{ error }`).
+ * Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives (none with [placeholder] false: a video's
+ * poster, over the video's own box), then none. `onError` hears a load that failed, with its message (BloomImage's `{ error }`).
  */
 @Composable
 fun BloomImage(
@@ -237,6 +237,7 @@ fun BloomImage(
   modifier: Modifier = Modifier,
   benchMark: Boolean = true,
   onError: ((String) -> Unit)? = null,
+  placeholder: Boolean = true,
 ) {
   val context = LocalContext.current
   val failed = androidx.compose.runtime.rememberUpdatedState(onError)
@@ -260,7 +261,7 @@ fun BloomImage(
       .onSizeChanged { size = it }
       // The placeholder only until the picture arrives: a picture with transparency (a sticker)
       // shows what is behind it, as React Native's image does.
-      .then(if (current == null) Modifier.background(Colors.mutedFill) else Modifier)
+      .then(if (current == null && placeholder) Modifier.background(Colors.mutedFill) else Modifier)
       // `cover` scales past the view's box: what falls outside is cut, as React Native's
       // image (overflow hidden) cuts it. A banner's cover drew over the summary below it.
       .clipToBounds()

@@ -198,10 +198,11 @@ test('a source the element cannot play falls back too, and with no fallback the 
   videoPlay(model);
   await flush();
   const first = host.querySelector('video');
+  expect(first?.getAttribute('src')).toBe('https://x/master.m3u8');
   first?.dispatchEvent(new Event('error'));
   await flush();
+  // The fallback is a new player (the element given up is taken again: `spare`), from the original file.
   const second = host.querySelector('video');
-  expect(second).not.toBe(first);
   expect(second?.getAttribute('src')).toBe('https://x/original.mp4');
   expect(host.querySelector<HTMLElement>('.bl-video-error')?.hidden).toBe(true);
   // The fallback fails too: nothing is left to try.
