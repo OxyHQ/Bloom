@@ -12,7 +12,7 @@ import { bind, el, element, heighten, insert, widen, type Child, type Node } fro
 import type { BloomElement } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
+import { $r, $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
 import { mountAliaLight } from './alia-light';
@@ -735,16 +735,22 @@ export function m$glassTransition(node: Node, transition: Value<string>): BloomE
   return e;
 }
 
-/** `.aliaLight(.xl, paused)`: Alia's light round the view (`alia-light.ts`): the radius of its outline, and whether it rests. */
+/**
+ * `.aliaLight(.xl, paused)`: Alia's light, part of the surface it lights (`alia-light.ts`): the radius of its outline (none:
+ * the radius the view draws itself with), and whether it rests. A control that holds its surface inside (a `Composer`,
+ * whose card is the surface) lights that surface itself (`$own.aliaLight`).
+ */
 export function m$aliaLight(
   node: Node,
   corner?: Value<string | number | undefined>,
   paused: Value<boolean> = false,
 ): BloomElement {
   const e = element(node);
-  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is a pill).
+  // `.aliaLight(on ? .full : none)`: a corner written as `none` draws no light (an omitted one is the view's own).
   if (arguments.length > 1 && corner === undefined) return e;
-  mountAliaLight(e, (corner ?? 'full') as Value<string | number>, paused);
+  const outline = (arguments.length > 1 ? corner : 'own') as Value<string | number | undefined>;
+  if (ownCall(e, 'aliaLight', [outline, paused])) return e;
+  mountAliaLight(e, outline, paused);
   return e;
 }
 
@@ -1968,8 +1974,22 @@ export function m$topToolbar(
   value: Parameters<typeof attachTopToolbar>[1] | Record<string, unknown>,
 ): BloomElement {
   const e = element(node);
-  if (ownCall(e.$control ?? e, 'topToolbar', [value])) return e;
+  const owner = e.$control ?? e;
+  // A Dialog's header is the same TopToolbar (`nodes.ts`): built here, from a toolbar or from the old `{ title, largeTitle }`, and handed with the
+  // screen's builder, so the dialog draws no header of its own.
+  if (owner.classList.contains('bl-dialog-anchor')) {
+    const bar = value instanceof HTMLElement ? (value as BloomElement) : dialogToolbar(value);
+    if (ownCall(owner, 'topToolbar', [bar, attachTopToolbar])) return e;
+  }
+  if (ownCall(owner, 'topToolbar', [value])) return e;
   return attachTopToolbar(e, value as Parameters<typeof attachTopToolbar>[1]);
+}
+/** The old dialog header (`{ title, largeTitle }`, Bloom's `DialogHeaderConfig`) as the TopToolbar it is: its title, large unless it says not. */
+function dialogToolbar(value: unknown): BloomElement {
+  const config = (value ?? {}) as { title?: Value<string>; largeTitle?: Value<boolean> };
+  const bar = TopToolbar($r(() => $v(config.title) ?? '') as never);
+  ownCall(bar, 'titleDisplay', [$r(() => ($v(config.largeTitle) === false ? 'inline' : 'large'))]);
+  return bar;
 }
 export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
   const e = element(node);

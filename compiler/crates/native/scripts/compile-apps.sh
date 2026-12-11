@@ -152,7 +152,12 @@ EOF
     printf '      let vault = SecretVault(name: "uibench")\n'
     printf '      try? await vault.put(SecureRandom.bytes(32), for: "k", policy: .thisDeviceOnly)\n'
     printf '      let _ = try? await vault.get("k")\n      let _ = try? await vault.keys()\n'
-    printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n    }\n  }\n}\n'
+    printf '      try? await vault.delete("k")\n      try? await vault.wipe()\n'
+    printf '      if AppIntegrity.method == .playIntegrity {\n'
+    printf '        let _ = try? await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")\n      }\n'
+    printf '      let stop = ParentWindow.listen(allowedOrigins: ["https://example.com"]) { m in let _ = ParentWindow.post(m.data, to: m.origin) }\n'
+    printf '      stop()\n'
+    printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"
 }

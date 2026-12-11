@@ -3,7 +3,9 @@ import { installSheetDrag } from '../sheet-drag';
 
 test('a sheet owns a downward drag at the top and leaves controls, scrolling and cancellation intact', () => {
   const panel = document.body.appendChild(document.createElement('section'));
-  const grip = panel.appendChild(document.createElement('div'));
+  // The grabber is the top of the sheet's toolbar, which is the handle with it.
+  const header = panel.appendChild(document.createElement('header'));
+  const grip = header.appendChild(document.createElement('div'));
   const scroller = panel.appendChild(document.createElement('div'));
   const input = scroller.appendChild(document.createElement('input'));
   const button = scroller.appendChild(document.createElement('button'));

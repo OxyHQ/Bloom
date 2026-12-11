@@ -10,7 +10,7 @@ import { bind, bindClass, type Child, doc, el, insert, type Node, variant } from
 import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
-import { m$frame, m$iconOnly, m$shape, m$style } from './modifiers';
+import { m$frame } from './modifiers';
 import { GLYPHS, GLYPH_STYLES } from './icons.generated';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
@@ -1127,16 +1127,6 @@ export function Icon(glyph: Value<string>): BloomElement {
   return own(e, { size: (v: Value<string | number>) => bind(v, sized) });
 }
 
-/** Bloom's close glyph (`RiCloseLine`), the dialog bar's. */
-const CLOSE_PATH =
-  'M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z';
-
-/** A dialog's header (Bloom's `DialogHeaderConfig`): what the DOM draws of it. */
-interface DialogHeader {
-  readonly title?: string;
-  readonly largeTitle?: boolean;
-}
-
 /** A dialog's button (Bloom's `DialogAction`, the spec's `dialogButton`). */
 interface DialogButton {
   readonly label: string;
@@ -1163,8 +1153,8 @@ let dialogIds = 0;
  * page, presented while its binding holds (`.presented($open)`). In the flow it is nothing (an
  * anchor that takes no space); open, it is a layer at the end of the body (`overlay.ts`): the
  * backdrop (the page frosted and dimmed), and the panel, Bloom's floating material, with its
- * header (a bar with the close button over a large title that collapses into it as the body
- * scrolls) and the content, which scrolls inside the panel's height cap.
+ * header (`.topToolbar(TopToolbar(…))`: Bloom's one toolbar, ending with the close, a large title
+ * collapsing into it as the body scrolls) and the content, which scrolls inside the panel's height cap.
  *
  * The page under it is inert and still; Escape (not an IME's), the close button and a press on
  * the backdrop (`.dismissOnBackdrop(false)` turns that off) write the binding false; focus moves
@@ -1307,56 +1297,23 @@ export function dialogSurface(
   };
   named();
 
-  // The header: the bar (its small title, faded in as the large one scrolls under it, and the
-  // close button) over the body's large title.
-  let bar: HTMLElement | null = null;
-  const header = (config: Value<DialogHeader>) => {
-    bar = el('div', 'bl-dialog-bar');
-    const small = el('h2', 'bl-dialog-bar-title');
-    small.id = `${id}-title`;
-    // The close action (`DialogHeader`'s, through `ToolbarActions`): Bloom's Button, a glass circle with the close glyph (ADR 0015),
-    // at the bar's trailing end.
-    const group = el('div', 'bl-dialog-actions');
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'More actions');
-    const glyph = el('span', 'bl-icon');
-    glyph.setAttribute('aria-hidden', 'true');
-    glyph.appendChild(svg(24, 24, CLOSE_PATH));
-    const close = m$iconOnly(m$shape(m$style(Button(glyph), 'glass'), 'circle'));
-    close.classList.add('bl-dialog-close');
-    close.setAttribute('aria-label', 'Close');
-    group.appendChild(close);
-    close.addEventListener('click', dismiss);
-    bar.append(small, group);
-    const large = el('div', 'bl-dialog-title-block');
-    const heading = el('h1', 'bl-dialog-title');
-    heading.setAttribute('role', 'heading');
-    heading.setAttribute('aria-level', '1');
-    small.setAttribute('role', 'heading');
-    small.setAttribute('aria-level', '2');
-    large.appendChild(heading);
-    body.insertBefore(large, inner);
-    panel.insertBefore(bar, body);
+  // `.topToolbar(TopToolbar(title)…)`: the dialog's header is Bloom's one TopToolbar, the one screens and sheets draw (toolbar contract §5): the
+  // content becomes the toolbar's screen in the dialog's body, which scrolls it under the toolbar's edge; the toolbar ends with the dialog's close
+  // (`closeToolbars`), and a large title (`.titleDisplay(.large)`) is the screen's first row, collapsing into the bar as it scrolls. `modifiers.ts`
+  // builds the toolbar (from the old `{ title, largeTitle }` too) and hands the screen's builder, so this module draws no header of its own.
+  const header = (
+    bar: BloomElement,
+    attach: (node: globalThis.Node[], value: BloomElement) => BloomElement,
+  ) => {
+    const screen = attach(Array.from(inner.childNodes), bar);
+    inner.replaceChildren(screen);
     panel.classList.add('bl-dialog-headed');
-    bind(config, (c) => {
-      const title = c?.title ?? '';
-      small.textContent = title;
-      heading.textContent = title;
-      large.hidden = !title || c?.largeTitle === false;
-      if (title) panel.setAttribute('aria-labelledby', small.id);
-      else panel.removeAttribute('aria-labelledby');
-    });
-    // The collapse (`DialogHeader`): the bar's title fades in from 35% to 55% of the large one's
-    // height scrolled, the bar's own paint with it.
-    body.addEventListener(
-      'scroll',
-      () => {
-        const h = heading.offsetHeight || 44;
-        const t = Math.min(1, Math.max(0, (body.scrollTop - h * 0.35) / (h * 0.2)));
-        bar?.style.setProperty('--bl-dialog-collapse', String(t));
-      },
-      { passive: true },
-    );
+    // The toolbar's title names the dialog.
+    const name = bar.querySelector<HTMLElement>('.bl-top-toolbar-title-name');
+    if (name) {
+      name.id = `${id}-title`;
+      panel.setAttribute('aria-labelledby', name.id);
+    }
   };
 
   // A title over a message that is shown is closer to it (`dialog.css`).

@@ -87,11 +87,16 @@ never takes a flag to know it is in a sheet, and draws no chrome of its own for 
 | --- | --- | --- |
 | Who knows | the sheet: it builds its content under `sheetDismiss` (`sheet.ts`) | `BloomSheet` provides `LocalSheetDismiss` (`Sheets.kt`) |
 | Who draws the close | every top toolbar built in the sheet (`top-toolbar.ts`, `bl-top-toolbar-close`), after the screen's actions; it does not count as content (`data-toolbar`) | `TopToolbar` (`Chrome.kt`), after the trailing controls |
-| What scrolls the screen | the sheet's body (`dialog.css`): the frame's gap is 0, the sheet pads nothing of its own, the screen is at least the body's height, so its top toolbar sits under the grip and its bottom toolbar at the sheet's foot, sticky in the flow | the screen's own scroller in the card; the sheet resets the stack's locals (status-bar edge, insets, pushed, underlay) so the screen is the sheet's, owes nothing to the system bars or the keyboard, and the sheet pads only the handle's row (`LocalSheetHostsScreen`) |
-| Drag to dismiss | the grip, or a pull down from the body's top; a body scrolled away from its top keeps the gesture (`sheet-drag.ts`) | the card's drag (`sheetDragging`) |
+| What scrolls the screen | the sheet's body (`dialog.css`): the frame's gap is 0, the sheet pads nothing of its own, the screen is at least the body's height, so its top toolbar is the sheet's first row and its bottom toolbar at the sheet's foot, sticky in the flow | the screen's own scroller in the card; the sheet resets the stack's locals (status-bar edge, insets, pushed, underlay) so the screen is the sheet's, owes nothing to the system bars or the keyboard, and the sheet pads nothing (`LocalSheetHostsScreen`) |
+| The grabber | the sheet's own bare toolbar, the strip alone, the panel's first row above the body; the screen's toolbar is the row right under it | the strip as the card's first row; the screen's toolbar right under it |
+| Drag to dismiss | the strip and the screen's toolbar (off their controls), or a pull down from the body's top; a body scrolled away from its top keeps the gesture (`sheet-drag.ts`) | the card's drag (`sheetDragging`) |
 | The page under it | locked while the sheet is open: the document's root and body take `overflow: hidden` (the offset is kept, the scrollbar's room padded), the backdrop takes no gesture and the sheet's scrollers contain theirs (`overlay.ts`, `dialog.css`) | the sheet is a window of its own (`Dialog`): its nested scroll never reaches the screen behind, and the screen's scroll state is not handed into it (`LocalScreenScroll` reset) |
 
 Gemies' Ask Alia sheet is the case: `BottomSheet(AliaChat(…))`, the same conversation screen the Gemies app's first tab draws.
+
+A sheet's or a dialog's header is that toolbar and nothing else ([ADR 0018](adr/0018-one-header.md)): a sheet's content that needs a title
+declares `.topToolbar(TopToolbar(title).toolbar { … })` and draws no title row of its own; the grabber is the header's first row, and a dialog's
+`.topToolbar(…)` is the same toolbar, ending with the dialog's close.
 
 ## 6. A toolbar over media
 
@@ -145,6 +150,7 @@ its glyph, its states), at the control size the group stands at, and the island 
 | A switch as a segment, a glyph in its knob | `Toggle` in a `ButtonGroup` (36 by 20, knob 16), `.thumbIcon(glyph)` | `Toggle(…, thumbIcon = …)` in a group | the system switch |
 | A badge on a glyph button ("4K", a count) | `Button(…).badge(text)` (`.bl-button-badge`, a layer of the button's cell) | `ChromeButton(…, badge = …)` (`ChromeBadge`) | `.bloomBadge(text)` |
 | A segment the context leaves out | `hidden`: no room and no hairline (the line is drawn between shown segments) | an `if` | an `if` |
+| A group the context leaves with no segment | no island: no room, no rim (`.bl-button-group:empty`) | an empty `Row` of no width | nothing |
 
 ## 8. The content's bottom inset is the host's
 

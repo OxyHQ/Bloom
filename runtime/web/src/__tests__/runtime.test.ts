@@ -1338,7 +1338,9 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     try {
       setOpen(true);
       await flush();
-      const toolbar = document.querySelector<HTMLElement>('.bl-bottom-sheet-root .bl-top-toolbar')!;
+      const toolbar = document.querySelector<HTMLElement>(
+        '.bl-bottom-sheet-root .bl-sheet-content .bl-top-toolbar',
+      )!;
       expect(toolbar.querySelector('.bl-top-toolbar-close')).not.toBeNull();
       expect(toolbar.querySelector('.bl-top-toolbar-back')).toBeNull();
     } finally {

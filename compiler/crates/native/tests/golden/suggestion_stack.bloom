@@ -14,6 +14,7 @@ public struct Welcome: View {
   let prompts: [Prompt]
   let onChoose: (String) -> Void
   @State private var reading = false
+  @State private var folds = 0
 
   public var body: some View {
     SuggestionStack(prompts, {
@@ -21,6 +22,7 @@ public struct Welcome: View {
       subtitle: "What's keeping you up?",
       onSelect: { id in onChoose(id) },
       onReadingChange: { past in reading = past },
+      foldRequest: folds,
       heading: { Text("Hey").font(.xl) },
       summary: { card in Text(card.title).lines(1) },
       detail: { card, choose in

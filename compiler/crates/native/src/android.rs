@@ -599,6 +599,18 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/SecretVaultExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/SecretVaultExterns.kt"),
     ),
+    // ParentWindow.bloom's: no parent window on Android.
+    (
+        "ParentWindow",
+        "so/oxy/bloom/std/ParentWindowExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ParentWindowExterns.kt"),
+    ),
+    // AppIntegrity.bloom's proof: Google Play Integrity's standard request (its library linked only then, below).
+    (
+        "AppIntegrity",
+        "so/oxy/bloom/std/AppIntegrityExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AppIntegrityExterns.kt"),
+    ),
     // Haptics.bloom's effects: the system's predefined vibrations.
     (
         "Haptics",
@@ -876,6 +888,8 @@ const MEDIA3: &str = "1.9.1";
 const LOTTIE: &str = "6.7.1";
 /// OkHttp, which `WebSocket` is over (`WebSocketExterns.kt`): in an app that compiles the module only.
 const OKHTTP: &str = "4.12.0";
+/// Google Play Integrity (AppIntegrity's standard request).
+const PLAY_INTEGRITY: &str = "1.4.0";
 /// CameraX and the EXIF reader its photos are turned upright by (`CameraExterns.kt`): in an app that compiles `Camera` only.
 const CAMERAX: &str = "1.4.2";
 const EXIFINTERFACE: &str = "1.3.7";
@@ -1301,6 +1315,10 @@ val bloomSplitApks = providers.gradleProperty("bloomAbiSplits").orNull == "true"
     let mut std_dependencies = String::new();
     if compiles_std(program, "WebSocket") {
         std_dependencies.push_str(&format!("  implementation(\"com.squareup.okhttp3:okhttp:{OKHTTP}\")\n"));
+    }
+    if compiles_std(program, "AppIntegrity") {
+        std_dependencies
+            .push_str(&format!("  implementation(\"com.google.android.play:integrity:{PLAY_INTEGRITY}\")\n"));
     }
     // Home-screen widgets: Jetpack Glance draws them, WorkManager reads their data and steps their rotations.
     if crate::widgets::module(program).is_some() {

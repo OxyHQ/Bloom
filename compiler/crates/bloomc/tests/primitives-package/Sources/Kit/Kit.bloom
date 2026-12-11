@@ -138,3 +138,37 @@ public func vaultRefusesBadBytes() async -> String {
     return "other"
   }
 }
+
+/// What the platform proves the app with in `bloom test` (the web's: none), and a Play Integrity token there (unsupported).
+public func integrityOnTheWeb() async -> String {
+  let method = AppIntegrity.method == .unsupported ? "none" : "other"
+  do {
+    let _ = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: "1", requestHash: "h")
+    return "\(method) token"
+  } catch let failure as AppIntegrityError {
+    return failure == AppIntegrityError.unsupported ? "\(method) unsupported" : "\(method) other"
+  } catch {
+    return "\(method) failed"
+  }
+}
+
+/// A page `bloom test` runs is framed by nothing: it hears nothing and posts nothing.
+public func parentOnTheWeb() -> String {
+  let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { _ in }
+  stop()
+  let posted = ParentWindow.post(jsonObject(["type": String.encode("ready")]), to: "https://mention.earth")
+  return "\(ParentWindow.isFramed) \(posted)"
+}
+
+/// A post a loose API sends (`@Lenient`'s test).
+public struct LoosePost: Codable {
+  public let id: String
+  public var likes: Int = 0
+}
+
+/// A page of a loose API: what reads is kept, the rest takes its default.
+public struct LoosePage: Codable {
+  @Lenient public var items: [LoosePost] = []
+  @Lenient public var hasMore: Bool = false
+  @Lenient public var nextCursor: String? = none
+}

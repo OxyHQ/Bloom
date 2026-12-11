@@ -5,13 +5,19 @@ import {
   edgePoint,
   orbitKeyframes,
   outlineOf,
+  lightMask,
+  materialBox,
   rotationAt,
   SPECTRUM_FALLOFF,
   SPECTRUM_LIGHT,
   SPECTRUM_REST_FRAME,
+  spectrumConic,
   spectrumField,
   spectrumPhase,
+  TURN,
 } from '../alia-light';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 describe("the light's geometry", () => {
   const pill = outlineOf(200, 40, 9999);
@@ -65,9 +71,7 @@ describe("the light's geometry", () => {
   it('bakes the whole orbit as one track, its angle never going back', () => {
     const frames = orbitKeyframes(pill);
     expect(frames).toHaveLength(121);
-    const angles = frames.map((f) =>
-      Number.parseFloat(/rotate\((-?[\d.]+)deg\)/.exec(String(f.transform))![1]!),
-    );
+    const angles = frames.map((f) => Number.parseFloat(String(f[TURN])));
     for (let i = 1; i < angles.length; i++)
       expect(angles[i]!).toBeGreaterThanOrEqual(angles[i - 1]! - 1e-9);
     expect(angles[angles.length - 1]! - angles[0]!).toBeCloseTo(360, 3);
@@ -79,6 +83,17 @@ describe("the light's geometry", () => {
     expect(spectrumField).toContain('light-dark(#1398a8, #45c0cb) 100%');
     expect(spectrumField).toContain('72.0deg');
     expect(SPECTRUM_FALLOFF[0]).toEqual([-0.5, 0]);
+  });
+
+  it("is the same spectrum in the stylesheet's lit layer, turned by `--bl-alia-turn`", () => {
+    const flat = (text: string) =>
+      text
+        .replace(/\s+/g, ' ')
+        .replace(/\( /g, '(')
+        .replace(/ \)/g, ')')
+        .replace(/\.0deg/g, 'deg');
+    const css = flat(readFileSync(join(__dirname, '../nodes.css'), 'utf8'));
+    expect(css).toContain(flat(spectrumConic('calc(var(--bl-alia-turn) - 180deg)')));
   });
 });
 
@@ -94,6 +109,7 @@ function stubLayout(width: number, height: number) {
 }
 
 type Run = {
+  pseudoElement?: string;
   currentTime: number;
   paused: boolean;
   keyframes: Keyframe[];
@@ -115,8 +131,10 @@ beforeEach(() => {
   stubLayout(200, 40);
   HTMLElement.prototype.animate = function (
     keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+    options?: KeyframeAnimationOptions,
   ) {
     const run: Run = {
+      pseudoElement: options?.pseudoElement ?? undefined,
       currentTime: 0,
       paused: false,
       keyframes: keyframes as Keyframe[],
@@ -164,37 +182,82 @@ function lit(build: () => HTMLElement) {
   return { host, node: host.firstElementChild as HTMLElement, remove };
 }
 
+const prop = (node: HTMLElement, name: string) => node.style.getPropertyValue(name);
+
 describe('`.aliaLight()` on the DOM', () => {
-  it('adds the light as a child that takes no layout, round the view and beyond its edge', () => {
+  it("is the view's own layer: no node of its own, its geometry on the view", () => {
     const { node } = lit(() => m$aliaLight(ZStack()));
     expect(node.classList.contains('bl-alia-lit')).toBe(true);
-    const light = node.querySelector('.bl-alia-light') as HTMLElement;
-    expect(light.getAttribute('aria-hidden')).toBe('true');
+    // Nothing is added to the view: the light is its `::after` (`nodes.css`).
+    expect(node.children).toHaveLength(0);
     // 40 px high: a unit of 40, a reach of ceil(40 * 0.58) = 24 px on every side.
-    expect(light.style.inset).toBe('-24px');
-    const mask = node.querySelector('mask')!;
-    expect(light.style.maskImage).toBe(`url(#${mask.id})`);
-    expect(mask.getAttribute('width')).toBe(String(200 + 48));
-    expect(mask.getAttribute('height')).toBe(String(40 + 48));
-    // Four corner tiles and four rails, as the web's rim mask.
-    expect(mask.querySelectorAll('rect')).toHaveLength(8);
-    expect(mask.querySelectorAll('radialGradient')).toHaveLength(4);
-    expect(node.querySelector<HTMLElement>('.bl-alia-light-scale')!.style.transform).toBe(
-      'scaleX(5)',
-    );
+    expect(prop(node, '--bl-alia-w')).toBe('200px');
+    expect(prop(node, '--bl-alia-h')).toBe('40px');
+    expect(prop(node, '--bl-alia-pad')).toBe('24px');
+    expect(prop(node, '--bl-alia-aspect')).toBe('5');
+    expect(prop(node, '--bl-alia-mask')).toMatch(/^url\("data:image\/svg\+xml,/);
+  });
+
+  it('masks the outline grown by its reach: four corner tiles and four rails, joined in luminance', () => {
+    const outline = outlineOf(200, 40, 9999);
+    const url = lightMask(outline, 40, 24);
+    const markup = decodeURIComponent(url.slice('url("data:image/svg+xml,'.length, -2));
+    const image = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
+    expect(image.getAttribute('width')).toBe(String(200 + 48));
+    expect(image.getAttribute('height')).toBe(String(40 + 48));
+    expect(image.getAttribute('preserveAspectRatio')).toBe('none');
+    expect(image.querySelectorAll('rect')).toHaveLength(8);
+    expect(image.querySelectorAll('radialGradient')).toHaveLength(4);
+    expect(image.querySelector('feColorMatrix')).not.toBeNull();
+    // Each corner's gradient is centred on its corner's centre, at the radius of the outline plus the reach outside it.
+    for (const curve of image.querySelectorAll('radialGradient'))
+      expect(Number(curve.getAttribute('r'))).toBeCloseTo(20 + 0.57 * 40);
+  });
+
+  it('follows the radius the view draws itself with when the call names none', () => {
+    const { node } = lit(() => {
+      const view = ZStack();
+      (view as HTMLElement).style.borderRadius = '12px';
+      return m$aliaLight(view);
+    });
+    const markup = decodeURIComponent(prop(node, '--bl-alia-mask'));
+    expect(markup).toContain(`r="${12 + 0.57 * 40}"`);
+  });
+
+  it("follows a button's material, not its 44 px target", () => {
+    const real = window.getComputedStyle;
+    window.getComputedStyle = ((el: Element, pseudo?: string) =>
+      pseudo === '::before'
+        ? ({ width: '120px', height: '36px' } as CSSStyleDeclaration)
+        : real(el)) as typeof window.getComputedStyle;
+    try {
+      stubLayout(120, 44);
+      const { node } = lit(() => {
+        const view = ZStack();
+        (view as HTMLElement).classList.add('bl-button');
+        return m$aliaLight(view);
+      });
+      expect(prop(node, '--bl-alia-h')).toBe('36px');
+      expect(prop(node, '--bl-alia-pad')).toBe(`${Math.ceil(36 * 0.58)}px`);
+      expect(materialBox(node)).toEqual({ width: 120, height: 36 });
+    } finally {
+      window.getComputedStyle = real;
+    }
   });
 
   it('keeps the halo of a control, not of a card as tall as it is wide', () => {
     stubLayout(300, 200);
     const { node } = lit(() => m$aliaLight(ZStack(), 'xl'));
     // The unit is capped at 44: a reach of ceil(44 * 0.58) = 26 px.
-    expect(node.querySelector<HTMLElement>('.bl-alia-light')!.style.inset).toBe('-26px');
+    expect(prop(node, '--bl-alia-pad')).toBe('26px');
   });
 
-  it('travels at the resting frame to start, and keeps one orbit when the outline changes', () => {
+  it("turns the `::after`'s spectrum, from the resting frame, and keeps one orbit when the outline changes", () => {
     const { node } = lit(() => m$aliaLight(ZStack()));
     expect(runs).toHaveLength(1);
+    expect(runs[0]!.pseudoElement).toBe('::after');
     expect(runs[0]!.currentTime).toBe(SPECTRUM_REST_FRAME * 50);
+    expect(runs[0]!.keyframes[0]![TURN]).toMatch(/deg$/);
     // It waits at its frame until it comes into view, then travels.
     expect(runs[0]!.paused).toBe(true);
     observers.view[0]!(true);
@@ -203,9 +266,7 @@ describe('`.aliaLight()` on the DOM', () => {
     observers.resize.forEach((cb) => cb());
     expect(runs).toHaveLength(1);
     expect(runs[0]!.keyframes).toHaveLength(121);
-    expect(node.querySelector<HTMLElement>('.bl-alia-light-scale')!.style.transform).toBe(
-      'scaleX(6.5)',
-    );
+    expect(prop(node, '--bl-alia-aspect')).toBe('6.5');
   });
 
   it('rests while it is paused, keeps its place, and goes on from it', async () => {
@@ -231,25 +292,22 @@ describe('`.aliaLight()` on the DOM', () => {
   it('starts at rest, with no animation, when it is paused from the first frame', () => {
     const { node } = lit(() => m$aliaLight(ZStack(), 'full', true));
     expect(runs).toHaveLength(0);
-    expect(node.querySelector<HTMLElement>('.bl-alia-light-rotor')!.style.transform).toMatch(
-      /^rotate\(/,
-    );
+    expect(prop(node, TURN)).toMatch(/^-?[\d.]+deg$/);
   });
 
   it('does not animate when the person asks for reduced motion, and starts when they stop asking', () => {
     reduced.matches = true;
     const { node } = lit(() => m$aliaLight(ZStack()));
     expect(runs).toHaveLength(0);
-    const rotor = node.querySelector<HTMLElement>('.bl-alia-light-rotor')!;
-    const rest = rotor.style.transform;
-    expect(rest).toMatch(/^rotate\(-?[\d.]+deg\)$/);
+    const rest = prop(node, TURN);
+    expect(rest).toMatch(/^-?[\d.]+deg$/);
     reduced.matches = false;
     reduced.listeners.forEach((fn) => fn());
     expect(runs).toHaveLength(1);
     reduced.matches = true;
     reduced.listeners.forEach((fn) => fn());
     expect(runs[0]!.cancelled).toBe(true);
-    expect(rotor.style.transform).toBe(rest);
+    expect(prop(node, TURN)).toBe(rest);
   });
 
   it('moves for one lap as it comes into view and when the person comes to it, then keeps its place', () => {
@@ -285,28 +343,37 @@ describe('`.aliaLight()` on the DOM', () => {
     expect(runs[0]!.paused).toBe(false);
   });
 
-  it('follows a corner that changes', async () => {
-    const [corner, setCorner] = $signal<string>('full');
+  it('follows a corner that changes, and `none` takes the light off the view', async () => {
+    const [corner, setCorner] = $signal<string | undefined>('full');
     const { node } = lit(() =>
       m$aliaLight(
         ZStack(),
         $r(() => corner()),
       ),
     );
-    const curve = () => node.querySelector('radialGradient')!.getAttribute('r');
+    const curve = () => decodeURIComponent(prop(node, '--bl-alia-mask'));
     // A pill of 40: radius 20, and the corner's gradient reaches 0.57 units past it.
-    expect(Number(curve())).toBeCloseTo(20 + 0.57 * 40);
-    setCorner('none');
+    expect(curve()).toContain(`r="${20 + 0.57 * 40}"`);
+    setCorner('0');
     await Promise.resolve();
-    expect(Number(curve())).toBeCloseTo(0.57 * 40);
+    expect(curve()).toContain(`r="${0.57 * 40}"`);
+    setCorner(undefined);
+    await Promise.resolve();
+    expect(node.classList.contains('bl-alia-lit')).toBe(false);
+    expect(prop(node, '--bl-alia-mask')).toBe('');
+    expect(runs[0]!.cancelled).toBe(true);
+    setCorner('full');
+    await Promise.resolve();
+    expect(node.classList.contains('bl-alia-lit')).toBe(true);
   });
 
   it('moves the clip of a view that clips before it is lit, out to the light, and gives it back', () => {
-    const { host, node, remove } = lit(() => m$aliaLight(m$corner(ZStack(), 'xl'), 'xl'));
+    const { node, remove } = lit(() => m$aliaLight(m$corner(ZStack(), 'xl'), 'xl'));
     expect(node.style.overflow).toBe('clip');
     expect(node.style.overflowClipMargin).toBe('24px');
     remove();
-    expect(host.querySelector('.bl-alia-light')).toBeNull();
+    expect(node.style.overflow).toBe('hidden');
+    expect(node.classList.contains('bl-alia-lit')).toBe(false);
   });
 
   it('leaves the clip of a view that is clipped after it is lit, as the chain reads', () => {
@@ -315,10 +382,10 @@ describe('`.aliaLight()` on the DOM', () => {
   });
 
   it('is gone with the view', () => {
-    const { host, remove } = lit(() => m$aliaLight(ZStack()));
+    const { node, remove } = lit(() => m$aliaLight(ZStack()));
     remove();
-    expect(host.querySelector('.bl-alia-light')).toBeNull();
-    expect(host.querySelector('mask')).toBeNull();
+    expect(node.classList.contains('bl-alia-lit')).toBe(false);
+    expect(prop(node, '--bl-alia-mask')).toBe('');
     expect(runs[0]!.cancelled).toBe(true);
   });
 });

@@ -250,6 +250,39 @@ describe('SuggestionStack', () => {
     expect(picked).toEqual(['b']);
   });
 
+  it('says the reading once the first card has scrolled out of the page, and ends it when it leaves', () => {
+    const seen: boolean[] = [];
+    let report: ((entries: Partial<IntersectionObserverEntry>[]) => void) | undefined;
+    const real = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(cb: (entries: Partial<IntersectionObserverEntry>[]) => void) {
+        report = cb;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    const h = host();
+    const dispose = mount(
+      (() =>
+        SuggestionStack([{ id: 'a', icon: 'A', title: 'First', body: 'one', actionLabel: 'Go' }], {
+          greeting: 'Hello',
+          onSelect: () => undefined,
+          onReadingChange: (now: boolean) => seen.push(now),
+        })) as never,
+      h,
+    );
+    const at = (top: number, isIntersecting: boolean) =>
+      report?.([{ isIntersecting, boundingClientRect: { top } as DOMRectReadOnly }]);
+    at(300, true);
+    at(-40, false);
+    at(-90, false);
+    at(20, true);
+    at(-40, false);
+    dispose();
+    expect(seen).toEqual([true, false, true, false]);
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = real;
+  });
+
   it('marks the top snap position of its opening before the column that holds the cards', () => {
     const h = host();
     mount(

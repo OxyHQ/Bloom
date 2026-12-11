@@ -94,104 +94,19 @@
     animation-duration: 1ms;
   }
 }
-/* The bar: the close button at its end, its title faded in as the large one scrolls under it. */
-.bl-dialog-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1;
-  height: 56px;
-  box-sizing: border-box;
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.bl-dialog-bar::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-color: var(--background);
-  opacity: var(--bl-dialog-collapse, 0);
-}
-/* The scroll edge (`top-toolbar`'s scrim): the page's colour from the top, eased out over 68px. */
-.bl-dialog-bar::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 68px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    color-mix(in srgb, var(--background) 100.00%, transparent) 0.00%,
-    color-mix(in srgb, var(--background) 98.88%, transparent) 6.25%,
-    color-mix(in srgb, var(--background) 95.70%, transparent) 12.50%,
-    color-mix(in srgb, var(--background) 90.77%, transparent) 18.75%,
-    color-mix(in srgb, var(--background) 84.38%, transparent) 25.00%,
-    color-mix(in srgb, var(--background) 76.81%, transparent) 31.25%,
-    color-mix(in srgb, var(--background) 68.36%, transparent) 37.50%,
-    color-mix(in srgb, var(--background) 59.33%, transparent) 43.75%,
-    color-mix(in srgb, var(--background) 50.00%, transparent) 50.00%,
-    color-mix(in srgb, var(--background) 40.67%, transparent) 56.25%,
-    color-mix(in srgb, var(--background) 31.64%, transparent) 62.50%,
-    color-mix(in srgb, var(--background) 23.19%, transparent) 68.75%,
-    color-mix(in srgb, var(--background) 15.62%, transparent) 75.00%,
-    color-mix(in srgb, var(--background) 9.23%, transparent) 81.25%,
-    color-mix(in srgb, var(--background) 4.30%, transparent) 87.50%,
-    color-mix(in srgb, var(--background) 1.12%, transparent) 93.75%,
-    color-mix(in srgb, var(--background) 0.00%, transparent) 100.00%
-  );
-}
-.bl-dialog-bar-title {
-  position: relative;
-  font-family: var(--bloom-font-display);
-  margin: 0;
-  max-width: calc(100% - 96px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: 500;
-  opacity: var(--bl-dialog-collapse, 0);
-}
-.bl-dialog-bar > .bl-dialog-actions {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-}
 .bl-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.bl-dialog-headed > .bl-dialog-body {
-  padding-top: 76px;
-}
-/* With a header the body is the screen's own: its content pads itself (`DialogHeader`). */
+/* With a header (`.topToolbar(TopToolbar(…))`, `nodes.ts`) the content is the toolbar's screen, which the body scrolls under the toolbar's edge: the
+   content pads itself (or by the dialog's `.padding`). */
 .bl-dialog-headed .bl-dialog-content {
   padding: var(--bl-dialog-padding, 0);
 }
 .bl-dialog-headed > .bl-dialog-body {
   padding-bottom: 20px;
-}
-.bl-dialog-title-block {
-  padding: 0 20px 4px;
-}
-.bl-dialog-title-block[hidden] {
-  display: none;
-}
-.bl-dialog-title {
-  margin: 0;
-  font-family: var(--bloom-font-display);
-  font-size: 32px;
-  line-height: 38px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
 }
 .bl-dialog-content {
   display: flex;
@@ -284,7 +199,7 @@
   height: 100%;
 }
 /* `.sizing(.fullScreen)`: the sheet is the window, edge to edge, on every width (SwiftUI's full-screen cover): no gap above it, no corner,
-   rim, shadow or grip, and its content pads the safe area itself. A downward drag still closes it (`sheet-drag.ts`), and it still unfolds from
+   rim, shadow or grabber, and its content pads the safe area itself. A downward drag still closes it (`sheet-drag.ts`), and it still unfolds from
    its glass source. */
 .bl-sheet-root.bl-sheet-full {
   padding: 0;
@@ -297,9 +212,6 @@
   max-height: 100%;
   border-radius: 0;
   padding-bottom: 0;
-}
-.bl-sheet-root.bl-sheet-full .bl-sheet-grip {
-  display: none;
 }
 .bl-sheet-root.bl-sheet-full .bl-dialog-content {
   padding: 0;
@@ -331,7 +243,7 @@
 }
 /* A sheet that holds a screen (a view that declares its top or bottom toolbar: Ask Alia's conversation) is that screen's host, as a Deck's part is
    (`docs/dom-web-app/screen-and-chrome.md` §2): its body is what scrolls the screen, the frame's gap is 0, the sheet pads nothing of its own (the screen
-   declares its own padding, as it does in a column of the page), and the screen is at least the body's height, so its top toolbar sits under the grip and
+   declares its own padding, as it does in a column of the page), and the screen is at least the body's height, so its top toolbar (the grabber its top) is the sheet's first row and
    its bottom toolbar at the sheet's foot, both sticky in the flow while the content scrolls between them. The screen is drawn as it is anywhere else.
    No tab bar is under a sheet's screen, so its composer holds no room over one (`--bl-tab-bar`, `nodes.css`). */
 .bl-sheet-root {
@@ -385,24 +297,54 @@
   scroll-snap-type: y mandatory;
   scroll-padding-block-start: var(--bl-top-toolbar-height, 56px);
 }
-.bl-sheet-root .bl-sheet-grip {
-  flex: 0 0 36px;
-  width: 100%;
+/* The sheet's header is Bloom's TopToolbar and the grabber is its first row (`sheet.ts`, toolbar contract §5, ADR 0018): the sheet's own toolbar
+   (`.bl-sheet-toolbar`, the grabber's strip alone, no title, close or row), the panel's first row above the body, so nothing scrolls under the grabber
+   and it shows the sheet's own surface; the toolbar of the screen the sheet holds is the row right under it, sticky in the body, its edge fading the
+   content from its own top. The strip is the toolbar's own row (a column: the strip, then the row), not a margin, a gap or a padding. Both toolbars
+   are the sheet's handle (`sheet-drag.ts`). */
+.bl-sheet-root {
+  --bl-toolbar-grabber: 16px;
+}
+.bl-top-toolbar[data-grabber] {
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
   touch-action: none;
-  cursor: grab;
+}
+.bl-top-toolbar-grabber {
+  flex: none;
+  height: var(--bl-toolbar-grabber);
   display: grid;
   place-items: center;
+  cursor: grab;
 }
-.bl-sheet-root .bl-sheet-grip::before {
+.bl-top-toolbar-grabber::before {
   content: "";
   width: 36px;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: currentColor;
   opacity: 0.3;
 }
-.bl-sheet-root .bl-sheet-grip[hidden] {
+.bl-dialog > .bl-sheet-toolbar[hidden] {
   display: none;
+}
+/* The sheet's toolbar is drawn though it holds nothing else (an empty toolbar is not, `nodes.css`): it is the grabber's strip alone, its row taking
+   no room. */
+.bl-top-toolbar[data-grabber][data-empty] {
+  display: flex;
+}
+.bl-top-toolbar:is([data-bare], [data-grabber][data-empty]) > .bl-top-toolbar-row {
+  display: none;
+}
+.bl-dialog > .bl-sheet-toolbar {
+  align-self: stretch;
+  flex: none;
+}
+/* The screen's toolbar under it is the sheet's handle too. */
+.bl-top-toolbar[data-sheet-header] {
+  pointer-events: auto;
+  touch-action: none;
 }
 
 @media (min-width: 768px) {
@@ -423,7 +365,12 @@
   translate: 0 calc(100% + 16px);
   transition-duration: 150ms;
 }
-.bl-bottom-sheet-root .bl-sheet-grip + .bl-dialog-body .bl-dialog-content {
+/* A sheet whose grabber is hidden starts its content at the panel's top. */
+.bl-bottom-sheet-root
+  > .bl-dialog
+  > .bl-sheet-toolbar[hidden]
+  + .bl-dialog-body
+  .bl-dialog-content {
   padding-top: 0;
 }
 @keyframes bl-sheet-enter {
@@ -581,7 +528,9 @@
 }
 /* Below the tallest rest the content does not pan vertically: a vertical drag anywhere is the sheet's (`sheet-drag.ts`); a row of chips still pans. */
 .bl-sheet-below-top > .bl-dialog,
-.bl-sheet-below-top > .bl-dialog :not(.bl-sheet-grip) {
+.bl-sheet-below-top
+  > .bl-dialog
+  :not(.bl-sheet-toolbar, .bl-sheet-toolbar *, [data-sheet-header], [data-sheet-header] *) {
   touch-action: pan-x;
 }
 @media (prefers-reduced-motion: reduce) {

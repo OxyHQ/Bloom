@@ -648,11 +648,14 @@ interface Suggestion {
   readonly actionLabel: string;
 }
 
-/** The deck's own words and what choosing a card does. */
+/** The deck's own words, what choosing a card does, and who hears that the first card has scrolled away (the reading). */
 interface DeckOptions {
   readonly greeting: string;
   readonly subtitle?: string | null;
   readonly onSelect: (id: string) => unknown;
+  readonly onReadingChange?: ((reading: boolean) => unknown) | null;
+  /** Each new value folds the deck back to its top (the reading's close): a request, not a state. */
+  readonly foldRequest?: number | null;
 }
 
 /**
@@ -669,9 +672,10 @@ export function deckWheelTarget(at: number, delta: number, stop: number): number
 }
 
 /**
- * `SuggestionStack(cards, { greeting, subtitle, onSelect })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
+ * `SuggestionStack(cards, { greeting, subtitle, onSelect, onReadingChange, foldRequest })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
  * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
- * cover opening them; a card's action chooses it. It is the page's scroll region.
+ * cover opening them; a card's action chooses it; `onReadingChange` hears whether the first card has scrolled away, and each new
+ * `foldRequest` folds it back to its top. It is the page's scroll region.
  */
 export function SuggestionStack(
   cards: Value<readonly Suggestion[]>,
@@ -775,9 +779,35 @@ export function SuggestionStack(
     { passive: false },
   );
   const choose = (id: string) => void $v(options).onSelect(id);
+  // `onReadingChange`: whether the first card's leading edge has scrolled out of the scroller, as on the native apps (`SuggestionStack.kt`,
+  // `SuggestionStack.swift`), so a screen can change its toolbar while the cards are read. An observer on the stage's top mark says when it
+  // crosses: nothing runs as the page scrolls. Leaving the page ends the reading.
+  let reading = false;
+  const tell = (now: boolean) => {
+    if (now === reading) return;
+    reading = now;
+    void $v(options).onReadingChange?.(now);
+  };
+  const sight =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+          if (!entry) return;
+          const top = box()?.getBoundingClientRect().top ?? 0;
+          tell(!stage.hidden && !entry.isIntersecting && entry.boundingClientRect.top < top);
+        })
+      : undefined;
+  sight?.observe(marker);
+  onCleanup(() => {
+    sight?.disconnect();
+    tell(false);
+  });
   // A press on the first cover opens the deck the same way.
   const open = () => glide('stop');
+  // `foldRequest`: a new value folds the deck back to its top, the way the page opened (the reading's close, a toolbar's button).
+  let folds: number | null | undefined;
   bind(options, (given) => {
+    if (folds !== undefined && given.foldRequest !== folds) glide(0);
+    folds = given.foldRequest ?? null;
     title.textContent = given.greeting;
     subtitle.textContent = given.subtitle ?? '';
     subtitle.hidden = !given.subtitle;

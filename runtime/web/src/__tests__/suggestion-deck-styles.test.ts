@@ -121,8 +121,10 @@ describe('the welcome deck stylesheet', () => {
     expect(resolve(sheet, layer, 'height')).toBe('100dvh');
     expect(resolve(sheet, layer, 'margin-top')).toBe('-100dvh');
     expect(resolve(sheet, layer, 'pointer-events')).toBe('none');
-    // The page keeps the window's height it had while the layer claimed it.
-    expect(resolve(sheet, underlaid, 'height', 'before')).toBe('100dvh');
+    // The page keeps the window's height it had while the layer claimed it, less the chrome round it (the toolbars' rooms and the tab bar's).
+    expect(resolve(sheet, underlaid, 'height', 'before')).toBe(
+      'calc(100dvh - var(--bl-underlay-top, 0px) - var(--bl-chrome-bottom, 0px) - var(--bl-tab-bar, 0px))',
+    );
     expect(resolve(sheet, underlaid, 'grid-area', 'before')).toBe('1 / 1');
   });
 

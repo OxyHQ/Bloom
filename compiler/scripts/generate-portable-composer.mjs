@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const runtime = 'compiler/crates/native/runtime';
+const runtime = 'runtime';
 const stage = await mkdtemp(join(tmpdir(), 'bloom-portable-composer-'));
 const output = join(stage, 'emit');
 const check = process.argv.includes('--check');

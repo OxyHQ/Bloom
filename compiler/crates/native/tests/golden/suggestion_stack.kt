@@ -21,9 +21,10 @@ data class Prompt(
 @Composable
 fun Welcome(prompts: List<Prompt>, onChoose: (String) -> Unit, modifier: Modifier = Modifier) {
   var reading by remember { mutableStateOf(false) }
+  var folds by remember { mutableStateOf(0L) }
   SuggestionStack(items = prompts, itemId = { it.id }, itemIcon = { it.icon }, itemTitle = { it.title }, itemBody = { it.body }, itemAction = { it.actionLabel }, greeting = "Hey, night owl", subtitle = "What's keeping you up?", onSelect = { id -> onChoose(id) }, onReadingChange = { past -> 
     reading = past
-}, heading = {
+}, foldRequest = folds, heading = {
     Text("Hey", font = Font.xl)
   }, summary = { card ->
     Text(card.title, lines = 1L)
@@ -36,13 +37,14 @@ fun Welcome(prompts: List<Prompt>, onChoose: (String) -> Unit, modifier: Modifie
 }
 
 
-/** `{ greeting: String, subtitle: String, onSelect: (Foreign) -> _, onReadingChange: (Foreign) -> _, heading: () -> _, summary: (Foreign) -> _, detail: (Foreign, Foreign) -> _ }` */
+/** `{ greeting: String, subtitle: String, onSelect: (Foreign) -> _, onReadingChange: (Foreign) -> _, foldRequest: Int, heading: () -> _, summary: (Foreign) -> _, detail: (Foreign, Foreign) -> _ }` */
 @Immutable
-data class Record_greeting_subtitle_onSelect_onReadingChange_53a104(
+data class Record_greeting_subtitle_onSelect_onReadingChange_990b8b(
   val greeting: String,
   val subtitle: String,
   val onSelect: Any?,
   val onReadingChange: Any?,
+  val foldRequest: Long,
   val heading: Any?,
   val summary: Any?,
   val detail: Any?,

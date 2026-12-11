@@ -148,8 +148,11 @@ fn the_orbit_eases_from_a_slow_start_to_a_quick_middle() {
 }
 
 fn emit_for(target: bloom_native::Target, source: &str) -> Result<String, Vec<String>> {
-    let root =
-        std::env::temp_dir().join(format!("bloom-native-alia-light-{target:?}-{}", std::process::id()));
+    // One package per call: the tests run side by side, and two of them emitting for one target must not share a tree.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = std::env::temp_dir()
+        .join(format!("bloom-native-alia-light-{target:?}-{}-{call}", std::process::id()));
     let module = root.join("Sources/Lit");
     std::fs::create_dir_all(&module).expect("package");
     std::fs::write(
@@ -202,4 +205,23 @@ fn the_light_moves_one_lap_on_a_wake_then_rests() {
     );
     let web = read("../../../runtime/web/src/glass.ts");
     assert!(web.contains("export const GLASS_AWAKE_MS = 4400;"), "the DOM's lap is the orbit's 4400 ms");
+}
+
+/// `.aliaVoice(…)` compiles on both native backends: what they emit (`bloomAliaVoice`, its speaker `none` or a branch of it) is a
+/// modifier their runtimes define, so an app that lights a button's voice on the web builds for Android and iOS too.
+#[test]
+fn the_voice_light_is_a_modifier_both_native_runtimes_define() {
+    let source = "public struct Lit: View {\n  let voice: Bool\n  public var body: some View {\n    Button(\"Ask\").onPress { }.aliaVoice(-1.0, true, voice ? \"alia\" : none)\n  }\n}\n";
+    let kotlin = emit_for(bloom_native::Target::KotlinCompose, source).expect("the Kotlin backend takes it");
+    assert!(kotlin.contains(".bloomAliaVoice(-1.0, true, (if (voice)"), "{kotlin}");
+    let swift = emit_for(bloom_native::Target::SwiftUI, source).expect("the SwiftUI backend takes it");
+    assert!(swift.contains(".bloomAliaVoice(-1.0, true, voice ? \"alia\" : nil)"), "{swift}");
+    assert!(
+        read("../../../runtime/android/so/oxy/bloom/ui/AliaLight.kt").contains(
+            "fun Modifier.bloomAliaVoice(level: Double = -1.0, speaking: Boolean = true, speaker: String? = \"alia\")"
+        )
+    );
+    assert!(read("../../../runtime/ios/Sources/BloomUI/Material/AliaLight.swift").contains(
+        "public func bloomAliaVoice(_ level: Double = -1, _ speaking: Bool = true, _ speaker: String? = \"alia\")"
+    ));
 }

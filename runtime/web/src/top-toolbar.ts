@@ -8,8 +8,9 @@ import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
 import * as tokens from './tokens.generated';
 
-// Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines) and a
-// toolbar that is the app's own view (`presentation(.content)`). A top toolbar's row is exactly one row (`nodes.css`: `--bl-reading-top` is the token), so nothing is measured.
+// Chrome is outside the scroller. Its size is published only where CSS cannot know it: a bottom toolbar (a composer grows with its text, a banner with its lines), a
+// toolbar that is the app's own view (`presentation(.content)`) and one whose title is stacked (a portrait over the name, as tall as the app's portrait). Any other top
+// toolbar's row is exactly one row (`nodes.css`: `--bl-reading-top` is the token), so nothing is measured.
 export function measureReadingEdge(chrome: HTMLElement, side: 'top' | 'bottom'): () => void {
   if (typeof ResizeObserver === 'undefined') return () => {};
   const observer = new ResizeObserver(([entry]) => {
@@ -264,6 +265,7 @@ export function TopToolbar(title?: Child): BloomElement {
   // The close of the sheet the toolbar is drawn in (the sheet gives it, `sheetDismiss`): the last control of the row, after the screen's own actions.
   let close: BloomElement | undefined;
   let stopMeasuring: (() => void) | undefined;
+  let stopStacked: (() => void) | undefined;
   topToolbar.$own = {
     title: (value: Child) => {
       name.replaceChildren();
@@ -332,7 +334,13 @@ export function TopToolbar(title?: Child): BloomElement {
         // Over a video, the browser's chrome is the video's black (`browser-chrome.ts` hears `data-over-media`).
         else watchBrowserChrome();
       }),
-    titleLayout: (v: Value<string>) => bind(v, (value) => (topToolbar.dataset.titleLayout = value)),
+    titleLayout: (v: Value<string>) =>
+      bind(v, (value) => {
+        topToolbar.dataset.titleLayout = value;
+        // A stacked title is as tall as it is (the row holds it, `nodes.css`): its room is measured, as the app's own view's is.
+        stopStacked?.();
+        stopStacked = value === 'stacked' ? measureReadingEdge(topToolbar, 'top') : undefined;
+      }),
     titleAppearance: (v: Value<string>) =>
       bind(v, (value) => (topToolbar.dataset.titleAppearance = value)),
     titleVisual: (...views: Child[]) => {
@@ -478,6 +486,18 @@ export function TopToolbar(title?: Child): BloomElement {
     trailing.appendChild(close);
   };
   topToolbar.$own.hostClose = giveClose;
+  // The grabber of the sheet the toolbar is drawn in (`sheet.ts`): the toolbar's top, above its row, so the sheet's handle and its title are one
+  // header (the sheet's drag starts on it). The sheet gives it to the one toolbar that speaks for it (its screen's, or its own bare one) and takes it
+  // back; `data-grabber` says the toolbar holds it, and the room the toolbar reserves grows by its strip (`dialog.css`).
+  topToolbar.$own.hostGrabber = (grabber: HTMLElement | null) => {
+    if (grabber) {
+      topToolbar.prepend(grabber);
+      topToolbar.setAttribute('data-grabber', '');
+    } else {
+      topToolbar.querySelector(':scope > .bl-top-toolbar-grabber')?.remove();
+      topToolbar.removeAttribute('data-grabber');
+    }
+  };
   const sheetClose = untrack($env(environmentValues.sheetDismiss));
   if (sheetClose) giveClose(sheetClose);
   return topToolbar;

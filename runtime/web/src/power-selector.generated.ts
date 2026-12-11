@@ -1,8 +1,8 @@
 // Generated from ui/Sources/PowerSelector/PowerSelector.bloom by generate-portable-composer.mjs.
 import { $r, $switch, $v, DetentTrack, HStack, Text, VStack, m$align, m$font, m$foreground, m$frame, m$label, m$padding, m$spacing, m$weight } from "./index";
-import type { Node, Value } from "./index";
+import type { Node } from "./index";
 export interface PortablePowerSelectorProps {
-	readonly level: readonly [Value<number>, (value: number) => void];
+	readonly level: readonly [number, (value: number) => void];
 	readonly labels: readonly string[];
 	readonly title: string;
 	readonly onCommit: () => void;

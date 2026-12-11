@@ -73,7 +73,7 @@ fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: S
 }
 
 @Composable
-fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, compactModeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, above: (@Composable () -> Unit)?, outside: (@Composable () -> Unit)?, recordingRow: (@Composable () -> Unit)?, hasAttachments: Boolean, modifier: Modifier = Modifier) {
+fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, compactModeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, above: (@Composable () -> Unit)?, outside: (@Composable () -> Unit)?, recordingRow: (@Composable () -> Unit)?, hasAttachments: Boolean, lit: Boolean = false, litPaused: Boolean = false, modifier: Modifier = Modifier) {
   if (layout == "pill" && expandOnFocus) {
     VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {
       run {
@@ -82,7 +82,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
           outside()
         }
       }
-      VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+      VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
         run {
           val above = above
           if (above != null) {
@@ -134,7 +134,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
           outside()
         }
       }
-      VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+      VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
         run {
           val above = above
           if (above != null) {
@@ -179,7 +179,7 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       }
     }
   } else if (layout == "pill") {
-    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+    HStack(alignment = VAlign.end, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
       PortableMessageEditor(draft, placeholder, (if (autoGrow && maxLines > 1L) maxLines else 1L), modifier = Modifier.weight(1f))
       run {
         val extra = trailing
@@ -200,12 +200,12 @@ fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, 
       run {
         val recordingRow = recordingRow
         if (recordingRow != null) {
-          androidx.compose.foundation.layout.Box(modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomGlass().bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+          androidx.compose.foundation.layout.Box(modifier = Modifier.bloomFrame(width = Length.full, minHeight = (compactInputHeight).toDouble()).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass().bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
             recordingRow()
           }
         } else {
           HStack(alignment = VAlign.end, spacing = Space.xs, modifier = Modifier.bloomFrame(width = Length.full)) {
-            VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.weight(1f).bloomFrame(minHeight = (compactInputHeight).toDouble()).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
+            VStack(alignment = HAlign.start, spacing = Space.none, modifier = Modifier.weight(1f).bloomFrame(minHeight = (compactInputHeight).toDouble()).bloomAliaLight((if (lit) Corner._3xl else null), litPaused).bloomGlass(corner = Corner._3xl).bloomCorner(Corner._3xl).bloomPadding(Edge.all, pillInset)) {
               run {
                 val above = above
                 if (above != null) {

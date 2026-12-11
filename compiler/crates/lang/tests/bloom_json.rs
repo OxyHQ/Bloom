@@ -445,6 +445,7 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
             files.iter().find(|f| f.locale == locale).unwrap_or_else(|| panic!("no {locale}: {files:?}"));
         bloom_lang::jsonc::parse(&file.text).unwrap_or_else(|e| panic!("{e:?}: {}", file.text))
     };
+    // The app's locales, then its packages': Bloom's own words add to them, never a language of their own.
     assert_eq!(files.iter().map(|f| f.locale.as_str()).collect::<Vec<_>>(), ["en", "es", "fr"]);
     let es = by_locale("es");
     let text = |json: &bloom_lang::jsonc::Json, key: &str| {
@@ -467,9 +468,17 @@ fn a_build_registers_its_dependencies_catalogs_under_its_own() {
     // The watcher sees every one of those files.
     let paths = bloom_lang::i18n::build_catalog_paths(&root);
     assert_eq!(paths.len(), 2 + 3 + 1, "{paths:?}");
-    // Without a dependency that has catalogs, the package's own, as they are.
-    let alone = shop("catalogs_alone", &[("locales/en.json", r#"{ "a": "A" }"#)]);
-    assert_eq!(bloom_lang::i18n::build_catalog_files(&alone), bloom_lang::i18n::catalog_files(&alone));
+    // Bloom's own words are in every build, under `bloom.`, after everyone's entries.
+    assert_eq!(text(&es, "bloom.cancel").as_deref(), Some("Cancelar"));
+    assert_eq!(text(&by_locale("fr"), "bloom.close").as_deref(), Some("Fermer"));
+    // Without a dependency that has catalogs, the package's own as they are, and Bloom's words.
+    let alone = shop("catalogs_alone", &[("locales/en.json", r#"{ "a": "A", "bloom.back": "Go back" }"#)]);
+    let files = bloom_lang::i18n::build_catalog_files(&alone);
+    let en = bloom_lang::jsonc::parse(&files.iter().find(|f| f.locale == "en").unwrap().text).unwrap();
+    assert_eq!(text(&en, "a").as_deref(), Some("A"));
+    assert_eq!(text(&en, "bloom.back").as_deref(), Some("Go back"), "an app's entry of a Bloom word wins");
+    assert_eq!(text(&en, "Bloom::bloom.back").as_deref(), Some("Back"));
+    assert_eq!(text(&en, "bloom.retry").as_deref(), Some("Try again"));
 }
 
 /// A `path:` dependency is resolved from the real directory of the package that names it, as Node

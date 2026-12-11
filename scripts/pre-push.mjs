@@ -181,6 +181,16 @@ export function buildChecks(scripts, hasFile = existsSync) {
       },
     });
   }
+  if (hasFile('compiler/package.json')) {
+    // CI's Rust lint exactly (`validate.yml`: `cd compiler && bun run lint:rust`, cargo fmt and clippy with -D warnings over the whole
+    // workspace and every target): a push that touches Rust or the lockfile runs the same command, so a clippy error is caught here and
+    // not by a red Validate Bloom after it reached `bloom` (the tests above build without clippy's lints).
+    checks.push({
+      name: 'Rust lint (lint:rust, as CI)',
+      when: (files) => files.some((f) => /\.rs$|(^|\/)Cargo\.(toml|lock)$/.test(f)),
+      command: () => ['bun', ['run', '--cwd', 'compiler', 'lint:rust']],
+    });
+  }
   if (hasFile('runtime/web/jest.config.js')) {
     // The DOM runtime's tests that import what the push changes.
     checks.push({

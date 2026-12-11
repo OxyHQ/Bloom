@@ -104,7 +104,7 @@ Bloom's elevation under the box: `s`, `m` or `floating`.
 
 ### `aliaLight`
 
-Alia's light: the spectrum of the "Ask Alia" button, one broad band of colour that travels round the view's outline in 4.4 s and diffuses into its face and the air past its edge. `corner` is the outline's radius (`full`, a pill, by default); `paused` rests it. It rests by itself when the system's animations are off. Drawn by the Kotlin and DOM backends; the React host draws nothing for it (the SDK's `AliaLight` is its own).
+Alia's light: the spectrum of the "Ask Alia" button, one broad band of colour that travels round the view's outline in 4.4 s and diffuses into its face and the air past its edge. It is part of the surface it lights, drawn on that surface's own shape, size and press: put it on the `Button`, the card, or the `Composer` (which lights its own card, never the column of suggestions round it), never on an empty layer laid over one (`bloom check` refuses that). `corner` is the outline's radius (omitted: the radius the view is drawn with; `none`, or a branch that is `none`, no light); `paused` rests it. It rests by itself when the system's animations are off. On the DOM it is the surface's own `::after` (a lit glass's rim is the light), sized from the material it shows (a button's authored height inside its 44 px target under a finger), over its body and under what it holds; Kotlin draws it on the same node (`drawWithContent`), SwiftUI on the same view.
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: [corner](bloom-language-tokens.mdx#corner) (optional); a value (optional)
@@ -344,7 +344,7 @@ Rounds the box: a radius rung, `full`, or `concentric` (the radius of the shape 
 
 ### `aliaVoice`
 
-Alia's "aqua" light while a voice is heard (Gemies' `AliaAquaSurface`): a shaded body of the speaker's accent along the pill, a lip of light the voice pushes out of the trailing end and a crest rolling from the upper shoulder, breathing every 4.6 s and swelling with `level` (0 to 1; below 0, a speaking voice's own swell). `speaker` is `alia` (the theme's primary) or `user` (its tertiary). Drawn by the DOM backend; Android and iOS draw it in the SDK's `AliaLauncherPaint`.
+Alia's "aqua" light while a voice is heard (Gemies' `AliaAquaSurface`): a shaded body of the speaker's accent along the pill, a lip of light the voice pushes out of the trailing end and a crest rolling from the upper shoulder, breathing every 4.6 s and swelling with `level` (0 to 1; below 0, a speaking voice's own swell). `speaker` is `alia` (the theme's primary) or `user` (its tertiary); `none` (or a branch that is `none`) is no light. Like `.aliaLight()` it is part of the surface it lights: put it on the `Button` or the card, never on an empty layer laid over one (`bloom check` refuses that). On the DOM it is the surface's own `::after`, sized to its material and under what it holds, one SVG image a frame at 30 a second, its spill past the edge the layer's border image. Android and iOS draw it in the SDK's `AliaLauncherPaint`.
 
 - Category: `paint`, draws a layer around or behind the view: fill, border, corner, glass, shadow, opacity
 - Parameters: a value (optional); a value (optional); a value (optional)

@@ -317,6 +317,13 @@ The inverse hyperbolic tangent of `x` (NaN outside -1...1).
 
 The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemainder`).
 
+### `enum FloatingPointRoundingRule`
+
+How a value is rounded to the digits it is shown with (Swift's `FloatingPointRoundingRule`, the two rules Bloom's formatters take).
+
+- `case toNearestOrAwayFromZero`: To the nearest shown figure, a half away from zero (`9,999` is "10K").
+- `case towardZero`: Cut toward zero, never reaching a figure the value has not (`9,999` is "9.9K").
+
 ### `extension Double`
 
 - `func truncatingRemainder(dividingBy other: Double) -> Double`: The remainder of dividing by `other`, with this value's sign (Swift's `%` on `Double`).
@@ -330,7 +337,7 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 - `var isNaN: Bool`: Whether the value is NaN.
 - `var isInfinite: Bool`: Whether the value is infinite, positive or negative (Swift's `isInfinite`).
 - `func formatted(digits: Int? = none, fractionDigits: ClosedRange<Int>? = none, currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`""`: the device's locale), Swift's `FormatStyle` over `Intl.NumberFormat`:  - `formatted(digits: 1)`: exactly that many decimal places (`1234.5` is `1,234.5` in English); - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`; `{ maximumFractionDigits: n }` is `0...n`); - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places unless `fractionDigits` says otherwise (`$1,234.50`).  With none of them, no decimal places.
-- `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
+- `func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String`: Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a figure the value has not reached (`9,999` is "9.9K", not "10K"): how a social app shows counts.
 - `static func random(in from: Double, to: Double) -> Double`: A uniformly distributed value in `from..<to`.
 
 ### `extension Int`
@@ -339,7 +346,7 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 - `static let max: Int`: The greatest `Int` (Swift's `Int.max`): JS's greatest safe integer, 2^53 − 1, as an `Int` is a JS number.
 - `static let min: Int`: The least `Int` (Swift's `Int.min`): −(2^53 − 1).
 - `func formatted(currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that currency (`$1,234.00`).
-- `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`): how Mention shows counts.
+- `func compact(rounding: FloatingPointRoundingRule = .toNearestOrAwayFromZero, locale: String = "") -> String`: Compact (`1.2K`, `3.4M`, at most one decimal), as a person in `locale` writes it. `rounding: .towardZero` never rounds up to a figure the count has not reached (`9,999` is "9.9K", not "10K"): how a social app shows counts.
 - `var isEven: Bool`: Whether the value is even.
 - `static func random(in from: Int, to: Int) -> Int`: A uniformly distributed integer in `from..<to`.
 
@@ -521,6 +528,7 @@ The calendar fields of a date (`month` 1–12, `weekday` 1 = Sunday … 7).
 - `var milliseconds: Double`: The length in milliseconds.
 - `func plus(_ other: Duration) -> Duration`: The two durations added.
 - `func times(_ factor: Double) -> Duration`: The duration `factor` times over.
+- `var unitsText: String`: Its two largest units, as a timer or a live room says how long: "1h 5m", "5m 3s", "42s" (whole seconds, cut; a negative length is 0s).
 - `var clockText: String`: "1:05", "1:02:03": as a player shows it.
 
 ### `struct ContinuousClock: Equatable`
@@ -832,6 +840,7 @@ The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"rad
 ### `extension Array`
 
 - `static func decode(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) throws -> [Element]`: Each item decoded by `element`.
+- `static func decodeLenient(_ value: JSONValue, _ at: String, _ element: (JSONValue, String) throws -> Element) -> [Element]`: Each item decoded by `element`, an item that does not decode left out, and anything but an array no items: what a `@Lenient` list reads (one malformed post leaves the feed's others).
 - `static func encode(_ value: [Element], _ element: (Element) -> JSONValue) -> JSONValue`
 - `static func decoder(_ element: (JSONValue, String) throws -> Element) -> (JSONValue, String) throws -> [Element]`: The decoder of arrays of what `element` decodes (for nested types).
 - `static func encoder(_ element: (Element) -> JSONValue) -> ([Element]) -> JSONValue`: The encoder of arrays of what `element` encodes.
@@ -1396,6 +1405,86 @@ Bytes kept secret on the device, under one name: wrapped by a key the platform's
 - `func delete(_ key: String) async throws`: Removes `key` (nothing when it is absent).
 - `func wipe() async throws`: Removes every key of the vault, and the key that wrapped them: what was sealed under it can never be opened again.
 - `func keys() async throws -> [String]`: Every key of the vault, in order.
+
+## AppIntegrity
+
+Bloom (I/O): `AppIntegrity`, the platform's word that this is the genuine app on a genuine device, for a server that asks for
+it (Oxy's app assertions, oxy ADR 0045: a token traded for an Oxy-signed assertion of which app is calling).
+
+```swift
+switch AppIntegrity.method {
+case .playIntegrity:
+  let token = try await AppIntegrity.playIntegrityToken(cloudProjectNumber: challenge.cloudProject, requestHash: challenge.requestHash)
+case .appAttest, .unsupported:
+  ...                                  // the web proves itself by its origin; iOS by App Attest, later
+}
+
+```
+
+- **Android**: Google Play Integrity's standard request (`StandardIntegrityManager`, `com.google.android.play:integrity`, linked
+  only into an app whose code names this module). The token provider is prepared once per Google Cloud project and kept; a
+  provider Google invalidated is prepared again and the request tried once more. The token is opaque here: the server that asked
+  for it decrypts and verifies it with Google, and binds it to its own challenge through `requestHash`.
+- **iOS**: App Attest comes later (iOS is paused); until then `method` is `.unsupported` there.
+- **Web**: `.unsupported`. A browser proves which site it is by the `Origin` it sends, which a page cannot set; nothing is asked here.
+- **Tests** (`bloom test`): the web's answer, `.unsupported`.
+
+### `enum AppIntegrityMethod: Equatable`
+
+How this platform proves the app.
+
+- `case playIntegrity`: Google Play Integrity (Android).
+- `case appAttest`: Apple App Attest (iOS, later).
+- `case unsupported`: None here: the web (its `Origin` is the proof), or a platform without one yet.
+
+### `enum AppIntegrityError: Error, Equatable`
+
+Why a token could not be had.
+
+- `case unsupported`: This platform has no such proof (the web, iOS before App Attest).
+- `case unavailable(String)`: The proof cannot be asked for now: Play services missing or too old, no network, Google busy. `reason` is Google's error code (`"-3"`, network) or the runtime's.
+- `case refused(String)`: Google refused this app or this request (the app not from Play, the cloud project not linked, a malformed hash). `reason` as above.
+
+### `struct AppIntegrity`
+
+The platform's proof of the genuine app.
+
+- `static var method: AppIntegrityMethod`: How this platform proves the app; `.unsupported` where nothing here can (the web, iOS for now).
+- `static func playIntegrityToken(cloudProjectNumber: String, requestHash: String) async throws -> String`: A Play Integrity standard token for the Google Cloud project `cloudProjectNumber` (digits) over `requestHash` (what the server's challenge says to bind, at most 500 characters). Throws `.unsupported` off Android.
+
+## ParentWindow
+
+Bloom (I/O): `ParentWindow`, the page that frames this one: the other side of a `WebContent` line, for a page an app embeds
+on purpose (Allo's frame, whose keys never reach the app that frames it).
+
+```swift
+let stop = ParentWindow.listen(allowedOrigins: ["https://mention.earth"]) { message in
+  if message.data["type"]?.string == "send" {
+    _ = ParentWindow.post(jsonObject(["type": String.encode("sent")]), to: message.origin)
+  }
+}
+
+```
+
+The web reads the window's `message` events whose source is its parent and whose origin is one of `allowedOrigins`
+(exact origins; nothing else is read), and posts to the parent at one origin, never `*`. A message is JSON both ways and
+travels as its JSON text, which `WebContent`'s `onMessage` reads on every platform. A page that is not framed (opened on
+its own) hears nothing and posts nothing. Android and iOS have no parent window: `isFramed` is false there.
+
+### `struct ParentMessage: Equatable`
+
+One message the framing page posted.
+
+- `let origin: String`: Its exact origin (`https://mention.earth`).
+- `let data: JSONValue`
+
+### `struct ParentWindow`
+
+The page that frames this one.
+
+- `static var isFramed: Bool`: Whether this page is framed by another.
+- `static func listen(allowedOrigins: [String], _ onMessage: (ParentMessage) -> Void) -> () -> Void`: Calls `onMessage` for each message the parent posts from one of `allowedOrigins`, from now on; returns the call that stops it. A message that is not JSON is dropped.
+- `static func post(_ message: JSONValue, to origin: String) -> Bool`: Posts `message` to the parent at `origin` (one of the origins it heard from): false when no parent frames this page.
 
 ## Haptics
 
@@ -3313,6 +3402,57 @@ The name `Locale.HourCycle` had before types nested.
 
 - `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none, defaultValue: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view. `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog has shows, its `{name}`s and `{count}` filled; without one, the key itself.
 
+### `enum CommonString`
+
+A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in each language an app ships under `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with no key in the app's catalogs.
+
+- `case back`
+- `case cancel`
+- `case close`
+- `case retry`
+- `case done`
+- `case save`
+- `case delete`
+- `case edit`
+- `case share`
+- `case more`
+- `case remove`
+- `case search`
+- `case send`
+- `case copy`
+- `case add`
+- `case ok`
+- `case next`
+- `case loading`
+- `case failed`
+- `case noResults`
+- `case loadMore`
+
+### `extension String`
+
+- `static func common(_ word: CommonString) -> String`: `word` in the current locale (English where Bloom has no translation).
+- `case .back: return localize("bloom.back", [:], none, none, "Back")`
+- `case .cancel: return localize("bloom.cancel", [:], none, none, "Cancel")`
+- `case .close: return localize("bloom.close", [:], none, none, "Close")`
+- `case .retry: return localize("bloom.retry", [:], none, none, "Try again")`
+- `case .done: return localize("bloom.done", [:], none, none, "Done")`
+- `case .save: return localize("bloom.save", [:], none, none, "Save")`
+- `case .delete: return localize("bloom.delete", [:], none, none, "Delete")`
+- `case .edit: return localize("bloom.edit", [:], none, none, "Edit")`
+- `case .share: return localize("bloom.share", [:], none, none, "Share")`
+- `case .more: return localize("bloom.more", [:], none, none, "More")`
+- `case .remove: return localize("bloom.remove", [:], none, none, "Remove")`
+- `case .search: return localize("bloom.search", [:], none, none, "Search")`
+- `case .send: return localize("bloom.send", [:], none, none, "Send")`
+- `case .copy: return localize("bloom.copy", [:], none, none, "Copy")`
+- `case .add: return localize("bloom.add", [:], none, none, "Add")`
+- `case .ok: return localize("bloom.ok", [:], none, none, "OK")`
+- `case .next: return localize("bloom.next", [:], none, none, "Next")`
+- `case .loading: return localize("bloom.loading", [:], none, none, "Loading…")`
+- `case .failed: return localize("bloom.failed", [:], none, none, "Something went wrong")`
+- `case .noResults: return localize("bloom.noResults", [:], none, none, "No results")`
+- `case .loadMore: return localize("bloom.loadMore", [:], none, none, "Load more")`
+
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
@@ -3930,7 +4070,7 @@ The app's cache of keyed queries: what `@Query` reads, by key.  QueryCache.share
 
 ### `final class Mutation<Input, Output>`
 
-A change sent to the server: `isPending` while it runs, `error` when it failed, and an optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.  @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) } optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }  try await like(id)     // its result, or what it threw like.start(id)         // started, not awaited  `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change edits the stores and is rolled back by them.
+A change sent to the server: `isPending` while it runs, `error` when it failed, and an optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.  @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) } optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }  try await like(id)     // its result, or what it threw like.start(id)         // started, not awaited  `success:` and `failure:` are what it tells the person (a toast) when a call succeeds or fails; a cancelled call says nothing. With them a save is the mutation and its button, nothing else:  @State private var save = Mutation(success: String(localized: "settings.saved"), failure: String(localized: "settings.saveError")) { (prefs: Prefs) in try await settings.update(prefs) } Button("Save") { save.start(prefs) }.loading(save.isPending)  `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change edits the stores and is rolled back by them.
 
 ### `struct Realtime`
 

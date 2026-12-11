@@ -160,10 +160,62 @@ pub fn build_catalog_files(root: &Path) -> Vec<CatalogFile> {
         .map(|(name, d)| (Some(name), catalog_files(&d)))
         .filter(|(_, f)| !f.is_empty())
         .collect();
-    if dependencies.is_empty() {
+    // Bloom's own words, last (every app's entry and every package's comes first), in the languages the build ships: one with no
+    // catalog shows their English, as it shows every string.
+    let shipped: BTreeSet<&str> =
+        own.iter().chain(dependencies.iter().flat_map(|(_, f)| f)).map(|f| f.locale.as_str()).collect();
+    let words: Vec<CatalogFile> = shipped.iter().filter_map(|locale| bloom_words_for(locale)).collect();
+    if dependencies.is_empty() && words.is_empty() {
         return own;
     }
-    merge_named_catalogs(std::iter::once((None, own)).chain(dependencies).collect())
+    let words = (!words.is_empty()).then(|| (Some(BLOOM_TABLE.to_string()), words));
+    merge_named_catalogs(std::iter::once((None, own)).chain(dependencies).chain(words).collect())
+}
+
+/// The name Bloom's own words are kept under when an app's entry of the same key replaced one.
+const BLOOM_TABLE: &str = "Bloom";
+
+/// Bloom's own words (`runtime/assets/strings.json`: Back, Cancel, Close… in every language Bloom ships), one catalog per locale with
+/// each word under `bloom.` (`bloom.back`), which `String.common(_:)` and Bloom's own controls look up: registered in the languages a
+/// build ships, after the app's and its packages' catalogs, so an app never writes them again.
+pub fn bloom_catalog_files() -> &'static [CatalogFile] {
+    static FILES: std::sync::OnceLock<Vec<CatalogFile>> = std::sync::OnceLock::new();
+    FILES.get_or_init(read_bloom_words)
+}
+
+fn read_bloom_words() -> Vec<CatalogFile> {
+    const STRINGS: &str = include_str!("../../../../runtime/assets/strings.json");
+    let Ok(json) = crate::jsonc::parse(STRINGS) else { return Vec::new() };
+    let crate::jsonc::Kind::Object(locales) = &json.kind else { return Vec::new() };
+    locales
+        .iter()
+        .filter_map(|(locale, _, words)| {
+            let crate::jsonc::Kind::Object(words) = &words.kind else { return None };
+            let entries: Vec<String> = words
+                .iter()
+                .filter_map(|(key, _, value)| match &value.kind {
+                    crate::jsonc::Kind::Str(text) => {
+                        Some(format!("  {}: {}", json_quote(&format!("bloom.{key}")), json_quote(text)))
+                    }
+                    _ => None,
+                })
+                .collect();
+            Some(CatalogFile {
+                locale: locale.clone(),
+                path: PathBuf::from(format!("<bloom>/strings.json#{locale}")),
+                text: format!("{{\n{}\n}}\n", entries.join(",\n")),
+            })
+        })
+        .collect()
+}
+
+/// Bloom's words for `locale`: its own, else its language's (`pt` for `pt-BR`), as a catalog of `locale`.
+fn bloom_words_for(locale: &str) -> Option<CatalogFile> {
+    let all = bloom_catalog_files();
+    let language = locale.split('-').next().unwrap_or(locale);
+    let found =
+        all.iter().find(|f| f.locale == locale).or_else(|| all.iter().find(|f| f.locale == language))?;
+    Some(CatalogFile { locale: locale.to_string(), ..found.clone() })
 }
 
 /// The packages the package at `root` depends on by `path:`, with their names, nearest first.

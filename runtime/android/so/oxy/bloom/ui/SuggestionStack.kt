@@ -92,7 +92,7 @@ private object Deck {
  * that is cancelled or interrupted) decides its end from the position and the velocity and glides there in one animation,
  * and never rests between; past `stop` the page scrolls freely. The layout never changes during a gesture. A press on the
  * cover opens it (the only card is selected at once), each open card has its action, [onSelect] hears the card's id,
- * and [onReadingChange] hears whether the first card has scrolled away. A covered card is out of the touch and
+ * and [onReadingChange] hears whether the first card has scrolled away; each new [foldRequest] folds it back to its top. A covered card is out of the touch and
  * the accessibility tree; the opened deck moves the focus to the first action. Reduced motion steps the opening. The app's own parts replace the
  * defaults: [heading] the greeting, [summary] a card's cover, [detail] an open card (with its action to call, which
  * selects it); the folded deck is centred between the bar and the footer while the keyboard is up.
@@ -109,6 +109,8 @@ fun <T> SuggestionStack(
   subtitle: String? = null,
   onSelect: (String) -> Unit,
   onReadingChange: ((Boolean) -> Unit)? = null,
+  // Each new value folds the deck back to its top (the reading's close): a request, not a state.
+  foldRequest: Long = 0L,
   heading: (@Composable () -> Unit)? = null,
   summary: (@Composable (T) -> Unit)? = null,
   detail: (@Composable (T, () -> Unit) -> Unit)? = null,
@@ -197,6 +199,15 @@ fun <T> SuggestionStack(
       scope.launch {
         scroll.scroll(MutatePriority.UserInput) { glide(scroll.value.toFloat(), stopPx, 0f, reduced) }
       }
+    }
+  }
+
+  // `foldRequest`: a new value glides the page back to its top, as the cover's press glides it open.
+  var folds by remember { mutableStateOf(foldRequest) }
+  LaunchedEffect(foldRequest) {
+    if (foldRequest != folds) {
+      folds = foldRequest
+      scroll.scroll(MutatePriority.UserInput) { glide(scroll.value.toFloat(), 0f, 0f, reduced) }
     }
   }
 

@@ -50,6 +50,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
@@ -93,10 +95,13 @@ internal object SheetGeometry {
   /** SheetShell's body padding, every side. */
   val bodyPadding = 20.dp
 
-  /** SheetShell's handle: 35 by 5, 8 from the top, the foreground at half. */
-  val handleWidth = 35.dp
-  val handleHeight = 5.dp
-  val handleTop = 8.dp
+  /**
+   * The grabber: a 36 by 5 pill, the foreground at half, in the middle of a 16 strip: the sheet's toolbar, the card's first row, above what scrolls,
+   * so nothing passes under the grabber; a screen's toolbar is the row right under it. The DOM's `--bl-toolbar-grabber` is the same.
+   */
+  val grabberWidth = 36.dp
+  val grabberHeight = 5.dp
+  val grabberStrip = 16.dp
 
   /** The backdrop's fade (`MOTION_RECIPES.present` / `dismiss`, 250 ms). */
   const val FADE_MS = 250
@@ -176,8 +181,19 @@ private val LocalSheetPresented = compositionLocalOf { true }
  */
 internal val LocalSheetDismiss = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** Set by a screen's chrome drawn in a sheet: the sheet is then that screen's host and pads nothing of its own but the handle's row. */
+/** Set by a screen's chrome drawn in a sheet: the sheet is then that screen's host and pads nothing of its own. */
 internal val LocalSheetHostsScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/** The grabber's pill, in the middle of the [strip] at the top of what it is drawn on ([SheetGrabber]). */
+internal fun Modifier.sheetGrabberMark(strip: Dp): Modifier = if (strip <= 0.dp) this else composed {
+  val fg = Colors.foreground.copy(alpha = 0.5f)
+  drawBehind {
+    val w = SheetGeometry.grabberWidth.toPx()
+    val h = SheetGeometry.grabberHeight.toPx()
+    drawRoundRect(fg, topLeft = Offset((size.width - w) / 2f, (strip.toPx() - h) / 2f), size = androidx.compose.ui.geometry.Size(w, h),
+      cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f))
+  }
+}
 
 /**
  * A detached sheet in its own window over the app, as Bloom's SheetShell presents a menu on a
@@ -526,9 +542,11 @@ fun BloomSheet(
           // toolbar is the sheet's chrome under the handle, its content fills the card, and the sheet adds no padding of its own. The screen
           // is the sheet's, not the one under the sheet: what the stack and the screen below set for their chrome does not reach it.
           val hostsScreen = remember { mutableStateOf(false) }
+          // The grabber is the sheet's toolbar, the card's first row above what scrolls (nothing passes under it, it shows the card's own surface); a
+          // screen's top toolbar is the row right under it, its edge from its own top.
+          val grabber = if (showDragIndicator && !fullScreen) SheetGeometry.grabberStrip else 0.dp
           val padding = when {
-            bleed || fullScreen -> PaddingValues(0.dp)
-            hostsScreen.value -> PaddingValues(top = if (showDragIndicator) SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp else 0.dp)
+            bleed || fullScreen || hostsScreen.value -> PaddingValues(0.dp)
             else -> bodyPadding
           }
           // What the card's content stands on, as one colour (its glass, its own background or the page's): the backing a glass in the
@@ -542,6 +560,10 @@ fun BloomSheet(
           } else null
           Column(
             Modifier.recordScreenBackdrop(cardSource).fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.fillMaxHeight() else Modifier)
+          ) {
+          if (grabber > 0.dp) SheetGrabber(onPress = { close() })
+          Column(
+            Modifier.fillMaxWidth().then(if (fill || fullScreen || detentMode) Modifier.weight(1f) else Modifier.weight(1f, fill = false))
               .then(if (detentMode) Modifier.footPadding { hiddenPx } else Modifier)
               .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
               .footPadding(navigationPaddingPx).padding(padding),
@@ -572,8 +594,8 @@ fun BloomSheet(
               content = content,
             )
           }
+          }
           ContentGlassHost(cardSource, Modifier.matchParentSize())
-          if (showDragIndicator && !fullScreen) SheetHandle(onPress = { close() })
         }
       }
       if (source == null) {
@@ -670,25 +692,16 @@ class DialogButton(
 )
 
 /**
- * SheetShell's handle: a 35 by 5 pill 8dp from the card's top, the foreground at half; pressed
- * (with its hit slop: 40dp beside it, 10dp above and below), it closes the sheet.
+ * The sheet's toolbar: the grabber's strip, the card's first row above what scrolls (a screen's top toolbar is the row right under it). Pressed, it
+ * closes the sheet.
  */
 @Composable
-private fun SheetHandle(onPress: () -> Unit) {
-  val fg = Colors.foreground
-  Box(Modifier.fillMaxWidth().height(SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp)) {
-    Box(
-      Modifier
-        .align(Alignment.TopCenter)
-        .size(width = SheetGeometry.handleWidth + 80.dp, height = SheetGeometry.handleTop + SheetGeometry.handleHeight + 10.dp)
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onPress() },
-    )
-    Box(
-      Modifier
-        .align(Alignment.TopCenter)
-        .padding(top = SheetGeometry.handleTop)
-        .size(SheetGeometry.handleWidth, SheetGeometry.handleHeight)
-        .background(fg.copy(alpha = 0.5f), RoundedCornerShape(3.dp)),
-    )
-  }
+private fun SheetGrabber(onPress: () -> Unit) {
+  Box(
+    Modifier
+      .fillMaxWidth()
+      .height(SheetGeometry.grabberStrip)
+      .sheetGrabberMark(SheetGeometry.grabberStrip)
+      .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPress() },
+  )
 }

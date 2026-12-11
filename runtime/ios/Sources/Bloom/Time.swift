@@ -604,6 +604,17 @@ extension Duration {
   /// The duration `factor` times over.
   public func times(_ factor: Double) -> Duration { self * factor }
 
+  /// Its two largest units: "1h 5m", "5m 3s", "42s" (whole seconds, cut; a negative length is 0s).
+  public var unitsText: String {
+    let total = Swift.max(0, seconds.floor())
+    let h = total / 3600
+    let m = (total % 3600) / 60
+    let sec = total % 60
+    if h > 0 { return "\(h)h \(m)m" }
+    if m > 0 { return "\(m)m \(sec)s" }
+    return "\(sec)s"
+  }
+
   /// "1:05", "1:02:03": as a player shows it.
   public var clockText: String {
     let total = seconds.floor()

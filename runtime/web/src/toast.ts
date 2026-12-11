@@ -254,6 +254,8 @@ function sync(): void {
 }
 
 function open(message: string, options: ToastOptions): string | number {
+  // No page to show it on (`bloom test`, a server's render): a toast is told and drawn nowhere, never an error in the code that told it.
+  if (typeof document === 'undefined') return options.id ?? ++counter;
   const where = ensureRegion();
   const duration = options.duration ?? (options.type === 'loading' ? null : DEFAULT_MS);
   const existing = options.id == null ? undefined : entries.find((e) => e.key === options.id);

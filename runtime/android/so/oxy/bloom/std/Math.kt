@@ -5,6 +5,25 @@ package so.oxy.bloom.std
 
 import androidx.compose.runtime.*
 
+enum class FloatingPointRoundingRule {
+  toNearestOrAwayFromZero, towardZero
+}
+
+private fun compactTowardZero(n: Double): Double {
+  if (!n.isFinite()) {
+    return n
+  }
+  val size = kotlin.math.abs(n)
+  var unit = 1.0
+  for (step in listOf(1000.0, 1000000.0, 1000000000.0, 1000000000000.0)) {
+    if (size >= step) {
+      unit = step
+    }
+  }
+  val shown = (if (unit == 1.0) size.floor() else (size * 10.0 / unit).floor() * unit / 10.0)
+  return (if (n < 0.0) 0.0 - shown else shown)
+}
+
 fun Double.truncatingRemainder(dividingBy: Double): Double {
   val other = dividingBy
   return fmod(this, other)
@@ -58,8 +77,8 @@ fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, cu
   }
   return formatNumber(this, locale, lo, hi)
 }
-fun Double.compact(locale: String = ""): String {
-  return formatCompact(this, locale)
+fun Double.compact(rounding: FloatingPointRoundingRule = FloatingPointRoundingRule.toNearestOrAwayFromZero, locale: String = ""): String {
+  return formatCompact((if (rounding == FloatingPointRoundingRule.towardZero) compactTowardZero(this) else this), locale)
 }
 fun Double__random(`in`: Double, to: Double): Double {
   val from = `in`
@@ -78,8 +97,8 @@ fun Long.formatted(currency: String? = null, locale: String = ""): String {
   }
   return formatNumber(this.toDouble(), locale, 0L, 0L)
 }
-fun Long.compact(locale: String = ""): String {
-  return formatCompact(this.toDouble(), locale)
+fun Long.compact(rounding: FloatingPointRoundingRule = FloatingPointRoundingRule.toNearestOrAwayFromZero, locale: String = ""): String {
+  return this.toDouble().compact(rounding, locale)
 }
 val Long.isEven: Boolean
   get() {

@@ -239,11 +239,10 @@ function faceOf(control: HTMLElement, width: number, height: number): HTMLElemen
     copy.style.transition = 'none';
     if (shown.maskPosition) copy.style.maskPosition = shown.maskPosition;
   }
-  for (const part of face.querySelectorAll(
-    ':scope > .bl-alia-light, :scope > svg, :scope > .bl-button-decoration',
-  ))
+  for (const part of face.querySelectorAll(':scope > svg, :scope > .bl-button-decoration'))
     part.remove();
-  face.classList.remove('bl-sheet-glass-origin', 'bl-glass', 'bl-alia-lit');
+  // Its lights are its own layer (`::after`): the copy carries neither.
+  face.classList.remove('bl-sheet-glass-origin', 'bl-glass', 'bl-alia-lit', 'bl-alia-voiced');
   face.removeAttribute('id');
   face.removeAttribute('tabindex');
   face.setAttribute('aria-hidden', 'true');
@@ -473,7 +472,8 @@ export function sheetGlassMotion() {
       const parent: HTMLElement | null = view.parentElement;
       if (!parent) break;
       for (const sibling of Array.from(parent.children) as HTMLElement[])
-        if (sibling !== view && !sibling.classList.contains('bl-sheet-grip')) around.push(sibling);
+        if (sibling !== view && !sibling.classList.contains('bl-sheet-toolbar'))
+          around.push(sibling);
     }
     card.style.transformOrigin = '50% 50%';
     card.style.willChange = 'transform, clip-path';

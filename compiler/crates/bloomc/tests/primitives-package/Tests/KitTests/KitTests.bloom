@@ -59,3 +59,54 @@ test("a secret vault keeps bytes by key, apart from other vaults, until deleted 
 test("a secret vault refuses a byte outside 0 to 255") {
   #expect(await vaultRefusesBadBytes() == "invalid 0")
 }
+test("compact toward zero never reaches a figure the count has not") {
+  #expect(9999.compact(rounding: .towardZero, locale: "en") == "9.9K")
+  #expect(9999.compact(locale: "en") == "10K")
+  #expect(15500.compact(rounding: .towardZero, locale: "en") == "15.5K")
+  #expect(999999.compact(rounding: .towardZero, locale: "en") == "999.9K")
+  #expect(1000000.compact(rounding: .towardZero, locale: "en") == "1M")
+  #expect(999.compact(rounding: .towardZero, locale: "en") == "999")
+  #expect(0.compact(rounding: .towardZero, locale: "en") == "0")
+  #expect((0 - 1550).compact(rounding: .towardZero, locale: "en") == "-1.5K")
+  #expect(1250000.0.compact(rounding: .towardZero, locale: "en") == "1.2M")
+}
+test("a duration's two largest units") {
+  #expect(Duration(seconds: 42.0).unitsText == "42s")
+  #expect(Duration(seconds: 303.9).unitsText == "5m 3s")
+  #expect(Duration(seconds: 3900.0).unitsText == "1h 5m")
+  #expect(Duration(seconds: 0.0 - 5.0).unitsText == "0s")
+}
+test("a mutation that tells the person keeps its outcome") {
+  let save = Mutation(success: "Saved", failure: "Couldn't save") { (n: Int) in
+    if n < 0 { throw RuntimeError(message: "negative") }
+    return n * 2
+  }
+  let doubled = await save.run(2)
+  #expect(doubled == 4)
+  #expect(!save.isPending)
+  let failed = await save.run(0 - 1)
+  #expect(failed == none)
+  #expect(save.error != none)
+}
+test("Bloom's own words have their English without a catalog") {
+  #expect(String.common(.cancel) == "Cancel")
+  #expect(String.common(.retry) == "Try again")
+}
+test("the web proves the app by its origin: no integrity method, and a Play Integrity token is unsupported") {
+  #expect(await integrityOnTheWeb() == "none unsupported")
+}
+test("a page nothing frames hears nothing from a parent and posts nothing") {
+  #expect(parentOnTheWeb() == "false false")
+}
+test("a lenient field reads what it can, a strict one fails the value") {
+  let page = try! JSON.decode(LoosePage.self, from: "{\"items\": [{\"id\": \"a\", \"likes\": 2}, {\"likes\": 3}, 7, {\"id\": \"b\"}], \"hasMore\": \"yes\", \"nextCursor\": 4}")
+  #expect(page.items.count == 2)
+  #expect(page.items[0].likes == 2)
+  #expect(page.items[1].id == "b")
+  #expect(!page.hasMore)
+  #expect(page.nextCursor == none)
+  let empty = try! JSON.decode(LoosePage.self, from: "{}")
+  #expect(empty.items.isEmpty)
+  let strict = try? JSON.decode(LoosePost.self, from: "{\"likes\": 1}")
+  #expect(strict == none)
+}

@@ -13,6 +13,9 @@
 //! `Codable` type), and `[T]`, `T?`, `[String: T]` through `Array`, `Optional` and
 //! `Dictionary`'s, given the element's. A field's JSON key is its name, or
 //! `@CodingKey("created_at")`'s; a field with a default takes it when the key is absent.
+//! `@Lenient` takes what the server sent as far as it reads: a list keeps the items that decode (one malformed post leaves the
+//! feed's others), and any other field takes its default (or `none`) when its value is absent, `null` or of another shape, where
+//! a strict field would fail the whole value. An app reads a loose API with its types, not field by field by hand.
 //! A case-only enum decodes from, and encodes to, its case name.
 
 use std::collections::BTreeSet;
@@ -559,6 +562,9 @@ fn derive_struct(
         matches!(field.ty.kind, TypeKind::Optional(_))
             && member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "jsNull"))
     };
+    let lenient = |field: &Field| {
+        member_of(field).is_some_and(|m| m.modifiers.attrs.iter().any(|a| a.name.name == "Lenient"))
+    };
     let mut items = Vec::new();
     // A `Validatable` type's decode is `validate.rs`'s: it reads every field and reports them all.
     if dec && !validated {
@@ -583,9 +589,29 @@ fn derive_struct(
                 let call = g.call(f, vec![(None, v), (None, k), (None, a)]);
                 g.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call)))
             };
-            let decoded = match &field.default {
+            let decoded = match (&field.default, &field.ty.kind) {
+                // `@Lenient [T]`: the items that decode.
+                (_, TypeKind::List(element)) if lenient(field) => {
+                    let inner = g.decoder(element)?;
+                    let f = g.member("Array", "decodeLenient");
+                    let at = g.str(&at);
+                    g.call(f, vec![(None, value), (None, at), (None, inner)])
+                }
+                // `@Lenient T?`: `none` where it does not read.
+                (_, TypeKind::Optional(inner)) if lenient(field) => {
+                    let decoded = g.decode(inner, value, &at)?;
+                    let ExprKind::Throwing(_, call) = decoded.kind else { return Err(written(&field.ty)) };
+                    g.expr(ExprKind::Throwing(TryKind::Optional, call))
+                }
+                // `@Lenient T = d`: the default where it does not read.
+                (Some(default), _) if lenient(field) => {
+                    let decoded = g.decode(&field.ty, value, &at)?;
+                    let ExprKind::Throwing(_, call) = decoded.kind else { return Err(written(&field.ty)) };
+                    let tried = g.expr(ExprKind::Throwing(TryKind::Optional, call));
+                    g.expr(ExprKind::Binary(BinaryOp::Default, Box::new(tried), Box::new(default.clone())))
+                }
                 // Absent: the default.
-                Some(default) if !matches!(field.ty.kind, TypeKind::Optional(_)) => {
+                (Some(default), _) if !matches!(field.ty.kind, TypeKind::Optional(_)) => {
                     let optional =
                         TypeExpr { kind: TypeKind::Optional(Box::new(field.ty.clone())), span: g.fresh() };
                     let decoded = g.decode(&optional, value, &at)?;

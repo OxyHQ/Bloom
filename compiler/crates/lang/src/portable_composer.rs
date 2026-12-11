@@ -169,6 +169,32 @@ pub fn native_call_with(original: &Expr, extras: bool) -> Result<Expr, String> {
     let mut outside = Vec::new();
     for (expr, call, name) in modifiers.into_iter().rev() {
         let n = name.name.as_str();
+        // `.aliaLight(corner, paused)`: the composer lights its own card (`lit`, `litPaused`), with the card's corner, not
+        // the view round it; a corner written as `none` (or a branch of one) is no light.
+        if n == "aliaLight" {
+            let lit = match call.args.first().map(|a| &a.value) {
+                None => Expr { id: ExprId(u32::MAX), kind: ExprKind::Bool(true), span },
+                Some(Expr { kind: ExprKind::None, .. }) => {
+                    Expr { id: ExprId(u32::MAX), kind: ExprKind::Bool(false), span }
+                }
+                Some(Expr { kind: ExprKind::Ternary(cond, _, no), .. })
+                    if matches!(no.kind, ExprKind::None) =>
+                {
+                    (**cond).clone()
+                }
+                Some(Expr { kind: ExprKind::Ternary(cond, yes, _), .. })
+                    if matches!(yes.kind, ExprKind::None) =>
+                {
+                    Expr { id: ExprId(u32::MAX), kind: ExprKind::Unary(UnaryOp::Not, cond.clone()), span }
+                }
+                Some(_) => Expr { id: ExprId(u32::MAX), kind: ExprKind::Bool(true), span },
+            };
+            args.push(argument("lit", lit));
+            if let Some(paused) = call.args.get(1) {
+                args.push(argument("litPaused", paused.value.clone()));
+            }
+            continue;
+        }
         if let Some(param) = args.iter_mut().find(|a| a.label.as_ref().is_some_and(|l| l.name == n)) {
             param.value = if let Some(action) = call.trailing.as_ref() {
                 Expr { id: expr.id, kind: ExprKind::Closure(*action.clone()), span: action.span }
