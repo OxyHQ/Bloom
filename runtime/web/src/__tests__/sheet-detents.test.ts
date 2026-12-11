@@ -22,7 +22,8 @@ function sheet() {
   root.style.paddingTop = '16px';
   Object.defineProperty(root, 'clientHeight', { value: 800 });
   const panel = root.appendChild(document.createElement('div'));
-  const grip = panel.appendChild(document.createElement('div'));
+  const header = panel.appendChild(document.createElement('header'));
+  const grip = header.appendChild(document.createElement('div'));
   const body = panel.appendChild(document.createElement('div'));
   body.className = 'bl-dialog-body';
   const row = body.appendChild(document.createElement('div'));

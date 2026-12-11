@@ -11,6 +11,7 @@ import {
 import { bind, type Child, el, insert, mount, type Node } from './core';
 import { sheetGlassMotion, type GlassIdentity } from './glass-presentation';
 import { $provide, environmentValues, ownCall } from './environment';
+import { TopToolbar } from './top-toolbar';
 import { color } from './modifiers';
 import { type BloomElement, dialogSurface } from './nodes';
 import { $r, $v, context, effect, onCleanup, untrack, type Value, callback } from './reactive';
@@ -93,7 +94,7 @@ export function BottomSheet(...children: Child[]): BloomElement {
     maxWidth: (value: Value<number>) => {
       body.maxWidth = value;
     },
-    // `.manualActivation()`: which gesture moves the sheet on a touch screen (the handle's own, or the body's). On the DOM the grip is the one
+    // `.manualActivation()`: which gesture moves the sheet on a touch screen (the handle's own, or the body's). On the DOM the toolbar's grabber is the one
     // handle and a body that scrolls keeps its scroll, which is that mode already: nothing more to set.
     manualActivation: (_value?: Value<boolean>) => {},
     // `.keyboardAvoiding(false)`: the keyboard rises over the sheet (Android's). A page's keyboard already overlays it on the DOM.
@@ -244,12 +245,65 @@ export function m$sheet(
       bind(descriptor.scrollable ?? true, (value) =>
         root.classList.toggle('bl-sheet-own-scroll', !value),
       );
-      const grip = el('div', 'bl-sheet-grip');
-      grip.setAttribute('aria-hidden', 'true');
-      bind(descriptor.dragIndicator ?? 'visible', (value) => {
-        grip.hidden = value === 'hidden';
-      });
-      panel.prepend(grip);
+      // The sheet's header is Bloom's one TopToolbar, and the grabber is its top (toolbar contract §5): the toolbar of the screen the sheet holds
+      // (its title, its actions, the sheet's close), or, when the content declares none, the sheet's own bare toolbar, which is the grabber's strip
+      // alone. The bare one is built with nothing of the sheet's (no close, no Back): it has no title to close beside.
+      const grabber = el('div', 'bl-top-toolbar-grabber');
+      grabber.setAttribute('aria-hidden', 'true');
+      const bare = $provide(
+        [
+          [environmentValues.sheetDismiss, undefined],
+          [environmentValues.navigationBack, undefined],
+        ],
+        () => TopToolbar(),
+      );
+      bare.classList.add('bl-sheet-toolbar');
+      bare.setAttribute('data-bare', '');
+      panel.prepend(bare);
+      const children = el('div', 'bl-sheet-content');
+      insert(children, descriptor.children);
+      /** The toolbar that speaks for the sheet: the first one of its content that is not inside another screen's, else the bare one. */
+      let speaker: BloomElement | undefined;
+      /** The toolbar that holds the grabber now (none while the sheet shows no grabber). */
+      let holder: BloomElement | undefined;
+      let noGrabber = false;
+      const give = (next: BloomElement | undefined) => {
+        if (next === holder) return;
+        (holder?.$own?.hostGrabber as ((g: HTMLElement | null) => void) | undefined)?.(null);
+        holder = next;
+        (next?.$own?.hostGrabber as ((g: HTMLElement | null) => void) | undefined)?.(grabber);
+      };
+      const placeGrabber = () => {
+        // A screen's toolbar that still speaks for the sheet keeps it: a conversation streaming its rows looks no further.
+        if (!(speaker && speaker !== bare && children.contains(speaker))) {
+          let own: BloomElement | undefined;
+          for (const bar of children.querySelectorAll<BloomElement>('.bl-top-toolbar')) {
+            const outer = bar.parentElement?.closest('.bl-top-toolbar-viewport');
+            if (outer && children.contains(outer)) continue;
+            own = bar;
+            break;
+          }
+          speaker = own ?? bare;
+        }
+        bare.hidden = speaker !== bare || noGrabber;
+        give(noGrabber ? undefined : speaker);
+      };
+      // No grabber where the sheet says so, nor on a full-screen sheet (the window has no edge to pull).
+      bind(
+        $r(
+          () =>
+            $v(descriptor.dragIndicator) === 'hidden' || $v(descriptor.sizing) === 'full-screen',
+        ),
+        (hidden) => {
+          noGrabber = hidden;
+          placeGrabber();
+        },
+      );
+      // Placed before the sheet is painted (its content is built by now), and again when a screen comes in later (a deferred one, a step).
+      placeGrabber();
+      const screensComing =
+        typeof MutationObserver === 'undefined' ? null : new MutationObserver(placeGrabber);
+      screensComing?.observe(children, { childList: true, subtree: true });
       const rests = descriptor.detents
         ? sheetDetents(
             root,
@@ -278,7 +332,7 @@ export function m$sheet(
       viewport?.addEventListener('scroll', keyboard);
       const removeDrag = installSheetDrag(
         panel,
-        grip,
+        grabber,
         () => !!$v(descriptor.interactiveDismissDisabled),
         dismiss,
         rests,
@@ -295,10 +349,11 @@ export function m$sheet(
         for (const name of ['--bl-sheet-track', '--bl-sheet-hidden', '--bl-sheet-keyboard'])
           root.style.removeProperty(name);
         panel.style.removeProperty('--bl-sheet-y');
-        grip.remove();
+        screensComing?.disconnect();
+        give(undefined);
+        speaker = undefined;
+        bare.remove();
       });
-      const children = el('div', 'bl-sheet-content');
-      insert(children, descriptor.children);
       return children;
     }
     return () => {

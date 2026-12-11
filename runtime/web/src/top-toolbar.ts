@@ -478,6 +478,18 @@ export function TopToolbar(title?: Child): BloomElement {
     trailing.appendChild(close);
   };
   topToolbar.$own.hostClose = giveClose;
+  // The grabber of the sheet the toolbar is drawn in (`sheet.ts`): the toolbar's top, above its row, so the sheet's handle and its title are one
+  // header (the sheet's drag starts on it). The sheet gives it to the one toolbar that speaks for it (its screen's, or its own bare one) and takes it
+  // back; `data-grabber` says the toolbar holds it, and the room the toolbar reserves grows by its strip (`dialog.css`).
+  topToolbar.$own.hostGrabber = (grabber: HTMLElement | null) => {
+    if (grabber) {
+      topToolbar.prepend(grabber);
+      topToolbar.setAttribute('data-grabber', '');
+    } else {
+      topToolbar.querySelector(':scope > .bl-top-toolbar-grabber')?.remove();
+      topToolbar.removeAttribute('data-grabber');
+    }
+  };
   const sheetClose = untrack($env(environmentValues.sheetDismiss));
   if (sheetClose) giveClose(sheetClose);
   return topToolbar;

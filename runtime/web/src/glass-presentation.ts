@@ -473,7 +473,8 @@ export function sheetGlassMotion() {
       const parent: HTMLElement | null = view.parentElement;
       if (!parent) break;
       for (const sibling of Array.from(parent.children) as HTMLElement[])
-        if (sibling !== view && !sibling.classList.contains('bl-sheet-grip')) around.push(sibling);
+        if (sibling !== view && !sibling.classList.contains('bl-sheet-toolbar'))
+          around.push(sibling);
     }
     card.style.transformOrigin = '50% 50%';
     card.style.willChange = 'transform, clip-path';

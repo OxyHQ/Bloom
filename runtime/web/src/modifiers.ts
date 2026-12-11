@@ -12,7 +12,7 @@ import { bind, el, element, heighten, insert, widen, type Child, type Node } fro
 import type { BloomElement } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, effect, isGetter, onCleanup, type Value } from './reactive';
+import { $r, $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
 import { mountAliaLight } from './alia-light';
@@ -1968,8 +1968,22 @@ export function m$topToolbar(
   value: Parameters<typeof attachTopToolbar>[1] | Record<string, unknown>,
 ): BloomElement {
   const e = element(node);
-  if (ownCall(e.$control ?? e, 'topToolbar', [value])) return e;
+  const owner = e.$control ?? e;
+  // A Dialog's header is the same TopToolbar (`nodes.ts`): built here, from a toolbar or from the old `{ title, largeTitle }`, and handed with the
+  // screen's builder, so the dialog draws no header of its own.
+  if (owner.classList.contains('bl-dialog-anchor')) {
+    const bar = value instanceof HTMLElement ? (value as BloomElement) : dialogToolbar(value);
+    if (ownCall(owner, 'topToolbar', [bar, attachTopToolbar])) return e;
+  }
+  if (ownCall(owner, 'topToolbar', [value])) return e;
   return attachTopToolbar(e, value as Parameters<typeof attachTopToolbar>[1]);
+}
+/** The old dialog header (`{ title, largeTitle }`, Bloom's `DialogHeaderConfig`) as the TopToolbar it is: its title, large unless it says not. */
+function dialogToolbar(value: unknown): BloomElement {
+  const config = (value ?? {}) as { title?: Value<string>; largeTitle?: Value<boolean> };
+  const bar = TopToolbar($r(() => $v(config.title) ?? '') as never);
+  ownCall(bar, 'titleDisplay', [$r(() => ($v(config.largeTitle) === false ? 'inline' : 'large'))]);
+  return bar;
 }
 export function m$topToolbarPlacement(node: Node, value: Value<string>): BloomElement {
   const e = element(node);

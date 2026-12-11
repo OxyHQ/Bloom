@@ -13,9 +13,17 @@ const FLICK = 500;
 /** A pull past the tallest rest with nothing to scroll follows the finger at this share. */
 const OVERDRAG = 0.3;
 
+/** What a press on the toolbar is not a drag of: its controls. */
+const CONTROL =
+  'button, a, input, textarea, select, [role="button"], [role="link"], [contenteditable="true"]';
+
+/**
+ * `grabber` is the sheet's grabber, the top of the toolbar that speaks for the sheet (`sheet.ts`): that whole toolbar is the sheet's handle
+ * (a drag on it moves the sheet whatever the body has scrolled, and up to a taller rest), except its controls.
+ */
 export function installSheetDrag(
   panel: HTMLElement,
-  grip: HTMLElement,
+  grabber: HTMLElement,
   disabled: () => boolean,
   dismiss: () => void,
   rests?: SheetRests,
@@ -34,7 +42,7 @@ export function installSheetDrag(
         /** Detents: the rest the drag began at, the panel's height then, and the scroller a drag past the tallest hands off to. */
         rest: number;
         track: number;
-        /** Whether an upward drag is the sheet's: it has a taller rest to reach, or it began on the grip. */
+        /** Whether an upward drag is the sheet's: it has a taller rest to reach, or it began on the header. */
         up: boolean;
         scroller: Element | null;
         scrollFrom: number;
@@ -46,6 +54,11 @@ export function installSheetDrag(
     | undefined;
   let offset = 0;
   let suppressClick = false;
+  /** Whether `target` is on the sheet's header (its toolbar, its grabber), off its controls. */
+  const onHandle = (target: Element) => {
+    const header = grabber.parentElement;
+    return !!header && header.contains(target) && (target === grabber || !target.closest(CONTROL));
+  };
 
   /** The nearest scroller from `target` up to the panel, or the panel's body. */
   function scrollerOf(target: Element): Element | null {
@@ -71,7 +84,7 @@ export function installSheetDrag(
     const belowTop = !!rests && index < heights.length - 1;
     if (!belowTop) {
       for (let el: Element | null = target; el && el !== panel; el = el.parentElement) {
-        if (el.scrollTop > 1 && !grip.contains(target)) return;
+        if (el.scrollTop > 1 && !onHandle(target)) return;
       }
     }
     const track = rests?.track() ?? 0;
@@ -85,7 +98,7 @@ export function installSheetDrag(
       claimed: false,
       rest,
       track,
-      up: belowTop || (heights.length > 1 && grip.contains(target)),
+      up: belowTop || (heights.length > 1 && onHandle(target)),
       scroller: rests ? scrollerOf(target) : null,
       scrollFrom: 0,
       scrollRoom: 0,
@@ -123,7 +136,7 @@ export function installSheetDrag(
     if (!gesture.claimed) {
       if (Math.max(Math.abs(x - gesture.x), Math.abs(dy)) < 6) return false;
       const vertical = Math.abs(dy) > Math.abs(x - gesture.x);
-      // Up moves the sheet only where it has a taller rest to reach (or from the grip); down, always.
+      // Up moves the sheet only where it has a taller rest to reach (or from the header); down, always.
       if (!vertical || (dy < 0 && !gesture.up)) {
         gesture = undefined;
         return false;
@@ -260,9 +273,9 @@ export function installSheetDrag(
     },
     { capture: true, signal },
   );
-  // A press on the grip of a sheet with detents moves it to its next rest, the tallest back to the smallest (UIKit's grabber).
+  // A press on the grabber of a sheet with detents moves it to its next rest, the tallest back to the smallest (UIKit's grabber).
   if (rests)
-    grip.addEventListener(
+    grabber.addEventListener(
       'click',
       () => {
         const count = rests.heights().length;

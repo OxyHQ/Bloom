@@ -6,17 +6,17 @@
 //             row selected.
 //   compact   the list on its own, each row a page to go into; a page with Back to the list. One scroll each. The dialog is the whole window here (the kit's
 //             compact `SettingsModal`: "full screen, no radius, no gutter"), a sheet edge to edge.
-//   bar       each pane's top: Back (a page in `compact`), its title, the close button. The page's content is inset 32 (24 below `lg`, 16 in `compact`).
+//   toolbar   each pane's top is Bloom's TopToolbar (the one screens and sheets draw): Back (a page in `compact`), its title, the page's actions, and the
+//             dialog's close, which the dialog gives every toolbar in it. The page's content is inset 32 (24 below `lg`, 16 in `compact`).
 //
 // From `md` the panel is 614 high, so the rail and the page scroll each in itself; a window lower than that scrolls the dialog's body. Compact, it is the window's height.
 // `SettingsDialog.bloom` is the native hosts' (there it draws nothing: their settings are screens of the stack, `SettingsDialogScreen`).
 
-/// The kit's panel (`PANEL_WIDTH`, `PANEL_HEIGHT`), its rail (`RAIL_WIDTH`, `RAIL_WIDTH_MEDIUM` below `lg`) and a pane's bar (a 36 button in 12 above and below).
+/// The kit's panel (`PANEL_WIDTH`, `PANEL_HEIGHT`) and its rail (`RAIL_WIDTH`, `RAIL_WIDTH_MEDIUM` below `lg`).
 let SETTINGS_PANEL_WIDTH = 871.0
 let SETTINGS_PANEL_HEIGHT = 614.0
 let SETTINGS_RAIL_WIDTH = 274.0
 let SETTINGS_RAIL_WIDTH_MEDIUM = 220.0
-let SETTINGS_BAR_HEIGHT = 60.0
 
 /// The settings dialog: drawn once by the app (in its shell, beside its navigation), shown while `state.isPresented`.
 ///
@@ -25,7 +25,7 @@ let SETTINGS_BAR_HEIGHT = 60.0
 /// - `page(id)` is the page's view: plain content (its sections and rows), no scroll, title or Back of its own; the dialog frames it.
 /// - `pageTitle(id)` names a page the list does not (one reached from another page); a listed page's title is its row's.
 /// - `header` is drawn above the list (an account card), while the search is empty.
-/// - `pageActions(id)` are a page's own actions (Save, Cancel: the kit's page actions), in its bar before the close button.
+/// - `pageActions(id)` are a page's own actions (Save, Cancel: the kit's page actions), in its toolbar before the close button.
 public struct SettingsDialog: View {
   public let state: SettingsDialogState
   public let title: String
@@ -101,8 +101,6 @@ struct SettingsDialogColumns: View {
   var body: some View {
     let shown = searchSettingsDialog(groups, state.query)
     let inset = !regular ? 16.0 : wide ? 32.0 : 24.0
-    // The bar is the kit's TopToolbar row: 12 from the pane's edges, beside the rail as in a compact window (the content keeps its own inset).
-    let barInset = 12.0
     HStack(alignment: .top, spacing: .none) {
       if regular {
         // The rail and the page side by side; beside the rail a page is always shown (the first one until another is chosen).
@@ -141,11 +139,9 @@ struct SettingsDialogColumns: View {
           SettingsDialogPane(
             title: settingsDialogTitle(groups, id, pageTitle),
             back: none,
-            close: { state.close() },
             actions: pageActions.map { make in { make(id) } },
             labels: labels,
             inset: inset,
-            barInset: barInset,
           ) { page(id) }
           .grow()
           .id(id)
@@ -154,25 +150,15 @@ struct SettingsDialogColumns: View {
         SettingsDialogPane(
           title: settingsDialogTitle(groups, id, pageTitle),
           back: { state.back() },
-          close: { state.close() },
           actions: pageActions.map { make in { make(id) } },
           labels: labels,
           inset: inset,
-          barInset: barInset,
           topInset: inset,
         ) { page(id) }
         .grow()
         .id(id)
       } else {
         VStack(alignment: .leading, spacing: .none) {
-          SettingsDialogBar(
-            title: title,
-            back: none,
-            close: { state.close() },
-            actions: none,
-            labels: labels,
-            inset: barInset,
-          )
           if let placeholder = labels.search {
             SettingsDialogSearch(state: state, placeholder: placeholder)
             .padding(.horizontal, inset)
@@ -197,6 +183,8 @@ struct SettingsDialogColumns: View {
           }
           .grow()
         }
+        // The list's toolbar: its title and the dialog's close.
+        .topToolbar(TopToolbar(title))
         .frame(height: .full)
         .grow()
       }
@@ -204,85 +192,34 @@ struct SettingsDialogColumns: View {
   }
 }
 
-/// A pane's top: Back when there is somewhere to go back to, the title (a heading, one line), the page's own actions, and the close button when the pane has it.
-struct SettingsDialogBar: View {
-  let title: String
-  let back: (() -> Unit)?
-  let close: (() -> Unit)?
-  let actions: (() -> View)?
-  let labels: SettingsDialogLabels
-  let inset: Double
-
-  var body: some View {
-    HStack(alignment: .center, spacing: .sm) {
-      if let back {
-        Button(Icon(.arrowLeft))
-        .shape(.circle)
-        .style(.subtle)
-        .tint(.neutral)
-        .label(labels.back)
-        .onPress { back() }
-      }
-      // The kit's settings page title is its TopToolbar's: 16, medium.
-      Text(title)
-      .font(.headline)
-      .weight(.medium)
-      .lines(1)
-      .role(.header)
-      .headingLevel(2)
-      .shrink(.normal)
-      .grow()
-      if let actions { actions() }
-      if let close {
-        Button(Icon(.close))
-        .shape(.circle)
-        .style(.subtle)
-        .tint(.neutral)
-        .label(labels.close)
-        .onPress { close() }
-      }
-    }
-    // 60 high: a 36 button in 12 above and below, a finger's 44 in 8.
-    .padding(.horizontal, inset)
-    .padding(.vertical, .sm)
-    .frame(width: .full, minHeight: SETTINGS_BAR_HEIGHT)
-  }
-}
-
-/// A page in its pane: the bar, then the page's own view in one scroll, inset from the pane's sides. The pane is the panel's height, so the scroll is bounded by it.
+/// A page in its pane: its toolbar (Back when there is somewhere to go back to, the title, the page's own actions, then the dialog's close), and the page's
+/// own view in one scroll, inset from the pane's sides. The pane is the panel's height, so the scroll is bounded by it.
 struct SettingsDialogPane: View {
   let title: String
   let back: (() -> Unit)?
-  let close: (() -> Unit)?
   let actions: (() -> View)?
   let labels: SettingsDialogLabels
   let inset: Double
-  /// The bar's own room at the sides (compact: the toolbar row's 12), the content's `inset` when none.
-  var barInset: Double? = none
-  /// The room between the bar and the page's first row (the kit's `insetTop`: 12 beside the rail, the compact inset's 16 in a narrow dialog).
+  /// The room between the toolbar and the page's first row (the kit's `insetTop`: 12 beside the rail, the compact inset's 16 in a narrow dialog).
   var topInset: Double = 12.0
   let content: View
 
   var body: some View {
-    VStack(alignment: .leading, spacing: .none) {
-      SettingsDialogBar(
-        title: title,
-        back: back,
-        close: close,
-        actions: actions,
-        labels: labels,
-        inset: barInset ?? inset,
-      )
-      ScrollView {
-        VStack(alignment: .leading, spacing: .lg) { content }
-        .padding(.horizontal, inset)
-        .padding(.top, topInset)
-        .padding(.bottom, inset)
-        .frame(width: .full)
-      }
-      .grow()
+    ScrollView {
+      VStack(alignment: .leading, spacing: .lg) { content }
+      .padding(.horizontal, inset)
+      .padding(.top, topInset)
+      .padding(.bottom, inset)
+      .frame(width: .full)
     }
     .frame(height: .full)
+    // The kit's settings page title is its TopToolbar's: 16, medium.
+    .topToolbar(
+      TopToolbar(title)
+        .onBack(back)
+        .backLabel(labels.back)
+        .toolbar { if let actions { actions() } },
+    )
   }
 }
 
