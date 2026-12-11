@@ -1826,7 +1826,7 @@ impl<'a> Emitter<'a> {
                     if name.name == "Codec" && matches!(args.as_slice(), [a] if matches!(&a.kind, TypeKind::Named { name: n, args: inner, .. } if n.name == g.name && inner.is_empty())))
             });
             if codec {
-                let bare = format!("{}", g.name);
+                let bare = g.name.to_string();
                 generics = generics
                     .trim_start_matches('<')
                     .trim_end_matches('>')

@@ -30,6 +30,7 @@ cd compiler && bun run test                         # the compiler's full gate (
 cd runtime/web && bun run test                      # the DOM runtime
 cd runtime/web && bun run generate:dom --check      # its generated tables are current
 bun run lint                                        # Biome
+scripts/ship.sh --wait                              # ship this worktree's commits to main through the merge queue
 ```
 
 ## Map
@@ -43,7 +44,7 @@ bun run lint                                        # Biome
 - Extend the existing Bloom component or owner; the consumer owns business data and actions. Why: a workaround in one place forks every other app.
 - Generated files are edited only by their generator (each has a `--check`). Why: the next run overwrites a hand edit.
 - Edit in a `.worktrees/<name>` worktree, not the shared checkout; the pre-commit hook in `scripts/git-hooks` blocks shared-checkout commits. Why: `git add -A` captured other people's work.
-- The shared checkout only fast-forwards to `origin/bloom`, plus the hunks someone is still working on: after you push, run `scripts/sync-shared-checkout.sh` there (it backs up the diff, fetches, drops local commits already upstream and replays the rest, merges each edited file's hunks onto the new HEAD, takes upstream's version of every other file, regenerates the DOM's generated modules and ends with `scripts/check-stale-worktree.mjs`, which fails on a hunk that puts back what a recent `origin/bloom` commit replaced). Rebuild the shared dev binary only from a tree that passes it. Why: the dev servers' binary is built from that tree, and stale copies left by agents who pushed from their worktrees silently undid committed fixes (`nodes.css` lost the Accordion rules and the `--bloom-font-*` names, `emit/dom.rs` lost Deferred). Never `git stash` there: the stash stack is everyone's.
+- The shared checkout (on `main`) only fast-forwards to `origin/main`, plus the hunks someone is still working on: after your change merged (`scripts/ship.sh --wait`), run `scripts/sync-shared-checkout.sh` there (it backs up the diff, fetches, drops local commits already upstream and replays the rest, merges each edited file's hunks onto the new HEAD, takes upstream's version of every other file, regenerates the DOM's generated modules and ends with `scripts/check-stale-worktree.mjs`, which fails on a hunk that puts back what a recent `origin/bloom` commit replaced). Rebuild the shared dev binary only from a tree that passes it. Why: the dev servers' binary is built from that tree, and stale copies left by agents who pushed from their worktrees silently undid committed fixes (`nodes.css` lost the Accordion rules and the `--bloom-font-*` names, `emit/dom.rs` lost Deferred). Never `git stash` there: the stash stack is everyone's.
 - The shared dev binary and the owner's dev servers (Mention on 4350, Gemies on 4317) are rebuilt and restarted only with `scripts/rebuild-shared-binary.sh` (`--no-restart` builds only): under a machine-wide lock (`.android-build/shared-binary.lock`) it syncs the shared checkout and runs `scripts/check-stale-worktree.mjs`, refuses to downgrade (the stamp's commit not in HEAD), builds from that checkout into `.android-build/bloom-toolchain/dev-dots-target`, writes `debug/bloom.stamp` (commit, time) beside the binary and restarts exactly one server per port. Never start `bloom dev web` on 4350 or 4317 by hand or from another binary. Why: agents restarted them with old binaries, and one built from an outdated tree served an old `floating.ts`.
 - Layout is flow (stacks, `gap`, padding, sticky bars); never margins, offsets, `position: absolute`, `z-index` or spacer boxes. Verify layout in a real browser (the Pixel over CDP), not jsdom.
 
@@ -63,7 +64,9 @@ Ask first before changing a published package's exports or name. Why: consumers 
 
 ## PR and commits
 
-- One topic per PR, branched from `main`. A change adds a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)), and never edits a `CHANGELOG.md` or bumps a version ([releasing](docs/releasing.mdx)).
+- Work lands on `main` through the merge queue, never by a direct push (main's ruleset requires the queue and CI complete): from your worktree, on top of `origin/main`, `scripts/ship.sh` pushes a short-lived `ship/…` branch (the pre-push hook runs), opens its pull request with auto-merge on and prints its number; `--wait` waits until the queue merged it (and deletes the branch; merged head branches are deleted anyway). The queue batches pull requests, so ship small and often; when one fails, fix it and ship again. After it merged, run `scripts/sync-shared-checkout.sh` in the shared checkout. Since the first official release (2026-12-10) there is no `bloom` branch: `main` is the line. Why: one line, guarded by the queue, keeps the apps' builds and the published packages on the same tested tree.
+- A change adds a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)), and never edits a `CHANGELOG.md` or bumps a version. A release is a pull request to `main` that bumps the versions and compiles the fragments; Release packages publishes it through CI once it is merged ([releasing](docs/releasing.mdx)).
+- An app change (Gemies, Mention) that needs a Bloom change still in the queue waits for it at push time: `BLOOM_WAIT_FOR=<pull request> git push` makes the app's `scripts/check-bloom-against-origin.sh` poll until that pull request is merged (`--wait-for`, `BLOOM_WAIT_TIMEOUT` minutes, default 60) and then check against the new `origin/main`. Why: the apps build against Bloom's `main`; pushed before the Bloom change lands, their check (and their CI) fails on names `main` does not have yet.
 - Lint and format with Biome ([lint and format](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/lint-and-format.md)).
 
 ## Secrets
@@ -80,4 +83,4 @@ Bloom needs none to build or test. Never print or commit tokens; CI holds the re
 - To try an app on a device use the owner's Pixel over wireless adb (`adb devices`; if it is not listed, ask the owner). Test the web in the Pixel's Chrome over the same adb, or ask the owner to look.
 - What a task creates (worktrees, dev servers, build dirs, scratch copies, logs) is named, removed when the task ends and reported.
 
-Owner: Oxy platform. Last reviewed 2026-12-08.
+Owner: Oxy platform. Last reviewed 2026-12-10.

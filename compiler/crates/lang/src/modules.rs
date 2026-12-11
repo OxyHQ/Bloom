@@ -67,8 +67,11 @@ pub struct PackageGraph {
     /// Each target's files ([`Self::files`]) and the walk they were taken from: the same walk gives the same files. Every
     /// file's compile asked for every target's files (its own, its imports', the modules it could import), each time
     /// filtering the package's walk again (a seventh of Mention's cold check).
-    files: RefCell<HashMap<usize, (Rc<Vec<PathBuf>>, Rc<Vec<PathBuf>>)>>,
+    files: RefCell<HashMap<usize, TargetFiles>>,
 }
+
+/// A target's files and the walk they were taken from ([`PackageGraph::files`]).
+type TargetFiles = (Rc<Vec<PathBuf>>, Rc<Vec<PathBuf>>);
 
 impl PackageGraph {
     /// The absolute directory of target `index`.
@@ -846,7 +849,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             continue;
         }
         out.reads.push(sibling.clone());
-        for (name, access, _) in &summary(&sibling).items {
+        for (name, access, _) in &summary(sibling).items {
             if *access == Access::Private {
                 hidden.insert(name.clone(), Hidden::Private { file: sibling.clone() });
             } else {

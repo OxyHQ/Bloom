@@ -3,7 +3,7 @@
 #
 # Agents restarted those servers with old binaries: one built from an outdated tree served an old `floating.ts`. This script, under
 # one machine-wide lock:
-#   1. brings the shared checkout (<root>/Bloom, the main checkout of this repository) up to origin/bloom with
+#   1. brings the shared checkout (<root>/Bloom, the main checkout of this repository) up to origin/main with
 #      scripts/sync-shared-checkout.sh, then runs scripts/check-stale-worktree.mjs on it; either failing stops here;
 #   2. refuses to downgrade: when the binary's stamp names a commit the checkout's HEAD does not contain, it stops;
 #   3. builds from THAT checkout (`touch compiler/crates/lang/build.rs`, then
@@ -99,12 +99,12 @@ echo "rebuild-shared-binary from $here" >"$lock/what"
 finished=false
 trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"; [[ $finished == true ]] || exit 1' EXIT
 
-# 1. The shared checkout up to origin/bloom, and nothing stale in it.
+# 1. The shared checkout up to origin/main, and nothing stale in it.
 cd "$shared"
 say "syncing ${shared}…"
 bash scripts/sync-shared-checkout.sh
 runner="$(command -v bun || command -v node)"
-"$runner" scripts/check-stale-worktree.mjs --upstream origin/bloom .
+"$runner" scripts/check-stale-worktree.mjs --upstream origin/main .
 head="$(git rev-parse HEAD)"
 
 # 2. Never a binary older than the one there.
