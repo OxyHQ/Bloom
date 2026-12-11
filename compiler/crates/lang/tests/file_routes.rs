@@ -269,6 +269,48 @@ fn a_tabs_folder_is_one_screen_and_its_tabs() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// Two `_tabs.bloom` in sibling groups of one folder (`@[username]/(tabs)/` and `@[username]/(connections)/`) are two screens at one address: each
+/// keeps its group in its `@tab`, so the stack going from `/@ada` to `/@ada/followers` draws the connections' tabs view, never the profile's with no
+/// tab for followers (an empty screen on Mention's web). A lone tabs folder keeps its bare address.
+#[test]
+fn tabs_folders_in_sibling_groups_are_two_screens() {
+    let screen = |name: &str, props: &str| {
+        format!("struct {name}: View {{\n{props}  var body: some View {{ Text(\"x\") }}\n}}\n")
+    };
+    let files = [
+        HOME,
+        (
+            "@[username]/(tabs)/_tabs.bloom",
+            &*screen("ProfileTabs", "  let username: String\n  let content: View\n"),
+        ),
+        ("@[username]/(tabs)/index.bloom", &*screen("ProfilePosts", "  let username: String\n")),
+        ("@[username]/(tabs)/media.bloom", &*screen("ProfileMedia", "  let username: String\n")),
+        (
+            "@[username]/(connections)/_tabs.bloom",
+            &*screen("ConnectionsTabs", "  let username: String\n  let content: View\n"),
+        ),
+        ("@[username]/(connections)/followers.bloom", &*screen("Followers", "  let username: String\n")),
+        ("@[username]/(connections)/following.bloom", &*screen("Following", "  let username: String\n")),
+        ("explore/(tabs)/_tabs.bloom", &*screen("ExploreTabs", "  let content: View\n")),
+        ("explore/(tabs)/index.bloom", &*screen("ExploreAll", "")),
+    ];
+    let (root, problems) = routes("sibling-tabs", &files);
+    assert!(problems.is_empty(), "{problems:?}");
+    let text = fs::read_to_string(root.join("Sources/App/Routes.generated.bloom")).unwrap();
+    for part in [
+        "  @route(\"/@:username\")\n  @tab(\"/@:username/(tabs)\")\n  case profilePosts(username: String)\n",
+        "  @route(\"/@:username/media\")\n  @tab(\"/@:username/(tabs)\")\n  case profileMedia(username: String)\n",
+        "  @route(\"/@:username/followers\")\n  @tab(\"/@:username/(connections)\")\n  case followers(username: String)\n",
+        "  @route(\"/@:username/following\")\n  @tab(\"/@:username/(connections)\")\n  case following(username: String)\n",
+        "  @route(\"/explore\")\n  @tab(\"/explore\")\n  case exploreAll\n",
+        "    case .profilePosts, .profileMedia:\n      ProfileTabs(",
+        "    case .followers, .following:\n      ConnectionsTabs(",
+    ] {
+        assert!(text.contains(part), "no {part:?} in\n{text}");
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn routes_is_a_folder_inside_the_target() {
     let ok = bloom_lang::package::parse(
