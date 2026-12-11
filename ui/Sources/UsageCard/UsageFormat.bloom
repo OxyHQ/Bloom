@@ -1,0 +1,145 @@
+// What a usage card counts and writes, in plain functions: what is used, what is free, each bucket's share of the whole, and the
+// numbers it prints. Each one that writes takes the locale it writes in (`""`: the device's), so the tests pin one.
+
+import ChartCards
+
+/// One counted or deferred bucket of usage.
+public struct UsageSegment: Equatable {
+  public let label: String
+  /// What the bucket holds, in the units of the card's `max`.
+  public let value: Double
+  /// Its colour; none takes the theme's chart colours in order (the first chart colour first).
+  public var color: ColorRole? = none
+  /// Listed in the breakdown, but neither drawn in the bar nor counted as used.
+  public var deferred: Bool = false
+}
+
+/// One member of a breakdown group.
+public struct UsageGroupItem: Equatable {
+  public let label: String
+  public let value: Double
+}
+
+/// A breakdown row that opens to list its members (an assistant's tools, its memory files…).
+public struct UsageGroup: Equatable {
+  public let label: String
+  public let value: Double
+  public let items: [UsageGroupItem]
+}
+
+/// The usage section: a bar of what each bucket holds out of `max`, and its breakdown.
+public struct UsageData: Equatable {
+  /// The whole capacity, in the segments' units.
+  public let max: Double
+  public let segments: [UsageSegment]
+  public var groups: [UsageGroup] = []
+}
+
+/// One rolling plan limit.
+public struct UsageLimit: Equatable {
+  public let label: String
+  /// The share of the limit used, from 0 to 1 (clamped).
+  public let used: Double
+  /// When it resets ("Resets in 2 hr 46 min", "Resets Tue 3:00 PM").
+  public let resets: String
+}
+
+/// What is used: every segment but the deferred ones.
+public func usageUsed(_ usage: UsageData) -> Double {
+  usage.segments.reduce(0.0) { $0 + ($1.deferred ? 0.0 : $1.value) }
+}
+
+/// What is free: the capacity past what is used, never below nothing.
+public func usageFree(_ usage: UsageData) -> Double { max(0.0, usage.max - usageUsed(usage)) }
+
+/// A value's share of the capacity, from 0 to 1 (a capacity under 1 counts as 1).
+public func usageShare(_ value: Double, max capacity: Double) -> Double {
+  value / max(1.0, capacity)
+}
+
+/// A segment's colour: its own, else the theme's chart colour at its place (the first segment the first chart colour).
+public func usageSegmentColor(_ segment: UsageSegment, index: Int) -> ColorRole {
+  segment.color ?? chartColorRole(index + 1)
+}
+
+/// One layer of the usage bar: a counted segment's colour, filled from the bar's start to where the segment ends.
+public struct UsageBarLayer: Equatable {
+  /// The segment's place in the card's segments.
+  public let id: Int
+  /// Where it ends, from 0 to 1: what the counted segments up to it and it hold, out of the capacity.
+  public let end: Double
+  public let color: ColorRole
+}
+
+/// The bar's layers, the last segment's first: each drawn over the ones before it in this list, so each segment shows from where the
+/// one before it ends. A deferred segment draws no layer and adds nothing.
+public func usageBarLayers(_ usage: UsageData) -> [UsageBarLayer] {
+  var total = 0.0
+  var layers: [UsageBarLayer] = []
+  for (index, segment) in usage.segments.enumerated() {
+    if !segment.deferred {
+      total = total + segment.value
+      layers
+      .append(
+        UsageBarLayer(
+          id: index,
+          end: min(1.0, usageShare(total, max: usage.max)),
+          color: usageSegmentColor(segment, index: index),
+        ),
+      )
+    }
+  }
+  return layers.reversed()
+}
+
+/// A count written short: "314", "96k", "482.8k", "1M", "2.5M".
+public func usageFormatValue(_ value: Double, locale: String = "") -> String {
+  if value >= 1000000.0 {
+    return (value / 1000000.0).formatted(fractionDigits: 0...1, locale: locale) + "M"
+  }
+  if value >= 1000.0 {
+    return (value / 1000.0).formatted(fractionDigits: 0...1, locale: locale) + "k"
+  }
+  return value.formatted(fractionDigits: 0...1, locale: locale)
+}
+
+/// The usage row's readout: what is used out of the capacity ("38 / 100"), and its share in whole percents ("(38%)").
+public func usageReadout(
+  _ usage: UsageData,
+  format: (Double) -> String,
+  locale: String = "",
+) -> (String, String) {
+  let used = usageUsed(usage)
+  let share = (usageShare(used, max: usage.max) * 100.0).rounded() / 100.0
+  return (
+    "\(format(used)) / \(format(usage.max))",
+    "(" + share.formatted(fractionDigits: 0...0, percent: true, locale: locale) + ")",
+  )
+}
+
+/// A breakdown row's share, to a tenth of a percent ("38.0%"); a deferred bucket's is a dash.
+public func usageShareLabel(
+  _ value: Double,
+  max capacity: Double,
+  deferred: Bool = false,
+  locale: String = "",
+) -> String {
+  if deferred { return "—" }
+  return usageShare(value, max: capacity).formatted(
+    fractionDigits: 1...1,
+    percent: true,
+    locale: locale,
+  )
+}
+
+/// A plan limit's share in whole percents, clamped to 0 … 100 (a value that is not a number is 0).
+public func usageLimitPercent(_ used: Double) -> Int {
+  if !used.isFinite { return 0 }
+  return Int((min(1.0, max(0.0, used)) * 100.0).rounded())
+}
+
+/// The plan heading: "Plan usage limits", then " · <plan>" when there is one.
+public func usagePlanHeading(_ heading: String, plan: String?) -> String {
+  if let plan { return heading + " · " + plan }
+  return heading
+}

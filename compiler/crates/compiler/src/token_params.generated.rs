@@ -584,8 +584,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "aiChatShell.surface(boolean)", constructor: "AiChatShell", call: "AiChatShell().surface(@)", sets: &[], tokens: &[], opacity: false },
     TokenParam { label: "aiChatContainer.surface(boolean)", constructor: "AiChatContainer", call: "AiChatContainer().surface(@)", sets: &[], tokens: &[], opacity: false },
     TokenParam { label: "aiChatMessageLine.tint(tint: aiChatLineTone)", constructor: "AiChatMessageLine", call: "AiChatMessageLine().tint(@)", sets: &["aiChatLineTone"], tokens: &[], opacity: false },
-    TokenParam { label: "statCard.style(style: statCardsVariant)", constructor: "StatCard", call: "StatCard().style(@)", sets: &["statCardsVariant"], tokens: &[], opacity: false },
-    TokenParam { label: "statCards.style(style: statCardsVariant)", constructor: "StatCards", call: "StatCards().style(@)", sets: &["statCardsVariant"], tokens: &[], opacity: false },
     TokenParam { label: "playButton.size(size: playButtonSize)", constructor: "PlayButton", call: "PlayButton().size(@)", sets: &["playButtonSize"], tokens: &[], opacity: false },
     TokenParam { label: "playButton.style(style: playButtonStyle)", constructor: "PlayButton", call: "PlayButton().style(@)", sets: &["playButtonStyle"], tokens: &[], opacity: false },
     TokenParam { label: "playbackProgress.style(style: playbackTimes)", constructor: "PlaybackProgress", call: "PlaybackProgress().style(@)", sets: &["playbackTimes"], tokens: &[], opacity: false },

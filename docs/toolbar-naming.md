@@ -73,7 +73,7 @@ These are sections of content, not bars of a screen.
 | `FilterFooter`, `WizardFooter*`, `SheetFooter` | The action row of a filter sheet or a wizard step. |
 | `MailComposeHeader` (To / Cc / Subject block), `NoteEditorHeader` (title and save status above the text) | Forms above a writing surface, not a bar. `NoteEditorToolbar` is the editor's formatting toolbar and is unrelated. |
 | `.headerContent()`, `.footerContent()`, `.headerFitsContent()`, `.stickyHeader()`, `.stickyFooter()`, `.stickyHeaders()`, `ListHeaderComponent`, `ListFooterComponent` | The first and last rows of a list or a scroll surface, and react-native's own prop names. |
-| `team.footer` of `Sidebar` (product name and version chip), `GroupedSection` `footer`, `EmptyState` `footer`, `List` `header` / `footer`, `Carousel` `header` / `footer`, `arrowsPlacement` tokens, `statCardsVariant: footer` | Content slots of those components. |
+| `team.footer` of `Sidebar` (product name and version chip), `GroupedSection` `footer`, `EmptyState` `footer`, `List` `header` / `footer`, `Carousel` `header` / `footer`, `arrowsPlacement` tokens, BloomUI `StatCards`' `.footer` look | Content slots of those components. |
 | The generic `Header` Text node of a section (`SettingsSection`, `GroupHeader`, `*Header` row parts), `role="header"`, `accessibilityRole="header"`, `.isHeader` | A heading for assistive technology, not a bar. |
 | HTML `<header>` / `<footer>` elements | The platform's landmark elements; they now carry the `bl-top-toolbar` / `bl-bottom-toolbar` classes. |
 | `headerShown`, `headerBackVisible`, `headerLargeTitle`, `headerTitle`, `headerRight`, `headerTransparent`, `headerShadowVisible` | react-navigation and expo-router option names. |

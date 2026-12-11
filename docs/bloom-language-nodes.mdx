@@ -272,12 +272,9 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [aiChatMobileTopToolbar](#aichatmobiletoptoolbar) | `AiChatMobileTopToolbar` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatCodePanel](#aichatcodepanel) | `AiChatCodePanel` | `@oxy.so/bloom-language/ai-chat` |
 | [aiChatGalleryPanel](#aichatgallerypanel) | `AiChatGalleryPanel` | `@oxy.so/bloom-language/ai-chat` |
-| [statCard](#statcard) | `StatCard` | `@oxy.so/bloom-language/stat-cards` |
-| [statCards](#statcards) | `StatCards` | `@oxy.so/bloom-language/stat-cards` |
 | [playButton](#playbutton) | `PlayButton` | `@oxy.so/bloom-language/media-controls` |
 | [playbackProgress](#playbackprogress) | `PlaybackProgress` | `@oxy.so/bloom-language/media-controls` |
 | [agentLimitsCard](#agentlimitscard) | `AgentLimitsCard` | `@oxy.so/bloom-language/agents` |
-| [usageCard](#usagecard) | `UsageCard` | `@oxy.so/bloom-language/agents` |
 | [agentThinking](#agentthinking) | `AgentThinking` | `@oxy.so/bloom-language/agents` |
 | [agentProgress](#agentprogress) | `AgentProgress` | `@oxy.so/bloom-language/agents` |
 | [agentProgressLoadingText](#agentprogressloadingtext) | `AgentProgressLoadingText` | `@oxy.so/bloom-language/agents` |
@@ -4936,39 +4933,6 @@ Modifiers:
 
 And every universal modifier.
 
-### `statCard`
-
-- `StatCard(stat: StatCardsItem)`: Bloom `StatCard` of `stat` (a `StatCardsItem`, as Bloom takes it).
-
-Imported from `@oxy.so/bloom-language/stat-cards`.
-
-Token sets:
-
-- `.style()`: [statCardsVariant](bloom-language-tokens.mdx#statcardsvariant), `'plain'`, `'footer'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: StatCardsVariant)`: `plain` (default): icon, label, value and delta; `footer`: a display value over a band.
-
-And every universal modifier.
-
-### `statCards`
-
-- `StatCards(stats: readonly StatCardsItem[])`: Bloom `StatCards` of `stats`, in order (`stats.slice(0, n)` for the first n).
-
-Imported from `@oxy.so/bloom-language/stat-cards`.
-
-Token sets:
-
-- `.style()`: [statCardsVariant](bloom-language-tokens.mdx#statcardsvariant), `'plain'`, `'footer'`
-
-Modifiers:
-
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: StatCardsVariant)`
-- [`.columns()`](bloom-language-modifiers.mdx#columns) `(value: StatCardsColumns)`: Its columns at the widest breakpoint: 4 by default.
-
-And every universal modifier.
-
 ### `playButton`
 
 - `PlayButton(playing: boolean, options: PlayButtonOptions = {})`: Bloom `PlayButton`: `playing` draws the pause glyph and names it Pause.
@@ -5013,18 +4977,6 @@ Imported from `@oxy.so/bloom-language/agents`.
 Modifiers:
 
 - [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<AgentLimitsCardProps, 'expanded'>)`
-
-And every universal modifier.
-
-### `usageCard`
-
-- `UsageCard(options: UsageCardOptions = {})`
-
-Imported from `@oxy.so/bloom-language/agents`.
-
-Modifiers:
-
-- [`.expanded()`](bloom-language-modifiers.mdx#expanded) `(value: Bound<UsageCardProps, 'expanded'>)`
 
 And every universal modifier.
 

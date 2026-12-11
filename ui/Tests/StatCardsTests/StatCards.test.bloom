@@ -1,0 +1,54 @@
+import ChartCards
+import StatCards
+
+test("plain cards: two columns, the widest count from lg; two stays two and one is one everywhere") {
+  #expect(
+    statCardsTiers(.plain, columns: 4) ==
+      [StatCardsTier(from: "", columns: 2), StatCardsTier(from: "lg", columns: 4)],
+  )
+  #expect(
+    statCardsTiers(.plain, columns: 3) ==
+      [StatCardsTier(from: "", columns: 2), StatCardsTier(from: "lg", columns: 3)],
+  )
+  #expect(statCardsTiers(.plain, columns: 2) == [StatCardsTier(from: "", columns: 2)])
+  #expect(statCardsTiers(.plain, columns: 1) == [StatCardsTier(from: "", columns: 1)])
+}
+
+test("footer cards: one column, two from sm, three from lg or four from xl") {
+  #expect(
+    statCardsTiers(.footer, columns: 4) ==
+      [
+        StatCardsTier(from: "", columns: 1),
+        StatCardsTier(from: "sm", columns: 2),
+        StatCardsTier(from: "xl", columns: 4),
+      ],
+  )
+  #expect(
+    statCardsTiers(.footer, columns: 3) ==
+      [
+        StatCardsTier(from: "", columns: 1),
+        StatCardsTier(from: "sm", columns: 2),
+        StatCardsTier(from: "lg", columns: 3),
+      ],
+  )
+  #expect(
+    statCardsTiers(.footer, columns: 2) ==
+      [StatCardsTier(from: "", columns: 1), StatCardsTier(from: "sm", columns: 2)],
+  )
+  #expect(statCardsTiers(.footer, columns: 1) == [StatCardsTier(from: "", columns: 1)])
+}
+
+test("a column count out of range is held to one to four") {
+  #expect(statCardsTiers(.plain, columns: 9) == statCardsTiers(.plain, columns: 4))
+  #expect(statCardsTiers(.footer, columns: 0) == [StatCardsTier(from: "", columns: 1)])
+}
+
+test("the footer tile's purple and pink, which have no role, are the theme's third and second chart colours") {
+  #expect(statCardsToneColor(.purple) == chartColorRole(3))
+  #expect(statCardsToneColor(.pink) == chartColorRole(2))
+}
+
+test("a change becomes the chip a stat card shows") {
+  #expect(chartDeltaLabel(0.053, locale: "en-US") == ChartDelta(label: "+5.3%", tone: .positive))
+  #expect(chartDeltaLabel(-0.12, locale: "en-US") == ChartDelta(label: "-12%", tone: .negative))
+}

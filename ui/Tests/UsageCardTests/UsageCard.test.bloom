@@ -1,0 +1,85 @@
+import ChartCards
+import UsageCard
+
+func sample() -> UsageData {
+  UsageData(
+    max: 100.0,
+    segments: [
+      UsageSegment(label: "Inference", value: 38.0),
+      UsageSegment(label: "Later", value: 5.0, deferred: true),
+      UsageSegment(label: "Storage", value: 12.0),
+    ],
+  )
+}
+
+test("what is used counts every segment but the deferred, and what is free is the rest, never below nothing") {
+  #expect(usageUsed(sample()) == 50.0)
+  #expect(usageFree(sample()) == 50.0)
+  #expect(usageFree(UsageData(max: 10.0, segments: [UsageSegment(label: "a", value: 25.0)])) == 0.0)
+}
+
+test("a share is of the capacity, a capacity under one counting as one") {
+  #expect(usageShare(25.0, max: 100.0) == 0.25)
+  #expect(usageShare(0.5, max: 0.0) == 0.5)
+}
+
+test("values are written short: thousands as k, millions as M, a tenth where it shows") {
+  #expect(usageFormatValue(314.0, locale: "en-US") == "314")
+  #expect(usageFormatValue(96000.0, locale: "en-US") == "96k")
+  #expect(usageFormatValue(482800.0, locale: "en-US") == "482.8k")
+  #expect(usageFormatValue(1000000.0, locale: "en-US") == "1M")
+  #expect(usageFormatValue(2500000.0, locale: "en-US") == "2.5M")
+}
+
+test("the readout is used out of the capacity, and its share in whole percents") {
+  let readout = usageReadout(
+    sample(),
+    format: { usageFormatValue($0, locale: "en-US") },
+    locale: "en-US",
+  )
+  #expect(readout.0 == "50 / 100")
+  #expect(readout.1 == "(50%)")
+}
+
+test("a breakdown share has a tenth of a percent, and a deferred bucket's is a dash") {
+  #expect(usageShareLabel(38.0, max: 100.0, locale: "en-US") == "38.0%")
+  #expect(usageShareLabel(1.0, max: 3.0, locale: "en-US") == "33.3%")
+  #expect(usageShareLabel(5.0, max: 100.0, deferred: true, locale: "en-US") == "—")
+}
+
+test("the bar's layers end where each counted segment ends, the last first, the deferred left out") {
+  let layers = usageBarLayers(sample())
+  #expect(layers.count == 2)
+  #expect(layers[0].id == 2)
+  #expect(layers[0].end == 0.5)
+  #expect(layers[1].id == 0)
+  #expect(layers[1].end == 0.38)
+  #expect(layers[1].color == chartColorRole(1))
+  #expect(layers[0].color == chartColorRole(3))
+}
+
+test("a segment's own colour wins over the chart's") {
+  let usage = UsageData(
+    max: 10.0,
+    segments: [
+      UsageSegment(label: "a", value: 4.0, color: .warning),
+      UsageSegment(label: "b", value: 20.0),
+    ],
+  )
+  let layers = usageBarLayers(usage)
+  #expect(layers[1].color == usage.segments[0].color)
+  // Past the capacity, the bar ends at its end.
+  #expect(layers[0].end == 1.0)
+}
+
+test("a limit's share is whole percents, clamped, and nothing for a value that is no number") {
+  #expect(usageLimitPercent(0.404) == 40)
+  #expect(usageLimitPercent(1.7) == 100)
+  #expect(usageLimitPercent(-0.2) == 0)
+  #expect(usageLimitPercent(Double.nan) == 0)
+}
+
+test("the plan heading names the plan after a dot") {
+  #expect(usagePlanHeading("Plan usage limits", plan: "Free") == "Plan usage limits · Free")
+  #expect(usagePlanHeading("Plan usage limits", plan: none) == "Plan usage limits")
+}

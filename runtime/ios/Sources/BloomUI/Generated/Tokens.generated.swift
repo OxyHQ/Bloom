@@ -3516,15 +3516,6 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .accent }
   }
 
-  /// `statCardsVariant`: 2 token(s).
-  public enum StatCardsVariant: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
-    case plain = "plain"
-    case footer = "footer"
-
-    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
-    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .plain }
-  }
-
   /// `stepperSize`: 2 token(s).
   public enum StepperSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"

@@ -51,16 +51,26 @@ public struct ChartHeadline: View {
           .lines(1)
           .shrink(.never)
         if let delta {
-          Chip(Text(delta.label))
-            .style(.subtle)
-            .tint(delta.tone == .positive ? .success : delta.tone == .negative ? .danger : .neutral)
-            .size(.md)
+          ChartDeltaChip(delta: delta)
             .opacity(hovering ? .transparent : .opaque)
             .accessibilityHidden(hovering)
         }
       }
     }
     .shrink(.normal)
+  }
+}
+
+/// A change's chip (a headline's, a stat card's): Bloom's subtle `Chip` at its medium size, in the success tone for good news, the
+/// danger tone for bad and the neutral one for neither.
+public struct ChartDeltaChip: View {
+  public let delta: ChartDelta
+
+  public var body: some View {
+    Chip(Text(delta.label))
+      .style(.subtle)
+      .tint(delta.tone == .positive ? .success : delta.tone == .negative ? .danger : .neutral)
+      .size(.md)
   }
 }
 

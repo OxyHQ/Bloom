@@ -1,0 +1,97 @@
+---
+title: Stat cards and the usage card
+description: BloomUI's StatCards (a dashboard's headline figures) and UsageCard (what is used of a capacity, and a plan's limits), in Bloom's language, on the web and Android from one source.
+order: 101
+---
+
+# Stat cards and the usage card
+
+Two BloomUI modules, the kit's dashboard cards ported from their code into ordinary Bloom: `StatCards` (`ui/Sources/StatCards`, `import StatCards`) and `UsageCard` (`ui/Sources/UsageCard`, `import UsageCard`). Both are composed of Bloom's own nodes (`Card`, `Grid`, `Icon`, `Text`, `Chip`, `Meter`, `Button`) in flow, and both build on the chart cards (`import ChartCards`): a stat card's change is the chart cards' `ChartDelta` and its chip their `ChartDeltaChip`, and the usage bar's colours are the theme's chart colours. What they compute is plain functions with their tests (`ui/Tests/StatCardsTests`, `ui/Tests/UsageCardTests`). The language's `StatCards`, `StatCard` and `UsageCard` nodes, which no runtime drew, are gone: these are the names.
+
+## StatCards
+
+A dashboard's headline figures, each a card with its icon, label, value and change, in a grid that follows the window.
+
+```swift
+import ChartCards
+import StatCards
+
+StatCards(stats: [
+  StatCardsItem(icon: .barChart, label: "Requests", value: "14,592", delta: chartDeltaLabel(0.053), accessory: { Sparkline(requests) }),
+  StatCardsItem(icon: .coins, label: "Spend", value: "$152.31", delta: chartDeltaLabel(-0.12)),
+  StatCardsItem(icon: .wallet3, label: "Credits", value: "1,200", delta: ChartDelta(label: "Prepaid", tone: .neutral)),
+])
+
+// One card on its own.
+StatCard(stat: StatCardsItem(icon: .coins, label: "Revenue", value: "$152,313.92", delta: chartDeltaLabel(0.053), tone: .emerald), variant: .footer)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `stats` | | The figures, in order (`StatCardsItem`). |
+| `variant` | `.plain` | `.plain`: the icon tile, label, value and chip in a 132 tall card; `.footer`: a tinted tile, a display-size value and a band with a caption and the delta pill. |
+| `count` | `none` | Only the first `count` figures. |
+| `columns` | 4 | The columns at the widest window (1 to 4). |
+
+A `StatCardsItem` holds `icon` (a `Glyph`), `label`, `value` (written by the screen), `delta` (a `ChartDelta`: `chartDeltaLabel(ratio)` writes a change, "+5.3%" in the success tone, "-12%" in the danger one; a note is one in the neutral tone; none draws no chip), and for the footer look `tone` (`.blue`, `.orange`, `.purple`, `.pink`, `.sky`, `.emerald`), `caption` ("From last month"), `hint` (an info glyph whose tooltip it is) and `hintLabel` ("About <label>"); for the plain look `accessory`, a view made where the card draws it (`{ Sparkline(days) }`), at the top trailing corner level with the tile.
+
+### The grid
+
+The columns follow the window (`statCardsTiers`), as the kit's did: the plain look takes 2 columns, and 3 or 4 from `lg` (1024); the footer look 1, 2 from `sm` (640), 3 from `lg` or 4 from `xl` (1280); `columns: 2` stays at two (one for the footer look below `sm`) and `columns: 1` is one column everywhere. Each window's grid is a `Grid(…).fixedColumns(n).stretchItems()`, 16 apart, shown only in its window (`.hidden()` and `.when(.lg) { v in v.hidden(false) }`: CSS on the web, the window's width on Android), so the right count is there from the first paint and a short last row keeps the grid's columns; every card of a row is as tall as the row.
+
+### The geometry
+
+- **Plain:** the card fill, a 16 corner, 16 in, 132 tall, its parts at its top and foot: the icon tile (6 in, a 6 corner, the muted fill, a 20 glyph in the foreground) with the accessory at the trailing end; the label (body medium, muted) 2 over the value (title 1 medium) and the chip (Bloom's subtle `Chip`, medium), 8 apart, wrapping.
+- **Footer:** the card fill, a 16 corner, 8 in: the header (8 in, 10 apart) a 40 tile with a 10 corner in the tone, its 20 glyph white, and the info glyph (Bloom's plain icon `Button`, its hint in `.help`) at the trailing end; the body (10 above, 8 across, 14 below) the label (body medium, muted, one line) 2 over the value (display 4 medium, tabular); at the foot a band (the wash, a 10 corner, 6 in, 10 at the leading side) of the caption (body regular, muted) and the delta pill (a full corner, 2 above and below, 4 before and 8 after, a 16 glyph 4 from its label in body medium, tabular): the success or error pair for a change, the card's fill and the muted text for a note.
+
+The tile's tones are theme roles: blue the primary, emerald success, orange warning, sky info, purple and pink (no role of their own) the theme's third and second chart colours.
+
+## UsageCard
+
+How much of something is used (storage, a budget, a quota, a context window), and a plan's rolling limits.
+
+```swift
+import UsageCard
+
+// A plan's limits alone.
+UsageCard(plan: "Free", limits: [UsageLimit(label: "Free credits today", used: 0.4, resets: "Resets at 09:00")])
+
+// What is used, its breakdown, and the plan.
+UsageCard(
+  title: "Credits",
+  usage: UsageData(
+    max: 100.0,
+    segments: [UsageSegment(label: "Inference", value: 38.0), UsageSegment(label: "Storage", value: 12.0)],
+    groups: [UsageGroup(label: "Tools", value: 9.0, items: [UsageGroupItem(label: "search", value: 6.0)])],
+  ),
+  limits: [UsageLimit(label: "Monthly", used: 0.5, resets: "1 Nov")],
+  onPlanPress: { navigate(.plans) },
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `title` | "Usage" | The usage section's heading. |
+| `usage` | `none` | What is measured: `UsageData(max:, segments:, groups:)`. None shows only the plan (or the title and `fallback`). |
+| `fallback` | `none` | What stands where the usage would when there is none: no bar and no made-up zero. |
+| `plan` | `none` | The plan's name, after "Plan usage limits ·". |
+| `limits` | `none` | The plan's limits (`UsageLimit(label:, used:, resets:)`, `used` from 0 to 1). With neither these nor `plan`, no plan section. |
+| `onPlanPress` | `none` | The plan link beside the heading (Bloom's icon `Button`, "Manage plan"). |
+| `expanded`, `onExpandedChange` | `none` | The breakdown held by the screen; without them the card holds it, starting at `defaultExpanded`. |
+| `formatValue` | short counts | How a value prints: "314", "96k", "482.8k", "1M" by default. |
+| `labels` | | `UsageCardLabels(usage:, freeSpace:, planUsageLimits:, managePlan:)`, each in place of its default. |
+| `footer` | `none` | Actions or notes under the rest. |
+
+A `UsageSegment` has its `label`, `value`, an optional `color` (a theme colour; none takes the theme's chart colours in order) and `deferred` (listed in the breakdown with a dash, neither drawn nor counted as used). The fixed words are `String(localized:)` keys under `usageCard.` with their English as the default. The functions: `usageUsed`, `usageFree`, `usageShare`, `usageFormatValue`, `usageReadout`, `usageShareLabel`, `usageBarLayers`, `usageSegmentColor`, `usageLimitPercent`, `usagePlanHeading`.
+
+### The geometry
+
+- **Card:** the card fill, a 28 corner, 10 above, 16 below and 16 across its content.
+- **Usage:** the row (body medium, muted, 4 above and below, a 10 corner, the theme's wash under the pointer; it reaches 8 past the content at each side) of the title and "used / max" with its share in the foreground, and a 16 chevron in the tertiary text that turns over while open; 6 under it the bar, 6 tall and round, the muted fill behind each counted bucket in its colour. Each bucket is a `Meter` filled to where it ends, the later ones under the earlier, so each shows from where the one before it ends (`usageBarLayers`).
+- **Breakdown:** pressing the row opens it 12 under the bar: a row per bucket, 30 tall (a 10 swatch with a 4 corner, its label, its value in the tertiary text and its share in a 56 column, to a tenth of a percent), free space, then 6 under them each group, 34 tall (a chevron that turns, its label muted, its value and its count), which opens to list its members 22 in (body 2), their values ending with the group's.
+- **Plan:** 12 above and below a rule (the border, 1 thick) after the usage; the heading (body medium, muted, 4 above and below) and the plan link; 4 under it a limit per row, 12 apart: its label (body medium) and, at the trailing end, when it resets (the tertiary text) and its share in a 36 column, 6 over a 6 tall `Meter` in the primary.
+- **Footer:** 12 under the rest.
+
+## What each platform draws
+
+The web (the DOM renderer) and Android (Compose) draw both from the same source, with nothing of their own. iOS draws what SwiftUI's backend draws of the nodes they are made of.
