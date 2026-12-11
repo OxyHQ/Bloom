@@ -232,6 +232,8 @@ export function TopToolbar(title?: Child): BloomElement {
   };
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
   // there is nothing to read under, so the content is whole to the window's edge.
+  // What the toolbar has, told again (below): its row's changes, and its accessory's.
+  let resync: (() => void) | undefined;
   if (typeof MutationObserver !== 'undefined') {
     const sync = () => {
       islands();
@@ -239,7 +241,15 @@ export function TopToolbar(title?: Child): BloomElement {
         ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button-group',
       ))
         presence(group, itemPresence);
+      // A row under the bar (`.accessory { … }`: a page's tabs) is something of the toolbar's own, whatever its row holds, while it draws something
+      // (`data-accessory`, which `nodes.css` draws it and its insets by).
+      const slot = topToolbar.querySelector(':scope > .bl-top-toolbar-accessory');
+      const accessory =
+        slot !== null &&
+        [...slot.childNodes].some((n) => n.nodeType === 1 || (n.textContent ?? '') !== '');
+      topToolbar.toggleAttribute('data-accessory', accessory);
       const empty =
+        !accessory &&
         !row.querySelector('button, a, input, [role="button"], .bl-top-toolbar-visual') &&
         !(name.textContent ?? '').trim();
       topToolbar.toggleAttribute('data-empty', empty);
@@ -248,6 +258,7 @@ export function TopToolbar(title?: Child): BloomElement {
       // What the screen's toolbar has to draw: nothing, only Back (the one the navigator gives a pushed screen) or something of its own. A view that
       // wraps another screen's view does not stack its toolbar on it: one of the two is the screen (`nodes.css`, one screen, one chrome).
       const own =
+        accessory ||
         (name.textContent ?? '').trim() !== '' ||
         row.querySelector(
           'button:not(.bl-top-toolbar-back, .bl-top-toolbar-close), a, input, [role="button"], .bl-top-toolbar-visual',
@@ -261,6 +272,7 @@ export function TopToolbar(title?: Child): BloomElement {
       if (screen && screen.getAttribute('data-toolbar') !== has)
         screen.setAttribute('data-toolbar', has);
     };
+    resync = sync;
     const watch = new MutationObserver(sync);
     watch.observe(row, { childList: true, subtree: true, characterData: true });
     queueMicrotask(sync);
@@ -273,6 +285,7 @@ export function TopToolbar(title?: Child): BloomElement {
   let close: BloomElement | undefined;
   let stopMeasuring: (() => void) | undefined;
   let stopStacked: (() => void) | undefined;
+  let stopAccessory: (() => void) | undefined;
   // The controls its place gives a screen's toolbar (a Deck panel's grip and menu), taken away again when it is a section's.
   let panelControls: ChildNode[] = [];
   topToolbar.$own = {
@@ -456,6 +469,23 @@ export function TopToolbar(title?: Child): BloomElement {
       const slot = el('div', 'bl-top-toolbar-search');
       insert(slot, value);
       row.appendChild(slot);
+    },
+    // `.accessory { … }` (the old kit's `accessory`): a row under the bar's row, across the bar, for a page's tabs or a toolbar of its own. It is in the
+    // toolbar's box, after its row in the flow: the bar's edge, veil and border cover it, it stays with the bar as the screen scrolls, and the content
+    // starts under it. The bar is then as tall as it is, so the room it reserves (`--bl-reading-top`, where a sticky row docks) is measured (`nodes.css`
+    // draws its insets).
+    accessory: (...views: Child[]) => {
+      const slot = el('div', 'bl-top-toolbar-accessory');
+      insert(slot, views);
+      topToolbar.appendChild(slot);
+      // An accessory the program shows only at times (`.accessory { if filters { … } }`): while it draws nothing the bar is as it is without one.
+      if (typeof MutationObserver !== 'undefined') {
+        const watch = new MutationObserver(() => resync?.());
+        watch.observe(slot, { childList: true });
+        onCleanup(() => watch.disconnect());
+      }
+      stopAccessory?.();
+      stopAccessory = measureReadingEdge(topToolbar, 'top');
     },
     toolbarLeading: (...views: Child[]) => insert(leading, views),
     toolbar: (...views: Child[]) => {

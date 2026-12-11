@@ -2009,6 +2009,24 @@
   height: auto;
   min-height: var(--bl-top-toolbar-row, 56px);
 }
+/* `.accessory { … }` (the old kit's `accessory`): a row under the bar's row, across the bar (a page's tabs), in the toolbar's box, so the bar's edge,
+   veil and border cover it and the content starts under it (`top-toolbar.ts` measures the bar's room). 12 in from each side and 12 above the bar's
+   foot; the bar's row gives 4 of its foot and keeps its controls where they were, so they end 8 above it, as the original's row did over its
+   accessory (its top inset stays, its bottom one is 8). */
+.bl-top-toolbar-accessory {
+  min-width: 0;
+  padding: 0 12px 12px;
+  pointer-events: auto;
+}
+.bl-top-toolbar:not([data-accessory]) > .bl-top-toolbar-accessory {
+  display: none;
+}
+.bl-top-toolbar[data-accessory]:not([data-presentation="content"], [data-title-layout="stacked"])
+  > .bl-top-toolbar-row {
+  box-sizing: border-box;
+  height: calc(var(--bl-top-toolbar-row, 56px) - 4px);
+  padding-top: 4px;
+}
 .bl-top-toolbar-leading,
 .bl-top-toolbar-trailing {
   display: flex;

@@ -1,0 +1,25 @@
+// A top toolbar's row under its row (`.accessory { … }`): a page's tabs, docked with the bar as one, and an accessory the program
+// shows only while it has one.
+public struct Clarity: View {
+  @State private var tab: String = "jobs"
+  var body: some View {
+    Text("Jobs")
+      .topToolbar(
+        TopToolbar("Clarity").accessory {
+          Tabs($tab) {
+            TabItem("jobs", "Jobs")
+            TabItem("reports", "Reports")
+          }
+          .style(.underline)
+        },
+      )
+  }
+}
+
+public struct Optional: View {
+  @State private var filters: Bool = false
+  var body: some View {
+    Text("Rows")
+      .topToolbar(TopToolbar("Usage").accessory { if filters { Text("Filtered") } })
+  }
+}
