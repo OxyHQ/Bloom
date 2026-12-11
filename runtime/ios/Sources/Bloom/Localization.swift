@@ -93,6 +93,60 @@ func deviceLocale() -> String {
 /// The preferred locale (`Locale.prefer`), else the device's.
 func preferredLocale() -> String { localization.withLock { $0.preferred } ?? deviceLocale() }
 
+/// A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered under `bloom.` in the
+/// languages the app ships): `String.common(.cancel)`. The standard library's `CommonString` (`Localization.bloom`).
+public enum CommonString: String, Sendable, Hashable, CaseIterable {
+  case back
+  case cancel
+  case close
+  case retry
+  case done
+  case save
+  case delete
+  case edit
+  case share
+  case more
+  case remove
+  case search
+  case send
+  case copy
+  case add
+  case ok
+  case next
+  case loading
+
+  /// Its English, where no catalog has it.
+  var english: String {
+    switch self {
+    case .back: return "Back"
+    case .cancel: return "Cancel"
+    case .close: return "Close"
+    case .retry: return "Try again"
+    case .done: return "Done"
+    case .save: return "Save"
+    case .delete: return "Delete"
+    case .edit: return "Edit"
+    case .share: return "Share"
+    case .more: return "More"
+    case .remove: return "Remove"
+    case .search: return "Search"
+    case .send: return "Send"
+    case .copy: return "Copy"
+    case .add: return "Add"
+    case .ok: return "OK"
+    case .next: return "Next"
+    case .loading: return "Loading…"
+    }
+  }
+}
+
+extension String {
+  /// `word` in the current locale (English where Bloom has no translation).
+  public static func common(_ word: CommonString) -> String {
+    localize("bloom.\(word.rawValue)", [:], nil, nil, word.english)
+  }
+}
+
 /// Registers a catalog (`bloom build` registers the package's own at startup): an object of
 /// keys to strings, or to plural forms by CLDR category.
 public func registerLocalizations(_ locale: String, _ catalog: JSONValue) {

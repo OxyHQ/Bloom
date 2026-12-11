@@ -88,3 +88,7 @@ test("a mutation that tells the person keeps its outcome") {
   #expect(failed == none)
   #expect(save.error != none)
 }
+test("Bloom's own words have their English without a catalog") {
+  #expect(String.common(.cancel) == "Cancel")
+  #expect(String.common(.retry) == "Try again")
+}

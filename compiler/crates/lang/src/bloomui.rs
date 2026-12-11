@@ -208,6 +208,35 @@ fn label_parts(e: &Expr) -> Option<(Expr, Expr)> {
     Some((text.value.clone(), icon))
 }
 
+/// The call a modifier chain starts from (`TopToolbar(t)` of `TopToolbar(t).inPage()`), or `e` itself.
+fn chain_root(e: &mut Expr) -> &mut Expr {
+    if !matches!(&e.kind, ExprKind::Call(c) if matches!(c.callee.kind, ExprKind::Field(..))) {
+        return e;
+    }
+    let ExprKind::Call(c) = &mut e.kind else { unreachable!("a call, just matched") };
+    let ExprKind::Field(object, _) = &mut c.callee.kind else {
+        unreachable!("a modifier's callee, just matched")
+    };
+    chain_root(object)
+}
+
+/// The glyphs whose name is one of Bloom's words (`CommonString`): an icon button of one needs no label of its own.
+fn icon_word(glyph: &str) -> Option<&'static str> {
+    Some(match glyph {
+        "close" => "close",
+        "more" | "more2" | "moreVertical" => "more",
+        "share" | "shareForward" | "shareBox" => "share",
+        "edit" | "pencil" => "edit",
+        "deleteBin" => "delete",
+        "add" => "add",
+        "search" => "search",
+        "fileCopy" => "copy",
+        "arrowLeft" => "back",
+        "send" | "sendPlane" => "send",
+        _ => return None,
+    })
+}
+
 fn icon_and_text(text: Expr, icon: Expr) -> Vec<Stmt> {
     // (an `Icon(.name)` made here is lowered when the walk reaches it, or by `Label`'s rewrite)
     let span = text.span;
@@ -322,6 +351,8 @@ struct Lowering<'a> {
     states: Vec<StateDecl>,
     /// The forms it rewrote, by their written ids.
     forms: Vec<(ExprId, UiForm)>,
+    /// The `TopToolbar` calls whose chain was read for its back button's name (`toolbar_back_label`).
+    toolbars: BTreeSet<ExprId>,
 }
 
 impl Lowering<'_> {
@@ -687,22 +718,27 @@ impl Lowering<'_> {
     /// the walk, so the `Icon(.close)` it makes is lowered as a written one is.
     fn icon_button(&mut self, e: &mut Expr) {
         let ExprKind::Call(c) = &mut e.kind else { return };
-        if name_of(&c.callee) != Some("Button")
-            || c.trailing.is_some()
-            || c.args.len() != 2
-            || !self.ours("Button")
-        {
+        if name_of(&c.callee) != Some("Button") || c.trailing.is_some() || !self.ours("Button") {
             return;
         }
         let labeled = |a: &Arg, name: &str| a.label.as_ref().is_some_and(|l| l.name == name);
-        if !c.args.iter().any(|a| labeled(a, "icon")) || !c.args.iter().any(|a| labeled(a, "label")) {
+        let named = c.args.iter().any(|a| labeled(a, "label"));
+        if !c.args.iter().any(|a| labeled(a, "icon")) || c.args.len() != if named { 2 } else { 1 } {
+            return;
+        }
+        // No label: a glyph that is one of Bloom's words is named by it, in the person's language (`String.common(.close)`).
+        let word = match &c.args.iter().find(|a| labeled(a, "icon")).map(|a| &a.value.kind) {
+            Some(ExprKind::ImplicitMember(m)) => icon_word(&m.name),
+            _ => None,
+        };
+        if !named && word.is_none() {
             return;
         }
         let span = e.span;
-        let (Some(icon), Some(label)) =
-            (take_label(&mut c.args, &["icon"]), take_label(&mut c.args, &["label"]))
-        else {
-            return;
+        let Some(icon) = take_label(&mut c.args, &["icon"]) else { return };
+        let label = match take_label(&mut c.args, &["label"]) {
+            Some(label) => label,
+            None => self.common_string(word.unwrap_or("more"), span),
         };
         let mut out = node("Button", vec![arg(node("Icon", vec![arg(icon)], None, span))], None, span);
         out = modifier(out, "iconOnly", Vec::new(), None);
@@ -714,7 +750,45 @@ impl Lowering<'_> {
         *e = modifier(out, "label", vec![arg(label)], None);
     }
 
+    /// `String.common(.word)`: one of Bloom's own words (`CommonString`), in the person's language.
+    fn common_string(&mut self, word: &str, span: Span) -> Expr {
+        self.names.insert("String$$common".into());
+        let string = expr(ExprKind::Name("String".into()), span);
+        let callee = expr(ExprKind::Field(Box::new(string), ident("common", span)), span);
+        call(callee, vec![arg(expr(ExprKind::ImplicitMember(ident(word, span)), span))], None, span)
+    }
+
+    /// A `TopToolbar` that names no `.backLabel` gets Bloom's word for it (`String.common(.back)`), so its back button is named in the
+    /// person's language on every host without the app writing it. Read at the chain's outermost call (the walk goes outside in).
+    fn toolbar_back_label(&mut self, e: &mut Expr) {
+        let mut named = false;
+        let mut at = &*e;
+        while let ExprKind::Call(c) = &at.kind {
+            match &c.callee.kind {
+                ExprKind::Field(object, member) => {
+                    named |= member.name == "backLabel";
+                    at = object;
+                }
+                _ => break,
+            }
+        }
+        let ExprKind::Call(root) = &at.kind else { return };
+        if name_of(&root.callee) != Some("TopToolbar") || !self.ours("TopToolbar") {
+            return;
+        }
+        if !self.toolbars.insert(at.id) || named {
+            return;
+        }
+        // The root, found again mutably, takes the modifier first in its chain.
+        let slot = chain_root(e);
+        let span = slot.span;
+        let label = self.common_string("back", span);
+        let root = std::mem::replace(slot, expr(ExprKind::Unit, span));
+        *slot = modifier(root, "backLabel", vec![arg(label)], None);
+    }
+
     fn expr(&mut self, e: &mut Expr) {
+        self.toolbar_back_label(e);
         self.icon_button(e);
         self.toggle_description(e);
         self.button_content(e);
@@ -854,6 +928,7 @@ pub fn lower(
         diagnostics: Vec::new(),
         states: Vec::new(),
         forms: Vec::new(),
+        toolbars: BTreeSet::new(),
     };
     for item in &mut file.items {
         match &mut item.kind {

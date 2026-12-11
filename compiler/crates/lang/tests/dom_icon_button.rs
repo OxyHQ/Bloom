@@ -54,3 +54,16 @@ fn a_file_with_its_own_button_keeps_it() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert!(!out.code.contains("m$iconOnly("), "{}", out.code);
 }
+
+#[test]
+fn a_glyph_that_is_a_word_names_its_button_and_a_toolbar_names_its_back() {
+    let source = "public struct Bar: View {\n  var body: some View {\n    VStack {\n      TopToolbar(\"Lists\").inPage()\n      TopToolbar(\"Mine\").backLabel(\"Home\")\n      Button(icon: .close).onPress {}\n      Button(icon: .more).onPress {}\n    }\n  }\n}\n";
+    let out = build(source, "words");
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("\"bloom.close\"") || js.contains("String$$common(\"close\")"), "{js}");
+    assert!(js.contains("\"bloom.more\"") || js.contains("String$$common(\"more\")"), "{js}");
+    let backs = js.matches("m$backLabel(").count();
+    assert_eq!(backs, 2, "each toolbar names its back once, the written one kept: {js}");
+    assert!(js.contains("\"Home\""), "{js}");
+}

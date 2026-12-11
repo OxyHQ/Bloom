@@ -33,8 +33,10 @@ fn a_top_toolbar_title_weight_reaches_the_dom_runtime() {
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compile(SOURCE, &path.to_string_lossy(), &options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("m$titleWeight(TopToolbar(\"New post\"), \"bold\")"), "{}", out.code);
-    assert!(out.code.contains("m$titleWeight(TopToolbar(\"Pepe\"), "), "{}", out.code);
+    // (Each toolbar names its back button first, in Bloom's words: `m$backLabel(TopToolbar(…), …)`.)
+    assert!(out.code.contains("m$titleWeight(m$backLabel(TopToolbar(\"New post\"), "), "{}", out.code);
+    assert!(out.code.contains("\"bold\")"), "{}", out.code);
+    assert!(out.code.contains("m$titleWeight(m$backLabel(TopToolbar(\"Pepe\"), "), "{}", out.code);
     assert!(out.code.contains("\"semibold\"") && out.code.contains("\"regular\""), "{}", out.code);
     let _ = std::fs::remove_dir_all(&root);
 }

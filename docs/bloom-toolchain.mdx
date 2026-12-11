@@ -95,6 +95,10 @@ The values are checked by `Package.bloom`'s own evaluator, and each error points
   `BlomusModernus-Regular.ttf`, `BlomusModernus-Bold.ttf`) is its face in their place; a view never names a face (B0510).
 - **Translations** are `locales/<lang>.json` in i18next's form (nested keys, `{{name}}`, `k_one`/`k_other`), read as the package's catalogs
   (B0840, the web's and Android's registered strings). A `Resources/Localizable/` folder is read instead when it is there.
+- **Common words** (Back, Cancel, Close, Try again, Done, Save, Delete, Edit, Share, More, Remove, Search, Send, Copy, Add, OK, Next,
+  Loading…) are Bloom's, translated in the languages its apps ship (`runtime/assets/strings.json`) and registered in each language the
+  app ships: `String.common(.cancel)` reads one, a `TopToolbar` names its back button with it, and `Button(icon: .close)` is named by its
+  glyph's word. An app's catalog never repeats them; an entry it writes under `bloom.<word>` replaces Bloom's.
 
 `bloom add` and `bloom bind` print the line to add to `bloom.json`.
 

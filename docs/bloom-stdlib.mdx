@@ -3321,6 +3321,51 @@ The name `Locale.HourCycle` had before types nested.
 
 - `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none, defaultValue: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view. `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog has shows, its `{name}`s and `{count}` filled; without one, the key itself.
 
+### `enum CommonString`
+
+A word every app's controls say, in every language Bloom ships (`runtime/assets/strings.json`, registered in every build under `bloom.`, after the app's own catalogs): `String.common(.cancel)` is "Cancel", "Cancelar", "キャンセル"… as the person reads, with no key in the app's catalogs. Bloom's own controls name themselves with them (a `TopToolbar`'s back button, `Button(icon: .close)`).
+
+- `case back`
+- `case cancel`
+- `case close`
+- `case retry`
+- `case done`
+- `case save`
+- `case delete`
+- `case edit`
+- `case share`
+- `case more`
+- `case remove`
+- `case search`
+- `case send`
+- `case copy`
+- `case add`
+- `case ok`
+- `case next`
+- `case loading`
+
+### `extension String`
+
+- `static func common(_ word: CommonString) -> String`: `word` in the current locale (English where Bloom has no translation).
+- `case .back: return localize("bloom.back", [:], none, none, "Back")`
+- `case .cancel: return localize("bloom.cancel", [:], none, none, "Cancel")`
+- `case .close: return localize("bloom.close", [:], none, none, "Close")`
+- `case .retry: return localize("bloom.retry", [:], none, none, "Try again")`
+- `case .done: return localize("bloom.done", [:], none, none, "Done")`
+- `case .save: return localize("bloom.save", [:], none, none, "Save")`
+- `case .delete: return localize("bloom.delete", [:], none, none, "Delete")`
+- `case .edit: return localize("bloom.edit", [:], none, none, "Edit")`
+- `case .share: return localize("bloom.share", [:], none, none, "Share")`
+- `case .more: return localize("bloom.more", [:], none, none, "More")`
+- `case .remove: return localize("bloom.remove", [:], none, none, "Remove")`
+- `case .search: return localize("bloom.search", [:], none, none, "Search")`
+- `case .send: return localize("bloom.send", [:], none, none, "Send")`
+- `case .copy: return localize("bloom.copy", [:], none, none, "Copy")`
+- `case .add: return localize("bloom.add", [:], none, none, "Add")`
+- `case .ok: return localize("bloom.ok", [:], none, none, "OK")`
+- `case .next: return localize("bloom.next", [:], none, none, "Next")`
+- `case .loading: return localize("bloom.loading", [:], none, none, "Loading…")`
+
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
