@@ -1415,6 +1415,109 @@
 }
 /*end*/
 
+/*needs:bl-input-group*/
+/* An input group (`input-group.ts`): a text field's shell (`.bl-tf`, its paint, outline and ring) around a control and its addons, at
+   least the field's height for its size and the field's side padding (4 at an edge a `.flush()` addon holds). A field inside it draws
+   bare (no paint, outline or ring of its own, no side padding) and fills the middle at the group's height; the ring is the group's,
+   lit while anything in it holds focus. An addon is a row (4 between its parts) as tall as the shell's rung: 2 before the control when it
+   leads, 8 after it when it trails; its `.divider()` is a hairline 6 in from the shell's top and bottom, 8 from its content. */
+.bl-input-group.bl-tf-xs {
+  min-height: 24px;
+  --bl-ig-rung: 24px;
+}
+.bl-input-group.bl-tf-sm {
+  min-height: 32px;
+  --bl-ig-rung: 32px;
+}
+.bl-input-group.bl-tf-md {
+  min-height: 36px;
+  --bl-ig-rung: 36px;
+}
+.bl-input-group.bl-tf-lg {
+  min-height: 44px;
+  --bl-ig-rung: 44px;
+}
+.bl-input-group:has(> .bl-input-group-flush[data-edge="leading"]) {
+  padding-inline-start: 4px;
+}
+.bl-input-group:has(> .bl-input-group-flush[data-edge="trailing"]) {
+  padding-inline-end: 4px;
+}
+.bl-input-group .bl-tf:not(.bl-input-group) {
+  flex: 1 1 0%;
+  width: auto;
+  min-height: 0;
+  align-self: stretch;
+  padding: 0;
+}
+.bl-input-group .bl-tf:not(.bl-input-group) > :is(.bl-tf-paint, .bl-tf-rest, .bl-tf-ring) {
+  display: none;
+}
+.bl-input-group .bl-tf:not(.bl-input-group) > .bl-tf-input {
+  align-self: stretch;
+  height: auto;
+  min-height: 20px;
+}
+.bl-input-group.bl-tf-xs .bl-tf > .bl-tf-input {
+  min-height: 16px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.bl-input-group-addon {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  gap: 4px;
+  flex: none;
+  position: relative;
+  z-index: 20;
+  box-sizing: border-box;
+  /* At most the shell's rung: a Button's larger touch target (44 under a finger) reaches past the shell without making it taller,
+     its visual centred in it, as the kit's fixed-height group drew it. */
+  max-height: var(--bl-ig-rung, 36px);
+  --bl-iga-line: linear-gradient(var(--bl-tf-ring-hover), var(--bl-tf-ring-hover));
+}
+.bl-input-group-addon[data-edge="leading"] {
+  padding-inline-end: 2px;
+}
+.bl-input-group-addon[data-edge="trailing"] {
+  padding-inline-start: 8px;
+}
+.bl-input-group-divider {
+  background-image: var(--bl-iga-line);
+  background-repeat: no-repeat;
+  background-size: 1px calc(100% - 12px);
+}
+.bl-input-group-divider[data-edge="leading"] {
+  padding-inline-end: 11px;
+  background-position: right 2px center;
+}
+.bl-input-group-divider[data-edge="trailing"] {
+  padding-inline-start: 17px;
+  background-position: left 8px center;
+}
+.bl-input-group-divider[data-edge="leading"]:dir(rtl) {
+  background-position: left 2px center;
+}
+.bl-input-group-divider[data-edge="trailing"]:dir(rtl) {
+  background-position: right 8px center;
+}
+.bl-input-group-words {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--bl-tf-hint);
+}
+.bl-tf-disabled .bl-input-group-words {
+  color: var(--bl-tf-text-disabled);
+}
+/*end*/
+
 /* One screen, one chrome. A screen is one panel with one top toolbar and one bottom toolbar; a view that declares its own (`.topToolbar`) inside another
    screen's view (a screen that wraps what it shows, to give a fallback its Back) is not a second panel: one of them is the screen and the other draws
    nothing (its toolbar is not drawn and its box and its ZStacks give way, `display: contents`), and the navigator's screen holds the chrome that is left at

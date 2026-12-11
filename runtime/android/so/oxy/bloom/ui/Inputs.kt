@@ -79,6 +79,7 @@ import so.oxy.bloom.std.Binding
 import kotlin.math.roundToInt
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -399,7 +400,7 @@ val LocalFieldControl = staticCompositionLocalOf<FieldControl?> { null }
 // ---- TextField ----------------------------------------------------------------------------------
 
 /** `TEXT_FIELD_GEOMETRY`: the shell's height and side padding by size. */
-private fun fieldHeight(size: ControlSize): Dp = when (size) {
+internal fun fieldHeight(size: ControlSize): Dp = when (size) {
   ControlSize.xs -> 24.dp
   ControlSize.sm -> 32.dp
   ControlSize.md -> 36.dp
@@ -407,7 +408,7 @@ private fun fieldHeight(size: ControlSize): Dp = when (size) {
   ControlSize.xl -> 56.dp
 }
 
-private fun fieldPadding(size: ControlSize): Dp = when (size) {
+internal fun fieldPadding(size: ControlSize): Dp = when (size) {
   ControlSize.xs -> 4.dp
   ControlSize.sm -> 6.dp
   ControlSize.md -> 8.dp
@@ -673,8 +674,13 @@ internal fun FieldInput(
   prefix: String? = null,
 ) {
   val field = LocalFieldControl.current
-  val isInvalid = invalid || field?.invalid == true
-  val isDisabled = disabled || field?.disabled == true
+  // In an `InputGroup` the group paints the one shell (`InputGroup.kt`): the field draws bare, at the group's size, and takes its
+  // invalid and disabled states.
+  val group = LocalInputGroup.current
+  val bare = bare || group != null
+  val size = group?.size ?: size
+  val isInvalid = invalid || field?.invalid == true || group?.invalid == true
+  val isDisabled = disabled || field?.disabled == true || group?.disabled == true
   val palette = fieldPalette()
   var hasFocus by remember { mutableStateOf(false) }
   var revealed by remember { mutableStateOf(false) }
@@ -746,7 +752,10 @@ internal fun FieldInput(
   val floats = floatingLabel && !search && !bare
   val lineStyle = if (floats) valueStyle.copy(lineHeight = FLOAT_FIELD_LINE) else valueStyle
   var shell = modifier.fillMaxWidth()
-  if (bare) {
+  if (group != null) {
+    // The group's shell holds the height; a press anywhere on the field's part of it puts the caret in it.
+    shell = shell.pointerInput(Unit) { detectTapGestures { runCatching { requester.requestFocus() } } }
+  } else if (bare) {
     shell = shell.heightIn(min = h)
   } else {
     shell = (if (floats) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
@@ -754,7 +763,10 @@ internal fun FieldInput(
     shell = shell.border(2.dp, ring, shape)
   }
   Row(
-    shell.padding(start = if (leadingAddon != null) 4.dp else fieldPadding(size), end = fieldPadding(size)),
+    shell.padding(
+      start = if (group != null) 0.dp else if (leadingAddon != null) 4.dp else fieldPadding(size),
+      end = if (group != null) 0.dp else fieldPadding(size),
+    ),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (leadingAddon != null) {

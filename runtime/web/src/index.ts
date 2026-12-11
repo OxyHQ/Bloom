@@ -126,6 +126,7 @@ export {
 } from './gestures';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
+export { InputGroup, InputGroupAddon } from './input-group';
 export { DatePicker, TimeField } from './date-picker';
 export {
   Admonition,
