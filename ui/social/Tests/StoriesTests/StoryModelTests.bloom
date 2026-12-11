@@ -55,6 +55,55 @@ test("a swipe moves a whole person, skipping those with no stories") {
   #expect(storyNextUser(users, StoryPosition(user: 2, item: 0)) == none)
 }
 
+func trips() -> [StoryHighlight] {
+  [
+    StoryHighlight(id: "rome", title: "Rome", count: 2),
+    StoryHighlight(id: "empty", title: "Empty", count: 0),
+    StoryHighlight(id: "oslo", title: "Oslo", count: 1),
+    StoryHighlight(id: "lima", title: "Lima", count: 3),
+  ]
+}
+
+test("a highlight's last story goes on into the next highlight, and the last highlight's end closes") {
+  let reels = ["rome": [item("r1"), item("r2")], "oslo": [item("o1")], "lima": [item("l1"), item("l2"), item("l3")]]
+  let users = storyHighlightReels(trips(), reels: reels, own: false)
+  // The empty highlight (only ever the owner's) is no stop.
+  #expect(users.map { $0.id } == ["rome", "oslo", "lima"])
+  #expect(storyNext(users, StoryPosition(user: 0, item: 0)) == StoryPosition(user: 0, item: 1))
+  #expect(storyNext(users, StoryPosition(user: 0, item: 1)) == StoryPosition(user: 1, item: 0))
+  #expect(storyNext(users, StoryPosition(user: 1, item: 0)) == StoryPosition(user: 2, item: 0))
+  #expect(storyNext(users, StoryPosition(user: 2, item: 2)) == none)
+}
+
+test("back from a highlight's first story goes to the previous highlight's last, and the first highlight's first starts again") {
+  let reels = ["rome": [item("r1"), item("r2")], "oslo": [item("o1")], "lima": [item("l1"), item("l2"), item("l3")]]
+  let users = storyHighlightReels(trips(), reels: reels, own: false)
+  #expect(storyPrevious(users, StoryPosition(user: 2, item: 0)) == StoryPosition(user: 1, item: 0))
+  #expect(storyPrevious(users, StoryPosition(user: 1, item: 0)) == StoryPosition(user: 0, item: 1))
+  #expect(storyPrevious(users, StoryPosition(user: 0, item: 0)) == StoryPosition(user: 0, item: 0))
+}
+
+test("a highlight still being read is a stop: the end of the one before turns to it, back lands on its last once it comes") {
+  let reels = ["rome": [item("r1"), item("r2")]]
+  let users = storyHighlightReels(trips(), reels: reels, own: false)
+  let waiting = storyHighlightsWaiting(trips(), reels: reels)
+  #expect(waiting == ["oslo", "lima"])
+  // Without `waiting` an unread highlight would be skipped like a person with no stories, and the viewer would close.
+  #expect(storyNext(users, StoryPosition(user: 0, item: 1)) == none)
+  #expect(storyNext(users, StoryPosition(user: 0, item: 1), waiting: waiting) == StoryPosition(user: 1, item: 0))
+  #expect(storyNextUser(users, StoryPosition(user: 1, item: 0), waiting: waiting) == StoryPosition(user: 2, item: 0))
+  #expect(storyPreviousUser(users, StoryPosition(user: 2, item: 0), waiting: waiting) == StoryPosition(user: 1, item: 0))
+  #expect(storyPrevious(users, StoryPosition(user: 2, item: 0), waiting: waiting) == StoryPosition(user: 1, item: STORY_LAST_ITEM))
+  #expect(storyPrevious(users, StoryPosition(user: 1, item: 0), waiting: waiting) == StoryPosition(user: 0, item: 1))
+}
+
+test("the highlight in front and its neighbours are read, not those already read nor the empty one") {
+  #expect(storyHighlightsToRead(trips(), open: "oslo", reels: [:]) == ["oslo", "lima", "rome"])
+  #expect(storyHighlightsToRead(trips(), open: "rome", reels: ["rome": [item("r1")]]) == ["oslo"])
+  #expect(storyHighlightsToRead(trips(), open: "lima", reels: ["oslo": [item("o1")]]) == ["lima"])
+  #expect(storyHighlightsToRead(trips(), open: "", reels: [:]).isEmpty)
+}
+
 test("a picture shows five seconds unless it says, a video its own length") {
   #expect(storyDurationMS(item("a")) == 5000.0)
   #expect(storyDurationMS(StoryItem(id: "v", kind: .video, url: "v.mp4")) == 0.0)

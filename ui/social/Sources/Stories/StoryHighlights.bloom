@@ -3,8 +3,12 @@
 // reader's own row leads with "New", which asks the app to make one. While the highlights load the row is its skeleton, as tall as
 // loaded.
 //
-// The row reads nothing: the app hands it the highlights, and the stories of the one pressed once it has read them (`items`); the
-// viewer opens then, exactly as the tray's and a ring's do (`StoryPresentation`: the same clear sheet, backdrop and card growing out
+// The viewer turns through every highlight, as Instagram's: the last story of one goes on into the next (the tray's cube or slide
+// between people), back from the first goes to the previous one's last, a swipe turns between them, and it closes after the last.
+//
+// The row reads nothing: the app hands it the highlights, and the stories of each it has read (`reels`; the one pressed, then the
+// one in front and its neighbours as the viewer turns, `storyHighlightsToRead`); one still being read is the viewer's skeleton
+// until it comes. The viewer opens once the pressed one is read, exactly as the tray's and a ring's do (`StoryPresentation`: the same clear sheet, backdrop and card growing out
 // of the cover), the cover dimmed while it waits. A highlight is watched from its start, with no seen marks and no reply field
 // (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
 // highlight, delete).
@@ -17,10 +21,13 @@ let STORY_HIGHLIGHT_SKELETON_TILES = 4
 ///     StoryHighlights(highlights: theirs, open: $open, items: reel, own: isMe, onNew: { create() })
 public struct StoryHighlights: View {
   public let highlights: [StoryHighlight]
-  /// The highlight pressed, by id ("" while none): the app reads its stories into `items`, and the viewer opens once they are there;
-  /// the app empties it to close the viewer (after an edit or a delete).
+  /// The highlight in front, by id ("" while none): the one pressed, then whichever the viewer turns to. The app reads its stories
+  /// (and its neighbours') into `reels`, and the viewer opens once the pressed one's are there; the app empties it to close the viewer
+  /// (after an edit or a delete).
   @Binding var open: String
-  /// The pressed highlight's stories as the app read them, in order; none while it reads.
+  /// Each highlight's stories the app has read, by highlight id, in order.
+  public var reels: [String: [StoryItem]] = [:]
+  /// The stories of the highlight in front alone, as the app read them (an app that keeps one reel); `reels` holds every one read.
   public var items: [StoryItem]? = none
   /// The highlights are the reader's own: "New" leads the row and the viewer's "…" menu is `ownMenu`.
   public var own: Bool = false
@@ -41,20 +48,25 @@ public struct StoryHighlights: View {
   public var onClose: (() -> Void)? = none
 
   @Namespace private var scope
+  /// The highlight the viewer opened at (the one pressed): its start, while `open` follows the one in front.
+  @State private var opening: String = ""
 
-  func shown() -> StoryHighlight? { highlights.first(where: { $0.id == open }) }
+  /// What is read of every highlight: `reels`, and `items` as the one in front's.
+  func read() -> [String: [StoryItem]] {
+    guard let list = items, !open.isEmpty, reels[open] == none else { return reels }
+    return reels.setting(open, list)
+  }
 
-  /// The pressed highlight's stories are read: the viewer is open.
-  func ready() -> Bool { shown() != none && (items?.isEmpty == false) }
+  func readOf(_ id: String) -> Bool { read()[id]?.isEmpty == false }
 
-  /// The pressed highlight's stories as the viewer turns through them.
-  func reel() -> [StoryUser] {
-    guard let highlight = shown(), let list = items else { return [] }
-    return [storyHighlightReel(highlight, items: list, own: own)]
+  /// The viewer is open: a highlight is in front and the one pressed (or the one in front) is read.
+  func ready() -> Bool {
+    !open.isEmpty && !opening.isEmpty && highlights.contains(where: { $0.id == open }) && (readOf(opening) || readOf(open))
   }
 
   func close() {
     open = ""
+    opening = ""
     onClose?.()
   }
 
@@ -62,6 +74,7 @@ public struct StoryHighlights: View {
     if highlight.count == 0 {
       onEmpty?(highlight.id)
     } else {
+      opening = highlight.id
       open = highlight.id
     }
   }
@@ -134,14 +147,17 @@ public struct StoryHighlights: View {
       label: String(localized: "stories.highlights", defaultValue: "Highlights"),
       onDismiss: { close() },
       viewer: StoryViewer(
-        users: reel(),
-        start: open,
+        users: storyHighlightReels(highlights, reels: read(), own: own),
+        start: opening,
         menu: menu,
         ownMenu: ownMenu,
         responses: false,
+        waiting: storyHighlightsWaiting(highlights, reels: read()),
         onClose: { close() },
         onMenu: { _, item, action in onMenu?(open, item, action) },
         onOverlay: { _, item, overlay in onOverlay?(open, item, overlay) },
+        // The highlight in front is the app's to read (and its neighbours), and the one the viewer folds back into on close.
+        onUserChange: { id in open = id },
       ),
     )
   }
