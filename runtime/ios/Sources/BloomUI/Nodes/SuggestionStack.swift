@@ -148,6 +148,8 @@ public struct SuggestionStackOptions<Item>: BloomOptions {
   public var subtitle: String?
   public var onSelect: ((String) -> Void)?
   public var onReadingChange: ((Bool) -> Void)?
+  /// Each new value folds the deck back to its top (the reading's close): a request, not a state.
+  public var foldRequest = 0
   public var heading: AnyView?
   public var summary: ((Item) -> AnyView)?
   public var detail: ((Item, @escaping () -> Void) -> AnyView)?
@@ -180,7 +182,7 @@ struct BloomDeckCard: Sendable, Equatable {
 }
 
 /// `SuggestionStack(cards, options)`: Bloom's welcome deck (see the file's head). `onSelect` hears the chosen card's id and
-/// `onReadingChange` whether the first card has scrolled away. A covered card is out of the touch and the accessibility tree.
+/// `onReadingChange` whether the first card has scrolled away, and each new `foldRequest` folds it back to its top. A covered card is out of the touch and the accessibility tree.
 /// Reduced motion steps the opening. The folded deck is centred between the bar and the footer while the keyboard is up.
 public struct SuggestionStack<Item>: View {
   let items: [Item]
@@ -240,7 +242,11 @@ public struct SuggestionStack<Item>: View {
         .frame(maxWidth: .infinity, minHeight: cards.isEmpty ? viewport : viewport + motion.stop, alignment: .top)
         .background(alignment: .top) {
           // Where the opening stops: a press on the cover glides the page here.
-          SwiftUI.Color.clear.frame(height: 1).padding(.top, motion.stop).id(BloomDeckAnchor.stop)
+          SwiftUI.ZStack(alignment: .top) {
+            // The top, where a fold request glides the page back to.
+            SwiftUI.Color.clear.frame(height: 1).id(BloomDeckAnchor.top)
+            SwiftUI.Color.clear.frame(height: 1).padding(.top, motion.stop).id(BloomDeckAnchor.stop)
+          }
         }
         .coordinateSpace(.named(bloomDeckSpace))
         .onGeometryChange(for: CGFloat.self) { proxy in
@@ -249,6 +255,7 @@ public struct SuggestionStack<Item>: View {
           scrolled(max(0, y), frame: frame, coverTop: coverTop)
         }
       }
+      .onChange(of: options.foldRequest) { _, _ in fold(reader) }
       .scrollIndicators(.hidden)
       .scrollDisabled(cards.isEmpty)
       .scrollTargetBehavior(BloomDeckSnap(stop: motion.stop, tracker: tracker))
@@ -282,6 +289,15 @@ public struct SuggestionStack<Item>: View {
     if reading != past {
       past = reading
       options.onReadingChange?(reading)
+    }
+  }
+
+  /// A fold request: the page glides back to its top, as a press on the cover glides it open.
+  private func fold(_ reader: ScrollViewProxy) {
+    if reduced {
+      reader.scrollTo(BloomDeckAnchor.top, anchor: .top)
+    } else {
+      withAnimation(.spring(response: 2 * .pi / 20, dampingFraction: 1)) { reader.scrollTo(BloomDeckAnchor.top, anchor: .top) }
     }
   }
 
@@ -473,6 +489,7 @@ public struct SuggestionStack<Item>: View {
 }
 
 private enum BloomDeckAnchor: Hashable {
+  case top
   case stop
 }
 

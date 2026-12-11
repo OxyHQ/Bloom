@@ -10750,7 +10750,7 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
-                // `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, onReadingChange:, heading:, summary:, detail: })`:
+                // `SuggestionStack(cards, { greeting:, subtitle:, onSelect:, onReadingChange:, foldRequest:, heading:, summary:, detail: })`:
                 // the app's cards (a struct with `id`, `title`, `body` and `actionLabel` strings, and an `icon` it may leave
                 // out), read field by field; the deck's options, and the app's own parts in place of the defaults: `heading` a
                 // view, `summary` a function of the card, `detail` a function of the card and the action to call.
@@ -10798,7 +10798,7 @@ impl<'a> Emitter<'a> {
                         };
                         let name = key.name.as_str();
                         let v = match name {
-                            "greeting" | "subtitle" => self.expr(value),
+                            "greeting" | "subtitle" | "foldRequest" => self.expr(value),
                             "onSelect" | "onReadingChange" => self.handler(value),
                             "heading" => match &value.kind {
                                 ExprKind::Closure(c) => self.view_closure(c, indent),

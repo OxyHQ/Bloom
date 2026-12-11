@@ -1561,6 +1561,15 @@
 .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-safe-area="off"]) {
   --bl-top-toolbar-inset: var(--bl-top-toolbar-row);
 }
+/* An underlaid page is the window less the chrome that follows it in the flow (`.bl-underlaid::before`): the bottom toolbar's room and the tab bar's, and the
+   top toolbar's room where the page is under it (the default placement; a page the toolbar is laid over, `.overlay`, starts at the window's top), so a page
+   as short as the window does not scroll by the chrome's height. */
+.bl-top-toolbar-screen {
+  --bl-underlay-top: var(--bl-reading-top, 0px);
+}
+.bl-top-toolbar-screen[data-top-toolbar-placement="overlay"] {
+  --bl-underlay-top: 0px;
+}
 /* The toolbar's foot in the coordinates of whatever scrolls the screen: where a row pinned in the screen holds (`.stickyIndices`, `.sticky`) and what its dock is measured
    from (`dock.ts`, `design-tokens/toolbar-dock.ts`): the frame's gap the toolbar is held at (the document's card; 0 in a bounded host's pane) and the toolbar's own row. */
 :where(.bl-top-toolbar-screen:has(> .bl-top-toolbar)) {
@@ -1967,6 +1976,14 @@
 .bl-top-toolbar:not([data-presentation="content"]) > .bl-top-toolbar-row {
   height: var(--bl-top-toolbar-row, 56px);
   min-height: 0;
+}
+/* A stacked title (`.titleLayout(.stacked)`: a portrait over the name's capsule) is taller than one row: the row is as tall as the title it holds, at
+   least one row, so a screen that keeps its content under the toolbar (the default placement) starts it below the capsule, in the flow, with no room
+   held by a box of the app's. The controls stay on the first row (a centred title's sides keep their 56, below). */
+.bl-top-toolbar[data-title-layout="stacked"]:not([data-presentation="content"])
+  > .bl-top-toolbar-row {
+  height: auto;
+  min-height: var(--bl-top-toolbar-row, 56px);
 }
 .bl-top-toolbar-leading,
 .bl-top-toolbar-trailing {
@@ -4257,7 +4274,7 @@ html.bl-root-chat > body {
    box while it sticks. Its bottom margin gives it the content's bottom inset under the page (the screen's bottom toolbar, the frame's gap and the
    room held over a tab bar: what follows the page in the flow): at the end of the scroll, where the page ends above the composer, it still reaches
    the foot of what is in sight, with no band under it. The page is still at least the window's height (`::before`, the room the view used to
-   claim). Sticky is the compositor's: no script, no repaint as the page scrolls over it. */
+   claim, less the chrome round it). Sticky is the compositor's: no script, no repaint as the page scrolls over it. */
 .bl-underlaid {
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -4275,9 +4292,19 @@ html.bl-root-chat > body {
 .bl-underlaid::before {
   content: "";
   grid-area: 1 / 1;
-  height: 100vh;
+  height: calc(
+    100vh -
+    var(--bl-underlay-top, 0px) -
+    var(--bl-chrome-bottom, 0px) -
+    var(--bl-tab-bar, 0px)
+  );
   /* biome-ignore lint/suspicious/noDuplicateProperties: the vh value is the fallback of a browser without dvh */
-  height: 100dvh;
+  height: calc(
+    100dvh -
+    var(--bl-underlay-top, 0px) -
+    var(--bl-chrome-bottom, 0px) -
+    var(--bl-tab-bar, 0px)
+  );
   visibility: hidden;
   pointer-events: none;
 }

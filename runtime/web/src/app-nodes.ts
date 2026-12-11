@@ -654,6 +654,8 @@ interface DeckOptions {
   readonly subtitle?: string | null;
   readonly onSelect: (id: string) => unknown;
   readonly onReadingChange?: ((reading: boolean) => unknown) | null;
+  /** Each new value folds the deck back to its top (the reading's close): a request, not a state. */
+  readonly foldRequest?: number | null;
 }
 
 /**
@@ -670,10 +672,10 @@ export function deckWheelTarget(at: number, delta: number, stop: number): number
 }
 
 /**
- * `SuggestionStack(cards, { greeting, subtitle, onSelect, onReadingChange })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
+ * `SuggestionStack(cards, { greeting, subtitle, onSelect, onReadingChange, foldRequest })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
  * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
- * cover opening them; a card's action chooses it; `onReadingChange` hears whether the first card has scrolled away. It is the page's
- * scroll region.
+ * cover opening them; a card's action chooses it; `onReadingChange` hears whether the first card has scrolled away, and each new
+ * `foldRequest` folds it back to its top. It is the page's scroll region.
  */
 export function SuggestionStack(
   cards: Value<readonly Suggestion[]>,
@@ -801,7 +803,11 @@ export function SuggestionStack(
   });
   // A press on the first cover opens the deck the same way.
   const open = () => glide('stop');
+  // `foldRequest`: a new value folds the deck back to its top, the way the page opened (the reading's close, a toolbar's button).
+  let folds: number | null | undefined;
   bind(options, (given) => {
+    if (folds !== undefined && given.foldRequest !== folds) glide(0);
+    folds = given.foldRequest ?? null;
     title.textContent = given.greeting;
     subtitle.textContent = given.subtitle ?? '';
     subtitle.hidden = !given.subtitle;

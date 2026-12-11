@@ -4940,7 +4940,7 @@ Takes the universal modifiers.
 
 ### `suggestionStack`
 
-- `SuggestionStack(cards: readonly SuggestionCard[], options: SuggestionStackOptions)`: Bloom `SuggestionStack` of `cards`: `greeting` (and `subtitle`) over the deck, `onSelect` the id of the card whose action is pressed (or of the only card, pressed), `onReadingChange` whether the first card has scrolled away.
+- `SuggestionStack(cards: readonly SuggestionCard[], options: SuggestionStackOptions)`: Bloom `SuggestionStack` of `cards`: `greeting` (and `subtitle`) over the deck, `onSelect` the id of the card whose action is pressed (or of the only card, pressed), `onReadingChange` whether the first card has scrolled away, each new `foldRequest` (an `Int`) folds it back to its top (the reading's close).
 
 Imported from `@oxy.so/bloom-language/suggestion-stack`.
 
