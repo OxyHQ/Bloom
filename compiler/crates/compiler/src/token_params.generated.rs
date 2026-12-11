@@ -398,8 +398,6 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "settingsSelect.size(size: controlSize)", constructor: "SettingsSelect", call: "SettingsSelect().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
     TokenParam { label: "settingsSelect.width(space)", constructor: "SettingsSelect", call: "SettingsSelect().width(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "settingsSelect.menuStyle(menuStyle)", constructor: "SettingsSelect", call: "SettingsSelect().menuStyle(@)", sets: &["menuStyle"], tokens: &[], opacity: false },
-    TokenParam { label: "settingsTextField.keyboard(keyboard)", constructor: "SettingsTextField", call: "SettingsTextField().keyboard(@)", sets: &["keyboard"], tokens: &[], opacity: false },
-    TokenParam { label: "settingsTextField.contentType(contentType)", constructor: "SettingsTextField", call: "SettingsTextField().contentType(@)", sets: &["contentType"], tokens: &[], opacity: false },
     TokenParam { label: "timeField.hourFormat(hourFormat)", constructor: "TimeField", call: "TimeField().hourFormat(@)", sets: &["hourFormat"], tokens: &[], opacity: false },
     TokenParam { label: "timeField.size(size: timeFieldSize)", constructor: "TimeField", call: "TimeField().size(@)", sets: &["timeFieldSize"], tokens: &[], opacity: false },
     TokenParam { label: "rating.countStyle(ratingCountStyle)", constructor: "Rating", call: "Rating().countStyle(@)", sets: &["ratingCountStyle"], tokens: &[], opacity: false },

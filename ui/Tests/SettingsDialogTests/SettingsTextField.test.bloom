@@ -1,0 +1,7 @@
+import SettingsDialog
+
+test("a settings field commits its draft only when it changed") {
+  #expect(settingsCommit(draft: "Ana", committed: "Ana") == none)
+  #expect(settingsCommit(draft: "Ana B", committed: "Ana") == "Ana B")
+  #expect(settingsCommit(draft: "", committed: "Ana") == "")
+}
