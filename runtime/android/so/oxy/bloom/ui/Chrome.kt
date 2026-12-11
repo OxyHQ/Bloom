@@ -174,9 +174,9 @@ enum class TitleAppearance { plain, capsule }
  * The floating islands, a full-width navigation bar, or `content`: a bar that is the view's own (`TopToolbar(Header()).presentation(.content)`), with
  * no islands, no title and no capsule, the view across the whole row below the status bar (a drawer's logo, title and row of buttons). It takes the room
  * its content measures, over which the page's content scrolls (`.scrollEdge(.softToolbar)` fades it into the bar); its `scrollEdge` is `none`,
- * `soft` or `softToolbar` (a veil under it has no row to follow).
+ * `soft` or `softToolbar` (a veil under it has no row to follow). `section`: a section's toolbar in the content where it is written ([SectionToolbar]).
  */
-enum class TopToolbarPresentation { floating, bar, navigation, content }
+enum class TopToolbarPresentation { floating, bar, navigation, content, section }
 
 /**
  * `TopToolbar(…).titleReveal(…)`: when the top toolbar's title shows. `always` and `auto` (a top toolbar with no
@@ -993,6 +993,11 @@ fun TopToolbar(
   search: (@Composable () -> Unit)? = null,
   tone: TopToolbarTone = TopToolbarTone.default,
 ) {
+  // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
+  if (presentation == TopToolbarPresentation.section) {
+    SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier)
+    return
+  }
   val m = ChromeMetrics
   RecomposeProbe.hit("TopToolbar")
   val expanded = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -1189,6 +1194,43 @@ fun TopToolbar(
         }
       }
     }
+  }
+}
+
+/**
+ * `TopToolbar(title).presentation(.section)`: the toolbar of a section of the content (a feed band's "Who to follow" and its "See more"), as
+ * SwiftUI's section header with its trailing button and the DOM's `bl-section-toolbar`: one row in the flow, as wide as its column and as tall as
+ * what it holds, with no inset (the section pads it), no edge, no Back and no close. The title is the headline in bold (16 on 24) in the text face, one line that
+ * ends in an ellipsis, a heading; the items are the Buttons as written (the control scale's sizes, not the floating chrome's islands), 8 apart.
+ */
+@Composable
+internal fun SectionToolbar(
+  title: String?,
+  titleView: (@Composable () -> Unit)?,
+  titleWeight: FontWeight?,
+  leading: (@Composable () -> Unit)?,
+  toolbar: (@Composable () -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    leading?.invoke()
+    Box(Modifier.weight(1f).semantics { heading() }) {
+      when {
+        titleView != null -> titleView()
+        title != null -> BasicText(
+          title,
+          style = Font.headlineBold.copy(color = Colors.foreground, fontFamily = BloomFonts.sans(), lineHeight = 24.sp)
+            .let { if (titleWeight != null) it.copy(fontWeight = titleWeight) else it },
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+    toolbar?.invoke()
   }
 }
 

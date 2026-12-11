@@ -3820,12 +3820,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .sm }
   }
 
-  /// `topToolbarPresentation`: 4 token(s).
+  /// `topToolbarPresentation`: 5 token(s).
   public enum TopToolbarPresentation: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case floating = "floating"
     case bar = "bar"
     case navigation = "navigation"
     case content = "content"
+    case section = "section"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .floating }

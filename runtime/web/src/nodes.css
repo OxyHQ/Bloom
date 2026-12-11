@@ -2120,6 +2120,37 @@
 .bl-top-toolbar[data-presentation="content"]::before {
   display: none;
 }
+/* A section's toolbar (`.presentation(.section)`, `top-toolbar.ts`): its title and its items in the flow of the content, as wide as the column
+   that holds it and as tall as what it holds: no inset (the section pads it), no safe area, no row height, no edge. The title is the
+   headline in bold (16 on 24) in the text face (a section heading reads with its content, not as the screen's title), one line that ends in an
+   ellipsis; the items keep their own look. */
+.bl-section-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+.bl-section-toolbar > .bl-top-toolbar-row {
+  min-height: 0;
+  padding-inline: 0;
+}
+.bl-section-toolbar .bl-top-toolbar-title {
+  font-family: var(--bloom-font-sans);
+  font-weight: 700;
+  line-height: 24px;
+}
+.bl-section-toolbar .bl-top-toolbar-title-text {
+  align-items: flex-start;
+}
+/* A title the app draws (a view: a title with its count, a title over a line) is drawn as it is: its texts keep their own lines. */
+.bl-section-toolbar
+  :is(.bl-top-toolbar-title, .bl-top-toolbar-title-text, .bl-top-toolbar-title-name):has(> *) {
+  white-space: normal;
+}
+.bl-section-toolbar :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty,
+.bl-section-toolbar[data-empty] {
+  display: none;
+}
 /* The edge is the bar's own layer, fixed to the bar: a plain gradient of the surface it sits on (`--bl-edge-fade`, `design-tokens/progressive-edge.ts`),
    whole at the covered edge, gone at the reading edge. No blur. A soft edge (`softToolbar`) is the same layer on any top toolbar but a content one's. */
 .bl-top-toolbar:not(

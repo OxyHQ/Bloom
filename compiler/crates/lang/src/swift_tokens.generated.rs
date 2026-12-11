@@ -288,7 +288,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("toolbarSpacer", &[("fixed", "fixed"), ("flexible", "flexible")]),
     ("tooltipSide", &[("top", "top"), ("bottom", "bottom")]),
     ("tooltipSize", &[("sm", "sm"), ("md", "md")]),
-    ("topToolbarPresentation", &[("floating", "floating"), ("bar", "bar"), ("navigation", "navigation"), ("content", "content")]),
+    ("topToolbarPresentation", &[("floating", "floating"), ("bar", "bar"), ("navigation", "navigation"), ("content", "content"), ("section", "section")]),
     ("topToolbarTone", &[("default", "default"), ("onImage", "onImage")]),
     ("tracking", &[("tight", "tight"), ("wide", "wide"), ("wider", "wider"), ("widest", "widest")]),
     ("tripCardOrientation", &[("auto", "auto"), ("horizontal", "horizontal"), ("vertical", "vertical")]),
