@@ -234,7 +234,10 @@ describe('the stylesheet', () => {
     const end = STYLESHEET.indexOf('/*end*/', start);
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
-    return STYLESHEET.slice(start, end).replace(/\}(?=[^}])/g, '}\n');
+    // A rule per line, as the golden was written (the generator already ends each top-level rule on its own line: `minify`).
+    return STYLESHEET.slice(start, end)
+      .replace(/\}\n/g, '}')
+      .replace(/\}(?=[^}])/g, '}\n');
   }
 
   it('is the shipped CSS, as a golden, and only for a page that draws a toast', () => {

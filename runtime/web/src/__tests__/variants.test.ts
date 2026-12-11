@@ -140,7 +140,8 @@ describe('a state variant', () => {
 
   it('has a part per state, with the state’s own selector', () => {
     const part = (state: string) =>
-      STYLESHEET.split(`/*needs:bl-when,${state}*/`)[1]!.split('/*end*/')[0]!;
+      // The generator ends each top-level rule on its own line (`minify`); the part is read as one run.
+      STYLESHEET.split(`/*needs:bl-when,${state}*/`)[1]!.split('/*end*/')[0]!.replace(/\}\n/g, '}');
     expect(part('hovered').startsWith('@media(hover:hover)')).toBe(true);
     expect(part('hovered')).toContain(
       '.bl-v-hovered-background-color:hover{background-color:var(--bl-v-hovered-background-color)!important}',

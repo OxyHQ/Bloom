@@ -1,0 +1,3 @@
+# The DOM runtime's generated modules (runtime/web/scripts/dom/generate.ts). They are written a rule per line so two changes to different
+# rules of nodes.css merge; on a conflict in one of them, take either side and run `bun run generate:dom` in runtime/web (its `--check` is CI's).
+runtime/web/src/*.generated.ts linguist-generated=true
