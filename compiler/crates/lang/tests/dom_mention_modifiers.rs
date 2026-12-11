@@ -352,3 +352,23 @@ fn a_cutout_is_drawn_with_its_declared_geometry() {
     let wrong = build("cutout-words", &view("Text(\"x\").cutout(diameter: \"wide\")"));
     assert!(!wrong.diagnostics.is_empty(), "a diameter is a number");
 }
+
+/// `Icon(.liveRoom)` and `Icon(.liveRoomFill)` (Mention's Live Rooms: a speech bubble with three sound bars, its outline and its fill) are
+/// glyphs of Bloom's own set, so they theme and size as every icon does; a tab or an action named `.liveRoom` selects as the fill.
+#[test]
+fn the_live_room_glyphs_are_bloom_s_own() {
+    let out = build(
+        "live-room",
+        &view(
+            "HStack {\n      Icon(.liveRoom).size(.lg)\n      Icon(.liveRoomFill)\n      ActionBar { Action(.liveRoom, \"Rooms\").active(true) }\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Icon(LiveRoomIcon)"), "{}", out.code);
+    assert!(out.code.contains("Icon(LiveRoomFillIcon)"), "{}", out.code);
+    assert!(
+        out.code.contains("m$activeIcon(Action(LiveRoomIcon, \"Rooms\"), LiveRoomFillIcon)"),
+        "{}",
+        out.code
+    );
+}

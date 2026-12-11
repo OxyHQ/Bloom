@@ -8,6 +8,8 @@ pub const ICONS: &[&str] = &[
     "GifAttachmentIcon",
     "LikeFillIcon",
     "LikeIcon",
+    "LiveRoomFillIcon",
+    "LiveRoomIcon",
     "MediaAttachmentIcon",
     "MenuIcon",
     "ReplyIcon",
