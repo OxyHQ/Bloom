@@ -13,3 +13,10 @@ test("a row's badge is said after its name, as a bottom bar's tab says it") {
   #expect(sidebarItemName(row(TabBadge.count(3))) == "Activity, 3 new")
   #expect(sidebarItemName(row(TabBadge.count(250))) == "Activity, 99+ new")
 }
+
+test("a team's menu is named by its own label, else after the team") {
+  #expect(SidebarMessages().teamMenu("Acme") == "Acme menu")
+  let team = SidebarTeam(name: "Acme", menu: { EmptyView() })
+  #expect(team.menuLabel == none)
+  #expect(!team.person)
+}

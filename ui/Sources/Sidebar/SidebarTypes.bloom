@@ -40,6 +40,22 @@ public struct SidebarLogo {
   public var wordmark: String? = none
 }
 
+/// The team at the top of the sidebar (`team` with `teamPlacement="topToolbar"`): the active workspace as a switcher, its picture and its name, and the menu it opens.
+/// The menu's rows are the app's (`menu`: its workspaces to switch between, each an `Item` with its `.avatar`, `.subtitle` and `.checked`, then its own actions in a
+/// `Section`); the sidebar draws the trigger, names the menu and places it.
+public struct SidebarTeam {
+  public let name: String
+  /// Its picture (`avatar`): the picture, else the initial of the name on its tint; the skeleton disc while it loads.
+  public var avatar: DestinationAvatar? = none
+  /// A person's own workspace (`avatar.shape: 'circle'`): its picture is round, as a person's is. A team, a workspace or an organisation is the squircle, so it
+  /// reads apart from a person in the same menu.
+  public var person: Bool = false
+  /// Names the menu the switcher opens (`menuLabel`); "<name> menu" without one.
+  public var menuLabel: String? = none
+  /// The menu's rows.
+  public let menu: () -> View
+}
+
 /// The persistent primary action (`primaryAction`): a glyph and a label that collapses to the named glyph.
 public struct SidebarAction {
   public let icon: () -> View
