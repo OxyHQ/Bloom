@@ -150,6 +150,7 @@ pub(crate) const NODES: &[&str] = &[
     "SuggestionStack",
     // A card's and a list's rows and groups (`rows.ts`).
     "IconCircle",
+    "GroupedSectionIcon",
     "ButtonGroup",
     "ListItem",
     // A post's engagement row (`actions.ts`).

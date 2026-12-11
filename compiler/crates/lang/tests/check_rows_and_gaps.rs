@@ -31,6 +31,8 @@ fn a_name_in_a_row_declares_a_line_limit() {
         // Not a name, or not in a row.
         "HStack { Text(\"\\(count)\") }",
         "VStack { Text(name) }",
+        // A heading may take the lines its words need.
+        "HStack { Text(name).role(.header) }",
     ] {
         assert!(!warns_identity(body), "{body}: {:#?}", problems(body));
     }
@@ -50,6 +52,7 @@ fn an_empty_box_given_a_size_is_a_gap_made_by_hand() {
         "VStack {}.frame(height: .xs).background(.border)",
         "HStack { Text(\"a\"); Spacer(); Text(\"b\") }",
         "VStack(spacing: .lg) { Text(\"a\"); Text(\"b\") }",
+        "ZStack {}.frame(width: .full, height: .full).drag { d in }",
     ] {
         assert!(!problems(body).iter().any(|p| p.contains("a gap made by hand")), "{body}");
     }
