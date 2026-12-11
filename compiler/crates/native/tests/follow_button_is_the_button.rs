@@ -32,6 +32,17 @@ fn the_follow_button_is_the_button_with_its_words_in_the_label() {
         follow.contains("buttonType(rung)"),
         "FollowButton's words do not take the Button's label type:\n{follow}"
     );
+    // Its semibold is the Button's own `.weight`, handed to the Button, not a type of its own.
+    assert!(
+        follow.contains("weight: FontWeight? = Weight.semibold"),
+        "FollowButton's label is not semibold by default:\n{follow}"
+    );
+    assert!(
+        follow.contains("    weight = weight,"),
+        "FollowButton does not hand its weight to the Button:\n{follow}"
+    );
+    let button = function(&views, "fun Button(\n  label: String,");
+    assert!(button.contains("weight: FontWeight? = null"), "Button takes no `.weight` of its own:\n{button}");
     for own in [
         ".height(",
         ".padding(",

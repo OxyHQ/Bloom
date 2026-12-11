@@ -1696,10 +1696,12 @@ fun Button(
   colors: Pair<Color, Color>? = null,
   // `.onLongPress { }`: a hold runs it and not the press.
   onLongPress: (() -> Unit)? = null,
+  // `.weight(.semibold)`: the label's weight over its size's (a follow toggle's semibold, the old kit's `FollowLabel`).
+  weight: FontWeight? = null,
 ) {
-  val (font, weight) = buttonType(size)
+  val (font, rungWeight) = buttonType(size)
   Button(
-    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight))) },
+    content = { BasicText(label, style = wholePx(font.copy(color = currentForeground, fontWeight = weight ?: rungWeight))) },
     onPress, size, style, tint, loading = loading, pressed = pressed, selected = selected, fullWidth = fullWidth, inverted = inverted, linkTone = linkTone, link = link, modifier = modifier, shape = shape, decoration = decoration,
     colors = colors, onLongPress = onLongPress,
   )
@@ -1778,6 +1780,8 @@ fun Button(
   height: Dp? = null,
   // Its side room in place of its rung's, where the row that lays it out says (a post's action: the original EngagementBar's 6).
   padding: Dp? = null,
+  // `.weight(.semibold)`: the weight its texts take when they name none (their size's type at that weight).
+  weight: FontWeight? = null,
 ) {
   // `.selected` is `.pressed`; `.fullWidth()` the stack's width.
   @Suppress("NAME_SHADOWING")
@@ -1892,6 +1896,8 @@ fun Button(
           CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
         } else if (bare) {
           CompositionLocalProvider(LocalForeground provides color, LocalButtonGap provides 4.dp) { content() }
+        } else if (weight != null) {
+          CompositionLocalProvider(LocalForeground provides color, LocalLabelType provides (buttonType(size).first to weight)) { content() }
         } else {
           CompositionLocalProvider(LocalForeground provides color) { content() }
         }
@@ -2580,8 +2586,9 @@ fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier
 /**
  * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
  * Bloom's one [Button] as a toggle whose label slides from [label] to [followingLabel], 8 points
- * and a fade over 180 ms. It is `subtle` and `support` by default, at `sm`; every size, shape,
- * paint and the label's type are the Button's, and while [following] it takes the Button's
+ * and a fade over 180 ms. It is `subtle` and `support` by default, at `sm`, its label semibold
+ * (the Button's own `.weight`, the old kit's `FollowLabel`); every size, shape, paint and the
+ * label's type are the Button's, and while [following] it takes the Button's
  * `pressed` paint. A press writes the binding's opposite; a disabled or loading one takes no
  * press. Its label is the longer word's width, so it does not jump as it toggles.
  */
@@ -2598,6 +2605,8 @@ fun FollowButton(
   size: FollowButtonSize = FollowButtonSize.sm,
   loading: Boolean = false,
   modifier: Modifier = Modifier,
+  // The label's weight, the Button's own `.weight`: semibold by default, as the old kit's `FollowLabel`.
+  weight: FontWeight? = Weight.semibold,
 ) {
   val on = following.get()
   val progress by androidx.compose.animation.core.animateFloatAsState(
@@ -2616,8 +2625,8 @@ fun FollowButton(
   // the Button's; the toggle only lays its two words in the label, the button's own type and ink.
   Button(
     content = {
-      val (font, weight) = buttonType(rung)
-      val text = font.copy(color = currentForeground, fontWeight = weight)
+      val (font, rungWeight) = buttonType(rung)
+      val text = font.copy(color = currentForeground, fontWeight = weight ?: rungWeight)
       // Both labels laid out: the label is the longer one's width; each slides and fades by progress.
       Box(Modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         BasicText(
@@ -2646,6 +2655,7 @@ fun FollowButton(
     tint = tint,
     loading = loading,
     pressed = on && !loading,
+    weight = weight,
     modifier = modifier
       .bloomDisabled(disabled)
       .semantics(mergeDescendants = true) {

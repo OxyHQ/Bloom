@@ -70,6 +70,8 @@ describe('FollowButton', () => {
       expect(label.style.fontWeight).toBe('');
       expect(label.style.lineHeight).toBe('');
     }
+    // Semibold by default, through the Button's own `.weight` (the old kit's `FollowLabel`), which the labels inherit.
+    expect(button.dataset.blWeight).toBe('semibold');
     // No surface of its own: no inline paint, height, padding, border or corner on the button.
     for (const prop of [
       'background',

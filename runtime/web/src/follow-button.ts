@@ -4,7 +4,8 @@
 //
 //   labels    both laid out in one cell, so the button is the longer one's width and never jumps as it toggles; the one shown
 //             slides in 8 and fades over 180 ms (`ease-out`), the other slides out; no motion under reduced motion. They are the
-//             button's own label: its type, its padding and its ink at each size, nothing of their own (ADR 0015's one Button).
+//             button's own label: its type, its padding and its ink at each size, nothing of their own (ADR 0015's one Button),
+//             semibold by default through the Button's `.weight`.
 //   paint     `subtle` and `support` at `sm` by default (each of `.style`, `.tint`, `.size`, `.shape` the Button's own); while
 //             following, the Button's `.pressed` paint (`bl-pressed`: the rest fill 8% toward black, as Android's `selected`).
 //   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: it never
@@ -15,6 +16,7 @@
 // state or the locale, and each field is then read through it, so a label in the app's language is the one drawn, not `Follow`.
 
 import { bind, el } from './core';
+import { m$weight } from './modifiers';
 import { Button, own, type BloomElement } from './nodes';
 import { $r, $v, isGetter, type Value } from './reactive';
 
@@ -75,6 +77,9 @@ export function FollowButton(
   base.style?.('subtle' as never);
   base.tint?.('support' as never);
   base.size?.('sm' as never);
+  // Semibold by default, as the old kit's `FollowLabel`: the Button's own `.weight` (the universal text trait), which an app's
+  // `.weight(…)` on the toggle replaces.
+  m$weight(e, 'semibold');
 
   let on = false;
   let idleText = 'Follow';
