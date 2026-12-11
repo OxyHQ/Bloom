@@ -6561,6 +6561,11 @@ a.bl-button[aria-disabled="true"] {
 .bl-button-group > [hidden] {
   display: none;
 }
+/* A group the context leaves with no segment at all (Ask Alia's recent chats and new chat, both out) is no island: no room, no rim, no
+   sliver of glass at the toolbar's end. */
+.bl-button-group:empty {
+  display: none;
+}
 .bl-button-group:not(.bl-group-flush, .bl-group-separated)
   > :not([hidden])
   ~ :not([hidden])::before {

@@ -648,11 +648,12 @@ interface Suggestion {
   readonly actionLabel: string;
 }
 
-/** The deck's own words and what choosing a card does. */
+/** The deck's own words, what choosing a card does, and who hears that the first card has scrolled away (the reading). */
 interface DeckOptions {
   readonly greeting: string;
   readonly subtitle?: string | null;
   readonly onSelect: (id: string) => unknown;
+  readonly onReadingChange?: ((reading: boolean) => unknown) | null;
 }
 
 /**
@@ -669,9 +670,10 @@ export function deckWheelTarget(at: number, delta: number, stop: number): number
 }
 
 /**
- * `SuggestionStack(cards, { greeting, subtitle, onSelect })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
+ * `SuggestionStack(cards, { greeting, subtitle, onSelect, onReadingChange })`: the welcome's deck (`suggestion-stack/SuggestionStack.web.tsx`): a
  * greeting over cards that stack as covers and fan open as the page scrolls (a CSS scroll timeline, no script), the first one's
- * cover opening them; a card's action chooses it. It is the page's scroll region.
+ * cover opening them; a card's action chooses it; `onReadingChange` hears whether the first card has scrolled away. It is the page's
+ * scroll region.
  */
 export function SuggestionStack(
   cards: Value<readonly Suggestion[]>,
@@ -775,6 +777,28 @@ export function SuggestionStack(
     { passive: false },
   );
   const choose = (id: string) => void $v(options).onSelect(id);
+  // `onReadingChange`: whether the first card's leading edge has scrolled out of the scroller, as on the native apps (`SuggestionStack.kt`,
+  // `SuggestionStack.swift`), so a screen can change its toolbar while the cards are read. An observer on the stage's top mark says when it
+  // crosses: nothing runs as the page scrolls. Leaving the page ends the reading.
+  let reading = false;
+  const tell = (now: boolean) => {
+    if (now === reading) return;
+    reading = now;
+    void $v(options).onReadingChange?.(now);
+  };
+  const sight =
+    typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+          if (!entry) return;
+          const top = box()?.getBoundingClientRect().top ?? 0;
+          tell(!stage.hidden && !entry.isIntersecting && entry.boundingClientRect.top < top);
+        })
+      : undefined;
+  sight?.observe(marker);
+  onCleanup(() => {
+    sight?.disconnect();
+    tell(false);
+  });
   // A press on the first cover opens the deck the same way.
   const open = () => glide('stop');
   bind(options, (given) => {

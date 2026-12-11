@@ -145,6 +145,7 @@ its glyph, its states), at the control size the group stands at, and the island 
 | A switch as a segment, a glyph in its knob | `Toggle` in a `ButtonGroup` (36 by 20, knob 16), `.thumbIcon(glyph)` | `Toggle(…, thumbIcon = …)` in a group | the system switch |
 | A badge on a glyph button ("4K", a count) | `Button(…).badge(text)` (`.bl-button-badge`, a layer of the button's cell) | `ChromeButton(…, badge = …)` (`ChromeBadge`) | `.bloomBadge(text)` |
 | A segment the context leaves out | `hidden`: no room and no hairline (the line is drawn between shown segments) | an `if` | an `if` |
+| A group the context leaves with no segment | no island: no room, no rim (`.bl-button-group:empty`) | an empty `Row` of no width | nothing |
 
 ## 8. The content's bottom inset is the host's
 
