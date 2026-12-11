@@ -1,6 +1,6 @@
 ---
 title: Releasing Bloom
-description: How a change records its changelog entry (a fragment in changes/), and how a release PR decides the versions, compiles the fragments and publishes every package through CI.
+description: How a change records its changelog entry (a fragment in changes/), and how a release pull request decides the versions, compiles the fragments and publishes every package through CI.
 ---
 
 # Releasing Bloom
@@ -28,8 +28,8 @@ CI (`bun run changelog:check`, in the build job) fails a PR that:
 
 ## A release
 
-One release PR at a time, branched from `main` in a worktree. If another release PR is open, it
-goes first.
+One release at a time, made in a worktree on `origin/main` and shipped like any change
+(`scripts/ship.sh`, through the merge queue).
 
 1. **See what is pending.** `bun run changelog:plan` lists each package's fragments and the
    version their largest bump asks for, from the package's last released heading.
@@ -43,7 +43,7 @@ goes first.
      compiler's version.
 
    A package can be released with no fragment of its own (the compiler for a new spec). Its
-   CHANGELOG entry is then written in the release PR by hand.
+   CHANGELOG entry is then written in the release pull request by hand.
 3. **Compile the fragments.** `bun run changelog:release` writes each package's section under its
    new version (Bloom's names the packages released beside it) and deletes the fragments. It
    refuses, and changes nothing, when a package is not bumped yet or is bumped less than its
@@ -53,9 +53,10 @@ goes first.
 4. **Regenerate and gate.** `bun install` (the lockfile's workspace versions), `bun run build`
    (the task catalog's version, `verify:package`), `bun run lint`, `bun run typescript` and
    `bun run test`, plus the changed packages' own tests.
-5. **Merge.** Open the PR, titled with every version (`chore(release): Bloom 23.10.0, the language
-   1.8.0`), and enqueue it (`gh pr merge <n> --squash`). After the merge, check each package in the
-   release job's log (`+ @oxy.so/<name>@<version>`) and with `npm view <name> version`.
+5. **Ship.** Commit it titled with every version (`chore(release): the language compiler 2.1.0, the
+   language 3.1.0`) and ship it (`scripts/ship.sh --wait`). Once the queue merged it, Release packages
+   publishes it; check each package in the release job's log (`+ @oxy.so/<name>@<version>`) and with
+   `npm view <name> version`.
 
 ## The VS Code extension
 
@@ -66,9 +67,9 @@ stays `private: true` (Oxy's npm release would otherwise try to publish it) and 
 fragment. Its version is its own, and the same rule holds: a version merged to `main` is the
 release.
 
-- **A release** is a PR from `main` that bumps `tools/vscode/package.json`'s `version`
+- **A release** is a pull request to `main` that bumps `tools/vscode/package.json`'s `version`
   alone (a fix is a patch, a feature a minor), titled `chore(release): the VS Code extension
-  0.2.0`, its body listing what changed for people using it. Enqueue it as any PR.
+  0.2.0`, its body listing what changed for people using it, shipped as any change (`scripts/ship.sh`).
 - **What runs**: on that push to `main`, [`vscode-extension-release.yml`](../.github/workflows/vscode-extension-release.yml)
   asks both registries whether they have the version. When one does not, it waits for Validate
   Bloom to have passed on the commit (the npm release's own check), packages one `.vsix` with the

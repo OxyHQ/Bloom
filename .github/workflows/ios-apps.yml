@@ -10,7 +10,7 @@ name: iOS apps
 # The screenshots are the run's artifact `ios-screenshots`.
 on:
   push:
-    branches: [bloom]
+    branches: [main]
     paths:
       - 'compiler/crates/native/src/swift/**'
       - 'compiler/crates/native/build.rs'
@@ -42,7 +42,7 @@ on:
 permissions:
   contents: read
 
-# On `bloom`, where pushes come minutes apart, a run is never cancelled: the next waits and only the newest waiting one
+# On `main`, where pushes come minutes apart, a run is never cancelled: the next waits and only the newest waiting one
 # runs (a cancelled run left no result at all); a pull request's newer commit cancels its older run.
 concurrency:
   group: ios-apps-${{ github.ref }}
