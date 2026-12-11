@@ -229,8 +229,13 @@ pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
     let base = &site.base;
     let lang = escape(&site.lang);
     let head = site.head();
+    let mark = site
+        .signed_in
+        .as_ref()
+        .map(|m| format!("<script>{}</script>", signed_in_mark(m)))
+        .unwrap_or_default();
     format!(
-        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{prepaint}</script><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{prepaint}</script>{mark}<script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -294,6 +299,20 @@ pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 /// The browser's chrome is the saved colour from the first paint too: each `theme-color` tag of the head the page's background in its scheme (both the chosen
 /// scheme's when the app chose one) and `color-scheme` the chosen scheme, so a person's own colour (Mention's preset) never flashes the build's in the address bar.
 const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';var d=t.scheme==='light'||t.scheme==='dark'?t.scheme:'';if(t.bg&&ok(t.bg[0])&&ok(t.bg[1])){var m=document.querySelectorAll('meta[name=theme-color]');for(var i=0;i<m.length;i++){var k=d?d==='dark':/dark/.test(m[i].getAttribute('media')||'');m[i].setAttribute('content',t.bg[k?1:0])}}if(d){var n=document.querySelector('meta[name=color-scheme]');if(n)n.setAttribute('content',d)}if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
+
+/// The page's signed-in mark (bloom.json's `web.signedIn`): before any script of the app runs, the root gets `data-bloom-signed-in` when
+/// `localStorage[storage]` is JSON with one of `anyOf` set, so a first frame rendered for signed-out readers is hidden from a signed-in
+/// one by a style (`[data-bloom-signed-in] #first-frame{display:none}`) and never flashes. A script of the build's own page, so the
+/// edge Worker's Content Security Policy allows it by its hash; nothing the document origin sends needs to run. The key and the fields
+/// are checked names (no quote), written in as they are.
+pub(crate) fn signed_in_mark(mark: &bloom_lang::layout::SignedInMark) -> String {
+    let fields: Vec<String> = mark.any_of.iter().map(|f| format!("a['{f}']")).collect();
+    format!(
+        "(function(){{try{{var a=JSON.parse(localStorage.getItem('{}')||'null');if(a&&typeof a==='object'&&({}))document.documentElement.setAttribute('data-bloom-signed-in','')}}catch(e){{}}}})();",
+        mark.storage,
+        fields.join("||")
+    )
+}
 
 const BOOT_GUARD: &str = "(function(){function fail(){var r=document.getElementById('root');if(r&&!r.firstChild){var m=document.createElement('p');m.setAttribute('role','alert');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m);}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.';}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(document.getElementById('root')&&!document.getElementById('root').firstChild))fail();},true);window.addEventListener('unhandledrejection',function(){var r=document.getElementById('root');if(r&&!r.firstChild)fail();});})();";
 
@@ -1066,6 +1085,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_signed_in_mark_is_a_script_of_the_page_only_when_bloom_json_asks() {
+        let mark = bloom_lang::layout::SignedInMark {
+            storage: "oxy.auth.v1".into(),
+            any_of: vec!["sessionId".into(), "userId".into()],
+        };
+        let script = signed_in_mark(&mark);
+        assert!(script.contains("localStorage.getItem('oxy.auth.v1')"), "{script}");
+        assert!(script.contains("(a['sessionId']||a['userId'])"), "{script}");
+        assert!(script.contains("setAttribute('data-bloom-signed-in','')"), "{script}");
+        let mut site = crate::site::Site::plain("Demo", "/");
+        assert!(!index_html_with(&site, "").contains("data-bloom-signed-in"));
+        site.signed_in = Some(mark);
+        let page = index_html_with(&site, "");
+        assert!(page.contains(&format!("<script>{script}</script>")), "{page}");
+        // Before the boot guard and the entry, after the theme's prepaint.
+        assert!(page.find(&script).unwrap() < page.find("The app could not start").unwrap());
+    }
 
     /// The page paints the colour it saved last time before any script runs: the head script reads the runtime's key and writes the runtime's style,
     /// after the stylesheet so its variables win, and before the entry.

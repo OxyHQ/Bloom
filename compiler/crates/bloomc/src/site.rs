@@ -41,6 +41,9 @@ pub struct Site {
     /// What the page paints before any script runs when the browser has saved nothing of the app's own colour yet (`App(colorPreset:)`): the JSON the runtime saves
     /// (`dom/theme-prepaint.ts`), the preset's page background and text in each scheme.
     pub page_theme: Option<String>,
+    /// bloom.json's `web.signedIn`: the page marks its root `data-bloom-signed-in` before any script of the app runs when this browser
+    /// keeps a session under that key ([`crate::dom::signed_in_mark`]).
+    pub signed_in: Option<bloom_lang::layout::SignedInMark>,
     /// The launch background the manifest names (`splash:`), else the light theme colour.
     pub background: String,
     /// `--base`, with a leading and a trailing slash.
@@ -136,6 +139,7 @@ impl Site {
             theme_light: "#ffffff".into(),
             theme_dark: "#000000".into(),
             page_theme: None,
+            signed_in: None,
             background: "#ffffff".into(),
             base: crate::dom::normalize_base(base),
             url: None,
@@ -191,6 +195,9 @@ impl Site {
         };
         if let Some(file) = &app.social_image {
             site.social = Some(Social::read(root, file, app.social_image_alt.as_deref())?);
+        }
+        if let Ok(manifest) = std::fs::read_to_string(root.join("bloom.json")) {
+            site.signed_in = bloom_lang::layout::web_settings(&manifest).ok().and_then(|web| web.signed_in);
         }
         let Some(icon) = app.icon.as_deref() else { return Ok(site) };
         let path = root.join(icon);

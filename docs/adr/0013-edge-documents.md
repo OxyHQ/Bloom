@@ -54,6 +54,12 @@ widened by the sources listed (`connect`, `images`, `media`, `fonts`, `scripts`,
 No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers its opener through `window.opener`. When the build's page cannot be read the
 answer is a 503, never a page without its policy.
 
+`signedIn` (`{ "storage": "oxy.auth.v1", "anyOf": ["sessionId", "userId"] }`) is how the page knows, before any script of the app runs, that
+the reader is signed in: the build's page carries a small script that marks its root `data-bloom-signed-in` when that `localStorage` key holds
+JSON with one of those fields set. A document origin that renders a first frame for signed-out readers hides it from a signed-in one with a
+style (`[data-bloom-signed-in] #first-frame{display:none}`), so it never flashes; the script is the build's own, so `security`'s policy allows
+it by its hash, and the origin sends no script of its own.
+
 ### The Worker
 
 `bloom build web` writes `.bloom/dist/web-worker/index.js` (the logic: `compiler/crates/bloomc/src/dom/edge-worker.js`, with the app's `web` and

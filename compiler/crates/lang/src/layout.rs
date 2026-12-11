@@ -58,7 +58,8 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security"];
+const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security", "signedIn"];
+const SIGNED_IN_KEYS: &[&str] = &["storage", "anyOf"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: `sensitive`, and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] =
@@ -1036,6 +1037,17 @@ pub struct WebSettings {
     /// The security headers the Worker sends on every answer (a Content Security Policy with the hashes of the page's own
     /// inline scripts, HSTS, framing, sniffing and referrer rules); none when `web.security` is not written.
     pub security: Option<WebSecurity>,
+    /// How the page knows, before any script of the app runs, that the reader is signed in (`web.signedIn`): the build's page marks
+    /// its root `data-bloom-signed-in` when this browser keeps a session there, so a first frame rendered for signed-out readers (a
+    /// document origin's) can be hidden from a signed-in one with a style, and never flashes.
+    pub signed_in: Option<SignedInMark>,
+}
+
+/// `web.signedIn`: the `localStorage` key a session is kept under, and the fields of its JSON of which one is set when it is a session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SignedInMark {
+    pub storage: String,
+    pub any_of: Vec<String>,
 }
 
 /// `web.security`.
@@ -1266,7 +1278,74 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
     if let Some(security) = value.get("security") {
         settings.security = web_security_of(security, errors);
     }
+    if let Some(mark) = value.get("signedIn") {
+        settings.signed_in = signed_in_of(mark, errors);
+    }
     settings
+}
+
+/// `web.signedIn`, or none after naming its first mistake.
+fn signed_in_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<SignedInMark> {
+    let Kind::Object(members) = &value.kind else {
+        errors.push(
+            error("B0811", value.span, "`web.signedIn` is an object")
+                .label(format!("this is {}", value.describe()))
+                .help("write `{ \"storage\": \"oxy.auth.v1\", \"anyOf\": [\"sessionId\", \"userId\"] }`"),
+        );
+        return None;
+    };
+    unknown_keys(members, SIGNED_IN_KEYS, "`web.signedIn`", errors);
+    let name_ok = |s: &str, extra: &str| {
+        !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+    };
+    let storage = match value.get("storage").and_then(|s| s.as_str().map(|t| (s, t))) {
+        Some((_, text)) if name_ok(text, "._:-") => text.to_string(),
+        Some((s, _)) => {
+            errors.push(
+                error(
+                    "B0811",
+                    s.span,
+                    "`web.signedIn.storage` is a localStorage key: letters, digits, `.`, `_`, `:`, `-`",
+                )
+                .label("this key"),
+            );
+            return None;
+        }
+        None => {
+            errors.push(
+                error("B0812", value.span, "`web.signedIn` has no `storage`")
+                    .label("the localStorage key the session is kept under"),
+            );
+            return None;
+        }
+    };
+    let mut any_of = Vec::new();
+    match value.get("anyOf").map(|v| (v, &v.kind)) {
+        Some((_, Kind::Array(items))) => {
+            for item in items {
+                match item.as_str() {
+                    Some(field) if name_ok(field, "_") => any_of.push(field.to_string()),
+                    _ => errors.push(
+                        error("B0811", item.span, "a field of `web.signedIn.anyOf` is a JSON field name")
+                            .label("this field"),
+                    ),
+                }
+            }
+        }
+        Some((v, _)) => errors.push(
+            error("B0811", v.span, "`web.signedIn.anyOf` is a list of field names")
+                .label(format!("this is {}", v.describe())),
+        ),
+        None => {}
+    }
+    if any_of.is_empty() {
+        errors.push(
+            error("B0812", value.span, "`web.signedIn` names no field of the session (`anyOf`)")
+                .label("a field that is set only in a session"),
+        );
+        return None;
+    }
+    Some(SignedInMark { storage, any_of })
 }
 
 /// `web.security`, or none after naming its first mistake.
@@ -1365,6 +1444,31 @@ mod web_tests {
             })
         );
         assert_eq!(web_settings(r#"{ "web": {} }"#).unwrap().security, None);
+        let mark = web_settings(
+            r#"{ "web": { "signedIn": { "storage": "oxy.auth.v1", "anyOf": ["sessionId", "userId"] } } }"#,
+        )
+        .unwrap()
+        .signed_in
+        .unwrap();
+        assert_eq!(
+            mark,
+            SignedInMark { storage: "oxy.auth.v1".into(), any_of: vec!["sessionId".into(), "userId".into()] }
+        );
+        assert!(
+            web_settings(r#"{ "web": { "signedIn": { "storage": "a'b", "anyOf": ["x"] } } }"#)
+                .unwrap_err()
+                .contains("localStorage key")
+        );
+        assert!(
+            web_settings(r#"{ "web": { "signedIn": { "storage": "k" } } }"#)
+                .unwrap_err()
+                .contains("no field")
+        );
+        assert!(
+            web_settings(r#"{ "web": { "signedIn": { "storage": "k", "anyOf": ["a-b"] } } }"#)
+                .unwrap_err()
+                .contains("field name")
+        );
         let said = |json: &str| web_settings(json).unwrap_err();
         assert!(
             said(r#"{ "web": { "security": { "scripts": ["'unsafe-eval'"] } } }"#).contains("is a keyword")

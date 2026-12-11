@@ -129,6 +129,7 @@ mod tests {
             redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
             not_found: vec!["/clips".into()],
             security: None,
+            signed_in: None,
         };
         let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()])));
         assert!(!worker.contains("bloom:test-only"));

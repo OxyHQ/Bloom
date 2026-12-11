@@ -100,6 +100,20 @@
             }
           }
         },
+        "signedIn": {
+          "description": "How the page knows, before any script of the app runs, that the reader is signed in: the build's page marks its root `data-bloom-signed-in` when `localStorage[storage]` is JSON with one of `anyOf` set, so a first frame rendered for signed-out readers can be hidden from a signed-in one by a style and never flashes. A script of the build's own page, allowed by its hash under `security`.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["storage", "anyOf"],
+          "properties": {
+            "storage": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,64}$" },
+            "anyOf": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$" }
+            }
+          }
+        },
         "notFound": {
           "description": "Addresses a route of the app draws that are still no page (`/clips`, which the app sends on to a clip): the Worker answers them 404 with `noindex`, the body still the app. Written as the file routes are (`/clips/[id]/[index]`).",
           "type": "array",
