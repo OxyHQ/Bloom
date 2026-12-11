@@ -59,7 +59,7 @@ fn explicit_type_arguments_build_the_class() {
     );
     assert!(out.code.contains("messages: Box<Message> = Box$$init((m: Message) => m.id);"), "{}", out.code);
     assert!(
-        out.code.contains("$state<Box<Message>>(\"list:Box<Message>\", Box$$init($fn0))"),
+        out.code.contains("$state<Box<Message>>(\"list:Box<Message>\", $untrack(() => (Box$$init($fn0))))"),
         "{}",
         out.code
     );

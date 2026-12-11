@@ -1416,7 +1416,16 @@ impl Emitter<'_> {
                     }
                     StateAttr::State => {
                         let setter = self.setter(local);
-                        let value = self.expr(&state.value);
+                        let mut value = self.expr(&state.value);
+                        // The initial value is read once, when the view is made (SwiftUI's `@State`): never by the computation that is
+                        // building the view. Read in it, a prop the initial value names (`page = start(users, start)`) made that
+                        // computation draw the whole view again, with fresh state and its `.task`s run again, each time the prop
+                        // changed: the stories viewer's `.task` marked an item seen, the seen mark changed the ring's person, which
+                        // its `start` read, and the viewer was made again, without end (the page hung, then ran out of memory).
+                        if !reads_nothing(&state.value) {
+                            self.dom_import("untrack as $untrack");
+                            value = value.wrap("$untrack(() => (", "))");
+                        }
                         // The cell is found again by its name and type: by the hot swap, in the view instance it belongs to; by a
                         // `VirtualList`, in the row it is built in, when the row is drawn again (`row-state.ts`).
                         let key = format!("{:?}", format!("{}:{ts}", self.ck.locals[local].name));
@@ -3284,6 +3293,20 @@ fn unparen(mut expr: &Expr) -> &Expr {
         expr = inner;
     }
     expr
+}
+
+/// Whether `expr` is a literal that reads nothing reactive (a number, a plain string, `none`, a list or a map of those): a `@State`
+/// starting from it needs no `untrack` round it.
+fn reads_nothing(expr: &Expr) -> bool {
+    match &unparen(expr).kind {
+        ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) | ExprKind::None | ExprKind::Unit => true,
+        ExprKind::Str { parts, .. } => parts.iter().all(|part| matches!(part, StrPart::Text(_))),
+        ExprKind::List(items) => items.iter().all(reads_nothing),
+        ExprKind::Map(entries) => {
+            entries.iter().all(|(key, value)| reads_nothing(key) && reads_nothing(value))
+        }
+        _ => false,
+    }
 }
 
 /// Whether a value of this type is what a node holds: a view, a list of them, an optional one.

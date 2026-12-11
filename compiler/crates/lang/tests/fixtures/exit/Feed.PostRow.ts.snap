@@ -1,5 +1,5 @@
 import { RiHeartFill, RiHeartLine, RiVerifiedBadgeLine } from "@oxy.so/bloom-language/dom/glyphs";
-import { $each, $observed, $r, $state, $switch, Avatar, Button, HStack, Icon, ScrollView, Spacer, Text, VStack, m$align, m$foreground, m$lines, m$onPress, m$padding, m$refreshable, m$size, m$spacing, m$style, m$tint, m$weight } from "@oxy.so/bloom-language/dom";
+import { $each, $observed, $r, $state, $switch, Avatar, Button, HStack, Icon, ScrollView, Spacer, Text, VStack, m$align, m$foreground, m$lines, m$onPress, m$padding, m$refreshable, m$size, m$spacing, m$style, m$tint, m$weight, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 import { type Task, refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
 import { Date$formatted, DateFormat$$get$relative } from "../../.bloom/std/Bloom/Time.bloom";
@@ -18,7 +18,7 @@ return $view;
 }
 
 export function FeedScreen(props: Record<string, never> = {}): Node {
-const [model, setModel] = $state<FeedModel>("model:FeedModel", FeedModel$$init(MentionAPI$$live()));
+const [model, setModel] = $state<FeedModel>("model:FeedModel", $untrack(() => (FeedModel$$init(MentionAPI$$live()))));
 const model$observed = $observed(() => model(), ["posts"]);
 const [__refreshing0, set__refreshing0] = $state<boolean>("__refreshing0:boolean", false);
 const $view = m$refreshable(ScrollView(VStack($each(() => model$observed().posts, (post, $index) => PostRow({ get post() {

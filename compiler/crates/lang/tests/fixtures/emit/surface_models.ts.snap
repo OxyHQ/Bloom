@@ -1,4 +1,4 @@
-import { $effect, $observed, $r, $state, $switch, Button, HStack, Observable, Text, VStack, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $effect, $observed, $r, $state, $switch, Button, HStack, Observable, Text, VStack, m$onPress, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   const out = items.slice();
@@ -55,7 +55,7 @@ self.count = self.count + (1);
 }
 
 export function FeedScreen(props: Record<string, never> = {}): Node {
-const [model, setModel] = $state<FeedModel>("model:FeedModel", FeedModel$$init("home"));
+const [model, setModel] = $state<FeedModel>("model:FeedModel", $untrack(() => (FeedModel$$init("home"))));
 const model$observed = $observed(() => model(), ["isLoading", "posts", "source"]);
 $effect(() => {
 FeedModel$load(model$observed());

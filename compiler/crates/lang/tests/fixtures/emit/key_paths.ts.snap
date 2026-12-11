@@ -1,4 +1,4 @@
-import { $state, Button, Text, m$onPress } from "@oxy.so/bloom-language/dom";
+import { $state, Button, Text, m$onPress, untrack as $untrack } from "@oxy.so/bloom-language/dom";
 import type { Node } from "@oxy.so/bloom-language/dom";
 type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
 function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
@@ -60,8 +60,8 @@ return c.id;
 }
 
 export function PrivacyToggles(props: Record<string, never> = {}): Node {
-const [prefs, setPrefs] = $state<Prefs>("prefs:Prefs", { hideLikes: false, hideReplies: false, name: "" });
-const [counts, setCounts] = $state<Counts>("counts:Counts", { likes: 0, title: "", id: "" });
+const [prefs, setPrefs] = $state<Prefs>("prefs:Prefs", $untrack(() => ({ hideLikes: false, hideReplies: false, name: "" })));
+const [counts, setCounts] = $state<Counts>("counts:Counts", $untrack(() => ({ likes: 0, title: "", id: "" })));
 const flip: (key: $KeyPath<Prefs, boolean>) => void = (key: $KeyPath<Prefs, boolean>): void => {
 setPrefs($keyPathSet(prefs(), key, !($keyPath<boolean>(prefs(), key))));
 };

@@ -780,7 +780,9 @@ fn observable_models_are_observed_for_the_fields_a_view_reads() {
     let js = out.code;
     assert!(js.contains("export class FeedModel extends Observable {"), "{js}");
     assert!(
-        js.contains("Observable, Text, VStack, m$onPress } from \"@oxy.so/bloom-language/dom\";"),
+        js.contains(
+            "Observable, Text, VStack, m$onPress, untrack as $untrack } from \"@oxy.so/bloom-language/dom\";"
+        ),
         "{js}"
     );
     assert!(!js.contains("useObserved"), "{js}");

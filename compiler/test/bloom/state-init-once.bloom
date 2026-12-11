@@ -1,0 +1,41 @@
+// A view handed over as a value (`content`, as StoryPresentation is handed its viewer) and drawn by another, whose `@State`'s initial
+// value reads a prop that changes once it is drawn: its `.task` writes what the prop is made from, as the stories viewer's marked an item
+// seen and the seen mark changed the person its `start` read. `state-init-once.test.ts` counts how many times the task runs.
+
+struct Opened: View {
+  let start: String
+  let onOpen: () -> Void
+  /// Read once, when the view is made.
+  @State private var first: String = "at \(start)"
+
+  var body: some View {
+    Text(first)
+    .task { onOpen() }
+  }
+}
+
+struct Frame: View {
+  let content: View
+
+  var body: some View {
+    VStack { content }
+  }
+}
+
+public struct StateInitHost: View {
+  let onOpen: () -> Void
+  /// What the prop is made from; the task changes it, up to 20 times.
+  @State private var seen: Int = 0
+
+  public var body: some View {
+    Frame(
+      content: Opened(
+        start: "item \(seen)",
+        onOpen: {
+          if seen < 20 { seen += 1 }
+          onOpen()
+        },
+      ),
+    )
+  }
+}
