@@ -87,6 +87,8 @@ test('a sheet with no toolbar of its own shows just the grabber, in its bare Top
     expect(bare.hidden).toBe(false);
     expect(bare.firstElementChild?.classList.contains('bl-top-toolbar-grabber')).toBe(true);
     expect(bare.hasAttribute('data-bare')).toBe(true);
+    // Nothing scrolls under it: no edge over the panel's top (a dark band over the grabber on the Pixel).
+    expect(bare.dataset.scrollEdge).toBe('none');
     expect(bare.querySelector('button')).toBeNull();
     // Its row takes no room: the bare toolbar is the grabber's strip alone. Empty as it is, it is drawn: a toolbar with nothing in it is not
     // (`nodes.css`), one that holds the grabber is (the bare sheet's grabber was hidden with it on the Pixel).

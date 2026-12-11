@@ -259,6 +259,8 @@ export function m$sheet(
       );
       bare.classList.add('bl-sheet-toolbar');
       bare.setAttribute('data-bare', '');
+      // Nothing scrolls under it (it is the panel's first row, above the body): it draws no edge, only the grabber.
+      ownCall(bare, 'scrollEdge', ['none']);
       panel.prepend(bare);
       const children = el('div', 'bl-sheet-content');
       insert(children, descriptor.children);
