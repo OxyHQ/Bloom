@@ -14,6 +14,7 @@ import { $provide, environmentValues, ownCall } from './environment';
 import { TopToolbar } from './top-toolbar';
 import { color } from './modifiers';
 import { type BloomElement, dialogSurface } from './nodes';
+import { deferredLoad } from './route-views';
 import { $r, $v, context, effect, onCleanup, untrack, type Value, callback } from './reactive';
 
 interface SheetOptions {
@@ -182,19 +183,22 @@ export function m$sheet(
     // The sheet's content, and every view it draws later (a branch, a screen's own regions), is built under what closes the sheet
     // (`sheetDismiss`: a top toolbar in it, a screen's, is the sheet's chrome and ends with its close) and with no Back of the stack under the
     // sheet (the screen it was opened from is not the sheet's: a toolbar in the sheet has no `navigationBack`).
-    const release = mount(
-      () =>
-        $provide(
-          [
-            [environmentValues.sheetDismiss, dismiss],
-            [environmentValues.navigationBack, undefined],
-          ],
-          () => build(root, panel),
-        ),
-      inner,
-      undefined,
-      scope ?? undefined,
-    );
+    const mountContent = () =>
+      mount(
+        () =>
+          $provide(
+            [
+              [environmentValues.sheetDismiss, dismiss],
+              [environmentValues.navigationBack, undefined],
+            ],
+            () => build(root, panel),
+          ),
+        inner,
+        undefined,
+        scope ?? undefined,
+      );
+    let released = false;
+    let release = mountContent();
     function build(root: HTMLElement, panel: HTMLElement) {
       const child = content();
       const single = Array.isArray(child) && child.length === 1 ? child[0] : child;
@@ -203,6 +207,17 @@ export function m$sheet(
       root.classList.add('bl-sheet-root');
       root.classList.toggle('bl-bottom-sheet-root', !!descriptor);
       ownCall(surface, 'label', [$r(() => $v(descriptor?.label) ?? $v(options)?.title)]);
+      // A lazy view drawn in a Deferred (`.sheet(open) { Deferred { ShareSheet() } placeholder: { … } }`, the view a `BottomSheet`) is its
+      // placeholder until its chunk loads, and the BottomSheet it then draws would be a template inside a plain sheet, painting nothing (an empty
+      // panel). Once it has loaded the content is built again, in the same task, so the sheet reads its BottomSheet as when it was in the page's entry.
+      const loading = descriptor ? undefined : deferredLoad(single);
+      if (loading)
+        void loading.then(() => {
+          if (released) return;
+          release();
+          release = mountContent();
+          detents?.open();
+        });
       if (!descriptor) return child;
       bind(descriptor.detached ?? false, (value) =>
         root.classList.toggle('bl-sheet-detached', value),
@@ -353,6 +368,7 @@ export function m$sheet(
       return children;
     }
     return () => {
+      released = true;
       motion.release();
       release();
       body = undefined;

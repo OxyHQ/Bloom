@@ -119,8 +119,23 @@ export function $deferred(content: () => Node, placeholder?: () => Node): Node {
   }
   if (pending.length === 0) return built;
   const [ready, setReady] = $signal(false);
-  void Promise.all(pending).then(() => setReady(true));
-  return $switch(() => (ready() ? 1 : 0), [() => placeholder?.() ?? null, () => built]);
+  const loaded = Promise.all(pending);
+  void loaded.then(() => setReady(true));
+  const node = $switch(() => (ready() ? 1 : 0), [() => placeholder?.() ?? null, () => built]);
+  if (node !== null && typeof node === 'object') waiting.set(node, loaded);
+  return node;
+}
+
+/** Each `Deferred` still waiting for its lazy views, and what it waits for. */
+const waiting = new WeakMap<object, Promise<unknown>>();
+
+/**
+ * What a `Deferred` drawn as `node` still waits for (its lazy views' loads), or nothing for any other node. A host that reads what its content
+ * is when it builds it (a sheet's `BottomSheet`, which gives the sheet its detents and its toolbar) builds it again once this is done: drawn
+ * again, the Deferred is its content itself.
+ */
+export function deferredLoad(node: unknown): Promise<unknown> | undefined {
+  return node !== null && typeof node === 'object' ? waiting.get(node) : undefined;
 }
 
 /** Loads `names` (the views a route draws); never fails: a view that did not load tries again where it is drawn. */
