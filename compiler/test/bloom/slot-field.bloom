@@ -1,0 +1,163 @@
+// A field passed to a view as its content (`let content: View`), bound to an observable model: oxy's sign-in, whose "Email or
+// username" is `FlowField(label:error:) { TextField(Binding(get: flow.identifier, set: { flow.setIdentifier($0) })) … }`.
+// `slot-field.test.ts` types into the field and reads what it holds and whether it is the same input.
+
+func withoutSpaces(_ text: String) -> String {
+  var out = ""
+  for ch in text {
+    if ch != " " { out += String(ch) }
+  }
+  return out
+}
+
+public enum FieldStage: Equatable {
+  case start
+  case sent(name: String)
+}
+
+@Observable
+public final class FieldFlow {
+  public private(set) var stage: FieldStage = .start
+  public private(set) var identifier = ""
+  public private(set) var error: String? = none
+  public private(set) var pending = false
+  public private(set) var rateLimitSeconds = 0
+
+  public init() {}
+
+  public var blocked: Bool {
+    pending || rateLimitSeconds > 0
+  }
+
+  public var canGoBack: Bool {
+    if case .start = stage {
+      return false
+    }
+    return true
+  }
+
+  public func back() {
+    stage = .start
+  }
+
+  public func setIdentifier(_ value: String) {
+    identifier = withoutSpaces(value)
+    error = none
+  }
+}
+
+struct LabeledSlot: View {
+  let label: String
+  let error: String?
+  let content: View
+
+  var body: some View {
+    VStack {
+      Text(label)
+      content
+      if let text = error {
+        Text(text)
+      }
+    }
+  }
+}
+
+struct SlotFieldStep: View {
+  let flow: FieldFlow
+
+  var body: some View {
+    VStack {
+      LabeledSlot(label: "Email or username", error: flow.error) {
+        TextField(Binding(get: flow.identifier, set: { value in flow.setIdentifier(value) }), "Email or username")
+          .placeholder("you@example.com")
+          .contentType(.username)
+          .keyboard(.emailAddress)
+          .autocapitalize(.none)
+          .autocorrect(false)
+          .submitLabel(.go)
+          .maxLength(254)
+          .invalid(flow.error != none)
+          .disabled(flow.blocked)
+      }
+      if flow.rateLimitSeconds > 0 {
+        Text("Wait")
+      }
+    }
+  }
+}
+
+/// oxy's `SignInSteps`: its content (`AuthScreen { switch flow.stage { … } }`) a step of the flow at a time.
+public struct SlotField: View {
+  let flow: FieldFlow
+
+  public var body: some View {
+    ShellScreen(title: none, back: none) {
+      switch flow.stage {
+      case .start:
+        SlotFieldStep(flow: flow)
+      case .sent(let name):
+        Text(name)
+      }
+    }
+  }
+}
+
+/// The account dialog's frame: its content is a view the dialog's body computes (`DialogScreen(content: steps())`).
+struct ShellScreen: View {
+  let title: String?
+  let back: (() -> Void)?
+  let content: View
+
+  var body: some View {
+    VStack {
+      if let text = title {
+        Text(text)
+      }
+      content
+    }
+  }
+}
+
+@Observable
+public final class DialogState {
+  public var signingUp = false
+  public var requesting = false
+  public init() {}
+}
+
+/// oxy's `OxyAccountDialog`: the flow is the dialog's state, its steps a view of a func of the body.
+public struct SlotDialog: View {
+  let state: DialogState
+  @State private var flow = FieldFlow()
+
+  /// Reads what is typed, as oxy's dialog observes every field of a flow that is another module's class.
+  func backAction() -> (() -> Void)? {
+    if flow.identifier == "back" {
+      return none
+    }
+    if state.requesting {
+      return { state.requesting = false }
+    }
+    return flow.canGoBack ? { flow.back() } : none
+  }
+
+  func steps() -> View {
+    VStack {
+      if state.signingUp {
+        Text("Sign up")
+      } else if state.requesting {
+        Text("Requesting")
+      } else {
+        SlotField(flow: flow)
+      }
+    }
+  }
+
+  public var body: some View {
+    ShellScreen(
+      title: state.requesting ? "Sign in with Oxy" : none,
+      back: backAction(),
+      content: steps(),
+    )
+  }
+}
