@@ -1,0 +1,63 @@
+import Bloom
+import SettingsDialog
+
+public enum Route: Routable {
+  case home
+  case settings(page: String?)
+}
+
+let settings = SettingsDialogState(route: { page in Route.settings(page: page) }, home: Route.home)
+
+func groups() -> [SettingsDialogGroup] {
+  [
+    SettingsDialogGroup(
+      id: "personal",
+      title: "Settings",
+      pages: [
+        SettingsDialogPage(id: "account", title: "Account", icon: .user),
+        SettingsDialogPage(id: "appearance", title: "Appearance", icon: .palette),
+      ],
+    ),
+  ]
+}
+
+/// A page's own view, as an app hands it: plain rows, no scroll, title or Back of its own. Account opens a page under it (Blocked), as an app's section does.
+struct Page: View {
+  let id: String
+
+  var body: some View {
+    if id == "account" {
+      VStack(alignment: .leading, spacing: .md) {
+        Text("Account content")
+        // A paragraph longer than the pane is wide: it wraps in the pane and never widens it past the panel (the toolbar's close stays in sight).
+        Text("A page's paragraph says more than one line holds, as a settings page's description does, so it wraps inside the pane instead of making the pane as wide as the whole sentence.")
+        Button("Open blocked").onPress { settings.show("account/blocked") }
+      }
+    } else if id == "account/blocked" {
+      Text("Blocked content")
+    } else {
+      VStack(alignment: .leading, spacing: .none) {
+        for i in 0..<80 {
+          Text("Appearance row \(i)").frame(width: .full, height: .xl)
+        }
+      }
+    }
+  }
+}
+
+/// The settings dialog over a page, opened by a button, as an app's shell draws it.
+public struct App: View {
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Button("Open settings").onPress { settings.open() }
+      SettingsDialog(
+        state: settings,
+        title: "Settings",
+        groups: groups(),
+        page: { id in Page(id: id) },
+        pageTitle: { id in id == "account/blocked" ? "Blocked" : none },
+      )
+    }
+    .padding(.md)
+  }
+}

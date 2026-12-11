@@ -220,6 +220,10 @@ struct SettingsDialogPane: View {
         .backLabel(labels.back)
         .toolbar { if let actions { actions() } },
     )
+    // The screen the toolbar makes is what stands in the panel's row, so it is the one that takes the panel's height and the row's room left (a flexible
+    // frame gives way to the row, as the pane's stack did before it had a TopToolbar). Without it the screen was only its toolbar's height, the scroll
+    // in it 0 high, so every page drew as an empty pane under its title, and as wide as its longest line, the toolbar's close past the panel's edge.
+    .frame(maxWidth: .full, height: .full)
   }
 }
 
