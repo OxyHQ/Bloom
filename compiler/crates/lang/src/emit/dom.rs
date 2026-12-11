@@ -251,6 +251,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "accessibilityState",
     "colors",
     "border",
+    // The line of the view's border (`m$borderStyle`).
+    "borderStyle",
     "opacity",
     "glass",
     "blur",

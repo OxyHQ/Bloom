@@ -9521,3 +9521,13 @@ button.bl-heatmap-cell:focus-visible {
     transition: none;
   }
 }
+
+/*needs:data-bl-border-style*/
+/* `.borderStyle(.dashed | .dotted)` (`modifiers.ts`): the line of the view's `.border`, over the inline border its colour and width set. */
+[data-bl-border-style="dashed"] {
+  border-style: dashed !important;
+}
+[data-bl-border-style="dotted"] {
+  border-style: dotted !important;
+}
+/*end*/

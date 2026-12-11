@@ -179,7 +179,6 @@ This page is generated from `compiler/spec/language.json` and the package's type
 | [breadcrumbItem](#breadcrumbitem) | `BreadcrumbItem` | `@oxy.so/bloom-language/breadcrumb` |
 | [activityHeatmap](#activityheatmap) | `ActivityHeatmap` | `@oxy.so/bloom-language/activity-heatmap` |
 | [tagField](#tagfield) | `TagField` | `@oxy.so/bloom-language/tag-field` |
-| [fileUpload](#fileupload) | `FileUpload` | `@oxy.so/bloom-language/file-upload` |
 | [linearGradient](#lineargradient) | `LinearGradient` | `@oxy.so/bloom-language` |
 | [edgeScrim](#edgescrim) | `EdgeScrim` | `@oxy.so/bloom-language` |
 | [video](#video) | `Video` | `@oxy.so/bloom-language/video-view` |
@@ -3568,27 +3567,6 @@ Modifiers:
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
 - [`.invalid()`](bloom-language-modifiers.mdx#invalid) `(value?: boolean)`
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: TagFieldLabels)`
-
-And every universal modifier.
-
-### `fileUpload`
-
-- `FileUpload()`: Bloom `FileUpload`.
-
-Imported from `@oxy.so/bloom-language/file-upload`.
-
-Modifiers:
-
-- [`.file()`](bloom-language-modifiers.mdx#file) `(value: FileUploadFile | null)`: The file being uploaded (or uploaded), when the screen owns it.
-- [`.uploadProgress()`](bloom-language-modifiers.mdx#uploadprogress) `(value: number)`: The upload's progress, 0 to 100; 100 is uploaded.
-- [`.onFileSelected()`](bloom-language-modifiers.mdx#onfileselected) `(value: (file: FileUploadFile) => void)`: A file passed the checks.
-- [`.onUploadComplete()`](bloom-language-modifiers.mdx#onuploadcomplete) `(value: (file: FileUploadFile) => void)`
-- [`.onReject()`](bloom-language-modifiers.mdx#onreject) `(value: (message: string, file: FileUploadFile) => void)`: A file failed the checks, and why.
-- [`.picker()`](bloom-language-modifiers.mdx#picker) `(value: NonNullable<FileUploadProps['onPickFiles']>)`: How a file is picked on a press (the platform's picker).
-- [`.allowedExtensions()`](bloom-language-modifiers.mdx#allowedextensions) `(value: readonly string[])`: The extensions it takes (`['pdf', 'png']`).
-- [`.maxBytes()`](bloom-language-modifiers.mdx#maxbytes) `(value: number)`: The largest file, in bytes.
-- [`.fileIcon()`](bloom-language-modifiers.mdx#fileicon) `(value: (file: FileUploadFile) => Child)`: A file's glyph of your own.
-- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Partial<FileUploadLabels>)`
 
 And every universal modifier.
 

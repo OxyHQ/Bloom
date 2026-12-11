@@ -1,0 +1,67 @@
+---
+title: FileUpload
+description: BloomUI's file drop zone, in Bloom's language — a press picks a file, a drag drops one in on the web, checked and handed to the screen, which shows its upload; on the web and Android from one source.
+order: 99
+---
+
+# FileUpload
+
+`FileUpload` is the kit's upload box as one BloomUI module (`ui/Sources/FileUpload`, `import FileUpload`): a drop zone a press opens
+the platform's picker from (Bloom's `DocumentPicker`) and a file dragged in drops onto on the web (Bloom's `FileDrop`). A file is
+checked (its extension, its size) and handed to the screen, which uploads it and tells the box its progress. It is ordinary Bloom over
+the language's own nodes, so the DOM and Compose draw it from one source.
+
+```swift
+import FileUpload
+
+@State private var file: PickedDocument? = none
+@State private var progress = 0.0
+
+FileUpload(
+  file: file,
+  progress: progress,
+  allowedExtensions: ["png", "jpg", "jpeg", "webp"],
+  maxBytes: 5 * 1024 * 1024,
+  label: "Logo",
+  onFileSelected: { picked in upload(picked) },
+  onReject: { message in toast(message, type: "error") },
+)
+```
+
+## Anatomy
+
+- **Box**: 164 tall, the whole width, a 16 corner.
+- **Idle**: the muted fill and a 2 dashed outline in the border colour (the primary under a pointer); a 40 disc on the raised fill
+  with the 24 upload glyph, 14 above the prompt ("Drag and drop to upload or select", body medium, "select" in the primary's text
+  colour), 8 above the hint ("PDF, JPG, PNG, XLSX (max 8 MB)", body-2, muted). A refused file's message takes the prompt's place in
+  the error's text colour for 2.6 seconds, and is told to `onReject`.
+- **Busy**: the card's fill and a 2 outline in the input colour; the percentage in a pill (the primary, caption medium, tabular
+  digits), a 40 bordered disc with the file kind's glyph (a sheet, a picture, a document), 14 above its name (body medium, one line),
+  4 above "Uploading 2.4 MB..." or, at 100, "Uploaded successfully!".
+
+It is fully controlled: `file` is `none` for the drop zone; with `progress` below 100 it is uploading, at 100 uploaded, and the
+screen clears `file` when it is done. Sizes read in binary steps, one decimal below ten of a unit, never under 1 KB.
+
+## Parameters
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `file` | `none` | The file being uploaded. |
+| `progress` | `0` | Its upload's progress, 0 to 100. |
+| `allowedExtensions` | `pdf, jpg, jpeg, png, xlsx` | The accepted extensions, without dots: what the picker offers and the check allows. |
+| `maxBytes` | 8 MB | The most it takes. |
+| `label` | "Upload a file" | Its name. |
+| `disabled` | `false` | |
+| `onFileSelected` | `none` | Told a file that passed the checks. |
+| `onReject` | `none` | Told why a file was refused, in the person's words. |
+
+## Platforms
+
+The web takes a press and a drop; Android a press (a phone's files come from the picker). The kit drew the upload's progress as a
+stroke running round the box's outline; the box shows the percentage in its pill instead until a primitive draws that stroke on every
+platform.
+
+## Tests
+
+`bloom test` in `ui` runs `Tests/FileUploadTests` (the checks, the size, the hint, the phase, the glyph); `dom_file_upload` compiles
+the module for the DOM.
