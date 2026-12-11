@@ -2325,6 +2325,100 @@ export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
 
 export const m$navOpen = /* @__PURE__ */ ownModifier('navOpen');
 
+/** The room kept between the caret and a bottom toolbar over the content. */
+const CARET_CLEARANCE = 8;
+
+/** The element whose scroll moves `node`: its nearest scrolling ancestor, else the document's. */
+function scrollerOf(node: Element): Element | null {
+  for (let e = node.parentElement; e; e = e.parentElement) {
+    const overflow = getComputedStyle(e).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return node.ownerDocument.scrollingElement;
+}
+
+/**
+ * The caret of a field or editor in `viewport` stays above `toolbar` (a composer's bar, sticky over the content in the document's flow): typing at the foot of a
+ * long text scrolls the content up until the caret line clears the bar by `CARET_CLEARANCE`, as the original's KeyboardAvoidingView kept the line above its
+ * footer. The browser's own reveal keeps the caret in the window only, under the bar. Nothing scrolls for a caret elsewhere, or one already clear.
+ */
+export function keepCaretClear(viewport: HTMLElement, toolbar: HTMLElement): () => void {
+  const doc = viewport.ownerDocument;
+  const reveal = () => {
+    const bottom = caretBottom(doc, viewport);
+    if (bottom === null) return;
+    const bar = toolbar.getBoundingClientRect();
+    if (bar.height === 0) return;
+    const over = bottom.y + CARET_CLEARANCE - bar.top;
+    if (over > 0) scrollerOf(bottom.owner)?.scrollBy({ top: over });
+  };
+  const changed = () => requestAnimationFrame(reveal);
+  doc.addEventListener('selectionchange', changed);
+  const stop = () => doc.removeEventListener('selectionchange', changed);
+  onCleanup(stop);
+  return stop;
+}
+
+/** The foot of the caret line of the field or editor in `viewport` that has it, in the window's coordinates; none for a caret elsewhere or a selection. */
+function caretBottom(doc: Document, viewport: HTMLElement): { owner: Element; y: number } | null {
+  const field = doc.activeElement;
+  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
+    if (!viewport.contains(field) || field.selectionStart !== field.selectionEnd) return null;
+    return { owner: field, y: fieldCaretBottom(field) };
+  }
+  const selection = doc.getSelection?.();
+  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+  const at = selection.focusNode;
+  const owner = at && (at.nodeType === 1 ? (at as Element) : at.parentElement);
+  if (!owner || !viewport.contains(owner) || !owner.closest('[contenteditable="true"]'))
+    return null;
+  const range = selection.getRangeAt(0);
+  const rects = range.getClientRects?.();
+  const caret =
+    rects && rects.length > 0 ? rects[rects.length - 1]! : range.getBoundingClientRect();
+  // An empty line has no rect: its block's foot stands for it.
+  return { owner, y: caret.height > 0 ? caret.bottom : owner.getBoundingClientRect().bottom };
+}
+
+/**
+ * The foot of a text field's caret line: a field draws its caret where no Range can reach, so the text up to the caret is laid out in a copy of the field's box
+ * (its font, width, padding and wrapping) and the line the copy ends on is the caret's. A single-line field's caret line is the field.
+ */
+function fieldCaretBottom(field: HTMLTextAreaElement | HTMLInputElement): number {
+  const box = field.getBoundingClientRect();
+  if (field instanceof HTMLInputElement) return box.bottom;
+  const style = getComputedStyle(field);
+  const copy = field.ownerDocument.createElement('div');
+  for (const name of [
+    'font',
+    'letterSpacing',
+    'lineHeight',
+    'paddingTop',
+    'paddingRight',
+    'paddingBottom',
+    'paddingLeft',
+    'borderTopWidth',
+    'borderRightWidth',
+    'borderBottomWidth',
+    'borderLeftWidth',
+    'boxSizing',
+    'tabSize',
+    'textIndent',
+    'wordSpacing',
+  ] as const) {
+    copy.style[name] = style[name];
+  }
+  copy.style.cssText += `;position:fixed;visibility:hidden;inset-block-start:0;inset-inline-start:0;white-space:pre-wrap;overflow-wrap:break-word;inline-size:${box.width}px`;
+  copy.textContent = field.value.slice(0, field.selectionEnd ?? field.value.length);
+  const mark = field.ownerDocument.createElement('span');
+  mark.textContent = '\u200b';
+  copy.appendChild(mark);
+  field.ownerDocument.body.appendChild(copy);
+  const foot = mark.offsetTop + mark.offsetHeight;
+  copy.remove();
+  return Math.min(box.bottom, box.top + foot - field.scrollTop);
+}
+
 /** Attach the bottom toolbar to the panel containing the scrolling viewport. */
 export function m$bottomToolbar(
   node: Node,
@@ -2351,6 +2445,7 @@ export function m$bottomToolbar(
   );
   host.append(viewport, bottomToolbar);
   measureReadingEdge(bottomToolbar, 'bottom');
+  keepCaretClear(viewport, bottomToolbar);
   bind(options, (value) => {
     host.dataset.bottomToolbarPlacement = value?.placement ?? 'inset';
     host.dataset.bottomToolbarScrollEdge = value?.scrollEdge ?? 'auto';
