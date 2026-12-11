@@ -14,7 +14,8 @@ function scrollbarCss(): string {
   // The fallback block ends where the bottom toolbar's rules begin.
   const end = STYLESHEET.indexOf('.bl-bottom-toolbar,', fallback);
   expect(end).toBeGreaterThan(fallback);
-  return STYLESHEET.slice(start, end).trim();
+  // Read as one run: the generator ends each top-level rule on its own line (`minify`).
+  return STYLESHEET.slice(start, end).trim().replace(/\}\n/g, '}');
 }
 
 describe('the scrollbar stylesheet', () => {
