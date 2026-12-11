@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 import { m$colorPreset, m$colorScope, m$seed, mount, Text, VStack } from '../index';
-import { PAGE_THEME_KEY, PREPAINT_ID } from '../theme-prepaint';
+import { PAGE_THEME_KEY, PREPAINT_ID, PREPAINT_VARS } from '../theme-prepaint';
 import { resetBrowserChrome } from '../browser-chrome';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -27,6 +27,9 @@ describe("the page's own colour", () => {
     expect(page.bg[0]).not.toBe(page.bg[1]);
     expect(page.fg[0]).not.toBe(page.fg[1]);
     expect(page.scheme).toBeUndefined();
+    // Its other roles, the ones a server's first frame is drawn in (the compiler writes the same for a preset's first visit).
+    expect(Object.keys(page.vars)).toEqual([...PREPAINT_VARS]);
+    expect(page.vars['--card'][0]).toBe('rgb(247 249 255)');
   });
 
   it('is a seed, or a scheme the app chose, as well as a preset', async () => {

@@ -1,15 +1,19 @@
 // The route screens of a web build (`bloom build web`), each in a chunk of its own: the generated `RouteScreen` names each screen,
-// layout and tabs view through `$lazyView`, the entry loads the views of the routes the page's address draws before it mounts the app
-// (so the first frame is the screen, as when everything was one file), and the rest load once the page is idle, so a later push draws
-// its screen at once. A view drawn before its chunk is there (a push in the first idle moment) draws nothing until it arrives, in place.
-// `bloom dev web` loads every module by itself and never goes through here.
+// layout and tabs view through `$lazyView`, and the entry loads the views of the screen the page's address draws before it mounts the
+// app (so the first frame is the screen, as when everything was one file). The page asks for that screen's chunks with its entry (the
+// build's page names the root route's, the Worker another address's: ADR 0013). Another address's views are asked for before it is
+// opened: when a link to it is pointed at, pressed or focused, and, once the page has loaded and the pictures in the window have come,
+// those of the tab bar, of the stack under the screen and of the links on the page; never while the first screen is still loading, so
+// on a slow link no chunk takes the bandwidth of the screen's pictures. Each is asked for with every chunk it imports
+// (`route-chunks.<hash>.json`), so none waits for the file that imports it. A view drawn before its chunk is there draws nothing until it
+// arrives, in place. `bloom dev web` loads every module by itself and never goes through here.
 //
 // The same loader is the language's `import lazy` of a view (`$lazy`): a view whose module loads when it is first drawn or
 // `preload(X)`ed, drawn inside `Deferred { X(…) } placeholder: { … }` (`$deferred`), which shows its placeholder until each lazy view it
-// draws has loaded: a sheet, a dialog, a settings page leave the page's entry and load when they are opened.
+// draws has loaded: a sheet, a dialog, a settings page leave the page's entry and load when they are opened, or once the page has loaded.
 
 import { $switch, type Node } from './core';
-import { routesAtAddress } from './navigator';
+import { routeKindOfHref, routesAtAddress, tabRouteKinds } from './navigator';
 import { $signal } from './reactive';
 
 type View = (props: never) => Node;
@@ -148,31 +152,152 @@ export function loadViews(names: readonly string[]): Promise<unknown> {
   return Promise.all(pending);
 }
 
-/** The views of the routes the page's address draws (the stack a link or a reload opens), by case: what the entry waits for before it mounts. */
-export function loadRouteViews(
-  byCase: Readonly<Record<string, readonly string[]>>,
-): Promise<unknown> {
-  return loadViews(routesAtAddress().flatMap((kind) => byCase[kind] ?? []));
-}
+/** Each case's views (the entry's table): what an address is asked for by before it is opened. */
+let byCase: Readonly<Record<string, readonly string[]>> = {};
 
 /**
- * Every other view, once the page is idle (not when the person asked to save data): the next screen is there before it is pushed, and
- * then, at the next idle moment, each `import lazy` view not drawn yet, so a sheet or a dialog opens on its content, never its placeholder,
- * while the first load carries neither.
+ * The views of the screen the page's address draws (the screen in front of the stack a link or a reload opens: the stack builds the
+ * screen under it only when Back uncovers it), by case: what the entry waits for before it mounts.
+ */
+export function loadRouteViews(
+  table: Readonly<Record<string, readonly string[]>>,
+): Promise<unknown> {
+  byCase = table;
+  return loadViews(
+    routesAtAddress()
+      .slice(-1)
+      .flatMap((kind) => byCase[kind] ?? []),
+  );
+}
+
+/** The cases whose views have been asked for, and the chunks named in the page's head so far. */
+const prefetched = new Set<string>();
+const named = new Set<string>();
+let chunkTable: Promise<Readonly<Record<string, readonly string[]>>> | undefined;
+
+/** Each route's chunks (`<meta name="bloom-route-chunks">`, the build's hashed file), read once; none without it (`bloom dev web`). */
+function routeChunks(): Promise<Readonly<Record<string, readonly string[]>>> {
+  chunkTable ??= (async () => {
+    const doc = globalThis.document;
+    const url = doc?.querySelector('meta[name="bloom-route-chunks"]')?.getAttribute('content');
+    if (!doc || !url) return {};
+    const answer = await fetch(new URL(url, doc.baseURI));
+    return answer.ok ? ((await answer.json()) as Record<string, readonly string[]>) : {};
+  })().catch(() => ({}));
+  return chunkTable;
+}
+
+/** The views of the route `kind` asked for, with every chunk they import named at once (`<link rel="modulepreload">`). */
+export function prefetchRoute(kind: string): void {
+  const names = byCase[kind];
+  if (!names || prefetched.has(kind)) return;
+  prefetched.add(kind);
+  void loadViews(names);
+  void routeChunks().then((table) => {
+    const doc = globalThis.document;
+    for (const chunk of table[kind] ?? []) {
+      const href = new URL(chunk, doc.baseURI).href;
+      if (named.has(href)) continue;
+      named.add(href);
+      const link = doc.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = href;
+      doc.head.appendChild(link);
+    }
+  });
+}
+
+/** A link pointed at, pressed or focused: the route it opens is asked for before the press ends. */
+function onIntent(event: Event): void {
+  const link = (event.target as Element | null)?.closest?.('a[href]');
+  const href = link?.getAttribute('href');
+  const kind = href ? routeKindOfHref(href) : undefined;
+  if (kind) prefetchRoute(kind);
+}
+
+const idle = (fn: () => void): void => {
+  const request = (globalThis as { requestIdleCallback?: (fn: () => void) => number })
+    .requestIdleCallback;
+  if (request) request(fn);
+  else setTimeout(fn, 200);
+};
+
+/** Whether a picture in the window is still loading: the first screen's largest paint, most often. */
+function picturesLoading(): boolean {
+  const doc = globalThis.document;
+  const height = globalThis.innerHeight ?? 0;
+  for (const picture of Array.from(doc?.images ?? [])) {
+    if (picture.complete) continue;
+    const box = picture.getBoundingClientRect();
+    if (box.width > 0 && box.bottom > 0 && box.top < height) return true;
+  }
+  return false;
+}
+
+/** The longest the page waits for the pictures in the window before it asks for other screens. */
+const QUIET_LIMIT_MS = 10000;
+
+/** `then` once the page has loaded and the pictures in the window have come (or [`QUIET_LIMIT_MS`] went by), at an idle moment. */
+function afterFirstScreen(then: () => void): void {
+  const doc = globalThis.document;
+  const started = globalThis.performance?.now() ?? 0;
+  const wait = () => {
+    const now = globalThis.performance?.now() ?? started;
+    if (picturesLoading() && now - started < QUIET_LIMIT_MS) return void setTimeout(wait, 250);
+    idle(then);
+  };
+  if (!doc || doc.readyState === 'complete') wait();
+  else globalThis.addEventListener('load', wait, { once: true });
+}
+
+/** The routes the page's links open (`<a href>`), each asked for once. */
+function linkedRoutes(): void {
+  for (const link of Array.from(globalThis.document?.querySelectorAll('a[href]') ?? [])) {
+    const kind = routeKindOfHref(link.getAttribute('href') ?? '');
+    if (kind) prefetchRoute(kind);
+  }
+}
+
+let scanning = false;
+/** The page's links read again at the next idle moment (a press may have drawn another screen). */
+function rescan(): void {
+  if (scanning) return;
+  scanning = true;
+  setTimeout(
+    () =>
+      idle(() => {
+        scanning = false;
+        linkedRoutes();
+      }),
+    500,
+  );
+}
+
+let preloading = false;
+
+/**
+ * Other addresses' views, asked for before they are opened: at once, those of a link pointed at, pressed or focused; once the page has
+ * loaded and the pictures in the window have come (never while the first screen is loading: on a slow link the ~200 chunks of every
+ * other screen took the bandwidth of its pictures and held its largest paint 10 s, mention.org on a throttled 4G, 2026-12-11), those of
+ * the tab bar, of the stack under the screen (Back) and of the page's links (again after each press), and then each `import lazy` view
+ * not drawn yet, so a sheet or a dialog opens on its content, never its placeholder. A reader who asked to save data gets only the first.
  */
 export function preloadViews(): void {
+  if (preloading) return;
+  preloading = true;
+  const doc = globalThis.document;
+  if (!doc) return;
+  for (const type of ['pointerover', 'touchstart', 'focusin'])
+    doc.addEventListener(type, onIntent, { capture: true, passive: true });
   const connection = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)
     ?.connection;
   if (connection?.saveData) return;
-  const idle =
-    (globalThis as { requestIdleCallback?: (fn: () => void) => number }).requestIdleCallback ??
-    ((fn: () => void) => setTimeout(fn, 200));
-  idle(
-    () =>
-      void loadViews([...views.keys()]).then(() =>
-        idle(() => {
-          for (const [name, lazy] of lazies) if (!lazy.view) fetchView(name, lazy).catch(() => {});
-        }),
-      ),
-  );
+  afterFirstScreen(() => {
+    for (const kind of [...routesAtAddress(), ...tabRouteKinds()]) prefetchRoute(kind);
+    linkedRoutes();
+    doc.addEventListener('click', rescan, { capture: true, passive: true });
+    idle(() => {
+      for (const [name, lazy] of lazies) if (!lazy.view) fetchView(name, lazy).catch(() => {});
+    });
+  });
 }

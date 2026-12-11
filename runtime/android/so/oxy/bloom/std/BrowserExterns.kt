@@ -71,6 +71,10 @@ internal fun pageIsFramed(): Boolean = false
 /** `Browser.scrollPageToTop()`: there is no page on Android (a list goes back to its top itself). */
 internal fun pageScrollToTop(): Boolean = false
 
+/** `Browser.rememberSignedIn(_:)`: Android has no page whose first paint reads it. */
+@Suppress("UNUSED_PARAMETER")
+internal fun pageSignedIn(signedIn: Boolean) {}
+
 @Suppress("UNUSED_PARAMETER")
 internal fun embedderPost(json: String, origin: String): Boolean = false
 

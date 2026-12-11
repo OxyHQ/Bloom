@@ -28,8 +28,13 @@ pub fn source(config: &Value) -> String {
 
 /// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `notFound` the
 /// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
-/// page that answers every address).
-pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
+/// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
+/// `[pattern, [href…]]` pairs.
+pub fn config(
+    settings: &WebSettings,
+    routes: Option<Vec<String>>,
+    route_chunks: &[(String, Vec<String>)],
+) -> Value {
     let documents = match &settings.documents {
         Some(d) => object([
             ("origin", d.origin.as_str().into()),
@@ -67,10 +72,20 @@ pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
         ]),
         None => Value::Null,
     };
+    let route_chunks = route_chunks
+        .iter()
+        .map(|(pattern, hrefs)| {
+            Value::Array(vec![
+                pattern.as_str().into(),
+                Value::Array(hrefs.iter().map(|h| Value::from(h.as_str())).collect()),
+            ])
+        })
+        .collect();
     object([
         ("documents", documents),
         ("notFound", Value::Array(not_found)),
         ("redirects", Value::Array(redirects)),
+        ("routeChunks", Value::Array(route_chunks)),
         ("routes", routes),
         ("security", security),
     ])
@@ -80,25 +95,54 @@ pub fn config(settings: &WebSettings, routes: Option<Vec<String>>) -> Value {
 /// segment marked `?` (`/search/:query?`). The not-found route (`/*path`, `+not-found.bloom`) answers every address
 /// and so answers none: an address only it has is a 404.
 pub fn route_patterns(root: &Path) -> Option<Vec<String>> {
-    let (_, _, routes) = crate::routes::routes(root)?;
-    let mut patterns: Vec<String> = routes
-        .into_iter()
-        .filter(|r| !r.pattern.starts_with("/*"))
-        .map(|r| {
-            r.pattern
-                .split('/')
-                .map(|segment| {
-                    let optional = segment.strip_prefix(':').is_some_and(|label| {
-                        r.params.iter().any(|(name, ty)| name == label && ty.trim_end().ends_with('?'))
-                    });
-                    if optional { format!("{segment}?") } else { segment.to_string() }
-                })
-                .collect::<Vec<_>>()
-                .join("/")
-        })
-        .collect();
+    let mut patterns: Vec<String> = case_patterns(root)?.into_iter().map(|(_, pattern)| pattern).collect();
     patterns.dedup();
     Some(patterns)
+}
+
+/// Each route of the app at `root` (but the not-found route) by case, with its pattern as [`route_patterns`] writes it.
+fn case_patterns(root: &Path) -> Option<Vec<(String, String)>> {
+    let (_, _, routes) = crate::routes::routes(root)?;
+    Some(
+        routes
+            .into_iter()
+            .filter(|r| !r.pattern.starts_with("/*"))
+            .map(|r| {
+                let pattern = r
+                    .pattern
+                    .split('/')
+                    .map(|segment| {
+                        let optional = segment.strip_prefix(':').is_some_and(|label| {
+                            r.params.iter().any(|(name, ty)| name == label && ty.trim_end().ends_with('?'))
+                        });
+                        if optional { format!("{segment}?") } else { segment.to_string() }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("/");
+                (r.name, pattern)
+            })
+            .collect(),
+    )
+}
+
+/// The chunks each route's page asks for with its entry (`route-chunks.json`, which `bloom build web` writes beside its modules:
+/// `{ "<case>": ["/chunk-….js", …] }`), by the route's pattern.
+fn route_chunks(package: &Package) -> Vec<(String, Vec<String>)> {
+    let Some(table) = std::fs::read_to_string(package.dot().join("build-dom/route-chunks.json"))
+        .ok()
+        .and_then(|text| crate::json::parse(&text).ok())
+    else {
+        return Vec::new();
+    };
+    case_patterns(&package.root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(case, pattern)| {
+            let hrefs: Vec<String> =
+                table.get(&case).as_array().iter().filter_map(Value::as_str).map(str::to_string).collect();
+            (!hrefs.is_empty()).then_some((pattern, hrefs))
+        })
+        .collect()
 }
 
 /// Writes the Worker of `package`'s web build; its path.
@@ -112,7 +156,7 @@ pub fn write_worker(package: &Package) -> Result<PathBuf, String> {
     let routes = route_patterns(&package.root);
     std::fs::create_dir_all(target.parent().expect("a folder"))
         .map_err(|e| format!("{}: {e}", target.display()))?;
-    std::fs::write(&target, source(&config(&settings, routes)))
+    std::fs::write(&target, source(&config(&settings, routes, &route_chunks(package))))
         .map_err(|e| format!("{}: {e}", target.display()))?;
     Ok(target)
 }
@@ -133,10 +177,10 @@ mod tests {
             not_found: vec!["/clips".into()],
             security: None,
         };
-        let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()])));
+        let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()]), &[]));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
     }
@@ -153,7 +197,7 @@ mod tests {
             }),
             ..WebSettings::default()
         };
-        let worker = source(&config(&settings, None));
+        let worker = source(&config(&settings, None, &[]));
         assert!(worker.contains(
             "\"security\":{\"embeds\":[\"/embed/[id]\"],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
         ));
@@ -161,9 +205,9 @@ mod tests {
 
     #[test]
     fn an_app_without_settings_or_routes_is_one_page() {
-        let worker = source(&config(&WebSettings::default(), None));
+        let worker = source(&config(&WebSettings::default(), None, &[]));
         assert!(worker.contains(
-            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routes\":null,\"security\":null});"
+            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
         ));
     }
 }

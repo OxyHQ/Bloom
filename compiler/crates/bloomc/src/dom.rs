@@ -123,29 +123,33 @@ if (!result.success) {
   process.exit(1);
 }
 for (const output of result.outputs) console.log(`  ${output.path.split('/').pop()}  ${(output.size / 1024).toFixed(1)} KiB`);
-// The chunks the page asks for with its entry (`<link rel="modulepreload">`, `preload.json`): those the entry imports, and those of the
-// views the root route draws (`preload-roots.json`, the modules `bloom build` made lazy), each with the chunks it imports.
+// The chunks a page asks for with its entry (`<link rel="modulepreload">`, `preload.json`), so none waits for the file that imports it:
+// `shell`, those the entry imports (and theirs), for every address; and each route's (`route-modules.json`: the modules of the views it
+// draws, which `bloom build` made lazy), the chunks of its views and theirs, the shell's left out. The build's page names the root
+// route's, the Worker another address's (ADR 0013), and the runtime the ones of an address about to be opened (`route-views.ts`).
 const outputs = result.metafile?.outputs ?? {};
-const roots = await Bun.file('preload-roots.json').json().catch(() => []);
-const preload = new Set();
-const follow = (key) => {
-  for (const { path, kind } of outputs[key]?.imports ?? []) {
-    const next = `./${path.replace(/^\.\//, '')}`;
-    if (kind === 'import-statement' && outputs[next] && !preload.has(next)) {
-      preload.add(next);
-      follow(next);
+const { cases = {} } = await Bun.file('route-modules.json').json().catch(() => ({}));
+const closure = (starts, skip) => {
+  const found = new Set();
+  const visit = (key) => {
+    if (found.has(key) || skip.has(key) || !outputs[key]) return;
+    found.add(key);
+    for (const { path, kind } of outputs[key].imports ?? []) {
+      if (kind === 'import-statement') visit(`./${path.replace(/^\.\//, '')}`);
     }
-  }
+  };
+  for (const key of starts) visit(key);
+  return found;
 };
-follow('./entry.js');
-for (const [key, output] of Object.entries(outputs)) {
-  if (roots.some((root) => root in output.inputs) && !preload.has(key)) {
-    preload.add(key);
-    follow(key);
-  }
+const shell = closure(['./entry.js'], new Set());
+const routes = {};
+for (const [name, modules] of Object.entries(cases)) {
+  const own = Object.keys(outputs).filter((key) => modules.some((module) => module in outputs[key].inputs));
+  const chunks = [...closure(own, shell)].map((key) => key.slice(2));
+  if (chunks.length > 0) routes[name] = chunks;
 }
-preload.delete('./entry.js');
-await Bun.write('preload.json', JSON.stringify([...preload].map((key) => key.slice(2))));
+shell.delete('./entry.js');
+await Bun.write('preload.json', JSON.stringify({ shell: [...shell].map((key) => key.slice(2)), routes }));
 "#;
 
 /// What `--renderer dom` builds.
@@ -171,35 +175,69 @@ pub fn normalize_base(base: &str) -> String {
 /// faces ([`index_html_for`]).
 #[cfg(test)]
 pub fn index_html(site: &Site) -> String {
-    index_html_for(site, "", &[], &[], None)
+    index_html_for(site, "", &PageAssets::default(), None)
+}
+
+/// What a build's page asks for with its entry ([`index_html_for`]).
+#[derive(Default)]
+pub(crate) struct PageAssets<'a> {
+    /// Each locale's catalog file: the page's locale's is asked for with the page ([`CATALOG_BOOT`]).
+    pub catalogs: &'a [(String, String)],
+    /// The chunks the entry imports (and theirs): every address needs them.
+    pub shell: &'a [String],
+    /// The chunks of the root route's views (and theirs, the shell's left out), marked `data-bloom-route`: the Worker puts another
+    /// address's in their place (ADR 0013), so each address asks for its own screen's chunks with the entry, never after it.
+    pub route: &'a [String],
+    /// The hashed file of each route's chunks (`route-chunks.<hash>.json`), named in the head: the runtime asks for an address's chunks
+    /// before it is opened (`route-views.ts`).
+    pub route_chunks: Option<&'a str>,
+    /// The stylesheet's part the page paints before it has loaded ([`first_paint_css`]): with it, the stylesheet is asked for without
+    /// holding the first paint (`rel="preload"`), and the entry turns it on before it draws (`data-bloom-stylesheet`). The page paints
+    /// its colours and the server's first frame (ADR 0013) while the app's code and stylesheet load.
+    pub first_paint: Option<String>,
 }
 
 /// The same page for a stylesheet that starts with `stylesheet`'s font faces: the faces its first screen draws are preloaded with it
-/// ([`text_face_preload`], `first_screen` its code), the catalog of the page's locale (`catalogs`: each locale's file) is asked for
-/// with the page ([`CATALOG_BOOT`]), and so are the chunks the entry imports and those of the root route's screen (`preload`), which
-/// would otherwise wait for the file that imports them.
+/// ([`text_face_preload`], `first_screen` its code), the catalog of the page's locale is asked for with the page ([`CATALOG_BOOT`]),
+/// and so are the chunks the entry imports and those of the root route's screen ([`PageAssets`]), which would otherwise wait for the
+/// file that imports them.
 pub(crate) fn index_html_for(
     site: &Site,
     stylesheet: &str,
-    catalogs: &[(String, String)],
-    preload: &[String],
+    assets: &PageAssets,
     first_screen: Option<&str>,
 ) -> String {
-    let boot = if catalogs.is_empty() {
+    let boot = if assets.catalogs.is_empty() {
         String::new()
     } else {
-        format!("<script>{}</script>", CATALOG_BOOT.replace("/*SOURCES*/{}", &catalog_sources(catalogs)))
+        format!(
+            "<script>{}</script>",
+            CATALOG_BOOT.replace("/*SOURCES*/{}", &catalog_sources(assets.catalogs))
+        )
     };
-    let modules: String = preload
+    let base = &site.base;
+    let mut modules: String = assets
+        .shell
         .iter()
-        .map(|chunk| format!("<link rel=\"modulepreload\" href=\"{}{chunk}\">", site.base))
+        .map(|chunk| format!("<link rel=\"modulepreload\" href=\"{base}{chunk}\">"))
         .collect();
+    for chunk in assets.route {
+        modules.push_str(&format!("<link rel=\"modulepreload\" href=\"{base}{chunk}\" data-bloom-route>"));
+    }
+    if let Some(url) = assets.route_chunks {
+        modules.push_str(&format!("<meta name=\"bloom-route-chunks\" content=\"{}\">", escape(url)));
+    }
     let entry = format!(
-        "{}{boot}<script type=\"module\" src=\"{}entry.js\"></script>{modules}",
-        text_face_preload(&site.base, stylesheet, first_screen),
-        site.base
+        "<script type=\"module\" src=\"{base}entry.js\"></script>{modules}{boot}{}",
+        text_face_preload(base, stylesheet, first_screen),
     );
-    index_html_with(site, &entry)
+    let styles = match &assets.first_paint {
+        Some(css) => format!(
+            "<style id=\"bloom-first-paint\">{css}</style><link rel=\"preload\" as=\"style\" href=\"{base}bloom.css\" data-bloom-stylesheet>"
+        ),
+        None => format!("<link rel=\"stylesheet\" href=\"{base}bloom.css\">"),
+    };
+    index_html_page(site, &styles, &entry)
 }
 
 /// A chunk the bundler writes (`chunk-1a2b3c4d.js`): the only names the page's head takes from its list.
@@ -221,8 +259,13 @@ fn catalog_sources(catalogs: &[(String, String)]) -> String {
 const CATALOG_BOOT: &str = "(function(){try{var s=/*SOURCES*/{},w=[];try{w.push(localStorage.getItem('bloom.locale'))}catch(e){}try{w.push(Intl.DateTimeFormat().resolvedOptions().locale)}catch(e){}w.push('en');var p;for(var i=0;i<w.length&&!p;i++){var l=w[i];if(!l)continue;if(s[l])p=l;else if(s[l.split('-')[0]])p=l.split('-')[0]}p=p||Object.keys(s)[0];var b=document.baseURI;window.__bloomCatalog=fetch(new URL(s[p],b)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(c){return[p,c]});window.__bloomCatalog.catch(function(){})}catch(e){}})();";
 
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
-/// page's modules one by one).
+/// page's modules one by one), and its stylesheet holding the first paint.
 pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
+    index_html_page(site, &format!("<link rel=\"stylesheet\" href=\"{}bloom.css\">", site.base), scripts)
+}
+
+/// The page with `styles` (its stylesheet's tags) and `scripts`.
+fn index_html_page(site: &Site, styles: &str, scripts: &str) -> String {
     let prepaint =
         PREPAINT.replace("/*DEFAULT*/'null'", &format!("'{}'", site.page_theme.as_deref().unwrap_or("null")));
     let title = escape(&site.title);
@@ -230,7 +273,7 @@ pub(crate) fn index_html_with(site: &Site, scripts: &str) -> String {
     let lang = escape(&site.lang);
     let head = site.head();
     format!(
-        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}<link rel=\"stylesheet\" href=\"{base}bloom.css\"><script>{prepaint}</script><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
+        "<!doctype html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><base href=\"{base}\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\"><title>{title}</title>\n{head}{styles}<script>{prepaint}</script><script>{BOOT_GUARD}</script>{scripts}</head><body><div id=\"bloom-connection\" role=\"status\" aria-live=\"polite\" aria-atomic=\"true\"></div><div id=\"root\"></div><noscript>This app needs JavaScript.</noscript></body></html>\n"
     )
 }
 
@@ -277,8 +320,12 @@ pub(crate) fn text_face_preload(base: &str, stylesheet: &str, first_screen: Opti
             Some("opentype") => "font/otf",
             _ => "font/ttf",
         };
+        // The display face's cuts are asked for behind the code (`fetchpriority="low"`): on a slow link two cuts of a title face took
+        // 150 KB of the bandwidth the entry's chunks needed (mention.org on a throttled 4G, 2026-12-11); they still come with the page,
+        // and the fallback face is sized to the display face's metrics (`size-adjust`), so a title that comes first in it does not move.
+        let priority = if inter { "" } else { " fetchpriority=\"low\"" };
         out.push_str(&format!(
-            "<link rel=\"preload\" href=\"{base}{url}\" as=\"font\" type=\"{kind}\" crossorigin>"
+            "<link rel=\"preload\" href=\"{base}{url}\" as=\"font\" type=\"{kind}\" crossorigin{priority}>"
         ));
     }
     out
@@ -292,7 +339,11 @@ pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 /// when the app's first frame is drawn (`releasePrepaint`). Nothing saved (a first visit, no storage): the app's own colour that `App(colorPreset:)` names, else nothing is written and the stylesheet's colour shows.
 /// The browser's chrome is the saved colour from the first paint too: each `theme-color` tag of the head the page's background in its scheme (both the chosen
 /// scheme's when the app chose one) and `color-scheme` the chosen scheme, so a person's own colour (Mention's preset) never flashes the build's in the address bar.
-const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';var d=t.scheme==='light'||t.scheme==='dark'?t.scheme:'';if(t.bg&&ok(t.bg[0])&&ok(t.bg[1])){var m=document.querySelectorAll('meta[name=theme-color]');for(var i=0;i<m.length;i++){var k=d?d==='dark':/dark/.test(m[i].getAttribute('media')||'');m[i].setAttribute('content',t.bg[k?1:0])}}if(d){var n=document.querySelector('meta[name=color-scheme]');if(n)n.setAttribute('content',d)}if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
+/// Its other roles too (`vars`: the card, the muted text, the border, the accent, the runtime's `PREPAINT_VARS`), so a server's first frame is
+/// in the app's colour.
+/// Before it, whether the app said its reader is signed in (`bloom.signed-in`, `Browser.rememberSignedIn(_:)`): the root is marked
+/// `data-bloom-signed-in`, and a server's first frame for signed-out readers is never shown to them ([`FIRST_FRAME_CSS`]).
+const PREPAINT: &str = "(function(){try{try{if(localStorage.getItem('bloom.signed-in')==='1')document.documentElement.setAttribute('data-bloom-signed-in','')}catch(e){}var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';var v='';if(t.vars&&typeof t.vars==='object')for(var k in t.vars){var p=t.vars[k];if(/^--[a-z0-9-]+$/.test(k)&&p&&ok(p[0])&&ok(p[1]))v+=k+':light-dark('+p[0]+','+p[1]+');'}if(v)c+=':root{'+v+'}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';var d=t.scheme==='light'||t.scheme==='dark'?t.scheme:'';if(t.bg&&ok(t.bg[0])&&ok(t.bg[1])){var m=document.querySelectorAll('meta[name=theme-color]');for(var i=0;i<m.length;i++){var k=d?d==='dark':/dark/.test(m[i].getAttribute('media')||'');m[i].setAttribute('content',t.bg[k?1:0])}}if(d){var n=document.querySelector('meta[name=color-scheme]');if(n)n.setAttribute('content',d)}if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
 
 /// The page's guard while the app starts (`index_html`, before the entry): a page whose entry or one of its chunks fails to load (a build the server no longer
 /// has, asked for by an entry a cache kept: an old service worker's, a tab open across a release), or that throws before anything is drawn, is loaded
@@ -301,6 +352,83 @@ const PREPAINT: &str = "(function(){try{var t;try{t=JSON.parse(localStorage.getI
 /// A picture, a font or a stylesheet that fails to load is no failure of the app's: only a script's error, a thrown error and an unhandled rejection
 /// count, and only while nothing is drawn.
 const BOOT_GUARD: &str = "(function(){var K='bloom.route-views.reloaded';function empty(){var r=document.getElementById('root');return!r||!r.firstChild}function fail(){if(!empty())return;try{var h=location.href;if(sessionStorage.getItem(K)!==h){sessionStorage.setItem(K,h);location.reload();return}}catch(e){}var r=document.getElementById('root');if(r){var m=document.createElement('p');m.setAttribute('role','alert');m.setAttribute('data-bloom-boot-failure','');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m)}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.'}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(typeof ErrorEvent!=='undefined'&&e instanceof ErrorEvent))fail()},true);window.addEventListener('unhandledrejection',fail)})();";
+
+/// The rules the page paints with before its stylesheet has loaded (`<style id="bloom-first-paint">`, [`PageAssets::first_paint`]): the
+/// font faces, the palette and the fonts' roots (`:root`, `html`, `body`), so the server's first frame (ADR 0013) and the page's
+/// background are the app's from the first paint, and [`FIRST_FRAME_CSS`]. The stylesheet declares the same again.
+pub(crate) fn first_paint_css(stylesheet: &str) -> String {
+    let mut out = String::new();
+    for rule in top_level_rules(stylesheet) {
+        let (selector, body) = rule.split_once('{').unwrap_or((rule, ""));
+        let selector = selector.trim();
+        let root = matches!(selector, ":root" | ":where(:root)");
+        let keep = selector.starts_with("@font-face")
+            || (root
+                && ["--background:", "--bloom-font-sans:", "--bl-font-display:", "--bloom-font-display:"]
+                    .iter()
+                    .any(|token| body.contains(token)))
+            || matches!(selector, "html" | "body" | "html,body" | "html, body");
+        if keep {
+            out.push_str(rule.trim());
+            out.push('\n');
+        }
+    }
+    out.push_str(FIRST_FRAME_CSS);
+    out
+}
+
+/// The server's first frame (ADR 0013: an origin's `body` with `firstFrame`, which the Worker puts in `[data-bloom-first-frame]`) is
+/// shown over the app until the app has drawn the same screen (`first-frame.ts`): the app is laid out under it, out of sight, so it is
+/// already where it will be when the frame goes, in one frame, and nothing moves. A frame for signed-out readers only is never shown
+/// to a reader the app said is signed in (`data-bloom-signed-in`, set before the first paint from what the app last saved).
+const FIRST_FRAME_CSS: &str = "[data-bloom-first-frame]{position:fixed;inset:0;overflow-y:auto;background:var(--background)}\nbody:has(>[data-bloom-first-frame])>#root{visibility:hidden}\nhtml[data-bloom-signed-in] [data-bloom-first-frame=\"signed-out\"]{display:none}\nhtml[data-bloom-signed-in] body:has(>[data-bloom-first-frame=\"signed-out\"])>#root{visibility:visible}\n";
+
+/// The top-level rules of a stylesheet (an `@media` block whole), as they are written.
+fn top_level_rules(css: &str) -> Vec<&str> {
+    let mut rules = Vec::new();
+    let (mut depth, mut start) = (0usize, 0usize);
+    for (at, c) in css.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    rules.push(&css[start..=at]);
+                    start = at + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    rules
+}
+
+/// A compiler temp (`$t` and digits) a minified chunk reads as a free name: the minifier renames every name a scope declares, so one that
+/// keeps its name is read where nothing declares it. A property (`.$t1`) or a key (`$t1:`) is no read of a name.
+fn free_compiler_temp(js: &str) -> Option<String> {
+    let bytes = js.as_bytes();
+    let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    let mut at = 0;
+    while let Some(found) = js[at..].find("$t") {
+        let start = at + found;
+        let mut end = start + 2;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        at = start + 2;
+        if end == start + 2 || (end < bytes.len() && ident(bytes[end])) {
+            continue;
+        }
+        if start > 0 && (ident(bytes[start - 1]) || bytes[start - 1] == b'.') {
+            continue;
+        }
+        if bytes.get(end) == Some(&b':') && bytes.get(end + 1) != Some(&b':') {
+            continue;
+        }
+        return Some(js[start..end].to_string());
+    }
+    None
+}
 
 /// Serve the compiled output with the bundler that produced it. Only the files in this
 /// build are routable. Source files, package metadata and host dependencies stay private.
@@ -622,15 +750,17 @@ pub(crate) fn page_files(
             };
             (setup, format!("mount({view}, document.getElementById(\"root\")!);"))
         }
+        // A build's page asks for its stylesheet without holding its first paint (`PageAssets::first_paint`): the entry turns it on and
+        // draws once it has loaded (`page-boot.ts`).
         Some(sources) => (
             format!(
-                "import {{ registerCatalog, registerCatalogSources, loadCatalog, preferredLocale }} from \"./{std_at}.bloom/std/Bloom/runtime\";\nregisterCatalogSources({});\nconst booted = (globalThis as {{ __bloomCatalog?: Promise<[string, unknown]> }}).__bloomCatalog;\nconst catalog: Promise<unknown> = booted ? booted.then(([locale, strings]) => registerCatalog(locale, strings)) : loadCatalog(preferredLocale());\n",
+                "import {{ registerCatalog, registerCatalogSources, loadCatalog, preferredLocale }} from \"./{std_at}.bloom/std/Bloom/runtime\";\nimport {{ pageStylesheet }} from \"./.bloom/dom/page-boot\";\nconst stylesheet = pageStylesheet();\nregisterCatalogSources({});\nconst booted = (globalThis as {{ __bloomCatalog?: Promise<[string, unknown]> }}).__bloomCatalog;\nconst catalog: Promise<unknown> = booted ? booted.then(([locale, strings]) => registerCatalog(locale, strings)) : loadCatalog(preferredLocale());\n",
                 catalog_sources(sources)
             ),
             match route_views.filter(|views| !views.is_empty()) {
                 Some(views) => route_chunks::entry_mount(views, view),
                 None => format!(
-                    "catalog.catch(() => {{}}).then(() => mount({view}, document.getElementById(\"root\")!));"
+                    "Promise.all([catalog.catch(() => {{}}), stylesheet]).then(() => mount({view}, document.getElementById(\"root\")!));"
                 ),
             },
         ),
@@ -689,7 +819,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     prepare_runtime(package, &out)?;
     // Each route's screen in a chunk of its own, loaded with the page when the address draws it.
     let split = route_chunks::split(package, &out, &mirror_base(package)?)?;
-    write(&out.join("preload-roots.json"), &format!("{:?}", split.root_modules))?;
+    write(&out.join("route-modules.json"), &route_chunks::modules_json(&split))?;
     // Each locale's catalog, a file of its own (`locales/<locale>.<hash>.json`): the page loads the one it shows.
     let catalogs: Vec<(String, String, String)> = crate::library::catalog_files(root)?
         .into_iter()
@@ -726,18 +856,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     if !status.success() {
         return Err("the DOM build's bundle failed".into());
     }
-    // The chunks the page asks for with its entry (the bundler's list, `preload.json`).
-    let preload: Vec<String> = std::fs::read_to_string(out.join("preload.json"))
-        .ok()
-        .map(|text| {
-            text.split('"')
-                .skip(1)
-                .step_by(2)
-                .filter(|name| is_chunk_name(name))
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    // The chunks a page asks for with its entry (the bundler's lists, `preload.json`): the shell's, and each route's.
+    let preload = route_chunks::Preload::read(&out.join("preload.json"));
     for js in std::fs::read_dir(&dist).map_err(|e| e.to_string())?.flatten() {
         if std::fs::read_to_string(js.path()).unwrap_or_default().contains(NO_REACT) {
             return Err(format!(
@@ -773,16 +893,43 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     for (_, url, json) in &catalogs {
         write(&dist.join(url), json)?;
     }
+    // A minified chunk keeps the name of an identifier only where no scope declares it: a compiler temp (`$t1`) that survives was read
+    // where it is not defined, and throws once that code runs (Allo's toolbars on mention.org, #1769). A build never ships one.
+    if !options.dev {
+        for js in std::fs::read_dir(&dist).map_err(|e| e.to_string())?.flatten() {
+            let text = std::fs::read_to_string(js.path()).unwrap_or_default();
+            if let Some(temp) = free_compiler_temp(&text) {
+                return Err(format!(
+                    "{}: reads the compiler's temp `{temp}`, which no scope of it declares (a compiler bug: report it with the module that \
+                     emitted it)",
+                    js.path().display()
+                ));
+            }
+        }
+    }
+    // Each route's chunks, for the Worker (`route-chunks.json` beside the build's modules: it names an address's chunks in its page) and
+    // for the runtime (a hashed file of the build: it asks for an address's chunks before that address is opened).
+    let hrefs = preload.hrefs(&site.base);
+    write(&out.join("route-chunks.json"), &hrefs)?;
+    let manifest = preload.manifest();
+    let manifest_url =
+        format!("route-chunks.{:08x}.json", (crate::build::hash(&[manifest.as_bytes()]) >> 96) as u32);
+    write(&dist.join(&manifest_url), &manifest)?;
     // The first screen's code: the entry and the chunks the page asks for with it.
+    let root_chunks = preload.route(&split.root);
     let mut first_screen = std::fs::read_to_string(dist.join("entry.js")).unwrap_or_default();
-    for chunk in &preload {
+    for chunk in preload.shell.iter().chain(root_chunks) {
         first_screen.push_str(&std::fs::read_to_string(dist.join(chunk)).unwrap_or_default());
     }
     let stylesheet = format!("{faces}{css}");
-    write(
-        &dist.join("index.html"),
-        &index_html_for(&site, &stylesheet, &sources, &preload, Some(&first_screen)),
-    )?;
+    let page = PageAssets {
+        catalogs: &sources,
+        shell: &preload.shell,
+        route: root_chunks,
+        route_chunks: Some(&manifest_url),
+        first_paint: Some(first_paint_css(&format!("{faces}{css}{chrome}"))),
+    };
+    write(&dist.join("index.html"), &index_html_for(&site, &stylesheet, &page, Some(&first_screen)))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
 }
@@ -1120,6 +1267,9 @@ mod tests {
         // The address bar is the saved colour before any script: both `theme-color` tags, and `color-scheme` when the app chose one.
         assert!(PREPAINT.contains("querySelectorAll('meta[name=theme-color]')"));
         assert!(PREPAINT.contains("querySelector('meta[name=color-scheme]')"));
+        // The other roles the runtime saves (`PREPAINT_VARS`), each a `light-dark()` of the root.
+        assert!(theme.contains("export const PREPAINT_VARS = ["));
+        assert!(PREPAINT.contains("for(var k in t.vars)") && PREPAINT.contains("v+=k+':light-dark('"));
         let page =
             index_html_with(&Site::plain("Demo", "/"), "<script type=\"module\" src=\"/entry.js\"></script>");
         let (link, prepaint, entry) = (
@@ -1195,18 +1345,89 @@ mod tests {
         assert!(APPLICATION_CSS.contains("--bl-unconsumed-safe-top: 0px;"));
     }
 
-    /// The chunks the entry imports, and the root route's, are asked for with the page, after the entry and under the base; a name the
-    /// bundler's list holds that is no chunk of its is left out.
+    /// The chunks the entry imports, and the root route's (marked for the Worker to put another address's in their place), are asked for
+    /// with the page, after the entry and under the base, with the file of every route's chunks; a name the bundler's list holds that is no
+    /// chunk of its is left out.
     #[test]
     fn the_page_asks_for_the_entry_s_chunks_with_it() {
-        let preload = ["chunk-ab12cd34.js".to_string()];
-        let page = index_html_for(&Site::plain("Gemies", "app"), "", &[], &preload, None);
+        let shell = ["chunk-ab12cd34.js".to_string()];
+        let route = ["chunk-ee11ff22.js".to_string()];
+        let assets = PageAssets {
+            shell: &shell,
+            route: &route,
+            route_chunks: Some("route-chunks.0a0b0c0d.json"),
+            ..Default::default()
+        };
+        let page = index_html_for(&Site::plain("Gemies", "app"), "", &assets, None);
         assert!(
-            page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\">"),
+            page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\"><link rel=\"modulepreload\" href=\"/app/chunk-ee11ff22.js\" data-bloom-route><meta name=\"bloom-route-chunks\" content=\"route-chunks.0a0b0c0d.json\">"),
             "{page}"
         );
         assert!(super::is_chunk_name("chunk-ab12cd34.js"));
         assert!(!super::is_chunk_name("chunk-\"><script>.js") && !super::is_chunk_name("entry.js"));
+        let dir = std::env::temp_dir().join(format!("bloom-preload-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("preload.json");
+        std::fs::write(
+            &file,
+            r#"{"shell":["chunk-a1.js","x.js"],"routes":{"p":["chunk-b2.js"],"home":["chunk-c3.js","chunk-\"><script>.js"]}}"#,
+        )
+        .unwrap();
+        let read = route_chunks::Preload::read(&file);
+        assert_eq!(read.shell, ["chunk-a1.js"]);
+        assert_eq!(read.route("home"), ["chunk-c3.js"]);
+        assert_eq!(read.hrefs("/app/"), r#"{"home":["/app/chunk-c3.js"],"p":["/app/chunk-b2.js"]}"#);
+        assert_eq!(read.manifest(), r#"{"home":["chunk-c3.js"],"p":["chunk-b2.js"]}"#);
+        assert!(read.route("nowhere").is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A build's page paints before its stylesheet has loaded: the rules of its colours and fonts are in its head, and the stylesheet is
+    /// asked for without holding the paint, where it was (before the prepaint, whose colours win), for the entry to turn on.
+    #[test]
+    fn a_build_s_page_paints_its_colours_and_the_server_s_first_frame_before_its_stylesheet() {
+        let css = "@font-face{font-family:Inter;src:url(I.woff2) format('woff2')}\n:root{--background:#fff;--foreground:#000}\n:root{--bl-b-solid-accent:red}\n.bl-v{display:flex}\nhtml,body{margin:0;background:var(--background)}\n@media(pointer:coarse){:where(:root){--bl-control-regular:44px}}\n:where(:root){--bloom-font-sans:Inter, sans-serif}\n";
+        let first = first_paint_css(css);
+        assert!(
+            first.contains("@font-face{font-family:Inter;") && first.contains(":root{--background:#fff"),
+            "{first}"
+        );
+        assert!(first.contains("html,body{margin:0") && first.contains("--bloom-font-sans:Inter"), "{first}");
+        // A component's tokens and rules wait for the stylesheet.
+        assert!(
+            !first.contains("--bl-b-solid-accent")
+                && !first.contains(".bl-v")
+                && !first.contains("pointer:coarse"),
+            "{first}"
+        );
+        assert!(first.contains("body:has(>[data-bloom-first-frame])>#root{visibility:hidden}"), "{first}");
+        let assets = PageAssets { first_paint: Some(first), ..Default::default() };
+        let page = index_html_for(&Site::plain("Demo", "/"), "", &assets, None);
+        assert!(!page.contains("rel=\"stylesheet\""), "{page}");
+        let at = |needle: &str| page.find(needle).unwrap_or_else(|| panic!("{needle} in {page}"));
+        assert!(
+            at("<style id=\"bloom-first-paint\">")
+                < at("<link rel=\"preload\" as=\"style\" href=\"/bloom.css\" data-bloom-stylesheet>")
+        );
+        assert!(at("data-bloom-stylesheet") < at("getItem('bloom.page-theme')"));
+        // The reader the app said is signed in is marked before the first paint.
+        assert!(page.contains("localStorage.getItem('bloom.signed-in')==='1'"), "{page}");
+        let boot = include_str!("../../../../runtime/web/src/page-boot.ts");
+        assert!(
+            boot.contains("'link[data-bloom-stylesheet]'") && boot.contains("'[data-bloom-first-frame]'")
+        );
+        // `Browser.rememberSignedIn(_:)` writes the key the head reads.
+        let browser = include_str!("../../../../stdlib/Bloom/browser-window.ts");
+        assert!(browser.contains("const SIGNED_IN_KEY = 'bloom.signed-in';"));
+    }
+
+    /// A minified chunk that reads a compiler temp no scope declares fails the build; a property or a key of that name is no read.
+    #[test]
+    fn a_free_compiler_temp_is_found() {
+        assert_eq!(free_compiler_temp("function a(){return $t1.x}").as_deref(), Some("$t1"));
+        assert_eq!(free_compiler_temp("let b=$t12;").as_deref(), Some("$t12"));
+        assert_eq!(free_compiler_temp("a.$t1;var c={$t2:1};var $tx=1;var a$t3=2;"), None);
+        assert_eq!(free_compiler_temp("x(\"$text\")"), None);
     }
 
     /// The app's own fonts are declared as they are (`App(fonts:)`), in place of Bloom's install, and the display face
@@ -1257,7 +1478,7 @@ mod tests {
         let at = |needle: &str| head.find(needle).unwrap_or_else(|| panic!("{needle} in {head}"));
         assert!(at("name=\"theme-color\"") < at("rel=\"manifest\""));
         assert!(at("rel=\"manifest\"") < at("og:title"));
-        assert!(at("twitter:card") < at("rel=\"stylesheet\" href=\"/bloom.css\""));
+        assert!(at("twitter:card") < at("href=\"/bloom.css\""));
         // The app's name is the site's; the title says more.
         assert!(
             head.contains("og:site_name\" content=\"Mention\"")

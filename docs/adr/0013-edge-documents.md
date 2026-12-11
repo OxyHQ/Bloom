@@ -1,6 +1,7 @@
 # ADR 0013: A page per address at the edge, from the app's document origin
 
-- **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head.
+- **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
+  2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path, the server's first frame shown until the app draws).
   Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
 - **Resumen (es):** [0013-resumen-es.md](0013-resumen-es.md).
 - **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer), [ADR 0010](0010-file-routes.md) (file routes), [ADR 0012](0012-bloom-json-and-folder-modules.md)
@@ -130,12 +131,43 @@ a view's `.documentTitle`, `.documentMeta`, `.documentLink` or `.documentStructu
 page goes to another address (a navigator writes one, the browser goes Back) the server's tags go, the title is the newest claim's or the app's own,
 and the held claims show (`runtime/web/src/server-head.ts`, watched from the first navigator, so a page whose views claim nothing still lets them go).
 
+### The first load (2026-12-11)
+
+Measured on mention.org (a Pixel's Chrome, CPU ×4, 1.6 Mbps, 150 ms): the first screen painted after 7–8 s and its largest paint came
+at 13–19 s. The entry's code (one chunk, ~520 KB compressed) arrived at 6.4 s sharing the link with two cuts of the title face; a
+pushed screen's chunks were asked for only once the entry ran; and at the first idle moment the page asked for every other screen
+(~200 chunks), which took the bandwidth of the first screen's pictures. So:
+
+- **Each address asks for its own chunks with the entry.** The build's page names the chunks the entry imports and the root route's
+  (`<link rel="modulepreload" data-bloom-route>`); the Worker puts the chunks of the route at another address in their place
+  (`routeChunks`, the bundler's lists by route, the route with the most fixed segments first). The entry waits only for the screen in
+  front: the stack builds the root under a pushed screen when Back uncovers it.
+- **Other screens come before they are opened, never during the first load.** A link pointed at, pressed or focused asks for its
+  route at once; once the page has loaded and the pictures in the window have come, the tab bar's, the stack's and the page's links'
+  routes are asked for, then the `import lazy` views. Each route is asked for with every chunk it imports
+  (`route-chunks.<hash>.json`, named in the head), so none waits for the file that imports it. Saving data keeps only the first.
+- **The page paints before its stylesheet.** Its colours, fonts and the roots' rules are in the head (`bloom-first-paint`); the
+  stylesheet is asked for without holding the paint (`rel="preload"`), and the entry turns it on and draws once it has loaded. The
+  display face's cuts are asked for behind the code (`fetchpriority="low"`).
+- **The server's first frame can stay until the app shows the same screen.** An origin's document that names `firstFrame` has its
+  `body` put in `<div data-bloom-first-frame="public|signed-out">`, shown from the first paint, over the app, which is laid out unseen
+  beneath it (`#root` hidden while the frame is there), so it is already where it will be. The runtime takes the frame away in the
+  first animation frame in which the screen in the window shows no placeholder (`.bl-skeleton`) and no picture still loading, 4 s
+  after the app drew at most (`page-boot.ts`, from `mount`): the frame and the app's being out of sight end in one frame, and nothing
+  moves. `"signed-out"` is a frame a signed-in reader must not see (a landing page where their timeline goes): the page's head marks
+  `<html data-bloom-signed-in>` before the first paint from what the app last said (`Browser.rememberSignedIn(_:)`, kept in
+  `localStorage`, no cookie: the Worker and the origin never know), and the frame is not shown. The Worker says the page can show one
+  (`X-Bloom-First-Frame: shown`); an origin that names none keeps its body as it was (Mention's hides it with its own style).
+- **A chunk never reads a name it does not declare.** A minified chunk keeps a name only where no scope declares it, so a compiler
+  temp (`$t1`) that survives fails the build (#1769 shipped one); `file_routes_web.rs` loads every chunk of a routed build alone in
+  a fresh page.
+
 ## Why not
 
 - **Server rendering of Bloom screens now.** The DOM renderer builds nodes imperatively; it has no string renderer and no hydration that adopts
-  existing nodes, and an SSR that the client then repaints is the layout shift the first paint must not have. Mention's production on `main` paints
-  no server-rendered screen either: its first frame is hidden from every reader that runs JavaScript and is read by those that do not. The origin's
-  `body` keeps exactly that. Rendering a screen on the server is its own decision, after the renderer can hydrate.
+  existing nodes. The origin's `body` is the origin's own first frame: hidden from readers that run JavaScript unless it names `firstFrame`,
+  then shown over the app until the app has drawn the same screen and replaced at once (above), which needs no hydration and moves nothing.
+  Rendering a screen on the server is its own decision, after the renderer can hydrate.
 - **A `head(params)` of a route written in Bloom, run by the Worker.** Mention's would only ask its backend: the verdicts (thin, sensitive, opted out,
   a remote actor's choice) cannot be made from the public API. When an app without such a server needs per-route heads, a Bloom `head` compiled into
   the Worker can answer where the origin does not; the contract stays the same (`head`, status).
@@ -159,5 +191,10 @@ and the held claims show (`runtime/web/src/server-head.ts`, watched from the fir
   cache fresh and stale, other methods.
 - `compiler/crates/bloomc/tests/edge_worker.rs`: `bloom build web` writes the Worker with `web` and the routes (no not-found, an Optional segment),
   and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors.
+- `compiler/test/edge-worker.test.mjs` also: each address's chunks in the root route's place, the route with the most fixed segments, a first
+  frame named for its readers. `compiler/crates/bloomc/tests/file_routes_web.rs`: the routes' chunks in the page, the Worker and the build's
+  file, and every chunk of a routed build loaded alone in jsdom. `runtime/web/src/__tests__/route-views.test.ts`: the screen in front alone
+  before the mount, a link pointed at at once, the rest once the page has loaded. `page-boot.test.ts`: the stylesheet turned on, the first
+  frame kept while a placeholder is in the window, the signed-in hint.
 - `runtime/web/src/__tests__/server-head.test.ts` (jsdom): claims held at the first address, let go at the next, the app's own title, structured data,
   Back, an address the router writes decoded or with a trailing slash, a page with no server head.
