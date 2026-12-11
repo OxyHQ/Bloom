@@ -606,9 +606,13 @@ export function DeckPart(...children: Child[]): BloomElement {
 function partLimits(part: HTMLElement): { min: number; max: number } {
   const min = Number.parseFloat(getComputedStyle(part).minHeight) || 0;
   if (!part.hasAttribute('data-transient')) return { min, max: Number.POSITIVE_INFINITY };
-  // Its content is as tall as the card plus what its scrollers hold beyond their box: it is not taller than that (a short list leaves it where it is).
+  // Its content is as tall as the card plus what is held beyond its box: it is not taller than that (a short list leaves it where it is). The card is the
+  // scroller of its screen (`nodes.css`: a bounded host's pane), so what is beyond is the card's own overflow; a region that still scrolls by itself inside it
+  // (one that fills the height) adds its own. Read from the inner scrollers alone, an engagement panel was never taller than it was opened, and the handle
+  // could not lift the card above it.
   const beyond = Math.max(
     0,
+    part.scrollHeight - part.clientHeight,
     ...[...part.querySelectorAll<HTMLElement>('.bl-scroll, .bl-vlist')].map(
       (s) => s.scrollHeight - s.clientHeight,
     ),

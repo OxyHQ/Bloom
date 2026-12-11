@@ -431,10 +431,14 @@ export function defineStackHost(): void {
  * A stack the shell moves (a layout change takes its host out of the page and puts it back somewhere else: the Deck, the standard shell, the compact one) is the same stack with
  * the same screens, and keeps where they were scrolled to: a box that is taken out of the page loses its place, so the place of each scroller is kept as it is scrolled (one write
  * per scroll event, nothing is read) and written back, with the same retries as a screen's own restoration, when the host is in the page again (`MOVED`, which what depends on where
- * the host is listens to as well: a screen's colour).
+ * the host is listens to as well: a screen's colour). What scrolls the stack from outside it (a Deck card, the page: its screens' lists are in their host's flow) is kept the same
+ * way and its place given to what scrolls the stack where it is put (the page with the Deck off, the next Deck card): a screen at 700 in a Deck panel is at 700 in the document.
+ * Answers the cleanup.
  */
-export function keepPlace(host: HTMLElement): void {
+export function keepPlace(host: HTMLElement): () => void {
   const tops = new WeakMap<Element, number>();
+  /** The nearest box around the stack that was scrolled, and where to: the place its screens are at when nothing inside the stack scrolls them. */
+  let outer: { box: HTMLElement; top: number } | undefined;
   host.addEventListener(
     'scroll',
     (event) => {
@@ -443,7 +447,19 @@ export function keepPlace(host: HTMLElement): void {
     },
     { capture: true, passive: true },
   );
-  host.addEventListener(MOVED, () => {
+  // A scroll does not bubble, but every one passes the document's capture: one that scrolled a box around the stack (or the page) is that box's place.
+  const around = (event: Event) => {
+    const box = event.target === document ? page() : event.target;
+    if (!(box instanceof HTMLElement) || !host.isConnected) return;
+    if (box !== page() && (box === host || !box.contains(host))) return;
+    // The page holds the stack too while a nearer box scrolls it: the nearer one is the place.
+    if (outer && outer.box !== box && box.contains(outer.box) && outer.box.contains(host)) return;
+    outer = { box, top: box.scrollTop };
+  };
+  document.addEventListener('scroll', around, { capture: true, passive: true });
+  const moved = () => {
+    const kept = outer;
+    outer = undefined;
     let frames = 0;
     const write = () => {
       let done = true;
@@ -453,8 +469,19 @@ export function keepPlace(host: HTMLElement): void {
         put(box, { top });
         if (Math.abs(box.scrollTop - top) > 1) done = false;
       }
+      if (kept && kept.top > 0) {
+        const now = hostOf(host);
+        put(now, { top: kept.top });
+        if (Math.abs(now.scrollTop - kept.top) > 1) done = false;
+        else outer = { box: now, top: now.scrollTop };
+      }
       if (!done && frames++ < 6) requestAnimationFrame(write);
     };
     requestAnimationFrame(write);
-  });
+  };
+  host.addEventListener(MOVED, moved);
+  return () => {
+    document.removeEventListener('scroll', around, { capture: true });
+    host.removeEventListener(MOVED, moved);
+  };
 }
