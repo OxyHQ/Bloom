@@ -1,0 +1,27 @@
+// An input group: a field's shell around words before and after a text field, and a field with a flush Send button behind a
+// divider at the small size, invalid and disabled while `off` says so.
+public struct Groups: View {
+  @State private var domain: String = ""
+  @State private var off: Bool = false
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      InputGroup {
+        InputGroupAddon("https://")
+        TextField($domain, "Domain").placeholder("oxy")
+        InputGroupAddon(".so")
+      }
+      InputGroup {
+        TextField($domain, "Invite")
+        InputGroupAddon {
+          Button("Send").size(.sm).style(.subtle)
+        }
+        .divider()
+        .flush()
+      }
+      .size(.sm)
+      .invalid(off)
+      .disabled(off)
+    }
+  }
+}

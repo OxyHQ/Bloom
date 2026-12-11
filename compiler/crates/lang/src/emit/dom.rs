@@ -102,6 +102,9 @@ pub(crate) const NODES: &[&str] = &[
     "SortableChip",
     // A phone number and its country's calling code (`phone-input.ts`).
     "PhoneInput",
+    // A text field's shell around a control and its addons (`input-group.ts`).
+    "InputGroup",
+    "InputGroupAddon",
     // A day picked from a month, and a typed time of day (`date-picker.ts`).
     "DatePicker",
     "TimeField",
@@ -510,6 +513,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "hourFormat",
     "locale",
     "invalid",
+    // An input group's addon's own (`input-group.ts`): its hairline on the inner edge, and its reach to the shell's edge.
+    "divider",
+    "flush",
     "revealable",
     "prefix",
     "suffix",

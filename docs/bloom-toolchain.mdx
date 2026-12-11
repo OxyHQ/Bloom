@@ -517,6 +517,13 @@ inside a view every expression is too.
   (`.country($iso)`, `US` until one is chosen; `.countries([…])`, every country Bloom carries by default): the select's
   list is 220 wide, each row the country's flag, name and calling code; the flags are SVG drawn from one table the Android
   runtime shares.
+- **An input group** (`InputGroup { InputGroupAddon("https://"); TextField($domain, "Domain"); InputGroupAddon(".so") }`) is one
+  text field's shell (its fill, resting outline and ring, lit while anything in it holds focus) around a control and its addons,
+  at least the field's height for its `.size` and its side padding. The field inside draws bare and fills the middle; an addon before
+  it leads (2 before it), one after it trails (8 after it); an addon's words are a quiet label, `.divider()` a hairline on its inner
+  edge 6 in from the shell's top and bottom, `.flush()` its reach to 4 from the shell's edge (a Button that brings its own room).
+  `.invalid()` paints the error shell, `.disabled()` reaches every field in it. Android draws the same (`InputGroup.kt`); iOS does
+  not draw it yet.
 - **An error boundary** (`ErrorBoundary { content }`, `.fallback`, `.onError`, `.resetKey`, `.title`,
   `.message`, `.retryLabel`) draws the content, or a fallback in its place when the content throws
   while it is drawn or when a part of it is drawn again (a branch, a binding, an effect; React's

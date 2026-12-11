@@ -2336,6 +2336,9 @@ export const m$autoResize = /* @__PURE__ */ ownModifier('autoResize');
 export const m$multiline = /* @__PURE__ */ ownModifier('multiline');
 export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
 export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
+/** `.divider()` and `.flush()`: an `InputGroupAddon`'s hairline on its inner edge, and its reach to the shell's edge. */
+export const m$divider = /* @__PURE__ */ ownModifier('divider');
+export const m$flush = /* @__PURE__ */ ownModifier('flush');
 export const m$revealable = /* @__PURE__ */ ownModifier('revealable');
 export const m$floatingLabel = /* @__PURE__ */ ownModifier('floatingLabel');
 export const m$prefix = /* @__PURE__ */ ownModifier('prefix');

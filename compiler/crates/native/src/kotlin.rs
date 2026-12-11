@@ -938,6 +938,9 @@ const NODES: &[&str] = &[
     "SocialButton",
     // A phone number and its country's calling code (`PhoneInput.kt`).
     "PhoneInput",
+    // A text field's shell around a control and its addons (`InputGroup.kt`).
+    "InputGroup",
+    "InputGroupAddon",
     // BloomUI's Deck: its row, panels, cards, separators, grip and add slot (`Deck.kt`).
     "DeckRow",
     "DeckPanel",
@@ -1042,6 +1045,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("Search", "label")
             // A phone number's disabled reaches both its halves, the number and the country.
             | ("PhoneInput", "disabled")
+            // An input group's disabled reaches every field in it (`LocalInputGroup`), and paints its shell.
+            | ("InputGroup", "disabled")
     )
 }
 
