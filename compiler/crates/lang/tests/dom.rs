@@ -272,6 +272,46 @@ public struct Rows: View {
 }
 
 #[test]
+fn a_row_that_is_an_if_is_kept_by_its_arms_ids() {
+    // Mention's composer draws each box as `if … { A(…).id(k1) } else { B(…).id(k2) }`: kept by its item, a value, the row was made
+    // again on each edit (a new field, its caret back at the start). Each arm's `.id` is the row's key, picked by the same test.
+    let source = r#"public struct Item {
+  public let id: String
+  public var title: String
+}
+
+public struct Rows: View {
+  let items: [Item]
+  @State private var preview = false
+
+  var body: some View {
+    VStack {
+      for item in items {
+        if preview {
+          Text(item.title).id("\(item.id)-preview")
+        } else if item.title.isEmpty {
+          Text("Empty").id("\(item.id)-empty")
+        } else {
+          Text(item.title).id(item.id)
+        }
+      }
+    }
+  }
+}"#;
+    let file = "Sources/Settings/Rows.bloom";
+    let root = package("row_if_key", &[("Package.bloom", MANIFEST), (file, source)]);
+    let out = build(&root, file, &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains(
+            "(item, $index) => (preview()) ? (`${item().id}-preview`) : (((item().title.length === 0)) ? (`${item().id}-empty`) : (item().id))))"
+        ),
+        "{js}"
+    );
+}
+
+#[test]
 fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
     let root = package(
         "unsupported",

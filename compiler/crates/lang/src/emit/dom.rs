@@ -2276,10 +2276,24 @@ impl Emitter<'_> {
             },
             None => "$index".to_string(),
         };
-        // The row's key: its `.id(k)`, read from the item; else the item itself.
-        let key = match f.body.stmts.as_slice() {
-            [Stmt { kind: StmtKind::Expr(e), .. }] => self.dom_row_key(e),
-            _ => None,
+        // The row's key: its `.id(k)`, read from the item (through an `if … else` that picks the row, each arm's own); else the
+        // item itself.
+        let key = {
+            self.bufs.push(Vec::new());
+            let key = self.dom_rows_key(&f.body.stmts);
+            let prelude = self.bufs.pop().expect("the key");
+            // What the key needed computed first (a temp) is the key function's, not the view's.
+            key.map(|key| {
+                if prelude.is_empty() {
+                    return key;
+                }
+                let mut out = Frag::of("{\n");
+                for line in prelude {
+                    out.f(line).s("\n");
+                }
+                out.s("return ").f(key).s(";\n}");
+                out
+            })
         };
         // A row's item that is an `@Observable` model is subscribed in the row, for the fields it reads.
         let observation = match &item.kind {
@@ -2307,6 +2321,38 @@ impl Emitter<'_> {
         }
         out.s(")");
         out
+    }
+
+    /// A row's key from its body: the `.id(k)` of its one view, or `c ? k1 : k2` for a row that is an `if c { A.id(k1) } else
+    /// { B.id(k2) }` (each arm keyed; `else if` chains too). Without it a row whose `.id` sits in an arm was kept by its item: an item
+    /// that is a value (a struct) is a new one after each edit, so every edit made its row again, with fresh `@State` and a new
+    /// field. Mention's composer, whose box's row is such an `if`, lost the caret to the start on each key typed ("hola" came out
+    /// "aloh").
+    fn dom_rows_key(&mut self, stmts: &[Stmt]) -> Option<Frag> {
+        let [Stmt { kind: StmtKind::Expr(row), .. }] = stmts else {
+            return None;
+        };
+        self.dom_row_expr_key(row)
+    }
+
+    fn dom_row_expr_key(&mut self, row: &Expr) -> Option<Frag> {
+        match &row.kind {
+            ExprKind::Paren(inner) => self.dom_row_expr_key(inner),
+            ExprKind::If(if_expr) => {
+                let Cond::Expr(cond) = &if_expr.cond else {
+                    return None;
+                };
+                let then = self.dom_rows_key(&if_expr.then.stmts)?;
+                let otherwise = match if_expr.otherwise.as_deref()? {
+                    Else::If(next) => self.dom_row_expr_key(next)?,
+                    Else::Block(block) => self.dom_rows_key(&block.stmts)?,
+                };
+                let mut out = Frag::of("(");
+                out.f(self.expr(cond)).s(") ? (").f(then).s(") : (").f(otherwise).s(")");
+                Some(out)
+            }
+            _ => self.dom_row_key(row),
+        }
     }
 
     /// The `.id(k)` at the outside of a row's chain, emitted as the row's key.

@@ -1,0 +1,43 @@
+// A list whose row is an `if … else`, each arm keyed by its `.id`, over items that are values (structs): Mention's composer draws its
+// boxes so (`for (index, box) in store.boxes.enumerated() { if … { ComposeVariantBox(…).id(…) } else { ComposeBoxView(…).id(box.id) } }`).
+// `for-row-key-if.test.ts` types into the field and reads what it holds and where its caret is.
+
+struct Note: Equatable {
+  let id: String
+  var text: String = ""
+}
+
+struct NoteField: View {
+  let note: Note
+  let onText: (String) -> Void
+  /// Where the caret is, as the composer's `ComposeTextInput` keeps it (`.caret($caret)`).
+  @State private var caret: Int = 0
+
+  var body: some View {
+    TextEditor(Binding(get: note.text, set: { value in onText(value) }), "What's new?")
+      .caret($caret)
+      .autoFocus()
+      .testID("note-\(note.id)")
+  }
+}
+
+public struct NoteList: View {
+  @State private var notes: [Note] = [Note(id: "a")]
+  @State private var preview: Bool = false
+
+  func write(_ id: String, _ text: String) {
+    notes = notes.map { n in n.id == id ? Note(id: n.id, text: text) : n }
+  }
+
+  public var body: some View {
+    VStack {
+      for note in notes {
+        if preview {
+          Text(note.text).id("\(note.id)-preview")
+        } else {
+          NoteField(note: note, onText: { value in write(note.id, value) }).id(note.id)
+        }
+      }
+    }
+  }
+}
