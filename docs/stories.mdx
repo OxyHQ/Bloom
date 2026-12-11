@@ -138,6 +138,11 @@ Making one is the app's, on every platform (it is no camera): `StoryPicker(items
 a press chooses a card or lets it go (`storyToggled`, up to `limit`), and while more follow a skeleton row closes the grid and asks for
 them (`onMore`) as it comes into view. `storyChosenInOrder` puts the chosen stories in the order a highlight shows them, oldest first.
 
+A person's archive, `StoryArchive(owner:items:)`, is the same grid of cards with no check (Instagram's archive): a press opens the
+viewer at that story, unfolding from its card, and it turns on through the newer ones in the order they were posted
+(`storyArchiveReel`), with no reply field, heart or "Seen by". Its "…" menu is the app's (`ownMenu`, `onMenu` with the item and the
+action), and it asks for more stories (`onMore`) as the grid's end comes into view.
+
 ## Making a story
 
 Making a story happens in the app's camera and editor, on Android and iOS only. `STORY_CREATION` is a platform constant

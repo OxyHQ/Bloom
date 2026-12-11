@@ -535,6 +535,22 @@ public func storyHighlightReel(_ highlight: StoryHighlight, items: [StoryItem], 
   )
 }
 
+/// An archive's stories (`items`, newest first) as the viewer turns through them: the owner with their stories in the order they were
+/// posted, those before `itemId` marked seen and the rest not, so it opens at the one pressed and goes on to the newer ones.
+public func storyArchiveReel(_ owner: StoryUser, items: [StoryItem], from itemId: String) -> StoryUser {
+  let posted = Array(items.reversed())
+  let at = posted.firstIndex(where: { $0.id == itemId }) ?? 0
+  var reel = owner
+  var index = 0
+  reel.items = posted.map { item in
+    var shown = item
+    shown.seen = index < at
+    index += 1
+    return shown
+  }
+  return reel
+}
+
 /// A person's highlights as the viewer turns through them, one after another as Instagram's (the last story of one goes on into
 /// the next, back from the first goes to the previous one's last, a swipe turns between them): every highlight with stories, each
 /// with what `reels` holds of it (by highlight id), none while it is read.

@@ -55,27 +55,16 @@ public func storyToggled(_ selected: [String], _ id: String, limit: Int? = none)
   return selected + [id]
 }
 
-/// Stories to choose from, as a grid of cards.
-///
-///     StoryPicker(items: archive, selected: $chosen, more: hasMore, onMore: { loadMore() })
-public struct StoryPicker: View {
-  public let items: [StoryItem]
-  /// The chosen stories' ids, in the order pressed.
-  @Binding var selected: [String]
-  /// While the first stories load: the skeleton.
-  public var loading: Bool = false
-  /// More stories follow: a skeleton row closes the grid and asks for them.
-  public var more: Bool = false
-  /// The most that may be chosen; none: no limit.
-  public var limit: Int? = none
-  /// The skeleton row came into view: read the next stories.
-  public var onMore: (() -> Void)? = none
+/// A story's card in a grid (`StoryPicker`, `StoryArchive`): its thumbnail with the day it was posted at its top-leading corner and,
+/// when `chosen` is not none, the check's disc at its bottom-trailing one (Instagram's archive).
+struct StoryGridCard: View {
+  let item: StoryItem
+  /// Chosen or not, with its disc; none: no disc (a grid that opens its stories).
+  var chosen: Bool? = none
 
-  func card(_ item: StoryItem) -> View {
-    let chosen = selected.contains(item.id)
+  var body: some View {
     ZStack {
       StoryThumbnail(item: item)
-      // The day it was posted at the card's top-leading corner, the check at its bottom-trailing one (Instagram's archive).
       if let posted = item.createdAt {
         Text(storyDay(posted))
         .font(.xs)
@@ -89,26 +78,39 @@ public struct StoryPicker: View {
         .padding(.all, .xs)
         .layerAlignment(x: 0.0, y: 0.0)
       }
-      ZStack {
-        if chosen { Icon(.check).size("14").foregroundStyle(.white) }
+      if let on = chosen {
+        ZStack {
+          if on { Icon(.check).size("14").foregroundStyle(.white) }
+        }
+        .frame(width: STORY_PICKER_CHECK, height: STORY_PICKER_CHECK)
+        .background(on ? .info : .black.opacity(0.25))
+        .border(.white, .thin)
+        .corner(.full)
+        .padding(.all, .xs)
+        .layerAlignment(x: 1.0, y: 1.0)
+        .accessibilityHidden(true)
       }
-      .frame(width: STORY_PICKER_CHECK, height: STORY_PICKER_CHECK)
-      .background(chosen ? .info : .black.opacity(0.25))
-      .border(.white, .thin)
-      .corner(.full)
-      .padding(.all, .xs)
-      .layerAlignment(x: 1.0, y: 1.0)
-      .accessibilityHidden(true)
     }
     .corner(.xs)
     .clipped()
-    .role(.button)
-    .accessibilityState(selected: chosen)
-    .label(item.createdAt.map { storyDay($0) } ?? String(localized: "stories.story", defaultValue: "Story"))
-    .onPress { selected = storyToggled(selected, item.id, limit: limit) }
   }
+}
 
-  public var body: some View {
+/// A story card's name for assistive technology: the day it was posted, else "Story".
+func storyGridLabel(_ item: StoryItem) -> String {
+  item.createdAt.map { storyDay($0) } ?? String(localized: "stories.story", defaultValue: "Story")
+}
+
+/// The grid `StoryPicker` and `StoryArchive` draw: their cards three to a row, its skeleton while the first stories load, and while
+/// more follow a skeleton row that asks for them (`onMore`) as it comes into view.
+struct StoryCardGrid: View {
+  let items: [StoryItem]
+  var loading: Bool = false
+  var more: Bool = false
+  var onMore: (() -> Void)? = none
+  let card: (StoryItem) -> View
+
+  var body: some View {
     Grid {
       if loading {
         for index in 0..<STORY_PICKER_SKELETON {
@@ -129,6 +131,36 @@ public struct StoryPicker: View {
     }
     .fixedColumns(STORY_PICKER_COLUMNS)
     .spacing(.xxs)
+  }
+}
+
+/// Stories to choose from, as a grid of cards.
+///
+///     StoryPicker(items: archive, selected: $chosen, more: hasMore, onMore: { loadMore() })
+public struct StoryPicker: View {
+  public let items: [StoryItem]
+  /// The chosen stories' ids, in the order pressed.
+  @Binding var selected: [String]
+  /// While the first stories load: the skeleton.
+  public var loading: Bool = false
+  /// More stories follow: a skeleton row closes the grid and asks for them.
+  public var more: Bool = false
+  /// The most that may be chosen; none: no limit.
+  public var limit: Int? = none
+  /// The skeleton row came into view: read the next stories.
+  public var onMore: (() -> Void)? = none
+
+  func card(_ item: StoryItem) -> View {
+    let chosen = selected.contains(item.id)
+    StoryGridCard(item: item, chosen: chosen)
+    .role(.button)
+    .accessibilityState(selected: chosen)
+    .label(storyGridLabel(item))
+    .onPress { selected = storyToggled(selected, item.id, limit: limit) }
+  }
+
+  public var body: some View {
+    StoryCardGrid(items: items, loading: loading, more: more, onMore: onMore, card: { item in card(item) })
     .label(String(localized: "stories.pick", defaultValue: "Stories"))
   }
 }
