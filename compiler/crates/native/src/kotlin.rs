@@ -9832,6 +9832,35 @@ impl<'a> Emitter<'a> {
         format!(".bloomCutout({})", args.join(", "))
     }
 
+    /// Whether a Button's tint written as more than one member (`mine ? .inverse : .accent`, `(…)`, `if … { } else { }`,
+    /// `held ?? .accent`) may be `.inverse`, which no `Tone` names: a branch that is `.inverse`, or a `ButtonTint` value.
+    fn may_invert(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::ImplicitMember(m) => m.name == "inverse",
+            ExprKind::Paren(inner) => self.may_invert(inner),
+            ExprKind::Ternary(_, a, b) => self.may_invert(a) || self.may_invert(b),
+            ExprKind::Binary(BinaryOp::Default, held, fallback) => {
+                self.may_invert(held) || self.may_invert(fallback)
+            }
+            ExprKind::If(i) => {
+                let last = |stmts: &[Stmt]| match stmts.last() {
+                    Some(Stmt { kind: StmtKind::Expr(e), .. }) => self.may_invert(e),
+                    _ => false,
+                };
+                last(&i.then.stmts)
+                    || match i.otherwise.as_deref() {
+                        Some(Else::Block(b)) => last(&b.stmts),
+                        Some(Else::If(x)) => self.may_invert(x),
+                        None => false,
+                    }
+            }
+            _ => matches!(self.ty_of(e).map(|t| match t {
+                Ty::Option(inner) => inner.as_ref(),
+                t => t,
+            }), Some(Ty::Strings(set)) if set.name == "buttonTint"),
+        }
+    }
+
     /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
     fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
@@ -9870,6 +9899,46 @@ impl<'a> Emitter<'a> {
                 let a = self.token_or_expr(node, param, a);
                 let b = self.token_or_expr(node, param, b);
                 format!("(if ({cond}) {a} else {b})")
+            }
+            // The parameter's token through what hands its type on, as Swift's contextual type
+            // does (`(mine ? .inverse : .accent)`, `held ?? .muted`, `if on { .lg } else { .sm }`):
+            // each token there is read from the parameter's class, as the direct one is, never from
+            // the checker's name for it (which the runtime may spell otherwise).
+            ExprKind::Paren(inner) => wrap_postfix(&self.token_or_expr(node, param, inner)),
+            ExprKind::Binary(BinaryOp::Default, held, fallback)
+                if matches!(
+                    fallback.kind,
+                    ExprKind::ImplicitMember(_)
+                        | ExprKind::Ternary(..)
+                        | ExprKind::Paren(_)
+                        | ExprKind::If(_)
+                ) =>
+            {
+                let held = self.expr(held);
+                let fallback = self.token_or_expr(node, param, fallback);
+                format!("({held} ?: {fallback})")
+            }
+            ExprKind::If(i)
+                if matches!(i.cond, Cond::Expr(_))
+                    && let [Stmt { kind: StmtKind::Expr(then), .. }] = i.then.stmts.as_slice()
+                    && let Some(otherwise) = i.otherwise.as_deref()
+                    && match otherwise {
+                        Else::Block(b) => {
+                            matches!(b.stmts.as_slice(), [Stmt { kind: StmtKind::Expr(_), .. }])
+                        }
+                        Else::If(_) => true,
+                    } =>
+            {
+                let (cond, _) = self.cond(&i.cond, 0);
+                let then = self.token_or_expr(node, param, then);
+                let otherwise = match otherwise {
+                    Else::Block(b) => match b.stmts.as_slice() {
+                        [Stmt { kind: StmtKind::Expr(e), .. }] => self.token_or_expr(node, param, e),
+                        _ => unreachable!("a block of one value, matched above"),
+                    },
+                    Else::If(x) => self.token_or_expr(node, param, x),
+                };
+                format!("(if ({cond}) {then} else {otherwise})")
             }
             // An app's leading token (`.leading(sizes.leading.titleLine)`): its points, held as a `Double`, as the line height.
             ExprKind::Field(scale, _)
@@ -11468,6 +11537,14 @@ impl<'a> Emitter<'a> {
                 {
                     args.push("inverted = true".into());
                     continue;
+                }
+                // A tint chosen as a value (`mine ? .inverse : .accent`, `(…)`, `t ?? .accent`, a `ButtonTint`): the runtime's
+                // `ButtonTint`, each member typed by the checker as Swift types it, its tone and whether it inverts read from it.
+                // Any `.inverse` in it named a `Tone` that has none (`Unresolved reference 'inverse'`).
+                ("Button", "tint", Some(a)) if self.may_invert(&a.value) => {
+                    let tint = wrap_postfix(&self.expr(&a.value));
+                    args.push(format!("inverted = {tint}.inverted"));
+                    format!("{tint}.tone")
                 }
                 // A character's motion and live badge are the agent's avatar's; a picture's avatar draws the still one, as the DOM's does.
                 ("Avatar", "live" | "liveBadge", _) => continue,
