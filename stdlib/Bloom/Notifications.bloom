@@ -24,7 +24,7 @@
 // - **iOS**: APNs comes later (iOS is paused): no token, no opens, no badge.
 // - **Tests** (`bloom test`): the web's answers, with no badge.
 
-extern module "./notifications" {
+extern module "./push-notifications" {
   /// The device's push token, `""` when there is none (no Firebase config, no Play services, no network).
   private func pushTokenNow() async throws -> String
   /// Who delivers this platform's pushes: "fcm", "apns", "webpush", or "" where nothing does.

@@ -1,4 +1,5 @@
-// `Notifications.bloom` on the web (`extern module "./notifications"`), and in Bun or Node for `bloom test`. The web has no push
+// `Notifications.bloom` on the web (`extern module "./push-notifications"`, not `./notifications`: a case-insensitive file system holds it
+// and the module's own `Notifications.ts` as one file), and in Bun or Node for `bloom test`. The web has no push
 // here yet (it needs a service worker and Web Push), so there is no token and no notification to open. The number on the app's
 // icon is the Badging API (`navigator.setAppBadge`), which a browser has for an installed web app; nothing where it has not.
 
