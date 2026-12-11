@@ -165,7 +165,33 @@ is reads those, never a measure of its own:
 A host that draws no tab bar holds no room for one: a docked `AppShell` on a wide window (its bar is the compact width's) and a sheet. There
 the composer stands at the panel's foot, as the original's `PageFooter` did. Gemies' Alia tab and Ask Alia's sheet are the cases.
 
-## 9. What is not done
+## 9. What `bloom check` holds
+
+The shapes this contract replaces are errors of `bloom check` in every package's own files (an app's and a library's, such as an
+SDK's views; a dependency's are its own check's), so no app keeps a guard script of its own (`compiler/crates/lang/src/chrome.rs`,
+`tests/chrome_rules.rs`). Whether a screen is pushed is read from the app's routes: the stack's roots are the tabs of
+`NavigationStack(root:tabs:)` (or a `_tabs` folder's screens) and `app/index`, a screen that hides its Back
+(`.navigationBarBackButtonHidden()`, a destination of the menu) is a root of its own, every other screen of `app/` is pushed, and so is
+what it draws, not counting what it presents (a sheet, a dialog, a popover).
+
+| Code | The shape | What to write |
+| --- | --- | --- |
+| B0520 | a Back made by hand: a button with a left-arrow glyph; on a screen, a `.onBack` that only dismisses or hands on a callback, or a view that takes `onBack` only to hand it on | nothing: Bloom draws Back (§1). A sheet's or a dialog's own steps keep `.onBack`, and content that leaves by itself calls `dismiss()` |
+| B0521 | the menu glyph (`Icon(.menuLine)`) on buttons of two views | one view for the app's menu button, used by every toolbar that leads with it |
+| B0522 | the menu button on a pushed screen (Back and the menu together) | the menu on the roots only; a view shared with a pushed screen takes its leading item from the root that draws it |
+| B0523 | `.scrollEdge(…)` on a chain that declares no toolbar | the edge on the chain with `.topToolbar(…)`/`.title(…)`, or on the `TopToolbar` itself |
+| B0524 | a row (`HStack`) of a close, back or menu glyph button beside a title-sized `Text` | `.topToolbar(TopToolbar(title).toolbar { … })` |
+| B0525 | a close glyph button named Close outside a toolbar's items | the content's `TopToolbar`: in a sheet or a dialog it ends with the close (§5); a × that removes something is named for it |
+| B0526 | a sheet or a dialog whose content (through its stacks and the views it names) opens with a title `Text` and declares no toolbar | the title as the content's `TopToolbar(title)` (ADR 0018) |
+| B0527 | an empty `ZStack {}` given a size and nothing to paint or press | the flow: a stack's gap, padding, Bloom's placement under an overlaid toolbar |
+| B0528 | an allow line that keeps nothing, says no why or names no chrome rule | remove it, or say why |
+
+An exception stays in its file, on a line of its own, with why: `// bloom:allow B0520 B0527 the camera's own controls over its
+viewfinder`. It covers that file's findings of those codes, and fails (B0528) once nothing in the file needs it. The cases so far: a camera's
+controls over its viewfinder, a sidebar's slot that is no screen, an alert drawn as a `Dialog` until the DOM draws `.alert`, and BloomUI's own
+dock and Deck panel, which draw the chrome.
+
+## 10. What is not done
 
 - The islands' pieces of §7 are the runtimes' own: the language has no `.badge` on a `Button` nor `.thumbIcon` on a `Toggle` yet.
 - The sheet's close is labelled "Close" on both runtimes (the Dialog's own close is too): there is no modifier to name it in the reader's language yet.
