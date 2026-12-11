@@ -573,8 +573,17 @@ chrome (`DialogContent`): `.title` and `.message` over the content, which name a
 panel, and `.buttons`, a row of Bloom's buttons under it, full width, each in its colour's recipe
 (`default`, `cancel`, `destructive`). An action closes the dialog and its work runs once it has
 closed, after `.onDismissed`, unless it says `shouldCloseOnPress: false`. The backdrop is named
-from `.label` ("Dismiss dialog" without one). Its other modifiers (`.presentAt` among them) are
-B0960 for now.
+from `.label` ("Dismiss dialog" without one). `.presentAt(.bottom, { md: .right })` says where it
+presents, resolved when it opens and kept until it has gone (`dialog-placement.ts`): `.center` the
+card, `.bottom` Bloom's bottom sheet (its grabber the first row, a pull down closes it, at most
+`.maxHeightRatio` of the window), `.left`, `.right`, `.start` or `.end` a side sheet the window's
+height on that edge, 460 wide (or `.frame(width:)`) and never closer than 24 to the other edge, 28
+round away from its edge, sliding in and out over 280 ms; a map names the placement from each
+breakpoint up. `.dialog($open, Dialog(…))` presents a dialog from a view, in the view's theme.
+Android draws the same placements (`PanelPlacement.kt`): the side sheet, the centred card from
+`md` (a phone presents the centre from the bottom, detached) and the bottom sheet flush with the
+window's foot. iOS presents every dialog from the bottom for now. Its other modifiers are B0960
+for now.
 
 **A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
 menu palette's floating material, placed under it as a select's list is (flipped above when it

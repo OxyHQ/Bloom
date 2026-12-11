@@ -24,6 +24,15 @@ import {
 } from './overlay';
 import { $v, context, onCleanup, type Value, callback } from './reactive';
 import { refusedLink } from './open-url';
+import { installSheetDrag } from './sheet-drag';
+import {
+  type DialogPlacement,
+  type DialogPlacementMap,
+  isSideSheet,
+  type ResolvedDialogPlacement,
+  resolveDialogPlacement,
+  SIDE_SHEET_DURATION,
+} from './dialog-placement';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -1192,6 +1201,11 @@ export function Dialog(...content: Child[]): BloomElement {
   return dialogSurface(content);
 }
 
+/** A dialog's anchor, and the view it is presented from when the anchor is not in the page (`.dialog($open, Dialog(…))`, `modifiers.ts`). */
+export interface DialogAnchor extends BloomElement {
+  $source?: HTMLElement;
+}
+
 /** Sheet and Dialog share the same layer, focus restoration and dismissal lifecycle. */
 export function dialogSurface(
   content: readonly Child[],
@@ -1234,6 +1248,47 @@ export function dialogSurface(
   let initial: HTMLElement | null = null;
   const dismiss = () => binding?.[1](false);
   const layer: Layer = { root, panel, dismiss, children: new Set() };
+  /** `.presentAt(base, { md: … })`, when the dialog says where it presents (`dialog-placement.ts`); none is the centred card. */
+  let placing:
+    | readonly [Value<DialogPlacement>, Value<DialogPlacementMap | null | undefined> | undefined]
+    | null = null;
+  /** The placement this opening resolved, kept through its exit. */
+  let placed: ResolvedDialogPlacement | null = null;
+  /** The bottom sheet's grabber (its first row) and its drag, while the dialog presents from the bottom. */
+  let grabber: HTMLElement | null = null;
+  let removeDrag: (() => void) | null = null;
+  /** Where the dialog is presented from: its anchor, or the view `.dialog(…)` presents it from while the anchor is not in the page. */
+  const source = (): HTMLElement =>
+    anchor.isConnected ? anchor : ((anchor as DialogAnchor).$source ?? anchor);
+  // Where this opening presents: resolved against the window now and kept until the dialog has gone. From the bottom it is Bloom's bottom
+  // sheet (its rules, `dialog.css`), the grabber its first row and a pull down on it closing it, unless a press beside it may not
+  // (`.dismissOnBackdrop(false)`: a pull is a dismissal too); on a side, the side sheet (`[data-placement]`).
+  const place = () => {
+    if (!placing) return;
+    const win = doc().defaultView;
+    const direction = (source().closest('[dir]') ?? doc().documentElement).getAttribute('dir');
+    placed = resolveDialogPlacement(
+      $v(placing[0]),
+      $v(placing[1]),
+      win?.innerWidth ?? 0,
+      direction === 'rtl',
+    );
+    root.dataset.placement = placed;
+    const bottom = placed === 'bottom';
+    root.classList.toggle('bl-sheet-root', bottom);
+    root.classList.toggle('bl-bottom-sheet-root', bottom);
+    if (bottom && !grabber) {
+      grabber = el('div', 'bl-top-toolbar-grabber bl-dialog-grabber');
+      grabber.setAttribute('aria-hidden', 'true');
+      panel.prepend(grabber);
+      removeDrag = installSheetDrag(panel, grabber, () => !dismissOnBackdrop, dismiss);
+    } else if (!bottom && grabber) {
+      removeDrag?.();
+      grabber.remove();
+      grabber = null;
+      removeDrag = null;
+    }
+  };
   // A screen's top toolbar in the dialog is the dialog's chrome and ends with its close, as a sheet's does: the content is built before the dialog
   // (`Dialog(content)`), out of reach of what the dialog could provide, so the dialog gives the close to each screen's toolbar when it opens and when a
   // screen comes in while it is open (`hostClose`, `top-toolbar.ts`). A toolbar of a screen inside another screen's is that screen's, not the dialog's.
@@ -1254,8 +1309,9 @@ export function dialogSurface(
     root.classList.remove('bl-leaving');
     opener = doc().activeElement;
     releaseBody ??= mountBody?.(root, panel, inner);
+    place();
     // Inside the view that gives the dialog's place its theme, so the theme cascades to it (`mountSurface`).
-    mountSurface(root, anchor);
+    mountSurface(root, source());
     openLayer(layer);
     transition?.(panel, true);
     body.scrollTop = 0;
@@ -1295,7 +1351,8 @@ export function dialogSurface(
     };
     const motion = transition?.(panel, false);
     if (motion) void motion.finished.then(finish, finish);
-    else leaving = setTimeout(finish, 150);
+    // A side sheet slides back out over its 280 ms (`dialog.css`); the card and the bottom sheet are gone in 150.
+    else leaving = setTimeout(finish, isSideSheet(placed) ? SIDE_SHEET_DURATION : 150);
   };
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
   // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
@@ -1311,6 +1368,8 @@ export function dialogSurface(
     root.remove();
     releaseBody?.();
     releaseBody = undefined;
+    removeDrag?.();
+    removeDrag = null;
   });
 
   backdrop.addEventListener('click', () => {
@@ -1402,6 +1461,13 @@ export function dialogSurface(
       });
     },
     topToolbar: header,
+    // `.presentAt(.bottom, { md: .right })`: where the dialog presents, from each breakpoint up (`dialog-placement.ts`).
+    presentAt: (
+      base: Value<DialogPlacement>,
+      from?: Value<DialogPlacementMap | null | undefined>,
+    ) => {
+      placing = [base, from];
+    },
     label: (v: Value<string | null | undefined>) =>
       bind(v, (l) => {
         label = l ?? null;

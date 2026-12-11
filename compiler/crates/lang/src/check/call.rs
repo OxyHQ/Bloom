@@ -4588,8 +4588,26 @@ impl Checker<'_> {
                 ParamKind::Object { .. } | ParamKind::Any if matches!(&value.kind, ExprKind::If(i) if i.otherwise.is_none()) => {
                     self.child(value)
                 }
-                ParamKind::Object { name: object, .. } => {
+                ParamKind::Object { name: object, set, .. } => {
                     let ty = self.object_expected(object, false, value);
+                    // An object of tokens (`.presentAt(.bottom, { md: .right })`): a value written as a token is one of its set, as a
+                    // modifier's own argument is; any other value is the object's to check.
+                    if ty.is_none()
+                        && let Some(set) = &set
+                        && let ExprKind::Record(entries) = &value.kind
+                        && entries.iter().any(|e| matches!(e, RecordEntry::Field { value: v, .. } if matches!(v.kind, ExprKind::ImplicitMember(_))))
+                    {
+                        for entry in entries {
+                            if let RecordEntry::Field { value: field, .. } = entry {
+                                if matches!(field.kind, ExprKind::ImplicitMember(_)) {
+                                    self.token_arg(field, set, &name.name);
+                                } else {
+                                    self.boundary(field, None);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     self.boundary(value, ty.as_ref());
                 }
                 ParamKind::ObjectList(object) => {

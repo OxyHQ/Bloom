@@ -6980,6 +6980,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
                 "fullScreenCover" => {
                     let (decl, cover, scope) = self.cover_presentation(call, indent);
                     popover_decls.push_str(&decl);
@@ -7622,6 +7623,7 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
+                "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
                 "fullScreenCover" => {
                     let (decl, cover, scope) = self.cover_presentation(call, indent);
                     popover_decls.push_str(&decl);
@@ -8548,13 +8550,76 @@ impl<'a> Emitter<'a> {
     /// writes it false when asked to close. Its modifiers are its own arguments; one the runtime does not
     /// take is reported.
     fn dialog_node(&mut self, chain: &Chain, indent: usize) -> String {
+        self.dialog_presented(chain, indent, None)
+    }
+
+    /// `.dialog($open, Dialog(…))`: the dialog the view presents, drawn after it as `Dialog(…).presented($open)` would be.
+    fn dialog_presentation(&mut self, call: &Call, indent: usize) -> String {
+        let p = pad(indent);
+        let (Some(open), Some(dialog)) = (call.args.first(), call.args.get(1)) else {
+            return format!(
+                "{p}{}\n",
+                self.unsupported(call.callee.span, "`.dialog` without its binding and its `Dialog`")
+            );
+        };
+        let Some(chain) = unwind(&dialog.value).filter(|c| c.name == "Dialog") else {
+            return format!(
+                "{p}{}\n",
+                self.unsupported(dialog.value.span, "`.dialog` with a view other than a `Dialog(…)`")
+            );
+        };
+        let presented = self.expr(&open.value);
+        self.dialog_presented(&chain, indent, Some(presented))
+    }
+
+    /// `.presentAt(.bottom, { md: .right })`: the runtime's `DialogPlacements`, the base and each breakpoint's placement as a token.
+    fn dialog_placement(&mut self, call: &Call) -> Result<String, String> {
+        let token = |this: &Self, e: &Expr| -> Option<String> {
+            this.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+        };
+        let Some(base) = call.args.first().and_then(|a| token(self, &a.value)) else {
+            return Err(self.unsupported(call.callee.span, "a dialog's placement other than a token"));
+        };
+        let mut args = vec![format!("DialogPlacement.{base}")];
+        if let Some(map) = call.args.get(1) {
+            let ExprKind::Record(entries) = &map.value.kind else {
+                return Err(self.unsupported(
+                    map.value.span,
+                    "a dialog's placements by breakpoint other than a literal",
+                ));
+            };
+            for entry in entries {
+                let RecordEntry::Field { key, value } = entry else {
+                    return Err(self.unsupported(map.value.span, "a spread in a dialog's placements"));
+                };
+                let Some(placement) = token(self, value) else {
+                    return Err(self.unsupported(value.span, "a dialog's placement other than a token"));
+                };
+                args.push(format!("{} = DialogPlacement.{placement}", key.name));
+            }
+        }
+        Ok(format!("DialogPlacements({})", args.join(", ")))
+    }
+
+    fn dialog_presented(&mut self, chain: &Chain, indent: usize, given: Option<String>) -> String {
         let p = pad(indent);
         let mut args = Vec::new();
-        let mut presented = None;
+        let mut presented = given;
         for (name, call) in &chain.mods {
             let first = call.args.first().map(|a| &a.value);
             match (*name, first) {
                 ("presented", Some(binding)) => presented = Some(self.expr(binding)),
+                ("presentAt", Some(_)) => match self.dialog_placement(call) {
+                    Ok(placement) => args.push(format!("placement = {placement}")),
+                    Err(e) => return format!("{p}{e}\n"),
+                },
                 ("label", Some(v)) => args.push(format!("label = {}", self.expr(v))),
                 ("title", Some(v)) => args.push(format!("title = {}", self.expr(v))),
                 ("dismissOnBackdrop", v) => {
@@ -8587,7 +8652,7 @@ impl<'a> Emitter<'a> {
             }
         }
         let Some(presented) = presented else {
-            let what = "a `Dialog` that is not `.presented(…)` (`.dialog(…)`, `.control(…)`)";
+            let what = "a `Dialog` that is not `.presented(…)` or `.dialog(…)` (`.control(…)`)";
             return format!("{p}{}\n", self.unsupported(chain.call.callee.span, what));
         };
         args.insert(0, format!("presented = {presented}"));
