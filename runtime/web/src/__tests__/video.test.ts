@@ -20,6 +20,9 @@ import {
   m$controls,
   m$onCaption,
   m$nowPlaying,
+  m$onNextVideo,
+  m$onPreviousVideo,
+  m$startsPictureInPictureAutomatically,
   m$scrollTargetBehavior,
   m$startAt,
   VirtualList,
@@ -571,6 +574,32 @@ describe('the system media controls', () => {
     dispose();
     expect(fake.metadata).toBeNull();
     expect(handlers.get('play')).toBeNull();
+  });
+
+  test("floating in picture in picture, the window's previous and next are the app's, withdrawn as it comes back", async () => {
+    const model = new Model('https://x/a.mp4');
+    const went: string[] = [];
+    const { host, dispose } = mounted(() =>
+      m$onPreviousVideo(
+        m$onNextVideo(m$startsPictureInPictureAutomatically(Video(model), true), () =>
+          went.push('next'),
+        ),
+        () => went.push('previous'),
+      ),
+    );
+    videoPlay(model);
+    await Promise.resolve();
+    const video = host.querySelector<HTMLVideoElement>('.bl-video-el');
+    // Chromium's own: it floats as the reader leaves while it plays.
+    expect(video?.hasAttribute('autopictureinpicture')).toBe(true);
+    video?.dispatchEvent(new Event('enterpictureinpicture'));
+    handlers.get('nexttrack')?.({});
+    handlers.get('previoustrack')?.({});
+    expect(went).toEqual(['next', 'previous']);
+    video?.dispatchEvent(new Event('leavepictureinpicture'));
+    expect(handlers.get('nexttrack')).toBeNull();
+    expect(handlers.get('previoustrack')).toBeNull();
+    dispose();
   });
 });
 

@@ -634,6 +634,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // A segmented control's own: it switches what is shown under it.
     "tabs",
     "allowsPictureInPicture",
+    "startsPictureInPictureAutomatically",
+    "onPreviousVideo",
+    "onNextVideo",
     "poster",
     // A Deck's own (`deck.ts`).
     "panelId",

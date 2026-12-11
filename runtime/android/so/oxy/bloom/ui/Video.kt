@@ -935,6 +935,9 @@ fun Video(
   onCaption: ((String) -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  startsPictureInPictureAutomatically: Boolean = false,
+  onPreviousVideo: (() -> Unit)? = null,
+  onNextVideo: (() -> Unit)? = null,
 ) {
   val context = LocalContext.current
   val slot = remember(player) { VideoSlot(player) }
@@ -1033,20 +1036,28 @@ fun Video(
       VideoPool.sync(slot)
     }
   }
-  // Picture in picture (`.allowsPictureInPicture`, [BloomPictureInPicture]): a video playing in front with its sound is the one that floats
-  // if the reader leaves the app now (a muted preview of a feed does not), from its place on screen; it withdraws as it stops or goes.
+  // Picture in picture ([BloomPictureInPicture]): a video that allows it and starts it on its own (`.allowsPictureInPicture`,
+  // `.startsPictureInPictureAutomatically`, as expo-video's pair), playing in front with its sound, is the one that floats if the reader
+  // leaves the app now (a muted preview never does), from its place on screen; it withdraws as it stops or goes. Its window has play and
+  // pause, and the app's previous and next (`.onPreviousVideo`, `.onNextVideo`).
   val pipBounds = remember(slot) { arrayOfNulls<android.graphics.Rect>(1) }
-  val offersPip = allowsPictureInPicture && playing && !muted
-  if (allowsPictureInPicture) {
-    SideEffect { if (offersPip) BloomPictureInPicture.offer(slot, pipBounds[0]) else BloomPictureInPicture.withdraw(slot) }
+  val floats = allowsPictureInPicture && startsPictureInPictureAutomatically
+  val offersPip = floats && playing && !muted
+  val words = videoWords(labels)
+  val transport = PictureInPictureTransport(
+    play = words.play, pause = words.pause, previous = onPreviousVideo?.let { words.previous to it },
+    next = onNextVideo?.let { words.next to it },
+  )
+  if (floats) {
+    SideEffect { if (offersPip) BloomPictureInPicture.offer(slot, pipBounds[0], transport) else BloomPictureInPicture.withdraw(slot) }
     DisposableEffect(slot) { onDispose { BloomPictureInPicture.withdraw(slot) } }
   }
-  val pipPlace = if (!allowsPictureInPicture) Modifier else Modifier.onGloballyPositioned { c ->
+  val pipPlace = if (!floats) Modifier else Modifier.onGloballyPositioned { c ->
     val b = c.boundsInWindow()
     val rect = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
     if (rect != pipBounds[0]) {
       pipBounds[0] = rect
-      if (offersPip) BloomPictureInPicture.offer(slot, rect)
+      if (offersPip) BloomPictureInPicture.offer(slot, rect, transport)
     }
   }
   // While the window shows this video, its place in the page is black (the window draws the picture), as full screen leaves it.
@@ -1136,6 +1147,9 @@ fun Video(
   onCaption: ((String) -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  startsPictureInPictureAutomatically: Boolean = false,
+  onPreviousVideo: (() -> Unit)? = null,
+  onNextVideo: (() -> Unit)? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1145,6 +1159,6 @@ fun Video(
   Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
-    endScreen, onEndScreen,
+    endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo,
   )
 }

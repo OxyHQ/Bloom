@@ -15407,6 +15407,8 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "sleepTimer",
     "sleepTimerOff",
     "endOfVideo",
+    "previous",
+    "next",
 ];
 
 /// Whether the type `ty` is one the checker left unsolved (an inference variable, or unknown): Kotlin's `Any?` for it.

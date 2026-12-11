@@ -102,6 +102,9 @@ export interface VideoLabels {
   readonly sleepTimer?: string;
   readonly sleepTimerOff?: string;
   readonly endOfVideo?: string;
+  /** The picture-in-picture window's previous and next (`.onPreviousVideo`, `.onNextVideo`; Android draws them with these names). */
+  readonly previous?: string;
+  readonly next?: string;
 }
 
 export const VIDEO_WORDS: Required<VideoLabels> = {
@@ -136,6 +139,8 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
   sleepTimer: 'Sleep timer',
   sleepTimerOff: 'Off',
   endOfVideo: 'End of video',
+  previous: 'Previous',
+  next: 'Next',
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */

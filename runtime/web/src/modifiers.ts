@@ -2155,6 +2155,13 @@ export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
 export const m$controls = /* @__PURE__ */ ownModifier('controls');
 export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
 export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
+/** `.startsPictureInPictureAutomatically(on)`: it floats on its own as the reader leaves while it plays (`autopictureinpicture`). */
+export const m$startsPictureInPictureAutomatically = /* @__PURE__ */ ownModifier(
+  'startsPictureInPictureAutomatically',
+);
+/** `.onPreviousVideo { … }` and `.onNextVideo { … }`: the picture-in-picture window's previous and next (the media session's tracks). */
+export const m$onPreviousVideo = /* @__PURE__ */ ownModifier('onPreviousVideo');
+export const m$onNextVideo = /* @__PURE__ */ ownModifier('onNextVideo');
 export const m$poster = /* @__PURE__ */ ownModifier('poster');
 /** `.onTimeUpdate { seconds in … }`: the video's position as it plays; `.onEnded { … }`: it played to its end. */
 export const m$onTimeUpdate = /* @__PURE__ */ ownModifier('onTimeUpdate');

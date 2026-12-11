@@ -13,10 +13,17 @@ fn the_activity_floats_the_playing_video_as_the_reader_leaves() {
     .expect("manifest");
     std::fs::write(
         module.join("App.bloom"),
-        "public struct App: View {\n  var body: some View {\n    Video(url: URL.parse(\"https://example.org/a.m3u8\")!).allowsPictureInPicture(true)\n  }\n}\n",
+        "public struct App: View {\n  var body: some View {\n    Video(url: URL.parse(\"https://example.org/a.m3u8\")!).allowsPictureInPicture(true).startsPictureInPictureAutomatically(true).onNextVideo { }\n  }\n}\n",
     )
     .expect("source");
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kt: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(
+        kt.contains("startsPictureInPictureAutomatically = true") && kt.contains("onNextVideo = {"),
+        "{kt}"
+    );
     let dir = root.join("project");
     bloom_native::android::write_project(&dir, &program, "org.example.clips").expect("project");
     let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
@@ -49,10 +56,17 @@ fn the_activity_floats_the_playing_video_as_the_reader_leaves() {
         "object BloomPictureInPicture",
         "setAutoEnterEnabled(slot != null)",
         "host.enterPictureInPictureMode(p)",
-        "BloomPictureInPicture.offer(slot, pipBounds[0])",
+        "BloomPictureInPicture.offer(slot, pipBounds[0], transport)",
         "if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize())",
         // A muted preview of a feed never floats; a reel or a watched video with its sound does.
-        "val offersPip = allowsPictureInPicture && playing && !muted",
+        // Only a video that starts it on its own floats (expo-video's pair): off by default.
+        "val floats = allowsPictureInPicture && startsPictureInPictureAutomatically",
+        "val offersPip = floats && playing && !muted",
+        // The window's buttons: play and pause first, then next, then previous, laid out in transport order.
+        "val worth = listOfNotNull(PLAY_PAUSE, NEXT.takeIf { next }, PREVIOUS.takeIf { previous })",
+        "return listOf(PREVIOUS, PLAY_PAUSE, NEXT).filter { it in kept }",
+        "builder.setActions(actions(host, slot))",
+        "androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED",
         // The window's shape within Android's 2.39:1 to 1:2.39 (a tall reel floats tall).
         "val clamped = ratio.coerceIn(1f / 2.39f, 2.39f)",
         // The theme's wrappers are unwrapped to reach the activity, and androidx's listener hears the mode.

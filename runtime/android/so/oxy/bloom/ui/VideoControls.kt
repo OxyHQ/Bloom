@@ -115,6 +115,8 @@ data class VideoLabels(
   val sleepTimer: String? = null,
   val sleepTimerOff: String? = null,
   val endOfVideo: String? = null,
+  val previous: String? = null,
+  val next: String? = null,
 )
 
 /** The words drawn and announced: the app's, else Bloom's. */
@@ -144,6 +146,8 @@ internal class VideoWords(labels: VideoLabels?) {
   val sleepTimer = labels?.sleepTimer ?: "Sleep timer"
   val sleepTimerOff = labels?.sleepTimerOff ?: "Off"
   val endOfVideo = labels?.endOfVideo ?: "End of video"
+  val previous = labels?.previous ?: "Previous"
+  val next = labels?.next ?: "Next"
 }
 
 internal fun videoWords(labels: VideoLabels?) = VideoWords(labels)

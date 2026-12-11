@@ -300,6 +300,7 @@ private struct VideoLayerView: UIViewRepresentable {
   let player: VideoPlayer
   let fill: Bool
   let pictureInPicture: Bool
+  let startsAutomatically: Bool
   let pip: Binding<AVPictureInPictureController?>
 
   final class LayerView: UIView {
@@ -320,6 +321,9 @@ private struct VideoLayerView: UIViewRepresentable {
     if pictureInPicture, AVPictureInPictureController.isPictureInPictureSupported(), pip.wrappedValue == nil {
       pip.wrappedValue = AVPictureInPictureController(playerLayer: view.playerLayer)
     }
+    #if os(iOS)
+    if #available(iOS 14.2, *) { pip.wrappedValue?.canStartPictureInPictureAutomaticallyFromInline = startsAutomatically }
+    #endif
   }
 }
 #endif
@@ -357,6 +361,8 @@ public struct VideoLabels: Sendable, Equatable {
   public var sleepTimer = "Sleep timer"
   public var sleepTimerOff = "Off"
   public var endOfVideo = "End of video"
+  public var previous = "Previous"
+  public var next = "Next"
   public init() {}
 }
 
@@ -593,6 +599,10 @@ public struct Video: View {
   var controlsMode: Tokens.VideoControls = .hidden
   var native = false
   var allowsPip = true
+  var startsPip = false
+  /// The picture-in-picture window's previous and next: AVKit gives the window no such buttons, so iOS keeps them for the media controls.
+  var previousVideo: (() -> Void)? = nil
+  var nextVideo: (() -> Void)? = nil
   var isMuted: Bool? = nil
   var isLooping: Bool? = nil
   var plays = false
@@ -632,6 +642,7 @@ public struct Video: View {
       fill: gravity.map { $0 == .fill } ?? (fit == .cover || fit == .fill),
       controls: controlsMode == .automatic || native,
       pictureInPicture: allowsPip,
+      startsPictureInPicture: startsPip,
       autoplay: plays,
       words: words,
       timeUpdate: timeUpdate,
@@ -696,6 +707,10 @@ public struct Video: View {
   /// The platform's own controls: on iOS they are Bloom's, as on Android.
   public func nativeControls(_ on: Bool = true) -> Video { var v = self; v.native = on; return v }
   public func allowsPictureInPicture(_ on: Bool = true) -> Video { var v = self; v.allowsPip = on; return v }
+  /// Floats on its own as the reader leaves the app while it plays (`canStartPictureInPictureAutomaticallyFromInline`).
+  public func startsPictureInPictureAutomatically(_ on: Bool = true) -> Video { var v = self; v.startsPip = on; return v }
+  public func onPreviousVideo(_ action: @escaping () -> Void) -> Video { var v = self; v.previousVideo = action; return v }
+  public func onNextVideo(_ action: @escaping () -> Void) -> Video { var v = self; v.nextVideo = action; return v }
   public func muted(_ on: Bool = true) -> Video { var v = self; v.isMuted = on; return v }
   public func loops(_ on: Bool = true) -> Video { var v = self; v.isLooping = on; return v }
   /// Plays while it is on screen and pauses off it (one plays at a time).
@@ -718,7 +733,8 @@ public struct Video: View {
     unavailable: String? = nil, retry: String? = nil, settings: String? = nil, captions: String? = nil, captionsOff: String? = nil,
     chapters: String? = nil, autoplay: String? = nil, cast: String? = nil, upNext: String? = nil, cancel: String? = nil,
     replay: String? = nil, playNext: String? = nil, quality: String? = nil, qualityAuto: String? = nil,
-    loop: String? = nil, sleepTimer: String? = nil, sleepTimerOff: String? = nil, endOfVideo: String? = nil
+    loop: String? = nil, sleepTimer: String? = nil, sleepTimerOff: String? = nil, endOfVideo: String? = nil,
+    previous: String? = nil, next: String? = nil
   ) -> Video {
     var v = self
     var w = VideoLabels()
@@ -753,6 +769,8 @@ public struct Video: View {
     w.sleepTimer = sleepTimer ?? w.sleepTimer
     w.sleepTimerOff = sleepTimerOff ?? w.sleepTimerOff
     w.endOfVideo = endOfVideo ?? w.endOfVideo
+    w.previous = previous ?? w.previous
+    w.next = next ?? w.next
     v.words = w
     return v
   }
@@ -774,6 +792,7 @@ private struct VideoSurface: View {
   let fill: Bool
   let controls: Bool
   let pictureInPicture: Bool
+  let startsPictureInPicture: Bool
   let autoplay: Bool
   let words: VideoLabels
   let timeUpdate: ((Double) -> Void)?
@@ -824,7 +843,7 @@ private struct VideoSurface: View {
 
   @ViewBuilder private func picture(fill: Bool) -> some View {
     #if canImport(AVKit) && canImport(UIKit)
-    VideoLayerView(player: player, fill: fill, pictureInPicture: pictureInPicture, pip: $pip)
+    VideoLayerView(player: player, fill: fill, pictureInPicture: pictureInPicture, startsAutomatically: startsPictureInPicture, pip: $pip)
     #else
     Color.black
     #endif

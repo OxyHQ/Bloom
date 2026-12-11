@@ -9,6 +9,9 @@
 // - Android 8 to 11 enter from `onUserLeaveHint` (the reader pressed Home or switched apps), with the same params.
 // - In the window, the app draws the video alone ([PictureInPictureHost]): the same player and decoder on a picture of its own, the page's
 //   composition kept as it was under it (no state lost), the video's place in the page left black, as full screen leaves it.
+// - The window has play and pause, and the app's previous and next when the video gives them (`.onPreviousVideo`, `.onNextVideo`, the
+//   original's `usePipTransportActions`), as many as the device shows (`maxNumPictureInPictureActions`): play and pause first, then next,
+//   then previous, laid out previous, play or pause, next.
 // - Closing the window stops the activity: the video pauses. Expanding it brings the app back with the video playing in its place.
 package so.oxy.bloom.ui
 
@@ -37,8 +40,38 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.lang.ref.WeakReference
 
+/** A floating video's window buttons: play and pause's names, and the app's previous and next with theirs (none: no button). */
+internal class PictureInPictureTransport(
+  val play: String,
+  val pause: String,
+  val previous: Pair<String, () -> Unit>?,
+  val next: Pair<String, () -> Unit>?,
+)
+
 /** The app's picture in picture: the video offered, its place on screen, and whether the activity is in the window now. */
 object BloomPictureInPicture {
+  /** The window's buttons, by what they do. */
+  const val PREVIOUS = "previous"
+  const val PLAY_PAUSE = "playPause"
+  const val NEXT = "next"
+
+  /** The broadcast a window button sends the app (to its own package only). */
+  internal const val ACTION = "so.oxy.bloom.PICTURE_IN_PICTURE_ACTION"
+
+  /**
+   * The window's buttons for a device that shows at most [max]: kept by worth (play and pause, then next, then previous: a reel is
+   * watched forwards), laid out in transport order (previous, play or pause, next). Pure, so a test reads it.
+   */
+  fun buttons(max: Int, previous: Boolean, next: Boolean): List<String> {
+    val worth = listOfNotNull(PLAY_PAUSE, NEXT.takeIf { next }, PREVIOUS.takeIf { previous })
+    val kept = worth.take(max.coerceAtLeast(0)).toSet()
+    return listOf(PREVIOUS, PLAY_PAUSE, NEXT).filter { it in kept }
+  }
+
+  /** The offered video's buttons (read as one is pressed: the latest the view gave). */
+  internal var transport: PictureInPictureTransport? = null
+    private set
+
   /** The video that would float: playing, in front, allowing it. None: leaving the app floats nothing. */
   internal var offered: VideoSlot? by mutableStateOf(null)
     private set
@@ -54,9 +87,13 @@ object BloomPictureInPicture {
   private var activity: WeakReference<Activity>? = null
 
   /** A playing video that allows it, with its place on screen: the one that floats if the reader leaves now. */
-  internal fun offer(slot: VideoSlot, rect: Rect?) {
+  internal fun offer(slot: VideoSlot, rect: Rect?, buttons: PictureInPictureTransport) {
     if (offered !== slot) offered = slot
     if (rect != null && rect != bounds) bounds = rect
+    val had = transport
+    transport = buttons
+    // A button that comes or goes (the next reel has none before it): the window's list again.
+    if (had == null || (had.previous == null) != (buttons.previous == null) || (had.next == null) != (buttons.next == null)) update()
   }
 
   /** The video stopped, left the front or went: it no longer floats (unless another offered itself since). */
@@ -64,6 +101,7 @@ object BloomPictureInPicture {
     if (offered === slot && !active) {
       offered = null
       bounds = null
+      transport = null
     }
   }
 
@@ -80,6 +118,44 @@ object BloomPictureInPicture {
     return (clamped * 1000).toInt() to 1000
   }
 
+  /** A window button's press, from the app's broadcast: play or pause the floating video, or the app's previous or next. */
+  internal fun press(id: String?) {
+    val buttons = transport
+    when (id) {
+      PLAY_PAUSE -> offered?.player?.let { player ->
+        // As the controls' play button: a pause the reader chose stays (autoplay leaves it paused).
+        if (player.isPlaying) {
+          player.held = true
+          player.pause()
+        } else {
+          player.held = false
+          player.play()
+        }
+      }
+      PREVIOUS -> buttons?.previous?.second?.invoke()
+      NEXT -> buttons?.next?.second?.invoke()
+    }
+    update()
+  }
+
+  private fun actions(host: Activity, slot: VideoSlot): List<android.app.RemoteAction> {
+    val buttons = transport ?: return emptyList()
+    val max = runCatching { host.maxNumPictureInPictureActions }.getOrDefault(3)
+    return buttons(max, buttons.previous != null, buttons.next != null).mapIndexed { i, id ->
+      val playing = slot.player.isPlaying
+      val (glyph, title) = when (id) {
+        PREVIOUS -> android.R.drawable.ic_media_previous to buttons.previous!!.first
+        NEXT -> android.R.drawable.ic_media_next to buttons.next!!.first
+        else -> if (playing) android.R.drawable.ic_media_pause to buttons.pause else android.R.drawable.ic_media_play to buttons.play
+      }
+      val intent = android.content.Intent(ACTION).setPackage(host.packageName).putExtra("id", id)
+      val pending = android.app.PendingIntent.getBroadcast(
+        host, i, intent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+      )
+      android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource("android", glyph), title, title, pending)
+    }
+  }
+
   private fun params(): PictureInPictureParams? {
     val slot = offered
     val builder = PictureInPictureParams.Builder()
@@ -87,6 +163,7 @@ object BloomPictureInPicture {
       val (w, h) = aspect(slot.ratio)
       builder.setAspectRatio(Rational(w, h))
       bounds?.let { builder.setSourceRectHint(it) }
+      activity?.get()?.let { host -> builder.setActions(actions(host, slot)) }
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       builder.setAutoEnterEnabled(slot != null)
@@ -145,7 +222,21 @@ fun PictureInPictureHost(content: @Composable () -> Unit) {
     LaunchedEffect(host) {
       BloomPictureInPicture.attach(host)
       // The params follow the offered video and its place: Android 12+ enters from them as the reader goes home.
-      snapshotFlow { BloomPictureInPicture.offered to BloomPictureInPicture.bounds }.collect { BloomPictureInPicture.update() }
+      snapshotFlow {
+        Triple(BloomPictureInPicture.offered, BloomPictureInPicture.bounds, BloomPictureInPicture.offered?.player?.isPlaying)
+      }.collect { BloomPictureInPicture.update() }
+    }
+    // The window's buttons, as broadcasts to this app alone.
+    DisposableEffect(host) {
+      val receiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: android.content.Intent) {
+          BloomPictureInPicture.press(intent.getStringExtra("id"))
+        }
+      }
+      androidx.core.content.ContextCompat.registerReceiver(
+        host, receiver, android.content.IntentFilter(BloomPictureInPicture.ACTION), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+      )
+      onDispose { runCatching { host.unregisterReceiver(receiver) } }
     }
   }
   // The window's comings and goings, as androidx hands them to the activity's listeners.
@@ -172,7 +263,8 @@ fun PictureInPictureHost(content: @Composable () -> Unit) {
     content()
     val slot = BloomPictureInPicture.offered
     if (BloomPictureInPicture.active && slot != null) {
-      Box(Modifier.fillMaxSize().background(Color.Black)) { VideoPicture(slot, Modifier.fillMaxSize()) }
+      // A picture of its own per video: the app's next or previous swaps the one shown.
+      Box(Modifier.fillMaxSize().background(Color.Black)) { androidx.compose.runtime.key(slot) { VideoPicture(slot, Modifier.fillMaxSize()) } }
     }
   }
 }

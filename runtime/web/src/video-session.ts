@@ -18,8 +18,10 @@ export interface SessionHost {
   currentTime(): number;
   duration(): number;
   rate(): number;
-  /** The next video (`.onAutoplayNext`), when the app offers one (`.upNext`). */
+  /** The next video (`.onNextVideo`, else `.onAutoplayNext` when the app offers one with `.upNext`). */
   next(): (() => void) | null;
+  /** The previous video (`.onPreviousVideo`), when the app gives one. */
+  previous(): (() => void) | null;
 }
 
 /** How far the system's back and forward buttons skip by default, in seconds (the player's own). */
@@ -35,7 +37,15 @@ const session = (): Session | null =>
 let holder: SessionHost | null = null;
 let lastPosition = 0;
 
-const ACTIONS = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'nexttrack'] as const;
+const ACTIONS = [
+  'play',
+  'pause',
+  'seekbackward',
+  'seekforward',
+  'seekto',
+  'nexttrack',
+  'previoustrack',
+] as const;
 
 function set(action: (typeof ACTIONS)[number], handler: MediaSessionActionHandler | null): void {
   try {
@@ -74,6 +84,8 @@ export function claimSession(host: SessionHost, now: VideoNowPlaying): void {
   });
   const next = host.next();
   set('nexttrack', next ? () => next() : null);
+  const previous = host.previous();
+  set('previoustrack', previous ? () => previous() : null);
   lastPosition = 0;
   syncSession(host, true);
 }
@@ -98,6 +110,19 @@ export function syncSession(host: SessionHost, force = false, playing?: boolean)
       playbackRate: host.rate() || 1,
     });
   } catch {}
+}
+
+/**
+ * The previous and next track while `host` floats in picture in picture (Chromium draws them in the window), whether or not it holds the
+ * session; withdrawn as it comes back unless it holds the session, whose own they are.
+ */
+export function floatingTransport(host: SessionHost, floating: boolean): void {
+  if (!session()) return;
+  const keep = floating || holder === host;
+  const next = keep ? host.next() : null;
+  const previous = keep ? host.previous() : null;
+  set('nexttrack', next ? () => next() : null);
+  set('previoustrack', previous ? () => previous() : null);
 }
 
 /** `host` lets the system's controls go (its view went): nothing is said to be playing. */

@@ -35,6 +35,7 @@ import { Observable } from './observable';
 import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
 import {
   claimSession,
+  floatingTransport,
   holdsSession,
   releaseSession,
   type SessionHost,
@@ -743,6 +744,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let element: HTMLVideoElement | null = null;
   let nativeControls = false;
   let pip = true;
+  // `.startsPictureInPictureAutomatically`: Chromium's `autopictureinpicture`, floating on its own as the reader leaves while it plays.
+  let autoPip = false;
+  // `.onPreviousVideo` / `.onNextVideo`: the picture-in-picture window's previous and next, the media session's tracks while it floats.
+  let onPreviousVideo: (() => unknown) | undefined;
+  let onNextVideo: (() => unknown) | undefined;
   // What `.muted()` and `.loops()` asked for, given to each player the view draws.
   let muted: boolean | undefined;
   let loops: boolean | undefined;
@@ -815,6 +821,12 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     if (t && t.mode !== 'showing') t.mode = 'showing';
   };
   /** The reader turned captions on, changed them or turned them off (the controls): the language kept for the next video drawn here. */
+  /** Chromium's `autopictureinpicture` (only where it is allowed); a browser without it ignores the attribute. */
+  const setAutoPip = (el: HTMLVideoElement) => {
+    el.toggleAttribute('autopictureinpicture', autoPip && pip);
+  };
+  /** The media session's previous and next track while this video floats (the window's buttons), withdrawn as it comes back. */
+  const pipTransport = (on: boolean) => floatingTransport(sessionHost, on);
   const captionsChanged = () => {
     if (onCaption || !element) return;
     const tracks = [...element.querySelectorAll<HTMLTrackElement>('track[data-bl-caption]')];
@@ -880,6 +892,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   };
   // The element's events the view follows: its size (the box's shape), a failure, waiting for data, the end.
   const events: Record<string, (event: Event) => void> = {
+    // Floating, the window shows the app's previous and next as the media session's (Chromium draws them in the window).
+    enterpictureinpicture: () => pipTransport(true),
+    leavepictureinpicture: () => pipTransport(false),
     // Its shape once, a number (`video.css` multiplies a ceiling by it); a ratio the app gave (`.aspectRatio`) still wins.
     loadedmetadata: () => {
       if (element && element.videoWidth > 0 && element.videoHeight > 0)
@@ -943,6 +958,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       element.className = 'bl-video-el';
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;
+      setAutoPip(element);
       // Moved in one step (never left out of the page), so a playing element plays on: the same decoder, its position and its buffer.
       e.insertBefore(element, image);
       if (from) handOver(e, from);
@@ -1005,7 +1021,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     currentTime: () => model.currentTime,
     duration: () => model.duration,
     rate: () => element?.playbackRate ?? 1,
-    next: () => (upNext && onNext ? () => void onNext?.() : null),
+    next: () =>
+      onNextVideo ? () => void onNextVideo?.() : upNext && onNext ? () => void onNext?.() : null,
+    previous: () => (onPreviousVideo ? () => void onPreviousVideo?.() : null),
   };
   const followSession = () => {
     if (nowPlaying && model.isPlaying && !holdsSession(sessionHost))
@@ -1186,8 +1204,20 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       bind(v, (on) => {
         pip = !!on;
         if (element) element.disablePictureInPicture = !pip;
+        if (element) setAutoPip(element);
         untrack(() => chrome?.attach(element));
       }),
+    startsPictureInPictureAutomatically: (v: Value<boolean>) =>
+      bind(v, (on) => {
+        autoPip = !!on;
+        if (element) setAutoPip(element);
+      }),
+    onPreviousVideo: (f: (() => unknown) | null | undefined) => {
+      onPreviousVideo = f ?? undefined;
+    },
+    onNextVideo: (f: (() => unknown) | null | undefined) => {
+      onNextVideo = f ?? undefined;
+    },
     poster: (v: Value<UrlLike>) => bind(v, setPoster),
     // `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while this video does.
     nowPlaying: (v: Value<VideoNowPlaying | null | undefined>) =>

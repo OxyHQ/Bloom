@@ -3640,6 +3640,9 @@ Modifiers:
 - [`.contentFit()`](bloom-language-modifiers.mdx#contentfit) `(value: ContentFit)`: How the picture fills its box: `contain` by default.
 - [`.nativeControls()`](bloom-language-modifiers.mdx#nativecontrols) `(value: boolean)`: The platform's playback controls over it in place of Bloom's (the browser's on the web; Android and iOS draw Bloom's).
 - [`.allowsPictureInPicture()`](bloom-language-modifiers.mdx#allowspictureinpicture) `(value: boolean)`: Whether it can float in picture in picture.
+- [`.startsPictureInPictureAutomatically()`](bloom-language-modifiers.mdx#startspictureinpictureautomatically) `(value: boolean)`: Floats on its own as the reader leaves the app while it plays (off by default).
+- [`.onPreviousVideo()`](bloom-language-modifiers.mdx#onpreviousvideo) `(action: () => void)`: The picture-in-picture window's previous.
+- [`.onNextVideo()`](bloom-language-modifiers.mdx#onnextvideo) `(action: () => void)`: The picture-in-picture window's next.
 - [`.poster()`](bloom-language-modifiers.mdx#poster) `(url: UrlLike)`: The image drawn until the video's first frame (Bloom's `VideoPlayer` and `Video(url)`).
 - [`.videoGravity()`](bloom-language-modifiers.mdx#videogravity) `(value: 'fill' | 'fit')`: AVKit's gravity: `fill` covers the box (cropped), `fit` shows the whole picture.
 - [`.controls()`](bloom-language-modifiers.mdx#controls) `(value: 'hidden' | 'automatic')`: Bloom's player over the picture: `automatic` draws it, `hidden` does not.
