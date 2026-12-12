@@ -6407,6 +6407,8 @@ fn gesture_value(modifier: &str) -> Option<Ty> {
         // `.onMoveCommand { direction in … }`: the D-pad's or the arrow keys' move (SwiftUI's `MoveCommandDirection`: `.up`, `.down`,
         // `.left`, `.right`).
         "onMoveCommand" => Some(Ty::Strings(crate::ui::str_set("moveCommandDirection"))),
+        // `.onFocusChange { focused in … }`: whether the key's focus is in the view (SwiftUI's).
+        "onFocusChange" => Some(Ty::Bool),
         _ => None,
     }
 }

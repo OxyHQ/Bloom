@@ -48,6 +48,11 @@ extension View {
     #endif
   }
 
+  /// `.onFocusChange { focused in … }`: whether the focus is in the view (SwiftUI's own, iOS 17).
+  public func bloomOnFocusChange(_ action: @escaping @MainActor (Bool) -> Void) -> some View {
+    onFocusChange { focused in action(focused) }
+  }
+
   /// `.onExitCommand { … }`: the remote's Back (Escape on a Mac) while the focus is in the view.
   @ViewBuilder public func bloomOnExitCommand(_ action: @escaping @MainActor () -> Void) -> some View {
     #if os(macOS) || os(tvOS)

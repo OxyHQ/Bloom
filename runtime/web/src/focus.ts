@@ -139,6 +139,35 @@ export function m$onPlayPauseCommand(
   });
 }
 
+/**
+ * `.onFocusChange { focused in … }`: whether the focus is in the view, on it or inside it, each time that changes (`focusin` and
+ * `focusout`, which bubble; a move between two of its own views is no change).
+ */
+export function m$onFocusChange(
+  node: Node,
+  action: ((focused: boolean) => unknown) | null | undefined,
+): BloomElement {
+  const e = element(node);
+  const run = callback(action);
+  if (!run) return e;
+  let inside = false;
+  const check = (event: FocusEvent) => {
+    const now =
+      event.type === 'focusin' ||
+      (event.relatedTarget instanceof Node && e.contains(event.relatedTarget));
+    if (now === inside) return;
+    inside = now;
+    run(now);
+  };
+  e.addEventListener('focusin', check);
+  e.addEventListener('focusout', check);
+  onCleanup(() => {
+    e.removeEventListener('focusin', check);
+    e.removeEventListener('focusout', check);
+  });
+  return e;
+}
+
 /** `.onExitCommand { … }`: Escape (a remote's Back on a TV's browser) while the focus is in the view. */
 export function m$onExitCommand(
   node: Node,

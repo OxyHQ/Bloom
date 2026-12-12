@@ -23,7 +23,7 @@ fn kotlin_of(source: &str) -> (String, Vec<String>) {
 #[test]
 fn focus_modifiers_are_the_runtimes() {
     let (kotlin, problems) = kotlin_of(
-        "public struct Rows: View {\n  @State private var seen = \"\"\n  @State private var playing = false\n  var body: some View {\n    VStack {\n      HStack {\n        Text(\"a\").focusable().defaultFocus()\n        Text(\"b\").focusable(false)\n      }\n      .focusSection()\n      Text(seen)\n        .focusable()\n        .onMoveCommand { direction in\n          if direction == .left { seen = \"left\" }\n        }\n        .onPlayPauseCommand { playing = !playing }\n        .onExitCommand { seen = \"\" }\n    }\n  }\n}\n",
+        "public struct Rows: View {\n  @State private var seen = \"\"\n  @State private var playing = false\n  var body: some View {\n    VStack {\n      HStack {\n        Text(\"a\").focusable().defaultFocus()\n        Text(\"b\").focusable(false)\n      }\n      .focusSection()\n      Text(seen)\n        .focusable()\n        .onMoveCommand { direction in\n          if direction == .left { seen = \"left\" }\n        }\n        .onPlayPauseCommand { playing = !playing }\n        .onExitCommand { seen = \"\" }\n    }\n    .onFocusChange { focused in seen = focused ? \"in\" : \"out\" }\n  }\n}\n",
     );
     assert!(problems.is_empty(), "{problems:?}");
     for call in [
@@ -33,6 +33,7 @@ fn focus_modifiers_are_the_runtimes() {
         ".bloomOnMoveCommand(",
         ".bloomOnPlayPauseCommand(",
         ".bloomOnExitCommand(",
+        ".bloomOnFocusChange(",
     ] {
         assert!(kotlin.contains(call), "{call} in {kotlin}");
     }

@@ -1,0 +1,19 @@
+import TVShell
+
+test("the sign-in's address is the approval page as a person types it") {
+  #expect(tvSignInAddress("https://accounts.oxy.so/device?user_code=ABCD-1234") == "accounts.oxy.so/device")
+  #expect(tvSignInAddress("https://auth.oxy.so/device") == "auth.oxy.so/device")
+  #expect(tvSignInAddress("https://accounts.oxy.so/") == "accounts.oxy.so")
+  #expect(tvSignInAddress("not a url") == "not a url")
+}
+
+test("the QR's modules fill its side in whole points, never under one") {
+  guard let code = QRCode.encode("https://accounts.oxy.so/device?user_code=ABCD-1234") else {
+    #expect(false)
+    return
+  }
+  let module = tvQRModuleSize(code, side: TV_SIGN_IN_QR_SIDE)
+  #expect(module >= 1.0)
+  #expect(module * Double(code.size + 8) <= TV_SIGN_IN_QR_SIDE)
+  #expect(tvQRModuleSize(code, side: 10.0) == 1.0)
+}

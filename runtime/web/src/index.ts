@@ -133,6 +133,7 @@ export {
   m$focusable,
   m$focusSection,
   m$onExitCommand,
+  m$onFocusChange,
   m$onMoveCommand,
   m$onPlayPauseCommand,
 } from './focus';

@@ -1,0 +1,96 @@
+// The TV's shell (docs/tv.mdx §6): the page full-bleed on the TV host's dark page, a narrow rail at its leading edge and no top toolbar.
+// The rail is the account at its top (the person's picture; its press is the app's, where sign-out lives) and the destinations under
+// it, glyphs alone; while the D-pad's focus is in it, it widens to their names and the page moves over by as much. The rail and the
+// page are each a focus section: leaving the rail returns to the view of the page the focus left, and coming back into it to the
+// destination in front. The destinations are the sidebar's (`SidebarNavItem`), one model for every shell of an app.
+
+import Sidebar
+
+/// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. The one in front is
+/// filled; the D-pad's focus inverts a Button's fill wherever it is.
+public struct TVRailItem: View {
+  public let item: SidebarNavItem
+  public let selected: Bool
+  public let open: Bool
+  public let onPress: () -> Unit
+
+  public var body: some View {
+    let glyph = SidebarGlyph(item: item, selected: selected, side: 24.0, avatarSize: sidebarAvatarSizes.avatarSize.lg, size: .lg)
+    if open {
+      Button(glyph, Text(item.label).lines(1))
+        .style(selected ? .subtle : .plain)
+        .shape(.pill)
+        .size(.large)
+        .label(item.label)
+        .accessibilityState(selected: selected)
+        .onPress { onPress() }
+    } else {
+      Button(glyph)
+        .style(selected ? .subtle : .plain)
+        .shape(.circle)
+        .size(.large)
+        .label(item.label)
+        .accessibilityState(selected: selected)
+        .onPress { onPress() }
+    }
+  }
+}
+
+/// The rail: the account, then the destinations, at the leading edge inside the TV's safe area. Open while the focus is in it.
+public struct TVRail: View {
+  /// The account at the top (its `avatar` is the person's picture); `none` for none.
+  public var account: SidebarNavItem? = none
+  public var items: [SidebarNavItem] = []
+  /// The destination in front, by its `id`.
+  public var selected: String? = none
+  public var onNavigate: (String) -> Unit = { _ in }
+  @State private var open = false
+
+  func press(_ item: SidebarNavItem) {
+    if let action = item.onPress { action() } else { onNavigate(item.id) }
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      if let account {
+        TVRailItem(item: account, selected: false, open: open, onPress: { press(account) })
+      }
+      VStack(alignment: .leading, spacing: .sm) {
+        for item in items {
+          TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) })
+            .defaultFocus(item.id == selected)
+            .id(item.id)
+        }
+      }
+    }
+    .padding(.horizontal, .md)
+    .safeAreaPadding(.vertical)
+    .safeAreaPadding(.left)
+    .frame(height: .full)
+    .shrink(.never)
+    .focusSection()
+    .onFocusChange { focused in open = focused }
+  }
+}
+
+/// The TV's shell: the rail (`TVRail`) and the page in the room beside it, both full height.
+public struct TVShell: View {
+  public var account: SidebarNavItem? = none
+  public var items: [SidebarNavItem] = []
+  public var selected: String? = none
+  public var onNavigate: (String) -> Unit = { _ in }
+  /// The page in front.
+  public let main: View
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .none) {
+      TVRail(account: account, items: items, selected: selected, onNavigate: onNavigate)
+      VStack(alignment: .leading, spacing: .none) { main }
+        .grow()
+        .frame(height: .full)
+        .focusSection()
+    }
+    .frame(width: .full, height: .full)
+    .background(.page)
+  }
+}

@@ -8,6 +8,7 @@ import {
   m$focusable,
   m$focusSection,
   m$onExitCommand,
+  m$onFocusChange,
   m$onMoveCommand,
   m$onPlayPauseCommand,
 } from '../focus';
@@ -110,6 +111,23 @@ test('.onPlayPauseCommand and .onExitCommand hear the remote', () => {
   key(inner, { key: 'Escape' });
   key(inner, { key: 'Enter' });
   expect(heard).toEqual(['playPause', 'exit']);
+});
+
+test('.onFocusChange hears the focus come into the view and leave it, not its moves inside', () => {
+  const heard: boolean[] = [];
+  const first = button('home');
+  const second = button('search');
+  const outside = button('page');
+  const rail = draw(() => {
+    const v = document.createElement('nav');
+    v.append(first, second);
+    return m$onFocusChange(v, (focused) => heard.push(focused));
+  });
+  document.body.append(rail, outside);
+  first.focus();
+  second.focus();
+  outside.focus();
+  expect(heard).toEqual([true, false]);
 });
 
 test('.defaultFocus() takes no focus where a pointer drives the page', () => {

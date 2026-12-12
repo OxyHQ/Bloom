@@ -164,6 +164,21 @@ fun Modifier.bloomOnExitCommand(action: () -> Unit): Modifier = composed {
 }
 
 /**
+ * `.onFocusChange { focused in … }`: [action] hears whether the key's focus is in the view, on it or on anything inside it (SwiftUI's),
+ * each time that changes: a rail that widens while the D-pad is in it.
+ */
+fun Modifier.bloomOnFocusChange(action: (Boolean) -> Unit): Modifier = composed {
+  val run by rememberUpdatedState(action)
+  var inside by remember { mutableStateOf(false) }
+  this.onFocusChanged {
+    if (it.hasFocus != inside) {
+      inside = it.hasFocus
+      run(inside)
+    }
+  }
+}
+
+/**
  * The focus look (`docs/tv.mdx` §2): while a key's focus is on the press or the `.focusable()` the compiler puts it around, the view
  * grows by [FocusLook.scale] and draws a ring of [FocusLook.ring] in the foreground colour inside its edge, concentric with its corner;
  * it is drawn over its neighbours meanwhile. No shadow, no glow. The chain's outermost modifier, so the view's clip does not cut it.
