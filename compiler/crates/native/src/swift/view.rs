@@ -1505,7 +1505,16 @@ impl Emitter<'_> {
                             Some(bloom_lang::backend::Ty::Fn(_))
                         ) =>
                     {
-                        self.expr(&a.value)
+                        // Only the view's own builder props are generic (`() -> Content`); any other builder (an optional
+                        // prop unwrapped, `if let actions = actions`) is `() -> any View`, which no slot's type parameter
+                        // takes ("type 'any View' cannot conform to 'View'"): it is erased.
+                        let generic = matches!(&a.value.kind, ExprKind::Name(n)
+                            if self.view_builders.iter().any(|(name, _, _)| name == n));
+                        if generic || !matches!(a.value.kind, ExprKind::Name(_)) {
+                            self.expr(&a.value)
+                        } else {
+                            format!("{{ AnyView({}()) }}", self.expr(&a.value))
+                        }
                     }
                     // An empty slot (`above: none`): a slot of no view, so Swift reads its type as `EmptyView`.
                     _ if a.label.as_ref().is_some_and(|l| slots.is_some_and(|v| v.contains(&l.name)))

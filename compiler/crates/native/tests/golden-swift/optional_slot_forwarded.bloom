@@ -1,0 +1,21 @@
+// An optional view prop, unwrapped and handed to another view's builder slot (BloomUI's ThreadBubble hands its `actions` to
+// ThreadActionReveal): `() -> any View` is erased for the slot's type parameter.
+struct Reveal: View {
+  let shown: Bool
+  let actions: () -> View
+
+  var body: some View { actions() }
+}
+
+public struct Bubble: View {
+  let actions: (() -> View)?
+
+  public var body: some View {
+    HStack {
+      Text("hello")
+      if let actions = actions {
+        Reveal(shown: true, actions: actions)
+      }
+    }
+  }
+}
