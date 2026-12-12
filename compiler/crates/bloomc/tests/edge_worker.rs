@@ -68,3 +68,79 @@ fn the_web_build_writes_the_apps_worker() {
     assert!(said.contains("names `id`, which `/old` has not"), "{said}");
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// `web.pages`: the page's scripts are bundled into the build (hashed, with what they import), its HTML is the Worker's and
+/// never a file of the build, and it loads none of the app's code. A page at an address a route has fails the build.
+#[test]
+fn the_web_build_bundles_a_page_of_its_own_into_the_worker() {
+    let dir = std::env::temp_dir().join(format!("bloom-edge-pages-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let new = bloom(&dir, &["new", "Accounts"]);
+    assert!(new.status.success(), "{}", String::from_utf8_lossy(&new.stderr));
+    let app = dir.join("Accounts");
+    let manifest = fs::read_to_string(app.join("bloom.json")).unwrap();
+    let web = r#"{
+  "web": {
+    "pages": { "/bridge": "web/bridge.html" },
+    "security": { "routes": { "/bridge": { "sensitive": true } } },
+  },"#;
+    fs::write(app.join("bloom.json"), manifest.replacen('{', web, 1)).unwrap();
+    for (file, source) in [
+        (
+            "web/bridge.html",
+            "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"UTF-8\"><meta name=\"robots\" content=\"noindex\"><title>Oxy</title></head>\n<body><script type=\"module\" src=\"./bridge.ts\"></script></body></html>\n",
+        ),
+        (
+            "web/bridge.ts",
+            "import { answer } from './answer';\nanswer(window.location.search);\nwindow.close();\n",
+        ),
+        (
+            "web/answer.ts",
+            "export function answer(query: string): void {\n  window.opener?.postMessage({ bridgeAnswer: query }, '*');\n}\n",
+        ),
+    ] {
+        let path = app.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+
+    let build = bloom(&app, &["build", "web"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let dist = app.join(".bloom/dist/web");
+    let worker = fs::read_to_string(app.join(".bloom/dist/web-worker/index.js")).expect("the Worker");
+    let last = worker.trim_end().lines().last().unwrap();
+    assert!(last.contains(r#""pages":[["/bridge","<!doctype html>"#), "{last}");
+    assert!(last.contains(r#"["/bridge",{"sensitive":true"#), "{last}");
+    // The page's module is a hashed file of the build, with what it imports and nothing of the app.
+    let script = last
+        .split("src=\\\"/")
+        .nth(1)
+        .and_then(|rest| rest.split("\\\"").next())
+        .unwrap_or_else(|| panic!("the page names its script: {last}"));
+    assert!(script.starts_with("chunk-") && script.ends_with(".js"), "{script}");
+    let code = fs::read_to_string(dist.join(script)).expect("the page's script is a file of the build");
+    assert!(code.contains("bridgeAnswer"), "{code}");
+    let entry = fs::read_to_string(dist.join("entry.js")).unwrap();
+    assert!(
+        !code.contains("bloom-first-paint") && code.len() < entry.len(),
+        "the page carries the app's code"
+    );
+    assert!(!last.contains("entry.js"), "the page loads the app's entry: {last}");
+    // Its HTML is the Worker's alone: no file of the build answers a second address with it.
+    for file in ["bridge.html", "web/bridge.html", "web/bridge.ts"] {
+        assert!(!dist.join(file).exists(), "{file} is a file of the build");
+    }
+
+    // A page at an address a route of the app answers: the build says which.
+    fs::write(
+        app.join("app/bridge.bloom"),
+        "struct BridgeScreen: View {\n  var body: some View { Text(\"b\") }\n}\n",
+    )
+    .unwrap();
+    let build = bloom(&app, &["build", "web"]);
+    assert!(!build.status.success());
+    let said = String::from_utf8_lossy(&build.stderr);
+    assert!(said.contains("a route of the app answers `/bridge`"), "{said}");
+    fs::remove_dir_all(dir).unwrap();
+}

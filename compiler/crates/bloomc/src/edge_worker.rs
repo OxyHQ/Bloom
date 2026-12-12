@@ -29,12 +29,14 @@ pub fn source(config: &Value) -> String {
 /// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `notFound` the
 /// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
 /// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
-/// `[pattern, [href…]]` pairs. `security` (or null) is `web.security`, its `routes` as `[address, { sensitive, webAssembly,
-/// trustedTypes, sources }]` pairs, a flag a route does not write null.
+/// `[pattern, [href…]]` pairs. `pages` are `web.pages` as `[address, html]` pairs, the HTML their bundle wrote. `security`
+/// (or null) is `web.security`, its `routes` as `[address, { sensitive, webAssembly, trustedTypes, sources }]` pairs, a flag a
+/// route does not write null.
 pub fn config(
     settings: &WebSettings,
     routes: Option<Vec<String>>,
     route_chunks: &[(String, Vec<String>)],
+    pages: &[(String, String)],
 ) -> Value {
     let documents = match &settings.documents {
         Some(d) => object([
@@ -92,6 +94,15 @@ pub fn config(
     object([
         ("documents", documents),
         ("notFound", Value::Array(not_found)),
+        (
+            "pages",
+            Value::Array(
+                pages
+                    .iter()
+                    .map(|(address, html)| Value::Array(vec![address.as_str().into(), html.as_str().into()]))
+                    .collect(),
+            ),
+        ),
         ("redirects", Value::Array(redirects)),
         ("routeChunks", Value::Array(route_chunks)),
         ("routes", routes),
@@ -168,8 +179,9 @@ fn route_chunks(package: &Package) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-/// Writes the Worker of `package`'s web build; its path.
-pub fn write_worker(package: &Package) -> Result<PathBuf, String> {
+/// Writes the Worker of `package`'s web build (served from `base`, `dev` a development build), with its `web.pages` bundled into the
+/// build; its path. A page at an address a route of the app has is an error: the app's route table never claims a page's address.
+pub fn write_worker(package: &Package, base: &str, dev: bool) -> Result<PathBuf, String> {
     let manifest = package.root.join("bloom.json");
     let settings = match std::fs::read_to_string(&manifest) {
         Ok(source) => web_settings(&source).map_err(|e| format!("{}: web: {e}", manifest.display()))?,
@@ -177,9 +189,20 @@ pub fn write_worker(package: &Package) -> Result<PathBuf, String> {
     };
     let target = path(&package.dot());
     let routes = route_patterns(&package.root);
+    let routed = |address: &str| {
+        routes.iter().flatten().any(|pattern| pattern.trim_end_matches('/') == address.trim_end_matches('/'))
+    };
+    if let Some((address, file)) = settings.pages.iter().find(|(address, _)| routed(address)) {
+        return Err(format!(
+            "{}: web.pages[\"{address}\"] ({file}): a route of the app answers `{address}`; a page of its own takes an address no route has",
+            manifest.display()
+        ));
+    }
+    let dist = package.dot().join("dist").join("web");
+    let pages = crate::dom::pages::bundle(package, &settings.pages, &dist, base, dev)?;
     std::fs::create_dir_all(target.parent().expect("a folder"))
         .map_err(|e| format!("{}: {e}", target.display()))?;
-    std::fs::write(&target, source(&config(&settings, routes, &route_chunks(package))))
+    std::fs::write(&target, source(&config(&settings, routes, &route_chunks(package), &pages)))
         .map_err(|e| format!("{}: {e}", target.display()))?;
     Ok(target)
 }
@@ -199,11 +222,12 @@ mod tests {
             redirects: vec![("/post/[id]".into(), "/p/[id]".into())],
             not_found: vec!["/clips".into()],
             security: None,
+            pages: Vec::new(),
         };
-        let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()]), &[]));
+        let worker = source(&config(&settings, Some(vec!["/".into(), "/p/:id".into()]), &[], &[]));
         assert!(!worker.contains("bloom:test-only"));
         assert!(worker.trim_end().ends_with(
-            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
+            "export default createWorker({\"documents\":{\"host\":\"example.com\",\"origin\":\"https://api.example.com\"},\"notFound\":[\"/clips\"],\"pages\":[],\"redirects\":[[\"/post/[id]\",\"/p/[id]\"]],\"routeChunks\":[],\"routes\":[\"/\",\"/p/:id\"],\"security\":null});"
         ), "{}", &worker[worker.len().saturating_sub(300)..]);
         assert!(worker.contains("function createWorker(config)"));
     }
@@ -228,7 +252,7 @@ mod tests {
             }),
             ..WebSettings::default()
         };
-        let worker = source(&config(&settings, None, &[]));
+        let worker = source(&config(&settings, None, &[], &[]));
         assert!(worker.contains(
             "\"security\":{\"embeds\":[\"/embed/[id]\"],\"routes\":[[\"/authorize\",{\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://auth.example.com\"]]],\"trustedTypes\":null,\"webAssembly\":null}]],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
         ), "{}", &worker[worker.len().saturating_sub(500)..]);
@@ -236,9 +260,9 @@ mod tests {
 
     #[test]
     fn an_app_without_settings_or_routes_is_one_page() {
-        let worker = source(&config(&WebSettings::default(), None, &[]));
+        let worker = source(&config(&WebSettings::default(), None, &[], &[]));
         assert!(worker.contains(
-            "createWorker({\"documents\":null,\"notFound\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
+            "createWorker({\"documents\":null,\"notFound\":[],\"pages\":[],\"redirects\":[],\"routeChunks\":[],\"routes\":null,\"security\":null});"
         ));
     }
 }

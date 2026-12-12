@@ -93,6 +93,12 @@
           "type": "array",
           "items": { "type": "string", "pattern": "^/" }
         },
+        "pages": {
+          "description": "Pages of their own, by address: an address (fixed, `/bridge`, never one a route of the app has) answered by an HTML file of the package (`web/bridge.html`, never in `public/`) instead of the app, as a sign-in bridge a popup opens, which must not load the app. `bloom build web` bundles the file's module scripts (with what they import) and stylesheets into hashed files of the build; the Worker answers the address with the page, 200, under the security settings of that address (`security.routes`), its own inline scripts hashed. `bloom dev web` does not serve them.",
+          "type": "object",
+          "propertyNames": { "pattern": "^/[^\\[\\]]+$" },
+          "additionalProperties": { "type": "string", "pattern": "\\.html$" }
+        },
         "security": {
           "description": "The security headers the Worker sends: on every answer `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS and a `Referrer-Policy`; on every page a Content Security Policy of the page's own origin, these sources and the SHA-256 of each inline script of the build's own page. Never `Cross-Origin-Opener-Policy` (a sign-in popup answers its opener).",
           "type": "object",

@@ -12,10 +12,12 @@
 // What it answers, in order, for a GET or a HEAD:
 //
 // 1. An address that moved (`web.redirects`): 301 to where it is now, the query kept.
-// 2. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. A hashed name the build does
+// 2. A page of its own (`web.pages`, an address the app's routes never have, a sign-in bridge): its HTML as the build bundled
+//    it, 200, `no-cache`, never the app's page and never asked of the document origin; its scripts are files of the build.
+// 3. A file of the build: served as it is; a hashed chunk (`/chunk-<hash>.js`) for a year. A hashed name the build does
 //    not have, or an HTML page under one, is a chunk of another release (an old tab asking for the last release's): 404,
 //    never cached, and never the page, even where a route like `/:handle` would answer the address.
-// 3. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
+// 4. Every other address is a page: the build's own `index.html` (asked for as `/`, so `/@pepe` never reaches the asset
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
@@ -78,7 +80,8 @@
 // sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable. `routes` (file-route syntax,
 // `/login`, `/devices/[id]`) changes all this at some addresses: the most specific route that matches the address (the most
 // fixed segments, then the most one-segment values) over the app's settings, a flag it writes replacing the app's and its
-// sources added to the app's; its pages' policy and headers are that, every other address the app's.
+// sources added to the app's; its pages' policy and headers are that, every other address the app's. A page of its own
+// (`web.pages`) takes the settings of its address too, its scripts hashed from its own HTML, never the app's page's.
 
 const PARTS = 'application/vnd.bloom.document+json';
 const HASHED = /^\/chunk-[a-z0-9]+\.js$/;
@@ -110,6 +113,12 @@ function createWorker(config) {
   const routes = Array.isArray(config.routes) ? config.routes.map(routeMatcher) : null;
   const redirects = (config.redirects ?? []).map(([from, to]) => redirectRule(from, to));
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
+  /** `web.pages`: each address answered by an HTML page of its own, and its inline scripts' hashes once they are read. */
+  const pages = (config.pages ?? []).map(([address, html]) => ({
+    matches: redirectRule(address, '/'),
+    html,
+    hashes: null,
+  }));
   const security = config.security ?? null;
   const embeds = (security?.embeds ?? []).map((address) => redirectRule(address, '/'));
   /** `web.security.routes`, each merged over the app's settings, the most specific first (the written order among equals). */
@@ -143,6 +152,11 @@ function createWorker(config) {
     return shellHashes;
   }
 
+  /** The page of its own at `pathname` (`web.pages`), or none. */
+  function ownPageAt(pathname) {
+    return pages.find((page) => page.matches(pathname) !== null) ?? null;
+  }
+
   /** The security settings of the page at `pathname`: the most specific route of `web.security.routes` that matches it, else the app's. */
   function securityAt(pathname) {
     return securityRoutes.find((route) => route.matches(pathname) !== null)?.security ?? security;
@@ -167,6 +181,9 @@ function createWorker(config) {
       const to = rule(url.pathname);
       if (to) return moved(withQuery(to, url.search));
     }
+    // It names this release's files, which the next deploy removes: revalidated every time, as the build's own page is.
+    const own = ownPageAt(url.pathname);
+    if (own) return htmlPage(own.html, 200, { 'cache-control': 'no-cache' });
 
     if (!url.pathname.startsWith('/@')) {
       const asset = await env.ASSETS.fetch(request);
@@ -453,9 +470,13 @@ function createWorker(config) {
       const url = new URL(request.url);
       if (!security) return finish(await answer(request, env, ctx, url), request, url);
       const here = securityAt(url.pathname);
+      // A page of its own allows its own inline scripts, never the app's page's; any other address the app's page's.
+      const own =
+        request.method === 'GET' || request.method === 'HEAD' ? ownPageAt(url.pathname) : null;
       let hashes;
       try {
-        hashes = await shellHashesOf(env, url);
+        if (own) own.hashes ??= await inlineScriptHashes(own.html);
+        hashes = own ? own.hashes : await shellHashesOf(env, url);
       } catch {
         // No policy, no page: one served without its scripts' hashes would not start, and one without a policy is not served.
         return finish(

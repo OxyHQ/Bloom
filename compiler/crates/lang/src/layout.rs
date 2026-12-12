@@ -58,7 +58,7 @@ const NOT_SOURCES: &[&str] =
 const TOP_KEYS: &[&str] =
     &["$schema", "name", "platforms", "app", "dependencies", "bindings", "modules", "web"];
 /// What `web` says (ADR 0013).
-const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security"];
+const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security", "pages"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
 /// What `web.security` says: its flags ([`SECURITY_FLAGS`]), `embeds`, `routes` and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] = &[
@@ -1062,6 +1062,10 @@ pub struct WebSettings {
     /// The security headers the Worker sends on every answer (a Content Security Policy with the hashes of the page's own
     /// inline scripts, HSTS, framing, sniffing and referrer rules); none when `web.security` is not written.
     pub security: Option<WebSecurity>,
+    /// Pages of their own, not the app (a sign-in bridge a popup opens, which must not load the app): (address, the HTML file
+    /// of the package it is built from), in the order written. `bloom build web` bundles each file's scripts and styles and the
+    /// Worker answers its address with it, under the security settings of that address.
+    pub pages: Vec<(String, String)>,
 }
 
 /// `web.security`.
@@ -1316,7 +1320,75 @@ fn web_settings_of(value: &Json, errors: &mut Vec<Diagnostic>) -> WebSettings {
     if let Some(security) = value.get("security") {
         settings.security = web_security_of(security, errors);
     }
+    if let Some(pages) = value.get("pages") {
+        match &pages.kind {
+            Kind::Object(entries) => {
+                for (address, span, file) in entries {
+                    let Some(path) = file.as_str() else {
+                        errors.push(
+                            error(
+                                "B0811",
+                                file.span,
+                                format!("the page of `{address}` is an HTML file of the package"),
+                            )
+                            .label(format!("this is {}", file.describe()))
+                            .help("write `\"web/bridge.html\"`"),
+                        );
+                        continue;
+                    };
+                    let problem = if !address.starts_with('/') || address == "/" {
+                        Some(format!(
+                            "`{address}`: a page's address starts with `/` and is not the whole site"
+                        ))
+                    } else if address.contains('[')
+                        || address.contains(']')
+                        || address.split('/').skip(1).any(str::is_empty)
+                    {
+                        Some(format!(
+                            "`{address}`: a page's address is fixed, with no values and no empty segment"
+                        ))
+                    } else if settings.pages.iter().any(|(other, _)| other == address) {
+                        Some(format!("`{address}` is written twice"))
+                    } else {
+                        page_file(path).err()
+                    };
+                    match problem {
+                        Some(message) => errors.push(error("B0811", *span, message).label("this page")),
+                        None => settings.pages.push((address.clone(), path.to_string())),
+                    }
+                }
+            }
+            _ => errors.push(
+                error("B0811", pages.span, "`web.pages` is an object of addresses")
+                    .label(format!("this is {}", pages.describe()))
+                    .help("write `{ \"/bridge\": \"web/bridge.html\" }`"),
+            ),
+        }
+    }
     settings
+}
+
+/// Whether `path` is a file a page of `web.pages` may be built from: an `.html` file of the package, under its root, never in
+/// `public/` (copied into the build as it is, so its scripts would be served unbundled at a second address).
+fn page_file(path: &str) -> Result<(), String> {
+    let segments: Vec<&str> = path.split('/').collect();
+    if !path.ends_with(".html") {
+        return Err(format!("`{path}`: a page is an `.html` file"));
+    }
+    if path.starts_with('/')
+        || path.contains('\\')
+        || segments.iter().any(|s| s.is_empty() || *s == "." || *s == "..")
+    {
+        return Err(format!(
+            "`{path}`: a page is a file of the package, a path from its root (`web/bridge.html`)"
+        ));
+    }
+    if segments[0] == "public" {
+        return Err(format!(
+            "`{path}`: `public/` is copied into the build as it is; put the page elsewhere (`web/bridge.html`)"
+        ));
+    }
+    Ok(())
 }
 
 /// `web.security`, or none after naming its first mistake.
@@ -1601,6 +1673,38 @@ mod web_tests {
         assert!(
             said(r#"{ "web": { "security": { "routes": { "/login": {}, "/login": {} } } } }"#)
                 .contains("written twice")
+        );
+    }
+
+    #[test]
+    fn web_pages_are_html_files_of_the_package_at_fixed_addresses() {
+        let settings = web_settings(
+            r#"{ "web": { "pages": { "/bridge": "web/bridge.html", "/mcp/link": "web/mcp/link.html" } } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            settings.pages,
+            vec![
+                ("/bridge".to_string(), "web/bridge.html".to_string()),
+                ("/mcp/link".to_string(), "web/mcp/link.html".to_string())
+            ]
+        );
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(said(r#"{ "web": { "pages": ["/bridge"] } }"#).contains("an object of addresses"));
+        assert!(said(r#"{ "web": { "pages": { "/bridge": 1 } } }"#).contains("an HTML file of the package"));
+        assert!(said(r#"{ "web": { "pages": { "bridge": "web/b.html" } } }"#).contains("starts with `/`"));
+        assert!(said(r#"{ "web": { "pages": { "/": "web/b.html" } } }"#).contains("not the whole site"));
+        assert!(said(r#"{ "web": { "pages": { "/b/[id]": "web/b.html" } } }"#).contains("is fixed"));
+        assert!(said(r#"{ "web": { "pages": { "/b//c": "web/b.html" } } }"#).contains("is fixed"));
+        assert!(said(r#"{ "web": { "pages": { "/b": "web/b.ts" } } }"#).contains("an `.html` file"));
+        assert!(said(r#"{ "web": { "pages": { "/b": "../b.html" } } }"#).contains("a path from its root"));
+        assert!(said(r#"{ "web": { "pages": { "/b": "/web/b.html" } } }"#).contains("a path from its root"));
+        assert!(
+            said(r#"{ "web": { "pages": { "/b": "public/b.html" } } }"#)
+                .contains("copied into the build as it is")
+        );
+        assert!(
+            said(r#"{ "web": { "pages": { "/b": "a.html", "/b": "c.html" } } }"#).contains("written twice")
         );
     }
 
