@@ -1,3 +1,7 @@
+// bloom:allow B0520 Previous story is the story before in the reel, beside Next story on a wide window: its left arrow is no Back
+// bloom:allow B0525 the story's head over the media (the author, the time, the sound, the menu, close) is the story's own, as every story viewer draws it: a toolbar would sit over the story
+// bloom:allow B0527 a person far from the one in front is an empty page of the pager, which holds one page per person: no room for chrome
+
 // The full-screen viewer: one person's stories at a time, the people side by side in a pager (a cube turning between them on a
 // touch screen, a slide on a wide window), each person's items one after another under the segmented progress row.
 //
