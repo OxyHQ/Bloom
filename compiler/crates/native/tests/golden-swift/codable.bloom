@@ -11,3 +11,11 @@ public struct Profile: Codable, Equatable {
   public var role: Role = .reader
   public var tags: [String] = []
 }
+
+// A type's codec handed to a container's: an array of strings in a JSON object beside other fields (OxyCore's sign-up).
+public func signUpFields(_ name: String, _ languages: [String]) -> [String: JSONValue] {
+  return [
+    "username": String.encode(name),
+    "languages": Array.encode(languages, String.encode),
+  ]
+}

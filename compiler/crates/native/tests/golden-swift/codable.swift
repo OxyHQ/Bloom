@@ -33,3 +33,7 @@ nonisolated public struct Profile: Codable, Equatable, Sendable {
     self.tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
   }
 }
+
+nonisolated public func signUpFields(_ name: String, _ languages: [String]) -> OrderedDictionary<String, JSONValue> {
+  return (["username": (String.encode(name) as JSONValue), "languages": Array.encode(languages, (String.encode as (String) -> JSONValue))] as OrderedDictionary)
+}
