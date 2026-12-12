@@ -2357,6 +2357,10 @@ export const m$onCaption = /* @__PURE__ */ ownModifier('onCaption');
 export const m$endScreen = /* @__PURE__ */ ownModifier('endScreen');
 /** `.onEndScreen { index in … }`: one of the end screen's suggestions pressed, by its place in the list. */
 export const m$onEndScreen = /* @__PURE__ */ ownModifier('onEndScreen');
+/** `.playerActions([VideoAction(…)])`: the app's actions a video's control bar draws beside play. */
+export const m$playerActions = /* @__PURE__ */ ownModifier('playerActions');
+/** `.onPlayerAction { index in … }`: one of the player's actions pressed, by its place in the list. */
+export const m$onPlayerAction = /* @__PURE__ */ ownModifier('onPlayerAction');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */

@@ -61,6 +61,7 @@ import {
   videoChrome,
   type VideoChapter,
   type VideoLabels,
+  type VideoAction,
   type VideoUpNext,
 } from './video-controls';
 
@@ -831,6 +832,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   let onNext: (() => unknown) | undefined;
   let endScreen: readonly VideoUpNext[] | null | undefined;
   let onEndScreen: ((index: number) => unknown) | undefined;
+  let playerActions: readonly VideoAction[] | null | undefined;
+  let onPlayerAction: ((index: number) => unknown) | undefined;
   let ended = false;
   let autoplayNext: AutoplayBinding | null | undefined;
   let fallback: string | null = null;
@@ -1185,6 +1188,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       chrome.onAutoplayNext(onNext);
       chrome.endScreen(endScreen);
       chrome.onEndScreen(onEndScreen);
+      chrome.playerActions(playerActions);
+      chrome.onPlayerAction(onPlayerAction);
       for (const layer of chrome.layers) e.appendChild(layer);
       if (bare) {
         bare.layer.remove();
@@ -1373,6 +1378,16 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     onEndScreen: (f: ((index: number) => unknown) | null | undefined) => {
       onEndScreen = f ?? undefined;
       untrack(() => chrome?.onEndScreen(onEndScreen));
+    },
+    // `.playerActions([VideoAction(…)])` and `.onPlayerAction { index in … }`: the app's actions beside play, and pressing one.
+    playerActions: (v: Value<readonly VideoAction[] | null | undefined>) =>
+      bind(v, (list) => {
+        playerActions = list;
+        untrack(() => chrome?.playerActions(list));
+      }),
+    onPlayerAction: (f: ((index: number) => unknown) | null | undefined) => {
+      onPlayerAction = f ?? undefined;
+      untrack(() => chrome?.onPlayerAction(onPlayerAction));
     },
     onTimeUpdate: (f: ((seconds: number) => unknown) | null | undefined) => {
       onTime = f ?? undefined;

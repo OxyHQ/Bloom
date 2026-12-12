@@ -356,6 +356,11 @@
             "banner": {
               "$ref": "#/definitions/file",
               "description": "The TV launcher's banner, a 320 × 180 PNG."
+            },
+            "routes": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "The routes the TV bundle carries, as their files' places in app/ without .bloom (`*` one segment, `**` any): every other screen, and the modules only it uses, is left out. Empty: all."
             }
           }
         },

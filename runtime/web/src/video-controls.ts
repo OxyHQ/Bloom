@@ -145,6 +145,12 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
+/** An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`), beside play. */
+export interface VideoAction {
+  readonly label: string;
+  readonly icon: string;
+}
+
 export interface VideoUpNext {
   readonly title: string;
   readonly poster?: string | { readonly absoluteString: string } | null;
@@ -462,6 +468,10 @@ export interface VideoChrome {
   endScreen(list: readonly VideoUpNext[] | null | undefined): void;
   /** What runs when one of the end screen's videos is pressed, with its place in the list (`.onEndScreen { index in … }`). */
   onEndScreen(action: ((index: number) => unknown) | null | undefined): void;
+  /** The app's actions beside play (`.playerActions([VideoAction(…)])`), or none. */
+  playerActions(list: readonly VideoAction[] | null | undefined): void;
+  /** What runs when one of them is pressed, with its place in the list (`.onPlayerAction { index in … }`). */
+  onPlayerAction(action: ((index: number) => unknown) | null | undefined): void;
   /** The playlist's renditions or the one playing changed: the quality menu and the badge follow. */
   levels(): void;
   /** The player's width changed (its observer; a test calls it). */
@@ -799,7 +809,27 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   tools.classList.add('bl-video-tools');
   call(tools, 'size', 'floating');
 
-  toolbar.append(play, sound, time, chapterMenu);
+  // The app's actions beside play (`.playerActions`): Replies, a channel.
+  const actions = ButtonGroup();
+  actions.classList.add('bl-video-actions');
+  call(actions, 'size', 'floating');
+  actions.hidden = true;
+  let goAction: ((index: number) => unknown) | null = null;
+  function drawActions(list: readonly VideoAction[]) {
+    actions.replaceChildren(
+      ...list.map((action, index) => {
+        const b = glyphButton(action.icon, 'bl-video-action');
+        named(b, action.label);
+        press(b, () => {
+          goAction?.(index);
+          schedule();
+        });
+        return b;
+      }),
+    );
+    actions.hidden = list.length === 0;
+  }
+  toolbar.append(play, actions, sound, time, chapterMenu);
   call(toolbar, 'toolbar', tools);
   foot.append(progress.node, toolbar);
   // The pulse: a play or pause glyph on a dark disc in the middle, out of reach, played once by a tap or a key (`pulseOnce`).
@@ -1656,6 +1686,12 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     onEndScreen(action) {
       goEnd = action ?? null;
       drawEndScreen();
+    },
+    playerActions(list) {
+      drawActions(list ?? []);
+    },
+    onPlayerAction(action) {
+      goAction = action ?? null;
     },
     levels: drawQuality,
     resize,

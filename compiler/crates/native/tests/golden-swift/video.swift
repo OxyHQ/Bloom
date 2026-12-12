@@ -111,6 +111,10 @@ struct Watch: View {
     .onEndScreen { i in
       opened = opened + i
     }
+    .playerActions([VideoAction(label: "Replies", icon: .chat3)])
+    .onPlayerAction { i in
+      opened = opened + i
+    }
     .bloomAspectRatio(16.0 / 9.0)
   }
 

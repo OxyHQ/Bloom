@@ -810,6 +810,27 @@ test("at the end with no next video counting down, the end screen offers the app
   p.dispose();
 });
 
+test("the app's actions are buttons beside play, named, each telling its place when pressed", () => {
+  const model = new Model('https://x/a.mp4');
+  const went: number[] = [];
+  const p = player(model, (v) => {
+    own(v, 'playerActions', [
+      { label: 'Replies', icon: 'M0 0h24v24H0z' },
+      { label: 'Channel', icon: 'M0 0h24v24H0z' },
+    ]);
+    own(v, 'onPlayerAction', (i: number) => went.push(i));
+  });
+  const group = p.q('.bl-video-actions');
+  expect(group.hidden).toBe(false);
+  const buttons = [...group.querySelectorAll<HTMLElement>('.bl-video-action')];
+  expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Replies', 'Channel']);
+  // Beside play, before the sound.
+  expect(group.previousElementSibling?.classList.contains('bl-video-play')).toBe(true);
+  buttons[1]?.click();
+  expect(went).toEqual([1]);
+  p.dispose();
+});
+
 test('the player draws its ring only when Tab brings focus to it, never after Space or a click', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);
