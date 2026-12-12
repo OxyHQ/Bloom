@@ -14,6 +14,12 @@ import Testing
     #expect(Avatar(nil, "Ana").size(.sm).diameter == Double(Tokens.AvatarSize.sm.value))
   }
 
+  /// With no `.size`, the spec's default (`spec.nodes.avatar.defaults.size`): xl, 40, as on the web and Android.
+  @Test func anAvatarWithNoSizeIsTheSpecsDefault() {
+    #expect(Scale.avatarDefaultSize == .xl)
+    #expect(Avatar(nil, "Ana").diameter == 40)
+  }
+
   /// Past the rungs the diameter is the app's (an application's 64 logo), and the letter is the kit's scale on every host.
   @Test func aDiameterPastTheRungsIsDrawnAtItsSizeWithTheKitsLetter() throws {
     let logo = Avatar(nil, "Console").size(64)

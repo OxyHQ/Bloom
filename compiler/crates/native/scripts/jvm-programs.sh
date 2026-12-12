@@ -126,6 +126,8 @@ bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 bash "$HERE/scripts/markdown-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# A dialog's buttons: a closing one's action runs once the dialog has gone, after onDismissed (the web's).
+bash "$HERE/scripts/dialog-actions-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 # The media viewer's flight out of a thumbnail and back (gallery.ts's galleryFrame).
