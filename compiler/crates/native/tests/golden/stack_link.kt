@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier.bloomLink(href)) {
     Text(figure)
-    HStack(modifier = Modifier.bloomOnPress({ 
+    HStack(modifier = Modifier.bloomFocusLook().bloomOnPress({ 
     run {
       val open = onOpen
       if (open != null) {
@@ -32,7 +32,7 @@ inline fun Labelled(href: String? = null, modifier: Modifier = Modifier) {
     HStack(modifier = Modifier.bloomRole(AccessibilityRole.button).bloomLink(href, announce = false)) {
       Text("Joined")
     }
-    HStack(modifier = Modifier.bloomRole(AccessibilityRole.button).bloomOnPress({ 
+    HStack(modifier = Modifier.bloomFocusLook().bloomRole(AccessibilityRole.button).bloomOnPress({ 
 })) {
       Text("About")
     }

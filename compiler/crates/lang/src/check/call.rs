@@ -6404,6 +6404,9 @@ fn gesture_value(modifier: &str) -> Option<Ty> {
         "onVisible" => Some(Ty::Bool),
         // `.onAwayFromTop { away in … }`: whether a list is scrolled away from its top.
         "onAwayFromTop" => Some(Ty::Bool),
+        // `.onMoveCommand { direction in … }`: the D-pad's or the arrow keys' move (SwiftUI's `MoveCommandDirection`: `.up`, `.down`,
+        // `.left`, `.right`).
+        "onMoveCommand" => Some(Ty::Strings(crate::ui::str_set("moveCommandDirection"))),
         _ => None,
     }
 }

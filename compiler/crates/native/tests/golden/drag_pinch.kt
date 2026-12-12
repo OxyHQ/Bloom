@@ -40,7 +40,7 @@ fun Gestures(onIntent: (String) -> Unit, onHeart: (Double, Double) -> Unit, modi
     Text("frame", modifier = Modifier.bloomOnShake({ 
     developed = true
 }))
-    Text("reel", modifier = Modifier.bloomOnPress({ onIntent("pause") }, onDoubleTapAt = { point -> onHeart(point.first, point.second) }))
+    Text("reel", modifier = Modifier.bloomFocusLook().bloomOnPress({ onIntent("pause") }, onDoubleTapAt = { point -> onHeart(point.first, point.second) }))
     Text("heart", modifier = Modifier.bloomOnDoubleTapAt({ point -> onHeart(point.first, point.second) }))
     Button("Share", onLongPress = { onIntent("copy") }, onPress = { onIntent("share") })
     ListItem("Row", onPress = { onIntent("open") }, onLongPress = { onIntent("menu") })

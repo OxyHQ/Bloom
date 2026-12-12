@@ -14,7 +14,7 @@ fun PhotoThumb(thumb: String, full: String, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomGallery349 = rememberGallerySources()
   GallerySourceScope(bloomGallery349) {
-    Image(thumb, contentFit = ContentFit.cover, modifier = modifier.bloomOnPress({ 
+    Image(thumb, contentFit = ContentFit.cover, modifier = modifier.bloomFocusLook(corner = Corner._15).bloomOnPress({ 
       open = true
   }).bloomCorner(Corner._15))
   }

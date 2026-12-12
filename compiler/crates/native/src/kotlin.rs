@@ -987,6 +987,11 @@ fn universal(name: &str) -> bool {
         || name == "onShake"
         // A pointer coming over the view and leaving it (a mouse or a stylus held above the screen), on any view.
         || name == "onHover"
+        // The D-pad's focus and the remote's keys (`Focus.kt`, `docs/tv.mdx`), on any view.
+        || matches!(
+            name,
+            "focusable" | "focusSection" | "defaultFocus" | "onMoveCommand" | "onPlayPauseCommand" | "onExitCommand"
+        )
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
 }
@@ -8234,6 +8239,31 @@ impl<'a> Emitter<'a> {
                 let sep = if m.ends_with('(') { "" } else { ", " };
                 m.push_str(&format!("{sep}corner = {radius})"));
             }
+        }
+        // A view the D-pad can focus (its press, `.focusable()`) wears Bloom's focus look while a key's focus is on it (`Focus.kt`): it
+        // grows and rings in its own corner. It is the chain's outermost modifier (Bloom's order: the last), outside the view's clip, so
+        // the growth is not cut off; it reads the focus of the press or the focusable inside it. `.focusable(false)` takes none, nor
+        // does a view that draws its own focused look (`.when(.focused) { … }`).
+        let focus_target = !layout.iter().any(|m| m == ".bloomFocusable(false)")
+            && !self.view_states.contains(&"focused")
+            && layout.iter().any(|m| m.starts_with(".bloomOnPress(") || m.starts_with(".bloomFocusable("));
+        // A press is a stop already: a `.focusable()` beside it would be a second one.
+        if layout.iter().any(|m| m.starts_with(".bloomOnPress(")) {
+            layout.retain(|m| m != ".bloomFocusable()" && m != ".bloomFocusable(true)");
+        }
+        if focus_target {
+            let look = match layout.iter().find_map(|m| {
+                m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
+            }) {
+                Some(corner) => match corner.split_once(", ") {
+                    Some((radius, side)) => {
+                        format!(".bloomFocusLook(corner = {radius}, cornerSide = {side})")
+                    }
+                    None => format!(".bloomFocusLook(corner = {corner})"),
+                },
+                None => ".bloomFocusLook()".to_string(),
+            };
+            layout.push(look);
         }
         // A border's width is room in the view's layout on React Native, as its padding is (the
         // runtime's `room`). A frame inside the border (`.frame(height: h).border(…, .bottom)`) is

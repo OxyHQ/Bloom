@@ -1,0 +1,119 @@
+/** @jest-environment jsdom */
+// The D-pad's focus on the DOM (`focus.ts`, `docs/tv.mdx` §2): `.focusable()` a keyboard stop, `.focusSection()` coming back to the view
+// it left, `.defaultFocus()` its first entry, and the remote's keys (`.onMoveCommand`, `.onPlayPauseCommand`, `.onExitCommand`) heard
+// while the focus is in the view, which then keep them.
+
+import {
+  m$defaultFocus,
+  m$focusable,
+  m$focusSection,
+  m$onExitCommand,
+  m$onMoveCommand,
+  m$onPlayPauseCommand,
+} from '../focus';
+import { root } from '../reactive';
+
+const drawn: (() => void)[] = [];
+
+/** `build` drawn in the page until the test ends. */
+function draw<T>(build: () => T): T {
+  let made!: T;
+  drawn.push(
+    root((stop) => {
+      made = build();
+      return stop;
+    }),
+  );
+  return made;
+}
+
+function key(target: EventTarget, init: KeyboardEventInit & { key: string }): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+function button(text: string): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.textContent = text;
+  return b;
+}
+
+afterEach(() => {
+  for (const dispose of drawn.splice(0)) dispose();
+  document.body.replaceChildren();
+});
+
+test('.focusable() is a stop of the keyboard, .focusable(false) out of the order', async () => {
+  const on = draw(() => m$focusable(document.createElement('div')));
+  const off = draw(() => {
+    const press = document.createElement('div');
+    m$focusable(press, false);
+    // A press after it makes the view a stop; the chain's `false` still takes it out.
+    press.tabIndex = 0;
+    return press;
+  });
+  expect(on.tabIndex).toBe(0);
+  await Promise.resolve();
+  expect(off.tabIndex).toBe(-1);
+});
+
+test('a section gives the focus back to the view it left, and its default the first time', () => {
+  const outside = button('rail');
+  const [a, b, c] = [button('a'), button('b'), button('c')];
+  const row = draw(() => {
+    const r = document.createElement('div');
+    m$defaultFocus(b);
+    r.append(a, b, c);
+    return m$focusSection(r);
+  });
+  document.body.append(outside, row);
+  outside.focus();
+  // The first entry goes to the default view, whichever the move reached first.
+  a.focus();
+  expect(document.activeElement).toBe(b);
+  c.focus();
+  outside.focus();
+  // Coming back, the view it left.
+  a.focus();
+  expect(document.activeElement).toBe(c);
+});
+
+test('.onMoveCommand hears the arrows while the focus is inside, and keeps them', () => {
+  const moves: string[] = [];
+  const inner = button('card');
+  const view = draw(() => {
+    const v = document.createElement('div');
+    v.append(inner);
+    return m$onMoveCommand(v, (direction) => moves.push(direction));
+  });
+  document.body.append(view);
+  const left = key(inner, { key: 'ArrowLeft' });
+  key(inner, { key: 'ArrowDown' });
+  const letter = key(inner, { key: 'a' });
+  expect(moves).toEqual(['left', 'down']);
+  expect(left.defaultPrevented).toBe(true);
+  expect(letter.defaultPrevented).toBe(false);
+});
+
+test('.onPlayPauseCommand and .onExitCommand hear the remote', () => {
+  const heard: string[] = [];
+  const inner = button('player');
+  const view = draw(() => {
+    const v = document.createElement('div');
+    v.append(inner);
+    m$onPlayPauseCommand(v, () => heard.push('playPause'));
+    return m$onExitCommand(v, () => heard.push('exit'));
+  });
+  document.body.append(view);
+  key(inner, { key: 'MediaPlayPause' });
+  key(inner, { key: 'Escape' });
+  key(inner, { key: 'Enter' });
+  expect(heard).toEqual(['playPause', 'exit']);
+});
+
+test('.defaultFocus() takes no focus where a pointer drives the page', () => {
+  const b = draw(() => m$defaultFocus(button('first')));
+  document.body.append(b);
+  expect(document.activeElement).toBe(document.body);
+});

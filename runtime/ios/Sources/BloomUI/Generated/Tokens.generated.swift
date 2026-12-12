@@ -2553,6 +2553,17 @@ public enum Tokens {
     }
   }
 
+  /// `moveCommandDirection`: 4 token(s).
+  public enum MoveCommandDirection: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case up = "up"
+    case down = "down"
+    case left = "left"
+    case right = "right"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .up }
+  }
+
   /// `navigationScope`: 3 token(s).
   public enum NavigationScope: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case inherit = "inherit"
@@ -3097,12 +3108,13 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .device }
   }
 
-  /// `scale`: 4 token(s).
+  /// `scale`: 5 token(s).
   public enum Scale: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case dip = "dip"
     case pressed = "pressed"
     case full = "full"
     case swell = "swell"
+    case focused = "focused"
 
     /// A token written as its string (`.spacing("xs")`), which the checker has validated.
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .dip }
@@ -3114,6 +3126,7 @@ public enum Tokens {
       case .pressed: 0.98
       case .full: 1
       case .swell: 1.2
+      case .focused: 1.05
       }
     }
   }

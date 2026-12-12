@@ -10895,11 +10895,13 @@ impl<'o> Checker<'o> {
                     other => Ty::Option(Box::new(other)),
                 };
                 // A literal union (`Tab?`, TS's `'videos' | 'following'`) compares with any
-                // `String`, as TS's does; a string literal is still held to its values (R3).
+                // `String`, as TS's does; a string literal is still held to its values (R3), and a
+                // token written as a case (`direction == .left`) is one of the set's.
                 let hint = match self.resolve(&hint) {
                     Ty::Option(inner)
                         if matches!(self.resolve(&inner), Ty::Strings(_))
-                            && string_literal(rhs).is_none() =>
+                            && string_literal(rhs).is_none()
+                            && !matches!(rhs.kind, ExprKind::ImplicitMember(_)) =>
                     {
                         Ty::Option(Box::new(Ty::Str))
                     }

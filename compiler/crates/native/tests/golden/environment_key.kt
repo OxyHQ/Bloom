@@ -29,7 +29,7 @@ fun Host(modifier: Modifier = Modifier) {
       Reader()
     }
     androidx.compose.runtime.CompositionLocalProvider(bloom.golden.environmentkey.density.local provides (if (tight) Density.compact else Density.comfortable)) {
-      Reader(modifier = Modifier.bloomOnPress({ 
+      Reader(modifier = Modifier.bloomFocusLook().bloomOnPress({ 
       tight = !tight
   }))
     }

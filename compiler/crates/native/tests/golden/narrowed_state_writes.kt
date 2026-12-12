@@ -32,7 +32,7 @@ fun ReportBox(modifier: Modifier = Modifier) {
 @Composable
 fun Steps(modifier: Modifier = Modifier) {
   var step by remember { mutableStateOf<String>("edit") }
-  Text(step, modifier = modifier.bloomOnPress({ 
+  Text(step, modifier = modifier.bloomFocusLook().bloomOnPress({ 
     if (step == "review") {
       step = "edit"
     } else {

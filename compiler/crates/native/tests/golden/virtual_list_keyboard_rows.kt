@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Feed(posts: List<String>, modifier: Modifier = Modifier) {
   VirtualList(posts, row = { row ->
-    Text(row.item, modifier = Modifier.bloomOnPress({ 
+    Text(row.item, modifier = Modifier.bloomFocusLook().bloomOnPress({ 
 }))
   }, keyboardNavigation = true, modifier = modifier)
 }

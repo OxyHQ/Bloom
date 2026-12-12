@@ -1,0 +1,154 @@
+// The D-pad's focus on the web (`docs/tv.mdx` §2), SwiftUI's names, as on Android: `.focusable()` a stop of the keyboard's focus,
+// `.focusSection()` a group the focus comes back into where it left, `.defaultFocus()` where it starts, and the remote's keys
+// (`.onMoveCommand`, `.onPlayPauseCommand`, `.onExitCommand`). The arrows' spatial moves between sections (a TV's browser) come later;
+// until then Tab moves the focus, and the arrows are the views' that declare `.onMoveCommand`.
+
+import { bind, element, type Node } from './core';
+import type { BloomElement } from './nodes';
+import { $v, callback, onCleanup, type Value } from './reactive';
+
+/** The four directions of `.onMoveCommand` (SwiftUI's `MoveCommandDirection`), by the arrow key that moves. */
+export const MOVE_KEYS: Readonly<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+};
+
+/** The keys of `.onPlayPauseCommand`: a remote's play/pause and a keyboard's play and pause. */
+export const PLAY_PAUSE_KEYS: ReadonlySet<string> = new Set([
+  'MediaPlayPause',
+  'MediaPlay',
+  'MediaPause',
+]);
+
+/**
+ * `.focusable()`: a stop of the keyboard's focus that is not a press. `.focusable(false)` takes the view out of the focus order and
+ * keeps its press (`tabindex="-1"`), after the chain: a press written after it makes the view a stop first.
+ */
+export function m$focusable(node: Node, enabled?: Value<boolean | undefined>): BloomElement {
+  const e = element(node);
+  bind(enabled ?? true, (on) => {
+    if (on === false) {
+      e.tabIndex = -1;
+      queueMicrotask(() => {
+        if ($v(enabled ?? true) === false) e.tabIndex = -1;
+      });
+    } else if (!e.hasAttribute('tabindex') || e.tabIndex < 0) e.tabIndex = 0;
+  });
+  return e;
+}
+
+/** Whether `target`'s focus came from a key (`:focus-visible`), not a pointer; a browser without the selector counts every focus. */
+function keyFocus(target: HTMLElement): boolean {
+  try {
+    return target.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
+/** The view each section's focus was last on. */
+const lastFocused = new WeakMap<Element, HTMLElement>();
+
+/**
+ * `.focusSection()`: a group the focus enters as one. Coming back into it from outside returns to the view that had the focus when it
+ * left; the first time, to its `.defaultFocus()` view. A focus from a pointer is where it is.
+ */
+export function m$focusSection(node: Node): BloomElement {
+  const e = element(node);
+  e.dataset.focusSection = '';
+  const onFocusIn = (event: FocusEvent) => {
+    const target = event.target as HTMLElement;
+    const from = event.relatedTarget as globalThis.Node | null;
+    const entering = !from || !e.contains(from);
+    if (entering && keyFocus(target)) {
+      const back = lastFocused.get(e) ?? e.querySelector<HTMLElement>('[data-default-focus]');
+      if (back && back !== target && back.isConnected && e.contains(back)) {
+        back.focus({ preventScroll: false });
+        return;
+      }
+    }
+    lastFocused.set(e, target);
+  };
+  e.addEventListener('focusin', onFocusIn);
+  onCleanup(() => e.removeEventListener('focusin', onFocusIn));
+  return e;
+}
+
+/**
+ * `.defaultFocus()`: where the focus starts. In a `.focusSection()` it is where the section's first entry goes; elsewhere it takes the
+ * focus once it is in the page, on a page no pointer drives (a TV's browser), so a desktop or a phone shows no focus they did not ask
+ * for. `false` takes none.
+ */
+export function m$defaultFocus(node: Node, enabled?: Value<boolean | undefined>): BloomElement {
+  const e = element(node);
+  if ($v(enabled ?? true) === false) return e;
+  e.dataset.defaultFocus = '';
+  const win = e.ownerDocument.defaultView;
+  const noPointer = win?.matchMedia?.('(pointer: none)').matches === true;
+  if (!noPointer) return e;
+  const raf = win?.requestAnimationFrame?.bind(win) ?? ((f: () => void) => setTimeout(f, 0));
+  raf(() => {
+    if (!e.isConnected || e.parentElement?.closest('[data-focus-section]')) return;
+    const active = e.ownerDocument.activeElement;
+    if (active && active !== e.ownerDocument.body) return;
+    e.focus();
+  });
+  return e;
+}
+
+/** A key heard while the focus is in the view: `run` says whether it was the view's (its default prevented, the key goes no further). */
+function onKeys(node: Node, run: (event: KeyboardEvent) => boolean): BloomElement {
+  const e = element(node);
+  const listener = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (!run(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  e.addEventListener('keydown', listener);
+  onCleanup(() => e.removeEventListener('keydown', listener));
+  return e;
+}
+
+/** `.onMoveCommand { direction in … }`: an arrow key while the focus is in the view runs the closure with its direction. */
+export function m$onMoveCommand(
+  node: Node,
+  action: ((direction: 'up' | 'down' | 'left' | 'right') => unknown) | null | undefined,
+): BloomElement {
+  const run = callback(action);
+  return onKeys(node, (event) => {
+    const direction = MOVE_KEYS[event.key];
+    if (!direction || !run || event.altKey || event.ctrlKey || event.metaKey) return false;
+    run(direction);
+    return true;
+  });
+}
+
+/** `.onPlayPauseCommand { … }`: a remote's play/pause while the focus is in the view. */
+export function m$onPlayPauseCommand(
+  node: Node,
+  action: (() => unknown) | null | undefined,
+): BloomElement {
+  const run = callback(action);
+  return onKeys(node, (event) => {
+    if (!PLAY_PAUSE_KEYS.has(event.key) || !run) return false;
+    run();
+    return true;
+  });
+}
+
+/** `.onExitCommand { … }`: Escape (a remote's Back on a TV's browser) while the focus is in the view. */
+export function m$onExitCommand(
+  node: Node,
+  action: (() => unknown) | null | undefined,
+): BloomElement {
+  const run = callback(action);
+  return onKeys(node, (event) => {
+    if ((event.key !== 'Escape' && event.key !== 'GoBack' && event.key !== 'BrowserBack') || !run)
+      return false;
+    run();
+    return true;
+  });
+}

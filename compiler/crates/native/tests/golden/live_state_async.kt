@@ -50,7 +50,7 @@ fun ProfileScreen(modifier: Modifier = Modifier) {
   }
   VStack(modifier = modifier) {
     Text("${posts.count}")
-    Text("x", modifier = Modifier.bloomOnPress({ select("media") }))
+    Text("x", modifier = Modifier.bloomFocusLook().bloomOnPress({ select("media") }))
   }
   LaunchedEffect(Unit) { bloomCatching {
     readProfile()

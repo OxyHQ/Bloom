@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 fun HoverRow(modifier: Modifier = Modifier) {
   var owner by remember { mutableStateOf(UniqueID(bloomUniqueId())) }
   var hovered by remember { mutableStateOf<String?>(null) }
-  Text((if (hovered == owner.string) "mine" else "other"), modifier = modifier.bloomOnPress({ 
+  Text((if (hovered == owner.string) "mine" else "other"), modifier = modifier.bloomFocusLook().bloomOnPress({ 
     hovered = owner.string
 }))
 }

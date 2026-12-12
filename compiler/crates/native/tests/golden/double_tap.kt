@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Reel(liked: Boolean = false, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   VStack(spacing = Space.none, modifier = modifier) {
-    Text((if (liked) "liked" else "like"), modifier = Modifier.bloomOnPress({ onIntent("pause") }, onDoubleTap = { onIntent("like") }))
+    Text((if (liked) "liked" else "like"), modifier = Modifier.bloomFocusLook().bloomOnPress({ onIntent("pause") }, onDoubleTap = { onIntent("like") }))
     Text("heart", modifier = Modifier.bloomOnDoubleTap({ onIntent("like") }))
   }
 }
