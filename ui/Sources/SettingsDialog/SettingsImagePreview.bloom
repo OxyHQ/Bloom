@@ -1,0 +1,40 @@
+// SettingsImagePreview: a settings row's picture of the image it sets (a profile's banner, a cover, a wallpaper), at the row's end as
+// a profile photo's row wears its `Avatar`. As tall as that avatar (40), as wide as `aspectRatio` makes it, the image cropped to fill
+// it with a hairline edge and corner 8; with no image, the muted fill and the image glyph, so the row reads the same set or not.
+//
+//     GroupedSectionItem("Profile header")
+//       .description("Recommended: 1500x500px")
+//       .trailing(SettingsImagePreview(image: banner, aspectRatio: 3.0))
+//       .onPress { pickBanner() }
+//
+// Pure flow: one box, the picture or the glyph centred in it. The row names it; the picture is hidden from assistive technology.
+
+/// The image a preview draws: `image` when it holds an address, none (the glyph) when it is absent or empty.
+public func settingsImagePreviewSource(_ image: String?) -> String? {
+  guard let image, !image.isEmpty else { return none }
+  return image
+}
+
+/// A settings row's trailing picture of the image it sets, or the image glyph while none is set.
+public struct SettingsImagePreview: View {
+  /// The image's address; none or empty draws the glyph.
+  public let image: String?
+  /// Its width over its height (3 for a 1500×500 banner).
+  public var aspectRatio: Double = 1.0
+
+  public var body: some View {
+    ZStack {
+      if let source = settingsImagePreviewSource(image) {
+        Image(source).contentFit(.cover).frame(width: .full, height: .full).accessibilityHidden(true)
+      } else {
+        Icon(.image).size(.sm).foregroundStyle(.muted).accessibilityHidden(true)
+      }
+    }
+    .frame(height: "4xl")
+    .aspectRatio(aspectRatio)
+    .background(.mutedFill)
+    .border(.border, .hairline)
+    .corner(.sm)
+    .clipped()
+  }
+}

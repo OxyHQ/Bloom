@@ -1,0 +1,7 @@
+import SettingsDialog
+
+test("a settings image preview draws the image it is given, and the glyph when there is none") {
+  #expect(settingsImagePreviewSource("https://cloud.oxy.so/banner.jpg") == "https://cloud.oxy.so/banner.jpg")
+  #expect(settingsImagePreviewSource("") == none)
+  #expect(settingsImagePreviewSource(none) == none)
+}
