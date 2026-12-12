@@ -2487,6 +2487,11 @@ html.bl-root-chat > body {
 [data-bloom-scheme] {
   --bloom-page: light-dark(var(--background), var(--card));
 }
+/* A view whose colour (`.colorPreset`, `.seed`) is still being solved (`theme.ts`, while the engine's solving loads) is not shown, so it is never drawn in a
+   colour it does not have; its room is kept. */
+[data-bloom-colour-pending] {
+  visibility: hidden;
+}
 /* The panel card's tokens, one set for every shell: Gemies' pane (`.bl-chat-shell`) and a `Card(…).pinned()` panel (`.bl-card-panel`) read these. */
 :root {
   --bl-panel-radius: 24px;

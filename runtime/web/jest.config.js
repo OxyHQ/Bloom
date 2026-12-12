@@ -19,4 +19,5 @@ module.exports = {
   moduleFileExtensions: ['ts', 'js', 'json'],
   rootDir: __dirname,
   testMatch: ['<rootDir>/src/**/__tests__/**/*.test.ts'],
+  setupFiles: ['<rootDir>/src/__tests__/solver-at-hand.ts'],
 };

@@ -12,8 +12,8 @@
 //   bun scripts/paint-engine/native.ts [--check]   (in runtime/web)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { buildTheme, parseRgba } from '../../src/paint-engine';
-import { buildThemeFromSeed } from '../../src/paint-engine/seed';
+import { parseRgba } from '../../src/paint-engine';
+import { buildTheme, buildThemeFromSeed } from '../../src/paint-engine/solve';
 import { Cam16 } from '../../src/paint-engine/theme/color-engine/cam16';
 import { Roles, type RoleName } from '../../src/paint-engine/theme/color-engine/color-roles';
 import { hexFromArgb, lstarFromArgb } from '../../src/paint-engine/theme/color-engine/color-utils';

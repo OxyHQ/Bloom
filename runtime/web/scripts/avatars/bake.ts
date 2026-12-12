@@ -18,7 +18,7 @@ import {
   type VectorAssetManifest,
   vectorAssetLoaderFromFiles,
 } from '../../src/agent-avatar-engine/vector-asset-files';
-import { APP_COLOR_PRESETS } from '../../src/paint-engine';
+import { APP_COLOR_PRESETS } from '../../src/paint-engine/solve';
 
 const here = (path: string) => new URL(path, import.meta.url).pathname;
 const ASSETS_DIR = here('../../../assets/avatar-vectors/');

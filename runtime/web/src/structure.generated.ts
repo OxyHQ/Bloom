@@ -950,6 +950,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 html.bl-root-chat>body{height:100vh;height:100dvh}
 #root.bl-root-chat{block-size:100vh;block-size:100dvh;display:flex;flex-direction:column}
 :root,[data-bloom-scope],[data-bloom-scheme]{--bloom-page: light-dark(var(--background), var(--card))}
+[data-bloom-colour-pending]{visibility:hidden}
 :root{--bl-panel-radius: 24px;--bl-panel-gap: 12px}
 .bl-chat-shell{--bl-chat-nav-width: min(272px, 86%);--bl-chat-pane-fill: var(--bl-panel-body);--bl-chat-pane-radius: var(--bl-panel-radius);--bl-chat-pane-gap: var(--bl-panel-gap);--bl-chat-reveal-inset: var(--bl-panel-gap);background:var(--background);position:relative;display:grid;min-width:0;min-height:0;height:100%;flex:1;isolation:isolate;overflow:clip}
 .bl-chat-nav{overscroll-behavior:contain;grid-area:1 / 1;inline-size:var(--bl-chat-nav-width);min-height:0;overflow:auto;contain:layout paint;box-sizing:border-box;padding-block:calc(var(--bl-chat-reveal-inset) + env(safe-area-inset-top,0px)) calc(var(--bl-chat-reveal-inset) + env(safe-area-inset-bottom,0px));padding-inline:calc(var(--bl-chat-reveal-inset) / 2);visibility:hidden;transition:visibility 0s linear 200ms}
