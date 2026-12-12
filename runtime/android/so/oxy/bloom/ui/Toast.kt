@@ -17,14 +17,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,7 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -194,26 +192,31 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
     onDispose { if (BloomToaster.show === show) BloomToaster.show = null }
   }
   val entries = BloomToasts.entries
-  BoxWithConstraints(
-    modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 8.dp),
-    contentAlignment = Alignment.BottomEnd,
-  ) {
-    val rowWidth = minOf(maxWidth, MAX_ROW_WIDTH)
-    val shown = entries.takeLast(VISIBLE_TOASTS)
-    // The front toast's height: a collapsed stack shows the rows behind at that height, their
-    // tops `stackGap` apart (`calculateToastVisibleHeight`), their content hidden.
-    val front = remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    for ((index, entry) in shown.withIndex()) {
-      val behind = shown.size - 1 - index
-      key(entry.id) {
-        ToastRow(entry, behind, rowWidth.value, front)
+  val shown = entries.takeLast(VISIBLE_TOASTS)
+  // The rows bottom-right, the front one (the last) measured first: a collapsed stack shows the rows behind at its height, their
+  // tops `stackGap` apart (`calculateToastVisibleHeight`), their content hidden. The height is handed over in the same pass, not
+  // reported back for the next frame.
+  Layout(
+    content = {
+      for ((index, entry) in shown.withIndex()) {
+        key(entry.id) { ToastRow(entry, behind = shown.size - 1 - index) }
       }
+    },
+    modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 8.dp),
+  ) { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val front = measurables.lastOrNull()?.measure(loose)
+    val frontHeight = front?.height?.coerceAtMost(constraints.maxHeight) ?: 0
+    val behind = if (frontHeight > 0) loose.copy(minHeight = frontHeight, maxHeight = frontHeight) else loose
+    val placeables = measurables.dropLast(1).map { it.measure(behind) } + listOfNotNull(front)
+    layout(constraints.maxWidth, constraints.maxHeight) {
+      for (placeable in placeables) placeable.place(constraints.maxWidth - placeable.width, constraints.maxHeight - placeable.height)
     }
   }
 }
 
 @Composable
-private fun ToastRow(entry: ToastEntry, behind: Int, rowWidth: Float, front: androidx.compose.runtime.MutableIntState) {
+private fun ToastRow(entry: ToastEntry, behind: Int) {
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
   // Enter: from 50 below, fading in, over 300 ms (`ENTERING_ANIMATION_DURATION`).
@@ -233,7 +236,6 @@ private fun ToastRow(entry: ToastEntry, behind: Int, rowWidth: Float, front: and
     alpha.animateTo(0f, tween(200))
     BloomToasts.dismiss(entry.id)
   }
-  val stackScale = if (behind == 0) 1f else maxOf(MIN_STACK_SCALE_X, 1f - (STACK_GAP.value * behind * 2) / rowWidth)
   val lift = with(density) { (STACK_GAP * behind).toPx() }
   Box(
     Modifier
@@ -242,18 +244,10 @@ private fun ToastRow(entry: ToastEntry, behind: Int, rowWidth: Float, front: and
       .graphicsLayer {
         translationY = y.value * density.density - lift
         translationX = x.value
-        scaleX = stackScale
+        // Narrower the further behind, against the row's own width (as it is drawn, not measured back into the composition).
+        if (behind > 0 && size.width > 0f) scaleX = maxOf(MIN_STACK_SCALE_X, 1f - (STACK_GAP.toPx() * behind * 2) / size.width)
         this.alpha = alpha.value
       }
-      .then(
-        if (behind == 0) {
-          Modifier.onSizeChanged { front.intValue = it.height }
-        } else if (front.intValue > 0) {
-          Modifier.height(with(density) { front.intValue.toDp() })
-        } else {
-          Modifier
-        },
-      )
       .pointerInput(entry.id, entry.dismissible) {
         if (!entry.dismissible) return@pointerInput
         // Swipe to the left (`swipeToDismissDirection`): past a third of the row, it goes.

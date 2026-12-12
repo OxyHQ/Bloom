@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -126,14 +125,14 @@ fun Slider(
   val text = valueFormat?.invoke(current) ?: current.toString().removeSuffix(".0")
   val name = label ?: title.ifEmpty { field?.label ?: "" }
   var dragging by remember { mutableStateOf(false) }
-  var width by remember { mutableStateOf(0) }
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   // What the gestures read when they run, not when they were set up.
   val live by rememberUpdatedState(Triple(min, max, step))
   val now by rememberUpdatedState(current)
   val commit by rememberUpdatedState(onCommit)
   val write: (Double) -> Unit = { next -> if (next != now) value.set(next) }
-  val valueAt = { x: Float ->
+  // The track's width is the gesture's own box (`PointerInputScope.size`), read where the finger is, not kept in state.
+  val valueAt = { x: Float, width: Int ->
     val (lo, hi, by) = live
     val f = if (width > 0) (x / width).coerceIn(0f, 1f) else 0f
     sliderQuantize(lo + (if (rtl) 1f - f else f) * (hi - lo), lo, hi, by)
@@ -172,7 +171,6 @@ fun Slider(
       Modifier
         .fillMaxWidth()
         .height((TRACK + if (showsValue) BUBBLE_SPACE else 0).dp)
-        .onSizeChanged { width = it.width }
         .then(
           if (off) {
             Modifier
@@ -180,7 +178,7 @@ fun Slider(
             Modifier
               .pointerInput(Unit) {
                 detectTapGestures { at ->
-                  val next = valueAt(at.x)
+                  val next = valueAt(at.x, this@pointerInput.size.width)
                   write(next)
                   commit?.invoke(next)
                 }
@@ -189,7 +187,7 @@ fun Slider(
                 detectHorizontalDragGestures(
                   onDragStart = { at ->
                     dragging = true
-                    write(valueAt(at.x))
+                    write(valueAt(at.x, this@pointerInput.size.width))
                   },
                   onDragEnd = {
                     dragging = false
@@ -201,7 +199,7 @@ fun Slider(
                   },
                 ) { change, _ ->
                   change.consume()
-                  write(valueAt(change.position.x))
+                  write(valueAt(change.position.x, this@pointerInput.size.width))
                 }
               }
           },

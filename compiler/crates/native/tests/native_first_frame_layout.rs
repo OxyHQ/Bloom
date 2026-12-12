@@ -33,6 +33,27 @@ fn a_pinned_views_room_is_never_told_after_layout() {
     );
 }
 
+/// The toast stack's rows behind are the front one's height in the pass that measures them, on Android and on SwiftUI: the front row
+/// is measured first by the stack's layout, never told by `onSizeChanged` or `onGeometryChange` for the next frame.
+#[test]
+fn the_toast_stack_hands_the_front_rows_height_over_in_one_pass() {
+    let toast = runtime("ui/Toast.kt");
+    assert!(!toast.contains("onSizeChanged"), "a toast row tells its height after layout again");
+    assert!(!toast.contains("BoxWithConstraints"), "the toast stack subcomposes for its width again");
+    assert!(
+        toast.contains("measurables.lastOrNull()?.measure(loose)"),
+        "the front toast is not measured first"
+    );
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../runtime/ios/Sources/BloomUI/Nodes/Toast.swift");
+    let swift = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert!(!swift.contains("front = size"), "a SwiftUI toast row tells its height after layout again");
+    assert!(
+        swift.contains("struct BloomToastStackLayout: Layout"),
+        "the SwiftUI toast stack is not its own layout"
+    );
+}
+
 /// `Viewport` reads the window's width (the activity's configuration the root composes with) and follows it.
 #[test]
 fn the_viewport_follows_the_window() {
