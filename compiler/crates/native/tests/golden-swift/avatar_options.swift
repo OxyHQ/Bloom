@@ -19,21 +19,32 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
-/// `Avatar(url, { name: n })`: the fallback disc's name (and initials), as the runtime takes them.
+/// `Avatar(url, { name: n })`: the fallback disc's name (and initials), as the runtime takes them; a diameter past the rungs, written out
+/// (an application's 64 logo) or computed.
 public struct AvatarOptions: View {
   let url: String?
   let name: String
+  let logo: Double
+  let side: Int
 
   public var body: some View {
     HStack {
       Avatar(url, name)
       Avatar(url, name, initials: "AB")
       .size(.sm)
+      Avatar(url, name)
+      .size(64)
+      Avatar(url, name)
+      .size(logo)
+      Avatar(url, name)
+      .size(side)
     }
   }
 
-  public init(url: String?, name: String) {
+  public init(url: String?, name: String, logo: Double, side: Int) {
     self.url = url
     self.name = name
+    self.logo = logo
+    self.side = side
   }
 }

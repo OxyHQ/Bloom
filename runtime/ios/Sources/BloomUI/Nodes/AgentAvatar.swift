@@ -1187,6 +1187,8 @@ public struct AvatarGroup: View {
   public func motion(_ value: Tokens.AvatarMotion) -> Self { var g = self; g.motionMode = value; return g }
   public func size(_ value: Tokens.AvatarSize) -> Self { size(value.value) }
   public func size(_ points: Double) -> Self { var g = self; if points.isFinite { g.side = Swift.max(0, points) }; return g }
+  /// `.size(56)`, `.size(side)` of an `Int`: each avatar's diameter past the rungs, in points.
+  public func size(_ points: Int) -> Self { size(Double(points)) }
   public func shape(_ name: Tokens.ShapeName) -> Self { shape(name.rawValue) }
   public func shape(_ name: String) -> Self { var g = self; g.silhouette = name; return g }
   public func max(_ value: Int) -> Self { var g = self; g.maxCount = value; return g }

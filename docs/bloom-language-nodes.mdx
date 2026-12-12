@@ -567,7 +567,7 @@ Token sets:
 Modifiers:
 
 - [`.motion()`](bloom-language-modifiers.mdx#motion) `(value: AvatarMotion)`: Whether its character moves (Bloom's `motion`): `auto` (the default), `always`, `never` (a still portrait); reduced motion always wins.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: A rung (`xs` 20, `sm` 24, `md` 32, `lg` 36) or an app's own diameter; 40 with none.
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken | number)`: A rung (`xs` 20, `sm` 24, `md` 32, `lg` 36, `xl` 40) or any diameter in points, written out (`.size(64)`) or computed; 40 with none.
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: AvatarColor)`: The initials disc's tint; derived from the name when not set.
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: One of Bloom's silhouettes (see `Shape`): the picture, the initials and the fill are cut to it.
 - [`.verified()`](bloom-language-modifiers.mdx#verified) `(value?: boolean)`: Bloom's verified mark in the corner.
@@ -593,7 +593,7 @@ Modifiers:
 
 - [`.layout()`](bloom-language-modifiers.mdx#layout) `(value: AvatarLayout)`
 - [`.motion()`](bloom-language-modifiers.mdx#motion) `(value: AvatarMotion)`: Each member's character motion (Bloom's `motion`).
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken)`: Each avatar's diameter (a cluster's whole box); Bloom's default with none.
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: AvatarSizeToken | number)`: Each avatar's diameter, a rung or any number of points (a cluster's whole box); Bloom's default with none.
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ShapeName)`: Each face's silhouette (the circle by default); the gap between faces is a ring inside the outline.
 - [`.max()`](bloom-language-modifiers.mdx#max) `(value: number)`: The most avatars before the `+N` chip.
 - [`.total()`](bloom-language-modifiers.mdx#total) `(value: number | undefined)`: The real number of members, when more exist than the items given.

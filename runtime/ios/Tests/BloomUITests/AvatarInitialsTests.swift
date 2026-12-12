@@ -13,5 +13,16 @@ import Testing
     #expect(Avatar(nil, "🧑🏽‍🚀 Explorer", initials: " ").fallbackText == "🧑🏽‍🚀")
     #expect(Avatar(nil, "Ana").size(.sm).diameter == Double(Tokens.AvatarSize.sm.value))
   }
+
+  /// Past the rungs the diameter is the app's (an application's 64 logo), and the letter is the kit's scale on every host.
+  @Test func aDiameterPastTheRungsIsDrawnAtItsSizeWithTheKitsLetter() throws {
+    let logo = Avatar(nil, "Console").size(64)
+    #expect(logo.diameter == 64)
+    let side = 56
+    #expect(Avatar(nil, "Console").size(side).diameter == 56)
+    let image = try #require(ImageRenderer(content: logo).cgImage)
+    #expect(image.width == 64 && image.height == 64)
+    #expect([20, 24, 32, 40, 64, 96].map { Initials.letterSize($0) } == [10, 12, 16, 18, 29, 43])
+  }
 }
 #endif

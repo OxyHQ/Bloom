@@ -28,7 +28,8 @@ public struct Faces: View {
   }
 }
 
-// Avatar's squircle, a size chosen by a condition, and a group's rendition (no effect on Kotlin).
+// Avatar's squircle, a size chosen by a condition, a group's rendition (no effect on Kotlin), and a diameter past the rungs, written out
+// (an application's 64 logo) or computed, as the kit's Avatar and AvatarGroup took any number.
 public struct Mark: View {
   let small: Bool
   let face: String
@@ -41,6 +42,9 @@ public struct Mark: View {
       Avatar(face).size(small ? .lg : .xl)
       AvatarGroup([wide]).variant("thumb")
       Avatar(maybe ?? wide.uri, { name: "Ada" })
+      Avatar(face, { name: "Ada" }).size(64)
+      Avatar(face).size(small ? 48.0 : 96.0)
+      AvatarGroup([wide]).size(56)
     }
   }
 }

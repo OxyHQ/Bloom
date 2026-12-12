@@ -1,0 +1,18 @@
+// An avatar's diameter past its rungs, as the kit's Avatar took any number: written out (an application's 64 logo) or computed, on
+// `Avatar` and `AvatarGroup`. A name outside the rungs is still B0502, and a value of another type still B0201.
+public struct Logos: View {
+  let side: Double
+  let count: Int
+  let title: String
+
+  var body: some View {
+    VStack {
+      Avatar("", { name: "Console" }).size(64)
+      Avatar("", { name: "Console" }).size(side)
+      Avatar("", { name: "Console" }).size(count)
+      AvatarGroup([]).size(56)
+      Avatar("", { name: "Console" }).size(.xxl)
+      Avatar("", { name: "Console" }).size(title)
+    }
+  }
+}

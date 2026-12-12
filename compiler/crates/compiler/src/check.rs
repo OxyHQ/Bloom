@@ -642,7 +642,14 @@ fn check_value(
             }),
             _ => Ok(()),
         },
-        "size" => spec.size.map_or(Ok(()), |set| check_token(modifier, Doc::modifier(modifier), set, value)),
+        // An avatar's `.size(64)`: a diameter written out besides its rungs (`NUMBER_PARAMS`).
+        "size" => spec.size.map_or(Ok(()), |set| {
+            if NUMBER_PARAMS.contains(&set) && written_number(value).is_some_and(|n| n.parse::<u32>().is_ok())
+            {
+                return Ok(());
+            }
+            check_token(modifier, Doc::modifier(modifier), set, value)
+        }),
         "tint" => spec.tint.map_or(Ok(()), |set| check_token(modifier, Doc::modifier(modifier), set, value)),
         "style" => {
             spec.style.map_or(Ok(()), |set| check_token(modifier, Doc::modifier(modifier), set, value))

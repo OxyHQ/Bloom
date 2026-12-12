@@ -75,8 +75,12 @@ for (const param of pointParams)
   )
     throw new Error(`points: ${param} is no object and no modifier's parameter`);
 for (const param of numberParams) {
-  if (!(param in spec.enums) || !Object.values(modifiers).some((params) => params.includes(param)))
-    throw new Error(`numbers: ${param} is no token set a modifier takes`);
+  // A modifier's own set (`supportingLines`), or a scale a node's `.size` reads (`avatarSize`, the avatar's diameter).
+  const taken =
+    (param in spec.enums && Object.values(modifiers).some((params) => params.includes(param))) ||
+    (param in spec.scales && Object.values(nodes).some((node) => node.size === param));
+  if (!taken)
+    throw new Error(`numbers: ${param} is no token set a modifier or a node's size takes`);
   if (pointParams.includes(param)) throw new Error(`numbers: ${param} takes points already`);
 }
 
@@ -249,7 +253,7 @@ pub const FADING_LOOPS: &[&str] = ${rustList(
 /// The parameters that take points (a number the view computes as it renders) besides their tokens.
 pub const POINT_PARAMS: &[&str] = ${rustList(pointParams)};
 
-/// The parameters that take a whole number written out besides their tokens (\`supportingLines(2)\`).
+/// The parameters that take a whole number written out besides their tokens (\`supportingLines(2)\`, an avatar's \`.size(64)\`).
 pub const NUMBER_PARAMS: &[&str] = ${rustList(numberParams)};
 
 /// The modifiers that place, size or name a view, reading nothing where a tree starts (\`reads.nothing\`).

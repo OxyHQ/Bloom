@@ -4853,6 +4853,17 @@ impl Checker<'_> {
             self.report(diagnostic);
             return;
         }
+        // `.size(logoSize)`: a number the view computes, where the set takes one written out too (an avatar's diameter in points);
+        // anything else of the set's type (`let size: AvatarSize`) is its token.
+        if ui::takes_number(&set.name)
+            && !matches!(value.kind, ExprKind::Str { .. } | ExprKind::ImplicitMember(_))
+        {
+            let ty = self.boundary(value, None);
+            if matches!(self.resolve(&ty), Ty::Int | Ty::Float) {
+                return;
+            }
+            self.out.types.remove(&value.id);
+        }
         let expected = Ty::Strings(set.clone());
         if self.swift_token(value, set, &modifier_subject(modifier)) {
             self.out.types.insert(value.id, expected);

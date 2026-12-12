@@ -234,7 +234,7 @@ public struct BloomZeroSizeLayout: Layout {
   }
 }
 
-/// A person's picture in a disc: sizes xs 20 … xl 40 (40 by default), `backgroundTertiary`
+/// A person's picture in a disc: sizes xs 20 … xl 40 (40 by default) or any diameter past them (`.size(64)`, the kit's), `backgroundTertiary`
 /// behind while it loads.
 public struct Avatar: View {
   let source: String?
@@ -277,6 +277,8 @@ public struct Avatar: View {
   /// A silhouette by the name the spec spells (`"4-sided-cookie"`, which no Swift case names).
   public func shape(_ name: String) -> Avatar { var avatar = self; avatar.shape = name; return avatar }
   public func size(_ size: Tokens.AvatarSize) -> Avatar { self.size(Double(size.value)) }
+  /// `.size(64)`, `.size(logo)` of an `Int`: a diameter past the rungs, in points.
+  public func size(_ points: Int) -> Avatar { size(Double(points)) }
   public func size(_ points: Double) -> Avatar {
     var avatar = self
     if points.isFinite { avatar.diameter = max(0, points) }
@@ -290,12 +292,18 @@ struct Initials: View {
   let background, foreground: BloomColor?
   @Environment(\.bloomPalette) private var palette
 
+  /// The letter's size for a diameter (the kit's `avatarInitialsType`, as the DOM and Compose draw it): 10 to 20, 12 to 24, 16 to 32, 18 to 40,
+  /// and past the rungs 0.45 of the disc (29 on a 64 logo).
+  static func letterSize(_ diameter: CGFloat) -> CGFloat {
+    diameter <= 20 ? 10 : diameter <= 24 ? 12 : diameter <= 32 ? 16 : diameter <= 40 ? 18 : (diameter * 0.45).rounded()
+  }
+
   var body: some View {
     SwiftUI.ZStack {
       // The whole box: the avatar cuts it to its silhouette.
       Rectangle().fill(background.map { palette.color($0) } ?? palette.color(.popover))
       SwiftUI.Text(verbatim: text)
-        .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: diameter <= 24 ? 10 : diameter <= 32 ? 16 : diameter <= 40 ? 18 : (diameter * 0.45).rounded()).weight(.semibold))
+        .font(.custom(BloomTextStyle.interPostScriptName, fixedSize: Initials.letterSize(diameter)).weight(.semibold))
         .foregroundStyle(foreground.map { palette.color($0) } ?? palette.color(.muted))
     }
   }
