@@ -1,0 +1,64 @@
+// What a surface reads of the stories viewer without loading it: the values a call to it carries (its quick reactions, the default
+// every opener passes on), and what is drawn before a person's stories are there: the viewer's waiting page, and the placeholder
+// a surface draws while the viewer itself loads (the tray, a ring, a tile, a highlight and the archive load it with `import lazy`
+// when one is opened, so a page that only shows the rings or the covers never loads the viewer, its stickers and their media).
+
+/// The quick reactions over the reply field.
+public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
+/// The author row's picture: 32.
+let STORY_AUTHOR_AVATAR = 32.0
+/// A wide window's column, the card over its bar, width over height: a card near 9:16 over the bar at a window's usual heights.
+let STORY_COLUMN_RATIO = 0.52
+/// The name's bar in a waiting page's author row: 96.
+let STORY_WAITING_NAME_WIDTH = 96.0
+
+/// The viewer while it loads: its waiting page, as wide and inset as the viewer will be (`Deferred`'s placeholder).
+public struct StoryViewerPlaceholder: View {
+  public var responses: Bool = true
+  private let viewport = Viewport.shared
+  @Environment(\.safeAreaInsets) private var insets
+
+  public var body: some View {
+    StoryWaitingPage(wide: viewport.wide, responses: responses, insets: insets)
+  }
+}
+
+/// A page whose stories are still on their way: the card's skeleton where the story will be, the author row's over it, laid out as
+/// a person's page is (`StoryPage`) so the story takes its place without a jump.
+struct StoryWaitingPage: View {
+  let wide: Bool
+  let responses: Bool
+  let insets: EdgeInsets
+
+  func card() -> View {
+    ZStack {
+      HStack(alignment: .center, spacing: .sm) {
+        Skeleton("circle").frame(width: STORY_AUTHOR_AVATAR, height: STORY_AUTHOR_AVATAR)
+        Skeleton("text").font(.sm).frame(width: STORY_WAITING_NAME_WIDTH)
+      }
+      .padding(.horizontal, .md)
+      .padding(.top, .lg)
+      .layerAlignment(x: 0.0, y: 0.0)
+    }
+    .frame(width: .full, height: .full)
+    .background(.black)
+    .corner(.md)
+    .clipped()
+  }
+
+  var body: some View {
+    if wide {
+      ZStack { card().frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO) }
+      .alignment(.center)
+      .padding(.vertical, .xl)
+      .frame(width: .full, height: .full)
+      .accessibilityHidden(true)
+    } else {
+      card()
+      .padding(.top, insets.top)
+      .padding(.bottom, insets.bottom)
+      .frame(width: .full, height: .full)
+      .accessibilityHidden(true)
+    }
+  }
+}
