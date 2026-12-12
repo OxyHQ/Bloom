@@ -1,7 +1,8 @@
 # ADR 0013: A page per address at the edge, from the app's document origin
 
 - **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
-  2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path); 2026-12-12 an origin's first frame never shown to a reader.
+  2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path); 2026-12-12 an origin's first frame never shown to a reader,
+  `web.security.routes` (a policy per route).
   Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
 - **Resumen (es):** [0013-resumen-es.md](0013-resumen-es.md).
 - **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer), [ADR 0010](0010-file-routes.md) (file routes), [ADR 0012](0012-bloom-json-and-folder-modules.md)
@@ -35,8 +36,12 @@ that origin's document of each address into the build's own page.**
   "redirects": { "/videos": "/watch", "/post/[id]": "/p/[id]" },
   // Addresses a route draws that are still no page (optional): 404 with `noindex`, the body the app (`/clips` sends on to a clip).
   "notFound": ["/clips", "/clips/[postId]/[mediaIndex]"],
-  // Security headers (optional): the sources each directive adds to the page's own; `sensitive` for an identity provider.
-  "security": { "sensitive": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so"], "images": ["https://cloud.oxy.so"] }
+  // Security headers (optional): the sources each directive adds to the page's own; `sensitive` for an identity provider;
+  // `routes` what the pages at some addresses change of it (the sign-in pages of an app with a normal policy).
+  "security": {
+    "sensitive": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so"], "images": ["https://cloud.oxy.so"],
+    "routes": { "/login": { "sensitive": true }, "/authorize": { "sensitive": true, "connect": ["https://auth.example.com"] } }
+  }
 }
 ```
 
@@ -58,6 +63,15 @@ engine shipped as wasm, Mention's chats: WebAssembly runs, JavaScript's `eval` n
 'script'` and `trusted-types bloom-structured-data` (the runtime writes no markup from strings and makes one policy, for JSON-LD, which passes only
 JSON); `embeds` lists addresses other sites may frame (`/embed/[id]`, file-route syntax): their pages say `frame-ancestors *` and send no
 `X-Frame-Options`, and every other page stays unframable.
+
+`security.routes` (added 2026-12-12 for oxy's accounts app, which takes in the sign-in pages of `auth.oxy.so` and otherwise keeps a normal policy)
+is one policy per route, in the same mechanism: an address in file-route syntax (`/login`, `/mcp/link`, `/devices/[id]`, `/docs/[...rest]`) to
+what its pages change of the app's `security`: `sensitive`, `webAssembly` and `trustedTypes` replace the app's, and its sources (`connect`, `images`,
+…) are added to the app's, directive by directive. Never `embeds` or another `routes`. The Worker takes the most specific route that matches the
+address (the most fixed segments, then the most one-segment values: `/devices/[id]` before `/devices/[...rest]`, a trailing slash the same address;
+the written order among equals) for the page's policy and headers, and the app's settings everywhere else; the page's scripts' hashes are the
+same for every route (the build's page, read once). `bloom check` names a mistake in a route (B0811): an address that does not start with `/` or
+is no file route, one written twice, a key a route does not take, a flag that is not a boolean, a source that is a keyword.
 
 ### The Worker
 
@@ -194,7 +208,9 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   a beta, an origin that answers HTML, relayed robots.txt, sitemaps and ActivityPub, `/@` never asked of the assets, chunks, a beta, a HEAD, the edge
   cache fresh and stale, other methods.
 - `compiler/crates/bloomc/tests/edge_worker.rs`: `bloom build web` writes the Worker with `web` and the routes (no not-found, an Optional segment),
-  and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors.
+  and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors (`web.security.routes` included).
+- `compiler/test/edge-worker.test.mjs`: `web.security` (the policy, `sensitive`, `webAssembly`, `trustedTypes`, `embeds`, a page never without its
+  policy) and its `routes` (a sensitive route in an app with a normal policy, sources added, the most specific route, a catch-all).
 - `compiler/test/edge-worker.test.mjs` also: each address's chunks in the root route's place, the route with the most fixed segments, a first
   frame never shown to a reader. `compiler/crates/bloomc/tests/file_routes_web.rs`: the routes' chunks in the page, the Worker and the build's
   file, and every chunk of a routed build loaded alone in jsdom. `runtime/web/src/__tests__/route-views.test.ts`: the screen in front alone

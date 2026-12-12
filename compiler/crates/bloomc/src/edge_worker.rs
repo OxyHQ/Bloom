@@ -29,7 +29,8 @@ pub fn source(config: &Value) -> String {
 /// The settings and routes the Worker takes: `documents` (or null), `redirects` as `[from, to]` pairs, `notFound` the
 /// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
 /// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
-/// `[pattern, [href…]]` pairs.
+/// `[pattern, [href…]]` pairs. `security` (or null) is `web.security`, its `routes` as `[address, { sensitive, webAssembly,
+/// trustedTypes, sources }]` pairs, a flag a route does not write null.
 pub fn config(
     settings: &WebSettings,
     routes: Option<Vec<String>>,
@@ -55,15 +56,22 @@ pub fn config(
             ("webAssembly", Value::Bool(s.web_assembly)),
             ("trustedTypes", Value::Bool(s.trusted_types)),
             ("embeds", Value::Array(s.embeds.iter().map(|a| Value::from(a.as_str())).collect())),
+            ("sources", sources_json(&s.sources)),
             (
-                "sources",
+                "routes",
                 Value::Array(
-                    s.sources
+                    s.routes
                         .iter()
-                        .map(|(directive, sources)| {
+                        .map(|(address, route)| {
+                            let flag = |on: Option<bool>| on.map_or(Value::Null, Value::Bool);
                             Value::Array(vec![
-                                directive.as_str().into(),
-                                Value::Array(sources.iter().map(|x| Value::from(x.as_str())).collect()),
+                                address.as_str().into(),
+                                object([
+                                    ("sensitive", flag(route.sensitive)),
+                                    ("webAssembly", flag(route.web_assembly)),
+                                    ("trustedTypes", flag(route.trusted_types)),
+                                    ("sources", sources_json(&route.sources)),
+                                ]),
                             ])
                         })
                         .collect(),
@@ -89,6 +97,21 @@ pub fn config(
         ("routes", routes),
         ("security", security),
     ])
+}
+
+/// The sources each directive adds, as `[directive, [source…]]` pairs.
+fn sources_json(sources: &[(String, Vec<String>)]) -> Value {
+    Value::Array(
+        sources
+            .iter()
+            .map(|(directive, sources)| {
+                Value::Array(vec![
+                    directive.as_str().into(),
+                    Value::Array(sources.iter().map(|x| Value::from(x.as_str())).collect()),
+                ])
+            })
+            .collect(),
+    )
 }
 
 /// The addresses the app at `root` answers, as the Worker matches them: each route's pattern with an Optional value's
@@ -194,13 +217,21 @@ mod tests {
                 trusted_types: true,
                 embeds: vec!["/embed/[id]".into()],
                 sources: vec![("connect-src".into(), vec!["https://api.oxy.so".into()])],
+                routes: vec![(
+                    "/authorize".into(),
+                    bloom_lang::layout::RouteSecurity {
+                        sensitive: Some(true),
+                        sources: vec![("connect-src".into(), vec!["https://auth.example.com".into()])],
+                        ..Default::default()
+                    },
+                )],
             }),
             ..WebSettings::default()
         };
         let worker = source(&config(&settings, None, &[]));
         assert!(worker.contains(
-            "\"security\":{\"embeds\":[\"/embed/[id]\"],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
-        ));
+            "\"security\":{\"embeds\":[\"/embed/[id]\"],\"routes\":[[\"/authorize\",{\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://auth.example.com\"]]],\"trustedTypes\":null,\"webAssembly\":null}]],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
+        ), "{}", &worker[worker.len().saturating_sub(500)..]);
     }
 
     #[test]

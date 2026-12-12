@@ -75,7 +75,10 @@
 // `window.opener`, which that header severs. `webAssembly` adds `'wasm-unsafe-eval'` to `script-src` (WebAssembly compiles,
 // JavaScript's `eval` still never runs); `trustedTypes` requires Trusted Types for scripts and lets only the runtime's own
 // policy be made (`bloom-structured-data`, JSON-LD); an address of `embeds` (file-route syntax, `/embed/[id]`) is a page other
-// sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable.
+// sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable. `routes` (file-route syntax,
+// `/login`, `/devices/[id]`) changes all this at some addresses: the most specific route that matches the address (the most
+// fixed segments, then the most one-segment values) over the app's settings, a flag it writes replacing the app's and its
+// sources added to the app's; its pages' policy and headers are that, every other address the app's.
 
 const PARTS = 'application/vnd.bloom.document+json';
 const HASHED = /^\/chunk-[a-z0-9]+\.js$/;
@@ -109,6 +112,14 @@ function createWorker(config) {
   const notFound = (config.notFound ?? []).map((address) => redirectRule(address, '/'));
   const security = config.security ?? null;
   const embeds = (security?.embeds ?? []).map((address) => redirectRule(address, '/'));
+  /** `web.security.routes`, each merged over the app's settings, the most specific first (the written order among equals). */
+  const securityRoutes = (security?.routes ?? [])
+    .map(([address, route]) => ({
+      matches: redirectRule(address, '/'),
+      security: routeSecurity(security, route),
+      rank: specificity(address),
+    }))
+    .sort((a, b) => b.rank[0] - a.rank[0] || b.rank[1] - a.rank[1]);
   /** Each route's chunks, the route with the most fixed segments first (`/explore/media` before `/explore/:tab`). */
   const routeChunks = (config.routeChunks ?? [])
     .map(([pattern, chunks]) => ({
@@ -117,19 +128,24 @@ function createWorker(config) {
       fixed: fixedSegments(pattern),
     }))
     .sort((a, b) => b.fixed - a.fixed);
-  /** This release's Content Security Policy, from its page's inline scripts: read once per isolate, again after a failure. */
-  let policy = null;
+  /** The hashes of this release's page's inline scripts, for its Content Security Policy: read once per isolate, again after a failure. */
+  let shellHashes = null;
 
-  function policyOf(env, url) {
-    policy ??= (async () => {
+  function shellHashesOf(env, url) {
+    shellHashes ??= (async () => {
       const shell = await env.ASSETS.fetch(new Request(new URL('/', url)));
       if (!shell.ok) throw new Error(`the build's page answered ${shell.status}`);
-      return contentSecurityPolicy(security, await inlineScriptHashes(await shell.text()));
+      return inlineScriptHashes(await shell.text());
     })().catch((error) => {
-      policy = null;
+      shellHashes = null;
       throw error;
     });
-    return policy;
+    return shellHashes;
+  }
+
+  /** The security settings of the page at `pathname`: the most specific route of `web.security.routes` that matches it, else the app's. */
+  function securityAt(pathname) {
+    return securityRoutes.find((route) => route.matches(pathname) !== null)?.security ?? security;
   }
 
   /**
@@ -436,15 +452,16 @@ function createWorker(config) {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (!security) return finish(await answer(request, env, ctx, url), request, url);
-      let csp;
+      const here = securityAt(url.pathname);
+      let hashes;
       try {
-        csp = await policyOf(env, url);
+        hashes = await shellHashesOf(env, url);
       } catch {
         // No policy, no page: one served without its scripts' hashes would not start, and one without a policy is not served.
         return finish(
           secured(
             text('Service unavailable', 503, { 'retry-after': '5', 'cache-control': 'no-store' }),
-            security,
+            here,
             null,
           ),
           request,
@@ -453,7 +470,12 @@ function createWorker(config) {
       }
       const embeddable = embeds.some((rule) => rule(url.pathname) !== null);
       return finish(
-        secured(await answer(request, env, ctx, url), security, csp, embeddable),
+        secured(
+          await answer(request, env, ctx, url),
+          here,
+          contentSecurityPolicy(here, hashes),
+          embeddable,
+        ),
         request,
         url,
       );
@@ -632,6 +654,34 @@ function moved(location) {
     status: 301,
     headers: { location, 'cache-control': 'public, max-age=3600' },
   });
+}
+
+/**
+ * The settings of a route of `web.security.routes` over the app's `security`: a flag it writes replaces the app's, its sources are
+ * added to the app's directive by directive.
+ */
+function routeSecurity(security, route) {
+  const sources = new Map((security.sources ?? []).map(([directive, list]) => [directive, list]));
+  for (const [directive, list] of route.sources ?? []) {
+    sources.set(directive, [...new Set([...(sources.get(directive) ?? []), ...list])]);
+  }
+  return {
+    ...security,
+    sensitive: route.sensitive ?? security.sensitive,
+    webAssembly: route.webAssembly ?? security.webAssembly,
+    trustedTypes: route.trustedTypes ?? security.trustedTypes,
+    sources: [...sources],
+  };
+}
+
+/** How specific an address in file-route syntax is: its fixed segments, then its one-segment values (`[id]` before `[...rest]`). */
+function specificity(address) {
+  const segments = address.split('/').filter(Boolean);
+  const values = segments.filter((segment) => segment.startsWith('['));
+  return [
+    segments.length - values.length,
+    values.filter((segment) => !segment.startsWith('[...')).length,
+  ];
 }
 
 /** The page's Content Security Policy: its own origin, `web.security`'s sources and its inline scripts' `hashes`. */
