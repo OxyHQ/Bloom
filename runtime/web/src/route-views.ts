@@ -269,7 +269,7 @@ function watchResources(): void {
  * `then` once the page has loaded and its first screen has settled: the pictures in the window have come and no file has come in for
  * [`QUIET_MS`] (the screen's data, often several answers one after another), or [`QUIET_LIMIT_MS`] went by; at an idle moment.
  */
-function afterFirstScreen(then: () => void): void {
+export function afterFirstScreen(then: () => void): void {
   const doc = globalThis.document;
   watchResources();
   const started = globalThis.performance?.now() ?? 0;

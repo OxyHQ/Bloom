@@ -2,8 +2,8 @@
 module.exports = {
   testEnvironment: 'node',
   transform: {
-    // The colour engine's and the Markdown parsers' bundles (`*.generated.js`) are ES modules.
-    '(paint-engine|markdown-parser)\\.generated\\.js$': [
+    // The Markdown parsers' bundle (`markdown-parser.generated.js`) is an ES module.
+    'markdown-parser\\.generated\\.js$': [
       'ts-jest',
       {
         tsconfig: { allowJs: true, module: 'commonjs', esModuleInterop: true, skipLibCheck: true },

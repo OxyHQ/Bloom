@@ -19,7 +19,7 @@ import {
   setBavInflater,
   stillOf,
 } from '../agent-avatar-bav';
-import { normalizeAvatarSkinColor } from '../paint-engine.generated';
+import { normalizeAvatarSkinColor } from '../paint-engine/agent-avatar/skin-color';
 
 const PRESETS = [
   'blue_beret',

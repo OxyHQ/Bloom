@@ -1,11 +1,11 @@
-import type * as Paint from './paint-engine.generated';
+import type * as Paint from './paint-engine';
 import type {
   Theme,
   SurfaceLevel,
   BloomTone,
   AccentTone,
   ButtonResolvedSize,
-} from './paint-engine.generated';
+} from './paint-engine';
 
 type Mode = 'light' | 'dark';
 type Style = Parameters<typeof Paint.resolveButtonPalette>[0] | 'glass' | 'glassProminent';
