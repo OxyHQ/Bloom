@@ -31,6 +31,15 @@ public let DECK_PANEL_WIDTH = 390.0
 public let DECK_MIN_WIDTH = 300.0
 public let DECK_MAX_WIDTH = 620.0
 
+/// The first number after every `deck-<n>` id of `ids` (0 when none has one): where a Deck's new ids start.
+func deckNumberAfter(_ ids: [String]) -> Int {
+  var next = 0
+  for id in ids {
+    if id.hasPrefix("deck-"), let n = Int(String(id.dropFirst(5))) { next = max(next, n + 1) }
+  }
+  return next
+}
+
 /// One screen of a panel as it is saved: its source, where its own history has been, and its share of the panel.
 public struct DeckPartRecord: Codable, Equatable {
   public var id: String
@@ -223,7 +232,9 @@ public final class DeckState {
     }
     panels = kept
     active = kept.contains { p in p.id == saved?.active } ? saved?.active : kept.first?.id
-    counter = records.isEmpty ? 0 : (saved?.next ?? 0)
+    // A new panel's id is past every one the Deck started with or holds: never one the app gave its defaults (a default removed and a new panel made would
+    // take its id, and its place in another device's copy), nor one below them (an app's wire may hold `deck-0` for a panel of its own).
+    counter = max(records.isEmpty ? 0 : (saved?.next ?? 0), deckNumberAfter(defaults.map { r in r.id } + kept.map { p in p.id }))
     lastSaved = snapshot()
   }
 

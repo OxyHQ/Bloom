@@ -6,8 +6,9 @@
 // - `DeckPart`: one card of a column (the shared card, clipped, no shadow), sharing the column by `.partWeight(n)`.
 // - `DeckSeparator`, `DeckPartSeparator`: the strip 20 across the gap after a panel, or between the two cards of one: a drag resizes, and its
 //   result is handed back (`onResize(width)`, `onResizePair(before, after)`).
-// - `DeckHandle`: the grip that moves a panel: a drag lands it in the slot nearest where it is let go, and assistive technology's actions move it one
-//   place or to an end (the DOM's arrow keys, Home and End); `.onMove(index)` receives the place.
+// - `DeckHandle`: the grip that moves a panel: a drag carries it under the finger while the others make way, and lands it in its slot (`Reorder.kt`, the
+//   DOM's `reorder.ts`); assistive technology's actions move it one place or to an end (the DOM's arrow keys, Home and End); `.onMove(index)` receives the
+//   place, once.
 // - `DeckAdd`: the slot at the row's end edge (the app's "add a panel"), out of the flow, shown while it is hovered or focused.
 //
 // Nothing is measured except while a gesture runs: the row's layout places what the state says, and a gesture's result is handed back for the state.
@@ -36,11 +37,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
 /** What a child of the row is, for the row's layout: a panel (its id, width and range, whether it grows), a separator or the add slot. */
@@ -78,6 +82,8 @@ internal class DeckRowState(val scroll: ScrollState) {
   /** The panel before each separator (by the separator's key). */
   val before = HashMap<Any, String>()
   var gapPx = 0f
+  /** Where a grip's drag draws the panels while it carries one (`Reorder.kt`). */
+  val reorder = ReorderOffsets()
 }
 
 internal val LocalDeckRow = staticCompositionLocalOf<DeckRowState?> { null }
@@ -200,6 +206,8 @@ fun DeckRow(
           }
         }
         state.movable = movable
+        // The order a drag handed over is laid out: its offsets come off in this frame, so the panels stay where they were drawn.
+        state.reorder.settle(movable)
         val width = maxOf(viewport.toFloat(), x + gapPx).roundToInt()
         layout(width, height) {
           for (i in placeables.indices) {
@@ -230,6 +238,7 @@ fun DeckPanel(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val parts = remember { DeckPanelParts() }
+  val row = LocalDeckRow.current
   parts.order.clear()
   val item = DeckItem(
     DeckItem.Kind.panel, panelId, panelWidth.dp, resizeMin.dp,
@@ -240,7 +249,13 @@ fun DeckPanel(
     LocalDeckPanelId provides panelId,
     LocalDeckPlain provides (deckAppearance == "plain"),
   ) {
-    Column(modifier.then(item).fillMaxHeight()) { content() }
+    // A grip's drag draws the panel off its place (the one it carries under the finger and over the others, the others making way): a layer's translation, so the
+    // panel is neither measured nor composed again for it.
+    Column(
+      modifier.then(item).fillMaxHeight()
+        .zIndex(if (row != null && panelId != null && row.reorder.dragging == panelId) 1f else 0f)
+        .graphicsLayer { translationX = row?.reorder?.of(panelId) ?: 0f },
+    ) { content() }
   }
 }
 
@@ -359,6 +374,7 @@ fun DeckHandle(
   val row = LocalDeckRow.current
   val id = panelId ?: LocalDeckPanelId.current
   val move by rememberUpdatedState(onMove)
+  val scope = rememberCoroutineScope()
   fun place(): Pair<Int, Int>? {
     val order = row?.movable ?: return null
     val from = order.indexOf(id)
@@ -382,26 +398,51 @@ fun DeckHandle(
         )
       }
       .pointerInput(row, id) {
+        // The panels a grip can move as the drag began: their order and boxes, the carried one's place, and the slot it would land in.
+        var order: List<String> = emptyList()
+        var spans: List<ReorderSpan> = emptyList()
+        var from = -1
+        var target = -1
         var dx = 0f
         detectHorizontalDragGestures(
-          onDragStart = { dx = 0f },
-          onDragEnd = {
-            // Let go, the panel lands in the slot nearest where its centre was carried.
-            val (from, _) = place() ?: return@detectHorizontalDragGestures
-            val order = row?.movable ?: return@detectHorizontalDragGestures
-            val centre = (row.starts[id] ?: 0) + (row.widths[id] ?: 0f) / 2 + dx
-            var nearest = from
-            var best = Float.MAX_VALUE
-            order.forEachIndexed { i, other ->
-              val c = (row.starts[other] ?: 0) + (row.widths[other] ?: 0f) / 2
-              val d = kotlin.math.abs(c - centre)
-              if (d < best) { best = d; nearest = i }
+          onDragStart = {
+            val r = row
+            order = r?.movable?.toList().orEmpty()
+            from = order.indexOf(id)
+            if (r == null || from < 0 || order.size < 2) {
+              from = -1
+              return@detectHorizontalDragGestures
             }
-            to(nearest)
+            spans = order.map { ReorderSpan((r.starts[it] ?: 0).toFloat(), r.widths[it] ?: 0f) }
+            target = from
+            dx = 0f
+            r.reorder.dragging = id
           },
+          onDragEnd = {
+            val r = row
+            if (r == null || from < 0 || id == null) return@detectHorizontalDragGestures
+            val preview = reorderPreview(spans, from, dx)
+            if (preview.target == from) {
+              r.reorder.back(scope)
+              return@detectHorizontalDragGestures
+            }
+            // Let go, the panel lands in its slot; then the state takes the move, once.
+            val next = order.toMutableList().apply { add(preview.target, removeAt(from)) }
+            r.reorder.land(scope, id, preview.landing, next) { move?.invoke(preview.target.toLong()) }
+          },
+          onDragCancel = { if (from >= 0) row?.reorder?.back(scope) },
         ) { change, amount ->
           change.consume()
+          val r = row
+          if (r == null || from < 0 || id == null) return@detectHorizontalDragGestures
           dx += amount
+          val preview = reorderPreview(spans, from, dx)
+          r.reorder.snap(id, dx)
+          // The others make way once, as the carried panel's centre passes theirs.
+          if (preview.target != target) {
+            target = preview.target
+            order.forEachIndexed { i, key -> if (i != from) r.reorder.glide(scope, key, preview.shifts[i]) }
+          }
         }
       },
     contentAlignment = Alignment.Center,

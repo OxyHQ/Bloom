@@ -3936,24 +3936,8 @@ html.bl-root-chat > body {
 .bl-deck-row > .bl-deck-panel:first-child {
   margin-inline-start: 0;
 }
-/* A panel comes in from nothing, and goes out to nothing (its inert picture, `ghosts` in `deck.ts`). Only in a row that is ready (`data-deck-ready`, set once the row has
-   been drawn): the panels a row is first drawn with are there from the first frame, never growing from nothing (no layout shift while the page loads). */
-@starting-style {
-  .bl-deck-row[data-deck-ready] > .bl-deck-panel {
-    flex-basis: 0px;
-    max-width: 0px;
-    margin-inline-start: 0;
-    opacity: 0;
-  }
-}
-@starting-style {
-  .bl-deck-row[data-deck-ready] > .bl-deck-panel.bl-deck-ghost {
-    flex-basis: var(--bl-pw, 390px);
-    max-width: var(--bl-pmax, none);
-    margin-inline-start: var(--bl-panel-gap);
-    opacity: 1;
-  }
-}
+/* A panel goes out to nothing: its inert picture narrows and fades (`presence` in `deck.ts`, which also brings a new panel in from nothing, and only a
+   new one: a panel moved to another place neither comes nor goes). */
 .bl-deck-panel[data-closing] {
   flex: 0 0 0px;
   max-width: 0px;
@@ -3963,12 +3947,16 @@ html.bl-root-chat > body {
   pointer-events: none;
 }
 .bl-deck-row[data-deck-resizing] > .bl-deck-panel,
-.bl-deck-row[data-deck-reordering] > .bl-deck-panel {
+.bl-deck-row[data-reordering] > .bl-deck-panel {
   transition: none;
 }
 .bl-deck-row[data-deck-resizing],
-.bl-deck-row[data-deck-reordering] {
+.bl-deck-row[data-reordering] {
   user-select: none;
+}
+/* The panel a grip carries is over the others while it is carried and while it lands (`reorder.ts`). */
+.bl-deck-panel[data-reorder-dragging] {
+  z-index: 3;
 }
 .bl-deck-row[data-deck-resizing] {
   cursor: col-resize;
@@ -3990,18 +3978,6 @@ html.bl-root-chat > body {
 }
 .bl-deck-part + .bl-deck-part-separator + .bl-deck-part {
   margin-block-start: var(--bl-panel-gap);
-}
-@starting-style {
-  .bl-deck-row[data-deck-ready] .bl-deck-part {
-    flex-grow: 0.0001;
-    opacity: 0;
-  }
-}
-@starting-style {
-  .bl-deck-row[data-deck-ready] .bl-deck-part.bl-deck-ghost {
-    flex-grow: var(--bl-part-w, 1);
-    opacity: 1;
-  }
 }
 .bl-deck-part[data-closing] {
   flex-grow: 0.0001;

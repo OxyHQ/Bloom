@@ -366,13 +366,16 @@ for (const [w, h] of [
   );
   const hb = await handle.boundingBox();
   const [first0, second, third] = await cols(p);
+  await p.evaluate(() => {
+    window.__deckPanels = [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')];
+  });
   await p.mouse.move(hb.x + 10, hb.y + 10);
   await p.mouse.down();
   await p.mouse.move(hb.x + 10 + (second.left - first0.left) * 0.75, hb.y + 10, { steps: 5 });
   const mid = await p.evaluate(() =>
     [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')]
       .slice(1)
-      .map((c) => [c.dataset.deckId, c.style.transform, c.style.zIndex]),
+      .map((c) => [c.dataset.deckId, c.style.transform, getComputedStyle(c).zIndex]),
   );
   check(
     'dragging a grip moves the panel with the pointer and the others make way',
@@ -383,7 +386,25 @@ for (const [w, h] of [
   );
   await p.mouse.move(hb.x + 10 + (third.left - first0.left) + 10, hb.y + 10, { steps: 5 });
   await p.mouse.up();
-  await p.waitForTimeout(500);
+  // Just after it lands: the panels were moved, never drawn again (the same elements, none taken out and put back) and none comes in from nothing (a moved
+  // panel is not a new one: no width or fade from zero, which flickered on every drop).
+  await p.waitForTimeout(220);
+  const landed = await p.evaluate(() => {
+    const panels = [...document.querySelectorAll('.bl-deck-row > .bl-deck-panel')];
+    return {
+      same: panels.every((c) => window.__deckPanels.includes(c)),
+      ghosts: document.querySelectorAll('.bl-deck-ghost').length,
+      narrow: panels.filter(
+        (c) => c.getBoundingClientRect().width < 300 || Number(getComputedStyle(c).opacity) < 1,
+      ).length,
+    };
+  });
+  check(
+    'letting go moves the panels in place: the same elements, none narrowed or faded as if it were new',
+    landed.same && landed.ghosts === 0 && landed.narrow === 0,
+    JSON.stringify(landed),
+  );
+  await p.waitForTimeout(280);
   const dragged = await ids(p);
   check(
     `letting go lands it in the slot nearest (${start.join(',')} -> ${dragged.join(',')})`,

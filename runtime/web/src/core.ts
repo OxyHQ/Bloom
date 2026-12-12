@@ -348,14 +348,73 @@ interface Row {
   readonly setIndex: (i: number) => void;
 }
 
-/** Moves a row's nodes (its markers and all between) before `before`. */
+/** A parent that can move a child it already holds without taking it out of the document (`Node.moveBefore`, the DOM's state-preserving move). */
+type MovingParent = globalThis.Node & {
+  moveBefore?: (node: globalThis.Node, child: globalThis.Node | null) => void;
+};
+
+/** Whether `node` can be moved within the document where it is, keeping what it holds as it is. */
+function movesInPlace(parent: globalThis.Node, node: globalThis.Node): boolean {
+  return (
+    typeof (parent as MovingParent).moveBefore === 'function' &&
+    parent.isConnected &&
+    node.isConnected
+  );
+}
+
+/** The elements of a row that are scrolled (their own scroll position), with where they are. */
+function scrolledIn(r: Row): [Element, number, number][] {
+  const out: [Element, number, number][] = [];
+  for (let n: globalThis.Node | null = r.start; n; n = n === r.end ? null : n.nextSibling) {
+    if (n.nodeType !== 1) continue;
+    const walker = doc().createTreeWalker(n, 1);
+    for (let e = walker.currentNode as Element | null; e; e = walker.nextNode() as Element | null)
+      if (e.scrollTop !== 0 || e.scrollLeft !== 0) out.push([e, e.scrollTop, e.scrollLeft]);
+  }
+  return out;
+}
+
+/**
+ * Moves a row's nodes (its markers and all between) before `before`. A row that is in the document moves where it is (`moveBefore`): it is never taken
+ * out, so it keeps its scroll positions, its focus, its playing media and its style (a CSS entry, `@starting-style`, does not play again as if it had
+ * just come). Where the DOM cannot move in place, a row is taken out and put back, and the positions its scrollers were at are put back with it.
+ */
 function moveRow(r: Row, parent: globalThis.Node, before: globalThis.Node): void {
+  const inPlace = movesInPlace(parent, r.start);
+  const places = inPlace || !r.start.isConnected ? [] : scrolledIn(r);
   let n: globalThis.Node | null = r.start;
   while (n) {
     const next: globalThis.Node | null = n === r.end ? null : n.nextSibling;
-    parent.insertBefore(n, before);
+    if (inPlace) (parent as MovingParent).moveBefore!(n, before);
+    else parent.insertBefore(n, before);
     n = next;
   }
+  for (const [e, top, left] of places) {
+    e.scrollTop = top;
+    e.scrollLeft = left;
+  }
+}
+
+/** The places in `sources` (each a row's place before, -1 for a new row) of a longest run that rises: the rows that can stay where they are. */
+function staying(sources: readonly number[]): Set<number> {
+  // Patience sorting: `tails[k]` is the place in `sources` of the smallest end of a rising run k + 1 long, `back[i]` the place before `i` in its run.
+  const tails: number[] = [];
+  const back = new Array<number>(sources.length).fill(-1);
+  sources.forEach((value, i) => {
+    if (value < 0) return;
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (sources[tails[mid]!]! < value) low = mid + 1;
+      else high = mid;
+    }
+    if (low > 0) back[i] = tails[low - 1]!;
+    tails[low] = i;
+  });
+  const out = new Set<number>();
+  for (let i = tails.length > 0 ? tails[tails.length - 1]! : -1; i >= 0; i = back[i]!) out.add(i);
+  return out;
 }
 
 function removeRow(r: Row): void {
@@ -371,8 +430,9 @@ function removeRow(r: Row): void {
 
 /**
  * `for x in xs { row }`: one row per item, kept by its key (the row's `.id()`, else the item):
- * a kept row stays (moved only when out of place) and reads its item's new value; a new one is
- * built; a gone one is disposed.
+ * a kept row stays and reads its item's new value; a new one is built; a gone one is disposed.
+ * A new order moves the fewest rows it can (all but a longest run already in order), each where
+ * it is (`moveRow`): a row moved one place is one move, and nothing it holds is drawn again.
  */
 export function $each<T>(
   list: () => readonly T[],
@@ -410,17 +470,24 @@ export function $each<T>(
             order.push(r);
           });
           for (const [k, r] of rows) if (next.get(k) !== r) removeRow(r);
-          // Walk the rows in their new order; move only those out of place.
-          let cursor: globalThis.Node | null = start.nextSibling;
-          let moved = false;
-          for (const r of order) {
-            if (r.start === cursor) {
-              cursor = r.end.nextSibling;
-            } else {
-              moveRow(r, p, cursor ?? end);
-              moved = true;
-            }
+          // Where each row is now (a new one is in no place), then the rows that can stay: a longest run already in order. The others are put in place
+          // in order, first to last (a row's elements are connected in the order of the list), each before the next row that stays.
+          const at = new Map<globalThis.Node, number>();
+          let place = 0;
+          for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) at.set(n, place++);
+          const stay = staying(order.map((r) => at.get(r.start) ?? -1));
+          const anchors = new Array<globalThis.Node>(order.length);
+          let anchor: globalThis.Node = end;
+          for (let i = order.length - 1; i >= 0; i--) {
+            anchors[i] = anchor;
+            if (stay.has(i)) anchor = order[i]!.start;
           }
+          let moved = false;
+          order.forEach((r, i) => {
+            if (stay.has(i)) return;
+            moveRow(r, p, anchors[i]!);
+            moved = true;
+          });
           rows = next;
           // The rows are put in place directly, not through `insert`: the stack they are in reads its marks again.
           if (moved) childrenChanged(p);

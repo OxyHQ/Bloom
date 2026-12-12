@@ -85,7 +85,7 @@ const column = (id: string, grows: boolean, ...children: HTMLElement[]) => {
 };
 
 describe('a row that is drawn', () => {
-  it('is ready two frames later, and only then does a panel that comes grow from nothing (the sheet scopes @starting-style to a ready row)', async () => {
+  it('is ready two frames later, and only then does a panel that comes grow from nothing (`presence` waits for a ready row)', async () => {
     const dispose = mount(() => DeckRow(column('main', false), column('a', true)), document.body);
     try {
       const row = document.querySelector('.bl-deck-row')!;
