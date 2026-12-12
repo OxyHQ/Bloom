@@ -1,5 +1,384 @@
 # Changelog
 
+## 3.1.0
+
+### Breaking
+
+- `ChipRow` no longer takes `.fade(color)`: its ends fade by the row's own mask into whatever is behind it (a card, a panel, a picture), so there is no colour to name. No app wrote it.
+- `NavigationStack(action:)` takes the bar's primary action as a view, Bloom's `FAB` (`action: FAB(Icon(.quillPen)).label("New post").onPress { … }`), the
+  same slot `BottomBar(…).action(…)` fills, on the web and on Android: an app whose wide shell draws `BottomBar` and whose phone shell draws the stack's
+  tabs declares its FAB once (its glyph, label and press, which may follow the screen in front). It was a `Tab` the runtime drew as a FAB of its own,
+  which ignored the tab's `onSelect` and could not take a screen's action; no app passed one, and Mention's Android drew no FAB at all. The FAB folds
+  with the bar as before. iOS draws no bar action yet.
+
+### Added
+
+- `AudioSession.shared` (ADR 0017): the app's one sound choice, kept on the device, that every `Video` reads; a video is silent when it
+  says `.muted()` or the session is muted, the player controls' speaker writes the session, and one video holds the sound at a time (the one
+  before pauses, a kept one is superseded). The web plays muted until the page's first gesture brings the saved sound back (a refused
+  sound locks it again); Android takes the audio focus only while a video sounds (pauses on a permanent loss, ducks for a short sound),
+  pauses when headphones are unplugged, plays muted on silent until the person unmutes, and its volume keys while a video plays
+  turn the sound on (up) or off (down to nothing); iOS maps it to AVAudioSession's ambient and playback categories and the volume buttons.
+  BloomUI's `MuteButton` (`MediaParts`) is the one mute control.
+- `BottomBar(tabs)`: a bar handed its tabs as a list (`[Tab<String>]`), the one declaration of an app's destinations that its stack's
+  `NavigationStack(tabs:)` takes on another shell (Mention: the web's bar and Android's stack). The DOM draws each tab by the glyph the
+  build imports for its icon's name, and reads the list where it draws it: a badge or a picture that changes changes that tab alone,
+  and the bar is not built again (`barTabs`).
+- `Browser.clearFragment()`: drops the fragment from the page's address with no navigation and no history entry
+  (`history.replaceState` with the same path and query, the entry's state kept), so a one-use token read from
+  `Browser.fragment` (`#t=…`) leaves the address bar at once. Nothing off the web.
+- `Browser.rememberSignedIn(_:)`: whether the reader is signed in, kept for the page's next first paint (no cookie), so a server's
+  first frame for signed-out readers is never shown to someone signed in. Nothing off the web.
+- `AreaChartCard` and `TokensChartCard` (BloomUI's `ChartCards` module), ported from the kit's code: a multi-series area chart
+  (stacked, overlapping or stacked to 100%; a static period pill or a `Picker` of periods, each with its data, series and delta; a
+  header whose number and label follow the hovered category, a delta chip, nice Y ticks, the X axis' categories, a legend) and daily
+  token usage (a sharp line over a fading area, idle days a dashed baseline, the plot across the card). Both are composed in `.bloom`
+  around `ChartPlot`; their scales, ticks, stacking, delta and numbers are plain functions with their tests (`chartNiceTicks`,
+  `chartStack`, `chartOverlap`, `chartFraction`, `chartAxisLabelIndices`, `chartDeltaLabel`, `chartFormatNumber`,
+  `chartCompactNumber`).
+- `BarListCard` (BloomUI's `ChartCards` module, `import ChartCards`): the dashboard's breakdown list, ported from the kit's code. One
+  bar per row behind its label and value (a `Meter` at the theme's second chart colour, 14%, 26% of its emphasis under the pointer), one
+  list (`items`, `title`) or several under underline `Tabs` (`BarListTab`), each value its share of the list's total or the value itself
+  (`metric: .value`, with `format` and `showShares`), the rows past `limit` faded under a "more" button. One `.bloom` source draws it on
+  the web and Android; its numbers and ratios are plain functions with their tests.
+- `PriceChart` (BloomUI's `ChartCards`): a price over time as a market's page draws it, over `ChartPlot` and Bloom's `Button`: the line
+  in the success or error text by the way it went since its previous close (a short-dashed line across), the fill under it, volume
+  bars when there is volume, the range chips under it (`ranges`, `range`, `onRangeChange`), and the scrub's point through a
+  `hovered` binding so the screen shows its price. Its scale is `priceChartScale` and its colour `priceChartRose`, with their tests.
+- `Code`, `CodeLines`, `Pre` and `CodeBlock` (BloomUI's `Code` module, `import Code`): the kit's code views, ported from its code.
+  Inline code in Bloom's monospaced face; highlighted, numbered lines (JavaScript, TypeScript and JSX by `tokenizeCode`, any other
+  language plain), wrapped or scrolling sideways, a line's number kept out of a selection; the code card (the card fill, the input
+  stroke, a 16 corner) with its header (the language chip, the file name, the diff's counts, Bloom's compact copy button whose glyph is
+  a check for 1.6 s after a copy) over the lines. One `.bloom` source draws them on the web and Android. A `Text`'s `.selectable()`
+  (and `.selectable(false)`) is drawn by the web, and a `Text` of runs takes `.selectable()` on Android.
+- `ComposerPanel` (BloomUI's `ComposerPanel` module): the two-row composer, a card with the prompt (one line growing to ten, Return
+  sends) over the model chip (Bloom's menu of every provider's models, the chosen one checked) and send, or stop while `busy` with
+  `onStop`. `ComposerPanel(value: $prompt, providers: providers, model: model, onModelChange: { model = $0 }, busy: running,
+  onSubmit: { run($0) })`. One `.bloom` source the web and Android draw.
+- BloomUI's `Conversation` module (docs/conversation.mdx): one conversation screen for every app that has chats. The thread's list
+  (`ConversationLines`: opened at the newest line and following it, the earlier pages' line, a tail slot, the ambient field), the
+  bubble (`ThreadBubble`) with its runs, quote, reactions and hover actions, the day label (`ChatTranscript`, `visitDateBreaks`,
+  `threadDayLabel`), the skeleton, "is typing" (`ThreadWorking`, `ThreadDots`), the long-press menu (`ConversationTurnMenu`), the
+  messaging bar (`ConversationBar`, `ConversationReplyBar`) and the toolbar (`conversationToolbar`). Gemies' chats and Allo's (and so
+  Mention's `/chat`) draw it; the thread pieces moved here from Gemies' SDK.
+- `DataTable` (BloomUI's `DataTable` module): Bloom's `Table` with a toolbar (a title, a summary and the screen's controls), sorting by
+  a column's header (first direction, other, none; text in natural order; empty values last), a checkbox per row with one for the page,
+  pagination and an empty state, in the table's own rows or the dashboard's inset ones. It is generic over its rows: a `DataColumn` gives
+  a row's `DataValue` (what it sorts by and writes) or draws its own cell, at a fixed width, a share, a basis or a least width in points.
+  Beside it: `DataTableSearch` (Bloom's `Search`, 153 wide), `DataTableFilter` (Bloom's `Picker` of `DataTableOption`s), `RowActions`
+  (icon buttons with their tooltips and a "⋮" menu of `RowActionItem`s) and `Pagination`. One `.bloom` source draws it on the web and
+  Android; the row model is plain functions with their tests.
+- `Icon(.faircoin)` and `Icon(.faircoinFill)`: FairCoin's ⊜ (U+229C, CIRCLED EQUALS), a ring with two bars and a disc with the bars cut
+  out, glyphs of Bloom's own set on the web, Android and SwiftUI, drawn on the 24-unit box with the Remix line icons' 2-unit weight,
+  tinted by the foreground and sized as every icon is. A tab or an action named `.faircoin` selects as the fill.
+- `FileBytes` and `FileWriter` (Documents): a file's bytes a slice at a time, never held whole, as standard base64, for an app
+  that seals a file itself (end-to-end encrypted attachments). `FileBytes.read(_:offset:length:)` and `size(of:)` read a picked,
+  written or fetched file (`blob:`/`data:` on the web; `content:`/`file:` on Android, seeking where the provider gives a file
+  descriptor; `file:`/`data:` on iOS); `FileBytes.fetch(_:headers:name:mimeType:cancellation:onProgress:)` streams a GET into a file
+  the app owns (a `blob:` URL; `cacheDir/bloom-files`; the temporary directory's `bloom-files`), throwing on a non-2xx answer or a
+  cancel; `FileBytes.save(_:name:mimeType:)` keeps a file as `saveFile(data:)` keeps text (`<a download>`, `ACTION_CREATE_DOCUMENT`
+  copied streaming, the document picker's export). `FileWriter.create(name:mimeType:)`, `append(_:)`, `finish()` and `discard()`
+  write one a slice at a time into a `PickedDocument`; `PickedDocument.release()` deletes an app-owned file on Android and iOS (only
+  one inside `bloom-files`) and revokes the `blob:` URL on the web. Android's reads and writes run on `Dispatchers.IO`.
+- `BlurHash` (a module of its own): `encode(_:componentsX:componentsY:)` hashes the image at a URL (read as `ImageManipulator` reads
+  it, scaled down to at most 32 px on its longer side: the web's canvas, Android's `Bitmap`, iOS's Core Graphics),
+  `encodePixels(_:width:height:componentsX:componentsY:)` hashes RGBA pixels, `pixels(_:width:height:)` decodes a hash, and
+  `image(_:width:height:)` draws one as a 24-bit BMP `data:` URL an `Image` shows as a placeholder. The hash, its base 83 and the
+  BMP are written in Bloom, the same on every platform, and give the reference implementation's hashes and pixels.
+- `FileUpload` (BloomUI's `FileUpload` module): a file's drop zone. A press opens the platform's picker, a file dragged in drops onto
+  it on the web; a file is checked (extension, size) and handed to the screen (`onFileSelected`), a refused one's message shown and
+  told (`onReject`); the box shows the screen's upload (`file`, `progress`: the file's glyph, name, "Uploading 2.4 MB..." and the
+  percentage, then "Uploaded successfully!"). One `.bloom` source the web and Android draw.
+- `.borderStyle(.dashed | .dotted)` is drawn on the web (Android drew it already): the line of the view's `.border`.
+- `GroupedSectionIcon(.glyph).tint(.success)` draws on the web and on Android: a grouped row's decorative badge, the tone's solid fill
+  on a 28 disc with the glyph (16) in that fill mixed 60% toward black, as the old kit's `GroupedSectionIcon`. The spec had it and
+  both renderers refused it, so apps drew the disc by hand (oxy's `AccountRowIcon`).
+- `InputGroup { … }` and `InputGroupAddon { … }` are drawn on the web and Android: one text field's shell (its fill, resting outline
+  and ring, lit while anything in it holds focus) around a control and its addons, at least the field's height for its `.size`. The
+  field inside draws bare and fills the middle; an addon before it leads (2 before it), one after it trails (8 after it); an addon's
+  words are a quiet label, `.divider()` a hairline on its inner edge, `.flush()` its reach to 4 from the shell's edge. `.invalid()`
+  paints the error shell and `.disabled()` reaches every field in it. iOS does not draw it yet.
+- Jumbo emoji. `String.onlyEmojiCount(max:)` says how many emoji a text is when it is nothing else (whitespace aside): `"😂".onlyEmojiCount(max: 3) == 1`,
+  `"hi 😂"`'s is 0. It reads user-perceived characters (ZWJ sequences, skin tones, flags, keycaps and U+FE0F each make one emoji, a text-style `❤` is
+  not one), the same rules over one generated table (`generate:emoji`) on the web, Android and iOS, each held to one corpus
+  (`compiler/conformance/emoji-only`), and answers a text longer than 24 UTF-16 units per emoji with 0 without reading it. BloomUI's `JumboEmoji`
+  module draws one to three emoji alone large: `jumboEmojiCount`, `jumboEmojiFont` (display-2 for one, display-3 for two or three) and the `JumboEmoji`
+  view. `Conversation`'s `ThreadBubble` takes the message's `words`: a message that is only one to three emoji is drawn large with no bubble behind it.
+- `.onKeyCommand { key in … }` is asked about Backspace too, on the web and Android (a hardware key): a tag field's empty caret takes
+  its last tag back with it.
+- `Icon(.liveRoom)` and `Icon(.liveRoomFill)`: a speech bubble with three sound bars (Mention's Live Rooms), its outline and its fill, glyphs
+  of Bloom's own set on the web, Android and SwiftUI, tinted by the foreground and sized as every icon is. A tab or an action named
+  `.liveRoom` selects as the fill. Both paths fill the same under the nonzero and even-odd rules, so the bars are holes on every backend.
+- A menu row's picture: `Item("Acme").avatar(DestinationAvatar(url: logo, name: "Acme"), .squircle)` draws Bloom's `Avatar`, 20 across,
+  in the row's glyph place (the picture, else the initial of the name on its tint, the skeleton disc while it loads; round unless a
+  silhouette is given, `.squircle` for a team or a workspace), as the kit's switcher rows drew a workspace or a person. The web's menu,
+  Android's lens menu (the picture drawn in the row from the anchor's icon host) and its menu sheet draw it; the system menu on iOS
+  draws its rows' title and subtitle without it.
+- The web's menu draws a row's `.subtitle(…)`: the caption in the menu's quiet ink under the label, one column in the label's place
+  (it was taken by the screen's toolbar before); Android's menu sheet draws it too, as its lens menu did.
+- `@oxy.so/bloom-language/paint-engine`: the colour engine's solving, for a server that solves a saved colour's palette once, where
+  it is saved: `colorPalette(color)` (a preset's name or a hex colour) and `recipePalette(recipe)` answer the palette `.colorPalette(_:)`
+  draws, byte for byte the theme and variables the page would solve; `PALETTE_ENGINE` names the engine, and `buildTheme`,
+  `buildScopeVars`, `buildThemeFromSeed`, `buildSeedScopeVars` and the presets are there too.
+- `.onDismissed { … }` runs once a presentation has gone, its exit finished, however it was closed (a button, the backdrop, Escape,
+  Back or a pull, the handle, the app setting the binding false), and once: on a `Dialog` wherever it presents (`.presented`,
+  `.dialog($open, …)`, `.presentAt`) and now on a sheet's `BottomSheet` (`.sheet(open) { BottomSheet { … }.onDismissed { … } }`),
+  on the web, Android (after the sheet's leave or the side sheet's and the card's 280 ms out) and SwiftUI (after the backdrop's fade,
+  the full-screen cover's own `onDismiss`). Reopened before it has gone, or taken away with its view while up, it never ran.
+  SwiftUI's `Dialog` ran it as soon as its binding turned false, before the sheet had left.
+- BloomUI's `SettingsDialogState.close(then:)`: closes the settings dialog and runs the action once it has gone (Oxy's account center
+  from "Manage your Oxy account"), in place of a guessed delay; with no dialog up (a native host's settings screen) it runs at once.
+- `.refreshable(…)` on a `VirtualList` is pull to refresh on the web too (it drew nothing): a finger dragged down at the top of the list's scroller, or a trackpad's scroll up that starts there (a fling's momentum reaching the top never is), at half its travel, refreshing from 64 px. With `onPull` the app's own view is told the progress; without it the standard disc, Bloom's spinner, comes down out of the toolbar's foot on a line held at the chrome's foot that takes no room and is there only while a pull is. Under reduced motion it fades in instead of turning, and a pull let go short is gone at once. With `onPull` the screen's top toolbar stretches with the pull (`--bl-pull-stretch` on the screen: the row moved and the edge grown by transforms and the edge's own box, nothing in the flow).
+- `QueryContent` (BloomUI's `QueryContent` module): what a screen that reads data shows, in one order: its skeleton while the first answer
+  is read (never a spinner), the failure with Try again, the empty answer, else the content. It takes `loading`, `failed`, `isEmpty`,
+  `retry`, the screen's `skeleton` and, when the screen has its own words, `failure` and `empty`; without a failure of its own it says
+  Bloom's "Something went wrong" over Try again in the person's language. A `@Query`'s and a `@PagedQuery`'s `isFailed` is the read
+  failed with nothing to show. One `.bloom` source draws it on the web, Android and iOS.
+- `ResizeHandle { distance in … }` is drawn by the web and Android: the separator between two panes, the room between them in their stack (8
+  across, `.frame` sets it). A drag tells the distance from where it started (reversed right to left), `.onResizeStart` and `.onResizeEnd` its
+  ends, `.onNudge` the arrow keys' 16 along `.axis`; `.style(.grip)` shows the kit's 15 by 25 grip, `.style(.pill)` the 4 by 36 bar at 32% and
+  55%; a `separator` named by `.label` ("Resize panels"). The Deck's separators draw the same grip (one `SeparatorGrip`, one `.bl-grip`).
+- BloomUI's `AppShellPanels(id:width:minWidth:maxWidth:detailMinWidth:show:resizeLabel:list:detail:)` (`import AppShell`): a list beside its
+  detail, the list's width the person's to drag within its range and kept across visits (`PanelWidths`, `KeyValueStore("bloom.panels")`); below
+  `lg` one panel at a time, the one `show` names.
+- `TopToolbar(title).presentation(.section)`: the toolbar of a section of the content (a feed band's
+  "Who to follow" and its "See more", a profile section's title and its "Edit"), written where the
+  section is, as SwiftUI's section header with its trailing button. Its title is the headline in bold
+  (16 on 24) in the text face, one line with an ellipsis, a heading of the second level; its items are the Buttons as
+  written, not the floating toolbar's glass islands. It is in the flow (no inset, no row height, no
+  safe area, no edge) and speaks for no screen, sheet, dialog or panel: none of them takes it for its
+  toolbar, so it has no Back, close, grabber or panel controls. The DOM draws it as
+  `bl-section-toolbar`, Kotlin as `SectionToolbar`.
+- BloomUI's `SettingsDialog` rows that run an action (`SettingsDialogPage(id:title:icon:action:)`, the kit's settings row with
+  `onPress` and no page: "Manage your Oxy account", a billing portal): pressed, the row runs it instead of opening a page, on the
+  web's dialog and on the native list alike. It is never selected, never the first page shown beside the rail, and has no chevron
+  in the list on its own. `SettingsDialogPage` and `SettingsDialogGroup` are no longer `Equatable` (a row may hold its action).
+- `SettingsImagePreview(image:aspectRatio:)` (BloomUI's `SettingsDialog` module, `import SettingsDialog`): a settings row's picture of
+  the image it sets (a profile's banner, a cover), at the row's end as a profile photo's row wears its `Avatar`. As tall as that avatar
+  (40), as wide as `aspectRatio` makes it, the image cropped to fill it with a hairline edge and corner 8; with no image, the muted fill
+  and the image glyph. One `.bloom` source draws it on the web, Android and iOS.
+- `SettingsTextField` (BloomUI's `SettingsDialog` module): a settings row's text field, Bloom's small `TextField` 202 wide that edits a
+  draft and commits it on Return or when the caret leaves, only when it changed, saying "Saved" (a toast) unless `savedToast` is off.
+  `SettingsTextField(label: "Name", value: name, onCommit: { save($0) })`, with `placeholder`, `icon`, `keyboard` and `disabled`. One
+  `.bloom` source the web and Android draw.
+- `.sharedElement(id)`: a view that is the same thing on two screens (a post's video in the feed and its page's player) moves between
+  them as the stack changes screen, its box, corner and clip on one curve, and back the same way. The web names the pair for the change
+  (View Transitions; FLIP without them) and draws only the live picture when both ends show the same `<video>`, so a video plays on with
+  no frozen frame, poster or cross-fade. Android draws it above both screens on the push's own progress (interruptible, following the
+  predictive back gesture) while the pushed screen fades in; SwiftUI zooms the pushed screen out of it (iOS 18). Reduced motion changes
+  the screen at once.
+- One player is one playback wherever it is drawn: on Android the newest view of a `VideoPlayer` takes the same media3 player from the
+  view that had it (any player, not only a kept one), with its source, position and buffer, showing that view's last frame until its
+  own surface has the next one; the view it left gets it back as the newer one goes. A playing player's decoder let go by its view is
+  kept for the next view of it for a moment (a paging list composes its page a frame later), and a view whose surface is not there yet
+  leaves the decoder drawing where it drew (media3 released its codec when its surface was cleared). A view another one shows the player
+  for no longer pauses it for being covered or off screen. On the web the view that takes the `<video>` says again how it sounds and
+  loops, and a covered screen leaves the video of a shared view the change moves playing.
+- Android: a pushed screen's slide starts once the screen has been composed and drawn (two frames), so a long first frame no longer
+  makes it leap past its beginning.
+- BloomUI's `MediaPlayers.shared.player(id, url:)` (MediaParts): one `VideoPlayer` per video for the app, so the feed, a watch page and
+  a reel draw the same playback.
+- BloomUI's `Sidebar(team:)`: the active workspace as a switcher at the top of the sidebar (the kit's `team` with
+  `teamPlacement="topToolbar"`), `SidebarTeam(name:avatar:person:menuLabel:menu:)`. Its trigger is the team's picture (32, the
+  squircle; the circle for a person's own workspace, `person: true`; the skeleton disc while it loads) centred in the lane the
+  panel's controls share, and, in the slot that clamps while the panel collapses, its name and the up-and-down chevron; hovered a
+  ring in the border colour, focused the sidebar's ring. It opens the app's rows (`menu`: its workspaces as `Item`s with their
+  `.avatar`, `.subtitle` and `.checked`, its actions in a `Section`), named by `menuLabel` ("<name> menu" without one). It takes
+  the logo's place in the header row when the sidebar has no logo (in the docked panel, the rail and the drawer), and sits under the
+  row when it has one.
+- BloomUI's `TreeSection` (`import Sidebar`), a labelled section of the sidebar's tree ported from the kit's `SidebarTreeSection`, drawn
+  by the web, Android and iOS from one `.bloom` source: its heading (a disclosure when `collapsible`, its `actions` at its end), its
+  status (`loading`, `error`, `emptyLabel`), and its rows (`TreeItem`: a glyph or a `leading` view, a label over its `description`, a
+  `meta` chip, `actions`, an `href`), one step denser than the sidebar's rows (`sidebarTreeMetrics`), each opening into its
+  `children` 16 further in under a disclosure lane every row keeps once one nests, open by `expanded` (the app's with
+  `onExpandedChange`). `actionsOnHover` (a row's or the heading's) shows the actions while the pointer is over it or the keyboard is
+  in it, on a window with a fine pointer; on a touch screen they always show. The spec's `TreeSection`, `TreeFolder` and `TreeItem`
+  nodes, which no runtime drew, stay the embedded language's; an app that imports `Sidebar` gets BloomUI's. Docs:
+  `docs/sidebar-tree.mdx` (with Sidebar's team switcher).
+- `StatCards` and `StatCard` (BloomUI's `StatCards` module, `import StatCards`) and `UsageCard` (BloomUI's `UsageCard` module, `import
+  UsageCard`), ported from the kit's code. Stat cards are a dashboard's headline figures: each card its icon, label, value and change
+  (the chart cards' `ChartDelta`, drawn as their new `ChartDeltaChip`), a sparkline or status at its corner (`accessory`), in the plain
+  look (132 tall) or the footer look (a tinted tile, a display value, a band with the delta pill), in a grid whose columns follow the
+  window (`statCardsTiers`: plain 2, 3 or 4 from lg; footer 1, 2 from sm, 3 from lg or 4 from xl). The usage card shows what is used of
+  a capacity (a bar of each bucket in the theme's chart colours that opens to its breakdown, free space and groups) and a plan's rolling
+  limits with their reset and a plan link. One `.bloom` source draws them on the web and Android; what they compute is plain functions
+  with their tests.
+- `TagField` (BloomUI's `TagField` module): tags as removable chips with the caret after them and the vocabulary offered underneath,
+  in Bloom's `InputGroup`. A comma commits (a paste of several too), Return commits what is typed or the active suggestion, Backspace
+  in an empty caret takes the last tag back, the arrows move through the suggestions; a duplicate is refused in silence and a full
+  field (`max`) says so. `TagField(tags: $uris, label: "Redirect URIs", placeholder: "https://example.com/callback")`. One `.bloom`
+  source the web and Android draw; its rules are plain functions with their tests.
+- `TopToolbar(title).accessory { … }`: a row under the bar's row, across the bar (a page's tabs), drawn by the DOM and Android as the
+  old kit's `accessory`: part of the bar (its edge, veil, border and docked fill cover it, it stays with the bar as the screen scrolls,
+  and the content starts under it), 12 in from each side and 12 above the bar's foot, its top 8 below the row's controls. A toolbar
+  whose only content is its accessory is not empty. iOS does not draw it yet.
+
+### Changed
+
+- Code nothing called is gone from the DOM runtime: the avatar engine's old procedural motion, pose blending and mood setter, its
+  character resolvers and SVG id guards, the eye-ink frame painter and the face's reference projection, `createRectangle` and three
+  unused corner roundings of the shape morph, `settleMarks`, and imports nothing read.
+- One `own` (a node's own modifiers, `nodes.ts`) and one `element` (the element a modifier chain's node is, `core.ts`): six modules
+  had their own copy of the first and five of the second.
+- `FileUpload` shows an upload's progress as the kit did: a 2 line in the primary running round the box's outline from the top
+  centre clockwise (`ProgressOutline`, 1 in and 15 round in the 16 round box, easing over 200 ms), over the box's own outline;
+  the percentage pill stays the busy column's first row.
+- The DOM runtime's generated stylesheets (`styles.generated.ts`, `structure.generated.ts`) are written a top-level rule per line instead of one minified line: two changes to different rules of `nodes.css` no longer conflict on the whole file. The CSS is the same but for the newlines between rules (about 2 KB more in `bloom.css` before compression).
+- A picture that does not load (`Image`, the media viewer's page; a 404, a refused fetch, bytes that do not decode) shows Bloom's failed-media state instead of a blank box, on the web and Android: the placeholder fill (`mutedFill`) with the picture glyph at its centre in the muted ink, 40% of the box up to 32. The browser's broken-picture mark and alt text are not shown; a load that succeeds (another address) takes it away. An Oxy size that fails is still asked again as the original first, an avatar keeps its own disc and a video still says it is unavailable.
+- `MuteButton(look:)`: `.glass` (a glass circle, over a feed's video or a reel) or `.plain` (the glyph alone, in a story's chrome). The
+  stories' sound button is the MuteButton (BloomSocial now depends on BloomUI), so the app has one mute control.
+- A sheet's and a dialog's header is Bloom's `TopToolbar` (ADR 0018). A bottom sheet's grabber is the top of the toolbar that speaks for
+  it (the screen's in the sheet, or the sheet's own bare one: the 16 strip alone), not a block of its own: the title sits right under the
+  grabber, the room the toolbar reserves counts the strip, and a drag on the whole toolbar moves the sheet. Kotlin's toolbar draws it in
+  its top padding and the sheet's bare strip is a row of the card, not a handle laid over the content. A `Dialog`'s `.topToolbar(…)` is
+  the same toolbar, its content that toolbar's screen, ending with the dialog's close (the old `{ title, largeTitle }` is read as one);
+  the DOM's own dialog bar is gone. BloomUI's settings dialog draws each pane's toolbar instead of a bar of its own.
+- A floating panel's glass (a menu, a submenu, a hover card, a popover, a select's list, a context menu, a date picker, a dialog, a sheet)
+  is clearly more opaque and more blurred, on the web and Android: its veil is 85 % light and 78 % dark (was 50 % and 40 %) and its
+  blur 10 dp (`spec.glass.overlay.blur`, the web's `--glass-overlay-body`, Android's `GlassTokens.OverlayBlurDp`; was the island's
+  5 dp), so a Follow button or text behind it no longer shows through. A bar's islands and toolbars keep their glass.
+- A bottom sheet's grabber is the header's first row, the sheet's own toolbar above what scrolls, and the toolbar of the screen it holds is
+  the row right under it (ADR 0018): nothing scrolls under the grabber, which shows the sheet's own surface, and the screen's toolbar fades
+  the content from its own top, as the original sheet did (with the strip inside the screen's toolbar, its edge laid a dark band over the
+  grabber). Both are the sheet's handle. On Kotlin a full-screen sheet's toolbar pads by the safe area with `TopToolbar(…).safeArea(true)`
+  (the screen's `topToolbarSafeArea`).
+
+### Performance
+
+- The DOM runtime's computations allocate half as much and run faster: what a computation owns and its cleanups are made only when
+  it has any (most bindings have neither), the signals it read are an array instead of a set, a run no longer copies them, and a
+  write schedules its observers without copying them first. Measured in Bun: 50 000 bindings are made 3x faster in half the memory
+  (639 to 319 bytes each), a round of writes reaching them runs 2.6x faster and re-running owners that rebuild their children 5x faster.
+- A binding that read no signal and made nothing (a constant: `$r(() => props.title)` of a plain prop) is no longer kept by its owner:
+  it never runs again and has nothing to dispose. 100 000 of them took 458 bytes each and now take 63, and disposing them costs nothing.
+- On the web a number, a date and a relative time are formatted with one `Intl` formatter per locale and options, made once and kept,
+  instead of a new one per call: a feed formats a count and a time on every row (a compact count 8 µs → 0.4 µs, a relative time 5.4 µs →
+  0.7 µs in Node).
+- Web: the bar's title of a `.titleDisplay(.large)` toolbar fades in on a view timeline of the large title (CSS, on the compositor):
+  no scroll listener measures both boxes on every scroll any more. A browser without view timelines (Firefox) keeps the listener.
+- `SocialButton` ships Oxy's mark and every provider's name and colour; the other marks (`social-marks.ts`, 46 KB) load the first time a
+  button draws one, its glyph's square held at its size until then, so a page whose only social button is Oxy's never carries them.
+
+### Documented
+
+- [TV](docs/tv.mdx): the design for Android TV and Google TV as a form factor of the Android build (`app.tv`), D-pad focus
+  (`.focusSection`, `.defaultFocus`, the focus look from tokens), the 10-foot layout, the TV player, the device sign-in through Oxy's
+  existing flow, and Mention's Watch app for TV.
+
+### Fixed
+
+- `ActionBar { … }.trailing { … }` (and a `TabItem`'s trailing) draws every view its builder gives on the web, not only the first: a post's
+  bar wrote `.trailing { Save; if canTranslate { Translate }; if owner { Insights } }`, and Translate and Insights were dropped, so Mention's
+  "Translate post" never showed.
+- A video's column of actions (`ActionBar { … }.axis(.vertical).size(.lg)`, Mention's Clips) is laid out at the original
+  `EngagementBar`'s geometry again on the web and Android: a 28 glyph over its 13 count (the web's `lg` and `xl` rungs had
+  been 24), each action at least the 44 target with 4 above and below and 6 each side (an action with no count a 44 square),
+  the count on the face's own line. Making the action a compact Button (ADR 0015) had dropped the target and the padding, so
+  the column shrank to its glyphs.
+- Android: a swipe that moved the tab pager presses nothing under the finger. A swipe right on a video post opened the camera page and also pressed the post (Clips opened under the camera, and Back from the story editor landed there); the lift after a pager drag is consumed before the pages see it, as Android's views get ACTION_CANCEL once their parent intercepts. A tap still reaches what it lands on.
+- A screen's bottom toolbar that holds its own room (`inset`, `inline`: a composer's bar, a reply bar) no longer lets the content show through it on
+  the web: in the document's flow it is sticky over what scrolls, so it is drawn on the surface it sits on, as the original's footer was. And the caret
+  of a field or editor in that screen stays above it: typing at the foot of a long text scrolls the content until the caret line clears the bar by 8
+  (a text field's caret line measured from a copy of its box), where the browser's own reveal kept it in the window but under the bar (Mention's
+  quote composer).
+- `Button(…).weight(.semibold)` draws on Android: the Kotlin `Button` takes the weight its label (or the texts of a `Button { … }`
+  that name none) is drawn at, over its size's; the emitter already passed `weight =` and the build failed. `FollowButton`'s label
+  is semibold by default through it, as the old kit's `FollowLabel`, on the web through the Button's `.weight` too.
+- `Divider(Text("or"))` draws its label on the web: the label sits on the line between two lines, `body-medium` in the secondary
+  text colour, 12 from each side, as Android's labelled `Divider` does; the web dropped the label and drew a bare hairline.
+- A screen the stack keeps under the one in front (or a tab kept out of sight) claims nothing of the document's head on the DOM: its `.documentTitle`, `.documentMeta`, `.documentLink` and `.documentStructuredData` are let go while it is covered and claimed again in front. Before, a post pushed over a profile showed the profile's canonical, description and structured data, and every screen after a video kept its description.
+- A screen's claim on the document's head ranks over the app's around the screens on the DOM, whichever was made first: `.documentMeta("robots", "noindex")` on an app's `NavigationStack` is every page's robots but those whose screen says its own. Before, the stack built its first screen before the layout's modifier ran, so the layout's claim was the newest and hid the home screen's `index,follow`.
+- A screen's bottom toolbar whose view draws nothing (`.bottomToolbar(Group { if signedIn { ReplyBar() } })`) holds no room on the
+  web: it kept its 12 of foot padding under an empty bar.
+- `FollowButton` is Bloom's one `Button`: on Android it hands its two words to `Button(content: …)` instead of drawing its own
+  height, padding, corner, glass and label type, and on the web its words take the Button's label type and padding (no 14/600
+  type or zero label padding of their own); while following it takes the Button's `.pressed` paint on both. Tests keep a
+  surface or a type of its own from coming back.
+- `FollowButton`'s words on the web take the Button's label size (14 at `md`): they were Bloom texts, whose 13 default stood over the
+  Button's type once their own 14 was gone.
+- On the web a full-screen sheet (`.sizing(.fullScreen)`) and a sheet with `.dragIndicator(.hidden)` draw no grabber and reserve no strip for
+  it again: the rule that draws a sheet toolbar holding the grabber though it is empty outranked `[hidden]`, and Mention's stories viewer and
+  Gemies' camera showed a bottom sheet's handle at their top. The hidden sheet toolbar now gives the grabber back, and its rule comes last.
+- `GroupedSection { … }.caption("…")` draws its note under the rows on the web, as on Android (caption-1 in the secondary text, 20 in
+  from the card's edges, 6 under it); the web dropped it, so a settings section's footer (Mention's channel byline, the upload quality
+  choice) never showed.
+- A plain click on a link to an address of the app (`.link("/@pepe")` with no `.onPress`, an absolute URL of the page's own
+  origin, or any other `<a href>` of the page such as Markdown's) moves the page's stack instead of loading the whole page
+  again, and a `.link` to this origin's URL no longer opens a new tab. Another origin, a path no route names, a modified or
+  middle click, a `target` or `download` stay the browser's.
+- `mount` takes away the page's "The app could not start" line when the app draws after all, instead of drawing under it.
+- A press on a control inside a pressable view is the control's alone on the web, as SwiftUI and Compose resolve nested presses: the
+  innermost interactive element takes the press (`inner-press.ts`). A trend's ⋯ opened its menu and the trend's screen too, because a
+  `Menu` whose trigger is a plain view with the button role let its click go on up to the row's `.onPress`. Now `.onPress`, a list row's
+  press, `.link(href)` around a row, `.onDoubleTap` and a video's tap leave a click on a button, a link, a menu's trigger, a toggle or a
+  field in their content to it (pointer, touch, and Enter or Space on the control), with no `stopPropagation` in the control; a link
+  around the row does not open either, and `.pressFade` and a list row's pressed fill stay off while the control is pressed. A disabled
+  control is no control: the press goes to the row. A `Button` with no press of its own now keeps its click from the row as well.
+- A field no longer loses its focus after the first key when its model is an `@Observable` a parent view observes too (oxy's
+  sign-in on mention.org kept only the first character of "Email or username"): a view's `$observed` held the model through the
+  parent's getter, so every write to a field only the parent reads ran again what the view built from the model (its
+  `switch flow.stage`), with a new input. The DOM now holds the model by its identity: a view runs again on its own fields, and
+  on a new model.
+- Web: a view that fills the width or the height (`.frame(width: .full)`, `.frame(height: .full)`) keeps filling it with its
+  `.overlay(…)`: the overlay's cell takes the view's room. It hugged the view, so a full-width box with an overlay was as narrow as
+  its content and centred in its column: FileUpload's upload box, its progress round its edge, was 175 wide in a 363 column on the
+  Pixel.
+- A screen's `.documentTitle` shows over the server's title of a page served with a document origin (ADR 0013) from the
+  first frame, and the title follows the screen in front on every navigation; the server's title stays while no screen says
+  one, the app's own (`App(title:)`) at another address. The other claims the server's head says stay held at its address.
+- BloomUI's `SettingsDialog` draws its pages on the web again. Since each pane got Bloom's TopToolbar, the screen the toolbar makes stood in the
+  panel's row at its toolbar's height only: the page's scroll was 0 high, so every page was an empty pane under its title (Mention's settings,
+  beside the rail and in the compact dialog), and the pane was as wide as its longest line, its close past the panel's edge. The pane's screen
+  takes the panel's height and the row's room left. `ui/checks/settings-dialog.mjs` (the shell browser checks) opens the dialog at 1280 and
+  390 and holds a page's content, its close and a page opened from a page in sight, and a long page scrolling inside the pane.
+- `.sharedElement(id)` moves the picture, not only the box: a video or a picture shown whole in one view (`contain`, a feed's card) and
+  filling the other (`cover`, a reel) changes its fit on the move's curve, its frame going from where the first view drew it to where the
+  second draws it, instead of jumping to the second's crop on the first frame. The web places the new picture in its View Transitions group
+  (and samples the FLIP), Android draws the overlay's picture by the same geometry (`SharedFlight.kt`, held to the DOM's by a JVM test);
+  a `Video` in a shared view says where it draws its frame.
+- A sheet whose content is a lazy view in a `Deferred` (`.sheet(open) { Deferred { ShareSheet() } placeholder: { … } }`, the view a
+  `BottomSheet`) is that BottomSheet once its chunk loads, on the web. The sheet read what its content was when it built it, the
+  placeholder then, so the BottomSheet the view drew later was a template inside a plain sheet that painted nothing: Mention's share
+  sheet, Insights, Add to list, Add to starter pack, the live room and community notes opened as an empty panel until the page had
+  preloaded their chunks (always, under `bloom dev web`). The sheet builds its content again once the Deferred's views have loaded, in
+  the same task. Android and iOS draw a Deferred as its content and were not affected.
+- On Android a screen in a sheet whose toolbar says `.scrollEdge(.soft)` fades its content under the toolbar's row (there is no status bar in a
+  sheet to fade under): Ask Alia's conversation stood under its title with no fade.
+- Web: a framed `AppShell`'s context column in the document has the protected zone a pinned card has (`app-shell-context-frame`: `--bl-frame-top` and `--bl-frame-bottom` are the gutter). What sticks in it (`.sticky(.top)`, Mention's rail search) is held at the panels' top inset, level with the main panel's toolbar, instead of rising into the gutter to the window's top (0 -> 8 in Mention), and what scrolls under it is veiled in the gutter, as the card's frame veils its own.
+- Web: `.sticky()` holds its view on every page that uses it. The stylesheet's `[data-sticky]` rule was kept only on a page with a list's dock mark, so `AppShell`'s sticky sidebar and context column in the document scrolled away with the page (12 -> -944 in the shell browser checks).
+- Web: a bounded `AppShell` (`scroll: .bounded`) scrolls each of its screens again: a screen in its own cells (a side column, the main card, each screen of a split column) is the scroller of its content, as tall as its cell, its toolbar sticky at its top. Its screens grew as tall as their rows, past the window, and nothing scrolled them.
+- Web: a Deck's engagement panel can be dragged taller than it opened. Its handle measured what the panel holds beyond its box from its inner scrollers, which no longer scroll (the card is the scroller of its screen), so the card above could not be lifted; the arrow keys only went the other way.
+- Web: a Deck's card keeps its least height (224, an engagement panel 128): the bounded host's rule zeroed it, and the handle could squeeze the card above to nothing.
+- Web: the shell's main stack keeps where its screen was scrolled when the layout moves it (the Deck turned off or on, the window across `lg`): the place was its own scroller's, and the screen is now scrolled by its host (a Deck card, the page).
+- A stack's places stay as they were left when an app's own navigation opens them again: Home pressed in the sidebar or the web's bar
+  from Explore or Clips was a new Home under the browser's history (its skeleton, its feed read again, the scroll at the top), while Back
+  showed the kept one. On the web the root and each tab's page pushed anywhere in the stack are now the screen they already are, from the
+  first frame (the same nodes, no `.task` run again, the document where it was left), and the press is still an entry of the browser's
+  history. `NavigationStack(destinations:)` names the app's other places (the ones its sidebar or a bar it draws with `BottomBar` opens):
+  each is kept the same way once shown, and comes back at the address it was left at (Clips at the reel in front). On Android and iOS a
+  destination held under the screen in front comes back with the screens over it gone; iOS's `push` of a tab's route chooses that tab with
+  its own stack, and of the root pops to it.
+- The tab in front pressed again on the web does what Android's does: scrolled down, its page goes back to its top; at the top it is the
+  tab's `.onReselect`; over a screen pushed on it, it pops to its page.
+- A text field's caret stays where the person put it. A list kept by its items (`for` without `.id`, a `VirtualList` without
+  `.itemKey`) keeps every row whose item equals the one before (`keepSame`): a screen whose rows are values made again on each
+  keystroke kept its search field as the same input, where before each letter made a new one and `.autoFocus()` put the caret at
+  the end (Mention's Search: a letter typed at the start of the query jumped the caret to its end). `TextField`, `SecureField`,
+  `TextEditor`, `Search` and the command palette write their input only when the binding's text differs, never during an input
+  method's composition, and a focused input keeps its selection in the text around the change (`writeFieldText`).
+- `toast(…)` with no page to draw on (`bloom test`, a server's render) returns its key and draws nothing, instead of throwing into the code
+  that told it.
+- `Video` keeps its poster until the video's first frame is on screen, in the same box with the same fit, so a reel never flashes empty or
+  jumps in size as it starts. The web waits for the frame to be presented (`requestVideoFrameCallback`), not only decoded: Chrome on Android
+  showed the empty box for up to a sixth of a second as a Clips reel slid in. Android fits the picture to its shape in the same step the
+  poster goes: a page prepared beside the one in front showed its first frame squeezed to the screen until it played. A video's poster draws
+  no placeholder fill of its own on Android.
+- A paging list tells its page in front once the scroll rests on it (the web's `scrollend`), as Android's pager tells its settled page: the
+  page that plays and the warm ones beside it change after the swipe, never in a frame of it. Android's pager snaps as Reels does (a page
+  rests in about a quarter of a second, and its video starts then).
+- The web's players reuse their `<video>` elements: one given up is taken by the next player, with nothing of the last one's left. On
+  Android a paging list's warm pages load nothing ahead while Data Saver is on over a metered network, as the web's do for Save-Data.
+
 ## 3.0.0
 
 ### Compatibility
