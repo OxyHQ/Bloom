@@ -4,6 +4,7 @@
 // are one design from one `.bloom`. Their rules are `nodes.css`'s (`/*needs:bl-…*/`, kept by a page that
 // draws the node).
 
+import { followMediaFailure, setMediaFailed } from './media-failure';
 import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
@@ -635,7 +636,7 @@ function pictureURL(src: string | null | undefined): string {
  * `none` or `scaleDown`; `.onLoad { size in … }` hears the load with the picture's own size in pixels
  * (`{ width, height }`, the `<img>`'s `naturalWidth` and `naturalHeight`, again for each source it loads),
  * so a picture with no size of its own can be laid out at its own proportions (`.aspectRatio`); `.onError
- * { message in … }` hears that it did not.
+ * { message in … }` hears that it did not. A picture that does not load shows Bloom's failed-media state in its box (`media-failure.ts`).
  */
 export function Image(source: Value<string>, alt?: Value<string | null | undefined>): BloomElement {
   const e: BloomElement = el('div', 'bl-image');
@@ -646,8 +647,12 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
   img.decoding = 'async';
   img.loading = 'lazy';
   e.appendChild(img);
+  // A picture that does not load is Bloom's failed-media state, never a blank box (`media-failure.ts`).
+  followMediaFailure(e, img);
   bind(source, (src) => {
     const url = pictureURL(src);
+    // Another address: the last one's failure is not this one's.
+    setMediaFailed(e, false);
     // The picture the page preloads (the server's LCP hint) loads at once and first (`media-first-paint.ts`).
     loadPicture(img, url);
     img.src = url;

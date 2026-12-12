@@ -22,6 +22,7 @@
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
 import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs.generated';
+import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
 import {
@@ -397,6 +398,12 @@ function present(
       // A flight under way lands on the picture's new size.
       if (box === boxes[active]) measureBox();
     });
+    // A picture that does not load is Bloom's failed-media state at the page's shape (`media-failure.ts`), not the feed's copy
+    // under it or a blank box.
+    img.addEventListener('error', () => {
+      box.style.backgroundImage = '';
+    });
+    followMediaFailure(box, img);
     img.src = item.uri;
     box.appendChild(img);
     page.appendChild(box);

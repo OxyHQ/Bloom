@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -36,8 +37,10 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -243,6 +246,9 @@ object ImagePipeline {
 /**
  * Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives (none with [placeholder] false: a video's
  * poster, over the video's own box), then none. `onError` hears a load that failed, with its message (BloomImage's `{ error }`).
+ * A picture that does not load is Bloom's failed-media state, never a blank box: the placeholder fill with the picture glyph at its
+ * centre in the muted ink, 40% of the box's shorter side up to 32 (the web's `media-failure.ts`). [failedState] false keeps the plain
+ * fill (an avatar's disc has its own); a poster ([placeholder] false) shows nothing (its video says it is unavailable).
  */
 @Composable
 fun BloomImage(
@@ -252,18 +258,24 @@ fun BloomImage(
   benchMark: Boolean = true,
   onError: ((String) -> Unit)? = null,
   placeholder: Boolean = true,
+  failedState: Boolean = true,
 ) {
   val context = LocalContext.current
   val failed = androidx.compose.runtime.rememberUpdatedState(onError)
   var size by remember { mutableStateOf(IntSize.Zero) }
   var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
+  // The load of this address failed (a 404, a refused fetch, bytes that do not decode): Bloom's failed-media state.
+  var broken by remember(url) { mutableStateOf(false) }
   if (size != IntSize.Zero && bitmap == null) {
     ImagePipeline.cached(url, size.width, size.height)?.let { bitmap = it }
   }
   LaunchedEffect(url, size) {
     if (size != IntSize.Zero && bitmap == null) {
       val result = ImagePipeline.loadResult(context, url, size.width, size.height)
-      result.onSuccess { bitmap = it }.onFailure { e -> failed.value?.invoke(e.message ?: e.toString()) }
+      result.onSuccess { bitmap = it }.onFailure { e ->
+        broken = true
+        failed.value?.invoke(e.message ?: e.toString())
+      }
     }
   }
   val current = bitmap
@@ -296,7 +308,13 @@ fun BloomImage(
           }
         }
       },
-  )
+    contentAlignment = Alignment.Center,
+  ) {
+    if (current == null && broken && placeholder && failedState) {
+      val side = with(LocalDensity.current) { (minOf(size.width, size.height) * 0.4f).toDp() }
+      Icon(Icons.image, size = minOf(32.dp, side), foreground = Colors.muted)
+    }
+  }
 }
 
 // ---- The pictures the media viewer flies from ---------------------------------------------------------------------------
