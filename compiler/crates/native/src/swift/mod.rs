@@ -2456,6 +2456,8 @@ fn sendable_ty(t: &TypeExpr, known: &HashSet<String>, depth: usize) -> bool {
                     | "JSONValue"
                     | "Set"
                     | "Color"
+                    // The runtime's value types declared `Sendable` (`HTTP.swift`): a client a struct keeps.
+                    | "HTTPClient"
             ) || known.contains(&name.name)
                 || nodes::is_token_type(&name.name);
             base && args.iter().all(|a| sendable_ty(a, known, depth + 1))
