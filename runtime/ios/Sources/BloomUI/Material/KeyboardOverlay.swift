@@ -112,37 +112,34 @@ private final class KeyboardPanelAnchor: UIView {
     attach()
   }
   func detach() {
-    guard panel.parent != nil else { return }
-    panel.willMove(toParent: nil)
-    panel.view.removeFromSuperview()
-    panel.removeFromParent()
+    guard let surface = panel.viewIfLoaded, surface.superview != nil else { return }
+    surface.removeFromSuperview()
     installedWindow = nil
   }
   private func attach() {
-    guard let window, var parent = window.rootViewController else { detach(); return }
+    guard let window, var top = window.rootViewController else { detach(); return }
     guard installedWindow !== window else { return }
-    while let presented = parent.presentedViewController, !presented.isBeingDismissed,
+    while let presented = top.presentedViewController, !presented.isBeingDismissed,
           presented.viewIfLoaded?.window === window {
-      parent = presented
+      top = presented
     }
-    // Beside the parent's view, in the container that holds it (the window, a presentation's), never
-    // inside it: in a SwiftUI app the parent is a `UIHostingController`, whose view keeps its own
-    // accessibility tree and leaves a UIKit subview out of it, so the accessory's controls were drawn
-    // but VoiceOver and XCUITest never found them (UIKit warns: "Adding 'UIView' as a subview of
-    // UIHostingController.view is not supported").
-    guard let container = parent.view.superview else { detach(); return }
+    // Over the top controller's view, beside it in the container that holds it (the window, a
+    // presentation's), never inside it: in a SwiftUI app that controller is a `UIHostingController`,
+    // whose view keeps its own accessibility tree and leaves a UIKit subview out of it, so the
+    // accessory's controls were drawn but VoiceOver and XCUITest never found them (UIKit warns:
+    // "Adding 'UIView' as a subview of UIHostingController.view is not supported"). The panel is no
+    // child of that controller: UIKit raises when a child's view is outside its parent's view.
+    guard let container = top.view.superview else { detach(); return }
     detach()
-    parent.addChild(panel)
     let surface = panel.view!
     surface.translatesAutoresizingMaskIntoConstraints = false
-    container.insertSubview(surface, aboveSubview: parent.view)
+    container.insertSubview(surface, aboveSubview: top.view)
     NSLayoutConstraint.activate([
-      surface.topAnchor.constraint(equalTo: parent.view.topAnchor),
-      surface.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor),
-      surface.leadingAnchor.constraint(equalTo: parent.view.leadingAnchor),
-      surface.trailingAnchor.constraint(equalTo: parent.view.trailingAnchor),
+      surface.topAnchor.constraint(equalTo: top.view.topAnchor),
+      surface.bottomAnchor.constraint(equalTo: top.view.bottomAnchor),
+      surface.leadingAnchor.constraint(equalTo: top.view.leadingAnchor),
+      surface.trailingAnchor.constraint(equalTo: top.view.trailingAnchor),
     ])
-    panel.didMove(toParent: parent)
     installedWindow = window
   }
 }
