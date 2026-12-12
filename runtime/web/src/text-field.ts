@@ -25,7 +25,7 @@ import { glass as makeGlass } from './glass';
 import { doc, el } from './core';
 import { $env, environmentValues, taker } from './environment';
 import { m$glass, m$iconOnly, m$shape, m$size, m$style } from './modifiers';
-import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.generated';
+import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs';
 import { type BloomElement, Button } from './nodes';
 import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';

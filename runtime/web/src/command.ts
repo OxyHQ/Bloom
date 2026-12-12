@@ -28,7 +28,7 @@
 // The rules are a `/*needs:bl-command*/` part of `nodes.css`: a page with no palette has neither them nor this file.
 
 import { bind, type Child, el, insert } from './core';
-import { RiSearchLine } from './glyphs.generated';
+import { RiSearchLine } from './glyphs';
 import { dialogSurface, Icon, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
 import { writeFieldText } from './field-text';

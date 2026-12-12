@@ -15,10 +15,10 @@
 //   it when every name it needs is a string the page's bundle holds (a button style, a tone).
 // - `text-field.generated.ts`, `structure.generated.ts` and the compiler's `preset_pages.generated.rs`.
 //
-// The colour and paint engine is the runtime's own source (`src/paint-engine`, recovered from the React kit), read here and where the
-// page runs. The Markdown parsers (`markdown-parser.generated.js`) and the glyphs (`glyphs.generated.ts`, `icons.generated.ts`) were
-// bundled from the React kit, which is gone: they are the runtime's own files now, read here and edited in place. So are the few values the kit computed that the engine does not hold (`inputs.json`: the motion
-// tokens as CSS plays them, the web material's rules, the English words of a text field).
+// The colour and paint engine (`src/paint-engine`, recovered from the React kit) is the runtime's own source, read here and where the
+// page runs, as are the Markdown parsers (`src/markdown-parser`) and the glyphs (`glyphs.ts`, `icons.ts`). So are the few values the
+// kit computed that the engine does not hold (`inputs.json`: the motion tokens as CSS plays them, the web material's rules, the English
+// words of a text field).
 //
 //   bun run generate:dom [--check]   (in runtime/web)
 import {

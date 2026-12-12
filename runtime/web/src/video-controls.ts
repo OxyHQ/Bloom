@@ -46,7 +46,7 @@ import {
   RiVolumeDownLine,
   RiVolumeMuteLine,
   RiVolumeUpLine,
-} from './glyphs.generated';
+} from './glyphs';
 import { Item, Menu, Section, Submenu } from './menu';
 import { m$colorScope } from './modifiers';
 import { type BloomElement, Button, Icon, Toggle } from './nodes';

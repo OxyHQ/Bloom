@@ -39,11 +39,8 @@ pub fn glyph_path(name: &str) -> Option<&'static str> {
     static PATHS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     PATHS
         .get_or_init(|| {
-            let table = SOURCES
-                .iter()
-                .find(|(file, _)| *file == "glyphs.generated.ts")
-                .map(|(_, text)| *text)
-                .unwrap_or("");
+            let table =
+                SOURCES.iter().find(|(file, _)| *file == "glyphs.ts").map(|(_, text)| *text).unwrap_or("");
             table
                 .lines()
                 .filter_map(|line| {
@@ -71,7 +68,7 @@ pub const SPECIFIERS: &[(&str, &str)] = &[
     (MODULE, "index.ts"),
     // The pool and the picture of a video: the standard library's `VideoPlayer` imports `videoAttach`, `videoPlay`… from here.
     (VIDEO, "video.ts"),
-    (GLYPHS, "glyphs.generated.ts"),
+    (GLYPHS, "glyphs.ts"),
     (TEXT, "text/text.ts"),
     // The entry a package file's `defineTokens` is imported from: the DOM's own table of values.
     (APP_TOKENS, "app-tokens.ts"),

@@ -1,5 +1,6 @@
 // node --test scripts/test-check-generated.mjs: a generated file is edited only by its generator (scripts/check-generated.mjs).
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { editedByHand, relevantGenerators } from './check-generated.mjs';
 
@@ -43,4 +44,9 @@ test('an output of a generator makes it run, as its sources do', () => {
     ),
   );
   assert.deepEqual(names(['README.md']), []);
+});
+
+test('every committed generated file has its generator: the guard holds no exception', () => {
+  const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' }).split('\n');
+  assert.deepEqual(editedByHand(files.filter((f) => /\.generated\./.test(f))), []);
 });

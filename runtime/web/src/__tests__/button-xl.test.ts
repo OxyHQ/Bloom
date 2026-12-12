@@ -13,7 +13,7 @@ import {
   HStack,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
-import { RiPhoneLine } from '../glyphs.generated';
+import { RiPhoneLine } from '../glyphs';
 
 const circle = (size: string) =>
   m$label(m$size(m$shape(m$style(Button(Icon(RiPhoneLine)), 'glass'), 'circle'), size), 'Call');

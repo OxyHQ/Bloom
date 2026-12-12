@@ -16,7 +16,7 @@
   },
   "exports": {
     "./dom": "./src/index.ts",
-    "./dom/glyphs": "./src/glyphs.generated.ts",
+    "./dom/glyphs": "./src/glyphs.ts",
     "./text": "./text/text.ts",
     "./package.json": "./package.json"
   },

@@ -1,5 +1,5 @@
 /**
- * The className table (`language/codemod/classnames.generated.json`)
+ * The className table (`language/codemod/classnames.json`)
  * as modifier calls: each utility the table maps to a plain chain of literal
  * modifiers is read into `Mod`s; everything else keeps its status and the
  * table's words, which the resolver reports.
@@ -168,9 +168,7 @@ interface RawEntry {
   value?: string;
 }
 
-export function loadTable(
-  path = join(LANGUAGE_PACKAGE, 'codemod/classnames.generated.json'),
-): Table {
+export function loadTable(path = join(LANGUAGE_PACKAGE, 'codemod/classnames.json')): Table {
   const raw = JSON.parse(readFileSync(path, 'utf8')) as {
     icons: { bare: string };
     utilities: Record<string, RawEntry>;

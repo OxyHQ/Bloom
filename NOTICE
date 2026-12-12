@@ -26,11 +26,11 @@ derived source file names its origin in its header.
                                                      color-engine/,
                                                      runtime/theme-engine/
   Remix Icon                    Remix Icon License   runtime/web/src/
-                                1.0                  glyphs.generated.ts,
+                                1.0                  glyphs.ts,
                                                      runtime/android/so/oxy/
                                                      bloom/ui/Icons.kt
   Simple Icons                  CC0 1.0              runtime/web/src/
-                                                     glyphs.generated.ts,
+                                                     glyphs.ts,
                                                      social-brands.ts,
                                                      runtime/android/so/oxy/
                                                      bloom/ui/SocialBrands.kt

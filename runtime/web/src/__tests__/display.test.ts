@@ -41,7 +41,7 @@ import {
   VStack,
 } from '../index';
 import { avatarInitial, avatarTintForName } from '../display';
-import { RiChat3Line } from '../glyphs.generated';
+import { RiChat3Line } from '../glyphs';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
 function drawn(build: () => unknown): string {

@@ -27,7 +27,7 @@
 import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
-import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs.generated';
+import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs';
 import type { DestinationAvatarValue } from './bottom-bar';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';

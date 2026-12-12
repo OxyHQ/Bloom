@@ -20,7 +20,7 @@
 // - **`.countStyle(.reviews)`** draws `· 128 reviews` for `(128)`; `.showsValue(false)` hides the number, which the name keeps.
 
 import { bind, el, variant } from './core';
-import { RiStarFill } from './glyphs.generated';
+import { RiStarFill } from './glyphs';
 import { color, space } from './modifiers';
 import { type BloomElement, Icon, own } from './nodes';
 import { $v, type Value } from './reactive';

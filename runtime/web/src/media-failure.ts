@@ -5,7 +5,7 @@
 // (`video-controls.ts`), an avatar keeps its own disc. A size of an Oxy picture that fails is asked again as the original first
 // (`rendition-fallback.ts`, which stops that `error` before it reaches here): only the original's own failure is the picture's.
 
-import { RiImageLine } from './glyphs.generated';
+import { RiImageLine } from './glyphs';
 import { Icon } from './nodes';
 
 /** The class a box takes while its picture has failed (its rules: `nodes.css`, `needs:bl-media-failed`). */

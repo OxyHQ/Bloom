@@ -23,8 +23,6 @@ module.exports = {
   testMatch: ['<rootDir>/test/**/*.test.ts'],
   moduleFileExtensions: ['ts', 'js', 'json', 'bloom'],
   transform: {
-    // The DOM runtime's Markdown parsers' bundle (`markdown-parser.generated.js`) is an ES module: Babel makes it CommonJS, as it does a `.bloom` module's TS.
-    'markdown-parser\\.generated\\.js$': [require.resolve('babel-jest'), BLOOM_BABEL],
     '^.+\\.ts$': [
       'ts-jest',
       { tsconfig: { module: 'commonjs', esModuleInterop: true, skipLibCheck: true } },

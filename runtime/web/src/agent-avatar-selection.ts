@@ -5,7 +5,7 @@
 
 import { bind, doc, el } from './core';
 import { AVATAR_SIZES, Face } from './agent-avatar';
-import { RiCheckLine } from './glyphs.generated';
+import { RiCheckLine } from './glyphs';
 import type { BloomElement } from './nodes';
 import { callback, type Value } from './reactive';
 
