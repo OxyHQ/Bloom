@@ -7,6 +7,8 @@ use bloom_lang::{Options, compile};
 
 const SHELL: &str = include_str!("../../../../ui/Sources/AppShell/AppShell.bloom");
 const DECK: &str = include_str!("../../../../ui/Sources/Deck/Deck.bloom");
+/// The Deck's views, apart from its state (`Deck.bloom`).
+const DECK_VIEW: &str = include_str!("../../../../ui/Sources/Deck/DeckView.bloom");
 
 /// The shell compiled on a thread with a main thread's stack: the checker recurses deep on a long file and a test thread's 2 MiB is not enough in
 /// a debug build (the build's pool and `bloom dev web`'s watcher have 8 MiB).
@@ -42,6 +44,7 @@ fn package(name: &str) -> PathBuf {
         }
     }
     std::fs::write(root.join("Sources/Deck/Deck.bloom"), DECK).unwrap();
+    std::fs::write(root.join("Sources/Deck/DeckView.bloom"), DECK_VIEW).unwrap();
     root
 }
 
@@ -103,11 +106,11 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
 #[test]
 fn the_deck_draws_its_row_panels_dividers_and_grips() {
     let root = package("deck");
-    let path = root.join("Sources/Deck/Deck.bloom");
+    let path = root.join("Sources/Deck/DeckView.bloom");
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
-        .spawn(move || compile(DECK, &path.to_string_lossy(), &options))
+        .spawn(move || compile(DECK_VIEW, &path.to_string_lossy(), &options))
         .unwrap()
         .join()
         .unwrap();
