@@ -1371,6 +1371,9 @@ fun Text(
   // `.contentTransition(.numeric, value)`: each change of the text rolls in (`RollingText`), up when `value` rose.
   contentTransition: ContentTransition? = null,
   contentTransitionValue: Any? = null,
+  // The chain's `.animation` timing, its length and its curve: the roll plays over it, as on the web.
+  contentTransitionDuration: Double? = null,
+  contentTransitionCurve: List<Double>? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1384,7 +1387,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   if (wordBreak != null) style = wordBreak.apply(style)
   if (contentTransition != null) {
-    RollingText(textCase?.apply(text) ?: text, wholePx(style), contentTransition, contentTransitionValue, modifier.bloomLink(link))
+    RollingText(textCase?.apply(text) ?: text, wholePx(style), contentTransition, contentTransitionValue, modifier.bloomLink(link), contentTransitionDuration, contentTransitionCurve)
     return
   }
   val drawn = @Composable {

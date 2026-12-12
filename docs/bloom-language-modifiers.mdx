@@ -2538,7 +2538,7 @@ PostRow(post).onVisible { visible in visible ? impressions.setVisible(post.id, a
 
 ### `contentTransition`
 
-How a change of the text plays, up when `direction` rose and down when it fell: `roll` rolls the old text out and the new one in; `numeric` (SwiftUI's `.contentTransition(.numericText(value:))`) rolls each character that changed, aligned from the end as a number's places are, the rest staying put. Over the view's `.animation` timing on the web, else (and on Android) `roll`; the first text and reduced motion set it at once. Drawn by SwiftUI, the DOM (`content-transition.ts`) and Compose (`RollingText`).
+How a change of the text plays, up when `direction` rose and down when it fell: `roll` rolls the old text out and the new one in; `numeric` (SwiftUI's `.contentTransition(.numericText(value:))`) rolls each character that changed, aligned from the end as a number's places are, the rest staying put. Over the view's `.animation` timing (its length and curve), else `roll`; the first text and reduced motion set it at once. Drawn by SwiftUI, the DOM (`content-transition.ts`) and Compose (`RollingText`).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [contentTransition](bloom-language-tokens.mdx#contenttransition); a value (optional)

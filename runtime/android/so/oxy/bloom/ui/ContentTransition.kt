@@ -37,8 +37,6 @@ internal fun rollsUp(before: Any?, value: Any?): Boolean =
 /** What a rolling text last drew: its text, the value it was drawn at, and which way its last change went. */
 private class RollState(var text: String, var value: Any?, var up: Boolean = true)
 
-private val RollEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-private const val ROLL_MS = 400
 
 /** [text] in [style] (the `Text`'s own, its colour and face resolved), each change rolling in as [mode] says. */
 @Composable
@@ -48,7 +46,13 @@ internal fun RollingText(
   mode: ContentTransition,
   value: Any?,
   modifier: Modifier = Modifier,
+  // The view's `.animation` timing, its length in milliseconds and its cubic-bezier: the roll plays over it (`rollTiming`), else
+  // over `roll`. Numbers, not the standard library's `Animation`, which an app that never names it does not compile.
+  duration: Double? = null,
+  curve: List<Double>? = null,
 ) {
+  val timing = rollTiming(duration, curve)
+  val easing = CubicBezierEasing(timing.x1, timing.y1, timing.x2, timing.y2)
   val state = remember { RollState(text, value) }
   // A change of the text: which way it went, from the value it was last drawn at (the composition that hands it is the one that
   // draws it).
@@ -68,8 +72,8 @@ internal fun RollingText(
           modifier = Modifier.clipToBounds(),
           transitionSpec = {
             val up = state.up
-            val spec = tween<androidx.compose.ui.unit.IntOffset>(ROLL_MS, easing = RollEasing)
-            val fade = tween<Float>(ROLL_MS, easing = RollEasing)
+            val spec = tween<androidx.compose.ui.unit.IntOffset>(timing.durationMs, easing = easing)
+            val fade = tween<Float>(timing.durationMs, easing = easing)
             (slideInVertically(spec) { h -> if (up) h else -h } + fadeIn(fade)) togetherWith
               (slideOutVertically(spec) { h -> if (up) -h else h } + fadeOut(fade))
           },
