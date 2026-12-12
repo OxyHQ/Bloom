@@ -1,0 +1,115 @@
+import Scope
+
+/// Who the tests sign in: an account's id, "" for nobody, none while the session is not known yet.
+final class FakeSession {
+  var account: String? = ""
+}
+
+let session = FakeSession()
+
+func signIn(_ account: String?) {
+  AccountScope.shared.follow { session.account }
+  session.account = account
+}
+
+test("each account has its own copy, kept while another is in front") {
+  signIn("a")
+  Likes.shared.like("p1")
+  #expect(Likes.shared.account == "a")
+  #expect(Likes.shared.liked == ["p1"])
+  signIn("b")
+  #expect(Likes.shared.account == "b")
+  #expect(Likes.shared.liked.isEmpty)
+  Likes.shared.like("p2")
+  signIn("a")
+  #expect(Likes.shared.liked == ["p1"])
+  signIn("b")
+  #expect(Likes.shared.liked == ["p2"])
+  signIn("")
+  #expect(Likes.shared.liked.isEmpty)
+}
+
+test("an account that leaves the device takes its copy with it") {
+  signIn("c")
+  Likes.shared.like("p3")
+  signIn("d")
+  AccountScope.shared.forget("c")
+  signIn("c")
+  #expect(Likes.shared.liked.isEmpty)
+  Likes.shared.like("p4")
+  AccountScope.shared.forgetAll()
+  #expect(Likes.shared.liked.isEmpty)
+}
+
+test("a store kept only while its account is in front is made anew when it comes back") {
+  signIn("a")
+  Sheet.shared.open = true
+  signIn("b")
+  #expect(!Sheet.shared.open)
+  signIn("a")
+  #expect(!Sheet.shared.open)
+}
+
+test("a store keeps its limit of accounts, the one longest out of front going first") {
+  signIn("x")
+  _ = Recent.shared
+  signIn("y")
+  _ = Recent.shared
+  signIn("x")
+  _ = Recent.shared
+  signIn("z")
+  _ = Recent.shared
+  #expect(Recent.held == ["x", "z"])
+}
+
+test("a cold boot is drawn for the account last in front") {
+  signIn("e")
+  #expect(AccountScope.shared.key == "e")
+  signIn(none)
+  #expect(AccountScope.shared.key == "e")
+  signIn("")
+  #expect(AccountScope.shared.key == "")
+  signIn(none)
+  #expect(AccountScope.shared.key == "")
+}
+
+test("a store persisted per account starts with what the unscoped store held, and goes with its account") {
+  KeyValueStore(name: "scope.drafts").set("hello", for: "draft")
+  signIn("f")
+  #expect(Drafts.shared.store.string("draft") == "hello")
+  #expect(KeyValueStore(name: "scope.drafts").string("draft") == none)
+  signIn("g")
+  #expect(Drafts.shared.store.string("draft") == none)
+  Drafts.shared.store.set("mine", for: "draft")
+  AccountScope.shared.forget("f")
+  #expect(KeyValueStore(name: "scope.drafts@f").string("draft") == none)
+  #expect(KeyValueStore(name: "scope.drafts@g").string("draft") == "mine")
+}
+
+test("a scoped client sends nothing once its account left, a cancellation") {
+  signIn("h")
+  let client = HTTPClient(baseURL: URL.parse("http://127.0.0.1:9") ?? fatal("url")).scoped()
+  #expect(client.account == "h")
+  signIn("i")
+  var refused: String? = none
+  var cancelled = false
+  do {
+    _ = try await client.send(.get, "anything")
+  } catch {
+    if let left = error as? AccountLeft { refused = left.account }
+    cancelled = isCancelled(error)
+  }
+  #expect(refused == "h")
+  #expect(cancelled)
+}
+
+test("a sign-out that leaves some accounts on the device keeps only theirs") {
+  signIn("j")
+  Likes.shared.like("p5")
+  signIn("k")
+  Likes.shared.like("p6")
+  AccountScope.shared.keep(only: ["k"])
+  #expect(Likes.shared.liked == ["p6"])
+  signIn("j")
+  #expect(Likes.shared.liked.isEmpty)
+}

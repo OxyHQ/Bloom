@@ -1,0 +1,39 @@
+// A screen drawn for the account in front (`PerAccount`) over a counter with `@State`: `per-account.test.ts` presses it, switches the
+// account the scope follows and reads the counter again, as an app's account switcher does.
+
+/// Who is in front for the test: what `AccountScope` follows.
+@Observable
+public final class PerAccountFront {
+  public static let shared = PerAccountFront()
+  public var account: String? = "a"
+
+  public func set(_ account: String?) { self.account = account }
+}
+
+/// Puts `account` in front.
+public func frontPerAccount(_ account: String?) {
+  PerAccountFront.shared.set(account)
+}
+
+/// Follows the test's account.
+public func followPerAccountFront() {
+  AccountScope.shared.follow { PerAccountFront.shared.account }
+}
+
+struct PerAccountCounter: View {
+  @State private var count: Int = 0
+
+  var body: some View {
+    Button("count \(count)") { count += 1 }
+      .testID("counter")
+  }
+}
+
+public struct PerAccountScreen: View {
+  public var body: some View {
+    VStack {
+      Text("key \(AccountScope.shared.key)").testID("key")
+      PerAccount { PerAccountCounter() }
+    }
+  }
+}

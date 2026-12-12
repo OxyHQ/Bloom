@@ -91,6 +91,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Presentation.bloom", include_str!("../../../../stdlib/Bloom/Presentation.bloom")),
     ("Dialogs.bloom", include_str!("../../../../stdlib/Bloom/Dialogs.bloom")),
     ("Data.bloom", include_str!("../../../../stdlib/Bloom/Data.bloom")),
+    // The account an app shows now and what belongs to it (`AccountScope`, `AccountScoped`, `PerAccount`, `HTTPClient.scoped()`).
+    ("AccountScope.bloom", include_str!("../../../../stdlib/Bloom/AccountScope.bloom")),
+    // `PerAccount`, a screen drawn for the account in front: a view, apart from the view-free `AccountScope`.
+    ("AccountViews.bloom", include_str!("../../../../stdlib/Bloom/AccountViews.bloom")),
     ("Documents.bloom", include_str!("../../../../stdlib/Bloom/Documents.bloom")),
     // `DocumentPicker`'s native interface, which no module imports (`document-picker.ts` calls
     // its bridge), so a web build carries no TurboModule.

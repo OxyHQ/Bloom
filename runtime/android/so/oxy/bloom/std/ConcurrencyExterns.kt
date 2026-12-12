@@ -97,7 +97,17 @@ internal suspend fun <T> settlesWithin(ms: Double, handle: TaskHandle<T>): Boole
 
 internal suspend fun <T> awaitAll(values: List<Pending<T>>): List<T> = values.map { it.deferred }.let { kotlinx.coroutines.awaitAll(*it.toTypedArray()) }
 
-internal fun isCancellation(error: Throwable): Boolean = error is CancellationException
+internal fun isCancellation(error: Throwable): Boolean = error is CancellationException || error is AccountLeftException
+
+/**
+ * What a scoped client's request throws once its account is no longer in front (AccountScope.bloom): a cancellation to Bloom
+ * (`isCancelled`), but a plain exception to the coroutines, so it never cancels the task that made the request.
+ */
+class AccountLeftException(val account: String) : Exception("The account $account is no longer in front")
+
+internal fun accountLeftError(account: String): Throwable = AccountLeftException(account)
+
+internal fun accountLeftOf(error: Throwable): String? = (bloomThrown(error) as? AccountLeftException)?.account ?: (error as? AccountLeftException)?.account
 
 internal fun <T> channel(): Channel<T> = Channel()
 

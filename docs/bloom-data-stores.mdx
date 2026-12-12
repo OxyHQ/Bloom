@@ -97,10 +97,47 @@ and as `mutableStateOf` fields in Kotlin. A `.bloom` view reads `TrendsStore.sha
   storage only TS has) is an `@ObservationIgnored` closure with no default (`= none`). The TS facade
   sets it once, at load, and the Android host sets the Bloom reader. A Bloom default would put its
   HTTP client and decoders on every web boot that never uses them.
-- **Resets are methods.** The account switch calls `resetViewerState()` through the facade, as it
-  called the old store.
+- **The viewer's state is one per account.** See below: a store of what the viewer did is an
+  `AccountScoped` store, never a `static let shared` that an account switch has to remember to reset.
 - **Data helpers live with the data.** A store's file and its reader import no view file. A view
   file pulls its UI into everything that imports it, and a store sits on the boot path.
+
+## The viewer's state: one per account
+
+An app whose person switches accounts (Oxy's account switcher) shows one account at a time, and
+nothing one account did is ever drawn for another: a like, a follow, a vote, a draft, a badge, a menu
+that says "your post", a page read as them. Bloom holds that rule in one place, `AccountScope`
+(`stdlib/Bloom/AccountScope.bloom`), which the app's account keeps (oxy's `OxyAccount` calls
+`AccountScope.shared.follow` as it is made, and forgets an account that signs out of the device):
+
+```bloom
+@Observable
+public final class Likes {
+  static let scoped = AccountScoped { _ in Likes() }
+  /// The store of the account in front.
+  public static var shared: Likes { scoped.current }
+  public private(set) var liked: [String: Bool] = [:]
+}
+```
+
+- **A store per account.** `Likes.shared` is the copy of the account in front, made the first time
+  that account reads it. While another account is in front it is kept as it was and never drawn, so
+  switching back finds it at once; an account that leaves the device takes its copy with it. What
+  lasts only while an account is shown (a sheet that is open, a handoff between screens) is
+  `AccountScoped(.whileInFront)`, made anew each time the account comes back. A store persisted on
+  the device keeps one store per account (`accountStore(name, account)`).
+- **What anyone sees the same is shared.** A post's counts, who wears a check, who is live, a
+  translation: one store for every account, read once whoever is in front.
+- **Screens are drawn for one account.** `PerAccount { RouteScreen(route: route) }` makes the screen
+  again when another account comes in front: its `@State` is fresh, its tasks are cancelled and its
+  reads run again as the new account, while the navigation stack keeps its place.
+- **Requests belong to one account.** `client.scoped()` binds a client to the account in front:
+  once another is, a request it would send is not sent and throws `AccountLeft.error(account)`, a
+  cancellation (`isCancelled`). A request already sent is answered into the store of the account that
+  asked. A store shared by every account holds an unscoped client.
+- **A view outside the screens reads the store where it draws it**
+  (`private var likes: Likes { Likes.shared }`), never a `let` taken once: the shell and the sheets
+  are not made again when the account changes.
 
 ## The TS facade
 
