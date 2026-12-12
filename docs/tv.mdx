@@ -8,7 +8,9 @@ order: 98
 
 **Status:** approved by the owner on 2026-12-12 ("Bloom gets TV support, starting with Android TV / Google TV, and Mention ships a
 Watch-only TV app"), with SwiftUI's focus names and one package with a TV-only bundle on Play's Android TV track. Built so far: §2's
-focus (Android and the web), with the Button's inverted fill and the scrolls' pivot on Android; the rest is the plan. tvOS waits for iOS, which is paused.
+focus (Android and the web), with the Button's inverted fill and the scrolls' pivot on Android; §1's TV bundle (`app.tv`,
+`bloom build android --tv`, the `.tv.bloom` files, the manifest, the TV host) and §3's overscan; the rest is the plan. tvOS waits for
+iOS, which is paused.
 
 Bloom owns every pattern here (the focus, the focus look, the TV shell, the player's remote, the sign-in screen); an app only uses them.
 
@@ -19,22 +21,30 @@ TV is not a new target or language. `bloom.json` declares it:
 ```json
 "app": {
   "id": "org.mention.app",
-  "tv": { "banner": "assets/tv-banner.png", "routes": ["watch/**", "search", "@[username]/(tabs)/watch", "tv/**"] }
+  "tv": { "banner": "assets/tv-banner.png" }
 }
 ```
 
-`bloom build android --tv` builds the TV bundle from the same sources (`android.rs` `project()`, gated on `AppSettings.tv`):
+`bloom build android --tv` builds the TV bundle from the same sources (`android.rs` `project()`, gated on `Program.tv`), in
+`.bloom/native/android-tv` and `.bloom/dist/android-tv`, apart from the phone's:
 
-- **Manifest:** `MainActivity` takes `android.intent.category.LEANBACK_LAUNCHER`; `android:banner` (320 × 180, written by
-  `androidres` from `tv.banner`); `<uses-feature android:name="android.software.leanback" android:required="true"/>` and
-  `android.hardware.touchscreen` `required="false"`. Stdlib features the TV bundle compiles (Camera…) mark their hardware not required.
-- **Routes:** only `tv.routes` are compiled; a `.tv.bloom` file wins over `.native.bloom` (`app/_layout.tv.bloom` is the TV root),
-  as `.web.bloom` does on the web. A route outside the list is a build error where something links to it, not a dead screen.
-- **Host:** the same generated `MainActivity`, with the TV host: dark theme by default, no edge-to-edge bars to pad, the overscan-safe
-  area as its safe-area insets (§3), the D-pad focus owner (§2), and keys routed as today (`BloomShortcuts.dispatch`, then the focused view).
+- **Manifest:** `MainActivity` takes `android.intent.category.LEANBACK_LAUNCHER` (not `LAUNCHER`); `android:banner` (`tv.banner`, a
+  320 × 180 PNG checked and copied into `drawable-xhdpi`); `<uses-feature android:name="android.software.leanback" android:required="true"/>`
+  and `android.hardware.touchscreen` `required="false"`. Stdlib features the TV bundle compiles mark their hardware not required (the
+  camera and the microphone, as on the phone; the GPS on TV). The `versionCode` is `build:` plus 1 000 000 000 (§6).
+- **Files:** of a file's platform alternatives the TV bundle compiles `X.tv.bloom`, else `X.android.bloom`, `X.native.bloom`, `X.bloom`
+  (`app/_layout.tv.bloom` is the TV root, declaring the view `_layout.bloom` declares), as `.web.bloom` does on the web; a `.tv.bloom`
+  file enters no other build.
+- **Routes:** every route compiles; the TV root links only to the TV's screens. Leaving the others out of the bundle (`tv.routes`, a
+  route outside the list a build error where something links to it) comes when the routes' generated files are per build.
+- **Host:** the same generated `MainActivity`, with the TV host (`Tv.kt`): the dark scheme unless the app sets one, a dark window
+  before the first frame, `Colors.page` to the screen's edges, the overscan as the window's safe-area insets (§3), the D-pad focus owner
+  (§2), and keys routed as today (`BloomShortcuts.dispatch`, then the focused view).
 - **Dependencies:** none new for focus (Compose foundation's focus APIs). `androidx.tv:tv-material` is **not** used: its cards and
   surfaces draw their own glow and shapes, and Bloom has one Surface and no shadows.
-- `Viewport.shared.tv` is true in the TV bundle (the web reads it later from the device), so a shared view can choose a TV structure.
+- `Viewport.shared.tv` is true on a TV (Android's UI mode is television; the web's screen has no pointer, `(pointer: none)`), so a
+  shared view can choose a TV structure.
+- Held by `compiler/crates/native/tests/android_tv.rs` (the manifest, the code, the host, the file chosen) and `bloom_json.rs`.
 
 ## 2. Focus
 
@@ -68,10 +78,12 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 ## 3. The 10-foot layout
 
 - A 1080p TV is 960 × 540 dp, so the existing spacing scale and text styles already read at 10 feet; no app writes a TV number.
-- **Overscan:** the TV host reports the safe area as 5 % of the screen (48 dp × 27 dp on 960 × 540) as the window's safe-area insets, so
-  `.safeAreaPadding()` and every Bloom bar keep content inside it. The percentage is one constant in the spec.
-- **Type:** a `tv` column in `scales.textStyle` raises the body and caption roles where a phone size is too small at 10 feet; generated, as
-  the other text styles.
+- **Overscan:** the TV host reports the safe area as 5 % of the screen (48 dp × 27 dp on 960 × 540) as the window's safe-area insets
+  (`BloomTv.install` raises the system bars' insets to it before the first frame, so Compose's `WindowInsets.safeDrawing` holds it), so
+  `.safeAreaPadding()` and every Bloom bar keep content inside it. The percentage is one constant in the spec (`spec.tv.overscan`,
+  `TvScreen.overscan`).
+- **Type:** no TV column. Bloom's sizes already meet TV's: TV Material's body is 14 sp and its smallest label 10 sp; Bloom's body is 15, its
+  caption 12. A role that reads too small on a real TV gets its own size then, measured, not guessed.
 - Layout stays flow (stacks, `gap`, padding); a TV screen is a vertical scroll of sections.
 
 ## 4. The TV player
@@ -131,8 +143,8 @@ beside it, previous and next as round buttons); Clips full screen the same way; 
 
 ## 7. Phases
 
-1. Focus primitives (§2) and the focus look, on Compose; golden and unit tests.
-2. `app.tv` and `bloom build android --tv` (§1), the overscan insets and the `tv` text styles (§3).
+1. Focus primitives (§2) and the focus look, on Compose; golden and unit tests. Done.
+2. `app.tv` and `bloom build android --tv` (§1), the overscan insets (§3). Done.
 3. The TV player (§4).
 4. BloomUI's TV shell and the sign-in screen (§5).
 5. Mention: `_layout.tv.bloom` and the screens (§6), CI's TV bundle and the TV track in `android-release.yml`.

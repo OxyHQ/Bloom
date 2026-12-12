@@ -228,6 +228,9 @@ pub struct AppSettings {
     /// Android's adaptive launcher icon (`adaptiveIcon: AdaptiveIcon(…)`), as Expo's
     /// `android.adaptiveIcon`: what Android 8+ masks to the launcher's shape.
     pub adaptive_icon: Option<AdaptiveIcon>,
+    /// `tv: TV(banner: "assets/tv-banner.png")`: the app has a TV bundle (`bloom build android --tv`, docs/tv.mdx): the same
+    /// sources on Android TV and Google TV, its `.tv.bloom` files first.
+    pub tv: Option<TvSettings>,
     /// The launch background, `#RRGGBB`; by default white.
     pub splash: Option<String>,
     /// `title:`: the page's title where it says more than the app's name (`"Mention: a social
@@ -367,6 +370,7 @@ pub(crate) const APP_LABELS: &[&str] = &[
     "shareTarget",
     "icon",
     "adaptiveIcon",
+    "tv",
     "splash",
     "splashImage",
     "description",
@@ -554,6 +558,18 @@ pub struct AdaptiveIcon {
     /// A PNG, or a colour (`#RRGGBB`).
     pub background: Option<String>,
     pub monochrome: Option<String>,
+}
+
+/// `tv: TV(banner: "…")`: what the TV bundle says beyond the phone's (docs/tv.mdx, section 1).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TvSettings {
+    /// The TV launcher's banner, a 320 × 180 PNG relative to the package root (`android:banner`, in `drawable-xhdpi`).
+    pub banner: String,
+}
+
+impl TvSettings {
+    /// The banner's size in pixels, as Android TV's launcher draws it from `drawable-xhdpi`.
+    pub const BANNER: (u32, u32) = (320, 180);
 }
 
 /// A file of an Android project's `res/`: copied from the package, scaled from one of its PNGs, or
@@ -1858,6 +1874,9 @@ impl Eval<'_> {
         if let Some(v) = self.take(&mut args, "shareTarget") {
             settings.share_target = self.share_target(v);
         }
+        if let Some(v) = self.take(&mut args, "tv") {
+            settings.tv = self.tv(v);
+        }
         if let Some(v) = self.take(&mut args, "build") {
             match v.value {
                 Value::Int(n) if n > 0 && n <= i64::from(u32::MAX) => settings.build = Some(n as u32),
@@ -2309,6 +2328,31 @@ impl Eval<'_> {
             types.push("text/*".to_string());
         }
         Some(ShareTarget { path, types })
+    }
+
+    /// `TV(banner: "…png")`.
+    fn tv(&mut self, value: Spanned) -> Option<TvSettings> {
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "TV") {
+            self.error(
+                Diagnostic::error("B0811", value.span, "`tv:` is a `TV(…)`")
+                    .label("expected `TV(banner: \"…png\")`")
+                    .help("write `tv: TV(banner: \"assets/tv-banner.png\")`, a 320 × 180 PNG")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        let mut args = self.labeled(value, "TV", None, &["banner"])?;
+        let (banner, span) =
+            self.required(&mut args, "banner", "TV").and_then(|v| self.string(v, "`banner:`"))?;
+        if !banner.to_ascii_lowercase().ends_with(".png") {
+            self.error(
+                Diagnostic::error("B0811", span, format!("`banner:` \"{banner}\" is not a .png"))
+                    .label("expected the TV launcher's banner, a 320 × 180 PNG")
+                    .help("name a PNG of the package, relative to its root, such as `banner: \"assets/tv-banner.png\"`")
+                    .toolchain(SPEC),
+            );
+        }
+        Some(TvSettings { banner })
     }
 
     /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.

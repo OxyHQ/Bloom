@@ -1995,8 +1995,8 @@ pub(crate) fn exports_of(from: &Path, specifier: &str, options: &Options) -> Vec
     out.into_iter().collect()
 }
 
-/// The platforms a file may be written for (`X.native.bloom`, Metro's platform extensions).
-pub const PLATFORMS: &[&str] = &["native", "ios", "android", "web"];
+/// The platforms a file may be written for (`X.native.bloom`, Metro's platform extensions), and the TV bundle's (`X.tv.bloom`, docs/tv.mdx).
+pub const PLATFORMS: &[&str] = &["native", "ios", "android", "web", "tv"];
 
 /// `dir/X` for a platform file `dir/X.<platform>.bloom`.
 pub fn platform_base(path: &Path) -> Option<PathBuf> {
@@ -2005,16 +2005,18 @@ pub fn platform_base(path: &Path) -> Option<PathBuf> {
     (PLATFORMS.contains(&platform) && !base.is_empty()).then(|| path.with_file_name(base))
 }
 
-/// `files` as `platform` (`android`, `ios`) compiles them: of a set of alternatives, its own file, else the `native` one, else the default; a
-/// file of another platform is left out (as Metro picks them).
+/// `files` as `platform` (`android`, `ios`, `tv`) compiles them: of a set of alternatives, its own file, else the `native` one, else the default; a
+/// file of another platform is left out (as Metro picks them). The TV bundle is an Android build: its `tv` file, else `android`'s, else
+/// `native`'s, else the default; a `tv` file enters no other build.
 pub fn for_platform(files: Vec<PathBuf>, platform: &str) -> Vec<PathBuf> {
     let rank = |p: &Path| -> Option<u8> {
         let stem = p.file_name()?.to_str()?.strip_suffix(".bloom")?;
         match stem.rsplit_once('.').filter(|(base, x)| PLATFORMS.contains(x) && !base.is_empty()) {
             Some((_, x)) if x == platform => Some(0),
-            Some((_, "native")) if platform != "web" => Some(1),
+            Some((_, "android")) if platform == "tv" => Some(1),
+            Some((_, "native")) if platform != "web" => Some(2),
             Some(_) => None,
-            None => Some(2),
+            None => Some(3),
         }
     };
     let key = |p: &Path| platform_base(p).unwrap_or_else(|| p.with_extension(""));
@@ -2117,6 +2119,24 @@ impl OwnFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_build_takes_its_platforms_file_and_the_tv_bundle_its_own_first() {
+        let files =
+            |names: &[&str]| names.iter().map(|n| PathBuf::from(format!("/p/{n}.bloom"))).collect::<Vec<_>>();
+        let all =
+            files(&["Shelf", "Shelf.tv", "Row", "Row.android", "Card", "Card.native", "Card.web", "Rail.tv"]);
+        let chosen = |platform: &str| -> Vec<String> {
+            for_platform(all.clone(), platform)
+                .iter()
+                .map(|p| p.file_name().unwrap().to_string_lossy().trim_end_matches(".bloom").to_string())
+                .collect()
+        };
+        assert_eq!(chosen("tv"), ["Card.native", "Rail.tv", "Row.android", "Shelf.tv"]);
+        assert_eq!(chosen("android"), ["Card.native", "Row.android", "Shelf"]);
+        assert_eq!(chosen("web"), ["Card.web", "Row", "Shelf"]);
+        assert_eq!(platform_base(Path::new("/p/Shelf.tv.bloom")), Some(PathBuf::from("/p/Shelf")));
+    }
 
     #[test]
     fn relative_specifiers() {

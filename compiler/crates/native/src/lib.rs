@@ -108,6 +108,8 @@ pub struct Program {
     pub app: bloom_lang::package::AppSettings,
     /// The package's directory, which `app`'s files are relative to.
     pub root: PathBuf,
+    /// The TV bundle (`bloom build android --tv`, docs/tv.mdx): its `.tv.bloom` files first, a TV launcher's manifest and the TV host.
+    pub tv: bool,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -824,6 +826,17 @@ pub fn load_modules_for_target(
     only: Option<&[String]>,
     target: Target,
 ) -> Result<Program, Vec<Problem>> {
+    load_program(dir, std, only, target, false)
+}
+
+/// [`load_modules_for_target`] for the app's TV bundle (`tv`, Android only): of a file's platform alternatives, `X.tv.bloom` first.
+pub fn load_program(
+    dir: &Path,
+    std: &[&str],
+    only: Option<&[String]>,
+    target: Target,
+    tv: bool,
+) -> Result<Program, Vec<Problem>> {
     // Absolute: the checker resolves the standard library's own imports (`./URL.bloom`) from
     // each file's path, which a relative package path breaks.
     let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -999,6 +1012,7 @@ pub fn load_modules_for_target(
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
     let platform_word = match target {
+        Target::KotlinCompose if tv => "tv",
         Target::KotlinCompose => "android",
         Target::SwiftUI => "ios",
     };
@@ -1115,7 +1129,7 @@ pub fn load_modules_for_target(
             .collect(),
     };
     if problems.is_empty() {
-        Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf() })
+        Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf(), tv })
     } else {
         Err(problems)
     }

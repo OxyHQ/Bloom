@@ -67,7 +67,7 @@ validation and completion.
 |---|---|
 | `name` | the package's name (required), which its app target takes |
 | `platforms` | the platforms the package builds for, as `app.platforms` takes them (all three when unsaid): a library says them here and stays a library (`"platforms": ["android", "web"]`); an app says them here or in `app`, not both. `bloom build <platform>` refuses a platform a `path:` dependency does not list, and `--lib` one the library does not |
-| `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
+| `app` | every field of `App(…)` below (id, version, build, displayName, schemes, links, icon, adaptiveIcon, tv, splash, permissions, queries…) and `platforms` (`{ "android": 26, "ios": 17, "web": true }` or `["android", "web"]`) |
 | `dependencies` | Bloom packages by name: a version (`from:`), or `{ "from" \| "exact" \| "path", "npm" }`; a `path` is relative to the package's real directory (symlinks followed), as Node and Cargo read it |
 | `bindings` | binding modules by name, `"pkg@x.y.z"`, their files in `bindings/<Name>/` |
 | `modules` | what a folder cannot say of its module, by name: `{ "FeedIsland": { "native": "island" } }` is `Package.bloom`'s `native: .island` (also compiled to the platform's own UI, hosted as a native island); a name no folder gives is B0816 |
@@ -435,7 +435,7 @@ so build a library of view-free modules.
 | `bloom check [--platform web,android,ios] [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module, then what each platform it builds for draws ([each platform's check](#each-platforms-check)); with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
-| `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. `bloom build android --check-only` writes the Android project and compiles its Kotlin, no APK: `bloom check --platform android` runs no kotlinc, so this is what a CI job or a pre-push hook runs to know the app builds on Android. |
+| `bloom build web\|android\|ios` | Compiles a standalone app for that platform. Use `--generate` for the native project and `--release` for a release build. `bloom build android --check-only` writes the Android project and compiles its Kotlin, no APK: `bloom check --platform android` runs no kotlinc, so this is what a CI job or a pre-push hook runs to know the app builds on Android. `--tv` builds the app's TV bundle instead (`app.tv`, [TV](./tv.mdx)), in `.bloom/native/android-tv` and `.bloom/dist/android-tv`. |
 | `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android\|ios` | Builds and runs a standalone app. On web, the command prints a loopback URL. Set `PORT` to choose its port. |
 | `bloom run go [--lan] [--port N] [--platform android\|ios] [--no-interactive]` | Serves the project to the BloomGO app ([BloomGO](bloomgo.mdx)): the QR code and link, a status line of the connected phones, one log line per rebuild and, on a terminal, the keys `a` `r` `c` `?` `q`. `bloom ir --go --out <dir>` writes the bundle. |
@@ -770,6 +770,11 @@ Native's own Gradle plugin (ADR 0002, section 7):
                              background: "assets/images/mention-icon_background.png",
                              monochrome: "assets/images/mention-icon_monochrome.png"),
   ```
+- **The TV bundle.** `tv: TV(banner:)` (`"tv": { "banner": "assets/tv-banner.png" }`) gives the app a TV bundle,
+  `bloom build android --tv` ([TV](./tv.mdx)): the same sources with each `X.tv.bloom` first (then `X.android.bloom`,
+  `X.native.bloom`, `X.bloom`; a `.tv.bloom` file enters no other build), a TV launcher's manifest (`LEANBACK_LAUNCHER`, the
+  banner, Leanback required, no touch screen required), `versionCode` `build:` plus 1 000 000 000, and the TV host (the
+  overscan as the safe area, the dark scheme by default). The banner is a 320 × 180 PNG.
 - **Deep links (the native host).** `bloom-native --android-project` writes an `ACTION_VIEW`
   filter for each of `schemes:` (`mention://p/42`), and one verified filter (`autoVerify`,
   Android App Links) for the `https` addresses of `links:`'s hosts. Each host's

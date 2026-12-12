@@ -1224,7 +1224,8 @@ if Viewport.shared.regular { Menu(…) } else { Slider(…) }
 it, so the other is never drawn (hidden) beside it. `regular` is a window at least 600 points wide (768 CSS pixels on the web) that is driven by a fine pointer on the web;
 anything else (a phone, a touch screen) is compact. `fits(width)` is a window at least `width` points wide, for a layout whose threshold is its own sum of widths (AppShell's
 sidebar folds to its rail where the expanded panel and the columns beside it no longer fit). Each is observed: a view that reads it is drawn again when the window crosses.
-Android reads the width when the app starts; the web follows the window (a media query for each threshold, nothing measured).
+Android reads the width when the app starts; the web follows the window (a media query for each threshold, nothing measured). `tv` is
+a TV, driven by a D-pad from across the room (docs/tv.mdx): a shared view may choose a TV structure by it.
 
 ### `final class Viewport`
 
