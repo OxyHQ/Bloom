@@ -15,6 +15,16 @@ import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
 import { applyShapeMask, SHAPE_VIEW_BOX, shapeOutline } from './shapes';
 import * as tokens from './tokens.generated';
+import {
+  chartNearestIndex,
+  PLOT_TONES,
+  monotoneTangents,
+  PlotMotion,
+  plotScrub,
+  plotSeries,
+  plotSliderState,
+  seriesAt,
+} from './plot-motion';
 
 /** The namespace of an SVG element (a `Sparkline`'s curve). */
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1253,23 +1263,12 @@ export function ProgressOutline(value: Value<number>, total?: Value<number>): Bl
 
 type Pt = { x: number; y: number };
 
-/** The sparkline's points in a `width` by `height` box, inset so the stroke is never clipped. */
-function sparklinePoints(
-  data: readonly number[],
-  width: number,
-  height: number,
-  inset: number,
-): Pt[] {
+/** A sparkline's values as fractions of their own span (0 the lowest, 1 the highest; a flat series on the middle line). */
+export function sparklineFractions(data: readonly number[]): number[] {
   if (data.length < 2) return [];
   const min = Math.min(...data);
   const span = Math.max(...data) - min;
-  const usableW = Math.max(0, width - inset * 2);
-  const usableH = Math.max(0, height - inset * 2);
-  return data.map((v, i) => ({
-    x: inset + (usableW * i) / (data.length - 1),
-    // A flat series sits on the middle line rather than the floor.
-    y: span === 0 ? height / 2 : inset + usableH * (1 - (v - min) / span),
-  }));
+  return data.map((v) => (span === 0 ? 0.5 : (v - min) / span));
 }
 
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -1284,25 +1283,10 @@ export function linePath(points: readonly Pt[], curved: boolean): string {
     for (let i = 1; i < n; i++) d += `L${r3(points[i]!.x)},${r3(points[i]!.y)}`;
     return d;
   }
-  const sign = (x: number) => (x < 0 ? -1 : 1);
-  const t = new Array<number>(n).fill(0);
-  for (let i = 1; i < n - 1; i++) {
-    const p0 = points[i - 1]!;
-    const p1 = points[i]!;
-    const p2 = points[i + 1]!;
-    const h0 = p1.x - p0.x;
-    const h1 = p2.x - p1.x;
-    const s0 = (p1.y - p0.y) / (h0 || (h1 < 0 ? -0 : 0));
-    const s1 = (p2.y - p1.y) / (h1 || (h0 < 0 ? -0 : 0));
-    const p = (s0 * h1 + s1 * h0) / (h0 + h1);
-    t[i] = (sign(s0) + sign(s1)) * Math.min(Math.abs(s0), Math.abs(s1), 0.5 * Math.abs(p)) || 0;
-  }
-  const slope2 = (a: Pt, b: Pt, tangent: number) => {
-    const h = b.x - a.x;
-    return h ? ((3 * (b.y - a.y)) / h - tangent) / 2 : tangent;
-  };
-  t[0] = slope2(points[0]!, points[1]!, t[1]!);
-  t[n - 1] = slope2(points[n - 2]!, points[n - 1]!, t[n - 2]!);
+  const t = monotoneTangents(
+    points.map((p) => p.x),
+    points.map((p) => p.y),
+  );
   for (let i = 1; i < n; i++) {
     const a = points[i - 1]!;
     const b = points[i]!;
@@ -1311,13 +1295,6 @@ export function linePath(points: readonly Pt[], curved: boolean): string {
   }
   return d;
 }
-
-const SPARK_TONES: Record<string, string> = {
-  accent: 'var(--chart-6-active, var(--primary))',
-  positive: 'var(--success-text)',
-  negative: 'var(--error-text)',
-  neutral: 'var(--faint-foreground)',
-};
 
 let sparklines = 0;
 
@@ -1331,8 +1308,11 @@ type SparklineOptions = {
  * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum and
  * maximum (72 by 28 by default), `.tint` its tone (`accent`, `positive`, `negative` or `neutral`), `.shape`
  * `curved` or `sharp`, `.filled(false)` without the soft fill under it. Decorative unless
- * `accessibilityLabel` names it as an image. The same curve the React chart cards draw. The SVG is built once;
- * a change of data, size or shape sets the paths' `d` once per turn (coalesced), and a tone is a CSS colour.
+ * `accessibilityLabel` names it as an image. It moves as a chart plot does (`plot-motion.ts`): drawn in from its leading edge
+ * the first time it has data, morphed from the line it shows when the data changes, neither under reduced motion; each frame
+ * sets its paths' `d`. The SVG is built once; a change of data, size or shape is drawn once per turn (coalesced), and a tone
+ * is a CSS colour. `.activeIndex($index)` makes it scrub (opt in): the point under the pointer, a finger's while it is drawn
+ * across, the arrow keys when it is focused.
  */
 export function Sparkline(
   data: Value<readonly number[]>,
@@ -1347,6 +1327,7 @@ export function Sparkline(
   let filled = true;
   let scheduled = false;
   const strokeWidth = 1.5;
+  const inset = strokeWidth + 1;
   const px = (v: string | number | undefined, fallback: number): number => {
     const css = length(v);
     return css !== undefined && css.endsWith('px') ? Number.parseFloat(css) || fallback : fallback;
@@ -1379,7 +1360,14 @@ export function Sparkline(
     stop.setAttribute('stop-opacity', opacity);
     gradient.appendChild(stop);
   }
-  defs.appendChild(gradient);
+  // The draw-in: the line and its fill shown up to `reveal` of the width.
+  const clip = doc().createElementNS(SVG_NS, 'clipPath');
+  clip.setAttribute('id', `${id}-reveal`);
+  const reveal = doc().createElementNS(SVG_NS, 'rect');
+  clip.appendChild(reveal);
+  defs.append(gradient, clip);
+  const line = doc().createElementNS(SVG_NS, 'g');
+  line.append(area, path);
   // `.activeIndex($index)`: the point the pointer is over (a finger's while it scrubs), a hairline down to the floor and a dot on it.
   const cursor = doc().createElementNS(SVG_NS, 'line');
   cursor.setAttribute('stroke', 'currentColor');
@@ -1390,11 +1378,21 @@ export function Sparkline(
   dot.setAttribute('fill', 'currentColor');
   dot.setAttribute('stroke', 'var(--background)');
   dot.setAttribute('stroke-width', '1.5');
-  svg.append(defs, area, path, cursor, dot);
-  let drawn: Pt[] = [];
+  svg.append(defs, line, cursor, dot);
+  let count = 0;
   let active: number | null = null;
+  const motion = new PlotMotion(() => paint());
+  const xAt = (f: number) => inset + Math.max(0, width - inset * 2) * f;
+  const yAt = (f: number) => inset + Math.max(0, height - inset * 2) * (1 - f);
   const mark = () => {
-    const at = active === null ? undefined : drawn[active];
+    const shown = motion.shown[0];
+    const at =
+      active !== null && shown && active >= 0 && active < count
+        ? (() => {
+            const x = count <= 1 ? 0.5 : active / (count - 1);
+            return { x: xAt(x), y: yAt(seriesAt(shown, x, curved)) };
+          })()
+        : undefined;
     for (const part of [cursor, dot]) (part as SVGElement).style.display = at ? '' : 'none';
     if (!at) return;
     cursor.setAttribute('x1', String(r3(at.x)));
@@ -1404,25 +1402,43 @@ export function Sparkline(
     dot.setAttribute('cx', String(r3(at.x)));
     dot.setAttribute('cy', String(r3(at.y)));
   };
+  /** One frame: the line where the motion has it, revealed as far as it has. */
+  const paint = () => {
+    const shown = motion.shown[0];
+    if (!shown || shown.xs.length < 2) return;
+    const points = shown.xs.map((x, i) => ({ x: xAt(x), y: yAt(shown.ys[i]!) }));
+    const d = linePath(points, curved);
+    path.setAttribute('d', d);
+    const last = points[points.length - 1]!;
+    area.setAttribute('d', `${d}L${r3(last.x)},${height}L${r3(points[0]!.x)},${height}Z`);
+    area.style.display = filled ? '' : 'none';
+    if (motion.reveal < 1) {
+      reveal.setAttribute('x', '-2');
+      reveal.setAttribute('y', '-2');
+      reveal.setAttribute('width', String(r3(2 + motion.reveal * width)));
+      reveal.setAttribute('height', String(height + 4));
+      line.setAttribute('clip-path', `url(#${id}-reveal)`);
+    } else {
+      line.removeAttribute('clip-path');
+    }
+    mark();
+  };
   const draw = () => {
     scheduled = false;
     e.style.width = `${width}px`;
     e.style.height = `${height}px`;
-    const points = sparklinePoints(series, width, height, strokeWidth + 1);
-    drawn = points;
-    mark();
-    if (points.length < 2) {
+    const fractions = sparklineFractions(series);
+    count = fractions.length;
+    motion.set(count < 2 ? [] : [plotSeries(fractions)], curved);
+    if (count < 2) {
       svg.remove();
+      mark();
       return;
     }
     svg.setAttribute('width', String(width));
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-    const line = linePath(points, curved);
-    path.setAttribute('d', line);
-    const last = points[points.length - 1]!;
-    area.setAttribute('d', `${line}L${r3(last.x)},${height}L${r3(points[0]!.x)},${height}Z`);
-    area.style.display = filled ? '' : 'none';
+    paint();
     if (svg.parentNode !== e) e.appendChild(svg);
   };
   // Data, options, shape and fill are bound one by one at build time: one draw for all of them.
@@ -1440,7 +1456,7 @@ export function Sparkline(
     width = px(o?.width, 72);
     height = px(o?.height, 28);
     if (o?.accessibilityLabel) {
-      e.setAttribute('role', 'img');
+      if (e.getAttribute('role') !== 'slider') e.setAttribute('role', 'img');
       e.setAttribute('aria-label', o.accessibilityLabel);
       e.removeAttribute('aria-hidden');
     }
@@ -1451,7 +1467,7 @@ export function Sparkline(
     // over any tone whatever the order of the chain.
     tint: (v: Value<string>) =>
       bind(v, (t) => {
-        e.style.setProperty('--bl-spark-tone', SPARK_TONES[t ?? 'accent'] ?? SPARK_TONES.accent!);
+        e.style.setProperty('--bl-spark-tone', PLOT_TONES[t ?? 'accent'] ?? PLOT_TONES.accent!);
       }),
     shape: (v: Value<string>) =>
       bind(v, (s) => {
@@ -1466,43 +1482,30 @@ export function Sparkline(
     activeIndex: (
       binding: readonly [Value<number | null | undefined>, (index: number | null) => unknown],
     ) => {
+      // A scrubbed sparkline is a slider to assistive tech, focusable, its point the value.
+      e.removeAttribute('aria-hidden');
+      const announce = () => plotSliderState(e, count, active, undefined);
       bind(binding[0], (v) => {
         active = typeof v === 'number' && Number.isInteger(v) ? v : null;
         mark();
+        announce();
       });
       const choose = (index: number | null) => {
         if (index !== active) void binding[1](index);
       };
-      // The point nearest the pointer across, in the line's own box (the SVG may be drawn at another size than its view box).
-      const nearest = (event: PointerEvent): number | null => {
-        if (drawn.length < 2) return null;
-        const box = svg.getBoundingClientRect();
-        if (box.width <= 0) return null;
-        const x = ((event.clientX - box.left) * width) / box.width;
-        let best = 0;
-        for (let i = 1; i < drawn.length; i++) {
-          if (Math.abs(drawn[i]!.x - x) < Math.abs(drawn[best]!.x - x)) best = i;
-        }
-        return best;
-      };
-      let pressed = false;
-      e.style.touchAction = 'pan-y';
-      e.addEventListener('pointerdown', (event) => {
-        pressed = true;
-        choose(nearest(event));
+      plotScrub(e, {
+        count: () => count,
+        current: () => active,
+        choose,
+        // The point nearest the pointer across, in the line's own box (the SVG may be drawn at another size than its view box).
+        pick: (event) => {
+          if (count < 2) return null;
+          const box = svg.getBoundingClientRect();
+          if (box.width <= 0) return null;
+          const x = ((event.clientX - box.left) * width) / box.width;
+          return chartNearestIndex(x, count, inset, width - inset);
+        },
       });
-      e.addEventListener('pointermove', (event) => {
-        // A mouse reads as it passes; a finger only while it is down (it scrubs).
-        if (event.pointerType === 'touch' && !pressed) return;
-        choose(nearest(event));
-      });
-      const release = (event: PointerEvent) => {
-        pressed = false;
-        if (event.pointerType === 'touch' || event.type !== 'pointerup') choose(null);
-      };
-      e.addEventListener('pointerup', release);
-      e.addEventListener('pointercancel', release);
-      e.addEventListener('pointerleave', release);
     },
   });
 }

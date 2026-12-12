@@ -47,6 +47,8 @@ export interface BloomElement extends HTMLElement {
   $inherited?: Record<string, () => void>;
   /** A `.onPress` of its own is on it (a `.onDoubleTap` then holds its single tap for the double-tap window). */
   $press?: boolean;
+  /** A run of its text changed (`Text`'s runs): a `.contentTransition` draws it (`content-transition.ts`). */
+  $text?: () => void;
 }
 
 /** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */
@@ -67,6 +69,7 @@ function runs(e: HTMLElement, parts: readonly Child[]): void {
       e.appendChild(t);
       bind(part as Value<unknown>, (v) => {
         t.data = v == null || v === false ? '' : String(v);
+        (e as BloomElement).$text?.();
       });
     } else {
       insert(e, part);

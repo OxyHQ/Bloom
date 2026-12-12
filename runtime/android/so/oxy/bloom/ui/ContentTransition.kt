@@ -1,0 +1,83 @@
+// `Text(…).contentTransition(.numeric, value)` on Android, as the web's `content-transition.ts` and SwiftUI's
+// `.contentTransition(.numericText(value:))` play it: when the text changes, each character that changed rolls out and its
+// successor rolls in (`numeric`, the characters aligned from the end, as a number's places are), or the whole text does (`roll`);
+// the characters that did not change stay put. Up when `value` rose (the new characters from below), down when it fell, over the
+// motion token `roll` (400 ms, out-expo). The first text is set as it is, and with the system's animations off every change is
+// (Compose's animations take the duration scale). Each character is a slot of its own in a row, clipped above and below; TalkBack
+// reads the whole text once.
+package so.oxy.bloom.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+
+/** How a text's change rolls in: the whole text (`roll`), or each character that changed (`numeric`). */
+enum class ContentTransition { roll, numeric }
+
+/** The way a change rolls: up when [value] rose from [before], down when it fell, up when either is not a number. */
+internal fun rollsUp(before: Any?, value: Any?): Boolean =
+  !(before is Number && value is Number && value.toDouble() < before.toDouble())
+
+/** What a rolling text last drew: its text, the value it was drawn at, and which way its last change went. */
+private class RollState(var text: String, var value: Any?, var up: Boolean = true)
+
+private val RollEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+private const val ROLL_MS = 400
+
+/** [text] in [style] (the `Text`'s own, its colour and face resolved), each change rolling in as [mode] says. */
+@Composable
+internal fun RollingText(
+  text: String,
+  style: TextStyle,
+  mode: ContentTransition,
+  value: Any?,
+  modifier: Modifier = Modifier,
+) {
+  val state = remember { RollState(text, value) }
+  // A change of the text: which way it went, from the value it was last drawn at (the composition that hands it is the one that
+  // draws it).
+  if (state.text != text) {
+    state.up = rollsUp(state.value, value)
+    state.text = text
+    state.value = value
+  }
+  val glyphs: List<String> =
+    if (mode == ContentTransition.numeric) text.codePoints().toArray().map { String(Character.toChars(it)) } else listOf(text)
+  Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
+    glyphs.forEachIndexed { i, glyph ->
+      // A slot is its place from the end: a number's places keep their slots when it grows or shrinks.
+      key(glyphs.size - 1 - i) {
+        AnimatedContent(
+          targetState = glyph,
+          modifier = Modifier.clipToBounds(),
+          transitionSpec = {
+            val up = state.up
+            val spec = tween<androidx.compose.ui.unit.IntOffset>(ROLL_MS, easing = RollEasing)
+            val fade = tween<Float>(ROLL_MS, easing = RollEasing)
+            (slideInVertically(spec) { h -> if (up) h else -h } + fadeIn(fade)) togetherWith
+              (slideOutVertically(spec) { h -> if (up) -h else h } + fadeOut(fade))
+          },
+          label = "roll",
+        ) { shown ->
+          BasicText(shown, style = style, maxLines = 1, softWrap = false)
+        }
+      }
+    }
+  }
+}

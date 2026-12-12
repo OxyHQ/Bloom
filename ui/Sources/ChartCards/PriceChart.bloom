@@ -1,0 +1,156 @@
+// PriceChart: a price over time, as a market's page draws it: the line in the colour of the way it went since the previous close
+// (the success text up, the error text down), the fill under it fading from that colour, the previous close a short-dashed line
+// across, the volume traded as bars along the floor when there is any, and the range chips under it (1D 1W 1M 1Y ALL).
+//
+//     @State private var hovered: Int? = none
+//
+//     PriceChart(
+//       points: history.map { PricePoint(label: $0.time, value: $0.price) },
+//       hovered: $hovered,
+//       ranges: [ChartRangeOption(id: "1d", label: "1D"), ChartRangeOption(id: "1w", label: "1W")],
+//       range: range,
+//       onRangeChange: { range = $0 },
+//       format: { $0.formatted(currency: "USD") },
+//     )
+//
+//   plot     Bloom's `ChartPlot` in its line look, sharp, `height` tall (168 by default) and the whole width, 24 above it for the
+//            scrub's label: the prices between their lowest and highest (and the previous close), 6% in from the plot's top and
+//            floor, or over its top 78% with the volume bars under them (their tallest 18% of the plot)
+//   chips    8 under the plot, across its whole width, each an equal share: a compact Bloom `Button` per range, plain, the one
+//            shown subtle and pressed (a toggle to assistive tech)
+//
+// It moves as `ChartPlot` does: drawn in the first time it has points, morphed from the line it shows to a range chosen or a
+// price that moved (its last point slides to the new price). Scrubbing it (the pointer, a finger drawn across it, the arrow keys)
+// sets `hovered` to the nearest point and draws its value and its label over the plot; the screen shows that point's price
+// meanwhile, and its latest again once the scrub ends. With no points it keeps its room and draws nothing, so the page does not
+// move when they land.
+
+/// One point of a `PriceChart`: its words (the time it was priced, as the scrub writes it), its price, and the volume traded then.
+public struct PricePoint: Equatable {
+  public let label: String
+  public let value: Double
+  public var volume: Double? = none
+}
+
+/// Where a price chart's line, its previous close and its volume bars stand, as fractions of the plot's height.
+public struct PriceChartScale: Equatable {
+  public let line: [Double]
+  public let reference: Double?
+  public let bars: [Double]
+}
+
+/// The room a price chart's line keeps from the plot's top and floor, and the share of the plot its volume bars may take.
+let PRICE_PLOT_INSET: Double = 0.06
+let PRICE_VOLUME_SHARE: Double = 0.18
+let PRICE_VOLUME_GAP: Double = 0.04
+
+/// The prices (and the previous close) between the plot's floor and top, `PRICE_PLOT_INSET` in from each, or above the volume bars
+/// when some point has a volume; a flat line on the middle. The bars are each volume over the largest, within their share.
+public func priceChartScale(_ points: [PricePoint], reference: Double?) -> PriceChartScale {
+  if points.isEmpty { return PriceChartScale(line: [], reference: none, bars: []) }
+  var low = points[0].value
+  var high = points[0].value
+  for p in points {
+    low = min(low, p.value)
+    high = max(high, p.value)
+  }
+  if let reference {
+    low = min(low, reference)
+    high = max(high, reference)
+  }
+  let volumes: [Double] = points.map { $0.volume ?? 0.0 }
+  var peak = 0.0
+  for v in volumes {
+    peak = max(peak, v)
+  }
+  let floor = peak > 0.0 ? PRICE_VOLUME_SHARE + PRICE_VOLUME_GAP : PRICE_PLOT_INSET
+  let top = 1.0 - PRICE_PLOT_INSET
+  return PriceChartScale(
+    line: points.map { priceChartPlace($0.value, low: low, high: high, floor: floor, top: top) },
+    reference: reference.map { priceChartPlace($0, low: low, high: high, floor: floor, top: top) },
+    bars: peak > 0.0 ? volumes.map { $0 / peak * PRICE_VOLUME_SHARE } : [],
+  )
+}
+
+/// `v` between `floor` and `top` as it stands between `low` and `high`; the middle for a flat range.
+func priceChartPlace(_ v: Double, low: Double, high: Double, floor: Double, top: Double) -> Double {
+  let span = high - low
+  return span > 0.0 ? floor + (top - floor) * (v - low) / span : (floor + top) / 2.0
+}
+
+/// Whether a price went up since its previous close (the first point's when there is none): the line's colour. Level is up.
+public func priceChartRose(_ points: [PricePoint], reference: Double?) -> Bool {
+  guard let last = points.last else { return true }
+  return last.value >= (reference ?? points[0].value)
+}
+
+/// The plot's height, and the room over it for the scrub's label.
+let PRICE_PLOT_HEIGHT: Double = 168.0
+let PRICE_LABEL_ROOM: Double = 24.0
+
+/// A price over time with its previous close, its volume and its range chips: Bloom's `ChartPlot` and `Button`s.
+public struct PriceChart: View {
+  /// The prices, oldest first.
+  public let points: [PricePoint]
+  /// The point the scrub stands on, for the screen to show its price; none at rest.
+  @Binding var hovered: Int?
+  /// The price the change is measured from, its dashed line across: the first point's by default.
+  public var previousClose: Double? = none
+  /// The ranges, their chips under the plot (none: no chips), and the one shown.
+  public var ranges: [ChartRangeOption] = []
+  public var range: String = ""
+  /// A range chosen: the screen loads its points.
+  public var onRangeChange: ((String) -> Void)? = none
+  /// How the scrub writes a price ("1,234.5" by default).
+  public var format: ((Double) -> String)? = none
+  /// The plot's height (168 by default).
+  public var height: Double = PRICE_PLOT_HEIGHT
+  /// The plot's name for assistive tech ("Price chart" by default).
+  public var accessibilityLabel: String? = none
+
+  public var body: some View {
+    let reference = previousClose ?? points.first?.value
+    let scale = priceChartScale(points, reference: reference)
+    let rose = priceChartRose(points, reference: reference)
+    VStack(alignment: .leading, spacing: .sm) {
+      ChartPlot([scale.line], $hovered)
+        .style(.line)
+        .shape(.sharp)
+        .tint(rose ? .positive : .negative)
+        .referenceLine(scale.reference)
+        .bars(scale.bars)
+        .labels(points.map { "\(written($0.value)) · \($0.label)" })
+        .padding(.top, PRICE_LABEL_ROOM)
+        .frame(width: .full, height: height + PRICE_LABEL_ROOM)
+        .label(accessibilityLabel ?? String(localized: "chartCards.priceChart", defaultValue: "Price chart"))
+      if !ranges.isEmpty {
+        HStack(spacing: .none) {
+          for r in ranges {
+            Button(r.label)
+              .style(r.id == range ? .subtle : .plain)
+              .tint(.neutral)
+              .size(.compact)
+              .pressed(r.id == range)
+              .grow()
+              .onPress { choose(r.id) }
+          }
+        }
+        .label(String(localized: "chartCards.changePeriod", defaultValue: "Change period"))
+        .frame(width: .full)
+      }
+    }
+    .frame(width: .full)
+  }
+
+  /// A price as the scrub writes it.
+  func written(_ value: Double) -> String {
+    if let format { return format(value) }
+    return chartFormatNumber(value)
+  }
+
+  /// Another range chosen: nothing scrubbed, and the screen hears it.
+  func choose(_ id: String) {
+    hovered = none
+    onRangeChange?(id)
+  }
+}

@@ -4435,7 +4435,7 @@ And every universal modifier.
 
 ### `chartPlot`
 
-- `ChartPlot(series: readonly (readonly number[])[], hovered?: Binding<number | null>)`: A cartesian chart's plot, drawn in its own canvas: each series' line as fractions of its height (0 its floor, 1 its top), one value per category spread edge to edge across its content box (its `.padding` insets it; a dot may reach into the padding). Each series is a band filled with its colour fading down and its top 2 thick; at the hovered category a dashed cursor and a dot per series ringed in the card fill. The pointer over it, or a finger pressed and drawn across it, sets `hovered` to the nearest category, and leaving it `none`. BloomUI's chart cards compose the header, the axes' labels and the legend around it.
+- `ChartPlot(series: readonly (readonly number[])[], hovered?: Binding<number | null>)`: A cartesian chart's plot, drawn in its own canvas: each series' line as fractions of its height (0 its floor, 1 its top), one value per category spread edge to edge across its content box (its `.padding` insets it; a dot may reach into the padding). Each series is a band filled with its colour fading down and its top 2 thick; at the hovered category a dashed cursor and a dot per series ringed in the card fill. Its first data draws in from its leading edge and new data morphs from the lines it shows (neither under reduced motion). The pointer over it, a finger pressed and drawn across it, or the arrow keys when it is focused set `hovered` to the nearest category, and leaving it (or Escape) `none`; to assistive tech it is then a slider. BloomUI's chart cards and `PriceChart` compose the header, the axes' labels, the legend and the range chips around it.
 
 Imported from `@oxy.so/bloom-language/chart-cards`.
 
@@ -4443,6 +4443,7 @@ Token sets:
 
 - `.style()`: [chartPlotStyle](bloom-language-tokens.mdx#chartplotstyle), `'stacked'`, `'overlap'`, `'line'`
 - `.shape()`: [chartShape](bloom-language-tokens.mdx#chartshape), `'curved'`, `'sharp'`
+- `.tint()`: [sparklineTone](bloom-language-tokens.mdx#sparklinetone), `'accent'`, `'positive'`, `'negative'`, `'neutral'`
 
 Modifiers:
 
@@ -4450,6 +4451,10 @@ Modifiers:
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ChartShape)`: `curved` (a monotone cubic, never past a point) or `sharp`.
 - [`.gridLines()`](bloom-language-modifiers.mdx#gridlines) `(value: readonly number[])`: A dashed line across at each fraction, in the muted fill.
 - [`.palette()`](bloom-language-modifiers.mdx#palette) `(value: number)`: The theme's chart colour of the first series; the next series the next.
+- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: SparklineTone)`: The first series in a sparkline's tone instead (a price up or down).
+- [`.referenceLine()`](bloom-language-modifiers.mdx#referenceline) `(value: number | null)`: A short-dashed line across at that fraction (a previous close).
+- [`.bars()`](bloom-language-modifiers.mdx#bars) `(value: readonly number[])`: A bar per category from the floor up to its fraction (a volume).
+- [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: readonly string[])`: Each category's words, drawn over the plot on the cursor while it is hovered and read as the slider's value.
 
 And every universal modifier.
 

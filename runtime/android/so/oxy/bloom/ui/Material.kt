@@ -1218,6 +1218,22 @@ fun rememberSelectionTick(): () -> Unit {
   return remember(view, vibrates) { { if (vibrates) GlassFeedback.tick(view) } }
 }
 
+/**
+ * A scrub's tick (a finger drawn across a chart plot or a sparkline, one per category it passes): Android's
+ * `SEGMENT_FREQUENT_TICK`, the light tick of a slider's steps. Here because the material is the one place that vibrates
+ * (`material_gate`).
+ */
+@Composable
+fun rememberScrubTick(): () -> Unit {
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val vibrates = LocalHapticsEnabled.current
+  return remember(haptics, vibrates) {
+    {
+      if (vibrates) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick)
+    }
+  }
+}
+
 /** Whether what is drawn may vibrate (`.haptics(…)`): every vibration of the runtime asks it. */
 val LocalHapticsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
 

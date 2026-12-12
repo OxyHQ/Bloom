@@ -41,7 +41,10 @@ describe('ChartPlot', () => {
       [1, 1],
     ]);
     try {
-      expect(e.getAttribute('role')).toBe('img');
+      // Scrubbed (a hovered binding), it is a slider over its categories, at rest on the last.
+      expect(e.getAttribute('role')).toBe('slider');
+      expect(e.getAttribute('aria-valuemax')).toBe('1');
+      expect(e.getAttribute('aria-valuenow')).toBe('1');
       const areas = [...e.querySelectorAll('.bl-chart-plot-area')];
       const lines = [...e.querySelectorAll('.bl-chart-plot-line')];
       expect(areas).toHaveLength(2);

@@ -300,6 +300,18 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ChartPlot.kt"),
     ),
     (
+        "so/oxy/bloom/ui/PlotGeometry.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PlotGeometry.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/PlotMotion.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PlotMotion.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/ContentTransition.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ContentTransition.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/Segmented.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Segmented.kt"),
     ),

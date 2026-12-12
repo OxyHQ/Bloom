@@ -1361,6 +1361,9 @@ fun Text(
   italic: Boolean = false,
   // `.wordBreak(.all)`: each line filled before it breaks, inside a word where it must.
   wordBreak: WordBreak? = null,
+  // `.contentTransition(.numeric, value)`: each change of the text rolls in (`RollingText`), up when `value` rose.
+  contentTransition: ContentTransition? = null,
+  contentTransitionValue: Any? = null,
 ) {
   val color = foreground ?: if (link != null) Colors.primary else currentForeground
   var style = textStyleOf(font, leading).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
@@ -1373,6 +1376,10 @@ fun Text(
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   if (wordBreak != null) style = wordBreak.apply(style)
+  if (contentTransition != null) {
+    RollingText(textCase?.apply(text) ?: text, wholePx(style), contentTransition, contentTransitionValue, modifier.bloomLink(link))
+    return
+  }
   val drawn = @Composable {
     BasicText(
       textCase?.apply(text) ?: text,

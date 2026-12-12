@@ -1,0 +1,50 @@
+import ChartCards
+
+let prices = [
+  PricePoint(label: "09:00", value: 10.0),
+  PricePoint(label: "10:00", value: 12.0),
+  PricePoint(label: "11:00", value: 8.0),
+  PricePoint(label: "12:00", value: 11.0),
+]
+
+test("a price chart's line spans the plot 6% in from its top and floor, the previous close on the same scale") {
+  let scale = priceChartScale(prices, reference: 10.0)
+  #expect(scale.line.count == 4)
+  #expect(abs(scale.line[2] - 0.06) < 0.000001)
+  #expect(abs(scale.line[1] - 0.94) < 0.000001)
+  #expect(abs((scale.reference ?? 0.0) - (0.06 + 0.88 * 0.5)) < 0.000001)
+  #expect(scale.bars.isEmpty)
+}
+
+test("a previous close outside the prices widens the scale so its line stays in the plot") {
+  let scale = priceChartScale(prices, reference: 14.0)
+  #expect(abs((scale.reference ?? 0.0) - 0.94) < 0.000001)
+  #expect(scale.line[1] < 0.94)
+}
+
+test("volume lifts the line over its bars, the largest bar 18% of the plot") {
+  let traded = [
+    PricePoint(label: "a", value: 1.0, volume: 50.0),
+    PricePoint(label: "b", value: 2.0, volume: 100.0),
+    PricePoint(label: "c", value: 3.0, volume: none),
+  ]
+  let scale = priceChartScale(traded, reference: none)
+  #expect(abs(scale.line[0] - 0.22) < 0.000001)
+  #expect(abs(scale.bars[1] - 0.18) < 0.000001)
+  #expect(abs(scale.bars[0] - 0.09) < 0.000001)
+  #expect(scale.bars[2] == 0.0)
+}
+
+test("a flat price sits on the middle line, and no points draw nothing") {
+  let flat = priceChartScale([PricePoint(label: "a", value: 0.49), PricePoint(label: "b", value: 0.49)], reference: 0.49)
+  #expect(abs(flat.line[0] - 0.5) < 0.000001)
+  #expect(abs((flat.reference ?? 0.0) - 0.5) < 0.000001)
+  #expect(priceChartScale([], reference: none).line.isEmpty)
+}
+
+test("the line is the colour of the way the price went since its previous close, level is up") {
+  #expect(priceChartRose(prices, reference: none))
+  #expect(!priceChartRose(prices, reference: 11.5))
+  #expect(priceChartRose(prices, reference: 11.0))
+  #expect(priceChartRose([], reference: none))
+}

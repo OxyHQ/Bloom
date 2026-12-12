@@ -6675,6 +6675,18 @@ html.bl-root-chat > body {
   }
 }
 /*end*/
+/* `Text(…).contentTransition(…)`: the text in slots, one per character (one for `roll`), each an inline grid whose old and new
+   characters share its one cell while one rolls out and the other in, clipped above and below so neither shows past the line. */
+/*needs:bl-roll-text*/
+.bl-roll-slot {
+  display: inline-grid;
+  clip-path: inset(0 -0.5em);
+}
+.bl-roll-glyph {
+  grid-area: 1 / 1;
+  white-space: pre;
+}
+/*end*/
 /* A trend line (`Sparkline`): an inline SVG in the line's tone (`currentColor`), sized by its options. */
 /*needs:bl-sparkline*/
 .bl-sparkline {
@@ -6687,6 +6699,11 @@ html.bl-root-chat > body {
   display: block;
   overflow: visible;
   pointer-events: none;
+}
+.bl-sparkline:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 /*end*/
 /* `ChartPlot`: a block as big as its frame says (the whole width by default), its SVG over its padding box, the lines and dots free to
@@ -6726,6 +6743,34 @@ html.bl-root-chat > body {
 .bl-chart-plot-dot {
   stroke: var(--card);
   stroke-width: 2;
+}
+/* A price's previous close: a short dash across, in the tertiary text. */
+.bl-chart-plot-reference {
+  stroke: var(--faint-foreground);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.bl-chart-plot-bar {
+  fill: var(--faint-foreground);
+  fill-opacity: 0.35;
+}
+/* The hovered category's words, over the plot's top in its top padding, on the cursor (the runtime moves it across). */
+.bl-chart-plot-label {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.bl-chart-plot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 /*end*/
 /* A wrapping row of pills held to its lines (`CappedChipRow`), the "+N" pill last. A hidden pill takes no room. */

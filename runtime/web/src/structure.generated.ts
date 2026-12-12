@@ -1531,8 +1531,11 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-meter-timed>.bl-meter-fill:dir(rtl){transform-origin:right center}
 .bl-meter-timed.bl-meter-waiting>.bl-meter-fill{animation:none;transform:scaleX(0)}
 @keyframes bl-meter-timer{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.bl-roll-slot{display:inline-grid;clip-path:inset(0 -0.5em)}
+.bl-roll-glyph{grid-area:1 / 1;white-space:pre}
 .bl-sparkline{color:var(--bl-spark-tone, var(--chart-6-active, var(--primary)));display:inline-flex;flex:none;line-height:0}
 .bl-sparkline>svg{display:block;overflow:visible;pointer-events:none}
+.bl-sparkline:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
 .bl-chart-plot{display:grid;box-sizing:border-box;width:100%;min-width:0;touch-action:pan-y}
 .bl-chart-plot>svg{grid-area:1 / 1;display:block;overflow:visible;pointer-events:none}
 .bl-chart-plot-grid,.bl-chart-plot-cursor{stroke-width:1;stroke-dasharray:4 4}
@@ -1541,6 +1544,10 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-chart-plot-line{fill:none;stroke-width:2}
 .bl-chart-plot-idle{stroke-dasharray:5 5}
 .bl-chart-plot-dot{stroke:var(--card);stroke-width:2}
+.bl-chart-plot-reference{stroke:var(--faint-foreground);stroke-width:1;stroke-dasharray:2 3}
+.bl-chart-plot-bar{fill:var(--faint-foreground);fill-opacity:0.35}
+.bl-chart-plot-label{grid-area:1 / 1;align-self:start;justify-self:start;pointer-events:none;white-space:nowrap;font-size:12px;line-height:16px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
+.bl-chart-plot:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:4px}
 .bl-capped{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .bl-capped>[hidden]{display:none!important}
 .bl-capped>.bl-chip{max-width:100%}
