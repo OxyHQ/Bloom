@@ -973,12 +973,17 @@ type Given<T> = T | (() => T);
  * `tabs` and `action` are read where they are drawn (the standard library hands functions that read them): a badge, a title, a picture or a
  * tab's route that changes (an unread count, the reader's language) changes that tab of the bar alone, and the stack, its screens and what
  * they hold stay. Nothing here reads them as the stack is built, so the computation that builds it never runs again for them.
+ *
+ * The stack's places (its root, each tab's page and each of `destinations`, the places an app's own sidebar or bar opens) are kept once shown, as a
+ * tab navigator keeps its tabs: pushed again anywhere in the stack (Home pressed in the sidebar from Explore), a place is the screen it already is,
+ * shown as it was left (its state, its data, where it was scrolled), never a new one with its skeleton.
  */
 export function navigationRoot<R>(
   givenTabs: Given<readonly TabValue[]>,
   _sheets: Given<readonly R[]>,
   givenAction: Given<Node | null | undefined>,
   destination: (route: R) => Node,
+  givenDestinations: Given<readonly R[]> = [],
 ): Node {
   const tabsOf = $derive(() =>
     (typeof givenTabs === 'function' ? givenTabs() : givenTabs).map((tab) => ({
@@ -986,6 +991,13 @@ export function navigationRoot<R>(
       route: asRoute(tab.route),
     })),
   );
+  /** The places the app's own navigation opens (`destinations:`), as they are now, read by no computation. */
+  const destinationsNow = () =>
+    untrack(() =>
+      (typeof givenDestinations === 'function' ? givenDestinations() : givenDestinations).map(
+        asRoute,
+      ),
+    );
   // The bar's action is a view the app built once (its FAB, whose glyph, label and press follow what they read by themselves): read untracked, so
   // nothing it reads as it is handed over builds the bar again.
   const actionOf = (): Node | undefined =>
@@ -1054,10 +1066,35 @@ export function navigationRoot<R>(
     latest = state();
   });
   /**
+   * The kept screen of a place of the stack, wherever its entry is: a tab bar's page (by its case, whose values may change: the reader's own profile), the
+   * stack's root and each of its `destinations` (by their address); none for any other route.
+   */
+  const placeOf = (route: Route, atFoot = false): string | undefined => {
+    if (route.kind === NOT_FOUND) return undefined;
+    const path = routePathInApp(route);
+    // At the foot a tab's page is its case whatever its values; anywhere else its own address (another person's profile pushed is not the reader's tab).
+    if (
+      tabsNow().some(
+        (tab) => tab.route.kind === route.kind && (atFoot || routePathInApp(tab.route) === path),
+      )
+    )
+      return `foot:${route.kind}`;
+    if (path === rootPath() || destinationsNow().some((place) => routePathInApp(place) === path))
+      return `foot:${path}`;
+    return undefined;
+  };
+  /**
+   * The place each entry was drawn by, by its key: a replace keeps the entry's key (Clips following the reel in front, `/clips` to `/clips/<postId>`), and
+   * the entry stays the place's at its new address.
+   */
+  const placed = new Map<string, string>();
+  /** The route each place was last shown at: pushed again, a place comes back at the address it was left at (the reel in front, not Clips' first). */
+  const placeRoute = new Map<string, Route>();
+  /**
    * The screen that draws each entry up to the one in front, in order: an entry's own; one for a run of entries that are tabs of one screen (`@tab`), kept while
    * the stack moves between them (a replace in the run keeps it too: the run is named by where it starts); one for a run of entries of one `@reuse` case
-   * (another address of it pushed over the screen in front is that screen, its values changed); and at the foot of a stack with a tab bar, the page of that
-   * tab, one for each tab, as a tab navigator keeps each of its tabs.
+   * (another address of it pushed over the screen in front is that screen, its values changed); and for a place of the stack (`placeOf`: a tab's page, the
+   * root, a destination), wherever it is in the stack, that place's page, one for each, as a tab navigator keeps each of its tabs.
    */
   const screensOf = ({ entries, index }: NavigationState): string[] => {
     const ids: string[] = [];
@@ -1066,9 +1103,15 @@ export function navigationRoot<R>(
     for (let at = 0; at <= index && at < entries.length; at++) {
       const route = routeOfEntry(entries[at]!);
       const screen = tabScreenOf(route);
+      const key = entries[at]!.key;
+      let place = placed.get(key);
+      if (place === undefined) {
+        place = placeOf(route, at === 0);
+        if (place !== undefined) placed.set(key, place);
+      }
       ids.push(
-        at === 0 && tabsNow().some((tab) => tab.route.kind === route.kind)
-          ? `foot:${route.kind}`
+        place !== undefined
+          ? place
           : screen !== undefined
             ? screen === before
               ? ids[at - 1]!
@@ -1103,6 +1146,8 @@ export function navigationRoot<R>(
     }
     // What the history dropped (a push drops what was ahead) takes its places with it, but for the place each tab bar's page was left at.
     places.keep([...next.entries.map((entry) => entry.key), ...footEntry.values()]);
+    const held = new Set(next.entries.map((entry) => entry.key));
+    for (const key of placed.keys()) if (!held.has(key)) placed.delete(key);
     const apply = () => {
       if (!controlled) setOwn(next);
       options?.onChange?.(serializeHistory(next));
@@ -1165,9 +1210,26 @@ export function navigationRoot<R>(
       const box = frontBox();
       if (box && drawn !== undefined) places.enter(box, drawn, true);
     },
-    push(route) {
+    push(given) {
+      let route = given;
+      // A place of the stack comes back at the address it was left at (Clips at the reel in front): another address of its case it showed last.
+      const place = placeOf(route);
+      const last = place === undefined ? undefined : placeRoute.get(place);
+      if (last && last.kind === route.kind) route = last;
+      // That place in front already, at that address: nothing to go to.
+      const here = latest.entries[latest.index];
+      if (
+        place !== undefined &&
+        place === shown &&
+        here &&
+        entryPath(routeOfEntry(here)) === entryPath(route)
+      )
+        return;
       navigator.leave();
-      commit(pushed(latest, entryOf(route, latest.entries)));
+      const entry = entryOf(route, latest.entries);
+      // The entry is that place's, at whichever address of its case it comes back to.
+      if (place !== undefined) placed.set(entry.key, place);
+      commit(pushed(latest, entry));
       urlPush(navigator);
     },
     replace(route) {
@@ -1321,6 +1383,7 @@ export function navigationRoot<R>(
     const ids = screensOf(now);
     const id = ids[index]!;
     drawn = entries[index]!.key;
+    if (id.startsWith('foot:')) placeRoute.set(id, routeOfEntry(entries[index]!));
     // What left the stack (Back, a replace, a reset) goes with everything it drew; a tab's page stays, as the tab does.
     const stays = new Set(ids);
     for (const [held, screen] of kept)
@@ -1397,7 +1460,7 @@ export function navigationRoot<R>(
       bar = undefined;
       host.classList.remove('bl-navigation-tabs', 'bl-tabs-bare');
       if (tabsOf().length === 0) return;
-      const made = tabBar(tabsOf, actionOf, navigator);
+      const made = tabBar(tabsOf, actionOf, navigator, frontBox);
       if (look) (made.$own?.style as ((style: string) => void) | undefined)?.(look);
       host.classList.add('bl-navigation-tabs');
       host.appendChild(made);
@@ -1697,10 +1760,30 @@ function notFoundScreen(path: string): Node {
  * The tab bar: a tab is the stack's one screen, so choosing it replaces the page (and the address). It is built for the tabs as they are (their
  * number and glyphs); each tab's title, badge, picture and route are read from `tabs` where the bar draws them, so a change of one is that tab's.
  */
+/**
+ * The scrollers of the screen in `box` that are scrolled away from their top (its own boxes that scroll, else the document it flows in), taken back to
+ * it smoothly: whether there was one.
+ */
+function scrollScreenToTop(box: HTMLElement | null): boolean {
+  if (!box) return false;
+  const own = [...box.querySelectorAll<HTMLElement>('.bl-scroll, .bl-vlist')].filter((view) =>
+    /auto|scroll/.test(getComputedStyle(view).overflowY),
+  );
+  const page = (box.ownerDocument.scrollingElement ??
+    box.ownerDocument.documentElement) as HTMLElement;
+  const away = [...own, page].filter((view) => view.scrollTop >= 1);
+  for (const view of away) {
+    if (typeof view.scrollTo === 'function') view.scrollTo({ top: 0, behavior: 'smooth' });
+    else view.scrollTop = 0;
+  }
+  return away.length > 0;
+}
+
 function tabBar(
   tabs: Getter<readonly TabValue[]>,
   action: () => Node | undefined,
   navigator: Navigator,
+  frontBox: () => HTMLElement | null = () => null,
 ): BloomElement {
   const icon = (name: string) => glyphs[name] ?? glyphs.info ?? ['', undefined];
   const bar = BottomBar(
@@ -1722,16 +1805,26 @@ function tabBar(
       );
     }),
   );
+  /** The tab whose page is in front (a tab's page pushed over other screens is its kept page), else the tab at the stack's foot. */
+  const selectedOf = (stack: readonly Route[]): string => {
+    const front = stack[stack.length - 1];
+    const own = front && untrack(tabs).some((tab) => tab.route.kind === front.kind);
+    return (own ? front : stack[0])?.kind ?? '';
+  };
   (bar.$own?.selection as (binding: unknown) => void)([
-    $derive(() => navigator.stack()[0]?.kind ?? ''),
+    $derive(() => selectedOf(navigator.stack())),
     (kind: string) => {
       const tab = untrack(tabs).find((tab) => tab.route.kind === kind);
       if (!tab) return;
-      // The tab in front pressed again at its root is the screen's reselect (`Tab.onReselect`), never a reset that changes nothing.
+      // The tab in front pressed again at its page (as Android's bar does): scrolled down, it goes back to its top; at its top it is the screen's reselect
+      // (`Tab.onReselect`: read again), never a reset that changes nothing. Pressed over a screen pushed on its page, it pops to that page (the reset).
       const stack = untrack(() => navigator.stack());
-      if (tab.reselect && stack.length === 1 && stack[0]?.kind === kind) {
-        tab.reselect();
-        return;
+      if (stack[stack.length - 1]?.kind === kind) {
+        if (scrollScreenToTop(frontBox())) return;
+        if (tab.reselect) {
+          tab.reselect();
+          return;
+        }
       }
       navigator.reset(tab.route);
     },

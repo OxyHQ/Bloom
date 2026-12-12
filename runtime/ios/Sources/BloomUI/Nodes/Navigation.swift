@@ -28,6 +28,15 @@ public final class BloomRouter: ObservableObject {
   func push(_ route: AnyHashable) {
     if sheetRoutes.contains(route) {
       sheet = route
+    } else if let tab = tabRoutes.firstIndex(of: route) {
+      // A tab's route: that tab chosen, its own stack kept as it was left (each tab keeps its pushed screens).
+      selected = tab
+    } else if tabRoutes.isEmpty && route == rootRoute {
+      // The root pushed again: the root as it was, the screens over it gone.
+      paths[selected] = []
+    } else if destinations.contains(route), let held = paths[selected, default: []].lastIndex(of: route) {
+      // A place of the app held under the screen in front (`destinations:`): it comes back as it was, the screens over it gone.
+      paths[selected] = Array(paths[selected, default: []].prefix(held + 1))
     } else {
       paths[selected, default: []].append(route)
     }
@@ -62,6 +71,8 @@ public final class BloomRouter: ObservableObject {
   /// The stack's root and its tabs' routes: an address of one shows it with nothing over it.
   var rootRoute: AnyHashable?
   var tabRoutes: [AnyHashable] = []
+  /// The app's other places (`NavigationStack(destinations:)`): pushed again while held in the stack, one comes back as it was.
+  var destinations: [AnyHashable] = []
 
   /// `push(href:)` / `replace(href:)`: the route `href` names, pushed over the screen in front (or in its place); the root or a tab is
   /// selected with nothing over it (the root is the first tab). False when no route has that address.
@@ -350,6 +361,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   let root: R
   let tabs: [Bloom.Tab<R>]
   let sheets: [R]
+  let destinations: [R]
   let destination: (R) -> Destination
   @StateObject private var router = BloomRouter()
   /// The tabs opened so far: a tab is built the first time it is in front, and kept after (as the web's and Android's tabs:
@@ -360,10 +372,11 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
   /// The `NavigationPanel` the stack is drawn in (NavigationPanel.swift), none for the page's own stack.
   @Environment(\.bloomPanelHost) private var panelHost
 
-  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
+  public init(root: R, tabs: [Bloom.Tab<R>] = [], sheets: [R] = [], destinations: [R] = [], @ViewBuilder destination: @escaping (R) -> Destination) {
     self.root = root
     self.tabs = tabs
     self.sheets = sheets
+    self.destinations = destinations
     self.destination = destination
   }
 
@@ -427,6 +440,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
       router.routeOfHref = { routeOfAddress($0, erasing: R.self) }
       router.rootRoute = AnyHashable(root)
       router.tabRoutes = tabs.map { AnyHashable($0.route) }
+      router.destinations = destinations.map { AnyHashable($0) }
       // In a panel, the stack is the one a bare `push` drives only while its panel is the active one.
       panelHost?.router = router
       if panelHost?.isActive ?? true { BloomRouter.current = router }
