@@ -1,0 +1,63 @@
+// MediaParts: one player per video for the whole app. Every view that draws the same video (a post's video in the feed, its watch page,
+// its reel) asks for its player here by what it plays, and so draws one playback: opening the page from the feed's video moves the same
+// player there (`.sharedElement`), playing on from where it was, and Back brings it back to the feed the same way. Nothing loads, seeks or
+// restarts: the web hands the same `<video>` element from view to view, Android the same media3 player and its frame.
+//
+//     Video(player: MediaPlayers.shared.player(media.url, url: media.url))
+//       .sharedElement(media.url)
+//
+// A player holds no decoder of its own (the runtime lends one while it plays), so the players kept cost little; the app keeps the
+// `MEDIA_PLAYERS_KEPT` asked for last, never one that plays.
+
+/// How many players the app keeps, the ones asked for last.
+public let MEDIA_PLAYERS_KEPT = 24
+
+/// The app's players by what they play (`shared`).
+@Observable
+public final class MediaPlayers {
+  public static let shared = MediaPlayers()
+
+  @ObservationIgnored private var players: [String: VideoPlayer] = [:]
+  /// The ids kept, the one asked for last at the end.
+  @ObservationIgnored private var order: [String] = []
+
+  public init() {}
+
+  /// The player of the video `id` (its address, or the media's own id), made the first time it is asked for, playing `url`.
+  public func player(_ id: String, url: URL) -> VideoPlayer {
+    if let made = self.players[id] {
+      if self.order.last != id { self.order = self.order.filter { $0 != id } + [id] }
+      return made
+    }
+    let made = VideoPlayer(url: url)
+    self.players[id] = made
+    self.order = self.order + [id]
+    self.trim()
+    return made
+  }
+
+  /// Whether the app keeps a player of `id` now.
+  public func has(_ id: String) -> Bool { self.players[id] != none }
+
+  /// The player of `id` the app keeps now, without making one: a page opened from a video playing in the feed goes on from where it is.
+  public func existing(_ id: String) -> VideoPlayer? { self.players[id] }
+
+  /// How many players the app keeps now.
+  public var count: Int { self.order.count }
+
+  /// The oldest players go past `MEDIA_PLAYERS_KEPT`, never one that plays.
+  func trim() {
+    var next = self.order
+    var at = 0
+    while next.count > MEDIA_PLAYERS_KEPT && at < next.count {
+      let id = next[at]
+      if self.players[id]?.isPlaying ?? false {
+        at = at + 1
+      } else {
+        self.players.removeValue(forKey: id)
+        next.remove(at: at)
+      }
+    }
+    self.order = next
+  }
+}

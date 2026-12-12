@@ -410,6 +410,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "glassID",
     // The view a matched sheet unfolds (`glass-presentation.ts`).
     "matchedGeometry",
+    // A view that is the same thing on two screens (`shared-element.ts`): it moves between them as the stack changes screen.
+    "sharedElement",
     "glassTransition",
     "detached",
     "dragIndicator",

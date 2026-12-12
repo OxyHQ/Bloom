@@ -130,6 +130,7 @@ bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 # The media viewer's flight out of a thumbnail and back (gallery.ts's galleryFrame).
 bash "$HERE/scripts/gallery-flight-conformance.sh" || status=1
+bash "$HERE/scripts/shared-flight-conformance.sh" || status=1
 # Where a scrolling tab strip scrolls to show its chosen tab (Tabs.tsx's revealTrigger).
 bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 # Where the pull-to-refresh disc comes down: below the screen's top room, never under the top toolbar.
