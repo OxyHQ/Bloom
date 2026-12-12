@@ -7949,6 +7949,8 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 "documentMeta" | "documentLink" | "documentLanguage" | "documentStructuredData" => {}
+                // A colour's palette solved where it was saved: Android solves a recipe on the device, in its first frame.
+                "colorPalette" => {}
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
                     // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes. `v` is read in the runtime's

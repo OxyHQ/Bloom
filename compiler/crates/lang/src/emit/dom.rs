@@ -373,6 +373,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tertiarySeed",
     "colorVariant",
     "contrast",
+    // A colour's palette, solved where it was saved: the view draws it on its first frame (`theme.ts`).
+    "colorPalette",
     // A node's own.
     "title",
     "description",
