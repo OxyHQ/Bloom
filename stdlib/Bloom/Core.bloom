@@ -19,6 +19,7 @@ extern module "./runtime" {
   private func utf16PadEnd(_ s: String, _ length: Int, _ pad: String) -> String
   private func repeatString(_ s: String, _ count: Int) -> String
   private func isOne(_ s: String, _ kind: String) -> Bool
+  private func emojiOnlyCount(_ s: String, _ max: Int) -> Int
   private func compareStrings(_ a: String, _ b: String, _ locale: String) -> Int
   private func trimStart(_ s: String) -> String
   private func trimEnd(_ s: String) -> String
@@ -101,6 +102,14 @@ extension String {
 
   /// Whether the string is empty or only whitespace.
   public var isBlank: Bool { self.trimmed().isEmpty }
+
+  /// How many emoji the string is when it is nothing else, whitespace aside, and at most `max`; 0 when it holds any other
+  /// character (`"$FAIR"`, a mention, a link), is empty, or holds more: `"😂".onlyEmojiCount(max: 3) == 1`,
+  /// `"🇪🇸 👍🏽".onlyEmojiCount(max: 3) == 2`, `"hi 😂".onlyEmojiCount(max: 3) == 0`. An emoji is one character (a ZWJ
+  /// sequence, a flag, a keycap, a skin tone are each one) drawn as an emoji: `"❤"` without U+FE0F is text. The same
+  /// answer on every platform, from one table and one corpus (`compiler/conformance/emoji-only`); a text longer than 24
+  /// UTF-16 units per emoji is answered 0 without being read. What draws emoji alone large (jumbo emoji).
+  public func onlyEmojiCount(max: Int) -> Int { emojiOnlyCount(self, max) }
 
   /// The character offset of the first `sub` at or after character `from`, or `none`.
   public func firstIndex(of sub: String, from: Int = 0) -> Int? {

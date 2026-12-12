@@ -102,6 +102,11 @@ export const CHECKED_ELSEWHERE = [
     outputs: /^runtime\/web\/text\/generated\/graphemes\.generated\.ts$/,
   },
   {
+    name: 'Emoji table (runtime/web generate:emoji --check, which the emoji-only test runs under the Node whose Unicode data it names)',
+    outputs:
+      /^runtime\/(web\/text\/generated\/emoji\.generated\.ts|android\/so\/oxy\/bloom\/std\/EmojiTable\.generated\.kt|ios\/Sources\/Bloom\/EmojiTable\.generated\.swift)$/,
+  },
+  {
     name: 'Baked agent avatars (runtime/web avatars/bake.ts; cargo test agent_avatars_fresh)',
     outputs:
       /^runtime\/(web\/src\/(agent-avatars\/|agent-avatar-account-colors\.generated\.ts$)|android\/so\/oxy\/bloom\/ui\/AgentAvatarPresets\.generated\.kt$)/,

@@ -314,7 +314,7 @@ private fun writeJSON(out: StringBuilder, value: Any?, indent: Int, depth: Int) 
 
 internal fun graphemes(s: String): List<String> = s.characters()
 
-// `isOne` (`Character.isLetter`, …) is in CharacterKinds.kt.
+// `isOne` (`Character.isLetter`, …) is in CharacterKinds.kt, `emojiOnlyCount` (`String.onlyEmojiCount`) in EmojiOnly.kt.
 
 /** UTF-16 offsets, as the TypeScript runtime's (`-1` when absent). */
 internal fun indexOf(s: String, sub: String, from: Long): Long = s.indexOf(sub, from.toInt()).toLong()
