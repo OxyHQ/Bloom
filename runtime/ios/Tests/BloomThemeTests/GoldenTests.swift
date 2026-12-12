@@ -1,5 +1,6 @@
-// Byte-identical against the TypeScript's goldens, read from the repo. A mismatch is a failure,
-// never a tolerance; rebase a golden only through its TS generator.
+// Byte-identical against the TypeScript engine's goldens (runtime/theme-engine/test/goldens), read
+// from the repo. A mismatch is a failure, never a tolerance. They are frozen: the engine that wrote
+// them is the reference every port is held to, so a golden is never rewritten to fit a port.
 import Foundation
 import Testing
 @testable import BloomTheme
@@ -23,9 +24,10 @@ private func themeJS(_ theme: BloomTheme, tokens: TokenMap? = nil) -> JS {
 }
 
 @Suite struct FrozenOracle {
-  /// `__fixtures__/golden-resolved-tokens.json` (`generate-theme-golden.ts`), the whole file.
+  /// `golden-resolved-tokens.json`, the whole file: every preset's tokens, light and dark, as the
+  /// DOM's `getResolvedTokens` resolves them.
   @Test func reproducesGoldenResolvedTokensByteForByte() throws {
-    let expected = try repoText("src/theme/__tests__/__fixtures__/golden-resolved-tokens.json")
+    let expected = try goldenText("golden-resolved-tokens.json")
     var members: [(String, JS)] = []
     for name in AppColorName.allCases {
       for m in [ColorMode.light, .dark] { members.append(("\(name.rawValue)/\(m.rawValue)", getResolvedTokens(name, m).js)) }
@@ -45,20 +47,12 @@ private func themeJS(_ theme: BloomTheme, tokens: TokenMap? = nil) -> JS {
     }
   }
 
-  /// `fixtures/color-engine-golden.json`: Material Color Utilities' roles, 5 seeds × 4 variants ×
-  /// light/dark. The seeds are read from the TypeScript test that owns the fixture.
+  /// `color-engine-golden.json`: Material Color Utilities' roles, 5 seeds × 4 variants × light/dark.
+  /// The seeds are the presets' hexes, as the TypeScript and Kotlin harnesses (test/roles.ts,
+  /// Slice2Conformance.kt) name them.
   @Test func reproducesMaterialColorUtilitiesGolden() throws {
-    let source = try repoText("src/theme/__tests__/color-engine-golden.test.ts")
-    var seeds: [String: String] = [:]
-    let block = source.components(separatedBy: "const SEED_HEX")[1].components(separatedBy: "};")[0]
-    for line in block.split(separator: "\n") {
-      let parts = line.split(separator: ":")
-      guard parts.count == 2, let quote = parts[1].firstIndex(of: "'") else { continue }
-      let value = parts[1][parts[1].index(after: quote)...].prefix { $0 != "'" }
-      seeds[parts[0].trimmingCharacters(in: .whitespaces)] = String(value)
-    }
-    #expect(seeds.count == 5)
-    let golden = try JS.parse(repoText("src/theme/__tests__/fixtures/color-engine-golden.json"))
+    let seeds = ["oxy": "#C46EDE", "blue": "#1D9BF0", "green": "#10B981", "pink": "#EC4899", "faircoin": "#9FFB50"]
+    let golden = try JS.parse(goldenText("color-engine-golden.json"))
     var failures: [String] = []
     var count = 0
     for (combo, roles) in golden.members! {
