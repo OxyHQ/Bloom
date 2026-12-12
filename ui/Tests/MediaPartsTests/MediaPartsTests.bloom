@@ -98,3 +98,24 @@ test("the app's sound is one choice: muting and unmuting through the session is 
   audio.setMuted(true)
   #expect(audio.isMuted)
 }
+
+test("one player per video: the same id is the same player, wherever it is drawn") {
+  let players = MediaPlayers()
+  let url = URL.parse("https://example.com/a.m3u8")!
+  let feed = players.player("a", url: url)
+  let page = players.player("a", url: url)
+  #expect(feed === page)
+  #expect(players.player("b", url: url) !== feed)
+  #expect(players.count == 2)
+}
+
+test("the players kept are the ones asked for last") {
+  let players = MediaPlayers()
+  let url = URL.parse("https://example.com/v.mp4")!
+  let first = players.player("v0", url: url)
+  for i in 1...MEDIA_PLAYERS_KEPT { _ = players.player("v\(i)", url: url) }
+  #expect(players.count == MEDIA_PLAYERS_KEPT)
+  #expect(!players.has("v0"))
+  #expect(players.has("v\(MEDIA_PLAYERS_KEPT)"))
+  #expect(players.player("v0", url: url) !== first)
+}

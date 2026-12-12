@@ -47,6 +47,7 @@ import {
   valueCount,
 } from './route-pattern';
 import { morph } from './morph';
+import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
 import { dockAt, scrollerOf, scrollTo } from './tab-transition';
 import { COVERED, coveredChanged } from './marks';
@@ -388,9 +389,11 @@ export function keepAlive(
       focus = focused && box.contains(focused) ? focused : null;
       // A kept player (`VideoPlayer.keepAlive`, the shell's media dock) plays on: it is told where it was before the screen hides, the place
       // its picture moves from as the dock takes it (`video.ts`'s `VIDEO_KEPT` and `VIDEO_COVER`, named here so the stack does not load the video module).
+      // A video in a shared view the change moves (`.sharedElement`) plays on: the view of it on the screen that comes takes the same
+      // element (one player), and if none does the change pauses it (`morph.ts`).
       for (const media of box.querySelectorAll<HTMLMediaElement>('video, audio')) {
         if (media.hasAttribute('data-bl-kept')) media.dispatchEvent(new Event('bl-video-cover'));
-        else if (!media.paused) media.pause();
+        else if (!media.paused && !inSharedMove(media)) media.pause();
       }
       // Its fade-in is its arrival's: shown again it does not play it again.
       box.removeAttribute('data-direction');

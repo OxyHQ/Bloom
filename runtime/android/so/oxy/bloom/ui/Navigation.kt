@@ -447,7 +447,12 @@ class Navigator internal constructor(
     }
     val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
     entries.add(entry)
-    scope?.launch { entry.out.animateTo(0f, ENTER) }
+    scope?.launch {
+      // The screen is composed and drawn first, at its start (out of sight): the frame that composes it is often long, and an animation
+      // that had started would leap past its beginning there (a shared view's move from the feed would show at its end).
+      repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+      entry.out.animateTo(0f, ENTER)
+    }
     changed()
   }
 
@@ -941,11 +946,23 @@ fun <T : Any> NavigationStack(
   @Suppress("UNCHECKED_CAST")
   val draw: @Composable (Any) -> Unit = remember { { route -> latestContent(route as T) } }
   val saved: @Composable (Any, @Composable () -> Unit) -> Unit = remember(holder) { { key, inner -> holder.SaveableStateProvider(key, inner) } }
+  // The views the stack's screens share (`.sharedElement`): a pushed screen's moves from the one under it (`SharedElements.kt`).
+  val shared = remember(nav) {
+    SharedElements { key ->
+      val at = nav.entries.indexOfFirst { it.key == key }
+      when {
+        at < 0 -> null
+        at == 0 -> SharedElements.BASE
+        else -> nav.entries[at - 1].key
+      }
+    }
+  }
+  val baseLayer = remember(nav) { SharedLayer(SharedElements.BASE, { 0f }) }
   // The layer that hides everything under it: the top pushed screen at rest.
   val cover by remember(nav) {
     derivedStateOf { nav.entries.indexOfLast { !it.sheet && !it.leaving && it.out.value == 0f } }
   }
-  CompositionLocalProvider(LocalStackNavigator provides nav) {
+  CompositionLocalProvider(LocalStackNavigator provides nav, LocalSharedElements provides shared) {
   Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
     Layer(shown = { cover < 0 }) {
@@ -956,6 +973,7 @@ fun <T : Any> NavigationStack(
         LocalRouteInFront provides (nav.entries.isEmpty()),
         LocalBackInFront provides (nav.top() == null),
         LocalLayerVisible provides baseVisible,
+        LocalSharedLayer provides baseLayer,
       ) {
         if (tabs.isEmpty()) {
           holder.SaveableStateProvider("root") { Screen { draw(nav.shown(nav.base)) } }
@@ -969,19 +987,23 @@ fun <T : Any> NavigationStack(
         Layer(shown = { cover <= index }) {
           val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
           val back = remember(nav, entry) { ScreenBack(nav, entry) }
+          val sharedLayer = remember(entry) { SharedLayer(entry.key, { entry.out.value }, entry.sheet) }
           CompositionLocalProvider(
             LocalRouteInFront provides (index == nav.entries.lastIndex),
             LocalBackInFront provides (nav.top() === entry),
             LocalScreenBack provides back,
             LocalLayerVisible provides visible,
+            LocalSharedLayer provides sharedLayer,
           ) {
             holder.SaveableStateProvider(entry.key) {
-              if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw)
+              if (entry.sheet) SheetLayer(nav, entry, draw) else PushedLayer(entry, draw, shared)
             }
           }
         }
       }
     }
+    // The shared views moving between two screens, above both.
+    SharedElementOverlay(shared, Modifier.fillMaxSize())
   }
   }
 }
@@ -1132,16 +1154,26 @@ private fun Screen(content: @Composable () -> Unit) {
   }
 }
 
-/** A pushed screen: slid in from the end, opaque. */
+/**
+ * A pushed screen: slid in from the end, opaque. One that moves from a shared view under it ([SharedElements.zooms]) fades in over the
+ * screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
+ */
 @Composable
-private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
+private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements) {
   Box(
     Modifier
       .fillMaxSize()
       .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) {
-          placeable.placeRelativeWithLayer(0, 0) { translationX = entry.out.value * placeable.width }
+          placeable.placeRelativeWithLayer(0, 0) {
+            if (shared.zooms(entry.key)) {
+              // Never fully transparent: the screen is still drawn, so its shared view is recorded for the overlay.
+              alpha = (1f - entry.out.value).coerceIn(0.001f, 1f)
+            } else {
+              translationX = entry.out.value * placeable.width
+            }
+          }
         }
       }
       .background(Colors.page),

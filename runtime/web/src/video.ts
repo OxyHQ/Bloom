@@ -35,6 +35,7 @@ import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
+import { inSharedMove } from './shared-element';
 import {
   claimSession,
   floatingTransport,
@@ -745,6 +746,8 @@ function handOver(view: HTMLElement, from: DOMRect): void {
   if (typeof requestAnimationFrame !== 'function' || typeof view.animate !== 'function') return;
   if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   requestAnimationFrame(() => {
+    // A shared view the change of screen moves (`.sharedElement`): the browser moves it, with its corner and clip.
+    if (inSharedMove(view)) return;
     const to = view.getBoundingClientRect();
     if (!view.isConnected || to.width <= 0 || to.height <= 0) return;
     const dx = from.left - to.left;
@@ -1013,6 +1016,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     element = next;
     framed = false;
     if (element) {
+      // The view that shows the player now says how it sounds and loops (a feed's muted loop, a page's player), as it did when it was drawn.
+      if (muted !== undefined && model.isMuted !== muted) model.$set('isMuted', muted);
+      if (loops !== undefined && model.loops !== loops) model.$set('loops', loops);
       element.className = 'bl-video-el';
       element.controls = nativeControls;
       element.disablePictureInPicture = !pip;

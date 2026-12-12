@@ -7642,6 +7642,24 @@ impl<'a> Emitter<'a> {
                 }
                 // The view a matched sheet unfolds: the DOM grows it alone from the control's; Android's sheet unfolds whole for now.
                 "matchedGeometry" => {}
+                // `.sharedElement(id)`: the same view on two screens of a stack moves between them (`SharedElements.kt`), from the
+                // corner of the one it leaves to its own (the chain's `.corner`, else square).
+                "sharedElement" => {
+                    if let [id] = call.args.as_slice() {
+                        let id = self.expr(&id.value);
+                        let corner = chain
+                            .mods
+                            .iter()
+                            .find(|(n, c)| *n == "corner" && c.args.len() == 1)
+                            .map(|(_, c)| self.token_or_expr(chain.name, "corner", &c.args[0].value));
+                        layout.push(match corner {
+                            Some(corner) => format!(".bloomSharedElement({id}, {corner})"),
+                            None => format!(".bloomSharedElement({id})"),
+                        });
+                    } else {
+                        self.unsupported(call.callee.span, "sharedElement needs an ID");
+                    }
+                }
                 "glassID" => {
                     if let [id, namespace] = call.args.as_slice() {
                         glass_source = Some((self.expr(&id.value), self.expr(&namespace.value)));

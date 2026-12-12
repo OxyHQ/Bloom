@@ -9,6 +9,19 @@
 // into the next one).
 
 /** Where the controls are that keep their identity from one screen to the next: the two sides of the top toolbar and the screen's bottom toolbar. */
+import {
+  flipShared,
+  nameAfter,
+  nameBefore,
+  playShared,
+  recordOrigin,
+  releaseShared,
+  sharedAfter,
+  sharedBefore,
+  type SharedEnd,
+  styleShared,
+} from './shared-element';
+
 const BARS = [
   'header.bl-top-toolbar .bl-top-toolbar-leading',
   'header.bl-top-toolbar .bl-top-toolbar-trailing',
@@ -36,6 +49,7 @@ let named: HTMLElement[] = [];
 function release(): void {
   for (const part of named) part.style.viewTransitionName = '';
   named = [];
+  releaseShared();
   globalThis.document?.documentElement.removeAttribute('data-bl-morphing');
 }
 
@@ -70,6 +84,10 @@ function nameToolbars(): void {
   }
 }
 
+/** Whether the person has asked for less motion: every change of screen is then at once. */
+const reducedMotion = (): boolean =>
+  globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 /** Whether the page can show a change as a transformation, and the person has not asked for less motion. */
 function canMorph(): boolean {
   const doc = globalThis.document;
@@ -77,8 +95,50 @@ function canMorph(): boolean {
     doc !== undefined &&
     typeof doc.startViewTransition === 'function' &&
     doc.visibilityState === 'visible' &&
-    !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    !reducedMotion()
   );
+}
+
+/** A shared view's move: the length and curve of every group of the change (`nodes.css`'s `::view-transition-group(*)`). */
+const SHARED_MS = 280;
+const SHARED_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+/** How long a change waits for the twin of the shared view pressed before it plays without it (the screen's code still arriving). */
+const SHARED_WAIT = 300;
+
+/**
+ * The videos of the shared views of the screen that left that no view of the screen that comes took: still in their covered screen, they
+ * pause as the screen's own do (`navigator.ts`'s cover left them playing while their twin might come).
+ */
+function pauseLeft(before: readonly SharedEnd[], pairs: readonly [SharedEnd, SharedEnd][]): void {
+  for (const old of before) {
+    const video = old.video;
+    if (!video || video.paused || pairs.some(([, now]) => now.view.contains(video))) continue;
+    if (old.view.contains(video) && old.view.closest('[hidden]')) video.pause();
+  }
+}
+
+/** The control the change was pressed from: the target of the event being handled (a press calls `push` inside it). */
+function pressedTarget(): Element | null {
+  const target = (globalThis as { event?: Event }).event?.target;
+  return typeof Element !== 'undefined' && target instanceof Element ? target : null;
+}
+
+/** The change applied with its shared views moved by FLIP (`shared-element.ts`): a browser with no View Transitions. */
+function flipChange(update: () => void): void {
+  const doc = globalThis.document;
+  if (doc === undefined || reducedMotion() || doc.visibilityState !== 'visible') {
+    update();
+    return;
+  }
+  const before = sharedBefore(pressedTarget());
+  update();
+  if (before.length === 0) return;
+  // After the flush the update scheduled (`reactive.ts`): the new screen is drawn.
+  queueMicrotask(() => {
+    const pairs = sharedAfter(before);
+    flipShared(pairs, SHARED_MS, SHARED_EASING);
+    for (const [old, now] of pairs) recordOrigin(old, now);
+  });
 }
 
 /**
@@ -89,13 +149,17 @@ let generation = 0;
 
 export function morph(update: () => void): void {
   if (!canMorph()) {
-    update();
+    flipChange(update);
     return;
   }
   const doc = globalThis.document;
   const mine = ++generation;
   release();
   nameToolbars();
+  // The views the screens share (`.sharedElement`): named on the screen that leaves now, paired on the one that comes in the update.
+  const shared = sharedBefore(pressedTarget());
+  nameBefore(shared);
+  let pairs: ReturnType<typeof nameAfter> = [];
   doc.documentElement.setAttribute('data-bl-morphing', '');
   const transition = doc.startViewTransition(
     () =>
@@ -107,14 +171,29 @@ export function morph(update: () => void): void {
           return;
         }
         // A write schedules one flush in a microtask (`reactive.ts`): the promise resolves after it, so the page has drawn the screen when the browser looks.
-        queueMicrotask(() => {
+        // A shared view pressed may land on a screen still being drawn (its code arriving, a list laying out its rows): the browser holds
+        // the old picture while the change waits for its twin, a frame at a time, never longer than `SHARED_WAIT`.
+        const started = Date.now();
+        const settle = () => {
           if (mine === generation) {
+            if (
+              shared.some((end) => end.pressed) &&
+              sharedAfter(shared).length === 0 &&
+              Date.now() - started < SHARED_WAIT
+            ) {
+              setTimeout(settle, 16);
+              return;
+            }
             release();
             doc.documentElement.setAttribute('data-bl-morphing', '');
             nameToolbars();
+            pairs = nameAfter(shared);
+            styleShared(pairs, shared);
+            pauseLeft(shared, pairs);
           }
           done();
-        });
+        };
+        queueMicrotask(settle);
       }),
   );
   // A later change has taken the names over: it releases them itself.
@@ -122,6 +201,11 @@ export function morph(update: () => void): void {
     if (mine === generation) release();
   };
   transition.updateCallbackDone.catch(() => {});
-  transition.ready.catch(() => {});
+  transition.ready.then(
+    () => {
+      if (mine === generation) playShared(pairs, SHARED_MS, SHARED_EASING);
+    },
+    () => {},
+  );
   transition.finished.then(finish, finish);
 }

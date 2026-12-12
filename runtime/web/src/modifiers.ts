@@ -8,6 +8,7 @@
 import { glass } from './glass';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
+import { registerSharedElement } from './shared-element';
 import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
 import type { BloomElement, DialogAnchor } from './nodes';
 import type { ErrorBoundaryContext } from './error-boundary';
@@ -747,6 +748,16 @@ export function m$matchedGeometry(
 ): BloomElement {
   const e = element(node);
   registerMatchedGeometry(e, { id, namespace });
+  return e;
+}
+
+/**
+ * `.sharedElement(id)`: the view is the same thing on two screens (`shared-element.ts`): as the stack changes screen it moves from where
+ * the view of `id` was on the screen that left to where it is on the one that comes, its box, corner and clip on one curve.
+ */
+export function m$sharedElement(node: Node, id: Value<string>): BloomElement {
+  const e = element(node);
+  registerSharedElement(e, id);
   return e;
 }
 
