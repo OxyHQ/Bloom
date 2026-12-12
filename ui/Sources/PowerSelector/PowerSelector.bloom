@@ -6,7 +6,7 @@ public struct PortablePowerSelector: View {
   let onCommit: () -> Void
 
   var body: some View {
-    VStack(alignment: .center, spacing: "30") {
+    VStack(alignment: .center, spacing: .xxxl) {
       if !labels.isEmpty {
         HStack(alignment: .center, spacing: .xs) {
           if !title.isEmpty { Text(title).font(.title1).weight(.semibold).foreground(.foreground) }
@@ -15,6 +15,6 @@ public struct PortablePowerSelector: View {
       }
       DetentTrack($level, labels, onCommit)
         .foreground(.primary).label(title)
-    }.padding(.horizontal, "28").frame(width: .full)
+    }.padding(.horizontal, .xxl).frame(width: .full)
   }
 }

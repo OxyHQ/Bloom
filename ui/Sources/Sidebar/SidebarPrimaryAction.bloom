@@ -54,7 +54,7 @@ public struct SidebarFab: View {
       }
     } else {
       if let colors {
-        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, "6"))
+        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, .xsPlus))
           .colors(colors.background, colors.foreground)
           .size(.lg)
           .frame(width: .full, height: FAB_MD)
@@ -62,7 +62,7 @@ public struct SidebarFab: View {
           .id("sidebar-fab")
           .onPress { onPress() }
       } else {
-        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, "6"))
+        Button(icon(FAB_MD_ICON), Text(label).padding(.leading, .xsPlus))
           .tint(tone)
           .size(.lg)
           .frame(width: .full, height: FAB_MD)

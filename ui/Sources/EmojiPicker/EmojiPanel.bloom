@@ -168,7 +168,7 @@ public struct EmojiPanel: View {
             Text(category.icon)
               .font(.xl)
               .leading("28px")
-              .padding(.all, "10")
+              .padding(.all, .smPlus)
               .border(active == category.id ? .primary : .transparent, .thick, .bottom)
               .role(.tab)
               .label(category.name)
@@ -195,7 +195,7 @@ public struct EmojiPanel: View {
             .foregroundStyle(.muted)
             .padding(.horizontal, .lg)
             .padding(.top, .md)
-            .padding(.bottom, "6")
+            .padding(.bottom, .xsPlus)
             .frame(width: .full)
         } else {
           HStack(alignment: .center, spacing: .none) {

@@ -45,7 +45,7 @@ struct SettingsDialogGroups: View {
   var body: some View {
     VStack(alignment: .leading, spacing: .xl) {
       for group in groups {
-        VStack(alignment: .leading, spacing: "6") {
+        VStack(alignment: .leading, spacing: .xsPlus) {
           Text(group.title)
           .font(.body)
           .weight(.medium)

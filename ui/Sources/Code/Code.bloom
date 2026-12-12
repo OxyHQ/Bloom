@@ -96,7 +96,7 @@ public struct CodeLines: View {
       for (index, tokens) in rows.enumerated() { line(tokens, number: index + 1).id(index) }
     }
     .padding(.horizontal, inset ? .md : .none)
-    .padding(.vertical, inset ? "10" : .none)
+    .padding(.vertical, inset ? .smPlus : .none)
   }
 
   public var body: some View {
@@ -189,11 +189,11 @@ public struct CodeBlock: View {
           HStack(alignment: .center, spacing: .none) {
             Text(chip).font("2xs").font(.mono).weight(.medium).foreground(.secondaryText).lines(1)
           }
-          .padding(.horizontal, "6")
+          .padding(.horizontal, .xsPlus)
           .frame(height: "14")
           .background(.secondarySubtle)
           .border(.input, .thin)
-          .corner("6")
+          .corner(.xsPlus)
           .shrink(.never)
         }
         if let filename {
@@ -222,7 +222,7 @@ public struct CodeBlock: View {
       }
       .shrink(.never)
     }
-    .padding(.horizontal, "10")
+    .padding(.horizontal, .smPlus)
     .frame(height: "36")
     .border(.input, .thin, .bottom)
   }

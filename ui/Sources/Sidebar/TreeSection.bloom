@@ -139,14 +139,14 @@ public struct TreeSection: View {
     let metrics = sidebarTreeMetrics(size)
     let shown = !collapsible || !folded
     let reveal = !actionsOnHover || headingHovered || !Viewport.shared.regular
-    VStack(alignment: .leading, spacing: "10") {
+    VStack(alignment: .leading, spacing: .smPlus) {
       HStack(alignment: .center, spacing: .sm) {
         if collapsible {
           HStack(alignment: .center, spacing: "2xs") {
             Text(label).font(metrics.label).weight(.medium).foreground(.muted).lines(1).shrink(.normal)
             Icon(.arrowRightS).size(metrics.iconSize).foreground(.textTertiary).rotation(shown ? .quarter : .none)
           }
-          .corner("6")
+          .corner(.xsPlus)
           .when(.focused) { v in v.ring(.primary, .thick) }
           .role(.button)
           .accessibilityState(expanded: shown)
@@ -302,7 +302,7 @@ struct TreeRow: View {
           ZStack { Icon(.arrowRightS).size(metrics.iconSize).foreground(.textTertiary).rotation(open ? .quarter : .none) }
             .frame(width: metrics.icon, height: metrics.icon)
             .shrink(.never)
-            .corner("6")
+            .corner(.xsPlus)
             .when(.focused) { v in v.ring(.primary, .thick) }
             .role(.button)
             .accessibilityState(expanded: open)

@@ -111,9 +111,9 @@ struct SettingsDialogColumns: View {
         VStack(alignment: .leading, spacing: .none) {
           if let placeholder = labels.search {
             SettingsDialogSearch(state: state, placeholder: placeholder)
-            .padding(.horizontal, "10")
-            .padding(.top, "10")
-            .padding(.bottom, "6")
+            .padding(.horizontal, .smPlus)
+            .padding(.top, .smPlus)
+            .padding(.bottom, .xsPlus)
           }
           ScrollView {
             VStack(alignment: .leading, spacing: .lg) {
@@ -126,7 +126,7 @@ struct SettingsDialogColumns: View {
                 onSelect: { id in state.show(id) },
               )
             }
-            .padding(.all, "10")
+            .padding(.all, .smPlus)
             .frame(width: .full)
           }
           .grow()

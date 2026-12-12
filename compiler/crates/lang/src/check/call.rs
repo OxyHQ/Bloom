@@ -4831,6 +4831,22 @@ impl Checker<'_> {
             self.expr(value, Some(&Ty::Int));
             return;
         }
+        // `.padding(.horizontal, "13")`, `.spacing(6)`, `.corner("15")`: a padding, a gap, an inset and a corner take a step of
+        // Bloom's one scale, never a number between two steps.
+        if let Some(scale) = ui::step_scale(modifier) {
+            let written = match &value.kind {
+                ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+                    Some((super::plain_text(parts), true))
+                }
+                _ => written_number(value).map(|n| (n, false)),
+            };
+            if let Some((text, quoted)) = written
+                && let Ok(points) = text.parse::<f64>()
+            {
+                self.off_step(value, set, modifier, scale, &text, points, quoted);
+                return;
+            }
+        }
         if let Some(number) = written_number(value) {
             // `.opacity(0.5)`: the rung of that value (`half`; `0.4` is `"40"`).
             let token =
@@ -4894,6 +4910,48 @@ impl Checker<'_> {
         // A `Tone?` where TS takes `undefined`.
         let expected = if ui::takes_none(modifier) { Ty::Option(Box::new(expected)) } else { expected };
         self.expr(value, Some(&expected));
+    }
+
+    /// A number written where a step of a scale goes (`.padding(.horizontal, "13")`, `.spacing(6)`, `.corner("15")`): B0511, which
+    /// names the nearest step and rewrites the number to it (`bloom fmt --fix-only`). A written number (`6`) is B0502 as any
+    /// number where a token goes, with the same fix.
+    #[allow(clippy::too_many_arguments)]
+    fn off_step(
+        &mut self,
+        value: &Expr,
+        set: &Rc<StrSet>,
+        modifier: &str,
+        scale: &str,
+        text: &str,
+        points: f64,
+        quoted: bool,
+    ) {
+        let (step, step_points) = ui::nearest_step(scale, points.abs());
+        let negative = points < 0.0 && step_points > 0.0;
+        let written = if negative {
+            format!("\"-{step}\"")
+        } else {
+            crate::swift_token_name(&set.name, step)
+                .map_or_else(|| format!("\"{step}\""), |name| format!(".{name}"))
+        };
+        let shown = if quoted { format!("`\"{text}\"`") } else { format!("the number {text}") };
+        let step_shown = format!("{}{}", if negative { "-" } else { "" }, step_points);
+        let subject = modifier_subject(modifier);
+        let what = if scale == "corner" { "a corner" } else { "a padding, a gap or an inset" };
+        let message = format!("{subject} takes a step of the {scale} scale, not {shown}");
+        let help = format!(
+            "the nearest step is `{written}` ({step_shown}); {what} is a step of Bloom's one scale, and a component whose geometry needs \
+             another number names it once (`defineTokens`)"
+        );
+        let diagnostic = if quoted {
+            Diagnostic::warning("B0511", value.span, message).help(help)
+        } else {
+            Diagnostic::error("B0502", value.span, message).help(help)
+        };
+        self.report(
+            diagnostic.label("between the scale's steps").fix(value.span, written).docs(ui::token_docs(set)),
+        );
+        self.out.types.insert(value.id, Ty::Strings(set.clone()));
     }
 
     /// A motion argument that is an `Animation` (the standard library's timing): checked as one, true. A call rooted in an

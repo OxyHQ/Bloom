@@ -36,7 +36,7 @@ public struct RowActions: View {
   public var body: some View {
     let more = menuLabel ?? String(localized: "rowActions.more", defaultValue: "More actions")
     let menuName = String(localized: "rowActions.moreFor", args: ["label": more, "name": name], defaultValue: "{label} for {name}")
-    HStack(alignment: .center, spacing: "10") {
+    HStack(alignment: .center, spacing: .smPlus) {
       for (index, action) in actions.enumerated() {
         Button(icon: action.icon ?? .more, label: action.accessibilityLabel ?? action.label)
           .help(action.label)

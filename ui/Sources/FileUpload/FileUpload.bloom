@@ -89,7 +89,7 @@ public struct FileUpload: View {
   }
 
   func idle() -> View {
-    VStack(alignment: .center, spacing: "14") {
+    VStack(alignment: .center, spacing: .mdPlus) {
       VStack(alignment: .center, spacing: .none) {
         Icon(.uploadCloud2Line).size(.lg).foreground(hovered && !disabled ? .foreground : .muted)
       }
@@ -131,10 +131,10 @@ public struct FileUpload: View {
         .weight(.medium)
         .monospacedDigit()
         .foreground(.onPrimary)
-        .padding(.horizontal, "6")
+        .padding(.horizontal, .xsPlus)
         .padding(.vertical, .xxs)
         .background(.primary)
-        .corner("6")
+        .corner(.xsPlus)
       VStack(alignment: .center, spacing: .none) {
         Icon(fileKindGlyph(current.name)).size(.lg).foreground(.muted)
       }
@@ -148,7 +148,7 @@ public struct FileUpload: View {
         .font(.body)
         .weight(.medium)
         .lines(1)
-        .padding(.top, "14")
+        .padding(.top, .mdPlus)
       Text(
         phase == .complete
           ? String(localized: "fileUpload.uploaded", defaultValue: "Uploaded successfully!")

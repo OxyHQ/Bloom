@@ -43,6 +43,8 @@ let USAGE_SHARE_WIDTH: Double = 56.0
 let USAGE_LIMIT_PERCENT_WIDTH: Double = 36.0
 /// A group's row.
 let USAGE_GROUP_ROW_HEIGHT: Double = 34.0
+/// A group's open items: 22 in from the rows' content (30), their values ending before the share column (72). The card's column geometry, not steps of the scale.
+private let usageGroupTokens = defineTokens({ space: { itemIndent: 30, valueEnd: 72 } })
 
 /// A usage card.
 public struct UsageCard: View {
@@ -79,7 +81,7 @@ public struct UsageCard: View {
         if let usage {
           usageSection(usage)
         } else if title != none || fallback != none {
-          VStack(alignment: .leading, spacing: "6") {
+          VStack(alignment: .leading, spacing: .xsPlus) {
             if let title { Text(title).font(.body).weight(.medium).foreground(.muted) }
             if let fallback { Text(fallback).font(.body).weight(.medium).foreground(.muted) }
           }
@@ -101,7 +103,7 @@ public struct UsageCard: View {
           .frame(width: .full)
         }
       }
-      .padding(.top, "10")
+      .padding(.top, .smPlus)
       .padding(.bottom, .lg)
       .padding(.horizontal, .sm)
       .frame(width: .full)
@@ -146,7 +148,7 @@ public struct UsageCard: View {
       .corner(.full)
       .clipped()
     }
-    .padding(.top, "6")
+    .padding(.top, .xsPlus)
     .padding(.horizontal, .sm)
     .frame(width: .full)
   }
@@ -183,7 +185,7 @@ public struct UsageCard: View {
   func groupRow(_ group: UsageGroup) -> View {
     let open = openGroups.contains(group.label)
     return VStack(alignment: .leading, spacing: .none) {
-      HStack(alignment: .center, spacing: "6") {
+      HStack(alignment: .center, spacing: .xsPlus) {
         Icon(.arrowRightS)
         .size(.sm)
         .foreground(.textTertiary)
@@ -201,7 +203,7 @@ public struct UsageCard: View {
       }
       .padding(.horizontal, .sm)
       .frame(width: .full, height: USAGE_GROUP_ROW_HEIGHT)
-      .corner("10")
+      .corner(.smPlus)
       .hoverHighlight()
       .frame(width: .full)
       .role(.button)
@@ -225,8 +227,8 @@ public struct UsageCard: View {
           }
         }
         // 22 in from the rows' content, and its values ending where the group's do, before the share column.
-        .padding(.leading, "30")
-        .padding(.trailing, "72")
+        .padding(.leading, usageGroupTokens.space.itemIndent)
+        .padding(.trailing, usageGroupTokens.space.valueEnd)
         .padding(.bottom, .xs)
         .frame(width: .full)
       }
@@ -257,7 +259,7 @@ public struct UsageCard: View {
         VStack(alignment: .leading, spacing: .none) {
           for group in usage.groups { groupRow(group).id(group.label) }
         }
-        .padding(.top, "6")
+        .padding(.top, .xsPlus)
         .frame(width: .full)
       }
     }
@@ -299,7 +301,7 @@ public struct UsageCard: View {
       .justify(.between)
       .padding(.horizontal, .sm)
       .padding(.vertical, .xs)
-      .corner("10")
+      .corner(.smPlus)
       .hoverHighlight()
       .frame(width: .full)
       .role(.button)
@@ -327,7 +329,7 @@ public struct UsageCard: View {
   /// One limit: its label, when it resets and its share, over its bar.
   func limitRow(_ limit: UsageLimit) -> View {
     let percent = usageLimitPercent(limit.used)
-    return VStack(alignment: .leading, spacing: "6") {
+    return VStack(alignment: .leading, spacing: .xsPlus) {
       HStack(alignment: .center, spacing: .md) {
         Text(limit.label)
         .font(.body)

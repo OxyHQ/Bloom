@@ -330,7 +330,7 @@ struct SidebarCollapseControl: View {
         .foreground(.muted)
         .frame(width: SIDEBAR_CONTROL, height: SIDEBAR_CONTROL)
         .shrink(.never)
-        .corner("6")
+        .corner(.xsPlus)
         .when(.focused) { v in v.ring(.primary, .thick) }
         .role(.button)
         .label(messages.close)
@@ -341,7 +341,7 @@ struct SidebarCollapseControl: View {
         .foreground(.muted)
         .frame(width: collapsed ? geometry.collapsedLane : SIDEBAR_CONTROL, height: SIDEBAR_CONTROL)
         .shrink(.never)
-        .corner("6")
+        .corner(.xsPlus)
         .when(.focused) { v in v.ring(.primary, .thick) }
         .role(.button)
         .accessibilityState(expanded: !collapsed, disabled: state.disabled || held)

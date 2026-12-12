@@ -58,9 +58,9 @@ public struct StatCard: View {
   /// The plain look's icon tile.
   func tile() -> View {
     HStack(alignment: .center, spacing: .none) { Icon(stat.icon).size(.md).foreground(.foreground) }
-    .padding(.all, "6")
+    .padding(.all, .xsPlus)
     .background(.mutedFill)
-    .corner("6")
+    .corner(.xsPlus)
     .shrink(.never)
   }
 
@@ -103,7 +103,7 @@ public struct StatCard: View {
     .justify(.center)
     .frame(width: "4xl", height: "4xl")
     .background(statCardsToneColor(stat.tone))
-    .corner("10")
+    .corner(.smPlus)
     .clipped()
     .shrink(.never)
   }
@@ -144,7 +144,7 @@ public struct StatCard: View {
     Card {
       VStack(alignment: .leading, spacing: .none) {
         VStack(alignment: .leading, spacing: .none) {
-          HStack(alignment: .top, spacing: "10") {
+          HStack(alignment: .top, spacing: .smPlus) {
             toneTile()
             if let hint = stat.hint { hintButton(hint) }
           }
@@ -160,9 +160,9 @@ public struct StatCard: View {
             .monospacedDigit()
             .lines(1)
           }
-          .padding(.top, "10")
+          .padding(.top, .smPlus)
           .padding(.horizontal, .sm)
-          .padding(.bottom, "14")
+          .padding(.bottom, .mdPlus)
           .frame(width: .full)
         }
         .frame(width: .full)
@@ -178,11 +178,11 @@ public struct StatCard: View {
           if let delta = stat.delta { pill(delta) }
         }
         .justify(.between)
-        .padding(.vertical, "6")
-        .padding(.leading, "10")
-        .padding(.trailing, "6")
+        .padding(.vertical, .xsPlus)
+        .padding(.leading, .smPlus)
+        .padding(.trailing, .xsPlus)
         .background(.wash)
-        .corner("10")
+        .corner(.smPlus)
         .frame(width: .full)
       }
       .justify(.between)
