@@ -14,7 +14,14 @@ public struct App: View {
           Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
         }
       },
-      context: VStack(spacing: .sm) { Text("Ctx one") }.padding(.md),
+      // A rail taller than the window, its first row held at the top (Mention's rail search): the column is lifted to show its foot, and the head stops at the
+      // panels' top inset, never in the gutter above it.
+      context: VStack(spacing: .sm) {
+        Text("Ctx one").frame(width: .full).background(.background).sticky(.top)
+        for i in 0..<40 {
+          Text("Ctx row \(i)").frame(width: .full, height: .xl)
+        }
+      }.padding(.horizontal, .md),
       footer: Text("Sign in footer").padding(.md).background(.surface),
       bar: HStack(spacing: .lg) { Text("Tab Home"); Text("Tab Clips") }.padding(.md).background(.surface),
       drawerOpen: $open

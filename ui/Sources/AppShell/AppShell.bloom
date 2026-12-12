@@ -242,18 +242,35 @@ public struct AppShell: View {
         MediaDockSlot()
       }
       .pinned().elevation(.none).frame(width: contextWidth).sticky().alignSelf(.top).hidden().when(.lg) { v in v.hidden(false) }
-    } else if !bounded() {
+    } else if presentation == .framed && !bounded() {
       // In the document the context column is a column of the page's flow, never a scroller of its own: as tall as what it holds, held at the
       // window's top as the page scrolls (sticky), and, taller than the window, carried by the page until its foot shows and held there (the
       // runtime's sticky lifts it by what it overflows; the old kit's aside: `top: min(gutter, viewportHeight - asideHeight - gutter)`).
-      // Beside framed panels it keeps the gutter above and below, as they do. The wheel over it scrolls the page.
+      // Beside framed panels it keeps the gutter above and below, as they do, and that gutter is its protected zone (`app-shell-context-frame`,
+      // `nodes.css`): what sticks in it (Mention's rail search) is held at the panels' top inset, never in the gutter, and what scrolls under it is
+      // veiled there, as a pinned card's frame does. The wheel over it scrolls the page.
       VStack(spacing: .none) {
         VStack(spacing: .none) {
           view
           // The media dock (`MediaDock`): the column's last item, under the widgets, held at the window's foot while the column runs past it.
           MediaDockSlot()
         }
-        .padding(.vertical, presentation == .framed ? gutter : .none)
+        .padding(.vertical, gutter)
+        .id("app-shell-context-frame")
+      }
+        .frame(width: contextWidth)
+        // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
+        .shrink(.normal)
+        .sticky()
+        .alignSelf(.top)
+        .id("app-shell-context-column")
+        .hidden()
+        .when(.lg) { v in v.hidden(false) }
+    } else if !bounded() {
+      // The same column beside flat panels: no gutter, so no protected zone; what sticks in it is held at the window's top.
+      VStack(spacing: .none) {
+        view
+        MediaDockSlot()
       }
         .frame(width: contextWidth)
         // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.

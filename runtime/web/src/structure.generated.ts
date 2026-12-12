@@ -1134,6 +1134,8 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 [data-bl-id=app-shell-deck]>[data-bl-id=app-shell-column]::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--surface);border-inline-end:1px solid var(--surface-hairline);box-shadow:inset 0 0 0 1px var(--surface-hairline);opacity:0}
 @supports (animation-timeline: scroll(root inline)){@keyframes bl-deck-nav-overlap{from{opacity:0}to{opacity:1}}[data-bl-id=app-shell-deck]>[data-bl-id=app-shell-column]::before{animation:bl-deck-nav-overlap linear both;animation-timeline:scroll(root inline);animation-range:0px 8px}}
 [data-bl-id=app-shell-sticky-column]{height:100vh;height:100dvh}
+[data-bl-id=app-shell-context-frame]{--bl-frame-top: var(--bl-panel-gap);--bl-frame-bottom: var(--bl-panel-gap)}
+[data-bl-id=app-shell-context-frame]::before{content:"";position:sticky;inset-block-start:0;z-index:2;display:block;flex:none;height:var(--bl-frame-top);margin-block-start:calc(-1 * var(--bl-frame-top));background:var(--background);pointer-events:none}
 .bl-grip-strip{position:absolute;--bl-grip-position: 50%}
 .bl-grip{position:absolute;display:flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;border:1px solid var(--border);border-radius:4px;background:var(--background);opacity:0;transition:opacity 150ms ease}
 .bl-grip-line{flex:none;background:var(--muted-foreground)}

@@ -96,9 +96,33 @@ for (const [w, h] of [
       `${tag}: the sidebar is a sticky column (top ${nav0?.top} -> ${nav1?.top})`,
       nav0 && nav1 && nav0.top === nav1.top,
     );
+    // The context panel is taller than the window: the column is lifted to show its foot, and its sticky head is held where it was drawn in the first frame, at the
+    // panels' top inset (the gutter, `--bl-panel-gap`), level with the main panel's top: never at the window's top, in the gutter (Mention's rail search rose 8 over it).
+    const zone = await p.evaluate(() => {
+      const frame = document.querySelector('[data-bl-id="app-shell-context-frame"]');
+      if (!frame) return null;
+      const veil = getComputedStyle(frame, '::before');
+      return {
+        gap: parseFloat(getComputedStyle(frame).getPropertyValue('--bl-panel-gap')),
+        veil: { position: veil.position, top: veil.top, height: parseFloat(veil.height) },
+        rowGone: [...document.querySelectorAll('.bl-text')].some(
+          (n) => /^Ctx row /.test(n.textContent) && n.getBoundingClientRect().bottom < 0,
+        ),
+      };
+    });
     check(
-      `${tag}: the context panel is a sticky column (top ${ctx0?.top} -> ${ctx1?.top})`,
-      ctx0 && ctx1 && ctx0.top === ctx1.top,
+      `${tag}: the context panel's head stays at the panels' top inset (first frame ${ctx0?.top}, scrolled ${ctx1?.top}, gap ${zone?.gap})`,
+      zone && ctx0 && ctx1 && ctx0.top === zone.gap && ctx1.top === zone.gap,
+      JSON.stringify({ ctx0, ctx1, zone }),
+    );
+    check(
+      `${tag}: the rows scroll under the head and the gutter above it is veiled (${JSON.stringify(zone?.veil)})`,
+      zone &&
+        zone.rowGone &&
+        zone.veil.position === 'sticky' &&
+        zone.veil.top === '0px' &&
+        zone.veil.height === zone.gap,
+      JSON.stringify(zone),
     );
     check(`${tag}: no bottom bar`, bar1 === null);
   } else {
