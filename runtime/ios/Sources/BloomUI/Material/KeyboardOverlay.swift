@@ -30,6 +30,33 @@ private struct KeyboardPanelRequests: PreferenceKey {
   }
 }
 
+/// What the authored controls take from where they were written: the scheme, the text settings and
+/// Bloom's theme and control values. Never the whole `EnvironmentValues`: it carries the source
+/// hosting controller's own SwiftUI state into the panel's, whose controls then had no accessibility
+/// elements (VoiceOver and XCUITest never found them).
+private struct KeyboardPanelEnvironment: ViewModifier {
+  let source: EnvironmentValues
+  func body(content: Content) -> some View {
+    content
+      .environment(\.colorScheme, source.colorScheme)
+      .environment(\.locale, source.locale)
+      .environment(\.calendar, source.calendar)
+      .environment(\.timeZone, source.timeZone)
+      .environment(\.layoutDirection, source.layoutDirection)
+      .environment(\.dynamicTypeSize, source.dynamicTypeSize)
+      .environment(\.font, source.font)
+      .environment(\.bloomPalette, source.bloomPalette)
+      .environment(\.bloomRecipe, source.bloomRecipe)
+      .environment(\.bloomInk, source.bloomInk)
+      .environment(\.bloomLocale, source.bloomLocale)
+      .environment(\.bloomControlSize, source.bloomControlSize)
+      .environment(\.bloomButtonStyle, source.bloomButtonStyle)
+      .environment(\.bloomCornerRadius, source.bloomCornerRadius)
+      .environment(\.bloomHapticsEnabled, source.bloomHapticsEnabled)
+      .environment(\.bloomCountFormat, source.bloomCountFormat)
+  }
+}
+
 /// Presents the authored controls next to the current editor's keyboard. Publishing the request
 /// from its slot lets a clipped toolbar present across its own window without replacing the editor.
 public struct KeyboardOverlay<Content: View>: View {
@@ -46,7 +73,8 @@ public struct KeyboardOverlay<Content: View>: View {
       .preference(key: KeyboardPanelRequests.self, value: presented ? KeyboardPanelRequest(
         shade: KeyboardPanelShade(background: environment.bloomPalette.rgba(.background),
           increasedContrast: environment.colorSchemeContrast == .increased),
-        id: id, content: AnyView(content().environment(\.self, environment)), close: { presented = false }
+        id: id, content: AnyView(content().modifier(KeyboardPanelEnvironment(source: environment))),
+        close: { presented = false }
       ) : nil)
   }
 }
@@ -112,31 +140,34 @@ private final class KeyboardPanelAnchor: UIView {
     attach()
   }
   func detach() {
-    guard panel.parent != nil else { return }
-    panel.willMove(toParent: nil)
-    panel.view.removeFromSuperview()
-    panel.removeFromParent()
+    guard let surface = panel.viewIfLoaded, surface.superview != nil else { return }
+    surface.removeFromSuperview()
     installedWindow = nil
   }
   private func attach() {
-    guard let window, var parent = window.rootViewController else { detach(); return }
+    guard let window, var top = window.rootViewController else { detach(); return }
     guard installedWindow !== window else { return }
-    while let presented = parent.presentedViewController, !presented.isBeingDismissed,
+    while let presented = top.presentedViewController, !presented.isBeingDismissed,
           presented.viewIfLoaded?.window === window {
-      parent = presented
+      top = presented
     }
+    // Over the top controller's view, beside it in the container that holds it (the window, a
+    // presentation's), never inside it: in a SwiftUI app that controller is a `UIHostingController`,
+    // whose view keeps its own accessibility tree and leaves a UIKit subview out of it, so the
+    // accessory's controls were drawn but VoiceOver and XCUITest never found them (UIKit warns:
+    // "Adding 'UIView' as a subview of UIHostingController.view is not supported"). The panel is no
+    // child of that controller: UIKit raises when a child's view is outside its parent's view.
+    guard let container = top.view.superview else { detach(); return }
     detach()
-    parent.addChild(panel)
     let surface = panel.view!
     surface.translatesAutoresizingMaskIntoConstraints = false
-    parent.view.addSubview(surface)
+    container.insertSubview(surface, aboveSubview: top.view)
     NSLayoutConstraint.activate([
-      surface.topAnchor.constraint(equalTo: parent.view.topAnchor),
-      surface.bottomAnchor.constraint(equalTo: parent.view.bottomAnchor),
-      surface.leadingAnchor.constraint(equalTo: parent.view.leadingAnchor),
-      surface.trailingAnchor.constraint(equalTo: parent.view.trailingAnchor),
+      surface.topAnchor.constraint(equalTo: top.view.topAnchor),
+      surface.bottomAnchor.constraint(equalTo: top.view.bottomAnchor),
+      surface.leadingAnchor.constraint(equalTo: top.view.leadingAnchor),
+      surface.trailingAnchor.constraint(equalTo: top.view.trailingAnchor),
     ])
-    panel.didMove(toParent: parent)
     installedWindow = window
   }
 }
