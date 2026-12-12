@@ -1135,13 +1135,6 @@ impl Emitter<'_> {
             Ok(sheet) => sheet,
             Err(reason) => return self.unsupported(span, reason),
         };
-        // The heights a sheet rests at are not drawn on iOS yet: reported (`bloom check --platform ios` fails), never ignored.
-        if !sheet.detents.is_empty() || sheet.detents_value.is_some() {
-            self.unsupported(
-                span,
-                "`.presentationDetents` (a sheet's resting heights are not drawn on iOS yet)",
-            );
-        }
         let level = pad(indent);
         let inner = pad(indent + 1);
         let is_open = self.expr(sheet.open);
@@ -1194,7 +1187,8 @@ impl Emitter<'_> {
             let transition = transition.render(&mut |c| self.expr(c), &|t| format!(".{t}"), &|v| v, false);
             let _ = write!(glass, ", glassTransition: {transition}");
         }
-        // `BottomSheet { … }.onDismissed { … }`: once the sheet has gone, its exit finished.
+        // `BottomSheet { … }.onDismissed { … }`: once the sheet has gone, its exit finished. The runtime's last parameter, written last.
+        let mut dismissed = String::new();
         if let Some(call) = sheet.on_dismissed {
             let body = match (call.trailing.as_deref(), call.args.first().map(|a| &a.value)) {
                 (Some(c), _) => self.block(&c.body, indent + 1, Mode::Unit),
@@ -1204,7 +1198,7 @@ impl Emitter<'_> {
                 (None, Some(action)) => format!("{inner}({})()\n", self.expr(action)),
                 (None, None) => return self.unsupported(span, "`.onDismissed` with no action"),
             };
-            let _ = write!(glass, ", onDismissed: {{\n{body}{level}}}");
+            let _ = write!(dismissed, ", onDismissed: {{\n{body}{level}}}");
         }
         // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover).
         if sheet.sizing.always("fullScreen") != Some(false) {
@@ -1216,6 +1210,30 @@ impl Emitter<'_> {
             );
             let _ = write!(glass, ", fullScreen: {full}");
         }
+        // `.presentationDetents([.medium, .fraction(0.3)], selection: $detent)`: SwiftUI's own sheet resting at them, the standard
+        // library's `PresentationDetent`s (Swift's `BloomPresentationDetent`) as written, the selection their binding.
+        if !sheet.detents.is_empty() {
+            let detents: Vec<String> = sheet
+                .detents
+                .iter()
+                .map(|d| match d {
+                    crate::sheet::Detent::Medium => ".medium".to_string(),
+                    crate::sheet::Detent::Large => ".large".to_string(),
+                    crate::sheet::Detent::Fraction(x) => format!(".fraction({})", self.expr(x)),
+                    crate::sheet::Detent::Height(x) => format!(".height({})", self.expr(x)),
+                    crate::sheet::Detent::Value(x) => self.expr(x),
+                })
+                .collect();
+            let _ = write!(glass, ", detents: [{}]", detents.join(", "));
+        } else if let Some(list) = sheet.detents_value {
+            let _ = write!(glass, ", detents: {}", self.expr(list));
+        }
+        if (!sheet.detents.is_empty() || sheet.detents_value.is_some())
+            && let Some(selection) = sheet.detent_selection
+        {
+            let _ = write!(glass, ", detentSelection: {}", self.expr(selection));
+        }
+        glass.push_str(&dismissed);
         let mut body = String::new();
         for child in &sheet.views {
             let _ = writeln!(body, "{inner}{}", self.view_arg(child, indent + 1));

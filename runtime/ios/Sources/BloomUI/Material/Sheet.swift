@@ -5,6 +5,7 @@
 // (a drag up gives a third), and closes past the dismiss rule, the backdrop fading with it. Menus
 // and selects present as this sheet on iOS, as today.
 #if canImport(SwiftUI)
+import Bloom
 import SwiftUI
 
 /// The sheet's numbers (today's), in points.
@@ -529,11 +530,14 @@ extension View {
     material: Tokens.SheetMaterial = .surface, detached: Bool = true,
     showDragIndicator: Bool = true, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
-    fullScreen: Bool = false, onDismissed: (@MainActor () -> Void)? = nil,
+    fullScreen: Bool = false, detents: [BloomPresentationDetent] = [], detentSelection: Binding<BloomPresentationDetent>? = nil,
+    onDismissed: (@MainActor () -> Void)? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     BloomSheetChoice(
       fullScreen: fullScreen, isPresented: isPresented, label: label, onDismissed: onDismissed, content: content,
+      resting: BloomSheetResting(detents: detents, selection: detentSelection, radius: radius,
+        material: material == .flat ? .solid(.background) : .glass(.overlay), showDragIndicator: showDragIndicator),
       detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
         detached: detached, showDragIndicator: showDragIndicator, label: label,
         glassIdentity: glassIdentity, glassTransition: glassTransition, onDismissed: onDismissed, sheet: content)),
@@ -542,32 +546,73 @@ extension View {
   }
 }
 
+extension BloomPresentationDetent {
+  /// SwiftUI's detent of the same height (`.large` for a kind it does not know).
+  public var native: SwiftUI.PresentationDetent {
+    switch kind {
+    case "medium": .medium
+    case "fraction": .fraction(CGFloat(value))
+    case "height": .height(CGFloat(value))
+    default: .large
+    }
+  }
+}
+
+/// A sheet's resting heights (`.presentationDetents`) and how its native sheet is drawn: its corner, its fill, its grabber.
+struct BloomSheetResting {
+  let detents: [BloomPresentationDetent]
+  let selection: Binding<BloomPresentationDetent>?
+  let radius: Double
+  let material: BloomMaterial
+  let showDragIndicator: Bool
+
+  /// The selection seen as SwiftUI's detent, both ways: a native detent written back as the one of the list it is.
+  var nativeSelection: Binding<SwiftUI.PresentationDetent>? {
+    guard let selection else { return nil }
+    let detents = detents
+    return Binding(
+      get: { selection.wrappedValue.native },
+      set: { native in
+        if let detent = detents.first(where: { $0.native == native }) { selection.wrappedValue = detent }
+      }
+    )
+  }
+}
+
 /// `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover, with its own drag to dismiss where the platform has
-/// one); any other sizing is Bloom's detached sheet.
+/// one). `.presentationDetents`: SwiftUI's own sheet, resting at those heights (its selection both ways), on Bloom's fill, corner and
+/// grabber. Any other sheet is Bloom's detached sheet.
 private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View {
   let fullScreen: Bool
   @Binding var isPresented: Bool
   let label: String?
   let onDismissed: (@MainActor () -> Void)?
   let content: () -> Content
+  let resting: BloomSheetResting
   let detached: Detached
   let base: Base
 
   init(
     fullScreen: Bool, isPresented: Binding<Bool>, label: String?, onDismissed: (@MainActor () -> Void)?,
-    content: @escaping () -> Content, detached: Detached, base: Base
+    content: @escaping () -> Content, resting: BloomSheetResting, detached: Detached, base: Base
   ) {
     self.fullScreen = fullScreen
     _isPresented = isPresented
     self.label = label
     self.onDismissed = onDismissed
     self.content = content
+    self.resting = resting
     self.detached = detached
     self.base = base
   }
 
   var body: some View {
-    if fullScreen {
+    if !fullScreen && !resting.detents.isEmpty {
+      // The sheet's own `onDismiss` runs once it has gone.
+      base.sheet(isPresented: $isPresented, onDismiss: onDismissed) {
+        restingSheet
+      }
+    } else if fullScreen {
       #if os(iOS)
       // The cover's own `onDismiss` runs once it has gone.
       base.fullScreenCover(isPresented: $isPresented, onDismiss: onDismissed) {
@@ -578,6 +623,23 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
       #endif
     } else {
       detached
+    }
+  }
+
+  @ViewBuilder private var restingSheet: some View {
+    let detents = Set(resting.detents.map(\.native))
+    let sheet = SwiftUI.VStack(spacing: 0) { content() }
+      .padding(CGFloat(BloomSheetMetrics.padding))
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .bloomSheetHost()
+      .accessibilityLabel(label ?? "")
+      .presentationDragIndicator(resting.showDragIndicator ? .visible : .hidden)
+      .presentationCornerRadius(CGFloat(resting.radius))
+      .presentationBackground { SwiftUI.Color.clear.bloomMaterial(resting.material, in: Rectangle()) }
+    if let selection = resting.nativeSelection {
+      sheet.presentationDetents(detents, selection: selection)
+    } else {
+      sheet.presentationDetents(detents)
     }
   }
 }

@@ -10,6 +10,7 @@
 // Keyframe -> BloomKeyframe
 // KeyframeTrack -> BloomKeyframeTrack
 // Locale -> BloomLocale
+// PresentationDetent -> BloomPresentationDetent
 // Regex -> BloomRegex
 // Result -> BloomResult
 // Set -> OrderedSet
@@ -35,6 +36,8 @@
 //   optional value; the device's locale without `prefer`).
 // - `Animation`, `Keyframe`, `KeyframeTrack`: SwiftUI's own (BloomUI imports SwiftUI whole); Bloom's are timing values in
 //   milliseconds (`Animation.swift`).
+// - `PresentationDetent`: SwiftUI's own, opaque; Bloom's is its kind and value (`Presentation.swift`), which BloomUI draws as
+//   SwiftUI's.
 // - `Tab` keeps its name (BloomUI's request); where SwiftUI is imported too, write `Bloom.Tab`.
 // - `Character` is Bloom's alias of `String` (a grapheme cluster as a string).
 // - `Codec<T>`: Swift's `Codable` needs no codec value; `Post.self` is the metatype, which every
