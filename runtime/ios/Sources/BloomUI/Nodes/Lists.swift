@@ -198,6 +198,7 @@ public struct VirtualList<Item, Row: View>: View {
   var header: AnyView?
   var footer: AnyView?
   var empty: AnyView?
+  var floating: AnyView?
   var columnWidth: Double?
   var position: Binding<String?>?
   var refresh: BloomRefreshOptions?
@@ -256,6 +257,8 @@ public struct VirtualList<Item, Row: View>: View {
       if paging { pages(entries) } else { list(entries) }
     }
     .modifier(BloomRefreshing(options: refresh))
+    // `.floatingContent(v)`: over the list, at the top of its safe area (under the navigation bar), centred; no room, no fill.
+    .overlay(alignment: .top) { floating }
   }
 
   private func list(_ entries: [Entry]) -> some View {
@@ -388,6 +391,8 @@ public struct VirtualList<Item, Row: View>: View {
   public func footerContent<V: View>(_ view: V) -> Self { var l = self; l.footer = AnyView(view); return l }
   /// `.emptyState(v)`: between the header and the footer while there are no rows.
   public func emptyState<V: View>(_ view: V) -> Self { var l = self; l.empty = AnyView(view); return l }
+  /// `.floatingContent(v)`: a view floating over the rows under the navigation bar (an "N new posts" pill): it takes no room and paints nothing of its own.
+  public func floatingContent<V: View>(_ view: V) -> Self { var l = self; l.floating = AnyView(view); return l }
   /// `.headerFitsContent()`: the header slot as tall as it draws itself, which every slot of a SwiftUI list already is.
   public func headerFitsContent(_ value: Bool = true) -> Self { self }
   /// `.contentMaxWidth(664)`: every row at most this wide, centred in the list.

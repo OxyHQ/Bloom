@@ -2099,6 +2099,7 @@ export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
 export const m$headerContent = /* @__PURE__ */ ownModifier('headerContent');
 export const m$footerContent = /* @__PURE__ */ ownModifier('footerContent');
 export const m$emptyState = /* @__PURE__ */ ownModifier('emptyState');
+export const m$floatingContent = /* @__PURE__ */ ownModifier('floatingContent');
 export const m$itemKey = /* @__PURE__ */ ownModifier('itemKey');
 export const m$estimatedItemSize = /* @__PURE__ */ ownModifier('estimatedItemSize');
 export const m$onEndReached = /* @__PURE__ */ ownModifier('onEndReached');

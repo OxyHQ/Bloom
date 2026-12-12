@@ -4521,6 +4521,25 @@ html.bl-root-chat > body {
   flex: none;
   min-width: 0;
 }
+/* `.floatingContent(view)`: a view over the rows (an "N new posts" pill), held at the chrome's foot (`--bl-chrome-top`, under the screen's top toolbar) and under the rows
+   the list pins there (`--bl-vlist-held`), from where the rows start. Its line is 0 high, so it takes no room and the view hangs from it, centred; it paints nothing and
+   docks nothing (no surface fill, no dock mark: the toolbar keeps its floating look), so only the view's own surface shows. It is over the rows and the pinned rows,
+   under the toolbar, which comes after the screen's content. */
+.bl-vlist-floating {
+  position: sticky;
+  top: calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + var(--bl-vlist-held, 0px));
+  z-index: 2;
+  flex: none;
+  height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: visible;
+}
+.bl-vlist-floating > * {
+  flex: none;
+}
 /* A row is as wide as the list (the column the screen gives it); `.contentMaxWidth(n)` caps every row at `n`, centred (`--bl-vlist-column`). */
 .bl-vlist-body > *,
 .bl-vlist-body > .bl-vlist-row > *,

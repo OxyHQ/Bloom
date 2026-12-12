@@ -718,6 +718,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "headerContent",
     "footerContent",
     "emptyState",
+    "floatingContent",
     "itemKey",
     "estimatedItemSize",
     "onEndReached",
