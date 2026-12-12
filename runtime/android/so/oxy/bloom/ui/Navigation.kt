@@ -245,6 +245,12 @@ class Navigator internal constructor(
   internal var selected by mutableStateOf<Any>(tabs.firstOrNull()?.route ?: root)
 
   /**
+   * The app's other places (`destinations:`, the ones its own sidebar opens): pushed again while one is held under the screen in front, it comes back as it
+   * was left, the screens over it gone, as a tab's page does; anywhere else it is pushed as any route.
+   */
+  internal var destinations: List<Any> = emptyList()
+
+  /**
    * The tabs the stack is drawn with now: a tab whose route changed in its place is that route, and stays selected if it was (`Tab(route:
    * Route.profile(handle: me))` once `me` is known).
    */
@@ -428,6 +434,16 @@ class Navigator internal constructor(
       popAll()
       changed()
       return
+    }
+    // A place of the app held under the screen in front: it comes back as it was, the screens over it gone (a sidebar's Explore pressed from a post
+    // opened in Explore), never a second screen of it with its skeleton.
+    if (route in destinations) {
+      val held = entries.indexOfLast { !it.leaving && !it.sheet && it.route == route }
+      if (held >= 0) {
+        for (entry in entries.subList(held + 1, entries.size).toList()) if (!entry.leaving) leave(entry, remember = false)
+        changed()
+        return
+      }
     }
     val entry = RouteEntry(route, nextKey++, isSheet(route), shown = scope == null)
     entries.add(entry)
@@ -827,6 +843,8 @@ fun <T : Any> NavigationStack(
   root: T,
   tabs: List<Tab<T>> = emptyList(),
   sheets: List<T> = emptyList(),
+  // The app's other places (`destinations:`): pushed again while held in the stack, one comes back as it was.
+  destinations: List<T> = emptyList(),
   // The bar's primary action (`action:`): the app's view, Bloom's FAB, beside the tabs; it folds with the bar.
   action: (@Composable () -> Unit)? = null,
   tabBarStyle: BottomBarStyle = BottomBarStyle.glass,
@@ -857,6 +875,7 @@ fun <T : Any> NavigationStack(
   nav.scope = scope
   // The tabs as drawn now: a tab's route that changed (the reader's own profile once known) replaces the one the stack started with.
   SideEffect { nav.updateTabs(tabs) }
+  nav.destinations = destinations
   DisposableEffect(nav) {
     nav.attached = true
     if (host == null) {

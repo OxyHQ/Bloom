@@ -96,7 +96,7 @@
 // without a default are the case's values. The app draws `NavigationStack(root: Route.home) { route in RouteScreen(route: route) }`.
 
 extern module "./routing" {
-  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View) -> View
+  private func navigationRoot<R>(_ tabs: () -> [Tab<R>], _ sheets: () -> [R], _ action: () -> View?, _ destination: (R) -> View, _ destinations: () -> [R]) -> View
   private func navigationPush<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationReplace<R>(_ route: R, _ transition: NavigationTransition)
   private func navigationBack()
@@ -190,11 +190,18 @@ public struct Tab<R> {
 /// that was covered exactly as it was left: the same views (not built again), the same state and data (no `.task` runs again, nothing is read
 /// again, no skeleton), where it was scrolled to (before the page is painted on the web) and with the focus where it was. A screen that leaves
 /// the stack (Back, a replace, a tab chosen) goes with everything it drew; Forward to a screen Back took away draws it again. Each page of the
-/// tab bar is kept once it has been shown, as a tab navigator keeps its tabs. `.onScreenFocus` runs each time a screen is in front again, and its
+/// tab bar is kept once it has been shown, as a tab navigator keeps its tabs, and so are the root and `destinations:`. `.onScreenFocus` runs each time a screen is in front again, and its
 /// end each time the screen is covered.
 ///
 /// The stack is built once: its tabs, sheets and action are read where they are drawn, so a tab's badge, title or picture that changes (an
 /// unread count, the reader's language) changes that tab alone, and the screens, what they hold and where they are scrolled stay.
+///
+/// `destinations:` are the app's other places, the ones its own navigation opens (a sidebar, a bar the app draws itself with `BottomBar`, as the web's
+/// shell does): each is kept once it has been shown, as a tab's page and the root are. Pushed again anywhere in the stack (Home pressed in the
+/// sidebar from Explore, Clips from the bar), a place is the screen it already is, shown as it was left: no skeleton, nothing read again, where it
+/// was scrolled to, at the address it was left at (another address of its case, such as Clips' reel in front). On the web each press is still an
+/// entry of the browser's history (Back returns to where the press was made); on Android and iOS a place held under the screen in front comes
+/// back with the screens over it gone. The root and the tabs are places without being listed.
 ///
 /// `leading:` is a page before the first tab on Android and iOS, as Instagram's camera before its Home: a swipe towards the start on the
 /// first tab uncovers it, following the finger, and a fling or the half way settles it open or back; Back, or a swipe towards the end,
@@ -205,12 +212,13 @@ public func NavigationStack<R>(
   root: R,
   tabs: [Tab<R>] = [],
   sheets: [R] = [],
+  destinations: [R] = [],
   action: View? = none,
   leading: View? = none,
   leadingOpen: Binding<Bool>? = none,
   destination: (R) -> View,
 ) -> View {
-  navigationRoot({ tabs }, { sheets }, { action }, destination)
+  navigationRoot({ tabs }, { sheets }, { action }, destination, { destinations })
 }
 
 /// Goes to `route`: pushed, or presented when it is one of the stack's `sheets:`. `transition` is how the screen changes: `.automatic`, Bloom's

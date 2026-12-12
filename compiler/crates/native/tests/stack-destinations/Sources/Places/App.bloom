@@ -1,0 +1,18 @@
+public enum Route: Routable {
+  case home
+  case explore
+  case post(id: String)
+}
+
+public struct App: View {
+  public var body: some View {
+    // The places a sidebar opens: pushed again while held in the stack, each comes back as it was.
+    NavigationStack(root: Route.home, destinations: [Route.explore]) { route in
+      switch route {
+      case .home: Text("Home")
+      case .explore: Text("Explore")
+      case let .post(id): Text(id)
+      }
+    }
+  }
+}
