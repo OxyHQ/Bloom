@@ -19,18 +19,17 @@
 //    server, which would answer `/%40pepe`), its status from the app's routes (404 for an address no route has; the
 //    not-found route counts for none, and an address of `web.notFound` is none though a route draws it: 404, `noindex`). With a document origin (`web.documents`), the origin is asked for the page's
 //    document (`X-Bloom-Document: parts`) and its answer decides:
-//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang, firstFrame }`, merged into the
+//    - `application/vnd.bloom.document+json`: `{ document: "page" | "app", head, body, noscript, lang }`, merged into the
 //      page (its `lang` on `<html>`, marked `data-bloom-lang="server"`, the content's language the runtime keeps over
 //      the app's own until the first navigation). "page" is the origin's own page and its status is the page's (a 404, a 410, a 503); "app" is a route of the
 //      app the origin has no page for, its status the routes'. Its head goes before `</head>` and takes the place of the
 //      build's description, robots, Open Graph, Twitter, canonical and structured data; its `<title>` replaces the build's
 //      (the app's own title travels in the entry, `__bloomApp.title`). Its `X-Robots-Tag` and `Retry-After` are the page's; the page itself is
 //      `no-cache` (`no-store` when the origin says so), its shared lifetime the edge's copy of the parts (below). Its `body`
-//      is the origin's first frame: hidden from a reader whose browser runs scripts, as the origin writes it, unless it
-//      names `firstFrame` (`"public"`: the same for every reader, a post; `"signed-out"`: a reader the app says is signed in
-//      never sees it, a landing page in place of a timeline). Then it is put in `<div data-bloom-first-frame>`, which the
-//      page shows from its first paint, over the app laid out unseen beneath it, until the app shows the same screen
-//      (the runtime's `page-boot.ts`). Every request for a document says the page can (`X-Bloom-First-Frame: shown`).
+//      is the origin's first frame for crawlers and readers without JavaScript: the page puts it in
+//      `<div data-bloom-origin-frame>`, hidden from every browser that runs scripts (and shown by `<noscript>` to one that
+//      runs none), whatever the parts or the origin's own style say: a reader sees the app itself, never a server's page
+//      of it (the owner's rule, 2026-12-12).
 //    - a redirect or a 304: relayed, a `Location` on the origin's host moved to the request's (a `beta.` host stays there);
 //    - HTML (an origin that does not speak this yet) or an API's JSON to a browser: the page with the routes' status, when
 //      the origin answered it as a success or a 404/410; any other status (a 429 of a limiter, a 401, a 403 challenge) is
@@ -317,8 +316,6 @@ function createWorker(config) {
     const client = request.headers.get('cf-connecting-ip');
     if (client) headers.set('x-forwarded-for', client);
     identify(headers, request, env);
-    // The page shows a first frame the origin names readers for (`firstFrame`), and takes it away when the app has drawn.
-    headers.set('x-bloom-first-frame', 'shown');
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ORIGIN_TIMEOUT_MS);
     try {
@@ -571,18 +568,19 @@ function merge(shell, parts) {
       ? html.slice(0, start) + rest.replace(found[0], () => block)
       : afterBodyOpen(html, block);
   }
+  // The origin's first frame is for crawlers and readers without JavaScript: the page hides it from every browser that runs
+  // scripts itself (whatever the origin's own style does), and a reader sees the app, never a server's page of it.
   if (typeof parts.body === 'string' && parts.body) {
-    const audience = FIRST_FRAME_AUDIENCES.includes(parts.firstFrame) ? parts.firstFrame : null;
-    html = afterBodyOpen(
-      html,
-      audience ? `<div data-bloom-first-frame="${audience}">${parts.body}</div>` : parts.body,
-    );
+    html = beforeHeadClose(html, ORIGIN_FRAME_STYLE);
+    html = afterBodyOpen(html, `<div data-bloom-origin-frame>${parts.body}</div>`);
   }
   return html;
 }
 
-/** Who an origin's first frame is shown to (`firstFrame`): every reader, or those the app has not said are signed in. */
-const FIRST_FRAME_AUDIENCES = ['public', 'signed-out'];
+/** Hides the origin's first frame from a browser that runs scripts; a browser that runs none shows it. */
+const ORIGIN_FRAME_STYLE =
+  '<style>[data-bloom-origin-frame]{display:none!important}</style>' +
+  '<noscript><style>[data-bloom-origin-frame]{display:block!important}</style></noscript>';
 
 /** A route pattern's fixed segments (`/explore/media` has two, `/explore/:tab` one). */
 function fixedSegments(pattern) {

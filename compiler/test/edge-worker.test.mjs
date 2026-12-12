@@ -136,7 +136,7 @@ test("a page is the build's page with the origin's head, body and noscript in it
     html,
     /<link data-bloom-head="server" rel="canonical" href="https:\/\/mention.org\/p\/1">/,
   );
-  assert.match(html, /SocialMediaPosting"}<\/script><\/head>/);
+  assert.match(html, /SocialMediaPosting"}<\/script><style>\[data-bloom-origin-frame\]/);
   // What the build's head has for itself stays.
   assert.match(html, /name="theme-color"/);
   assert.match(html, /rel="manifest"/);
@@ -144,7 +144,7 @@ test("a page is the build's page with the origin's head, body and noscript in it
   assert.match(html, /<html data-bloom-lang="server" lang="es">/);
   assert.match(
     html,
-    /<body><div id="mention-prerender">Hello<\/div><noscript>Hello world<\/noscript><div id="root">/,
+    /<body><div data-bloom-origin-frame><div id="mention-prerender">Hello<\/div><\/div><noscript>Hello world<\/noscript><div id="root">/,
   );
   // The page names this release's chunks: the browser revalidates it; the origin's lifetime is the edge's.
   assert.equal(response.headers.get('cache-control'), 'no-cache');
@@ -866,25 +866,25 @@ test("each address's page asks for its own screen's chunks with the entry, in th
   assert.doesNotMatch(await missing.text(), /data-bloom-route/);
 });
 
-test("an origin's first frame named for its readers is shown in place, the rest stays the origin's own", async () => {
+test("an origin's first frame is never shown to a reader: hidden from every browser that runs scripts, whatever the parts say", async () => {
   const files = assets();
-  const asked = origin((url) =>
+  const asked = origin(() =>
     parts({
       document: 'page',
       head: POST_HEAD,
       body: '<article>Hello</article>',
-      firstFrame: url.endsWith('/p/1') ? 'public' : url.endsWith('/') ? 'signed-out' : 'anything',
+      firstFrame: 'public',
     }),
   );
-  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
-  const post = await (await worker.fetch(get('/p/1'), files)).text();
-  // The page can show it, and says so to the origin.
-  assert.equal(asked[0].headers.get('x-bloom-first-frame'), 'shown');
-  assert.match(post, /<body><div data-bloom-first-frame="public"><article>Hello<\/article><\/div>/);
-  const home = await (await worker.fetch(get('/'), files)).text();
-  assert.match(home, /<div data-bloom-first-frame="signed-out"><article>Hello<\/article><\/div>/);
-  // A frame named for no one Bloom knows is the origin's to hide, as before.
-  const other = await (await worker.fetch(get('/@pepe'), files)).text();
-  assert.match(other, /<body><article>Hello<\/article>/);
-  assert.doesNotMatch(other, /data-bloom-first-frame/);
+  const html = await (
+    await createWorker({ documents: DOCUMENTS, routes: ROUTES }).fetch(get('/p/1'), files)
+  ).text();
+  // The page never asks for a frame to show.
+  assert.equal(asked[0].headers.get('x-bloom-first-frame'), null);
+  assert.match(html, /<body><div data-bloom-origin-frame><article>Hello<\/article><\/div>/);
+  assert.match(
+    html,
+    /<style>\[data-bloom-origin-frame\]\{display:none!important\}<\/style><noscript><style>\[data-bloom-origin-frame\]\{display:block!important\}<\/style><\/noscript><\/head>/,
+  );
+  assert.doesNotMatch(html, /data-bloom-first-frame/);
 });

@@ -196,7 +196,7 @@ pub(crate) struct PageAssets<'a> {
     pub route_chunks: Option<&'a str>,
     /// The stylesheet's part the page paints before it has loaded ([`first_paint_css`]): with it, the stylesheet is asked for without
     /// holding the first paint (`rel="preload"`), and the entry turns it on before it draws (`data-bloom-stylesheet`). The page paints
-    /// its colours and the server's first frame (ADR 0013) while the app's code and stylesheet load.
+    /// its colours while the app's code and stylesheet load.
     pub first_paint: Option<String>,
 }
 
@@ -342,10 +342,10 @@ pub(crate) const APPLICATION_CSS: &str = include_str!("dom/application.css");
 /// when the app's first frame is drawn (`releasePrepaint`). Nothing saved (a first visit, no storage): the app's own colour that `App(colorPreset:)` names, else nothing is written and the stylesheet's colour shows.
 /// The browser's chrome is the saved colour from the first paint too: each `theme-color` tag of the head the page's background in its scheme (both the chosen
 /// scheme's when the app chose one) and `color-scheme` the chosen scheme, so a person's own colour (Mention's preset) never flashes the build's in the address bar.
-/// Its other roles too (`vars`: the card, the muted text, the border, the accent, the runtime's `PREPAINT_VARS`), so a server's first frame is
-/// in the app's colour.
+/// Its other roles too (`vars`: the card, the muted text, the border, the accent, the runtime's `PREPAINT_VARS`), so the page is in the app's
+/// colour from its first paint.
 /// Before it, whether the app said its reader is signed in (`bloom.signed-in`, `Browser.rememberSignedIn(_:)`): the root is marked
-/// `data-bloom-signed-in`, and a server's first frame for signed-out readers is never shown to them ([`FIRST_FRAME_CSS`]).
+/// `data-bloom-signed-in` (no page reads it any more: it goes once the apps that write it stop).
 const PREPAINT: &str = "(function(){try{try{if(localStorage.getItem('bloom.signed-in')==='1')document.documentElement.setAttribute('data-bloom-signed-in','')}catch(e){}var t;try{t=JSON.parse(localStorage.getItem('bloom.page-theme')||/*DEFAULT*/'null')}catch(e){t=JSON.parse(/*DEFAULT*/'null')}if(!t||typeof t!=='object')return;var c='';function ok(v){return typeof v==='string'&&/^[#a-z0-9(),. %\\/-]+$/i.test(v)}if(t.bg&&t.fg&&ok(t.bg[0])&&ok(t.bg[1])&&ok(t.fg[0])&&ok(t.fg[1]))c+=':root{--background:light-dark('+t.bg[0]+','+t.bg[1]+');--foreground:light-dark('+t.fg[0]+','+t.fg[1]+')}';var v='';if(t.vars&&typeof t.vars==='object')for(var k in t.vars){var p=t.vars[k];if(/^--[a-z0-9-]+$/.test(k)&&p&&ok(p[0])&&ok(p[1]))v+=k+':light-dark('+p[0]+','+p[1]+');'}if(v)c+=':root{'+v+'}';if(t.scheme==='light'||t.scheme==='dark')c+=':root{color-scheme:'+t.scheme+'}';var d=t.scheme==='light'||t.scheme==='dark'?t.scheme:'';if(t.bg&&ok(t.bg[0])&&ok(t.bg[1])){var m=document.querySelectorAll('meta[name=theme-color]');for(var i=0;i<m.length;i++){var k=d?d==='dark':/dark/.test(m[i].getAttribute('media')||'');m[i].setAttribute('content',t.bg[k?1:0])}}if(d){var n=document.querySelector('meta[name=color-scheme]');if(n)n.setAttribute('content',d)}if(!c)return;var s=document.createElement('style');s.id='bloom-prepaint';s.textContent=c;document.head.appendChild(s)}catch(e){}})();";
 
 /// The page's guard while the app starts (`index_html`, before the entry): a page whose entry or one of its chunks fails to load (a build the server no longer
@@ -357,8 +357,8 @@ const PREPAINT: &str = "(function(){try{try{if(localStorage.getItem('bloom.signe
 const BOOT_GUARD: &str = "(function(){var K='bloom.route-views.reloaded';function empty(){var r=document.getElementById('root');return!r||!r.firstChild}function fail(){if(!empty())return;try{var h=location.href;if(sessionStorage.getItem(K)!==h){sessionStorage.setItem(K,h);location.reload();return}}catch(e){}var r=document.getElementById('root');if(r){var m=document.createElement('p');m.setAttribute('role','alert');m.setAttribute('data-bloom-boot-failure','');m.style.cssText='font:16px system-ui,sans-serif;padding:24px;text-align:center';m.textContent='The app could not start. Reload the page to try again.';r.appendChild(m)}var c=document.getElementById('bloom-connection');if(c)c.textContent='The app could not start.'}window.addEventListener('error',function(e){var t=e.target;if((t&&t.tagName==='SCRIPT')||(typeof ErrorEvent!=='undefined'&&e instanceof ErrorEvent))fail()},true);window.addEventListener('unhandledrejection',fail)})();";
 
 /// The rules the page paints with before its stylesheet has loaded (`<style id="bloom-first-paint">`, [`PageAssets::first_paint`]): the
-/// font faces, the palette and the fonts' roots (`:root`, `html`, `body`), so the server's first frame (ADR 0013) and the page's
-/// background are the app's from the first paint, and [`FIRST_FRAME_CSS`]. The stylesheet declares the same again.
+/// font faces, the palette and the fonts' roots (`:root`, `html`, `body`), so the page's
+/// background are the app's from the first paint. The stylesheet declares the same again.
 pub(crate) fn first_paint_css(stylesheet: &str) -> String {
     let mut out = String::new();
     for rule in top_level_rules(stylesheet) {
@@ -376,15 +376,8 @@ pub(crate) fn first_paint_css(stylesheet: &str) -> String {
             out.push('\n');
         }
     }
-    out.push_str(FIRST_FRAME_CSS);
     out
 }
-
-/// The server's first frame (ADR 0013: an origin's `body` with `firstFrame`, which the Worker puts in `[data-bloom-first-frame]`) is
-/// shown over the app until the app has drawn the same screen (`first-frame.ts`): the app is laid out under it, out of sight, so it is
-/// already where it will be when the frame goes, in one frame, and nothing moves. A frame for signed-out readers only is never shown
-/// to a reader the app said is signed in (`data-bloom-signed-in`, set before the first paint from what the app last saved).
-const FIRST_FRAME_CSS: &str = "[data-bloom-first-frame]{position:fixed;inset:0;overflow-y:auto;background:var(--background)}\nbody:has(>[data-bloom-first-frame])>#root{visibility:hidden}\nhtml[data-bloom-signed-in] [data-bloom-first-frame=\"signed-out\"]{display:none}\nhtml[data-bloom-signed-in] body:has(>[data-bloom-first-frame=\"signed-out\"])>#root{visibility:visible}\n";
 
 /// The top-level rules of a stylesheet (an `@media` block whole), as they are written.
 fn top_level_rules(css: &str) -> Vec<&str> {
@@ -1412,7 +1405,6 @@ mod tests {
                 && !first.contains("pointer:coarse"),
             "{first}"
         );
-        assert!(first.contains("body:has(>[data-bloom-first-frame])>#root{visibility:hidden}"), "{first}");
         let assets = PageAssets { first_paint: Some(first), ..Default::default() };
         let page = index_html_for(&Site::plain("Demo", "/"), "", &assets, None);
         assert!(!page.contains("rel=\"stylesheet\""), "{page}");
@@ -1425,9 +1417,7 @@ mod tests {
         // The reader the app said is signed in is marked before the first paint.
         assert!(page.contains("localStorage.getItem('bloom.signed-in')==='1'"), "{page}");
         let boot = include_str!("../../../../runtime/web/src/page-boot.ts");
-        assert!(
-            boot.contains("'link[data-bloom-stylesheet]'") && boot.contains("'[data-bloom-first-frame]'")
-        );
+        assert!(boot.contains("'link[data-bloom-stylesheet]'") && !boot.contains("data-bloom-first-frame"));
         // `Browser.rememberSignedIn(_:)` writes the key the head reads.
         let browser = include_str!("../../../../stdlib/Bloom/browser-window.ts");
         assert!(browser.contains("const SIGNED_IN_KEY = 'bloom.signed-in';"));

@@ -1,7 +1,7 @@
 # ADR 0013: A page per address at the edge, from the app's document origin
 
 - **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
-  2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path, the server's first frame shown until the app draws).
+  2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path); 2026-12-12 an origin's first frame never shown to a reader.
   Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
 - **Resumen (es):** [0013-resumen-es.md](0013-resumen-es.md).
 - **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer), [ADR 0010](0010-file-routes.md) (file routes), [ADR 0012](0012-bloom-json-and-folder-modules.md)
@@ -150,15 +150,12 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
 - **The page paints before its stylesheet.** Its colours, fonts and the roots' rules are in the head (`bloom-first-paint`); the
   stylesheet is asked for without holding the paint (`rel="preload"`), and the entry turns it on and draws once it has loaded. The
   display face's cuts are asked for behind the code (`fetchpriority="low"`).
-- **The server's first frame can stay until the app shows the same screen.** An origin's document that names `firstFrame` has its
-  `body` put in `<div data-bloom-first-frame="public|signed-out">`, shown from the first paint, over the app, which is laid out unseen
-  beneath it (`#root` hidden while the frame is there), so it is already where it will be. The runtime takes the frame away in the
-  first animation frame in which the screen in the window shows no placeholder (`.bl-skeleton`) and no picture still loading, 4 s
-  after the app drew at most (`page-boot.ts`, from `mount`): the frame and the app's being out of sight end in one frame, and nothing
-  moves. `"signed-out"` is a frame a signed-in reader must not see (a landing page where their timeline goes): the page's head marks
-  `<html data-bloom-signed-in>` before the first paint from what the app last said (`Browser.rememberSignedIn(_:)`, kept in
-  `localStorage`, no cookie: the Worker and the origin never know), and the frame is not shown. The Worker says the page can show one
-  (`X-Bloom-First-Frame: shown`); an origin that names none keeps its body as it was (Mention's hides it with its own style).
+- **A reader sees the app itself, never the server's page of it** (the owner's rule, 2026-12-12). For one day an origin could name
+  its `body` for readers (`firstFrame`) and the page showed it over the app until the app drew the same screen: on mention.org the
+  owner saw a simplified, SEO version of Mention before the app, which breaks the experience. Withdrawn: the Worker asks for no
+  frame to show, puts the origin's `body` in `<div data-bloom-origin-frame>` and hides it from every browser that runs scripts
+  (a `<noscript>` style shows it to one that runs none), whatever the parts or the origin's own style say. The only first paint a
+  reader gets is the app's own.
 - **A chunk never reads a name it does not declare.** A minified chunk keeps a name only where no scope declares it, so a compiler
   temp (`$t1`) that survives fails the build (#1769 shipped one); `file_routes_web.rs` loads every chunk of a routed build alone in
   a fresh page.
@@ -166,9 +163,9 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
 ## Why not
 
 - **Server rendering of Bloom screens now.** The DOM renderer builds nodes imperatively; it has no string renderer and no hydration that adopts
-  existing nodes. The origin's `body` is the origin's own first frame: hidden from readers that run JavaScript unless it names `firstFrame`,
-  then shown over the app until the app has drawn the same screen and replaced at once (above), which needs no hydration and moves nothing.
-  Rendering a screen on the server is its own decision, after the renderer can hydrate.
+  existing nodes. The origin's `body` is the origin's own first frame, for crawlers and readers without JavaScript:
+  never shown to a reader (above). Rendering a screen on the server is its own decision, after the renderer can hydrate, and only
+  as the app's own frame, identical to what the app then paints.
 - **A `head(params)` of a route written in Bloom, run by the Worker.** Mention's would only ask its backend: the verdicts (thin, sensitive, opted out,
   a remote actor's choice) cannot be made from the public API. When an app without such a server needs per-route heads, a Bloom `head` compiled into
   the Worker can answer where the origin does not; the contract stays the same (`head`, status).
@@ -193,9 +190,8 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
 - `compiler/crates/bloomc/tests/edge_worker.rs`: `bloom build web` writes the Worker with `web` and the routes (no not-found, an Optional segment),
   and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors.
 - `compiler/test/edge-worker.test.mjs` also: each address's chunks in the root route's place, the route with the most fixed segments, a first
-  frame named for its readers. `compiler/crates/bloomc/tests/file_routes_web.rs`: the routes' chunks in the page, the Worker and the build's
+  frame never shown to a reader. `compiler/crates/bloomc/tests/file_routes_web.rs`: the routes' chunks in the page, the Worker and the build's
   file, and every chunk of a routed build loaded alone in jsdom. `runtime/web/src/__tests__/route-views.test.ts`: the screen in front alone
-  before the mount, a link pointed at at once, the rest once the page has loaded. `page-boot.test.ts`: the stylesheet turned on, the first
-  frame kept while a placeholder is in the window, the signed-in hint.
+  before the mount, a link pointed at at once, the rest once the page has loaded. `page-boot.test.ts`: the stylesheet turned on.
 - `runtime/web/src/__tests__/server-head.test.ts` (jsdom): claims held at the first address, let go at the next, the app's own title, structured data,
   Back, an address the router writes decoded or with a trailing slash, a page with no server head.
