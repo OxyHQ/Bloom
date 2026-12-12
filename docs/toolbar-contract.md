@@ -184,6 +184,7 @@ what it draws, not counting what it presents (a sheet, a dialog, a popover).
 | B0525 | a close glyph button named Close outside a toolbar's items | the content's `TopToolbar`: in a sheet or a dialog it ends with the close (§5); a × that removes something is named for it |
 | B0526 | a sheet or a dialog whose content (through its stacks and the views it names) opens with a title `Text` and declares no toolbar | the title as the content's `TopToolbar(title)` (ADR 0018) |
 | B0527 | an empty `ZStack {}` given a size and nothing to paint or press | the flow: a stack's gap, padding, Bloom's placement under an overlaid toolbar |
+| B0529 | a second line under a tab strip: a box holding an underline `Tabs` (the default style) that rules its own foot (`.border(…, .bottom)`), or the view right under the strip ruling its top | nothing: the strip's baseline is the one line under a toolbar and its tabs, docked or not (a floating toolbar draws none, joined to a pinned strip or not). A row that draws the rule itself edge to edge (a card's header) sets `.separator(.none)` on its strip |
 | B0528 | an allow line that keeps nothing, says no why or names no chrome rule | remove it, or say why |
 
 An exception stays in its file, on a line of its own, with why: `// bloom:allow B0520 B0527 the camera's own controls over its

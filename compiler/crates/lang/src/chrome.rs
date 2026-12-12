@@ -1,4 +1,4 @@
-//! B0520–B0528: a screen's chrome is Bloom's toolbar, never one made by hand.
+//! B0520–B0529: a screen's chrome is Bloom's toolbar, never one made by hand.
 //!
 //! A screen declares its top toolbar (`.topToolbar(TopToolbar(title).toolbar { … })`, or `.title(…)`): its title, its items, its
 //! presentation and its edge. Bloom draws the rest: Back where the stack has a screen under it, the close of a sheet or a dialog after
@@ -22,6 +22,10 @@
 //!   (through the stacks it opens with and the views it names) is a title `Text`. The title is the toolbar's.
 //! - B0527, a spacer box: an empty `ZStack {}` given a size (`.frame`, `.grow`) and nothing to paint or press. Room is the flow's (gap,
 //!   padding, Bloom's placement under an overlaid toolbar), never a box's.
+//! - B0529, a second line under a tab strip: a box that holds an underline `Tabs` (the default style) and rules its own foot
+//!   (`.border(…, .bottom)`), or the view right under the strip ruling its top (`.border(…, .top)`). The strip's baseline is the one line
+//!   under a toolbar and its tabs, docked or not (a floating toolbar draws none, joined to a pinned strip or not); a row that draws the rule itself
+//!   edge to edge sets `.separator(.none)` on its strip.
 //! - B0528, an allow that no longer holds: a file keeps an exception on a line of its own, `// bloom:allow B0527 <why>` (a camera's
 //!   controls over its viewfinder, a sidebar slot that is no screen), and the line fails once nothing in the file needs it, or when it
 //!   says no why.
@@ -36,7 +40,7 @@ use crate::diagnostic::Diagnostic;
 pub const ALLOW_PRAGMA: &str = "// bloom:allow";
 
 /// The rules a file may allow.
-const CODES: [&str; 8] = ["B0520", "B0521", "B0522", "B0523", "B0524", "B0525", "B0526", "B0527"];
+const CODES: [&str; 9] = ["B0520", "B0521", "B0522", "B0523", "B0524", "B0525", "B0526", "B0527", "B0529"];
 
 const DOCS: &str = "https://github.com/OxyHQ/Bloom/blob/main/docs/toolbar-contract.md";
 
@@ -125,7 +129,7 @@ fn allowed(source: &str) -> Vec<Diagnostic> {
         if codes.is_empty() || !unknown.is_empty() {
             out.push(
                 Diagnostic::error("B0528", span, "this allow names no chrome rule")
-                    .label("an allow line names the rules it keeps, B0520 to B0527")
+                    .label("an allow line names the rules it keeps, B0520 to B0527 and B0529")
                     .help("write `// bloom:allow B0524 <why>`, or remove the line"),
             );
         } else if !says_why {
@@ -399,9 +403,66 @@ fn docs() -> String {
     format!("{DOCS}#9-what-bloom-check-holds")
 }
 
+/// Whether a chain is a `Tabs` strip that draws its own baseline: the underline style (the default, or `.style(.underline)`) without
+/// `.separator(.none)`. A style the source does not name (a value) is not counted.
+fn baselined_tabs(e: &Expr) -> bool {
+    let Some(("Tabs", ..)) = base_call(e) else { return false };
+    let named = |call: Option<&Call>, member: &str| {
+        call.and_then(|c| c.args.first())
+            .is_some_and(|a| matches!(&a.value.kind, ExprKind::ImplicitMember(id) if id.name == member))
+    };
+    let style = modifier(e, "style");
+    (style.is_none() || named(style, "underline")) && !named(modifier(e, "separator"), "none")
+}
+
+/// The `.border(…)` of a chain that names `edge` (`.border(.border, .thin, .bottom)`), with its span.
+fn border_on(e: &Expr, edge: &str) -> Option<Span> {
+    peel(e).1.into_iter().find_map(|(name, call, span)| {
+        (name.name == "border"
+            && call
+                .args
+                .iter()
+                .any(|a| matches!(&a.value.kind, ExprKind::ImplicitMember(id) if id.name == edge)))
+        .then_some(span)
+    })
+}
+
+/// Whether a call's content (its arguments and its trailing closure, through its `if`s, `for`s and nested stacks) holds a strip that
+/// draws its baseline.
+fn holds_baselined_tabs(call: &Call) -> bool {
+    let mut found = false;
+    // A chain is read from its outermost call only: `Tabs(…).style(.underline)` inside `….separator(.none)` is the same strip.
+    let mut seen: HashSet<*const Expr> = HashSet::new();
+    let mut visit = |node: Node| {
+        if let Node::Expr(inner @ Expr { kind: ExprKind::Call(_), .. }) = node
+            && seen.insert(peel(inner).0 as *const Expr)
+        {
+            found |= baselined_tabs(inner);
+        }
+    };
+    for arg in &call.args {
+        walk_expr(&arg.value, &mut visit);
+    }
+    if let Some(trailing) = &call.trailing {
+        trailing.body.iter().for_each(|s| walk_stmt(s, &mut visit));
+    }
+    found
+}
+
+fn second_line(span: Span, label: &str) -> Diagnostic {
+    Diagnostic::error("B0529", span, "a second line under a tab strip")
+        .label(label.to_string())
+        .help(
+            "remove this border: the strip's baseline is the one line under a toolbar and its tabs, docked or not, and what is around or \
+             under the strip draws none. A row that draws the rule itself edge to edge (a card's header) sets `.separator(.none)` on \
+             the strip",
+        )
+        .docs(docs())
+}
+
 // ---- one file's rules ------------------------------------------------------------------------
 
-/// B0520's glyph, B0523, B0524, B0525 and B0527 over one file.
+/// B0520's glyph, B0523, B0524, B0525, B0527 and B0529 over one file.
 fn file_rules(file: &File) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let toolbars = toolbar_spans(file);
@@ -433,6 +494,26 @@ fn file_rules(file: &File) -> Vec<Diagnostic> {
                                 )
                                 .docs(docs()),
                         );
+                    }
+                }
+            }
+            // B0529: the strip's baseline is the only line under it. A box around the strip that rules its own foot draws a second one
+            // (Mention's search band, its tabs and filters, drew the strip's and its own), and so does the view under the strip that
+            // rules its top.
+            if let Some((_, call, _)) = base_call(e) {
+                if let Some(span) = border_on(e, "bottom")
+                    && holds_baselined_tabs(call)
+                {
+                    out.push(second_line(span, "this box holds a tab strip, which draws the line under it"));
+                }
+                if let Some(trailing) = &call.trailing {
+                    let views: Vec<&Expr> = trailing.body.iter().filter_map(stmt_expr).collect();
+                    for pair in views.windows(2) {
+                        if baselined_tabs(pair[0])
+                            && let Some(span) = border_on(pair[1], "top")
+                        {
+                            out.push(second_line(span, "the tab strip above draws the line between them"));
+                        }
                     }
                 }
             }
