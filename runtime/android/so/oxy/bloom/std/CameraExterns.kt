@@ -83,7 +83,7 @@ internal fun cameraRelease(session: Any?) {
   s.provider?.unbindAll()
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun cameraSurface(
   session: Any?,
   facing: String,

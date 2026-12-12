@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val ELBOW_WIDTH = 11.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Elbow(height: Double, modifier: Modifier = Modifier) {
   VStack(spacing = Space.none, modifier = modifier) {
     VStack(spacing = Space.none, modifier = Modifier.bloomCorner(Corner.sm, CornerSide.bottomLeading).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.bottom, corner = Corner.sm, cornerSide = CornerSide.bottomLeading, room = false).bloomBorder(Colors.border, BorderWidth.thick, BorderEdge.left, corner = Corner.sm, cornerSide = CornerSide.bottomLeading, room = false).bloomFrame(width = ELBOW_WIDTH, height = height)) {

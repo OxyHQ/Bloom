@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Faq(modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf<String>("ship") }
   var many by remember { mutableStateOf<List<String>>(listOf<String>()) }

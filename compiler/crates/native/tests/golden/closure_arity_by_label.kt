@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(title: String, dense: Boolean = false, noinline onOpen: (String) -> Unit, noinline onLink: (String) -> Unit = { _ -> 
 }, noinline onMedia: (Long) -> Unit = { _ -> 
 }, noinline onLike: () -> Unit = { 
@@ -25,7 +25,7 @@ fun ping(text: String, loud: Boolean = false, then: () -> Unit = {
   done(text.count)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun List(modifier: Modifier = Modifier) {
   Row("a", onOpen = { id -> print(id) }, onLike = { print("like") }, onMute = { print("mute") }, modifier = modifier)
 }

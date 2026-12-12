@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier.bloomLink(href)) {
     Text(figure)
@@ -26,7 +26,7 @@ inline fun Stat(figure: String, href: String? = null, noinline onOpen: (() -> Un
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Labelled(href: String? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     HStack(modifier = Modifier.bloomRole(AccessibilityRole.button).bloomLink(href, announce = false)) {

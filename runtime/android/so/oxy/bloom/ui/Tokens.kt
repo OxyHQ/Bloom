@@ -210,7 +210,7 @@ object BloomTheme {
  * `BloomThemeProvider(preset:)`: the subtree draws with a preset's palette, in the system's
  * scheme unless `dark` says. A colour scope (`ColorScope`) is the same provider, nested.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomThemeProvider(
   preset: String = DEFAULT_PRESET,
   dark: Boolean = isSystemInDarkTheme(),
@@ -311,7 +311,7 @@ private fun seedRecipeFor(
  * does. The bars, the shell and the screen are then one colour, and the app's comes back with the
  * screen's leaving. A claim that names no colour (a profile with none) claims nothing.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ColorScope(
   preset: ColorPreset? = null,
   scope: ColorScopeMode? = null,
@@ -398,7 +398,7 @@ val LocalColourClaims = staticCompositionLocalOf<ColourClaims?> { null }
  * Lays a screen's colour on the root scope while the screen is in front, outside a Deck panel (a panel keeps its colour) and a sheet (it keeps
  * its colour to itself, as the web's dialog does), and takes it back when the screen leaves or the colour changes.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ClaimColour(claim: ColourClaim) {
   val claims = LocalColourClaims.current ?: return
   val active = claim.names &&
@@ -417,7 +417,7 @@ private fun ClaimColour(claim: ColourClaim) {
  * (an avatar's tints, `backing`). A preset with hand-authored tokens has no seed and keeps the
  * host's colours. `ThemeProof` holds the derived palette equal to React Native's on the device.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomEngineThemeProvider(
   preset: String = DEFAULT_PRESET,
   dark: Boolean = isSystemInDarkTheme(),
@@ -505,7 +505,7 @@ val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() 
  * captures show. The stack's screens and the lenses over them read it; a sheet or a menu keeps the theme's `background`, as
  * Bloom's sheets draw on it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @ReadOnlyComposable
 fun bloomPageFill(): Color =
   LocalThemeColors.current["page"]?.let { Color(it) } ?: if (LocalDark.current) Colors.card else Colors.background
@@ -595,7 +595,7 @@ fun bloomColorMix(from: Color, to: Color, by: Double): Color {
  * chosen by the scheme in scope (`LocalDark`) where the view draws, so a colour scope that forces
  * a scheme is followed.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @ReadOnlyComposable
 fun bloomColorPair(light: Color, dark: Color): Color = if (LocalDark.current) dark else light
 

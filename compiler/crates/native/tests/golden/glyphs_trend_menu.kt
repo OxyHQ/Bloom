@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 private val fallingGlyph: IconData = Icons.arrowDown
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TrendGlyphs(falling: Boolean, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     if (falling) {

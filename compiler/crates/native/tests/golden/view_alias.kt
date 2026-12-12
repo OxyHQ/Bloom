@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun RowContent(title: String, dense: Boolean? = null, modifier: Modifier = Modifier) {
   Text(title, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun CardContent(label: String, modifier: Modifier = Modifier) {
   Text(label, modifier = modifier)
 }

@@ -118,7 +118,7 @@ internal fun albumLayout(count: Int, width: Int, gap: Int = MessageMedia.GAP, ra
  * are an album of [maxWidth] at most, ten cells and a "+N" on the last one when there are more. The corners are the bubble's
  * ([LocalMediaRadius]): concentric with it, or none where the bubble clips them; on its own, 16 dp.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ImageMessage(
   sources: List<String>,
   aspectRatio: Float = MessageMedia.SINGLE_ASPECT,
@@ -188,7 +188,7 @@ fun ImageMessage(
 }
 
 /** `ImageMessage(url)`: one photo. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ImageMessage(
   source: String,
   aspectRatio: Float = MessageMedia.SINGLE_ASPECT,

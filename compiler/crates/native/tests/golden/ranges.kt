@@ -46,7 +46,7 @@ fun countdown(n: Long): Long {
   return turns
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Dots(count: Long, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     for (i in 0L ..< count) {
@@ -55,7 +55,7 @@ inline fun Dots(count: Long, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Stars(rating: Long, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     for (unused3 in 1L..rating) {

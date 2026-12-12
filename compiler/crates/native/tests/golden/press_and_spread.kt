@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun TermRow(label: String, noinline pressed: () -> Unit, modifier: Modifier = Modifier) {
   HStack(alignment = VAlign.baseline, justify = Justify.between, modifier = modifier.bloomOnPress({ pressed() }, pressFade = 0.7f).bloomRole(AccessibilityRole.button).bloomPadding(Edge.vertical, Space._6).bloomFrame(minHeight = Space._44)) {
     Text(label, lines = 1L)
@@ -17,7 +17,7 @@ inline fun TermRow(label: String, noinline pressed: () -> Unit, modifier: Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Section(rows: List<String>, modifier: Modifier = Modifier) {
   ScrollView(contentModifier = Modifier.bloomPadding(Edge.bottom, Space._64), modifier = modifier) {
     VStack(spacing = Space.sm, justify = Justify.center) {
@@ -35,7 +35,7 @@ inline fun Section(rows: List<String>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Spaced(modifier: Modifier = Modifier) {
   ScrollView(contentAlignment = HAlign.center, contentSpacing = Space.md, contentModifier = Modifier.bloomPadding(Edge.horizontal, Space.lg), modifier = modifier) {
     Text("x")

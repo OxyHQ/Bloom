@@ -61,7 +61,7 @@ internal object AnchoredMenuGeometry {
  *
  * Place it inside the control's layout: the popup is positioned against that box.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun AnchoredMenu(
   open: Boolean,
   onOpenChange: (Boolean) -> Unit,

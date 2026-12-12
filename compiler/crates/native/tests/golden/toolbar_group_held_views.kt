@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Bar(noinline first: @Composable () -> Unit, noinline second: @Composable () -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Spacer()

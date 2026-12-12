@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Trail(modifier: Modifier = Modifier) {
   var pressed by remember { mutableStateOf(0L) }
   VStack(modifier = modifier) {

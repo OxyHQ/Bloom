@@ -15,7 +15,7 @@ data class Plan(
   val name: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Plans(plans: List<Plan>, nameWidth: Double, least: Double, modifier: Modifier = Modifier) {
   Table({
     TableHeader({

@@ -32,7 +32,7 @@ class Action<Input>(onDone: (Input, Long) -> Unit, perform: (Input) -> Boolean) 
 fun toast(s: String) {
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun LikeButton(id: String, label: String, modifier: Modifier = Modifier) {
   var like by remember { mutableStateOf<Action<String>>(Action({ _, _ -> toast(label) }, { id: String -> id.count > 0L })) }
   SideEffect {

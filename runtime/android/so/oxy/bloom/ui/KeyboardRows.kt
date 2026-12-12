@@ -52,7 +52,7 @@ internal val LocalRowScroll = staticCompositionLocalOf<(suspend (Int) -> Unit)?>
  * A row of a keyboard-navigable list. The keys are read after the row's own views had them (`onKeyEvent`): a field in the row
  * keeps its letters, and the D-pad's default move, which would walk through the row's buttons, is the group's step instead.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun KeyboardRow(group: KeyboardRows, index: Int, content: @Composable () -> Unit) {
   val requester = remember { FocusRequester() }
   DisposableEffect(group, index, requester) {

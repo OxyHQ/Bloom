@@ -41,7 +41,7 @@ fun score(value: Long?): String? {
   return value?.bloomToFixed(1L)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tabs(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     for (tab in TABS) {

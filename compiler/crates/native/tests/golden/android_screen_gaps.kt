@@ -36,7 +36,7 @@ object gapSizes {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ScreenGaps(modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   var open by remember { mutableStateOf(false) }

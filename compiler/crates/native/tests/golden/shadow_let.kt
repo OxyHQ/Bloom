@@ -31,7 +31,7 @@ fun pair(point: Pair<Long, Long>?): Long {
   return Math.addExact(x, y)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Row(isNested: Boolean? = null, modifier: Modifier = Modifier) {
   val isNested = isNested ?: false
   Text((if (isNested) "nested" else "top"), modifier = modifier)

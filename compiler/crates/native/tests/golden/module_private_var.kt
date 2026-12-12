@@ -15,7 +15,7 @@ fun showChannelInfo() {
   globalShowChannelInfo?.invoke()
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChannelInfoHost(modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) { bloomCatching {

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SearchBar(modifier: Modifier = Modifier) {
   var query by remember { mutableStateOf("") }
   var submitted by remember { mutableStateOf("") }

@@ -15,13 +15,13 @@ enum class Density {
 
 val density = EnvironmentKey("density", default = Density.comfortable)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Reader(modifier: Modifier = Modifier) {
   val density = bloom.golden.environmentkey.density.current
   Text((if (density == Density.compact) "compact" else "comfortable"), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Host(modifier: Modifier = Modifier) {
   var tight by remember { mutableStateOf(false) }
   VStack(modifier = modifier) {

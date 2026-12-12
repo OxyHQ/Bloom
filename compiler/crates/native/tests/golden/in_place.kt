@@ -113,7 +113,7 @@ fun nested(b: Bag): Pair<Bag, Bag> {
   return Pair(c, bags[1L])
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Basket(modifier: Modifier = Modifier) {
   var items by remember { mutableStateOf<List<Long>>(listOf<Long>()) }
   var counts by remember { mutableStateOf<Map<String, Long>>(mapOf<String, Long>()) }

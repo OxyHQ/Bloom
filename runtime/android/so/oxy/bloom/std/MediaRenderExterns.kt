@@ -181,7 +181,7 @@ internal class SnapshotRig {
 
 internal fun snapshotSession(): Any = SnapshotRig()
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @PublishedApi
 internal fun snapshotSurface(session: Any?, content: @Composable () -> Unit) {
   val rig = session as SnapshotRig
@@ -236,7 +236,7 @@ internal suspend fun snapshotCapture(session: Any?, width: Double, height: Doubl
 private fun androidMatrix(matrix: List<Double>): FloatArray =
   FloatArray(20) { i -> (if (i % 5 == 4) matrix[i] * 255.0 else matrix[i]).toFloat() }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @PublishedApi
 internal fun filteredSurface(matrix: List<Double>, content: @Composable () -> Unit) {
   val identity = matrix.size != 20 || (0 until matrix.size).all { i -> matrix[i] == (if (i == 0 || i == 6 || i == 12 || i == 18) 1.0 else 0.0) }
@@ -259,7 +259,7 @@ internal fun filteredSurface(matrix: List<Double>, content: @Composable () -> Un
 
 // MARK: Placed
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @PublishedApi
 internal fun placedSurface(placement: List<Double>, content: @Composable () -> Unit) {
   val x = placement.getOrElse(0) { 0.5 }

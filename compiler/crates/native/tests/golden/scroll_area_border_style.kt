@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Chips(terms: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     ScrollArea(axis = Axis.horizontal, spacing = Space.sm, contentModifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) {

@@ -15,7 +15,7 @@ data class Post(
   val likes: Long,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PostRow(post: Post, seen: Long, compact: Boolean = false, modifier: Modifier = Modifier) {
   Text("${post.id}: ${post.likes} (${seen})", modifier = modifier.bloomPadding((if (compact) 4L else 8L)))
 }

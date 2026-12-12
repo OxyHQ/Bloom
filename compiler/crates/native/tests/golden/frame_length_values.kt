@@ -33,7 +33,7 @@ fun stepLength(dx: Double, dy: Double): Double {
   return (dx * dx + dy * dy).squareRoot
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Card(scale: Double, x: Double, modifier: Modifier = Modifier) {
   HStack(modifier = modifier.bloomFrame(width = Length.full)) {
     ZStack(modifier = Modifier.bloomFrame(width = cardLead(x) ?: LengthFraction(0.0f))) {

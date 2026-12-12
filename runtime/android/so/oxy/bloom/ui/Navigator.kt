@@ -121,7 +121,7 @@ class BloomRouteNavigator(
 }
 
 /** A [BloomPathNavigator] kept across recompositions, opening external links with the platform's handler. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberPathNavigator(initial: String = "/"): BloomPathNavigator {
   val uri = LocalUriHandler.current
   return remember { BloomPathNavigator(initial) { href -> runCatching { uri.openUri(href) } } }

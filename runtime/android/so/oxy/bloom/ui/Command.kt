@@ -117,7 +117,7 @@ private val LocalCommandGroup = staticCompositionLocalOf<CommandGroupState?> { n
  * A view drawn only while [shown] says so, decided when it is measured: [shown] reads what composed before it in the same frame (the
  * commands' records), and a change of what it reads measures it again.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ShownWhile(shown: () -> Boolean, content: @Composable () -> Unit) {
   Layout(content) { measurables, constraints ->
     if (!shown()) return@Layout layout(0, 0) {}
@@ -129,7 +129,7 @@ private fun ShownWhile(shown: () -> Boolean, content: @Composable () -> Unit) {
 }
 
 /** `Command(rows…)`: the palette, drawn while [presented] holds. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Command(
   vararg rows: @Composable () -> Unit,
   presented: Binding<Boolean>? = null,
@@ -201,7 +201,7 @@ fun Command(
 }
 
 /** The search row: the glyph and the field, a hairline under them; focused when the palette opens. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun CommandSearch(palette: CommandPaletteState, placeholder: String, open: Boolean, onChange: (String) -> Unit) {
   val focus = remember { FocusRequester() }
   LaunchedEffect(open) { if (open) runCatching { focus.requestFocus() } }
@@ -243,7 +243,7 @@ private fun CommandSearch(palette: CommandPaletteState, placeholder: String, ope
 }
 
 /** `CommandGroup("Go to") { … }`: commands under a title, the title drawn while one of them is shown. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CommandGroup(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val palette = LocalCommandPalette.current
   val group = remember(title) { CommandGroupState(title) }
@@ -263,7 +263,7 @@ fun CommandGroup(title: String, modifier: Modifier = Modifier, content: @Composa
 }
 
 /** `CommandItem("Settings")`: a command; it is drawn while the palette's query matches it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CommandItem(
   label: String,
   icon: IconData? = null,

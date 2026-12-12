@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ReportBox(modifier: Modifier = Modifier) {
   var report by remember { mutableStateOf<String?>(null) }
   VStack(modifier = modifier) {
@@ -29,7 +29,7 @@ fun ReportBox(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Steps(modifier: Modifier = Modifier) {
   var step by remember { mutableStateOf<String>("edit") }
   Text(step, modifier = modifier.bloomOnPress({ 

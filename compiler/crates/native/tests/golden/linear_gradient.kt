@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ReelShade(height: Double, modifier: Modifier = Modifier) {
   ZStack(alignment = Align.bottom, modifier = modifier) {
     LinearGradient(colors = listOf(Colors.transparent, Colors.black.copy(alpha = 0.6f)), startPoint = Anchor.top, endPoint = Anchor.bottom)

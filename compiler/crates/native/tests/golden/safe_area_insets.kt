@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Header(modifier: Modifier = Modifier) {
   val insets = Environment.safeArea.let { EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }
   Text("top ${insets.top}, bottom ${insets.bottom}", modifier = modifier)

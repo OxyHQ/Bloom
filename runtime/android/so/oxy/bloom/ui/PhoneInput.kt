@@ -144,7 +144,7 @@ private object CountryData {
 private val COUNTRY_FLAG_WIDTH = 18.dp
 
 /** A country's (or a supported region's, `ES-CT`) 3:2 flag, decorative; an unknown code draws nothing. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CountryFlag(iso2: String, width: Dp = COUNTRY_FLAG_WIDTH, modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val art = remember(iso2) { CountryData.flag(context, iso2.uppercase()) } ?: return
@@ -174,7 +174,7 @@ fun CountryFlag(iso2: String, width: Dp = COUNTRY_FLAG_WIDTH, modifier: Modifier
 }
 
 /** Bloom's select chevron: a 16-unit box, a 2-unit round-capped stroke. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SelectChevron(side: Dp, color: Color) {
   val path = remember { PathParser().parsePathString("M4 7L7.29289 10.2929C7.68342 10.6834 8.31658 10.6834 8.70711 10.2929L12 7").toPath() }
   Canvas(Modifier.size(side)) {
@@ -193,7 +193,7 @@ private fun SelectChevron(side: Dp, color: Color) {
  * code, the chosen one highlighted. The binding holds the number without the calling code; `.country($iso)` the chosen ISO code
  * (`US` until one is chosen).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PhoneInput(
   number: Binding<String>,
   title: String? = null,

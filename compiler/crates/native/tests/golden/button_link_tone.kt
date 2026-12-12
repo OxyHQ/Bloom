@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun AccountLinks(noinline onSwitch: () -> Unit, noinline onHelp: () -> Unit, noinline onTerms: () -> Unit, modifier: Modifier = Modifier) {
   VStack(spacing = Space.sm, modifier = modifier) {
     Button("Use a different account", style = ButtonStyle.plain, linkTone = LinkTone.secondary, onPress = { onSwitch() })

@@ -44,7 +44,7 @@ import so.oxy.bloom.std.Binding
 enum class PageTransition { slide, cube, fade }
 
 /** The pages [content] draws (each root it emits is one page), side by side, the one at [selection] in front. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Pager(
   selection: Binding<Long>,
   pageTransition: PageTransition = PageTransition.slide,

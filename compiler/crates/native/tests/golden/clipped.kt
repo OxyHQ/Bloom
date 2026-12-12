@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun QuoteCard(text: String, open: Boolean, modifier: Modifier = Modifier) {
   VStack(spacing = Space.sm, modifier = modifier) {
     VStack(modifier = Modifier.bloomClipped().bloomCorner(Corner.lg).bloomPadding(Space.md)) {

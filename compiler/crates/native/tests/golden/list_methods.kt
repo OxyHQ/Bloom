@@ -48,7 +48,7 @@ fun longest(ids: List<String>): Long {
   return best
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Rows(ids: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     for ((i, id) in ids.enumerated()) {

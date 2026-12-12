@@ -34,7 +34,7 @@ internal val LocalPickerPass = compositionLocalOf { 0 }
  * `label` names it for TalkBack (the placeholder when it has none).
  */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> Picker(
   selection: Binding<T>,
   vararg options: @Composable () -> Unit,

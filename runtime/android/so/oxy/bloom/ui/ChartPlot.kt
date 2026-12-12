@@ -84,7 +84,7 @@ private fun appendLine(path: Path, points: List<Offset>, curved: Boolean, move: 
 }
 
 /** The theme's chart colour [n] (1 … 9, wrapping), or its emphasis. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun chartColor(n: Int, emphasis: Boolean): Color {
   val p = BloomTheme.palette
   return when (((n - 1) % 9 + 9) % 9 + 1) {
@@ -100,7 +100,7 @@ private fun chartColor(n: Int, emphasis: Boolean): Color {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChartPlot(
   series: List<List<Double>>,
   hovered: Binding<Long?>? = null,

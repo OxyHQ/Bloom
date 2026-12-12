@@ -97,7 +97,7 @@ class AvatarShape(val name: String) {
  * when nothing else is drawn), [stroke] draws a border [strokeWidth] wide inside its outline (the
  * outline's stroke at twice the width, clipped by the outline), [image] fills it with a picture cut to it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Shape(
   name: String,
   modifier: Modifier = Modifier,
@@ -170,7 +170,7 @@ private const val ROTATION_MS = 5000f
  * the whole of it slowly turns, [diameter] square in [color]. Its own clock starts at its first
  * frame, at the loop's first shape, upright; the shapes may pass the box's corners as they turn.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomSpinner(diameter: Dp, color: Color, modifier: Modifier = Modifier) {
   var phase by remember { mutableFloatStateOf(0f) }
   var rotation by remember { mutableFloatStateOf(0f) }
@@ -204,7 +204,7 @@ internal fun loadingSide(size: ControlSize): Dp = when (size) {
  * `ProgressView()`, `Loading()`: Bloom's spinner in its tone's colour (the accent unless [tint] names
  * another, or [foreground] colours it), at its rung, centred in 16 of room.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ProgressView(
   size: ControlSize = ControlSize.md,
   foreground: Color? = null,
@@ -220,7 +220,7 @@ fun ProgressView(
 enum class LoadingStyle { spinner, top, inline }
 
 /** `Loading()`: the same spinner as `ProgressView()`, in its `.style`'s room. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Loading(
   size: ControlSize = ControlSize.md,
   foreground: Color? = null,
@@ -238,7 +238,7 @@ fun Loading(
 }
 
 /** `SpinnerIcon()`: the spinner's glyph alone, [size] square (26 by default), in [tint] or the text's colour. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SpinnerIcon(modifier: Modifier = Modifier, size: Dp = 26.dp, tint: Color? = null, foreground: Color? = null) {
   // `.foregroundStyle(c)`: the spinner's ink, as an icon's.
   BloomSpinner(size, foreground ?: tint ?: LocalForeground.current ?: Colors.foreground, modifier)
@@ -254,7 +254,7 @@ internal fun buttonSpinnerSide(size: ButtonSize): Dp = when (size) {
 }
 
 /** The spinner held at [phase] (a fractional frame of its loop), unturned: a pull to refresh before it spins. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun BloomSpinnerStill(diameter: Dp, color: Color, phase: Float, modifier: Modifier = Modifier) {
   val path = remember { Path() }
   Canvas(modifier.size(diameter)) {

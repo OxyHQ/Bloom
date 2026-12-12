@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PickGemie(selecting: Boolean, modifier: Modifier = Modifier) {
   var selected by remember { mutableStateOf(false) }
   HStack(modifier = modifier) {

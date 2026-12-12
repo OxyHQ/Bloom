@@ -148,7 +148,7 @@ fun Modifier.bloomHelp(text: String?): Modifier = if (text.isNullOrBlank()) this
  * the kit's sizes (`sm` by default). A hold past the long-press time shows it (a pointer's `.openDelay` is the web's); `presented` shows it
  * while true and is told when a hold shows or hides it; `side` the side it prefers (under the trigger by default).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tooltip(
   text: String,
   presented: so.oxy.bloom.std.Binding<Boolean>? = null,

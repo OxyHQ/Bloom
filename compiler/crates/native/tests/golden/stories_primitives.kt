@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun StoriesPrimitives(length: Double = 5000.0, modifier: Modifier = Modifier) {
   var page by remember { mutableStateOf(0L) }
   var held by remember { mutableStateOf(false) }

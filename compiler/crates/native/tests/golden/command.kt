@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Palette(modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var query by remember { mutableStateOf("") }

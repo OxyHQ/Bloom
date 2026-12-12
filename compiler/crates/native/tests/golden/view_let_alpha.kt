@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Badge(tone: String, modifier: Modifier = Modifier) {
   Text("hot", modifier = modifier.bloomBackground((if (tone == "hot") Colors.destructive.copy(alpha = 0.1f) else (if (tone == "new") Colors.primary.copy(alpha = 0.1f) else Colors.muted))))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TrendRow(showBorder: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier) {
   if (showBorder) {
     HStack(alignment = VAlign.center, modifier = modifier.bloomOnPress({ onPress() }).bloomBorder(Colors.border, BorderWidth._0_5, BorderEdge.bottom).bloomPadding(Edge.vertical, (if (showBorder) Space.md else Space._6))) {

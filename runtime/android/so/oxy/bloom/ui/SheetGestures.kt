@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 
 /** A sheet takes downward distance its scrollable child did not consume. An upward drag first
  * returns a displaced sheet to rest; the child owns scrolling through the rest of its content. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun Modifier.sheetDragging(
   displaced: () -> Float,
   move: (Float) -> Unit,
@@ -71,7 +71,7 @@ internal fun Modifier.sheetDragging(
 
 /** The dispatcher's window is the dialog itself. The system keyboard and any child dialog
  * retain their normal priority; the underlying screen never receives this sheet's gesture. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun SheetPredictiveBack(
   window: Window?, enabled: Boolean,
   begin: () -> Unit, progress: (Float) -> Unit, cancel: () -> Unit, commit: () -> Unit,

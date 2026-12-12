@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DetailRow(detail: Boolean, id: String, open: (String) -> Unit, modifier: Modifier = Modifier) {
   fun openAbout() {
     open("about")

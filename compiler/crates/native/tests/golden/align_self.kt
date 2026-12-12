@@ -13,7 +13,7 @@ val LINE = 2.0
 
 val AVATAR = 36.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ThreadRow(name: String, text: String, continues: Boolean, modifier: Modifier = Modifier) {
   HStack(alignment = VAlign.start, spacing = Space.md, modifier = modifier) {
     VStack(spacing = Space.none, modifier = Modifier.bloomAlignSelf(SelfAlign.stretch).bloomFrame(width = AVATAR)) {

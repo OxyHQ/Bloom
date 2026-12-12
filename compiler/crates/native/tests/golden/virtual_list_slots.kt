@@ -17,7 +17,7 @@ data class Reply(
   val text: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Thread(title: String, replies: List<Reply>, noinline onMore: () -> Unit, modifier: Modifier = Modifier) {
   VirtualList(replies, row = { row ->
     Text(row.item.text)

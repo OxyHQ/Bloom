@@ -13,7 +13,7 @@ val PLOT_INSET: Double = 9.0
 
 val PLOT_HEIGHT: Double = 167.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChartPlots(lines: List<List<Double>>, tokens: List<Double>, modifier: Modifier = Modifier) {
   var hovered by remember { mutableStateOf<Long?>(null) }
   VStack(alignment = HAlign.start, spacing = Space.lg, modifier = modifier) {

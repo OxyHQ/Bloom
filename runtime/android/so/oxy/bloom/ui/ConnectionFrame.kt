@@ -96,7 +96,7 @@ internal fun defaultInternet(manager: ConnectivityManager): Flow<Boolean> = call
 
 private enum class Notice { Offline, Restored }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ConnectionFrame(messagesResource: Int, content: @Composable () -> Unit) {
   val context = LocalContext.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -136,7 +136,7 @@ fun ConnectionFrame(messagesResource: Int, content: @Composable () -> Unit) {
   ConnectionFrameLayout(message, content)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun ConnectionFrameLayout(message: String?, content: @Composable () -> Unit) {
   val safe = WindowInsets.safeDrawing
   val consumed = if (message == null) WindowInsets(0, 0, 0, 0) else safe.only(WindowInsetsSides.Top)

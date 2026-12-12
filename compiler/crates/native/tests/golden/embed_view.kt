@@ -9,14 +9,14 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun TabBarRow(noinline children: @Composable () -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier.bloomBorder(Colors.border, BorderWidth.thin, BorderEdge.bottom).bloomBackground(Colors.surfaceFill)) {
     children()
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Labelled(title: String, noinline trailing: @Composable () -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text(title)

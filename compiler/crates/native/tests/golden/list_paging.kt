@@ -15,7 +15,7 @@ data class Reel(
   val title: String = "",
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Reels(reels: List<Reel>, onPage: (String) -> Unit, modifier: Modifier = Modifier) {
   var current by remember { mutableStateOf<String?>(null) }
   VirtualList(reels, row = { row ->

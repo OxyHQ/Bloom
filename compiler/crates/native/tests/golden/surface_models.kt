@@ -56,7 +56,7 @@ class Counter {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FeedScreen(modifier: Modifier = Modifier) {
   var model by remember { mutableStateOf(FeedModel(source = "home")) }
   LaunchedEffect(Unit) { bloomCatching {
@@ -80,7 +80,7 @@ fun FeedScreen(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun FilterBar(model: FeedModel, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text(model.filter)

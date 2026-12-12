@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Composer(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "New post", titleWeight = Weight.bold, backLabel = String__common(CommonString.back))
@@ -18,7 +18,7 @@ inline fun Composer(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Computed(modifier: Modifier = Modifier) {
   var strong by remember { mutableStateOf<Boolean>(false) }
   ScreenChrome(topToolbar = {

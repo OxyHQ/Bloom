@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(title: String, subtitle: String = "", dense: Boolean = false, noinline onOpen: () -> Unit, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier) {
     Text(title, modifier = Modifier.bloomOnPress({ onOpen() }))
@@ -19,7 +19,7 @@ inline fun Row(title: String, subtitle: String = "", dense: Boolean = false, noi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Rows(noinline onOpen: () -> Unit, modifier: Modifier = Modifier) {
   VStack(spacing = Space.none, modifier = modifier) {
     Row("First", onOpen = onOpen)

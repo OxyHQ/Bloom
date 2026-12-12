@@ -121,7 +121,7 @@ object BloomShortcuts {
 /**
  * A shortcut of the view drawn beside it: registered while it is composed, with the press it has now.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomShortcut(
   key: String,
   command: Boolean = false,

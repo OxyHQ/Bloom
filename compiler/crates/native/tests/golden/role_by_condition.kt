@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(pressable: Boolean, modifier: Modifier = Modifier) {
   HStack(modifier = modifier.bloomRole(if (pressable) AccessibilityRole.button else AccessibilityRole.none)) {
     Text("Row")

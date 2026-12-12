@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Tile(square: Boolean, ratio: Long, modifier: Modifier = Modifier) {
   VStack(modifier = modifier.bloomAspectRatio(1.0)) {
     Text("cover", modifier = Modifier.bloomAspectRatio((ratio).toDouble()))

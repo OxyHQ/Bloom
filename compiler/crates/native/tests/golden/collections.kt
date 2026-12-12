@@ -43,7 +43,7 @@ fun total(seen: Seen): Long {
   return Math.addExact(Math.addExact(sum, seen.counts.keys.toList().count), ((if (seen.ids.isEmpty()) 0L else 1L)))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tags(seen: Seen, modifier: Modifier = Modifier) {
   var picked by remember { mutableStateOf(setOf<String>()) }
   VStack(modifier = modifier) {

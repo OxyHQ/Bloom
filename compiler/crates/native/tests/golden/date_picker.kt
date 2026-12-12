@@ -13,7 +13,7 @@ fun beforeEpoch(day: Date): Boolean {
   return day.timeIntervalSince1970 < 0.0
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SignUp(modifier: Modifier = Modifier) {
   var dateOfBirth by remember { mutableStateOf<Date?>(null) }
   var open by remember { mutableStateOf(false) }

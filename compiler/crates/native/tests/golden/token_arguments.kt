@@ -9,427 +9,427 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written0(v: Edge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomPadding(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed0(v: Edge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomPadding(v, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written1(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomPadding(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed1(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomPadding(Edge.all, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written2(v: so.oxy.bloom.tokens.PhysicalEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomSafeAreaPadding("all"))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed2(v: so.oxy.bloom.tokens.PhysicalEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomSafeAreaPadding((v).token))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written3(v: so.oxy.bloom.tokens.SafeArea, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomSafeAreaPadding("all"))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed3(v: so.oxy.bloom.tokens.SafeArea, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomSafeAreaPadding("all", (v).token))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written4(v: so.oxy.bloom.tokens.Shrink, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed4(v: so.oxy.bloom.tokens.Shrink, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written5(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAlignSelf(SelfAlign.start))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed5(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAlignSelf(when ((v).token) { "start" -> SelfAlign.start; "center" -> SelfAlign.center; "end" -> SelfAlign.end; "stretch" -> SelfAlign.stretch; "baseline" -> SelfAlign.baseline; "start" -> SelfAlign.start; "start" -> SelfAlign.start; "end" -> SelfAlign.end; "end" -> SelfAlign.end; "baseline" -> SelfAlign.baseline; else -> SelfAlign.start }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written6(v: so.oxy.bloom.tokens.StickyEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed6(v: so.oxy.bloom.tokens.StickyEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written7(v: so.oxy.bloom.tokens.Cursor, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed7(v: so.oxy.bloom.tokens.Cursor, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written8(v: so.oxy.bloom.tokens.ZIndex, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomZIndex(0L))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed8(v: so.oxy.bloom.tokens.ZIndex, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomZIndex(when ((v).token) { "raised" -> 1L; "floating" -> 10L; "dropdown" -> 40L; "base", "auto" -> 0L; else -> (v).token.toLongOrNull() ?: 0L }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written9(v: Any, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed9(v: Any, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written10(v: so.oxy.bloom.tokens.Flex, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed10(v: so.oxy.bloom.tokens.Flex, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written11(v: Edge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMargin(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed11(v: Edge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMargin(v, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written12(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMargin(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed12(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMargin(Edge.all, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written13(v: Double, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomScale(Scale.dip))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed13(v: Double, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomScale(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written14(v: so.oxy.bloom.tokens.HitTesting, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAllowsHitTesting(true))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed14(v: so.oxy.bloom.tokens.HitTesting, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAllowsHitTesting(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written18(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed18(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(v, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written19(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed19(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, v, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written20(v: BorderEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed20(v: BorderEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written22(v: BorderStyle, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed22(v: BorderStyle, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written26(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomCorner(Corner.none, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed26(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomCorner(v, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written27(v: CornerSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomCorner(Corner.none, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed27(v: CornerSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomCorner(Corner.none, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written29(v: so.oxy.bloom.tokens.Opacity, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomOpacity(0.0))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed29(v: so.oxy.bloom.tokens.Opacity, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomOpacity(when ((v).token) { "5" -> 0.05; "10" -> 0.1; "14" -> 0.14; "20" -> 0.2; "22" -> 0.22; "25" -> 0.25; "26" -> 0.26; "30" -> 0.3; "40" -> 0.4; "45" -> 0.45; "55" -> 0.55; "60" -> 0.6; "70" -> 0.7; "75" -> 0.75; "80" -> 0.8; "85" -> 0.85; "90" -> 0.9; "transparent" -> 0.0; "12.5" -> 0.125; "31.4" -> 0.314; "half" -> 0.5; "opaque" -> 1.0; else -> 1.0 }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written31(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAliaLight(Corner.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed31(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomAliaLight(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written32(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", foreground = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed32(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", foreground = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written33(v: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", font = Font.largeTitle, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed33(v: androidx.compose.ui.text.TextStyle, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", font = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written34(v: androidx.compose.ui.text.font.FontWeight, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", weight = Weight.light, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed34(v: androidx.compose.ui.text.font.FontWeight, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", weight = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written35(v: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", leading = Leading.tight, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed35(v: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", leading = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written36(v: Double, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", tracking = Tracking.tight, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed36(v: Double, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", trackingPoints = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written37(v: so.oxy.bloom.tokens.Opacity, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed37(v: so.oxy.bloom.tokens.Opacity, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written38(v: so.oxy.bloom.tokens.Role, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomRole(AccessibilityRole.button))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed38(v: so.oxy.bloom.tokens.Role, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomRole(AccessibilityRole.entries.firstOrNull { it.name == (v).token } ?: AccessibilityRole.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written39(v: LiveRegion, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomLiveRegion())
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed39(v: LiveRegion, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomLiveRegion(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written40(v: so.oxy.bloom.tokens.PhysicalEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed40(v: so.oxy.bloom.tokens.PhysicalEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written41(v: so.oxy.bloom.tokens.HitSlop, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed41(v: so.oxy.bloom.tokens.HitSlop, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written44(v: Rotation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomRotation(0.0))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed44(v: Rotation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomRotation((v).degrees.toDouble()))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written45(v: Animation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMotion(animation = Motion.press))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed45(v: Animation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier.bloomMotion(animation = v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written55(v: ScreenScroll, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null) {
@@ -437,7 +437,7 @@ fun Written55(v: ScreenScroll, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed55(v: ScreenScroll, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null) {
@@ -445,7 +445,7 @@ fun Passed55(v: ScreenScroll, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written56(v: ChromePlacement, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null, topToolbarPlacement = ChromePlacement.inset) {
@@ -453,7 +453,7 @@ fun Written56(v: ChromePlacement, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed56(v: ChromePlacement, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null, topToolbarPlacement = v) {
@@ -461,7 +461,7 @@ fun Passed56(v: ChromePlacement, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written57(v: ScrollEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null) {
@@ -469,7 +469,7 @@ fun Written57(v: ScrollEdge, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed57(v: ScrollEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null) {
@@ -477,7 +477,7 @@ fun Passed57(v: ScrollEdge, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written61(v: ColorPreset, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(preset = ColorPreset.teal) {
@@ -485,7 +485,7 @@ fun Written61(v: ColorPreset, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed61(v: ColorPreset, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(preset = v) {
@@ -493,7 +493,7 @@ fun Passed61(v: ColorPreset, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written62(v: ColorVariant, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(variant = ColorVariant.vivid) {
@@ -501,7 +501,7 @@ fun Written62(v: ColorVariant, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed62(v: ColorVariant, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(variant = v) {
@@ -509,7 +509,7 @@ fun Passed62(v: ColorVariant, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written63(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null, background = Colors.foreground) {
@@ -517,7 +517,7 @@ fun Written63(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed63(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScreenChrome(topToolbar = null, background = v) {
@@ -525,7 +525,7 @@ fun Passed63(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written67(v: ColorScopeMode, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(scope = ColorScopeMode.light) {
@@ -533,7 +533,7 @@ fun Written67(v: ColorScopeMode, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed67(v: ColorScopeMode, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ColorScope(scope = v) {
@@ -541,67 +541,67 @@ fun Passed67(v: ColorScopeMode, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written68(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed68(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written75(v: TextAlignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textAlign = TextAlignment.start, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed75(v: TextAlignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textAlign = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written76(v: TextCase, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textCase = TextCase.uppercase, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed76(v: TextCase, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textCase = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written77(v: WordBreak, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", wordBreak = WordBreak.all, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed77(v: WordBreak, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", wordBreak = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written78(v: so.oxy.bloom.tokens.TextShadow, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textShadow = TextShadowSpec(0xCC000000, 0.0f, 1.0f, 2.0f), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed78(v: so.oxy.bloom.tokens.TextShadow, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("x", textShadow = when ((v).token) { "0 1px 2px rgb(0 0 0 / 0.8)" -> TextShadowSpec(0xCC000000, 0.0f, 1.0f, 2.0f); "0 1px 3px rgb(0 0 0 / 0.8)" -> TextShadowSpec(0xCC000000, 0.0f, 1.0f, 3.0f); else -> null }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written80(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(spacing = Space.none, modifier = modifier) {
@@ -609,7 +609,7 @@ fun Written80(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed80(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(spacing = v, modifier = modifier) {
@@ -617,7 +617,7 @@ fun Passed80(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written81(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(horizontalSpacing = Space.none, modifier = modifier) {
@@ -625,7 +625,7 @@ fun Written81(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed81(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(horizontalSpacing = v, modifier = modifier) {
@@ -633,7 +633,7 @@ fun Passed81(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written82(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(verticalSpacing = Space.none, modifier = modifier) {
@@ -641,7 +641,7 @@ fun Written82(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed82(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(verticalSpacing = v, modifier = modifier) {
@@ -649,7 +649,7 @@ fun Passed82(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written85(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(alignment = VAlign.start, modifier = modifier) {
@@ -657,7 +657,7 @@ fun Written85(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed85(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(alignment = when ((v).token) { "start" -> VAlign.start; "center" -> VAlign.center; "end" -> VAlign.end; "stretch" -> VAlign.stretch; "baseline" -> VAlign.baseline; "start" -> VAlign.start; "start" -> VAlign.start; "end" -> VAlign.end; "end" -> VAlign.end; "baseline" -> VAlign.baseline; else -> VAlign.start }, modifier = modifier) {
@@ -665,7 +665,7 @@ fun Passed85(v: so.oxy.bloom.tokens.Alignment, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written86(v: Justify, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(justify = Justify.start, modifier = modifier) {
@@ -673,7 +673,7 @@ fun Written86(v: Justify, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed86(v: Justify, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   HStack(justify = v, modifier = modifier) {
@@ -681,7 +681,7 @@ fun Passed86(v: Justify, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written91(v: Align, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ZStack(alignment = Align.center, modifier = modifier) {
@@ -689,7 +689,7 @@ fun Written91(v: Align, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed91(v: Align, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ZStack(alignment = v, modifier = modifier) {
@@ -697,7 +697,7 @@ fun Passed91(v: Align, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written105(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Grid(minCellWidth = Space.none, modifier = modifier) {
@@ -705,7 +705,7 @@ fun Written105(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed105(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Grid(minCellWidth = v, modifier = modifier) {
@@ -713,7 +713,7 @@ fun Passed105(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written106(v: GridFlow, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Grid(flow = GridFlow.rows, modifier = modifier) {
@@ -721,7 +721,7 @@ fun Written106(v: GridFlow, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed106(v: GridFlow, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Grid(flow = v, modifier = modifier) {
@@ -729,7 +729,7 @@ fun Passed106(v: GridFlow, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written107(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -737,7 +737,7 @@ fun Written107(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modif
   } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed107(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -745,7 +745,7 @@ fun Passed107(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifi
   } }, colors = (v to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written108(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -753,7 +753,7 @@ fun Written108(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modif
   } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed108(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -761,7 +761,7 @@ fun Passed108(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifi
   } }, colors = (Colors.foreground to v), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written109(v: LinkTone, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -769,7 +769,7 @@ fun Written109(v: LinkTone, modifier: Modifier = Modifier) {
   } }, linkTone = LinkTone.primary, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed109(v: LinkTone, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Button(content = { ButtonRow {
@@ -777,7 +777,7 @@ fun Passed109(v: LinkTone, modifier: Modifier = Modifier) {
   } }, linkTone = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written120(v: DialogPlacement, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -786,7 +786,7 @@ fun Written120(v: DialogPlacement, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed120(v: DialogPlacement, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -795,7 +795,7 @@ fun Passed120(v: DialogPlacement, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written121(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -804,7 +804,7 @@ fun Written121(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed121(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -813,7 +813,7 @@ fun Passed121(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written123(v: so.oxy.bloom.tokens.FloatingSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover20864 = rememberBloomPopoverAnchor()
@@ -823,7 +823,7 @@ fun Written123(v: so.oxy.bloom.tokens.FloatingSide, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed123(v: so.oxy.bloom.tokens.FloatingSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover21060 = rememberBloomPopoverAnchor()
@@ -833,7 +833,7 @@ fun Passed123(v: so.oxy.bloom.tokens.FloatingSide, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written124(v: so.oxy.bloom.tokens.FloatingAlign, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover21291 = rememberBloomPopoverAnchor()
@@ -843,7 +843,7 @@ fun Written124(v: so.oxy.bloom.tokens.FloatingAlign, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed124(v: so.oxy.bloom.tokens.FloatingAlign, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover21488 = rememberBloomPopoverAnchor()
@@ -853,7 +853,7 @@ fun Passed124(v: so.oxy.bloom.tokens.FloatingAlign, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written125(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover21707 = rememberBloomPopoverAnchor()
@@ -863,7 +863,7 @@ fun Written125(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed125(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover21895 = rememberBloomPopoverAnchor()
@@ -873,7 +873,7 @@ fun Passed125(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written126(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover22119 = rememberBloomPopoverAnchor()
@@ -883,7 +883,7 @@ fun Written126(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed126(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomPopover22310 = rememberBloomPopoverAnchor()
@@ -893,91 +893,91 @@ fun Passed126(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written127(v: TopToolbarPresentation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed127(v: TopToolbarPresentation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(presentation = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written128(v: so.oxy.bloom.tokens.TitleAlign, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleAlign = TextAlignment.start, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed128(v: so.oxy.bloom.tokens.TitleAlign, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleAlign = when ((v).token) { "start" -> TextAlignment.start; "center" -> TextAlignment.center; else -> TextAlignment.start }, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written129(v: androidx.compose.ui.text.font.FontWeight, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleWeight = Weight.light, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed129(v: androidx.compose.ui.text.font.FontWeight, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleWeight = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written130(v: TitleLayout, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleLayout = TitleLayout.inline, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed130(v: TitleLayout, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleLayout = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written131(v: TitleAppearance, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleAppearance = TitleAppearance.plain, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed131(v: TitleAppearance, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleAppearance = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written132(v: TopToolbarTone, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(tone = TopToolbarTone.default, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed132(v: TopToolbarTone, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(tone = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written135(v: TitleReveal, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleReveal = TitleReveal.auto, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed135(v: TitleReveal, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   TopToolbar(titleReveal = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written136(v: so.oxy.bloom.tokens.CardRadius, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(radius = Corner.none, modifier = modifier) {
@@ -985,7 +985,7 @@ fun Written136(v: so.oxy.bloom.tokens.CardRadius, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed136(v: so.oxy.bloom.tokens.CardRadius, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(radius = when ((v).token) { "none" -> Corner.none; "2xs" -> Corner._2xs; "xs" -> Corner.xs; "sm" -> Corner.sm; "md" -> Corner.md; "lg" -> Corner.lg; "xl" -> Corner.xl; "2xl" -> Corner._2xl; "3xl" -> Corner._3xl; "full" -> Corner.full; else -> Corner.none }, modifier = modifier) {
@@ -993,7 +993,7 @@ fun Passed136(v: so.oxy.bloom.tokens.CardRadius, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written137(v: CardElevation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(elevation = CardElevation.none, modifier = modifier) {
@@ -1001,7 +1001,7 @@ fun Written137(v: CardElevation, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed137(v: CardElevation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(elevation = v, modifier = modifier) {
@@ -1009,7 +1009,7 @@ fun Passed137(v: CardElevation, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written138(v: CardBorder, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(outline = CardBorder.none, modifier = modifier) {
@@ -1017,7 +1017,7 @@ fun Written138(v: CardBorder, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed138(v: CardBorder, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Card(outline = v, modifier = modifier) {
@@ -1025,7 +1025,7 @@ fun Passed138(v: CardBorder, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written139(v: GroupedSeparator, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   GroupedSection(separator = GroupedSeparator.space, modifier = modifier) {
@@ -1033,7 +1033,7 @@ fun Written139(v: GroupedSeparator, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed139(v: GroupedSeparator, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   GroupedSection(separator = v, modifier = modifier) {
@@ -1041,7 +1041,7 @@ fun Passed139(v: GroupedSeparator, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written141(v: EmptyStateMedia, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   EmptyState(media = EmptyStateMedia.glyph, modifier = modifier) {
@@ -1049,7 +1049,7 @@ fun Written141(v: EmptyStateMedia, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed141(v: EmptyStateMedia, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   EmptyState(media = v, modifier = modifier) {
@@ -1057,7 +1057,7 @@ fun Passed141(v: EmptyStateMedia, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written152(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(contentInset = Space.none, modifier = modifier) {
@@ -1065,7 +1065,7 @@ fun Written152(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed152(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(contentInset = v, modifier = modifier) {
@@ -1073,7 +1073,7 @@ fun Passed152(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written153(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(ringInset = Space.none, modifier = modifier) {
@@ -1081,7 +1081,7 @@ fun Written153(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed153(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(ringInset = v, modifier = modifier) {
@@ -1089,7 +1089,7 @@ fun Passed153(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written154(v: so.oxy.bloom.tokens.KeyboardTaps, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(modifier = modifier) {
@@ -1097,7 +1097,7 @@ fun Written154(v: so.oxy.bloom.tokens.KeyboardTaps, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed154(v: so.oxy.bloom.tokens.KeyboardTaps, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ChipRow(modifier = modifier) {
@@ -1105,7 +1105,7 @@ fun Passed154(v: so.oxy.bloom.tokens.KeyboardTaps, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written160(v: InsetEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScrollView(insetEdge = InsetEdge.top, inset = {
@@ -1115,7 +1115,7 @@ fun Written160(v: InsetEdge, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed160(v: InsetEdge, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScrollView(insetEdge = v, inset = {
@@ -1125,7 +1125,7 @@ fun Passed160(v: InsetEdge, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written161(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScrollView(insetEdge = InsetEdge.top, inset = {
@@ -1135,7 +1135,7 @@ fun Written161(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed161(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   ScrollView(insetEdge = InsetEdge.top, inset = {
@@ -1145,7 +1145,7 @@ fun Passed161(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written163(v: so.oxy.bloom.tokens.DragIndicator, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1156,7 +1156,7 @@ fun Written163(v: so.oxy.bloom.tokens.DragIndicator, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed163(v: so.oxy.bloom.tokens.DragIndicator, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1167,7 +1167,7 @@ fun Passed163(v: so.oxy.bloom.tokens.DragIndicator, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written164(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1178,7 +1178,7 @@ fun Written164(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed164(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1189,7 +1189,7 @@ fun Passed164(v: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written165(v: SheetMaterial, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1200,7 +1200,7 @@ fun Written165(v: SheetMaterial, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed165(v: SheetMaterial, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1211,7 +1211,7 @@ fun Passed165(v: SheetMaterial, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written166(v: so.oxy.bloom.tokens.SheetSizing, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1222,7 +1222,7 @@ fun Written166(v: so.oxy.bloom.tokens.SheetSizing, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed166(v: so.oxy.bloom.tokens.SheetSizing, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Text("a", modifier = modifier)
@@ -1233,7 +1233,7 @@ fun Passed166(v: so.oxy.bloom.tokens.SheetSizing, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written167(v: so.oxy.bloom.tokens.SettingsPresentation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   BottomToolbar(presentation = TopToolbarPresentation.bar, modifier = modifier) {
@@ -1241,7 +1241,7 @@ fun Written167(v: so.oxy.bloom.tokens.SettingsPresentation, modifier: Modifier =
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed167(v: so.oxy.bloom.tokens.SettingsPresentation, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   BottomToolbar(presentation = when ((v).token) { "bar" -> TopToolbarPresentation.bar; "floating" -> TopToolbarPresentation.floating; else -> TopToolbarPresentation.bar }, modifier = modifier) {
@@ -1249,7 +1249,7 @@ fun Passed167(v: so.oxy.bloom.tokens.SettingsPresentation, modifier: Modifier = 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written172(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   SettingsSection(inset = Space.none, modifier = modifier) {
@@ -1257,7 +1257,7 @@ fun Written172(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed172(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   SettingsSection(inset = v, modifier = modifier) {
@@ -1265,7 +1265,7 @@ fun Passed172(v: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written199(v: TooltipSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Tooltip("x", side = TooltipSide.top, modifier = modifier) {
@@ -1273,7 +1273,7 @@ fun Written199(v: TooltipSide, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed199(v: TooltipSide, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   Tooltip("x", side = v, modifier = modifier) {

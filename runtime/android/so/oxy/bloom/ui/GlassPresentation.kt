@@ -20,7 +20,7 @@ class BloomGlassNamespace {
 enum class GlassTransition { matchedGeometry, materialize }
 
 /** Keep the original Compose content and its environment inside a physically measurable endpoint. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun GlassEndpoint(modifier: Modifier, attach: (View) -> Unit, detach: (View) -> Unit, content: @Composable () -> Unit) {
   val parent = rememberCompositionContext()
   val current = rememberUpdatedState(content)
@@ -38,7 +38,7 @@ internal fun GlassEndpoint(modifier: Modifier, attach: (View) -> Unit, detach: (
   )
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomGlassSource(id: String, namespace: BloomGlassNamespace, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   key(namespace, id) {
     GlassEndpoint(modifier, { namespace.sources[id] = it }, { if (namespace.sources[id] === it) namespace.sources.remove(id) }, content)
@@ -49,7 +49,7 @@ internal fun supportsGlassPresentation() =
   Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ValueAnimator.areAnimatorsEnabled()
 
 /** The same native view and spring own standalone and embedded sheet presentations. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun GlassSheetOverlay(
   source: View, destination: View, open: Boolean, onProgress: (Float) -> Unit,
   onSettled: (Boolean) -> Unit, onUnavailable: () -> Unit,
