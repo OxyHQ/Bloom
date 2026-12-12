@@ -1,0 +1,20 @@
+// A feed whose pull to refresh is drawn by the app's own view (`onPull`): the toolbar's mark as its indicator, its stroke traced as the list is pulled.
+public struct Feed: View {
+  let posts: [String]
+  var refreshing: Bool = false
+  var onRefresh: () -> Void = {}
+  @State private var pull = 0.0
+
+  var body: some View {
+    VStack(spacing: .none) {
+      SVGIcon("M0,0 L10,0 L10,10 Z", "0 0 10 10")
+        .trace(pull > 0.0 ? pull : none)
+        .traceLoop(refreshing)
+        .traceStroke("M0,10 L5,0 L10,10", 2.0)
+        .traceAccent(.tertiary)
+        .frame(width: "28", height: "28")
+      VirtualList(posts, { row in Text(row.item) })
+        .refreshable({ refreshing: refreshing, onRefresh: onRefresh, onPull: { progress in pull = progress } })
+    }
+  }
+}

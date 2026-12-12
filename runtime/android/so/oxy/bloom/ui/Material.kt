@@ -1234,6 +1234,20 @@ fun rememberScrubTick(): () -> Unit {
   }
 }
 
+/**
+ * A gesture's threshold crossed (a pull to refresh let go past it would refresh): Android's own threshold tick (14+), a clock tick before.
+ * Here because the material is the one place that vibrates (`material_gate`).
+ */
+@Composable
+fun rememberThresholdTick(): () -> Unit {
+  val view = LocalView.current
+  val vibrates = LocalHapticsEnabled.current
+  val constant =
+    if (android.os.Build.VERSION.SDK_INT >= 34) android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+    else android.view.HapticFeedbackConstants.CLOCK_TICK
+  return remember(view, vibrates) { { if (vibrates) view.performHapticFeedback(constant) } }
+}
+
 /** Whether what is drawn may vibrate (`.haptics(…)`): every vibration of the runtime asks it. */
 val LocalHapticsEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
 

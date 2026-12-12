@@ -75,12 +75,84 @@ private struct BloomScrollContentFrameKey: PreferenceKey {
   static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
 }
 
-/// `.refreshable({ refreshing, onRefresh })`'s record: `onRefresh` starts a refresh, and the system's spinner stays until
-/// `refreshing` is false again.
+/// `.refreshable({ refreshing, onRefresh, onPull })`'s record: `onRefresh` starts a refresh, and the system's spinner stays until
+/// `refreshing` is false again. With `onPull` the app draws the pull with a view of its own (a toolbar's logo): it is told the pull's
+/// progress (0 to 1 at the threshold, held at 1 from a release past it until `refreshing`, 0 then) and the system draws no spinner.
 public struct BloomRefreshOptions: BloomOptions {
   public var refreshing = false
   public var onRefresh: (() -> Void)?
+  public var onPull: ((Double) -> Void)?
   public init() {}
+}
+
+/// How far past the top a pull goes before a release refreshes (an app's own indicator; Android's and the web's 64).
+let bloomPullRest = 64.0
+
+/// How far a pull (the scroll's overscroll past its top, in points) is to its threshold: 0 at rest, 1 at it and past it.
+func bloomPullProgress(_ overscroll: Double, rest: Double = bloomPullRest) -> Double {
+  guard rest > 0, overscroll.isFinite else { return 0 }
+  return Swift.min(1, Swift.max(0, overscroll / rest))
+}
+
+/// A pull to refresh drawn by the app's own view (`onPull`), from the scroll's own geometry and phase (iOS 18): the overscroll past the top
+/// while the finger is down (and as it springs back) is the progress, and a release past the threshold runs `onRefresh`. A haptic ticks
+/// as the threshold is crossed. Nothing is drawn here.
+@available(iOS 18.0, macOS 15.0, *)
+struct BloomPullIndicator: ViewModifier {
+  let refreshing: Bool
+  let onRefresh: (() -> Void)?
+  let onPull: (Double) -> Void
+  @State private var progress = 0.0
+  @State private var pulling = false
+  @State private var requested = false
+  @State private var told = 0.0
+  @State private var ticks = 0
+
+  private func tell(_ now: Double) {
+    guard now != told else { return }
+    told = now
+    onPull(now)
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .onScrollGeometryChange(for: Double.self) { geometry in
+        Swift.max(0, -Double(geometry.contentOffset.y + geometry.contentInsets.top))
+      } action: { _, overscroll in
+        let now = bloomPullProgress(overscroll)
+        if now >= 1, progress < 1, pulling { ticks += 1 }
+        progress = now
+        if !pulling || requested || refreshing { return }
+        tell(now)
+        if now == 0 { pulling = false }
+      }
+      .onScrollPhaseChange { old, new in
+        if new == .interacting, !requested, !refreshing { pulling = true }
+        guard old == .interacting, new != .interacting, pulling else { return }
+        if progress >= 1, let onRefresh {
+          requested = true
+          tell(1)
+          onRefresh()
+          // The app may never say it is refreshing (an action done at once): not for ever.
+          Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if requested, !refreshing {
+              requested = false
+              pulling = false
+              tell(0)
+            }
+          }
+        }
+      }
+      .onChange(of: refreshing) { _, now in
+        if now {
+          requested = false
+          pulling = false
+        }
+        tell(0)
+      }
+      .sensoryFeedback(.impact(weight: .light), trigger: ticks)
+  }
 }
 
 /// Holds the system's pull to refresh until the app says it is done (`refreshing` back to false).
@@ -108,20 +180,34 @@ public struct BloomRefreshOptions: BloomOptions {
   }
 }
 
-/// SwiftUI's pull to refresh, driven by a `BloomRefreshOptions` (nothing without an `onRefresh`).
+/// SwiftUI's pull to refresh, driven by a `BloomRefreshOptions` (nothing without an `onRefresh`); with `onPull` (iOS 18), the app's own
+/// indicator instead of the system's spinner (`BloomPullIndicator`).
 struct BloomRefreshing: ViewModifier {
   let options: BloomRefreshOptions?
   @State private var gate = BloomRefreshGate()
 
   func body(content: Content) -> some View {
     if let options, options.onRefresh != nil {
-      let _ = gate.hold(options.onRefresh)
-      content
-        .refreshable { [gate] in await gate.run() }
-        .onChange(of: options.refreshing, initial: true) { _, now in gate.update(now) }
+      if let onPull = options.onPull {
+        if #available(iOS 18.0, macOS 15.0, *) {
+          content.modifier(BloomPullIndicator(refreshing: options.refreshing, onRefresh: options.onRefresh, onPull: onPull))
+        } else {
+          system(content, options)
+        }
+      } else {
+        system(content, options)
+      }
     } else {
       content
     }
+  }
+
+  /// The system's pull to refresh and spinner, held until the app says it is done.
+  private func system(_ content: Content, _ options: BloomRefreshOptions) -> some View {
+    let _ = gate.hold(options.onRefresh)
+    return content
+      .refreshable { [gate] in await gate.run() }
+      .onChange(of: options.refreshing, initial: true) { _, now in gate.update(now) }
   }
 }
 
