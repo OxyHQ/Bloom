@@ -27,7 +27,7 @@ const MANIFEST: &str = r#"let package = Package(
 
 #[test]
 fn the_focus_modifiers_are_the_runtimes() {
-    let source = "public struct Row: View {\n  @State private var seen = \"\"\n  var body: some View {\n    HStack {\n      Text(\"a\").focusable().defaultFocus()\n      Text(seen)\n        .focusable(false)\n        .onMoveCommand { direction in\n          if direction == .left { seen = \"left\" }\n        }\n        .onPlayPauseCommand { seen = \"play\" }\n        .onExitCommand { seen = \"\" }\n    }\n    .focusSection()\n  }\n}\n";
+    let source = "public struct Row: View {\n  @State private var seen = \"\"\n  var body: some View {\n    HStack {\n      Text(\"a\").focusable().defaultFocus()\n      Text(seen)\n        .focusable(false)\n        .onMoveCommand { direction in\n          if direction == .left { seen = \"left\" }\n        }\n        .onPlayPauseCommand { seen = \"play\" }\n        .onExitCommand { seen = \"\" }\n    }\n    .focusSection()\n    .onFocusChange { focused in seen = focused ? \"in\" : \"out\" }\n  }\n}\n";
     let root = package("modifiers", &[("Package.bloom", MANIFEST), ("Sources/Rows/Row.bloom", source)]);
     let path = root.join("Sources/Rows/Row.bloom");
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
@@ -41,6 +41,7 @@ fn the_focus_modifiers_are_the_runtimes() {
         "m$onMoveCommand(",
         "m$onPlayPauseCommand(",
         "m$onExitCommand(",
+        "m$onFocusChange(",
     ] {
         assert!(js.contains(call), "{call} in {js}");
     }

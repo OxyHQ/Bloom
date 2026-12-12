@@ -2019,6 +2019,7 @@
     "onMoveCommand": ["value"],
     "onPlayPauseCommand": ["value"],
     "onExitCommand": ["value"],
+    "onFocusChange": ["value"],
     "keyboardShortcut": [
       "value",
       "shortcutFlag?",
@@ -2624,6 +2625,7 @@
     "onMoveCommand",
     "onPlayPauseCommand",
     "onExitCommand",
+    "onFocusChange",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2785,7 +2787,8 @@
         "defaultFocus",
         "onMoveCommand",
         "onPlayPauseCommand",
-        "onExitCommand"
+        "onExitCommand",
+        "onFocusChange"
       ],
       "accessibility": [
         "accessibilityOnly",

@@ -784,6 +784,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onMoveCommand",
     "onPlayPauseCommand",
     "onExitCommand",
+    "onFocusChange",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).

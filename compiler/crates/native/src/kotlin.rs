@@ -990,7 +990,13 @@ fn universal(name: &str) -> bool {
         // The D-pad's focus and the remote's keys (`Focus.kt`, `docs/tv.mdx`), on any view.
         || matches!(
             name,
-            "focusable" | "focusSection" | "defaultFocus" | "onMoveCommand" | "onPlayPauseCommand" | "onExitCommand"
+            "focusable"
+                | "focusSection"
+                | "defaultFocus"
+                | "onMoveCommand"
+                | "onPlayPauseCommand"
+                | "onExitCommand"
+                | "onFocusChange"
         )
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
