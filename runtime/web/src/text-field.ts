@@ -14,7 +14,9 @@
 //   a prefix or suffix, a secure field's reveal eye (`.revealable`) and a search's clear button.
 //
 // The value is the binding's: typing writes it, and the input shows what it holds after the write
-// (a binding that refuses a change keeps its text, as a controlled input does). `.editable(false)`
+// (a binding that refuses a change keeps its text, as a controlled input does). The input is written
+// only when that text differs, never while an input method composes, and a focused input keeps its
+// caret and selection in place (`writeFieldText`). `.editable(false)`
 // is Bloom's disabled field, as `TextFieldInput` reports it up to its shell. A search's tokens
 // and its trailing action are not drawn on
 // the DOM yet (B0960), nor a floating label or a completion.
@@ -27,6 +29,7 @@ import { RiCloseLine, RiEyeLine, RiEyeOffLine, RiSearchLine } from './glyphs.gen
 import { type BloomElement, Button } from './nodes';
 import { $signal, $v, callback, effect, onCleanup, type Value } from './reactive';
 import { TEXT_FIELD_WORDS } from './text-field.generated';
+import { writeFieldText } from './field-text';
 
 /** A text binding `[get, set]`. */
 export type TextBinding = readonly [Value<string | null | undefined>, (value: string) => unknown];
@@ -257,7 +260,7 @@ function field(
   let pendingMultiline: boolean | undefined;
   function syncValue() {
     const held = $v(binding[0]) ?? '';
-    if (!composing && input.value !== held) input.value = held;
+    if (!composing) writeFieldText(input, held);
     if (mirror) e.dataset.blEditorValue = input.value;
     value = held;
     showClear();

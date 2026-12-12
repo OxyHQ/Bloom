@@ -514,13 +514,10 @@ fun TextEditor(
   // A background of its own (`.background(…)`, `useDefaultBackground = false`) draws no field chrome, and outside a composer's pill
   // (`LocalPlaceholderRest`) no field insets either: the bare text of a composer's body, as the DOM draws it (`data-bl-painted`).
   val bare = !useDefaultBackground && !isInvalid && LocalPlaceholderRest.current == null
-  // The text and its caret (Compose's `TextFieldValue`), the binding's text kept: an outside change of the text puts the caret at
-  // its end unless `.caret` says where.
+  // The text and its caret (Compose's `TextFieldValue`), the binding's text kept: an outside change of the text keeps the selection
+  // in place in the text around it (`keptSelection`) unless `.caret` says where.
   var state by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
-  val shown = withCaret(
-    if (state.text == value) state else state.copy(text = value, selection = androidx.compose.ui.text.TextRange(value.length)),
-    caret,
-  )
+  val shown = withCaret(keptSelection(state, value), caret)
   androidx.compose.runtime.SideEffect { if (state != shown) state = shown }
   BasicTextField(
     value = shown,

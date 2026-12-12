@@ -18,6 +18,7 @@ import type { BloomElement } from './nodes';
 import { releasePrepaint } from './theme-prepaint';
 import { installRenditionFallback } from './rendition-fallback';
 import { childrenChanged } from './marks';
+import { keepSame } from './kept-values';
 
 /** A region: children between two markers, built again by its computation. */
 export interface Region {
@@ -429,8 +430,9 @@ function removeRow(r: Row): void {
 }
 
 /**
- * `for x in xs { row }`: one row per item, kept by its key (the row's `.id()`, else the item):
- * a kept row stays and reads its item's new value; a new one is built; a gone one is disposed.
+ * `for x in xs { row }`: one row per item, kept by its key (the row's `.id()`, else the item, an
+ * item equal to the one before counting as it: `keepSame`): a kept row stays and reads its item's
+ * new value; a new one is built; a gone one is disposed.
  * A new order moves the fewest rows it can (all but a longest run already in order), each where
  * it is (`moveRow`): a row moved one place is one move, and nothing it holds is drawn again.
  */
@@ -450,8 +452,10 @@ export function $each<T>(
       onCleanup(() => {
         for (const r of rows.values()) r.dispose();
       });
+      // Kept by the item itself: an item equal to the one before is that one (`keepSame`), so its row stays.
+      let kept: readonly T[] = [];
       effect(() => {
-        const items = list();
+        const items = key ? list() : (kept = keepSame(kept, list()));
         untrack(() => {
           const p = end.parentNode;
           if (!p) return;

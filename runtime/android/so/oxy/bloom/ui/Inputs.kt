@@ -620,6 +620,45 @@ internal fun Modifier.keyCommands(handler: ((String) -> Boolean)?): Modifier =
     handler(name)
   }
 
+/** Whether `s[i]` is the second half of a surrogate pair (a caret never stands between the halves). */
+private fun lowSurrogate(s: String, i: Int): Boolean = i in s.indices && s[i].isLowSurrogate()
+
+/**
+ * Where the UTF-16 offset [at] in [before] stands in [after] (the web's `mapOffset`): the same place in the text both share before
+ * the change, the same place from the end in the text both share after it, else just after the changed text; the end stays the end.
+ */
+internal fun mapOffset(before: String, after: String, at: Int): Int {
+  if (before == after) return at.coerceIn(0, after.length)
+  if (at >= before.length) return after.length
+  val most = minOf(before.length, after.length)
+  var prefix = 0
+  while (prefix < most && before[prefix] == after[prefix]) prefix++
+  if (prefix in 1 until most && lowSurrogate(before, prefix)) prefix--
+  var suffix = 0
+  while (suffix < most - prefix && before[before.length - 1 - suffix] == after[after.length - 1 - suffix]) suffix++
+  if (suffix > 0 && lowSurrogate(after, after.length - suffix)) suffix--
+  return when {
+    at <= prefix -> at
+    at >= before.length - suffix -> at + after.length - before.length
+    else -> after.length - suffix
+  }
+}
+
+/**
+ * The field's text and selection once the binding holds [text]: [state] itself while it shows that text (its selection and an input
+ * method's composition kept), else [text] with the selection where it was in the text around the change (`mapOffset`). A field
+ * rebuilt from the binding's `String` put the caret at the end: a letter typed at the start of a query the binding changed (a
+ * limit, a rule of its own) or a change from code jumped it there.
+ */
+internal fun keptSelection(state: TextFieldValue, text: String): TextFieldValue {
+  if (state.text == text) return state
+  val before = state.text
+  return TextFieldValue(
+    text,
+    TextRange(mapOffset(before, text, state.selection.start), mapOffset(before, text, state.selection.end)),
+  )
+}
+
 /**
  * `.caret($at)`: [base] with its caret where the binding says (a selection's end is the caret), clamped to the text; [base] as it
  * is without a binding or when it is there already.
@@ -689,13 +728,11 @@ internal fun FieldInput(
   val focusManager = LocalFocusManager.current
   val h = maxOf(fieldHeight(size), minHeight)
   val scope = rememberCoroutineScope()
-  // The text and its selection, the binding's text kept (Compose's `String` field's own state).
+  // The text and its selection, the binding's text kept (Compose's `String` field's own state): a text the binding changed keeps
+  // the selection in place (`keptSelection`).
   val value = text.get()
   var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-  val shown = withCaret(
-    if (state.text == value) state else state.copy(text = value, selection = TextRange(value.length)),
-    caret,
-  )
+  val shown = withCaret(keptSelection(state, value), caret)
   SideEffect { if (state != shown) state = shown }
   // Search's select-on-press: a press that focuses it selects its text once, after the press has
   // put the caret; a focus from code (`.autoFocus`, the ✕) selects nothing.
