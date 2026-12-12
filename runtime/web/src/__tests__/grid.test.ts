@@ -54,7 +54,7 @@ test('fixedColumns keeps exactly that many equal tracks across the width, the on
   expect(m$fixedColumns(Grid(), 0).style.gridTemplateColumns).toBe('repeat(1, minmax(0, 1fr))');
 });
 
-test("a button's stopPropagation keeps its click from the row's press", () => {
+test("a button keeps its click from the row's press, with or without stopPropagation", () => {
   const pressed: string[] = [];
   const plain = Button(Text('Open'));
   const stopping = m$stopPropagation(Button(Text('Chat')));
@@ -62,9 +62,9 @@ test("a button's stopPropagation keeps its click from the row's press", () => {
   document.body.appendChild(row);
   stopping.click();
   expect(pressed).toEqual([]);
-  // A button with no press of its own and no stopPropagation lets the click reach the row.
+  // A button with no press of its own is still the innermost control: the row leaves it its click (`inner-press.ts`).
   plain.click();
-  expect(pressed).toEqual(['row']);
+  expect(pressed).toEqual([]);
   row.remove();
 });
 

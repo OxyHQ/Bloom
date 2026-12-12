@@ -1,0 +1,216 @@
+/** @jest-environment jsdom */
+// The nested-press rule (`inner-press.ts`): the innermost interactive element under a press takes it, as SwiftUI and Compose resolve a
+// control inside a pressable row. A trend's ⋯ (a `Menu` whose trigger is a plain view with the button role) opened its menu and the
+// trend's screen too: the trigger's click went on up to the row's `.onPress`. Pointer, touch and keyboard each press only the control.
+
+import {
+  $signal,
+  Button,
+  FollowButton,
+  HStack,
+  Item,
+  ListItem,
+  Menu,
+  m$link,
+  m$onDoubleTap,
+  m$onPress,
+  m$role,
+  m$trailing,
+  mount,
+  Text,
+  VStack,
+} from '../index';
+
+let dispose: (() => void) | undefined;
+let host: HTMLElement;
+
+function draw(build: () => unknown): HTMLElement {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  dispose = mount(build as never, host);
+  return host;
+}
+
+afterEach(() => {
+  dispose?.();
+  dispose = undefined;
+  host?.remove();
+  jest.useRealTimers();
+});
+
+/** A mouse's click: the press and the release, then the click, at the target. */
+function mouse(target: Element): boolean {
+  target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+  target.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }));
+  return target.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 }),
+  );
+}
+
+/** A finger's tap: a touch press and release, then the compatibility click the browser sends with it. */
+function touch(target: Element): boolean {
+  const down = new MouseEvent('pointerdown', { bubbles: true, button: 0 });
+  Object.assign(down, { pointerType: 'touch', isPrimary: true, pointerId: 3 });
+  target.dispatchEvent(down);
+  target.dispatchEvent(new Event('touchstart', { bubbles: true }));
+  const up = new MouseEvent('pointerup', { bubbles: true, button: 0 });
+  Object.assign(up, { pointerType: 'touch', isPrimary: true, pointerId: 3 });
+  target.dispatchEvent(up);
+  target.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, detail: 1 });
+  Object.assign(click, { pointerType: 'touch' });
+  return target.dispatchEvent(click);
+}
+
+/** A key on the focused control, as the browser sends it: a native button clicks itself on Enter and on Space's release. */
+function key(target: HTMLElement, name: 'Enter' | ' '): void {
+  target.focus();
+  const down = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
+  const proceed = target.dispatchEvent(down);
+  if (proceed && target instanceof HTMLButtonElement) target.click();
+}
+
+/** A trend's row: its text, its ⋯ menu (a plain view with the button role, as `WidgetItemMenu`'s trigger), a Follow button. */
+function trendRow(row: () => void, menu: () => void) {
+  const [following, setFollowing] = $signal(false);
+  const view = draw(() =>
+    m$onPress(
+      HStack(
+        VStack(Text('Trending'), Text('#bloom')),
+        Menu(m$role(VStack(Text('⋯')), 'button'), m$onPress(Item('Share'), menu)),
+        FollowButton([following, setFollowing], { label: 'Follow', followingLabel: 'Following' }),
+        m$onPress(Button('Mute'), () => undefined),
+        Button('No press'),
+      ),
+      row,
+    ),
+  );
+  const trigger = view.querySelector<HTMLElement>('.bl-menu-trigger > [role="button"]')!;
+  const follow = view.querySelector<HTMLButtonElement>('button.bl-follow-button')!;
+  const [mute, plain] = [
+    ...view.querySelectorAll<HTMLButtonElement>('button:not(.bl-follow-button)'),
+  ] as [HTMLButtonElement, HTMLButtonElement];
+  const title = [...view.querySelectorAll<HTMLElement>('*')].find(
+    (n) => n.textContent === '#bloom',
+  )!;
+  return { view, trigger, follow, mute, plain, title, following };
+}
+
+describe('a control inside a pressable row', () => {
+  it('a pointer on the ⋯ opens the menu and never the row', () => {
+    const row = jest.fn();
+    const { trigger } = trendRow(row, jest.fn());
+    mouse(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it('a finger on the ⋯ opens the menu and never the row', () => {
+    const row = jest.fn();
+    const { trigger } = trendRow(row, jest.fn());
+    touch(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it('Enter and Space on the ⋯ open the menu and never press the row', () => {
+    const row = jest.fn();
+    const { trigger } = trendRow(row, jest.fn());
+    key(trigger, 'Enter');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    key(trigger, ' ');
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it('a button with or without a press of its own, and a Follow button, take the click alone', () => {
+    const row = jest.fn();
+    const { follow, mute, plain, following } = trendRow(row, jest.fn());
+    for (const press of [mouse, touch]) {
+      press(follow);
+      press(mute);
+      press(plain);
+    }
+    key(follow, 'Enter');
+    key(mute, ' ');
+    expect(following()).toBe(true);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it("the row's own content still presses the row, by pointer, finger and keyboard", () => {
+    const row = jest.fn();
+    const { view, title } = trendRow(row, jest.fn());
+    mouse(title);
+    touch(title);
+    key(view.firstElementChild as HTMLElement, 'Enter');
+    expect(row).toHaveBeenCalledTimes(3);
+  });
+
+  it('a disabled control is no control: the press is the row’s, as Compose passes it on', () => {
+    const row = jest.fn();
+    const view = draw(() =>
+      m$onPress(HStack(Text('Row'), m$role(VStack(Text('x')), 'button')), row),
+    );
+    const inner = view.querySelector<HTMLElement>(
+      '[role="button"] [role="button"], .bl-hstack > [role="button"]',
+    )!;
+    inner.setAttribute('aria-disabled', 'true');
+    mouse(inner);
+    expect(row).toHaveBeenCalledTimes(1);
+  });
+
+  it('a linked row neither opens its link nor presses for its ⋯, and opens for its own content', () => {
+    const view = draw(() =>
+      m$link(
+        HStack(Text('Post'), Menu(m$role(VStack(Text('⋯')), 'button'), Item('Share'))),
+        '/p/1',
+      ),
+    );
+    const trigger = view.querySelector<HTMLElement>('.bl-menu-trigger > [role="button"]')!;
+    const stop = (event: Event) => event.preventDefault();
+    let followed = 0;
+    const seen = (event: Event) => {
+      if (!event.defaultPrevented) followed += 1;
+      stop(event);
+    };
+    document.addEventListener('click', seen);
+    try {
+      expect(mouse(trigger)).toBe(false);
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      expect(followed).toBe(0);
+    } finally {
+      document.removeEventListener('click', seen);
+    }
+  });
+
+  it('a row that also takes a double tap gives a control its tap at once, with no wait and no row press', () => {
+    jest.useFakeTimers();
+    const row = jest.fn();
+    const twice = jest.fn();
+    const inner = jest.fn();
+    const view = draw(() =>
+      m$onDoubleTap(m$onPress(HStack(Text('Reel'), m$onPress(Button('Like'), inner)), row), twice),
+    );
+    const like = view.querySelector('button')!;
+    mouse(like);
+    expect(inner).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(400);
+    expect(row).not.toHaveBeenCalled();
+    expect(twice).not.toHaveBeenCalled();
+  });
+
+  it("a list row's trailing ⋯ opens its menu and not the row", () => {
+    const row = jest.fn();
+    const view = draw(() =>
+      m$onPress(
+        m$trailing(ListItem('Nate'), Menu(m$role(VStack(Text('⋯')), 'button'), Item('Mute'))),
+        row,
+      ),
+    );
+    const trigger = view.querySelector<HTMLElement>('.bl-menu-trigger > [role="button"]')!;
+    mouse(trigger);
+    key(trigger, 'Enter');
+    expect(row).not.toHaveBeenCalled();
+    mouse(view.querySelector('.bl-li') ?? view.firstElementChild!);
+    expect(row).toHaveBeenCalledTimes(1);
+  });
+});

@@ -30,6 +30,7 @@
 
 import { formatChord, parseChord } from './chord';
 import { el } from './core';
+import { innerControl } from './inner-press';
 import { BottomToolbar } from './bottom-toolbar';
 import {
   RiArrowRightSLine,
@@ -1210,6 +1211,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   };
   const onClick = (event: MouseEvent) => {
     if (failed || upNextShown() || !endLayer.hidden) return;
+    // A control laid over the picture (an app's own button) takes its tap: the video neither plays nor pauses (`inner-press.ts`).
+    if (innerControl(event, root)) return;
     const r = root.getBoundingClientRect();
     const x = r.width > 0 ? (event.clientX - r.left) / r.width : 0.5;
     const side: -1 | 0 | 1 = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
@@ -1241,7 +1244,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     };
   };
   const onDoubleClick = (event: MouseEvent) => {
-    if (failed || lastPointer === 'touch') return;
+    if (failed || lastPointer === 'touch' || innerControl(event, root)) return;
     if (
       (event.target as HTMLElement | null)?.closest(
         '.bl-video-foot, .bl-video-center, .bl-video-upnext',

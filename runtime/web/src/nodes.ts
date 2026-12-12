@@ -484,8 +484,8 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
         bind(background, (c) => e.style.setProperty('--bl-btn-bg', colors[c] ?? c));
         bind(foreground, (c) => e.style.setProperty('--bl-btn-fg', colors[c] ?? c));
       },
-      // `.stopPropagation()`: the button's press is its own: a click on it never reaches a pressable around it (a row's `.onPress`),
-      // whether or not the button has a press of its own (`Button`'s `stopPropagation`, the legacy kit's `event.stopPropagation()`).
+      // `.stopPropagation()`: the click goes no further than the button. A pressable around a button (a row's `.onPress`) never takes
+      // its click anyway, with or without it (`inner-press.ts`); this keeps it from every other listener above too.
       stopPropagation: (v: Value<boolean> = true) => bind(v, (on) => setStops(!!on)),
       // `.selected(on)`: a toggle, on or off (a chip, a tab, a segment, a bell): announced as pressed, and drawn at the fill a press makes.
       // `.pressed(on)` is its older name.

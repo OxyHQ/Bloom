@@ -6748,12 +6748,36 @@ html.bl-root-chat > body {
 }
 /*end*/
 /* `.pressFade(n)`: the view's own press shows at `--bl-fade` (0.2 without a value) while it is pressed, and fades
-   back (React Native's TouchableOpacity). */
+   back (React Native's TouchableOpacity). A press on a control inside it (a row's ⋯, its Follow button) is the control's, and the
+   view does not fade (`inner-press.ts`). */
 /*needs:bl-fade*/
 .bl-fade {
   transition: opacity 150ms ease-out;
 }
-.bl-fade:is(.bl-pressable, button, a):active:not(:disabled, [aria-disabled="true"]) {
+.bl-fade:is(.bl-pressable, button, a):active:not(
+  :disabled,
+  [aria-disabled="true"],
+  :has(
+    :is(
+        button,
+        a[href],
+        input,
+        select,
+        textarea,
+        summary,
+        label,
+        [role="button"],
+        [role="link"],
+        [role="menuitem"],
+        [role="checkbox"],
+        [role="radio"],
+        [role="switch"],
+        [role="tab"],
+        [role="option"],
+        [role="slider"]
+      ):active
+  )
+) {
   opacity: var(--bl-fade, 0.2);
   transition: none;
 }
@@ -7354,7 +7378,30 @@ a.bl-button[aria-disabled="true"] {
 .bl-li-pressable {
   cursor: pointer;
 }
-.bl-li-pressable:active:not(.bl-li-disabled),
+/* A press on a control in the row (its trailing button) is the control's: the row does not paint it (`inner-press.ts`). */
+.bl-li-pressable:active:not(
+  .bl-li-disabled,
+  :has(
+    :is(
+        button,
+        a[href],
+        input,
+        select,
+        textarea,
+        summary,
+        label,
+        [role="button"],
+        [role="link"],
+        [role="menuitem"],
+        [role="checkbox"],
+        [role="radio"],
+        [role="switch"],
+        [role="tab"],
+        [role="option"],
+        [role="slider"]
+      ):active
+  )
+),
 .bl-li-active {
   background: var(--bl-li-selected);
 }

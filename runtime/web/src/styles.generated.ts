@@ -2299,7 +2299,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*end*/
 
 /*needs:bl-fade*/.bl-fade{transition:opacity 150ms ease-out}
-.bl-fade:is(.bl-pressable,button,a):active:not(:disabled,[aria-disabled=true]){opacity:var(--bl-fade, 0.2);transition:none}
+.bl-fade:is(.bl-pressable,button,a):active:not(:disabled,[aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):active)){opacity:var(--bl-fade, 0.2);transition:none}
 @media(prefers-reduced-motion:reduce){.bl-fade{transition:none}}
 /*end*/
 
@@ -2403,7 +2403,7 @@ a.bl-button[aria-disabled=true]{--bl-fill: var(--bl-btn-d);color:var(--bl-btn-df
 .bl-li-supporting{display:-webkit-box;overflow:hidden;white-space:pre-line;font-size:13px;line-height:18px;color:var(--muted-foreground);-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-li-lines, 1)}
 .bl-li-trailing{display:flex;flex:none;align-items:center}
 .bl-li-pressable{cursor:pointer}
-.bl-li-pressable:active:not(.bl-li-disabled),.bl-li-active{background:var(--bl-li-selected)}
+.bl-li-pressable:active:not(.bl-li-disabled,:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):active)),.bl-li-active{background:var(--bl-li-selected)}
 .bl-li-pressable:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .bl-li-disabled{opacity:0.5;pointer-events:none}
 /*end*/

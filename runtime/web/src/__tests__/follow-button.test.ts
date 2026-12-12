@@ -2,7 +2,7 @@
 // `FollowButton` on the DOM: a switch on the app's own button, its two labels in one cell, the press writing the binding's
 // opposite and staying its own, and the busy and disabled states taking no press.
 
-import { $r, $signal, FollowButton, m$loading, m$size, mount } from '../index';
+import { $r, $signal, FollowButton, HStack, m$loading, m$onPress, m$size, mount } from '../index';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 let dispose: (() => void) | undefined;
@@ -26,11 +26,15 @@ describe('FollowButton', () => {
     const [following, setFollowing] = $signal(false);
     let rowPresses = 0;
     const button = draw(() =>
-      FollowButton([following, setFollowing], { label: 'Follow', followingLabel: 'Following' }),
+      m$onPress(
+        HStack(
+          FollowButton([following, setFollowing], { label: 'Follow', followingLabel: 'Following' }),
+        ),
+        () => {
+          rowPresses += 1;
+        },
+      ),
     );
-    host.addEventListener('click', () => {
-      rowPresses += 1;
-    });
     expect(button.getAttribute('role')).toBe('switch');
     expect(button.getAttribute('aria-checked')).toBe('false');
     expect(button.classList.contains('bl-button-subtle')).toBe(true);

@@ -166,10 +166,9 @@ export function Action(
   };
   effect(draw);
   let handler: (() => unknown) | null | undefined;
-  e.addEventListener('click', (event) => {
-    // The action is the innermost pressable: its press never reaches a pressable around it (a post row's `.onPress`, which opens
-    // the post), as a nested press does on Android.
-    event.stopPropagation();
+  // The action is the innermost pressable: a pressable around it (a post row's `.onPress`, which opens the post) leaves the click
+  // to the button, as a nested press does on Android (`inner-press.ts`).
+  e.addEventListener('click', () => {
     if (busy) return;
     press = pops || rolls ? { off: !active(), count: amount(), label: drawn } : null;
     if (handler) void handler();
