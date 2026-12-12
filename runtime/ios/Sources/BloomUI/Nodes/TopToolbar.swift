@@ -94,8 +94,9 @@ public struct TopToolbar {
   /// `.subtitle("Online")`: the line under the title (a status, a handle); `nil` removes it.
   public func bloomSubtitle(_ text: String?) -> Self { var copy = self; copy.subtitleText = text; return copy }
 
-  /// `.titleAction("Details") { … }`: the title is a press, named `label` for VoiceOver.
-  public func titleAction(_ label: String, _ action: @escaping @MainActor () -> Void) -> Self {
+  /// `.titleAction("Details") { … }`: the title is a press, named `label` for VoiceOver; no label (`none`), no press.
+  public func titleAction(_ label: String?, _ action: @escaping @MainActor () -> Void) -> Self {
+    guard let label else { return self }
     var copy = self; copy.titleActionLabel = label; copy.titleActionRun = action; return copy
   }
 
