@@ -22,7 +22,8 @@
     "code.mdx",
     "conversation.mdx",
     "realtime.mdx",
-    "home-screen-widgets.mdx"
+    "home-screen-widgets.mdx",
+    "tv.mdx"
   ],
   "description": "Bloom, a declarative language for apps: the .bloom language, its toolchain and standard library, the native runtimes and BloomUI."
 }

@@ -1,0 +1,134 @@
+---
+title: TV
+description: The design for TV in Bloom — Android TV and Google TV as a form factor of the Android build, the D-pad focus system, the 10-foot layout, the TV player and the device sign-in — and Mention's Watch app for TV built on it.
+order: 98
+---
+
+# TV
+
+**Status:** design, approved in principle by the owner on 2026-12-12 ("Bloom gets TV support, starting with Android TV / Google TV,
+and Mention ships a Watch-only TV app"). Nothing below is built yet except where a section says so. tvOS waits for iOS, which is paused.
+
+Bloom owns every pattern here (the focus, the focus look, the TV shell, the player's remote, the sign-in screen); an app only uses them.
+
+## 1. TV is a form factor of the Android build
+
+TV is not a new target or language. `bloom.json` declares it:
+
+```json
+"app": {
+  "id": "org.mention.app",
+  "tv": { "banner": "assets/tv-banner.png", "routes": ["watch/**", "search", "@[username]/(tabs)/watch", "tv/**"] }
+}
+```
+
+`bloom build android --tv` builds the TV bundle from the same sources (`android.rs` `project()`, gated on `AppSettings.tv`):
+
+- **Manifest:** `MainActivity` takes `android.intent.category.LEANBACK_LAUNCHER`; `android:banner` (320 × 180, written by
+  `androidres` from `tv.banner`); `<uses-feature android:name="android.software.leanback" android:required="true"/>` and
+  `android.hardware.touchscreen` `required="false"`. Stdlib features the TV bundle compiles (Camera…) mark their hardware not required.
+- **Routes:** only `tv.routes` are compiled; a `.tv.bloom` file wins over `.native.bloom` (`app/_layout.tv.bloom` is the TV root),
+  as `.web.bloom` does on the web. A route outside the list is a build error where something links to it, not a dead screen.
+- **Host:** the same generated `MainActivity`, with the TV host: dark theme by default, no edge-to-edge bars to pad, the overscan-safe
+  area as its safe-area insets (§3), the D-pad focus owner (§2), and keys routed as today (`BloomShortcuts.dispatch`, then the focused view).
+- **Dependencies:** none new for focus (Compose foundation's focus APIs). `androidx.tv:tv-material` is **not** used: its cards and
+  surfaces draw their own glow and shapes, and Bloom has one Surface and no shadows.
+- `Viewport.shared.tv` is true in the TV bundle (the web reads it later from the device), so a shared view can choose a TV structure.
+
+## 2. Focus
+
+D-pad focus is a Bloom concept with SwiftUI's names (so tvOS maps one to one later), lowered to Compose's focus system now and to the DOM
+later. Everything pressable is focusable already; an app declares only the structure.
+
+| Bloom | Meaning | Compose | DOM (later) |
+| --- | --- | --- | --- |
+| `.focusable()` | a stop for the D-pad that is not a button (a card that opens on Enter) | `Modifier.focusable()` + the focus look | `tabindex=0` |
+| `.focusSection()` | a group the D-pad enters as one: a row, the rail, a toolbar. Entering it again returns to the child that had the focus | `focusGroup()` + `focusRestorer()` | a section of the spatial navigation |
+| `.defaultFocus()` | where the focus starts on a screen or in a section | `FocusRequester` on first composition; the section's restorer fallback | the same, on first paint |
+| `.focused($bool)` / `.when(.focused)` | already Bloom's: bind it, or style the focused state | `onFocusChanged` (exists) | `:focus-visible` (exists) |
+| `.onMoveCommand { dir in }`, `.onPlayPauseCommand {}`, `.onExitCommand {}` | the remote's keys where a view needs them (the player) | `onKeyEvent` on D-pad, `KEYCODE_MEDIA_*`, Back | `keydown` |
+
+- **The focus look** comes from tokens, never from the app: a focused card scales by the spec's `focus.scale` and draws a ring of the
+  `focus.ring` step (`2xs`) in the theme's foreground role, concentric with the card's corner; a focused Button inverts its fill (foreground
+  fill, background label). No shadow, no glow. The tokens live in `compiler/spec/language.json` and are generated for every runtime.
+- **Restoration on Back:** each screen of the navigation stack is a focus section, so a popped screen gives the focus back to the card that
+  pushed it (the stack keeps the screens under the top one composed; a screen disposed and rebuilt restores by its saved key).
+- **Rows:** a `ScrollView(.horizontal)` or `LazyHStack` in a `.focusSection()` scrolls the focused card into view with the TV's pivot (the
+  focused card held at a fixed inset from the leading edge), Compose's `BringIntoViewSpec`.
+- `.keyboardNavigation(.rows)` (`KeyboardRows.kt`) stays for phone lists with a hardware keyboard; on TV a list's rows are sections.
+
+## 3. The 10-foot layout
+
+- A 1080p TV is 960 × 540 dp, so the existing spacing scale and text styles already read at 10 feet; no app writes a TV number.
+- **Overscan:** the TV host reports the safe area as 5 % of the screen (48 dp × 27 dp on 960 × 540) as the window's safe-area insets, so
+  `.safeAreaPadding()` and every Bloom bar keep content inside it. The percentage is one constant in the spec.
+- **Type:** a `tv` column in `scales.textStyle` raises the body and caption roles where a phone size is too small at 10 feet; generated, as
+  the other text styles.
+- Layout stays flow (stacks, `gap`, padding); a TV screen is a vertical scroll of sections.
+
+## 4. The TV player
+
+Bloom's `Video` (media3, Bloom's own Compose controls) gets a TV presentation, chosen by the host, not by the app:
+
+- Full screen; the controls appear on any key and hide after a pause. Center: play/pause; left/right: seek ±10 s (the web's keys today);
+  down: into the control bar (the actions, captions, quality), a `.focusSection()`; with the controls hidden, up and down are the queue's
+  previous and next (`.onPreviousVideo`, `.onNextVideo`, which exist).
+- Media keys: `PLAY_PAUSE`, `PLAY`, `PAUSE`, `FAST_FORWARD`, `REWIND`, `NEXT`, `PREVIOUS`, `CAPTIONS`; Back hides the controls, then leaves.
+- The `MediaSession` is always on for the TV player (the Assistant's "pause" and the remote's media keys), not only with `.nowPlaying`.
+- Captions are the existing `VideoCaption` tracks; up-next and chapters are the existing modifiers.
+
+## 5. Sign-in
+
+Oxy already has the flow; no new endpoint. `POST /auth/session/create` returns an `authorizeCode`, a QR payload for Oxy Commons and an
+`approvalUrl` (`auth.oxy.so/device?user_code=…`); the TV polls `GET /auth/session/status/:sessionToken` and claims with
+`POST /auth/session/claim`. Oxy's Bloom client draws it already (`OxyAccount.qr`, `OxyQRSignIn`). The TV screen shows the QR (Bloom's
+`QRCode`) and the short code with the address, and the person approves on the phone in Commons or on the web page. Plain device sign-in is for
+official apps (`deviceSignInApplicationIsTrusted`), which Mention is.
+
+## 6. Mention Watch for TV
+
+From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
+
+| Screen | From |
+| --- | --- |
+| The shell: a narrow rail at the leading edge (Home, Search, Subscriptions, the account, Settings at the end) that widens to its labels when it has the focus | BloomUI's AppShell, a TV form |
+| Home: rows of Continue watching (with progress), Subscriptions, Trending, one row per topic, Clips | `WatchScreen`'s shelves and `descriptorFeedPage`; `GET /watch/history`, `following_videos`, `videos`, `topic\|…` |
+| Video detail: title, channel, Subscribe, description, the next videos | `WatchVideoDetails`, `VideoSuggestions` |
+| The player | Bloom's `Video` (§4), `WatchProgress` keeps the position |
+| Search: the system's voice search and a D-pad keyboard | `SearchScreen`'s Videos tab, `searchVideosPage` |
+| Channel: the profile's Watch tab | `@[username]/(tabs)/watch` |
+| Sign-in | §5 |
+
+**One package, a TV track.** The TV app is `org.mention.app` with a TV-only bundle (`bloom build android --tv`) uploaded to Play's Android
+TV form-factor track. Why: one listing, one install base and one set of ratings; the same Oxy application identity (sign-in, sessions, deep
+links); a TV review never holds a phone release; the TV bundle carries Watch only (no camera, composer or stories). Its `versionCode` is the
+phone's plus a fixed offset so the two never collide. A separate app id would mean a second listing, a second Oxy application and a second
+review history, for nothing the track does not give.
+
+### Taken from the reference (a TV app for short and long videos, 2026)
+
+Taken now: the rail that widens on focus; titled rows that mix landscape videos and portrait Clips; the views over the thumbnail and the
+title, channel and age under a landscape card; a progress line on Continue watching; a ring and a small scale on the focused card and an
+inverted fill on the focused button; the player's chrome at the bottom over a scrim (channel, title, Like, Replies, Repost, Share, the
+progress with both times), shown on a key press and faded out after a pause to the picture alone; the row's name at the player's top; up and
+down in the player go to the row's next and previous video; Replies open as a panel at the side while the video plays. Our words (Replies,
+never Comments), our colours, no copied branding.
+
+Later phases (each its own plan): **watching together** (the people you follow who liked or reposted the video as small avatars over it, and
+reactions as they happen, on Bloom's realtime);
+**the phone as the remote** and **send to TV** from Mention on the phone (a realtime room between the person's two devices, through their
+Oxy session); Clips full screen with the neighbours dimmed; Stories on the TV; several accounts on one TV.
+
+## 7. Phases
+
+1. Focus primitives (§2) and the focus look, on Compose; golden and unit tests.
+2. `app.tv` and `bloom build android --tv` (§1), the overscan insets and the `tv` text styles (§3).
+3. The TV player (§4).
+4. BloomUI's TV shell and the sign-in screen (§5).
+5. Mention: `_layout.tv.bloom` and the screens (§6), CI's TV bundle and the TV track in `android-release.yml`.
+6. The web's spatial navigation on the same API; later phases of §6.
+
+## What cannot be verified here
+
+No emulator or TV image runs on the owner's Mac. Compose's output is held by golden tests and JVM unit tests; the TV bundle's manifest
+and build by CI (`bloom build android --tv --check-only`); a run on a TV needs a real device from the owner or a CI emulator job.
