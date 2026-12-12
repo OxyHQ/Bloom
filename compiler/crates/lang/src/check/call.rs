@@ -4359,8 +4359,15 @@ impl Checker<'_> {
         };
         // A view is placed by the stack it is in (its `spacing:`) and by its container (`.padding` at the edges), never by a number of its own:
         // Bloom lays it out in the flow, the same on every platform, and a margin, an offset, a position or a z-index is a compensation for
-        // a layout that is not said.
+        // a layout that is not said. An error, but for an offset the view computes (a drag's distance, a rail an animation moves): that is
+        // motion, not placement, and stays a warning.
         if matches!(name.name.as_str(), "margin" | "offset" | "position" | "zIndex") {
+            let motion = name.name == "offset"
+                && !call.args.is_empty()
+                && call.args.iter().all(|a| {
+                    !matches!(a.value.kind, ExprKind::Str { .. } | ExprKind::ImplicitMember(_))
+                        && written_number(&a.value).is_none()
+                });
             let instead = match name.name.as_str() {
                 "margin" => {
                     "the stack's `spacing:` between siblings, or the container's `.padding` at its edges"
@@ -4370,15 +4377,14 @@ impl Checker<'_> {
                 }
                 _ => "the order of the views: what is drawn later is over what is drawn before",
             };
-            self.report(
-                Diagnostic::warning(
-                    "B0508",
-                    name.span,
-                    format!("`.{}` places a view by a number of its own", name.name),
-                )
-                .label("out of the flow")
-                .help(format!("use {instead}")),
-            );
+            let message = format!("`.{}` places a view by a number of its own", name.name);
+            let help = format!("use {instead}");
+            let diagnostic = if motion || !self.strict_layout() {
+                Diagnostic::warning("B0508", name.span, message).help(help)
+            } else {
+                Diagnostic::error("B0508", name.span, message).help(help)
+            };
+            self.report(diagnostic.label("out of the flow"));
         }
         let named: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
         let positional: Vec<&Expr> =
@@ -4912,6 +4918,17 @@ impl Checker<'_> {
         self.expr(value, Some(&expected));
     }
 
+    /// Whether the layout rules (B0511, B0508) are errors here: a file of the package being checked (`strict_layout`), not one
+    /// of a package it depends on, which its own `bloom check` holds to them, with the compiler it pins.
+    fn strict_layout(&self) -> bool {
+        self.options.strict_layout
+            && self.options.package.as_ref().is_none_or(|root| {
+                let file = std::path::absolute(&self.path).unwrap_or_else(|_| self.path.clone());
+                let root = std::path::absolute(root).unwrap_or_else(|_| root.clone());
+                file.starts_with(&root)
+            })
+    }
+
     /// A number written where a step of a scale goes (`.padding(.horizontal, "13")`, `.spacing(6)`, `.corner("15")`): B0511, which
     /// names the nearest step and rewrites the number to it (`bloom fmt --fix-only`). A written number (`6`) is B0502 as any
     /// number where a token goes, with the same fix.
@@ -4943,8 +4960,10 @@ impl Checker<'_> {
             "the nearest step is `{written}` ({step_shown}); {what} is a step of Bloom's one scale, and a component whose geometry needs \
              another number names it once (`defineTokens`)"
         );
-        let diagnostic = if quoted {
+        let diagnostic = if quoted && !self.strict_layout() {
             Diagnostic::warning("B0511", value.span, message).help(help)
+        } else if quoted {
+            Diagnostic::error("B0511", value.span, message).help(help)
         } else {
             Diagnostic::error("B0502", value.span, message).help(help)
         };

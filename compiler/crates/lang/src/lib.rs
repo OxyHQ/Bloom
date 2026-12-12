@@ -107,6 +107,10 @@ pub struct Options {
     /// The package also builds for Android or iOS (its manifest lists them): an argument the native backends read as written
     /// ([`literal_args`]) is an error (B0424) whatever platform is checked, the web's too.
     pub native_targets: bool,
+    /// The file is a package's, checked as `bloom check`, `bloom build` and `bloom dev` check one (an app, BloomUI, oxy's
+    /// packages): a number between the spacing scale's steps (B0511) and `.margin`, `.position`, `.zIndex` and an offset by a
+    /// token (B0508) are errors there. Off (a lone file, the compiler's own fixtures), they are warnings.
+    pub strict_layout: bool,
     /// A `bloomc build --lib` module: the language's runtime pieces it uses that a library
     /// compiles in (`@Observable`'s store, [`LIBRARY_OBSERVABLE`]) are imported from their own
     /// file, which the library writes beside the standard library's, and never from a renderer's

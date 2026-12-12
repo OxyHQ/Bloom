@@ -147,6 +147,8 @@ impl Package {
             modules: true,
             // What Android and iOS read as written (B0424) holds wherever the package is checked when it builds for them.
             native_targets: self.manifest.builds_for("android") || self.manifest.builds_for("ios"),
+            // The spacing scale and the flow hold in every package (B0511, B0508).
+            strict_layout: true,
             ..Default::default()
         }
     }

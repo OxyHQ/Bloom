@@ -1,5 +1,7 @@
-//! A view is placed by its stack and its container, never by a number of its own: `.margin`, `.offset`, `.position` and `.zIndex`
-//! are a warning (B0508) that names what to use instead; `spacing:` and `.padding` are not. A padding, a gap, an inset or a corner
+//! A view is placed by its stack and its container, never by a number of its own: `.margin`, `.position`, `.zIndex` and an
+//! `.offset` by a token are an error (B0508) that names what to use instead, an offset the view computes (motion) a warning;
+//! `spacing:` and `.padding` are not. Both rules are errors in a package's files (`strict_layout`, what `bloom check` sets) and
+//! warnings in a lone file. A padding, a gap, an inset or a corner
 //! takes a step of the one scale: a number between two steps is B0511, which names the nearest one.
 
 use bloom_lang::{Options, compile};
@@ -12,11 +14,24 @@ fn diagnostics(chain: &str) -> Vec<String> {
     out.diagnostics.iter().chain(out.warnings.iter()).map(|d| d.rendered.clone()).collect()
 }
 
+fn severities(chain: &str) -> (Vec<String>, Vec<String>) {
+    let source = format!(
+        "public struct Row: View {{\n  var offset: Double = 0.0\n  var body: some View {{\n    VStack {{ Text(\"a\"){chain} }}\n  }}\n}}\n"
+    );
+    // Checked as a package's file is (`bloom check`): the layout rules are errors there.
+    let out = compile(&source, "row.bloom", &Options { strict_layout: true, ..Options::default() });
+    let codes = |d: &Vec<bloom_lang::Diagnostic>| d.iter().map(|d| d.code.to_string()).collect();
+    (codes(&out.diagnostics), codes(&out.warnings))
+}
+
 #[test]
-fn a_margin_an_offset_a_position_and_a_z_index_are_warned() {
-    for chain in
-        [".margin(.top, .md)", ".offset(x: 4.0)", ".position({ top: \"none\" })", ".zIndex(.floating)"]
-    {
+fn a_margin_an_offset_a_position_and_a_z_index_are_errors() {
+    for chain in [
+        ".margin(.top, .md)",
+        ".offset(x: \"2xs\", y: \"2xs\")",
+        ".position({ top: \"none\" })",
+        ".zIndex(.floating)",
+    ] {
         let problems = diagnostics(chain);
         assert!(
             problems
@@ -24,7 +39,22 @@ fn a_margin_an_offset_a_position_and_a_z_index_are_warned() {
                 .any(|p| p.contains("B0508") && p.contains("places a view by a number of its own")),
             "{chain}: {problems:#?}"
         );
+        let (errors, _) = severities(chain);
+        assert!(errors.iter().any(|c| c == "B0508"), "{chain}: {errors:#?}");
     }
+}
+
+#[test]
+fn a_number_between_the_steps_is_an_error_in_a_package() {
+    let (errors, _) = severities(".padding(.horizontal, \"13\")");
+    assert!(errors.iter().any(|c| c == "B0511"), "{errors:#?}");
+}
+
+#[test]
+fn an_offset_the_view_computes_is_motion_and_only_warned() {
+    let (errors, warnings) = severities(".offset(x: offset)");
+    assert!(!errors.iter().any(|c| c == "B0508"), "{errors:#?}");
+    assert!(warnings.iter().any(|c| c == "B0508"), "{warnings:#?}");
 }
 
 #[test]
