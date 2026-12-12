@@ -6525,6 +6525,41 @@ html.bl-root-chat > body {
 }
 /*end*/
 
+/*needs:bl-progress-outline*/
+/* `ProgressOutline`: a task's progress round the outline of the box it covers, as big as its room (an overlay fills the box). The line is
+   painted over the box and takes no press; its SVG covers the node, its path traced round the node's measured size. */
+.bl-progress-outline {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+.bl-overlay > .bl-progress-outline {
+  pointer-events: none;
+}
+.bl-progress-outline > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.bl-progress-outline-line {
+  fill: none;
+  stroke: var(--bl-progress-outline, var(--primary));
+  stroke-linecap: round;
+  transition: stroke-dasharray 200ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-progress-outline-line {
+    transition: none;
+  }
+}
+/*end*/
+
 /*needs:bl-meter*/
 .bl-meter {
   align-self: stretch;

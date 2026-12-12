@@ -94,6 +94,8 @@ pub(crate) const NODES: &[&str] = &[
     "ProgressBar",
     "MeterRing",
     "ProgressRing",
+    // A progress stroke round the outline of the box it covers (`display.ts`).
+    "ProgressOutline",
     "Sparkline",
     // A cartesian chart's plot: its series' areas and lines, the grid, the hovered category (`chart-plot.ts`).
     "ChartPlot",

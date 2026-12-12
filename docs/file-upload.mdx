@@ -35,9 +35,11 @@ FileUpload(
   with the 24 upload glyph, 14 above the prompt ("Drag and drop to upload or select", body medium, "select" in the primary's text
   colour), 8 above the hint ("PDF, JPG, PNG, XLSX (max 8 MB)", body-2, muted). A refused file's message takes the prompt's place in
   the error's text colour for 2.6 seconds, and is told to `onReject`.
-- **Busy**: the card's fill and a 2 outline in the input colour; the percentage in a pill (the primary, caption medium, tabular
-  digits), a 40 bordered disc with the file kind's glyph (a sheet, a picture, a document), 14 above its name (body medium, one line),
-  4 above "Uploading 2.4 MB..." or, at 100, "Uploaded successfully!".
+- **Busy**: the card's fill and a 2 outline in the input colour, and over it the upload's progress, a 2 line in the primary running
+  round the box from the top centre clockwise (the language's `ProgressOutline`: 1 in and 15 round inside the 16 round box, round
+  capped, easing over 200 ms, linear; closed at 100); the percentage in a pill (the primary, caption medium, tabular digits), a 40
+  bordered disc with the file kind's glyph (a sheet, a picture, a document), 14 above its name (body medium, one line), 4 above
+  "Uploading 2.4 MB..." or, at 100, "Uploaded successfully!".
 
 It is fully controlled: `file` is `none` for the drop zone; with `progress` below 100 it is uploading, at 100 uploaded, and the
 screen clears `file` when it is done. Sizes read in binary steps, one decimal below ten of a unit, never under 1 KB.
@@ -57,9 +59,10 @@ screen clears `file` when it is done. Sizes read in binary steps, one decimal be
 
 ## Platforms
 
-The web takes a press and a drop; Android a press (a phone's files come from the picker). The kit drew the upload's progress as a
-stroke running round the box's outline; the box shows the percentage in its pill instead until a primitive draws that stroke on every
-platform.
+The web takes a press and a drop; Android a press (a phone's files come from the picker). The progress outline is drawn by the DOM (an
+SVG traced round the box's measured size before its first paint), Compose (a path along the box, cut to the share) and SwiftUI (the
+same path, trimmed). The kit's pill sat over the box's top edge, half outside it; here it is the busy column's first row, inside the
+box: pulling it over the edge takes an offset, which flow layout has no place for.
 
 ## Tests
 

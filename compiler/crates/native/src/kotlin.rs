@@ -930,6 +930,8 @@ const NODES: &[&str] = &[
     // The share as an arc of a circle (`Display.kt`'s `MeterRing`).
     "MeterRing",
     "ProgressRing",
+    // A task's progress round the outline of the box it covers (`Display.kt`'s `ProgressOutline`).
+    "ProgressOutline",
     "Sparkline",
     // A cartesian chart's plot (`ChartPlot.kt`): its series' areas and lines, the grid, the hovered category.
     "ChartPlot",
@@ -1120,6 +1122,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("StatBar" | "SplitBar" | "Meter" | "ProgressBar", "thickness") => "Space",
         ("MeterRing" | "ProgressRing", "tint" | "trackTint" | "backdrop") => "Colors",
         ("MeterRing" | "ProgressRing", "thickness" | "size") => "Space",
+        ("ProgressOutline", "tint") => "Colors",
+        ("ProgressOutline", "thickness") => "Space",
+        ("ProgressOutline", "cornerRadius") => "Corner",
         ("Sparkline", "tint") => "SparklineTone",
         ("Sparkline", "shape") => "ChartShape",
         ("ChartPlot", "style") => "ChartPlotStyle",
@@ -7518,6 +7523,9 @@ impl<'a> Emitter<'a> {
         // A media viewer's pictures (`rememberGallerySources()`): the view is drawn in their scope, so the viewer flies from them.
         let mut gallery_scopes: Vec<String> = Vec::new();
         let mut glass_source = None;
+        // `box.overlay(view, .top)`: views drawn over the node at an alignment, sized by it and taking no room (`BloomOverlay`), as a
+        // view value's are. Without it a node's overlay was reported, and a box outlined by its progress (FileUpload) drew none.
+        let mut overlays: Vec<&Call> = Vec::new();
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
@@ -7658,6 +7666,15 @@ impl<'a> Emitter<'a> {
                     } else {
                         self.unsupported(call.callee.span, "glassID needs an ID and a namespace");
                     }
+                }
+                "overlay"
+                    if !node_owns(chain.name, name)
+                        && matches!(
+                            call.args.first().and_then(|a| self.ty_of(&a.value)),
+                            Some(Ty::View(_))
+                        ) =>
+                {
+                    overlays.push(call)
                 }
                 "sheet" => presentations.push_str(&self.sheet_presentation(call, indent)),
                 "dialog" => presentations.push_str(&self.dialog_presentation(call, indent)),
@@ -8243,6 +8260,9 @@ impl<'a> Emitter<'a> {
             layout = vec![in_view_states(&states, layout.concat())];
         }
         let node_variants = std::mem::replace(&mut self.node_variants, outer_node_variants);
+        // With an overlay, the parent's modifier is the overlay's box (it is what the parent lays out), not the node's.
+        let mut outer = outer;
+        let overlay_outer = if overlays.is_empty() { None } else { outer.take() };
         let source_modifier = outer.unwrap_or("Modifier");
         let outer = if glass_source.is_some() { None } else { outer };
         let modifier = match (outer, layout.is_empty()) {
@@ -8312,6 +8332,17 @@ impl<'a> Emitter<'a> {
             }
             None => drawn,
         };
+        // Each overlay over what is drawn so far, the outermost last (the order the chain writes them).
+        let drawn = overlays.into_iter().fold(drawn, |drawn, call| {
+            let view = self.view_arg(&call.args[0].value, indent);
+            let alignment = call.args.get(1).map_or("Align.center".to_string(), |a| match &a.value.kind {
+                ExprKind::ImplicitMember(m) => format!("Align.{}", m.name),
+                _ => self.expr(&a.value),
+            });
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            let modifier = overlay_outer.map(|m| format!(", modifier = {m}")).unwrap_or_default();
+            format!("{p}BloomOverlay({alignment}{modifier}, overlay = {view}) {{\n{inner}{p}}}\n")
+        });
         let drawn = in_gallery_scopes(&gallery_scopes, drawn, indent);
         let drawn = popover_decls + &drawn + &presentations;
         let drawn = if theme.is_empty() {

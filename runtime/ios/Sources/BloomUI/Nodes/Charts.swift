@@ -281,4 +281,77 @@ public struct MeterRing: View {
     }
   }
 }
+
+// ---- ProgressOutline ------------------------------------------------------------------------------
+
+/// The outline `ProgressOutline` strokes: a rounded rectangle `inset` in from the box's edges, its corners `radius` round (kept inside a
+/// box too small for them), from the top centre clockwise (the DOM's `progressOutlinePath`, Compose's).
+struct ProgressOutlineShape: Shape {
+  var inset: CGFloat
+  var radius: CGFloat
+
+  func path(in rect: CGRect) -> Path {
+    let x0 = rect.minX + inset
+    let y0 = rect.minY + inset
+    let x1 = max(x0, rect.maxX - inset)
+    let y1 = max(y0, rect.maxY - inset)
+    let r = max(0, min(radius, (x1 - x0) / 2, (y1 - y0) / 2))
+    var path = Path()
+    path.move(to: CGPoint(x: rect.midX, y: y0))
+    path.addLine(to: CGPoint(x: x1 - r, y: y0))
+    path.addArc(center: CGPoint(x: x1 - r, y: y0 + r), radius: r, startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+    path.addLine(to: CGPoint(x: x1, y: y1 - r))
+    path.addArc(center: CGPoint(x: x1 - r, y: y1 - r), radius: r, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+    path.addLine(to: CGPoint(x: x0 + r, y: y1))
+    path.addArc(center: CGPoint(x: x0 + r, y: y1 - r), radius: r, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+    path.addLine(to: CGPoint(x: x0, y: y0 + r))
+    path.addArc(center: CGPoint(x: x0 + r, y: y0 + r), radius: r, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+    path.closeSubpath()
+    return path
+  }
+}
+
+/// `ProgressOutline(value, total)`: a task's progress as a stroke round the outline of the box it covers (the kit's drop zone's upload
+/// outline), drawn over the box with `.overlay(ProgressOutline(progress, 100))`. As big as its room: the line runs `.thickness` wide (2)
+/// inside its edges, its corners `.cornerRadius` round (16, the box's; the line's own is that less half its width), from the top centre
+/// clockwise, round capped, in `.tint` (the primary); at the whole total it closes. Its growth eases over 200 ms, linear. Decorative: the
+/// box it outlines says the value in words.
+public struct ProgressOutline: View {
+  let value: Double
+  let total: Double
+  var tint = BloomColor(.primary)
+  var stroke: Double = 2
+  var corner: Double = 16
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  public init(_ value: Double, _ total: Double = 1) {
+    self.value = value
+    self.total = total
+  }
+
+  public func tint(_ color: BloomColor) -> Self { var m = self; m.tint = color; return m }
+  public func thickness(_ space: Tokens.Space) -> Self { var m = self; m.stroke = space.value; return m }
+  public func thickness(_ points: Double) -> Self { var m = self; m.stroke = points; return m }
+  public func thickness(_ text: String) -> Self { var m = self; m.stroke = bloomSpacePoints(text); return m }
+  public func cornerRadius(_ token: Tokens.CornerRadius) -> Self {
+    var m = self
+    m.corner = Tokens.Corner(rawValue: token.rawValue)?.value ?? 9999
+    return m
+  }
+  public func cornerRadius(_ points: Double) -> Self { var m = self; m.corner = points; return m }
+
+  public var body: some View {
+    let fraction = bloomMeterFraction(value, total)
+    let width = CGFloat(stroke)
+    ProgressOutlineShape(inset: width / 2, radius: CGFloat(corner) - width / 2)
+      .trim(from: 0, to: CGFloat(fraction))
+      .stroke(palette.color(tint), style: StrokeStyle(lineWidth: width, lineCap: .round))
+      .opacity(fraction > 0 ? 1 : 0)
+      .animation(reduceMotion ? nil : .linear(duration: 0.2), value: fraction)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+}
 #endif

@@ -1144,6 +1144,111 @@ export function MeterRing(value: Value<number>, total?: Value<number>): BloomEle
 
 export const ProgressRing = MeterRing;
 
+// ---- ProgressOutline ------------------------------------------------------------------------------
+
+/**
+ * The outline `ProgressOutline` strokes in a `width` × `height` box: a rounded rectangle `inset` in from its edges, its corners
+ * `radius` round, from the top centre clockwise (the kit's drop zone's progress outline). Pure, for the DOM and its tests.
+ */
+export function progressOutlinePath(
+  width: number,
+  height: number,
+  inset: number,
+  radius: number,
+): string {
+  const x0 = inset;
+  const y0 = inset;
+  const x1 = Math.max(x0, width - inset);
+  const y1 = Math.max(y0, height - inset);
+  const r = Math.max(0, Math.min(radius, (x1 - x0) / 2, (y1 - y0) / 2));
+  const arc = (x: number, y: number) => `A ${r} ${r} 0 0 1 ${x} ${y}`;
+  return [
+    `M ${width / 2} ${y0}`,
+    `H ${x1 - r}`,
+    arc(x1, y0 + r),
+    `V ${y1 - r}`,
+    arc(x1 - r, y1),
+    `H ${x0 + r}`,
+    arc(x0, y1 - r),
+    `V ${y0 + r}`,
+    arc(x0 + r, y0),
+    'Z',
+  ].join(' ');
+}
+
+/**
+ * `ProgressOutline(value, total)`: a task's progress as a stroke round the outline of the box it covers (the kit's drop zone's upload
+ * outline), drawn over the box with `.overlay(ProgressOutline(progress, 100))`. As big as its room: the line runs `.thickness` wide (2 by
+ * default) inside its edges, its corners `.cornerRadius` round (16, the box's; the line's own is that less half its width), from the top
+ * centre clockwise, round capped, in `.tint` (the primary); at the whole total it closes. Its growth eases over 200 ms, linear. Decorative:
+ * the box it outlines says the value in words.
+ */
+export function ProgressOutline(value: Value<number>, total?: Value<number>): BloomElement {
+  const e: BloomElement = el('div', 'bl-progress-outline');
+  e.setAttribute('aria-hidden', 'true');
+  const svg = doc().createElementNS(SVG_NS, 'svg');
+  const line = doc().createElementNS(SVG_NS, 'path');
+  line.setAttribute('class', 'bl-progress-outline-line');
+  // The outline's length is 100 whatever its size, so the share is the dash's length.
+  line.setAttribute('pathLength', '100');
+  svg.appendChild(line);
+  e.appendChild(svg);
+  let now = 0;
+  let top = 1;
+  let stroke = 2;
+  let corner = 16;
+  let width = 0;
+  let height = 0;
+  const trace = () => {
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    line.setAttribute('d', progressOutlinePath(width, height, stroke / 2, corner - stroke / 2));
+  };
+  const draw = () => {
+    const fraction = meterFraction(now, top);
+    line.setAttribute('stroke-width', String(stroke));
+    // The whole total a little more than the outline, so the round caps meet; nothing at none.
+    line.setAttribute('stroke-dasharray', `${fraction >= 1 ? 102 : fraction * 100} 200`);
+    line.style.visibility = fraction > 0 ? '' : 'hidden';
+    trace();
+  };
+  // Its size is read before it is painted (a resize observation runs between layout and paint), so its first frame is drawn round it.
+  if (typeof ResizeObserver === 'function')
+    new ResizeObserver(([entry]) => {
+      const box = entry?.contentRect;
+      if (!box || (box.width === width && box.height === height)) return;
+      width = box.width;
+      height = box.height;
+      trace();
+    }).observe(e);
+  bind(value, (v) => {
+    now = v;
+    draw();
+  });
+  if (total !== undefined)
+    bind(total, (t) => {
+      top = t ?? 1;
+      draw();
+    });
+  else draw();
+  return own(e, {
+    tint: (v: Value<string>) =>
+      bind(v, (t) => e.style.setProperty('--bl-progress-outline', paint(t) ?? '')),
+    thickness: (v: Value<string | number>) =>
+      bind(v, (t) => {
+        const n = Number.parseFloat(length(t) ?? '');
+        stroke = Number.isFinite(n) ? n : 2;
+        draw();
+      }),
+    cornerRadius: (v: Value<string | number>) =>
+      bind(v, (t) => {
+        // `infinite` is the scale's `full`, a capsule.
+        const rung = typeof t === 'number' ? t : tokens.corner[t === 'infinite' ? 'full' : t];
+        corner = typeof rung === 'number' ? rung : Number.parseFloat(String(t)) || 16;
+        draw();
+      }),
+  });
+}
+
 // ---- Sparkline ------------------------------------------------------------------------------------
 
 type Pt = { x: number; y: number };

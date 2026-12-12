@@ -308,6 +308,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("PriceSummary", &["expanded"]),
     ("PriceSummaryLine", &["tint"]),
     ("ProgressBar", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "barCorner", "reveal", "revealMotion", "timer", "paused", "onComplete", "onScrub"]),
+    ("ProgressOutline", &["tint", "thickness", "cornerRadius"]),
     ("ProgressRing", &["valueText", "indeterminate", "decorative", "tint", "trackTint", "thickness", "fillDuration", "size", "backdrop", "cap", "content", "onStop", "progress"]),
     ("ProgressiveBlur", &[]),
     ("ProjectBoard", &[]),

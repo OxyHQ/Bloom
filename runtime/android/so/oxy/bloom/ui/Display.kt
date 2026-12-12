@@ -618,7 +618,78 @@ fun ProgressRing(
   modifier: Modifier = Modifier,
 ) = MeterRing(value, total, tint, trackTint, backdrop, size, thickness, valueText, decorative, modifier)
 
-private val StatLabelFont = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
+/**
+ * The outline [ProgressOutline] strokes in a box of [size]: a rounded rectangle [inset] in from its edges, its corners [radius] round
+ * (kept inside a box too small for them), from the top centre clockwise. The DOM's `progressOutlinePath`.
+ */
+internal fun progressOutlinePath(size: androidx.compose.ui.geometry.Size, inset: Float, radius: Float): androidx.compose.ui.graphics.Path {
+  val x0 = inset
+  val y0 = inset
+  val x1 = maxOf(x0, size.width - inset)
+  val y1 = maxOf(y0, size.height - inset)
+  val r = radius.coerceAtMost((x1 - x0) / 2f).coerceAtMost((y1 - y0) / 2f).coerceAtLeast(0f)
+  val corner = { left: Float, top: Float -> androidx.compose.ui.geometry.Rect(left, top, left + 2 * r, top + 2 * r) }
+  return androidx.compose.ui.graphics.Path().apply {
+    moveTo(size.width / 2f, y0)
+    lineTo(x1 - r, y0)
+    arcTo(corner(x1 - 2 * r, y0), -90f, 90f, false)
+    lineTo(x1, y1 - r)
+    arcTo(corner(x1 - 2 * r, y1 - 2 * r), 0f, 90f, false)
+    lineTo(x0 + r, y1)
+    arcTo(corner(x0, y1 - 2 * r), 90f, 90f, false)
+    lineTo(x0, y0 + r)
+    arcTo(corner(x0, y0), 180f, 90f, false)
+    close()
+  }
+}
+
+/**
+ * `ProgressOutline(value, total)`: a task's progress as a stroke round the outline of the box it covers (the kit's drop zone's upload
+ * outline), drawn over the box with `.overlay(ProgressOutline(progress, 100))`; the DOM's `bl-progress-outline`. As big as its room: the
+ * line runs [thickness] wide (2) inside its edges, its corners [cornerRadius] round (16, the box's; the line's own is that less half its
+ * width), from the top centre clockwise, round capped, in [tint] (the primary); at the whole total it closes. Its growth eases over
+ * 200 ms, linear. Decorative: the box it outlines says the value in words.
+ */
+@Composable
+fun ProgressOutline(
+  value: Double,
+  total: Double = 1.0,
+  tint: Color? = null,
+  thickness: Dp = 2.dp,
+  cornerRadius: Dp = 16.dp,
+  modifier: Modifier = Modifier,
+) {
+  val fraction by androidx.compose.animation.core.animateFloatAsState(
+    meterFraction(value, total),
+    tween(200, easing = LinearEasing),
+    label = "progress-outline",
+  )
+  val fill = tint ?: Colors.primary
+  Box(
+    modifier
+      .fillMaxSize()
+      .clearAndSetSemantics {}
+      .drawWithCache {
+        val stroke = thickness.toPx()
+        val outline = progressOutlinePath(size, stroke / 2f, cornerRadius.toPx() - stroke / 2f)
+        val measure = androidx.compose.ui.graphics.PathMeasure().apply { setPath(outline, false) }
+        val style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        val drawn = androidx.compose.ui.graphics.Path()
+        onDrawBehind {
+          if (fraction <= 0f) return@onDrawBehind
+          if (fraction >= 1f) {
+            drawPath(outline, fill, style = style)
+          } else {
+            drawn.reset()
+            measure.getSegment(0f, measure.length * fraction, drawn, true)
+            drawPath(drawn, fill, style = style)
+          }
+        }
+      },
+  )
+}
+
+private val StatLabelFont =androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 15.6.sp)
 private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 14.4.sp)
 private val StatPercentFont = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 16.8.sp)
 

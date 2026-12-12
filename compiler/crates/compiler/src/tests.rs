@@ -1413,10 +1413,10 @@ fn ratings_are_checked() {
 
 #[test]
 fn meters_and_progress_bars_are_checked() {
-    let imports = "import { Meter, ProgressBar, MeterRing, ProgressRing, StatBar, SplitBar, Text, VStack } from '@oxy.so/bloom-language';\n";
+    let imports = "import { Meter, ProgressBar, MeterRing, ProgressRing, ProgressOutline, StatBar, SplitBar, Text, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (stop, share) => VStack(Meter(3, 5).valueText('3 of 5').tint('success').trackTint('muted/20').thickness('10').barCorner('2xs').fillDuration('slow').reveal({ visible: true, delay: 'fast' }).revealMotion('slide'), ProgressBar(0).indeterminate().decorative(), MeterRing(0.9).size('80').cap('butt').backdrop('black/half').content(Text('9')), ProgressRing(0.3).onStop(stop, 'Stop').progress(share), StatBar('Level', 40, 100).rangeLabels('0', '100').trailing(Text('!')), SplitBar('Wins', 30, '3', '7').tint('info'));\n",
+        "export const x = (stop, share) => VStack(Meter(3, 5).valueText('3 of 5').tint('success').trackTint('muted/20').thickness('10').barCorner('2xs').fillDuration('slow').reveal({ visible: true, delay: 'fast' }).revealMotion('slide'), ProgressBar(0).indeterminate().decorative(), MeterRing(0.9).size('80').cap('butt').backdrop('black/half').content(Text('9')), ProgressRing(0.3).onStop(stop, 'Stop').progress(share), StatBar('Level', 40, 100).rangeLabels('0', '100').trailing(Text('!')), SplitBar('Wins', 30, '3', '7').tint('info'), ProgressOutline(42, 100).tint('primary').thickness('2xs').cornerRadius('lg'));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
@@ -1426,6 +1426,11 @@ fn meters_and_progress_bars_are_checked() {
         ("MeterRing(1).backdrop('scrim')", "Unknown color token 'scrim' for .backdrop()"),
         ("Meter(1).onStop(s, 'Stop')", "Meter has no modifier .onStop()"),
         ("StatBar('a', 1, 2).barCorner('xs')", "StatBar has no modifier .barCorner()"),
+        (
+            "ProgressOutline(1).cornerRadius('concentric')",
+            "Unknown cornerRadius token 'concentric' for .cornerRadius()",
+        ),
+        ("ProgressOutline(1).size('lg')", "ProgressOutline has no modifier .size()"),
     ];
     for (chain, message) in cases {
         let output = check(&format!("export const x = (s) => {chain};\n"));

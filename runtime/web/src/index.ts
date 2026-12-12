@@ -178,6 +178,7 @@ export {
   Meter,
   MeterRing,
   ProgressBar,
+  ProgressOutline,
   ProgressRing,
   Shape,
   Skeleton,

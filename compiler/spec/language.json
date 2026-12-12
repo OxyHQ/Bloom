@@ -4200,6 +4200,11 @@
       "tint": "color",
       "size": "space"
     },
+    "progressOutline": {
+      "constructors": ["ProgressOutline"],
+      "modifiers": ["tint", "thickness", "cornerRadius"],
+      "tint": "color"
+    },
     "statBar": {
       "constructors": ["StatBar", "SplitBar"],
       "modifiers": ["tint", "trackTint", "thickness", "trailing", "rangeLabels"],
@@ -5807,6 +5812,7 @@
     "ProgressBar": ["number", "number?"],
     "MeterRing": ["number", "number?"],
     "ProgressRing": ["number", "number?"],
+    "ProgressOutline": ["number", "number?"],
     "StatBar": ["string", "number", "number"],
     "SplitBar": ["string", "number", "string", "string"],
     "Table": ["...children"],
