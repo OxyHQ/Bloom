@@ -31,6 +31,34 @@ public struct DialogButton: BloomOptions {
   }
 }
 
+/// A dialog's buttons (Android's `DialogActions` in ActionsAfterExit.kt, the DOM's `afterExit`): a press of a closing one asks the dialog to close and keeps its
+/// action, which runs once the dialog has gone, after `.onDismissed`, in the order they were pressed; one with `shouldCloseOnPress: false`
+/// runs its action at once and leaves the dialog up. Reopened before it has gone, the dialog keeps them for its next leaving. A plain
+/// reference: it publishes nothing and drives no drawing.
+@MainActor public final class DialogActions {
+  private var afterExit: [@MainActor () -> Void] = []
+
+  public init() {}
+
+  /// A button pressed: `closes` is its `shouldCloseOnPress`, `close` asks the dialog to close.
+  public func press(closes: Bool, action: (@MainActor () -> Void)?, close: () -> Void) {
+    guard closes else {
+      action?()
+      return
+    }
+    if let action { afterExit.append(action) }
+    close()
+  }
+
+  /// The dialog has gone, its exit finished: `onDismissed` (`.onDismissed`), then each closing button's action.
+  public func gone(_ onDismissed: (@MainActor () -> Void)?) {
+    onDismissed?()
+    let queued = afterExit
+    afterExit = []
+    for run in queued { run() }
+  }
+}
+
 /// The dialog's numbers.
 public enum BloomDialogMetrics {
   /// A dialog's corner (the sheet's is 20).
@@ -50,8 +78,9 @@ public enum BloomDialogMetrics {
 /// `md` do), on the backdrop and the overlay glass, 28 round. It is up while `presented` holds; asked to close, it writes false.
 /// `.title` heads its body (22 on 30, semibold) and names it when it has no `.label`; `.message` follows in the muted text; `.padding`
 /// is its body's, `.frame(maxWidth:)` its card's width at most; `.scrollable()` scrolls a tall body; `.dismissOnBackdrop(false)` keeps
-/// it up on a press beside it. `.buttons([…])` stand under the content at its full width, 8 apart; a button closes the dialog and then
-/// runs its action, unless it says `shouldCloseOnPress: false`.
+/// it up on a press beside it. `.buttons([…])` stand under the content at its full width, 8 apart; a button closes the dialog and its
+/// action runs once the dialog has gone, after `.onDismissed` ([DialogActions]), unless it says `shouldCloseOnPress: false`, when it runs
+/// at once and the dialog stays up.
 public struct Dialog<Content: View>: View {
   let content: Content
   private var presentedBinding: Binding<Bool>?
@@ -67,6 +96,7 @@ public struct Dialog<Content: View>: View {
   private var dismissed: (@MainActor () -> Void)?
   private var identifier: String?
   @State private var ownOpen = false
+  @State private var exits = DialogActions()
 
   public init(_ content: Content) { self.content = content }
 
@@ -82,7 +112,7 @@ public struct Dialog<Content: View>: View {
       .accessibilityHidden(true)
       .bloomDetachedSheet(
         isPresented: sheetBinding, radius: BloomDialogMetrics.radius, maxWidth: widthLimit, material: .surface,
-        showDragIndicator: closes, label: accessibilityName ?? titleText, onDismissed: dismissed
+        showDragIndicator: closes, label: accessibilityName ?? titleText, onDismissed: { [exits, dismissed] in exits.gone(dismissed) }
       ) {
         dialogBody(open)
       }
@@ -116,8 +146,7 @@ public struct Dialog<Content: View>: View {
               .fullWidth()
               .bloomOnPress {
                 if action.disabled == true || action.loading == true { return }
-                if action.shouldCloseOnPress ?? true { open.wrappedValue = false }
-                action.onPress?()
+                exits.press(closes: action.shouldCloseOnPress ?? true, action: action.onPress) { open.wrappedValue = false }
               }
               .accessibilityIdentifier(action.testID ?? "")
           }

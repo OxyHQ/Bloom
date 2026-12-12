@@ -608,7 +608,9 @@ fun BloomSheet(
  * Bloom's bottom sheet flush with the window's foot (28 round on top). It is up while [presented] holds, and asked to close it writes false.
  * [title] heads its body (the DOM's dialog title, 22 on 30, semibold, 16 above the content), and names it when it has no [label]. [padding]
  * is its body's, [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's. [buttons]
- * (`.buttons([…])`) stand under the content, one above the other at its full width, 8 apart (the DOM's `bl-dialog-actions-row`).
+ * (`.buttons([…])`) stand under the content, one above the other at its full width, 8 apart (the DOM's `bl-dialog-actions-row`). A button
+ * closes the dialog and its action runs once the dialog has gone, after [onDismissed], in the order they were pressed ([DialogActions], the
+ * DOM's `afterExit`); one with `shouldCloseOnPress: false` runs at once and leaves it up.
  */
 @Composable
 fun BloomDialog(
@@ -629,7 +631,12 @@ fun BloomDialog(
   val open = presented.value
   val chosen = rememberDialogPlacement(placement, open)
   val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-  val body: @Composable () -> Unit = { DialogBody(presented, title, buttons, content) }
+  // The closing buttons' actions run once it has gone, after `.onDismissed` ([DialogActions]).
+  val actions = remember { DialogActions() }
+  val gone: () -> Unit = { actions.gone(onDismissed) }
+  val body: @Composable () -> Unit = {
+    DialogBody(title, buttons, content) { button -> actions.press(button.shouldCloseOnPress, button.onPress) { presented.set(false) } }
+  }
   if (presentsAsPanel(chosen, width)) {
     PlacedDialogPanel(
       open = open,
@@ -641,7 +648,7 @@ fun BloomDialog(
       maxWidth = maxWidth,
       maxHeightRatio = maxHeightRatio,
       scrollable = scrollable,
-      onDismissed = onDismissed,
+      onDismissed = gone,
       content = body,
     )
     return
@@ -660,14 +667,14 @@ fun BloomDialog(
     // phone floats as a detached card.
     detached = !bottom,
     cornerRadius = if (bottom) DialogPanelGeometry.corner else SheetGeometry.corner,
-    onDismissed = onDismissed,
+    onDismissed = gone,
     content = body,
   )
 }
 
 /** A dialog's body: its title over the content, its buttons under it. */
 @Composable
-private fun DialogBody(presented: Binding<Boolean>, title: String?, buttons: List<DialogButton>, content: @Composable () -> Unit) {
+private fun DialogBody(title: String?, buttons: List<DialogButton>, content: @Composable () -> Unit, onAction: (DialogButton) -> Unit) {
   if (title != null) {
     Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
   }
@@ -684,9 +691,7 @@ private fun DialogBody(presented: Binding<Boolean>, title: String?, buttons: Lis
           button.label,
           onPress = press@{
             if (button.disabled || button.loading) return@press
-            // A button closes the dialog and then runs its action, unless it says `shouldCloseOnPress: false`.
-            if (button.shouldCloseOnPress) presented.set(false)
-            button.onPress?.invoke()
+            onAction(button)
           },
           size = ButtonSize.lg,
           style = style,

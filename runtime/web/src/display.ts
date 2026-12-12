@@ -326,7 +326,8 @@ export function Avatar(
       applyShapeMask(disc, name);
     });
   let tint: string | null = null;
-  let diameter = 40;
+  // With no `.size`, the spec's default (Android's and iOS's rung).
+  let diameter = tokens.avatarDefaultSize;
   const draw = () => {
     const src = source === undefined ? '' : ($v(source) ?? '');
     const given = (options === undefined ? undefined : $v(options)) ?? {};
@@ -362,7 +363,8 @@ export function Avatar(
   bind(options as Value<AvatarOptions | null | undefined>, draw);
   const size = (v: Value<string | number>) =>
     bind(v, (s) => {
-      diameter = typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || 40));
+      diameter =
+        typeof s === 'number' ? s : (AVATAR_SIZES[s] ?? (Number(s) || tokens.avatarDefaultSize));
       e.style.setProperty('--bl-avatar', `${diameter}px`);
       draw();
     });

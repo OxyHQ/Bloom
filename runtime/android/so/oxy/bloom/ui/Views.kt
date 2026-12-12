@@ -1639,7 +1639,8 @@ fun GroupedSectionIcon(icon: IconData, tint: Color = Colors.primary, modifier: M
 @Composable
 fun Avatar(
   source: String?,
-  size: AvatarSize = AvatarSize.md,
+  // With no `.size`, the spec's default (`avatarDefaultSize`, the web's and iOS's rung).
+  size: AvatarSize = avatarDefaultSize,
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
