@@ -523,6 +523,15 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/Navigator.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Navigator.kt"),
     ),
+    // `.sharedElement`: a view two screens of a stack share, moved between them above both.
+    (
+        "so/oxy/bloom/ui/SharedElements.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SharedElements.kt"),
+    ),
+    (
+        "so/oxy/bloom/ui/SharedFlight.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/SharedFlight.kt"),
+    ),
     ("so/oxy/bloom/ui/Slot.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Slot.kt")),
     (
         "so/oxy/bloom/ui/ScreenFocus.kt",

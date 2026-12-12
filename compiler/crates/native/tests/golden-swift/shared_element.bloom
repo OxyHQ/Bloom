@@ -1,0 +1,18 @@
+// `.sharedElement(id)`: a view that is the same thing on two screens (a post's video in the feed and its page's player), moved
+// between them as the stack changes screen (`SharedElements.kt`), from the corner of the one it leaves to its own (the chain's
+// `.corner`), its video the same player on both (BloomUI's `MediaPlayers`).
+public struct FeedVideo: View {
+  let address: String
+  let player: VideoPlayer
+  var body: some View {
+    Video(player: player).frame(width: .full).aspectRatio(16.0 / 9.0).corner(.lg).clipped().sharedElement(address)
+  }
+}
+
+public struct PagePlayer: View {
+  let address: String
+  let player: VideoPlayer
+  var body: some View {
+    Video(player: player).frame(width: .full, height: .full).sharedElement(address)
+  }
+}

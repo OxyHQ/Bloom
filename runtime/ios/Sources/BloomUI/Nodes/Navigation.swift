@@ -460,9 +460,13 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         .bloomBackGesture()
         .background(page.ignoresSafeArea())
         .navigationDestination(for: AnyHashable.self) { route in
-          if let r = route.base as? R { destination(r).bloomBackGesture().background(page.ignoresSafeArea()) }
+          if let r = route.base as? R {
+            // A screen pushed by a press on a shared view zooms out of it (`.sharedElement`, SharedElement.swift).
+            destination(r).bloomBackGesture().background(page.ignoresSafeArea()).bloomSharedDestination(route)
+          }
         }
     }
+    .bloomSharedElementScope()
   }
 }
 

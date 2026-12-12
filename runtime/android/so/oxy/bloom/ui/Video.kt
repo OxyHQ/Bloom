@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
@@ -100,6 +101,15 @@ class VideoPlayer(val url: String) {
 
   /** Told when another player starts with its sound while this one is kept and playing (`keepAlive`'s `onSuperseded`). */
   internal var superseded: (() -> Unit)? = null
+
+  /**
+   * The views drawn of it now, the newest last. One player is one playback wherever it is drawn: the newest view shows it (a page opened
+   * from the feed's video, the shell's dock) with the same media3 player, and the others draw nothing of it and leave it as it is.
+   */
+  internal val views = LinkedHashSet<VideoSlot>()
+
+  /** Whether a view newer than [slot] shows it now: [slot]'s place on screen or its screen no longer says whether it plays. */
+  internal fun shownElsewhere(slot: VideoSlot): Boolean = views.any { it !== slot && it.born > slot.born }
 
   /** Whether it plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted ([BloomAudio]). */
   val isSilent: Boolean get() = isMuted || BloomAudio.muted
@@ -338,8 +348,8 @@ internal object VideoPool {
       lent[slot] = d
       attach(slot, d)
     } ?: run {
-      // A kept player another (newer) view shows: this one waits until that view lets it go, never a second decoder of one player.
-      if (slot.player.kept && lent.keys.any { it.player === slot.player }) {
+      // A player another (newer) view shows: this one waits until that view lets it go, never a second decoder of one player.
+      if (lent.keys.any { it !== slot && it.player === slot.player }) {
         waiting.add(slot)
         return
       }
@@ -379,13 +389,16 @@ internal object VideoPool {
   }
 
   /**
-   * A kept player's decoder for [slot] as it is, playing on: the one parked for it, or the one an older view of the player holds (or one
-   * that no longer asks to hold it). None for a player that is not kept.
+   * The player's decoder for [slot] as it is, playing on: the one parked for it, or the one an older view of the player holds (or one
+   * that no longer asks to hold it). One player is one playback: a page opened from the feed's video (`.sharedElement`) or the shell's
+   * dock takes the same media3 player, its source, position and buffer, never a second one that loads the video again.
    */
   private fun adopt(slot: VideoSlot): VideoDecoder? {
     val player = slot.player
-    if (!player.kept) return null
-    parked.remove(player)?.let { return it }
+    parked.remove(player)?.let { d ->
+      parkedPictures.remove(player)?.let { it.into(slot) }
+      return d
+    }
     val owner = lent.keys.firstOrNull { it !== slot && it.player === player } ?: return null
     if (owner.hold && owner.born > slot.born) return null
     val d = lent.remove(owner) ?: return null
@@ -401,8 +414,30 @@ internal object VideoPool {
     to.ratio = from.ratio
     to.levels = from.levels
     to.waiting = from.waiting
+    // The frame on screen now stands in for the picture until the decoder draws on the new view's surface (its next frame): never the
+    // poster, never an empty box.
+    if (from.firstFrame) to.bridge = from.frameNow() ?: from.bridge
     detach(from, d)
   }
+
+  /** What a view let go of with its decoder parked: what the next view of the player takes over with it ([handOff]'s, kept for later). */
+  private class ParkedPicture(from: VideoSlot) {
+    val size = from.size
+    val ratio = from.ratio
+    val levels = from.levels
+    val waiting = from.waiting
+    val bridge = if (from.firstFrame) from.frameNow() ?: from.bridge else null
+
+    fun into(to: VideoSlot) {
+      to.size = size
+      to.ratio = ratio
+      to.levels = levels
+      to.waiting = waiting
+      to.bridge = bridge
+    }
+  }
+
+  private val parkedPictures = HashMap<VideoPlayer, ParkedPicture>()
 
   /** [slot] stops listening to [d], which keeps its source, position and playback. */
   private fun detach(slot: VideoSlot, d: VideoDecoder) {
@@ -415,6 +450,7 @@ internal object VideoPool {
     slot.levels = emptyList()
     slot.qualityChoice = -1
     slot.cue = ""
+    slot.bridge = null
     d.run { exo -> listener?.let(exo::removeListener) }
   }
 
@@ -429,7 +465,9 @@ internal object VideoPool {
     if (surface != null) slot.surfaceUsers.add(d)
     d.run { exo ->
       exo.addListener(listener)
-      if (surface != null) exo.setVideoSurface(surface) else exo.clearVideoSurface()
+      // A view whose surface is not there yet leaves the decoder drawing where it drew (the view it came from, still in the page): media3
+      // releases its codec when its surface is cleared, and would decode again from the last key frame. Its own surface, once there, takes over.
+      if (surface != null) exo.setVideoSurface(surface)
     }
   }
 
@@ -448,9 +486,10 @@ internal object VideoPool {
   private fun release(slot: VideoSlot) {
     val d = lent.remove(slot) ?: return
     val player = slot.player
-    if (player.kept) {
-      // A kept player's decoder goes to the next view of it as it is: one waiting now, else whichever comes within PARK_MS (the shell's dock,
-      // drawn once the page has gone).
+    if (player.kept || player.isPlaying || player.views.any { it !== slot }) {
+      // A kept player's decoder, one playing, or one another view of the player still draws, goes to the next view of it as it is: one
+      // waiting now, else whichever comes within PARK_MS (the shell's dock, drawn once the page has gone; the feed's view, in front again as
+      // the page goes; a reel's page, which a paging list composes as it lays out, a frame after the screen that covered the feed's).
       val next = waiting.firstOrNull { it.player === player && it.hold }
       if (next != null) {
         waiting.remove(next)
@@ -460,11 +499,13 @@ internal object VideoPool {
         sync(next)
         return
       }
+      parkedPictures[player] = ParkedPicture(slot)
       detach(slot, d)
       parked[player] = d
       main.postDelayed({
         if (parked[player] === d) {
           parked.remove(player)
+          parkedPictures.remove(player)
           unbindPlayer(player, d)
           recycle(d)
         }
@@ -691,6 +732,13 @@ internal class VideoSlot(val player: VideoPlayer) {
   val surfaceUsers = LinkedHashSet<VideoDecoder>()
 
   var firstFrame by mutableStateOf(false)
+
+  /** The frame the view this one took the decoder from showed, drawn until the decoder draws its own here ([VideoPool.handOff]). */
+  var bridge by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+
+  /** The frame on this view's surface now, as a bitmap (the texture's own copy), or none. */
+  fun frameNow(): androidx.compose.ui.graphics.ImageBitmap? =
+    texture?.takeIf { it.isAvailable }?.bitmap?.asImageBitmap()
   /** What the controls draw: the buffered position (seconds), waiting for data, a failure, the picture's shape (0 before), the ends reached. */
   var buffered by mutableStateOf(0.0)
   var waiting by mutableStateOf(false)
@@ -782,6 +830,7 @@ internal class VideoSlot(val player: VideoPlayer) {
         if (listener === me) {
           if (shape != null) shaped(shape)
           firstFrame = true
+          bridge = null
         }
       }
     }
@@ -996,7 +1045,9 @@ fun Video(
       val onScreen = area > 0f && visible / area >= 0.5f && bounds.bottom > window.top && bounds.top < window.bottom
       if (onScreen != shown[0]) {
         shown[0] = onScreen
-        if (onScreen) {
+        // Another (newer) view shows the player now (a page opened from this one, the shell's dock): this one's place says nothing.
+        if (player.shownElsewhere(slot)) {
+        } else if (onScreen) {
           if (!player.held) player.play()
         } else if (!player.kept) {
           player.pause()
@@ -1005,7 +1056,7 @@ fun Video(
     }
   }
   val routeInFront = LocalRouteInFront.current
-  if (autoplay) LaunchedEffect(player, routeInFront) { if (!routeInFront && !player.kept) player.pause() }
+  if (autoplay) LaunchedEffect(player, routeInFront) { if (!routeInFront && !player.kept && !player.shownElsewhere(slot)) player.pause() }
   // `.fallback(url)`: the original file behind the playlist; a new one is tried afresh.
   if (player.fallback != fallback) {
     player.fallback = fallback
@@ -1067,7 +1118,9 @@ fun Video(
     VideoPool.sync(slot)
   }
   DisposableEffect(slot) {
+    player.views.add(slot)
     onDispose {
+      player.views.remove(slot)
       slot.hold = false
       VideoPool.sync(slot)
     }
@@ -1130,7 +1183,14 @@ fun Video(
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
   Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
     if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
-    if (poster != null && !slot.firstFrame) {
+    val bridge = slot.bridge
+    if (!slot.firstFrame && bridge != null) {
+      // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
+      androidx.compose.foundation.Image(
+        bridge, null, Modifier.fillMaxSize(),
+        contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
+      )
+    } else if (poster != null && !slot.firstFrame) {
       BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
     }
     // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.
