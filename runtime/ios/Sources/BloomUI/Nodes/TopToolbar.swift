@@ -136,7 +136,10 @@ public struct TopToolbar {
 private struct NavigationTopToolbar: ViewModifier {
   let topToolbar: TopToolbar
   @State private var searchOpen = false
+  /// The scroll offset, clamped to the title's reveal (`revealDistance`).
   @State private var scrollY = 0.0
+  /// How far a scroll takes to reveal the title.
+  private static let revealDistance = 20.0
   @Environment(\.bloomPalette) private var palette
 
   private var leading: ToolbarItemPlacement {
@@ -210,7 +213,9 @@ private struct NavigationTopToolbar: ViewModifier {
       .bloomBackGesture(ownBack: topToolbar.backAction)
       .onPreferenceChange(BloomScrollOffsetKey.self) { y in
         MainActor.assumeIsolated {
-          if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = y }
+          // Only the reveal's first 20 points change what is drawn: past them the state holds still, so a scroll does not
+          // re-render the toolbar at each frame.
+          if topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock { scrollY = min(max(y, 0), Self.revealDistance) }
         }
       }
     #if os(macOS)
@@ -223,7 +228,7 @@ private struct NavigationTopToolbar: ViewModifier {
   /// The title drawn in the principal slot: its visual, label, subtitle and capsule, faded in with the scroll when it is revealed
   /// by it, and a press when it has one.
   @ViewBuilder private var identity: some View {
-    let shown = topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock ? min(1, max(0, scrollY / 20)) : 1
+    let shown = topToolbar.reveal == .onScroll || topToolbar.reveal == .onDock ? scrollY / Self.revealDistance : 1
     let face = BloomToolbarIdentity(
       title: topToolbar.title,
       subtitle: topToolbar.subtitleText,

@@ -389,13 +389,12 @@ private fun GalleryViewer(
       throw cancel
     }
   }
-  BoxWithConstraints(
+  Box(
     Modifier.fillMaxSize().onGloballyPositioned {
       state.origin = it.localToScreen(Offset.Zero)
       state.viewer = Size(it.size.width.toFloat(), it.size.height.toFloat())
     },
   ) {
-    val height = with(density) { maxHeight.toPx() }
     val tap = remember { MutableInteractionSource() }
     // The backdrop: every overlay's wash and dim (a sheet's), or the theme's background in the `page` style, over the whole
     // screen from the first frame, following its own fade.
@@ -427,7 +426,8 @@ private fun GalleryViewer(
           enabled = zoom <= 1f && !closing && state.settled,
           state = rememberDraggableState { delta -> state.dragY += delta },
           onDragStopped = {
-            if (abs(state.dragY) > height * DISMISS_FRACTION) dismiss()
+            // The viewer's height as it was laid out (`state.viewer`), read when the finger lifts.
+            if (abs(state.dragY) > state.viewer.height * DISMISS_FRACTION) dismiss()
             else {
               val from = state.dragY
               Animatable(1f).animateTo(0f, SNAP_BACK_SPRING) { state.dragY = from * value }

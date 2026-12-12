@@ -247,15 +247,13 @@ public enum BloomToastMetrics {
 /// Bloom's toaster: the toast stack over the content beside it (the app's root), bottom-trailing, which on a phone is the bottom edge, 8
 /// above the safe area, the row up to 432 wide with 16 at each side.
 public struct BloomToastStack: View {
-  @State private var front = CGSize.zero
-
   public init() {}
 
   public var body: some View {
     let shown = BloomToasts.shared.shown
-    SwiftUI.ZStack(alignment: .bottom) {
+    BloomToastStackLayout {
       ForEach(Array(shown.enumerated()), id: \.element.id) { index, entry in
-        BloomToastRow(entry: entry, behind: shown.count - 1 - index, front: $front)
+        BloomToastRow(entry: entry, behind: shown.count - 1 - index)
       }
     }
     .frame(maxWidth: BloomToastMetrics.maxRowWidth)
@@ -266,26 +264,54 @@ public struct BloomToastStack: View {
   }
 }
 
+/// The rows over each other at the bottom, the front one sized first: a collapsed stack shows the rows behind at its height, their tops
+/// `stackGap` apart, their content hidden. The height is handed over in the same layout pass, not reported back for the next.
+private struct BloomToastStackLayout: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let front = Self.front(subviews) else { return .zero }
+    return front.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let height = Self.front(subviews)?.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+    for row in subviews {
+      row.place(
+        at: CGPoint(x: bounds.midX, y: bounds.maxY), anchor: .bottom,
+        proposal: ProposedViewSize(width: bounds.width, height: row[BloomToastBehind.self] ? height : nil))
+    }
+  }
+
+  /// The row in front: the last that is not behind (a row leaving keeps its place until it has gone).
+  private static func front(_ subviews: Subviews) -> LayoutSubview? {
+    subviews.last { !$0[BloomToastBehind.self] } ?? subviews.last
+  }
+}
+
+/// Whether a row of the stack is behind the front one (its content hidden, its height the front's).
+private struct BloomToastBehind: LayoutValueKey {
+  static let defaultValue = false
+}
+
 private struct BloomToastRow: View {
   let entry: BloomToastEntry
   let behind: Int
-  @Binding var front: CGSize
   @State private var dx = 0.0
+  /// The row's width, for the swipe's threshold.
   @State private var width = 0.0
 
   var body: some View {
-    let rowWidth = width > 0 ? width : (front.width > 0 ? Double(front.width) : BloomToastMetrics.maxRowWidth)
+    let rowWidth = width > 0 ? width : BloomToastMetrics.maxRowWidth
+    let depth = behind
     BloomToastCard(entry: entry, contentVisible: behind == 0)
-      // A collapsed stack shows the rows behind at the front one's height, their tops `stackGap` apart, their content hidden.
-      .frame(height: behind > 0 && front.height > 0 ? front.height : nil)
       .frame(maxWidth: .infinity)
-      .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-        width = Double(size.width)
-        if behind == 0 { front = size }
+      .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width = $0 }
+      // Narrower the further behind, against the row's width as it is drawn.
+      .visualEffect { content, proxy in
+        content.scaleEffect(x: BloomToastMetrics.stackScale(behind: depth, rowWidth: Double(proxy.size.width)), y: 1)
       }
-      .scaleEffect(x: BloomToastMetrics.stackScale(behind: behind, rowWidth: rowWidth), y: 1)
       .offset(x: dx, y: -BloomToastMetrics.lift(behind: behind))
       .zIndex(Double(-behind))
+      .layoutValue(key: BloomToastBehind.self, value: behind > 0)
       .transition(.asymmetric(
         insertion: .offset(y: BloomToastMetrics.travel).combined(with: .opacity),
         removal: .offset(y: dx < 0 ? 0 : BloomToastMetrics.travel).combined(with: .opacity)))
