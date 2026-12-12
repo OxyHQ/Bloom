@@ -1,9 +1,7 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import android.view.Gravity
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager.LayoutParams
 import androidx.compose.animation.core.MutableTransitionState
@@ -30,7 +28,6 @@ import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import so.oxy.bloom.std.Binding
 
 /**
@@ -48,6 +45,7 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
   val host = LocalView.current
   val context = LocalContext.current
   val density = LocalDensity.current
+  val dark = LocalDark.current
   val parent = rememberCompositionContext()
   val close by rememberUpdatedState { presented.set(false) }
   val slot by rememberUpdatedState(content)
@@ -64,31 +62,22 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
     window.setType(LayoutParams.TYPE_APPLICATION_PANEL)
     window.attributes = window.attributes.apply {
       token = host.windowToken
-      width = MATCH_PARENT
-      height = MATCH_PARENT
       gravity = Gravity.TOP or Gravity.START
       title = "Bloom keyboard overlay"
-      flags = flags or LayoutParams.FLAG_ALT_FOCUSABLE_IM or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-        LayoutParams.FLAG_HARDWARE_ACCELERATED
+      flags = flags or LayoutParams.FLAG_ALT_FOCUSABLE_IM or LayoutParams.FLAG_HARDWARE_ACCELERATED
       flags = flags and LayoutParams.FLAG_DIM_BEHIND.inv()
       flags = flags or ((host.rootView.layoutParams as? LayoutParams)?.flags?.and(LayoutParams.FLAG_SECURE) ?: 0)
       softInputMode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING or LayoutParams.SOFT_INPUT_STATE_UNCHANGED
       windowAnimations = 0
-      if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-      if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
     }
     window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-    WindowCompat.setDecorFitsSystemWindows(window, false)
     window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-    @Suppress("DEPRECATION")
-    window.statusBarColor = android.graphics.Color.TRANSPARENT
-    @Suppress("DEPRECATION")
-    window.navigationBarColor = android.graphics.Color.TRANSPARENT
-    if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
     val view = ComposeView(context).apply {
       setParentCompositionContext(parent)
       setContent { KeyboardOverlayFrame(ime, navigation, { reveal.value }, { close() }, slot) }
     }
+    // Edge to edge (`PresentationWindow`): the veil covers the whole screen, the bars' glyphs the page's over it.
+    PresentationWindow.edgeToEdge(window, view, lightBars = !dark)
     dialog.setContentView(view)
     dialog.setOnCancelListener { close() }
     dialog.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {

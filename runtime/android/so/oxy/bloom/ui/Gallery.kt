@@ -18,7 +18,6 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
-import android.view.ViewGroup
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -79,7 +78,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -88,8 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -321,14 +317,14 @@ fun GalleryCover(
     onDismissRequest = { state.dismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    // Edge to edge: the backdrop goes on under the status bar, the cutout and the navigation bar, light glyphs over it (an opaque
+    // viewer's backdrop is the page's, so its glyphs are the page's).
+    val window = presentationWindow(lightBars = opaque && !LocalDark.current)
     DisposableEffect(window) {
       if (window != null) {
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         window.setDimAmount(0f)
         window.setWindowAnimations(0)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
       }
       onDispose {}
     }

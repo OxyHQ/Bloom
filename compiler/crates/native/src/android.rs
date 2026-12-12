@@ -218,6 +218,11 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/SheetGestures.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/SheetGestures.kt"),
     ),
+    // Every presented window (a sheet, a dialog, a panel, the media viewer, the fullscreen video, the keyboard overlay) edge to edge.
+    (
+        "so/oxy/bloom/ui/PresentationWindow.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/PresentationWindow.kt"),
+    ),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
     (
         "so/oxy/bloom/ui/PanelPlacement.kt",
