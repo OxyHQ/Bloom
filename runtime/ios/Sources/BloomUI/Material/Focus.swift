@@ -48,9 +48,11 @@ extension View {
     #endif
   }
 
-  /// `.onFocusChange { focused in … }`: whether the focus is in the view (SwiftUI's own, iOS 17).
+  /// `.onFocusChange { focused in … }`: whether the focus is in the view, each time that changes. SwiftUI has no
+  /// `onFocusChange` (its `focusable(_:onFocusChange:)` is macOS's and tvOS's, deprecated, and none on iOS): the view's own
+  /// focus state is read and told on.
   public func bloomOnFocusChange(_ action: @escaping @MainActor (Bool) -> Void) -> some View {
-    onFocusChange { focused in action(focused) }
+    modifier(BloomFocusChange(action: action))
   }
 
   /// `.onExitCommand { … }`: the remote's Back (Escape on a Mac) while the focus is in the view.
@@ -60,6 +62,18 @@ extension View {
     #else
     self
     #endif
+  }
+}
+
+/// What `.onFocusChange` reads: the view's focus state, told on each change.
+private struct BloomFocusChange: ViewModifier {
+  let action: @MainActor (Bool) -> Void
+  @FocusState private var focused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .focused($focused)
+      .onChange(of: focused) { _, now in action(now) }
   }
 }
 #endif
