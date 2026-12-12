@@ -434,7 +434,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("TypingDots", &["tint"]),
     ("UserHoverCard", &[]),
     ("VStack", &["spacing", "horizontalSpacing", "verticalSpacing", "childSpacing", "align", "justify", "wrap", "axis", "disabled", "hoverHighlight", "listMarker", "avoidsKeyboard", "link"]),
-    ("Video", &["contentFit", "nativeControls", "allowsPictureInPicture", "startsPictureInPictureAutomatically", "onPreviousVideo", "onNextVideo", "poster", "videoGravity", "controls", "muted", "loops", "autoplay", "labels", "onTimeUpdate", "onEnded", "chapters", "autoplayNext", "upNext", "onAutoplayNext", "fallback", "captions", "startAt", "nowPlaying", "onCaption", "endScreen", "onEndScreen"]),
+    ("Video", &["contentFit", "nativeControls", "allowsPictureInPicture", "startsPictureInPictureAutomatically", "onPreviousVideo", "onNextVideo", "poster", "videoGravity", "controls", "muted", "loops", "autoplay", "labels", "onTimeUpdate", "onEnded", "chapters", "autoplayNext", "upNext", "onAutoplayNext", "fallback", "captions", "startAt", "nowPlaying", "onCaption", "endScreen", "onEndScreen", "playerActions", "onPlayerAction"]),
     ("VideoMessage", &["style", "tint", "bubbleTint", "contentTint", "placeholderTint"]),
     ("VideoPlayback", &["autoplay", "id"]),
     ("VideoViewability", &["id"]),

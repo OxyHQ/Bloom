@@ -48,6 +48,8 @@ pub const ROUTES_MODULE: &str = "Routes";
 pub const ROUTES_DIR: &str = ".bloom/routes/Routes";
 pub const ROUTE_FILE: &str = ".bloom/routes/Routes/Route.bloom";
 pub const SCREEN_FILE: &str = ".bloom/routes/Screens/RouteScreen.bloom";
+/// The TV bundle's `RouteScreen` (`app.tv.routes`, docs/tv.mdx §1): the alternative of [`SCREEN_FILE`] a TV build compiles.
+pub const SCREEN_TV_FILE: &str = ".bloom/routes/Screens/RouteScreen.tv.bloom";
 /// The app's routes folder.
 pub const APP_DIR: &str = "app";
 
@@ -770,7 +772,7 @@ fn discover(root: &Path, name: &str, has_app: bool, bindings: &[(String, Span, S
         let mut app = target(TargetKind::App, name.to_string(), ".");
         if routes {
             app.routes = Some(APP_DIR.to_string());
-            app.extra_files = vec![SCREEN_FILE.to_string()];
+            app.extra_files = vec![SCREEN_FILE.to_string(), SCREEN_TV_FILE.to_string()];
         }
         found.names.insert(name.to_string(), "the package's root".into());
         found.targets.push(app);

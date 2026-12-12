@@ -135,6 +135,18 @@ public struct VideoUpNext: Equatable {
   public var poster: String? = none
 }
 
+/// An app's action in a video's control bar (`Video(…).playerActions([…])`): its name and its glyph, a button beside play. A press, or
+/// the D-pad's centre on a TV, runs `.onPlayerAction { index in … }` with its place in the list (Replies beside a TV's player, a
+/// channel's page). The controls stay while one is pressed.
+///
+///     Video(url: clip.url).controls(.automatic)
+///       .playerActions([VideoAction(label: "Replies", icon: .chat3)])
+///       .onPlayerAction { index in showReplies = true }
+public struct VideoAction: Equatable {
+  public let label: String
+  public let icon: Glyph
+}
+
 /// A caption track of a video (`Video(…).captions([…])`): its WebVTT file's address, its language (a BCP 47 tag, "en", "es-419") and
 /// the name the captions menu gives it (the language when there is none). The controls' captions button turns the first on and off
 /// (C on the web), and the settings' Captions menu picks one; none is shown until the reader turns it on.

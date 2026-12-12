@@ -565,6 +565,9 @@ pub struct AdaptiveIcon {
 pub struct TvSettings {
     /// The TV launcher's banner, a 320 × 180 PNG relative to the package root (`android:banner`, in `drawable-xhdpi`).
     pub banner: String,
+    /// `routes: ["index", "watch/**"]`: the routes the TV bundle carries, as their files' places in the routes folder without `.bloom`
+    /// (`*` any one segment, `**` any number); every other screen, and the modules only it uses, is left out of the bundle. Empty: all.
+    pub routes: Vec<String>,
 }
 
 impl TvSettings {
@@ -2341,7 +2344,7 @@ impl Eval<'_> {
             );
             return None;
         }
-        let mut args = self.labeled(value, "TV", None, &["banner"])?;
+        let mut args = self.labeled(value, "TV", None, &["banner", "routes"])?;
         let (banner, span) =
             self.required(&mut args, "banner", "TV").and_then(|v| self.string(v, "`banner:`"))?;
         if !banner.to_ascii_lowercase().ends_with(".png") {
@@ -2352,7 +2355,33 @@ impl Eval<'_> {
                     .toolchain(SPEC),
             );
         }
-        Some(TvSettings { banner })
+        let mut routes = Vec::new();
+        if let Some(v) = self.take(&mut args, "routes")
+            && let Some((items, _)) = self.array(v, "`routes:`")
+        {
+            for item in items {
+                let Some((pattern, span)) = self.string(item, "a route's file") else { continue };
+                let valid = !pattern.is_empty()
+                    && !pattern.starts_with('/')
+                    && !pattern.ends_with(".bloom")
+                    && pattern.split('/').all(|s| !s.is_empty());
+                if !valid {
+                    self.error(
+                        Diagnostic::error(
+                            "B0811",
+                            span,
+                            format!("`routes:` \"{pattern}\" is not a route's file"),
+                        )
+                        .label("expected its place in the routes folder, without `.bloom`")
+                        .help("write it as `\"watch/[id]\"`, `\"search/*\"` or `\"watch/**\"`")
+                        .toolchain(SPEC),
+                    );
+                } else if !routes.contains(&pattern) {
+                    routes.push(pattern);
+                }
+            }
+        }
+        Some(TvSettings { banner, routes })
     }
 
     /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.

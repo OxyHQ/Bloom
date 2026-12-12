@@ -956,6 +956,40 @@ pub fn load_program(
         sets.push((module_name, paths, false));
     }
     sets.sort_by(|a, b| a.0.cmp(&b.0));
+    // Of a file's platform alternatives (`X.web.bloom`, `X.native.bloom`, `X.tv.bloom`), the one this platform compiles, before the
+    // modules the program needs are worked out: a module only another platform's file imports is not this program's. The TV bundle
+    // also leaves out the routes `app.tv.routes` does not name (docs/tv.mdx §1), and with them the modules only they import.
+    let platform_word = match target {
+        Target::KotlinCompose if tv => "tv",
+        Target::KotlinCompose => "android",
+        Target::SwiftUI => "ios",
+    };
+    let left_out: Vec<PathBuf> = match (&parsed, tv) {
+        (Some(manifest), true) => manifest
+            .app
+            .tv
+            .as_ref()
+            .filter(|settings| !settings.routes.is_empty())
+            .and_then(|settings| {
+                let app = manifest.targets.iter().find(|t| t.routes.is_some())?;
+                let folder = dir.join(app.dir()).join(app.routes.as_deref()?);
+                Some(bloom_lang::file_routes::tv_left_out(&folder, &settings.routes))
+            })
+            .unwrap_or_default()
+            .iter()
+            .map(|f| bloom_lang::modules::absolute(f))
+            .collect(),
+        _ => Vec::new(),
+    };
+    for (_, paths, is_std) in sets.iter_mut() {
+        if !*is_std {
+            let chosen = bloom_lang::modules::for_platform(std::mem::take(paths), platform_word);
+            *paths = chosen
+                .into_iter()
+                .filter(|p| !left_out.contains(&bloom_lang::modules::absolute(p)))
+                .collect();
+        }
+    }
     if !std.is_empty() {
         let std = std_closure(std);
         let std: Vec<&str> = std.iter().map(String::as_str).collect();
@@ -1011,16 +1045,7 @@ pub fn load_program(
         let keep = module_closure(&sets, only);
         sets.retain(|(n, _, is_std)| *is_std || keep.contains(n));
     }
-    let platform_word = match target {
-        Target::KotlinCompose if tv => "tv",
-        Target::KotlinCompose => "android",
-        Target::SwiftUI => "ios",
-    };
     for (module_name, mut paths, is_std) in sets {
-        // Of a file's platform alternatives (`X.web.bloom`, `X.native.bloom`), the one this platform compiles.
-        if !is_std {
-            paths = bloom_lang::modules::for_platform(paths, platform_word);
-        }
         // The standard-library set follows the app modules. An app links the standard-library
         // modules it imports (`import Storage` is `.bloom/std/Bloom/Storage.bloom`, whether the
         // import is in the app's own file or in a dependency's) and the modules those need

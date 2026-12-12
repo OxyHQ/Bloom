@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (741). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (743). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -5551,6 +5551,24 @@ One of the end screen's videos pressed (`.onEndScreen { index in open(suggestion
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onEndScreen(value: (Int) -> Void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `playerActions`
+
+The app's actions in the video's control bar (`.playerActions([VideoAction(label: "Replies", icon: .chat3)])`), each a button beside play: on a TV, one press of right from it ([TV](tv.mdx) §4).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.playerActions(value: [VideoAction])`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `onPlayerAction`
+
+One of the player's actions pressed (`.onPlayerAction { index in … }`), by its place in the `.playerActions` list.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.onPlayerAction(value: (Int) -> Void)`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `onScrub`

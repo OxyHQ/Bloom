@@ -637,18 +637,28 @@ fn the_tv_bundle_is_declared_by_its_banner() {
     );
     let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(manifest.app.tv.map(|tv| tv.banner).as_deref(), Some("assets/tv-banner.png"));
+    let root = package_at(
+        "tv-routes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "tv": { "banner": "b.png", "routes": ["index", "watch/**", "index"] } } }"#,
+        )],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(manifest.app.tv.map(|tv| tv.routes), Some(vec!["index".to_string(), "watch/**".to_string()]));
 
     let root = package_at(
         "tv-mistakes",
         &[(
             "bloom.json",
-            r#"{ "name": "Watch", "app": { "tv": { "banner": "assets/tv-banner.jpg", "routes": [] } } }"#,
+            r#"{ "name": "Watch", "app": { "tv": { "banner": "assets/tv-banner.jpg", "routes": ["/watch", "watch/**"], "size": 1 } } }"#,
         )],
     );
     let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
     let has = |text: &str| messages.iter().any(|m| m.contains(text));
     assert!(has("`banner:` \"assets/tv-banner.jpg\" is not a .png"), "{messages:?}");
-    assert!(has("`TV` has no argument `routes:`"), "{messages:?}");
+    assert!(has("`TV` has no argument `size:`"), "{messages:?}");
+    assert!(has("`routes:` \"/watch\" is not a route's file"), "{messages:?}");
     let root = package_at("tv-banner", &[("bloom.json", r#"{ "name": "Watch", "app": { "tv": {} } }"#)]);
     let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
     assert!(messages.iter().any(|m| m.contains("`TV` needs `banner:`")), "{messages:?}");

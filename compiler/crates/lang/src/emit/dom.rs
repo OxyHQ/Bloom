@@ -692,6 +692,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The suggestions offered at the end, and going to one (`.endScreen([…])`, `.onEndScreen { index in … }`).
     "endScreen",
     "onEndScreen",
+    // The app's actions in the control bar, and pressing one (`.playerActions([…])`, `.onPlayerAction { index in … }`).
+    "playerActions",
+    "onPlayerAction",
     // A gallery's own.
     "page",
     "pageIndicator",

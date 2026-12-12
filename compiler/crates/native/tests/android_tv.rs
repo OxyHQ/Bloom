@@ -159,3 +159,61 @@ fn a_banner_of_another_size_is_refused() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(error.contains("is 400 × 400: the TV launcher's banner is 320 × 180 pixels"), "{error}");
 }
+
+/// `app.tv.routes`: the TV bundle compiles only the routes it names, so a screen it leaves out (the camera) and the module only that screen
+/// imports are no part of it, while the phone's build has both. The route enum stays the app's.
+#[test]
+fn the_tv_bundle_carries_only_the_routes_it_names() {
+    let root = std::env::temp_dir().join(format!("bloom-native-tv-routes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let files = [
+        (
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "id": "org.mention.app", "platforms": { "android": 26 }, "tv": { "banner": "tv-banner.png", "routes": ["index", "watch/*"] } } }"#,
+        ),
+        (
+            "app/index.bloom",
+            "struct HomeScreen: View {\n  var body: some View { Text(\"home shelves\") }\n}\n",
+        ),
+        (
+            "app/watch/[id].bloom",
+            "struct WatchScreen: View {\n  let id: String\n  var body: some View { Text(\"player \\(id)\") }\n}\n",
+        ),
+        (
+            "app/camera.bloom",
+            "import Shutter\n\nstruct CameraScreen: View {\n  var body: some View { Text(shutterWord()) }\n}\n",
+        ),
+        ("components/Shutter/Shutter.bloom", "public func shutterWord() -> String { \"shutter click\" }\n"),
+    ];
+    for (path, text) in files {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).expect("folder");
+        std::fs::write(path, text).expect("file");
+    }
+    std::fs::write(root.join("tv-banner.png"), png(320, 180)).expect("banner");
+    let kotlin = |tv: bool| -> String {
+        // As `bloom build` loads an app: its own target and the modules it imports.
+        let app = ["Watch".to_string()];
+        let program =
+            bloom_native::load_program(&root, &[], Some(&app), bloom_native::Target::KotlinCompose, tv)
+                .unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::emit(&program, bloom_native::Target::KotlinCompose)
+            .unwrap_or_else(|p| panic!("{}", p[0].message))
+            .into_iter()
+            .map(|f| f.text)
+            .collect()
+    };
+    let tv = kotlin(true);
+    let phone = kotlin(false);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(tv.contains("home shelves") && tv.contains("player "), "the TV's routes are drawn");
+    let leaks: Vec<&str> =
+        tv.lines().filter(|l| l.contains("shutter click") || l.contains("CameraScreen")).collect();
+    assert!(leaks.is_empty(), "the camera and its module are left out: {leaks:#?}");
+    assert!(
+        phone.contains("shutter click") && phone.contains("CameraScreen"),
+        "the phone carries every route"
+    );
+    // Each build has the app's root view the toolchain writes (each screen file holds it; neither hides it from the other).
+    assert!(tv.contains("fun App(") && phone.contains("fun App("), "the root view in both");
+}

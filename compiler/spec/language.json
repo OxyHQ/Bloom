@@ -2360,6 +2360,8 @@
     "onCaption": ["value"],
     "endScreen": ["value"],
     "onEndScreen": ["value"],
+    "playerActions": ["value"],
+    "onPlayerAction": ["value"],
     "characters": ["otpCharacters"],
     "onComplete": ["value"],
     "onScrub": ["value"],
@@ -4605,7 +4607,9 @@
         "nowPlaying",
         "onCaption",
         "endScreen",
-        "onEndScreen"
+        "onEndScreen",
+        "playerActions",
+        "onPlayerAction"
       ],
       "params": { "autoplay": ["value?"] }
     },
