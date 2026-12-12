@@ -5,7 +5,9 @@
 //   (`color-roles-golden.txt`) and the tokens a seed solves to (`seed-tokens-golden.txt`). The Bloom engine (`runtime/theme-engine`), which
 //   Android's colour engine is emitted from, is tested against them.
 // - runtime/android/so/oxy/bloom/ui/BloomTheme.generated.kt: every preset's palette in both schemes and its seed, from `BloomPalette` on.
-// - runtime/ios/Sources/BloomTheme/Generated/BloomThemeTokens.generated.swift: every preset's token record and theme colours in both schemes.
+// - runtime/ios/Sources/BloomTheme/Generated/BloomThemeTokens.generated.swift: every preset's token record and theme colours in both schemes,
+//   and the rest of iOS's theme data (Presets, Tokens, Constants, EngineTables: `swift.ts`).
+// - runtime/theme-engine/Sources/ColorEngine/PresetLabels.generated.bloom: the seeds of the presets that declare a white label.
 //
 //   bun scripts/paint-engine/native.ts [--check]   (in runtime/web)
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -29,6 +31,7 @@ import {
 } from '../../src/paint-engine/theme/color-presets';
 import { roleColorsToPresetTokens } from '../../src/paint-engine/theme/color-scope/seed-scope';
 import { getResolvedTokens } from '../../src/paint-engine/theme/token-registry';
+import { swiftTheme } from './swift';
 
 const check = process.argv.includes('--check');
 const root = join(import.meta.dir, '../../../..');
@@ -389,6 +392,22 @@ function swiftTokens(): string {
   ].join('\n');
 }
 
+// ---- the Bloom engine's preset labels ----------------------------------------------------------------------------------------------
+
+/** The seeds of the presets that declare a white label, which the Bloom engine (`ColorPolicy.bloom`) reads. */
+function presetLabels(): string {
+  const seeds = APP_COLOR_NAMES.filter((name) => APP_COLOR_PRESETS[name].label === 'white').map(
+    (name) => APP_COLOR_PRESETS[name].hex.toLowerCase(),
+  );
+  return [
+    `// ${BANNER}`,
+    '',
+    '/// The seeds (lowercase `#rrggbb`) of the built-in presets that declare a white label.',
+    `let WHITE_LABEL_SEEDS: [String] = [${seeds.map((s) => JSON.stringify(s)).join(', ')}]`,
+    '',
+  ].join('\n');
+}
+
 // ---- write or check --------------------------------------------------------------------------------------------------------------
 
 const goldens = 'runtime/theme-engine/test/goldens';
@@ -402,6 +421,11 @@ const outputs: [string, string][] = [
   [`${goldens}/seed-tokens-golden.txt`, seedTokensGolden()],
   [kotlinPath, kotlinTheme(readFileSync(join(root, kotlinPath), 'utf8'))],
   ['runtime/ios/Sources/BloomTheme/Generated/BloomThemeTokens.generated.swift', swiftTokens()],
+  ...swiftTheme().map(([file, text]): [string, string] => [
+    `runtime/ios/Sources/BloomTheme/Generated/${file}`,
+    text,
+  ]),
+  ['runtime/theme-engine/Sources/ColorEngine/PresetLabels.generated.bloom', presetLabels()],
 ];
 /**
  * Whether two outputs say the same: every colour and word exactly, every raw number (CAM16's hue and chroma, L*) within the bound the theme

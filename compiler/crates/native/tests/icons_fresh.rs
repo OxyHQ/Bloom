@@ -3,7 +3,7 @@
 use std::path::Path;
 
 /// Icons.kt and the SwiftUI runtime's `Glyphs.generated.swift` are what `scripts/icons.py` writes from Bloom's glyph set
-/// (`runtime/web/src/glyphs.generated.ts`): a glyph added to the set and not regenerated, or a hand edit, fails here.
+/// (`runtime/web/src/glyphs.ts`): a glyph added to the set and not regenerated, or a hand edit, fails here.
 #[test]
 fn the_native_glyphs_are_what_icons_py_writes() {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/icons.py");
@@ -150,8 +150,7 @@ fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
     let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"))
         .expect("Icons.kt");
     // Bloom's glyph set as the DOM runtime holds it: one export per glyph (`RiHome4Fill`).
-    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.generated.ts"))
-        .expect("glyphs.generated.ts");
+    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.ts")).expect("glyphs.ts");
     let controls = ["add", "arrowDownS", "check", "closeCircle", "mic2", "micOff", "verifiedBadgeLine"];
     let mut plain = Vec::new();
     for line in icons.lines() {
@@ -252,7 +251,7 @@ fn the_settings_lists_glyphs_are_in_the_set() {
     }
 }
 
-/// Every glyph of the set (`glyphs.generated.ts`, what the web and SwiftUI draw) is on Android under every name the language
+/// Every glyph of the set (`glyphs.ts`, what the web and SwiftUI draw) is on Android under every name the language
 /// gives it: its stem and its full name for a Remix glyph (`playList`, `playListLine`, `skipBackFill`), its own name for one of
 /// Bloom's. Android's set was a curated list once, and each glyph an app named that the list lacked was an `Unresolved reference`
 /// in the generated Kotlin (Watch's `playList`, `shuffle`, `skipBackFill`, …): it cannot drift from the set again.
@@ -261,8 +260,7 @@ fn every_glyph_of_the_set_is_on_android_by_every_name() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"))
         .expect("Icons.kt");
-    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.generated.ts"))
-        .expect("glyphs.generated.ts");
+    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.ts")).expect("glyphs.ts");
     let lower_first = |s: &str| {
         let mut c = s.chars();
         c.next().map(|f| f.to_ascii_lowercase().to_string() + c.as_str()).unwrap_or_default()

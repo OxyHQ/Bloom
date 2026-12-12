@@ -9,7 +9,7 @@ import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
-import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs.generated';
+import { RiCloseLine, RiVerifiedBadgeFill } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';

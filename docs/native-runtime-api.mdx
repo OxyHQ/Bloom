@@ -132,14 +132,14 @@ token file.
 
 ### Glyphs
 
-Bloom's glyph set is `runtime/web/src/glyphs.generated.ts`: one export per component, its path in a 24-unit
+Bloom's glyph set is `runtime/web/src/glyphs.ts`: one export per component, its path in a 24-unit
 box (`RiHomeLine`, Bloom's own `LikeIcon`). The native runtimes' glyphs are generated from it by
 `compiler/crates/native/scripts/icons.py`: Android's `runtime/android/so/oxy/bloom/ui/Icons.kt` holds the
 glyphs named in `compiler/crates/native/scripts/glyphs/` (one `<name>.txt` per glyph, the name as the
 language spells it), iOS's `runtime/ios/Sources/BloomUI/Generated/Glyphs.generated.swift` (`--swift`) every
 glyph of the set. To add an icon:
 
-1. Add its path to `glyphs.generated.ts`: a Remix icon as `export const Ri<Name>Line = "<d>";` (and its
+1. Add its path to `glyphs.ts`: a Remix icon as `export const Ri<Name>Line = "<d>";` (and its
    `Fill` form if a tab selects it), a glyph of Bloom's own as `<Name>Icon` with its name in the checker's
    own icons (`bloomui.rs`). A glyph that is not a filled 24-unit box gets its box and stroke in
    `icons.py`'s `OWN_BOXES`.

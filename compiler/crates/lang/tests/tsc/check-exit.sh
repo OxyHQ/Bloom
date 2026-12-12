@@ -54,7 +54,7 @@ cat > "$out/tsconfig.json" <<JSON
     "types": ["node"],
     "paths": {
       "@oxy.so/bloom-language/dom": ["$repo/runtime/web/src/index.ts"],
-      "@oxy.so/bloom-language/dom/glyphs": ["$repo/runtime/web/src/glyphs.generated.ts"],
+      "@oxy.so/bloom-language/dom/glyphs": ["$repo/runtime/web/src/glyphs.ts"],
       "@oxy.so/bloom-language/text": ["$repo/runtime/web/text/text.ts"]
     }
   },

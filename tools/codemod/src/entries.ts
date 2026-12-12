@@ -1,5 +1,5 @@
 /**
- * The language's entries (`language/spec/entries.generated.json`):
+ * The language's entries (`language/spec/entries.json`):
  * the root holds its views and values, `/router` the router, and each family
  * of nodes an entry of its own, so the codemod imports each name from its own.
  */
@@ -11,7 +11,7 @@ import { LANGUAGE_PACKAGE } from './table';
 export const LANGUAGE_MODULE = '@oxy.so/bloom-language';
 
 const ENTRIES = (
-  JSON.parse(readFileSync(join(LANGUAGE_PACKAGE, 'spec/entries.generated.json'), 'utf8')) as {
+  JSON.parse(readFileSync(join(LANGUAGE_PACKAGE, 'spec/entries.json'), 'utf8')) as {
     entries: Record<string, readonly string[]>;
   }
 ).entries;

@@ -16,8 +16,8 @@
 // on it, without taking its press.
 
 import { bind, type Child, doc, el, insert } from './core';
-import { GLYPHS } from './icons.generated';
-import { RiMoreLine } from './glyphs.generated';
+import { GLYPHS } from './icons';
+import { RiMoreLine } from './glyphs';
 import { type Listbox, openListbox } from './listbox';
 import { type MenuPanel, menuPanel } from './menu';
 import { m$iconOnly, m$size, m$style } from './modifiers';

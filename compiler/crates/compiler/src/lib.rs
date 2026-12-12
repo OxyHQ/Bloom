@@ -30,7 +30,6 @@
 mod check;
 mod diagnostics;
 mod docs;
-#[path = "entries.generated.rs"]
 pub mod entries;
 mod module;
 /// The chain rules both front ends hold (glass, toolbars, labels, choices,
