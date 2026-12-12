@@ -44,7 +44,7 @@ pub struct DevOptions {
     pub jobs: usize,
     /// `--view Module/View`: the view the page mounts.
     pub view: Option<String>,
-    /// `--port N`.
+    /// `--port N` (`0`: one the system picks, named in the line that says where the page is).
     pub port: Option<u16>,
     /// `--editor <name or URL template>` (`vscode`, `cursor`, `zed`, `idea`, or `myeditor://{file}:{line}`);
     /// `$BLOOM_EDITOR` otherwise.
@@ -826,7 +826,7 @@ fn stage(site: &Site, changed: &BTreeSet<PathBuf>) -> Staged {
 }
 
 /// Applies a staged save to the site; the modules to evaluate again, or why the page reloads.
-fn commit(site: &mut Site, session: &str, staged: Staged, started: Instant) -> Outcome {
+fn commit(site: &mut Site, session: &str, mut staged: Staged, started: Instant) -> Outcome {
     if !staged.problems.is_empty() {
         site.dirty.extend(staged.failed);
         site.problems = staged.problems;
@@ -837,15 +837,29 @@ fn commit(site: &mut Site, session: &str, staged: Staged, started: Instant) -> O
     let was_broken =
         staged.modules.keys().any(|id| site.dirty.contains(id) && !site.modules.contains_key(id))
             || (!site.problems.is_empty() && site.modules.get(ENTRY).is_none_or(|e| e.deps.is_empty()));
+    // The page shows the last save's problems: whatever compiles now is news, even what it already runs.
+    let showed_problems = !site.problems.is_empty();
     site.problems.clear();
     site.dirty.clear();
-    if staged.modules.is_empty() {
+    // A module compiled to what the page already runs (the file was written again as it was, or written in two steps and seen
+    // between them): the site keeps the new source, at the version it had, and the page is told nothing of it.
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    for (id, module) in &mut staged.modules {
+        match site.modules.get(id) {
+            Some(old) if !showed_problems && old.js == module.js && old.deps == module.deps => {
+                module.ver = old.ver
+            }
+            _ => {
+                ids.insert(id.clone());
+            }
+        }
+    }
+    site.modules.extend(staged.modules);
+    if ids.is_empty() {
         return Outcome::Nothing;
     }
     site.rev += 1;
     let rev = site.rev;
-    let ids: BTreeSet<String> = staged.modules.keys().cloned().collect();
-    site.modules.extend(staged.modules);
     // The entry (the routes, the catalogs, the app's info) is the page's own: one that changed reloads.
     let mut reason = None;
     match dom::page_files(&site.package, &site.options, &site.entry_file, &site.view, None, None) {
@@ -1502,13 +1516,16 @@ fn events(shared: &Shared, stream: &mut TcpStream) {
     }
 }
 
+/// The listener, on `port` (`--port 0`: one the system picks, which the line saying where the page is names), else on the
+/// default or the next free one.
 fn listen(port: Option<u16>) -> Result<(TcpListener, u16), String> {
     let first = port.unwrap_or(DEFAULT_PORT);
     let tries = if port.is_some() { 1 } else { 20 };
     for offset in 0..tries {
         let candidate = first.saturating_add(offset);
         if let Ok(listener) = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, candidate))) {
-            return Ok((listener, candidate));
+            let bound = listener.local_addr().map_or(candidate, |address| address.port());
+            return Ok((listener, bound));
         }
     }
     Err(format!("port {first} is taken: --port N names another"))

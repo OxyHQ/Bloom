@@ -20,6 +20,16 @@ fn navigate(port: u16, path: &str, host: &str) -> (String, String) {
     (head.lines().next().unwrap_or("").to_string(), body.to_string())
 }
 
+/// A save as an editor makes one: the whole file at once (written beside the package, then renamed over it). `fs::write` truncates
+/// and then writes, and a watcher that looks between the two sees a save of an empty file, then a second one.
+fn save(path: &std::path::Path, text: impl AsRef<[u8]>) {
+    let package =
+        path.ancestors().find(|dir| dir.join("Package.bloom").is_file()).expect("a file of the package");
+    let draft = package.parent().expect("the package's folder").join(".saving");
+    fs::write(&draft, text).unwrap();
+    fs::rename(&draft, path).unwrap();
+}
+
 /// The server's events, one JSON line each.
 struct Events {
     reader: BufReader<TcpStream>,
@@ -62,7 +72,7 @@ const APP: &str = "import Bloom\n\npublic struct App: View {\n  @State private v
 fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a_save_changed() {
     let app = app("live");
     let source = app.join("Sources/Probe/App.bloom");
-    fs::write(&source, APP.replace("TITLE", "one")).unwrap();
+    save(&source, APP.replace("TITLE", "one"));
     let dev = start(&app);
     let host = format!("localhost:{}", dev.port);
 
@@ -98,7 +108,7 @@ fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a
 
     // A save that compiles: the changed module and what imports it are to be evaluated again, the
     // entry (which mounts) is not, and the module is served as it is now.
-    fs::write(&source, APP.replace("TITLE", "two")).unwrap();
+    save(&source, APP.replace("TITLE", "two"));
     let update = events.next();
     assert!(update.contains("\"type\":\"update\""), "{update}");
     assert!(update.contains("/@m/Sources/Probe/App.bloom?v="), "{update}");
@@ -107,7 +117,7 @@ fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a
     assert!(again.contains("\"two\"") && !again.contains("\"one\""), "{again}");
 
     // A save that does not: the problem, with its file and line; the module is still the last good one.
-    fs::write(&source, APP.replace("TITLE", "three").replace("Button(\"Add\")", "Buton(\"Add\")")).unwrap();
+    save(&source, APP.replace("TITLE", "three").replace("Button(\"Add\")", "Buton(\"Add\")"));
     let error = events.next();
     assert!(error.contains("\"type\":\"error\"") && error.contains("Sources/Probe/App.bloom"), "{error}");
     assert!(error.contains("\"line\":9"), "{error}");
@@ -115,7 +125,7 @@ fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a
     assert!(kept.contains("\"two\""), "the last good build is kept");
 
     // Fixing it applies the change, though the file it fixed is the only one that changed.
-    fs::write(&source, APP.replace("TITLE", "four")).unwrap();
+    save(&source, APP.replace("TITLE", "four"));
     let fixed = events.next();
     assert!(fixed.contains("\"type\":\"update\"") && fixed.contains("App.bloom?v="), "{fixed}");
     let (_, now) = get(dev.port, "/@m/Sources/Probe/App.bloom", &host);
@@ -124,7 +134,7 @@ fn the_page_is_its_modules_with_their_origins_and_a_live_channel_tells_it_what_a
     // What the page cannot take in place asks for a reload.
     let mut manifest = fs::read_to_string(app.join("Package.bloom")).unwrap();
     manifest.push_str("// touched\n");
-    fs::write(app.join("Package.bloom"), manifest).unwrap();
+    save(&app.join("Package.bloom"), manifest);
     let reload = events.next();
     assert!(reload.contains("\"type\":\"reload\""), "{reload}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
@@ -139,30 +149,30 @@ fn an_importer_is_compiled_again_only_when_what_it_sees_of_a_module_changed() {
             "import Bloom\n\npublic struct App: View {{\n  public var body: some View {{\n    {label}\n  }}\n}}\n"
         )
     };
-    fs::write(&page, app_with("Label(text: \"x\")")).unwrap();
+    save(&page, app_with("Label(text: \"x\")"));
     let label = app.join("Sources/Probe/Label.bloom");
     let label_with = |props: &str, body: &str| {
         format!(
             "import Bloom\n\nstruct Label: View {{\n{props}\n  var body: some View {{\n    {body}\n  }}\n}}\n"
         )
     };
-    fs::write(&label, label_with("  let text: String", "Text(text)")).unwrap();
+    save(&label, label_with("  let text: String", "Text(text)"));
     let dev = start(&app);
     let host = format!("localhost:{}", dev.port);
     let mut events = Events::open(dev.port);
     let hello = events.next();
     assert!(hello.contains("\"problems\":[]"), "{hello}");
     // A body changes: its importer is evaluated again (it holds the binding) but not compiled again.
-    fs::write(&label, label_with("  let text: String", "Text(text).font(.title2)")).unwrap();
+    save(&label, label_with("  let text: String", "Text(text).font(.title2)"));
     let update = events.next();
     assert!(update.contains("Label.bloom?v=") && update.contains("App.bloom?v="), "{update}");
     // What the label's module exports changes: its importer is compiled again, and no longer fits.
-    fs::write(&label, label_with("  let text: String\n  let tint: String", "Text(text)")).unwrap();
+    save(&label, label_with("  let text: String\n  let tint: String", "Text(text)"));
     let error = events.next();
     assert!(error.contains("\"type\":\"error\"") && error.contains("App.bloom"), "{error}");
     let (_, kept) = get(dev.port, "/@m/Sources/Probe/App.bloom", &host);
     assert!(kept.contains("Label({ text: \"x\" })") || kept.contains("Label("), "{kept}");
-    fs::write(&page, app_with("Label(text: \"x\", tint: \"red\")")).unwrap();
+    save(&page, app_with("Label(text: \"x\", tint: \"red\")"));
     let fixed = events.next();
     assert!(fixed.contains("\"type\":\"update\""), "{fixed}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
@@ -255,12 +265,12 @@ fn the_dev_page_has_the_head_the_manifest_and_the_icons_of_the_build() {
 fn a_module_that_never_compiled_is_watched_and_its_fix_reloads_the_page() {
     let app = app("never");
     let page = app.join("Sources/Probe/App.bloom");
-    fs::write(&page, APP.replace("TITLE", "x").replace("Button(\"Add\")", "Buton(\"Add\")")).unwrap();
+    save(&page, APP.replace("TITLE", "x").replace("Button(\"Add\")", "Buton(\"Add\")"));
     let dev = start(&app);
     let mut events = Events::open(dev.port);
     let hello = events.next();
     assert!(hello.contains("\"problems\":[{"), "{hello}");
-    fs::write(&page, APP.replace("TITLE", "x")).unwrap();
+    save(&page, APP.replace("TITLE", "x"));
     let reload = events.next();
     assert!(reload.contains("\"type\":\"reload\""), "{reload}");
     let _ = fs::remove_dir_all(app.parent().unwrap());
