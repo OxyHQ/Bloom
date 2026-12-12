@@ -217,6 +217,12 @@ pub const LANGUAGE_TEXT: &[(&str, &str)] = &[
         "generated/graphemes.generated.ts",
         include_str!("../../../../runtime/web/text/generated/graphemes.generated.ts"),
     ),
+    // Whether a text is only emoji (`String.onlyEmojiCount`), and the emoji table it reads.
+    ("emoji.ts", include_str!("../../../../runtime/web/text/emoji.ts")),
+    (
+        "generated/emoji.generated.ts",
+        include_str!("../../../../runtime/web/text/generated/emoji.generated.ts"),
+    ),
 ];
 
 /// `@Observable`'s store as a library compiles it in (`bloomc build --lib`,

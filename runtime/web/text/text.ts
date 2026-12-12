@@ -12,6 +12,9 @@
  */
 import { ruleBoundaries } from './grapheme-rules';
 
+// Whether a text is only emoji, and how many (`String.onlyEmojiCount`): jumbo emoji.
+export { emojiOnlyCount } from './emoji';
+
 type Segmenter = { segment(s: string): Iterable<{ segment: string; index: number }> };
 const IntlWithSegmenter = Intl as unknown as {
   Segmenter?: new (locale?: string, options?: { granularity: string }) => Segmenter;

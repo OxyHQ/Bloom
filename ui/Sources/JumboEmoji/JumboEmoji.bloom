@@ -1,0 +1,26 @@
+// Emoji alone, drawn large (jumbo emoji): a message or a post that is nothing but one to three emoji, as chat apps draw them. Whether a
+// text is that is Bloom's `String.onlyEmojiCount(max:)`, the same table and rules on every platform; the size is a step of the type
+// scale, the largest for one emoji and a step down for two or three. It is decided from the text alone, before the first paint.
+
+/// The most emoji a text may be and still be drawn large.
+public let JUMBO_EMOJI_MAX = 3
+
+/// How many emoji `text` is when it is drawn large: 1 to 3 when it is only emoji (whitespace aside), 0 when it is drawn as text (any
+/// other character, a token such as `$FAIR`, a mention or a link, or more than three emoji).
+public func jumboEmojiCount(_ text: String) -> Int { text.onlyEmojiCount(max: JUMBO_EMOJI_MAX) }
+
+/// The type role of `count` emoji drawn large: display-2 (48 on 64) for one, display-3 (40 on 54) for two or three.
+public func jumboEmojiFont(_ count: Int) -> Font {
+  if count == 1 { return .display2 }
+  return .display3
+}
+
+/// `text`, `count` emoji (`jumboEmojiCount`), drawn large on no surface.
+public struct JumboEmoji: View {
+  let text: String
+  let count: Int
+
+  var body: some View {
+    Text(text.trimmed()).font(jumboEmojiFont(count))
+  }
+}

@@ -98,6 +98,9 @@ val String.isBlank: Boolean
   get() {
     return this.trimmed().isEmpty()
   }
+fun String.onlyEmojiCount(max: Long): Long {
+  return emojiOnlyCount(this, max)
+}
 fun String.firstIndex(of: String, from: Long = 0L): Long? {
   val sub = of
   val at = indexOf(this, sub, from)

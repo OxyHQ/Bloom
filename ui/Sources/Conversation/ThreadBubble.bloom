@@ -6,7 +6,11 @@
 /// the eye less half of the leading of a 14 on 20 line) and a reply set as plain text (`plain`) the same box with no surface. The row's
 /// gutter is the thread's reading column: 16px. A reply under its author's name takes no top space (`followsAuthor`), a bubble
 /// that continues a run 4 and any other 16. With a selection open the actions give way to the selection control, on the side
-/// the bubble is not.
+/// the bubble is not. A message that is only one to three emoji (`words`, with no quote) is drawn large on no surface, as chat apps
+/// draw it (`JumboEmoji`).
+
+import JumboEmoji
+
 /// The inset of the reply bubble above and below its words: 12, the side padding, less half of the leading of a 14 on 20 line.
 let THREAD_BUBBLE_INSET: Double = 9.0
 let THREAD_USER_INSET: Double = 7.0
@@ -44,6 +48,9 @@ public struct ThreadBubble: View {
   var onReact: ((String) -> Void)? = none
   /// How a screen reader names a reaction, `%{emoji}` in it ("Reacted with %{emoji}").
   var reactionLabel: String = "%{emoji}"
+  /// The message's words when they are all the bubble holds (no attachment): one to three emoji alone are then drawn large on no
+  /// surface in place of `content` (`jumboEmojiCount`), decided from the words before the first paint. Empty: `content` always.
+  var words: String = ""
 
   @State private var hovered: Bool = false
 
@@ -55,7 +62,7 @@ public struct ThreadBubble: View {
         mine: mine, plain: plain, continues: continues, followsAuthor: followsAuthor,
         selecting: selecting, touch: touch, highlighted: highlighted, quoteSender: quoteSender, quotePreview: quotePreview,
         reactions: reactions, content: content, actions: actions, selectionControl: selectionControl,
-        onPressQuote: onPressQuote, onPressBubble: onPressBubble, onReact: onReact, reactionLabel: reactionLabel,
+        onPressQuote: onPressQuote, onPressBubble: onPressBubble, onReact: onReact, reactionLabel: reactionLabel, words: words,
       ),
     )
   }
@@ -91,6 +98,8 @@ struct ThreadBubbleRow: View {
   let onPressBubble: () -> Void
   let onReact: ((String) -> Void)?
   let reactionLabel: String
+  /// The message's words when they are all the bubble holds (see `ThreadBubble`).
+  let words: String
 
   var body: some View {
     VStack(alignment: .leading, spacing: .none) {
@@ -102,13 +111,13 @@ struct ThreadBubbleRow: View {
             if !selecting, let actions { ThreadActionReveal(touch: touch, shown: hovered, actions: actions) }
             ThreadSurface(
               mine: mine, plain: plain, quoteSender: quoteSender, quotePreview: quotePreview,
-              content: content, onPressQuote: onPressQuote,
+              content: content, onPressQuote: onPressQuote, words: words,
             )
             .frame(maxWidth: "4/5").onPress { onPressBubble() }
           } else {
             ThreadSurface(
               mine: mine, plain: plain, quoteSender: quoteSender, quotePreview: quotePreview,
-              content: content, onPressQuote: onPressQuote,
+              content: content, onPressQuote: onPressQuote, words: words,
             )
             .frame(maxWidth: "4/5").onPress { onPressBubble() }
             if !selecting, let actions { ThreadActionReveal(touch: touch, shown: hovered, actions: actions) }
@@ -127,7 +136,7 @@ struct ThreadBubbleRow: View {
   }
 }
 
-/// The surface a turn is drawn on, and the quote and the words in it.
+/// The surface a turn is drawn on, and the quote and the words in it; emoji alone drawn large on none.
 struct ThreadSurface: View {
   let mine: Bool
   let plain: Bool
@@ -135,9 +144,13 @@ struct ThreadSurface: View {
   let quotePreview: String
   let content: () -> View
   let onPressQuote: () -> Void
+  let words: String
 
   var body: some View {
-    if mine {
+    let jumbo = quotePreview.isEmpty ? jumboEmojiCount(words) : 0
+    if jumbo > 0 {
+      ThreadJumboEmoji(words: words, count: jumbo)
+    } else if mine {
       ThreadUserBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote))
     } else if plain {
       ThreadPlainBubble(inner: ThreadTurnBody(quoteSender: quoteSender, quotePreview: quotePreview, mine: mine, content: content, onPressQuote: onPressQuote))
@@ -190,6 +203,18 @@ struct ThreadReplyBubble: View {
     .padding(.vertical, THREAD_BUBBLE_INSET)
     .background("popover")
     .corner(.xl)
+  }
+}
+
+/// A message that is only emoji, drawn large with no surface (as chat apps drop the bubble behind them): the emoji at the column's edge,
+/// 4 above and below.
+struct ThreadJumboEmoji: View {
+  let words: String
+  let count: Int
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) { JumboEmoji(text: words, count: count) }
+    .padding(.vertical, .xs)
   }
 }
 
