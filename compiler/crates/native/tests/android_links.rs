@@ -60,6 +60,8 @@ fn every_link_goes_through_the_apps_opener_and_the_in_app_browser() {
     );
     assert!(gradle.contains("implementation(\"androidx.browser:browser:"), "{gradle}");
     assert!(activity.contains("so.oxy.bloom.ui.BloomLinkHost {"), "{activity}");
+    // The root's other hosts: the D-pad's scroll pivot (`Focus.kt`, `docs/tv.mdx` §2) around the app.
+    assert!(activity.contains("so.oxy.bloom.ui.BloomFocusHost { ConnectionFrame("), "{activity}");
 }
 
 #[test]

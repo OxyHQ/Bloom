@@ -391,6 +391,11 @@
       "half": 180
     }
   },
+  "tv": {
+    "$comment": "A TV's 10-foot screen (docs/tv.mdx): focusPivot is where a scroll holds the card the D-pad's focus is on, a share of the scroll's length from its leading edge (Google TV's 0.3: a row's focused card stays put while the row moves under it, a page's focused row a third from the top); overscan is the share of each side of the screen a TV may crop, the safe area's insets on a TV (5 %).",
+    "focusPivot": 0.3,
+    "overscan": 0.05
+  },
   "typeRamp": {
     "$comment": "<family>-<weight>: [fontSize, lineHeight, letterSpacing, fontWeight], Bloom TYPE_SCALE",
     "large-title-regular": [64, 80, 0, "400"],
