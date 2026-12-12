@@ -424,15 +424,10 @@ fn mention_batch_ones_controls_draw() {
         package("deck", &[("Package.bloom", MANIFEST), ("Sources/Settings/DeckSettings.bloom", source)]);
     let out = build(&root, "Sources/Settings/DeckSettings.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // A glyph is the DOM's own table's, never Bloom's React component.
-    // (one import for the glyphs the file draws and the one it imports itself).
-    assert!(
-        out.code.lines().any(|l| l.starts_with("import {")
-            && l.contains("RiArrowRightLine")
-            && l.ends_with("from \"@oxy.so/bloom-language/dom/glyphs\";")),
-        "{}",
-        out.code
-    );
+    // A glyph is the DOM's own table's path, never Bloom's React component, written in the module that draws it (the glyphs the file
+    // draws and the one it imports itself alike): the bundler keeps it with the views that draw it, never in the chunk every page loads.
+    assert!(out.code.lines().any(|l| l.starts_with("const RiArrowRightLine = \"M")), "{}", out.code);
+    assert!(!out.code.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{}", out.code);
     for node in [
         "SettingsSection(",
         "SettingsSelect(",
@@ -997,8 +992,9 @@ fn a_menu_draws_its_rows() {
     assert!(js.contains("m$selection(m$title(Section(m$tag(Item(\"Best\"), \"best\"), "), "{js}");
     assert!(js.contains("\"Sort by\"), [sort, setSort] as const)"), "{js}");
     assert!(js.contains("m$keepOpen(Item(\"Keep open\"))"), "{js}");
-    // A `Glyph` value in a DOM module is the DOM's glyph (its path), not Bloom's React icon.
-    assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\";"), "{js}");
+    // A `Glyph` value in a DOM module is the DOM's glyph (its path, written in the module), not Bloom's React icon.
+    assert!(js.lines().any(|l| l.starts_with("const Ri") && l.contains(" = \"M")), "{js}");
+    assert!(!js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{js}");
     assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
 
     // A submenu is a row that opens its own rows (`Submenu`), one level deep.
@@ -1170,7 +1166,8 @@ public struct Mute: View {
         let js = out.code;
         assert!(js.contains("Icon($r(() => muted() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{name}: {js}");
         assert!(js.contains("Icon(RiVolumeUpLine)"), "{name}: {js}");
-        assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{name}: {js}");
+        assert!(js.contains("const RiVolumeUpLine = \"M"), "{name}: {js}");
+        assert!(!js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{name}: {js}");
     }
 }
 
@@ -1758,4 +1755,11 @@ fn a_hover_wash_plays_over_a_motion() {
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`.repeatForever`"), "{}", out.diagnostics[0].message);
+}
+
+/// A glyph's path is written in the module that draws it, once, and a name the table does not hold is still imported (never dropped).
+#[test]
+fn glyph_paths_travel_with_their_module() {
+    assert!(bloom_lang::dom_runtime::glyph_path("RiEditLine").is_some_and(|p| p.starts_with("\"M")));
+    assert!(bloom_lang::dom_runtime::glyph_path("RiNoSuchGlyph").is_none());
 }
