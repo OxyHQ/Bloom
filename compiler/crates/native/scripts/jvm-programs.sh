@@ -135,6 +135,8 @@ bash "$HERE/scripts/shared-flight-conformance.sh" || status=1
 bash "$HERE/scripts/tabs-reveal-conformance.sh" || status=1
 # Where the pull-to-refresh disc comes down: below the screen's top room, never under the top toolbar.
 bash "$HERE/scripts/refresh-placement-conformance.sh" || status=1
+# The room a top toolbar keeps over the content: a stacked title deepens it, so the first row never rests under the title.
+bash "$HERE/scripts/top-toolbar-room-conformance.sh" || status=1
 # The tab pager's gestures: who a swipe over a page belongs to, when a settle ticks, the bar's plate, a tab's other addresses.
 bash "$HERE/scripts/pager-gestures-conformance.sh" || status=1
 # BloomGO's loader (ADR 0005) against a local dev server: manifest, hashes, ETags, long poll, token.
