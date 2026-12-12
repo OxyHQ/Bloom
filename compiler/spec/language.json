@@ -1337,7 +1337,7 @@
   "objects": {
     "$comment": "The object parameters: the keys each takes, and the token set of every value (value: a number or a text, no token, as React Native takes it); orToken: one token of the set on its own is the object too. A typed object declares fields in place of keys: each key's type (string, number, boolean, action: a closure that takes nothing, value: anything, range: a ClosedRange<Double>, `{ lowerBound, upperBound }`, or a token set), `?` when it may be left out. A parameter `[name]` is a list of that object. A literal given to an object parameter is typed by it, each list element and ternary branch on its own, as Swift checks a literal against its context.",
     "dialogButton": {
-      "$comment": "A dialog's button: Bloom's DialogAction.",
+      "$comment": "A dialog's button: Bloom's DialogAction. A press closes the dialog and onPress runs once it has gone, after .onDismissed, in press order, on every platform; with shouldCloseOnPress: false, onPress runs at once and the dialog stays up.",
       "fields": {
         "label": "string",
         "color": "dialogActionColor?",
@@ -2925,7 +2925,11 @@
       ],
       "size": "avatarSize",
       "tint": "avatarColor",
-      "shape": "shapeName"
+      "shape": "shapeName",
+      "defaults": {
+        "$comment": "What a modifier the node takes is when the view sets none, a token of its set: every runtime reads it from here (the web's tokens.generated.ts, Android's and SwiftUI's Scale.generated), so an Avatar with no .size is one diameter everywhere.",
+        "size": "xl"
+      }
     },
     "avatarGroup": {
       "constructors": ["AvatarGroup"],
