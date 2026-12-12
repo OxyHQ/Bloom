@@ -1,0 +1,30 @@
+import { Observable } from "@oxy.so/bloom-language/dom";
+
+export class Sheet extends Observable {
+  open: boolean = false;
+  count: number = 0;
+}
+
+const Sheet$$held = new Sheet();
+
+export function Sheet$$get$shared(): Sheet {
+return Sheet$$held;
+}
+
+export class Counter {
+  total: number = 0;
+}
+
+const Counter$$held = new Counter();
+
+export function Counter$$get$shared(): Counter {
+return Counter$$held;
+}
+
+export function press(): void {
+Sheet$$get$shared().$set("open", true);
+Sheet$$get$shared().$set("count", Sheet$$get$shared().count + 1);
+Counter$$get$shared().total += 2;
+Counter$$get$shared().total = 0;
+}
+

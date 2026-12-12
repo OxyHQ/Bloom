@@ -1,0 +1,48 @@
+import { Observable } from "@oxy.so/bloom-language/dom";
+
+export class Session {
+  beforeSignOut: (() => Promise<void>) | undefined = undefined;
+  signedIn: boolean = false;
+}
+
+export const Session$$shared = Session$$init();
+
+export function Session$$init(): Session {
+const self: Session = new Session();
+return self;
+}
+
+export class Camera extends Observable {
+  open: boolean = false;
+}
+
+export const Camera$$shared = Camera$$init();
+
+export function Camera$$init(): Camera {
+const self: Camera = new Camera();
+return self;
+}
+
+export class Push {
+}
+
+export const Push$$shared = Push$$init();
+
+export function Push$$init(): Push {
+const self: Push = new Push();
+return self;
+}
+
+export async function Push$start(self: Push, who: string): Promise<void> {
+Session$$shared.beforeSignOut = async () => await (Push$leave(Push$$shared, who));
+Session$$shared.signedIn = true;
+}
+
+export async function Push$leave(self: Push, who: string): Promise<void> {
+Session$$shared.signedIn = false;
+}
+
+export function Push$show(self: Push, on: boolean): void {
+Camera$$shared.$set("open", on);
+}
+

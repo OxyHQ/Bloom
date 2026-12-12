@@ -1,0 +1,33 @@
+// A field of the object a type's static member holds, written through the type (`Session.shared.beforeSignOut = …`): the write
+// is the object's, on every target, as it is through a local holding it. It was dropped from the web's code, silently.
+public final class Session {
+  public static let shared = Session()
+  public var beforeSignOut: (() async -> Void)? = none
+  public var signedIn = false
+  public init() {}
+}
+
+@Observable
+public final class Camera {
+  public static let shared = Camera()
+  public var open = false
+  public init() {}
+}
+
+public final class Push {
+  public static let shared = Push()
+  public init() {}
+
+  public func start(_ who: String) async {
+    Session.shared.beforeSignOut = { await Push.shared.leave(who) }
+    Session.shared.signedIn = true
+  }
+
+  public func leave(_ who: String) async {
+    Session.shared.signedIn = false
+  }
+
+  public func show(_ on: Bool) {
+    Camera.shared.open = on
+  }
+}

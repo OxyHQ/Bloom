@@ -39,6 +39,8 @@ pub(crate) struct Presentation<'a> {
     /// `.presentationDetents([.medium, .large, .fraction(0.3), .height(240)])`: the heights the sheet rests at, as written (empty: the
     /// sheet is as tall as its content, or its room).
     pub detents: Vec<Detent<'a>>,
+    /// `.presentationDetents(detents)` of a `[PresentationDetent]` value: the heights it holds when it is drawn.
+    pub detents_value: Option<&'a Expr>,
     /// `.presentationDetents(…, selection: $detent)`: the binding of the detent it rests at, both ways.
     pub detent_selection: Option<&'a Expr>,
 }
@@ -49,6 +51,9 @@ pub(crate) struct Presentation<'a> {
 pub(crate) enum Chosen<'a> {
     Token(&'static str),
     When(&'a Expr, Box<Chosen<'a>>, Box<Chosen<'a>>),
+    /// Any other expression of the token's type (`let sizing: SheetSizing`, `.sizing(sizing)`): the backend's value of it
+    /// (Kotlin's `SheetSizing`, SwiftUI's `Tokens.SheetSizing`), which the language has typed.
+    Value(&'a Expr),
 }
 
 impl<'a> Chosen<'a> {
@@ -61,13 +66,18 @@ impl<'a> Chosen<'a> {
                 Box::new(Self::parse(then, tokens, what)?),
                 Box::new(Self::parse(otherwise, tokens, what)?),
             )),
-            _ => token(e)
-                .and_then(|t| tokens.iter().find(|(written, _)| *written == t))
-                .map(|(_, name)| Chosen::Token(name))
-                .ok_or_else(|| {
-                    let names: Vec<&str> = tokens.iter().map(|(_, n)| *n).collect();
-                    format!("{what} other than {} (or a condition choosing between them)", names.join(", "))
-                }),
+            _ => match token(e) {
+                None => Ok(Chosen::Value(e)),
+                Some(t) => tokens
+                    .iter()
+                    .find(|(written, _)| *written == t)
+                    .map(|(_, name)| Chosen::Token(name))
+                    .ok_or_else(|| {
+                        let mut names: Vec<&str> = tokens.iter().map(|(_, n)| *n).collect();
+                        names.dedup();
+                        format!("{what} other than {}", names.join(", "))
+                    }),
+            },
         }
     }
 
@@ -79,42 +89,68 @@ impl<'a> Chosen<'a> {
                 (Some(x), Some(y)) if x == y => Some(x),
                 _ => None,
             },
+            Chosen::Value(_) => None,
         }
     }
 
     /// The choice as the backend's expression: each token as `leaf` writes it, a condition as `if (c) a else b` (Kotlin) or
     /// `(c ? a : b)` (Swift), its condition as `cond` writes it.
+    /// A value is written by `value` from its expression's text (Kotlin's `.token` where the runtime takes the string).
     pub fn render(
         &self,
         cond: &mut dyn FnMut(&Expr) -> String,
         leaf: &dyn Fn(&str) -> String,
+        value: &dyn Fn(String) -> String,
         kotlin: bool,
     ) -> String {
         match self {
             Chosen::Token(t) => leaf(t),
             Chosen::When(c, a, b) => {
                 let c = cond(c);
-                let (a, b) = (a.render(cond, leaf, kotlin), b.render(cond, leaf, kotlin));
+                let (a, b) = (a.render(cond, leaf, value, kotlin), b.render(cond, leaf, value, kotlin));
                 if kotlin { format!("(if ({c}) {a} else {b})") } else { format!("({c} ? {a} : {b})") }
             }
+            Chosen::Value(e) => value(cond(e)),
         }
     }
 
-    /// Whether it is `token`, as the backend's Boolean: `true`/`false` when it always or never is, else the condition's choice.
-    /// A choice between two branches that are and are not `token` is the condition itself (`(c)`, or `!(c)` the other way round).
-    pub fn is(&self, token: &str, cond: &mut dyn FnMut(&Expr) -> String, kotlin: bool) -> String {
-        match (self.always(token), self) {
-            (Some(b), _) => b.to_string(),
-            (None, Chosen::When(c, a, b)) if a.always(token).is_some() && b.always(token).is_some() => {
+    /// Whether it is `token`, as the backend's Boolean: `true`/`false` when it always or never is, the condition itself where
+    /// the branches are and are not `token` (`(c)`, or `!(c)` the other way round), a value compared with it (`(v) ==
+    /// SheetSizing.fill`, `leaf` writing the token), else the condition's choice of those.
+    pub fn is(
+        &self,
+        token: &str,
+        cond: &mut dyn FnMut(&Expr) -> String,
+        leaf: &dyn Fn(&str) -> String,
+        kotlin: bool,
+    ) -> String {
+        if let Some(b) = self.always(token) {
+            return b.to_string();
+        }
+        match self {
+            Chosen::Value(e) => format!("(({}) == {})", cond(e), leaf(token)),
+            Chosen::When(c, a, b) if a.always(token).is_some() && b.always(token).is_some() => {
                 if a.always(token) == Some(true) {
                     format!("({})", cond(c))
                 } else {
                     format!("!({})", cond(c))
                 }
             }
-            (None, _) => self.render(cond, &|t| (t == token).to_string(), kotlin),
+            Chosen::When(c, a, b) => {
+                let c = cond(c);
+                let (a, b) = (a.is(token, cond, leaf, kotlin), b.is(token, cond, leaf, kotlin));
+                if kotlin { format!("(if ({c}) {a} else {b})") } else { format!("({c} ? {a} : {b})") }
+            }
+            Chosen::Token(_) => unreachable!("a token always is or is not"),
         }
     }
+}
+
+/// The tokens of `set`, each by the name Bloom writes it (`.top`) and the spec's string, for [`Chosen::parse`].
+pub(crate) fn set_tokens(set: &str) -> Vec<(&'static str, &'static str)> {
+    bloom_lang::backend::swift_names(set)
+        .filter_map(|name| bloom_lang::backend::swift_token(set, name).map(|token| (name, token)))
+        .collect()
 }
 
 /// One of `.presentationDetents`'s detents (the standard library's `PresentationDetent`).
@@ -123,6 +159,8 @@ pub(crate) enum Detent<'a> {
     Large,
     /// A share of the window's height.
     Fraction(&'a Expr),
+    /// A `PresentationDetent` value in the list (`[.medium, custom]`): its kind and value read when it is drawn.
+    Value(&'a Expr),
     /// A height in points.
     Height(&'a Expr),
 }
@@ -140,11 +178,15 @@ impl<'a> Detent<'a> {
                 (ExprKind::ImplicitMember(name), [arg]) if arg.label.is_none() && name.name == "height" => {
                     Ok(Self::Height(&arg.value))
                 }
-                _ => {
+                (ExprKind::ImplicitMember(_), _) => {
                     Err("a native sheet detent other than .medium, .large, .fraction(…) or .height(…)".into())
                 }
+                _ => Ok(Self::Value(expr)),
             },
-            _ => Err("a native sheet detent other than .medium, .large, .fraction(…) or .height(…)".into()),
+            ExprKind::ImplicitMember(_) => {
+                Err("a native sheet detent other than .medium, .large, .fraction(…) or .height(…)".into())
+            }
+            _ => Ok(Self::Value(expr)),
         }
     }
 }
@@ -207,6 +249,7 @@ impl<'a> Presentation<'a> {
             scrollable: None,
             max_height_ratio: None,
             detents: Vec::new(),
+            detents_value: None,
             detent_selection: None,
         };
         match options {
@@ -272,10 +315,13 @@ impl<'a> Presentation<'a> {
                 "maxHeightRatio" => sheet.max_height_ratio = first,
                 "presentationDetents" => {
                     let mut positional = modifier.args.iter().filter(|a| a.label.is_none());
-                    let Some(ExprKind::List(items)) = positional.next().map(|a| &a.value.kind) else {
-                        return Err("native sheet detents that are not a list literal".into());
-                    };
-                    sheet.detents = items.iter().map(Detent::parse).collect::<Result<_, _>>()?;
+                    match positional.next().map(|a| &a.value) {
+                        Some(Expr { kind: ExprKind::List(items), .. }) => {
+                            sheet.detents = items.iter().map(Detent::parse).collect::<Result<_, _>>()?;
+                        }
+                        Some(list) => sheet.detents_value = Some(list),
+                        None => return Err("`.presentationDetents` with no detents".into()),
+                    }
                     for arg in modifier.args.iter().filter(|a| a.label.is_some()) {
                         match arg.label.as_ref().map(|l| l.name.as_str()) {
                             Some("selection") => sheet.detent_selection = Some(&arg.value),
@@ -314,10 +360,10 @@ pub(crate) struct PopoverPresentation<'a> {
     /// The popover's children: its arguments, then its trailing block.
     pub views: Vec<&'a Expr>,
     pub block: Option<&'a [Stmt]>,
-    /// `top` or `bottom` (the default).
-    pub side: Option<&'a str>,
-    /// `start` (the default), `center` or `end`.
-    pub align: Option<&'a str>,
+    /// `top` or `bottom` (the default), written, chosen by a condition or a `FloatingSide` value.
+    pub side: Option<Chosen<'a>>,
+    /// `start` (the default), `center` or `end`, the same way.
+    pub align: Option<Chosen<'a>>,
     pub side_offset: Option<&'a Expr>,
     pub align_offset: Option<&'a Expr>,
     pub label: Option<&'a Expr>,
@@ -351,9 +397,18 @@ impl<'a> PopoverPresentation<'a> {
         for (name, modifier, _) in chain.mods {
             let first = modifier.args.first().map(|a| &a.value);
             match name.name.as_str() {
+                // Never dropped: a token outside its set is refused, and any other expression is the value it holds.
                 "side" => {
-                    out.side = first.and_then(token);
-                    out.align = modifier.args.get(1).and_then(|a| token(&a.value));
+                    let side = first.ok_or("a popover's `.side` with no side")?;
+                    out.side = Some(Chosen::parse(side, &set_tokens("floatingSide"), "a popover's side")?);
+                    out.align = match modifier.args.get(1) {
+                        Some(a) => Some(Chosen::parse(
+                            &a.value,
+                            &set_tokens("floatingAlign"),
+                            "a popover's alignment",
+                        )?),
+                        None => None,
+                    };
                 }
                 "sideOffset" => out.side_offset = first,
                 "alignOffset" => out.align_offset = first,

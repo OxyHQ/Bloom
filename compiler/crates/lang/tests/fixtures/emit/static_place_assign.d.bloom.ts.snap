@@ -1,0 +1,22 @@
+import type { Observable } from "@oxy.so/bloom-language/dom";
+export interface Session {
+  beforeSignOut: (() => Promise<void>) | undefined;
+  signedIn: boolean;
+}
+export declare const Session: new () => Session;
+export declare const Session$$shared: Session;
+export declare function Session$$init(): Session;
+export interface Camera extends Observable {
+  open: boolean;
+}
+export declare const Camera: new () => Camera;
+export declare const Camera$$shared: Camera;
+export declare function Camera$$init(): Camera;
+export interface Push {
+}
+export declare const Push: new () => Push;
+export declare const Push$$shared: Push;
+export declare function Push$$init(): Push;
+export declare function Push$start(self: Push, who: string): Promise<void>;
+export declare function Push$leave(self: Push, who: string): Promise<void>;
+export declare function Push$show(self: Push, on: boolean): void;
