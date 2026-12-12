@@ -191,6 +191,9 @@ jobs:
       # scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8).
       - name: Shell scripts brace a variable before text; ship.sh takes a UTF-8 locale
         run: node --test scripts/test-ship.mjs
+      # scripts/sync-shared-checkout.sh fails loudly: a deleted upstream, a conflicting hunk (a stale copy of origin/bloom was synced to in silence).
+      - name: The shared-checkout sync fails loudly
+        run: bash scripts/test-sync-shared-checkout.sh
       - run: bun install --frozen-lockfile --ignore-scripts
       # Biome formatting + lint (config: biome.json), before the slower build.
       # Call the installed binary by path: a bare `bunx biome` that misses the
