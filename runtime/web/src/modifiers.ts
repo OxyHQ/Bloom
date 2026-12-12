@@ -6,6 +6,7 @@
 // section) is that element's `$own` handler.
 
 import { glass } from './glass';
+import { innerControl } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { bind, el, element, heighten, insert, widen, type Child, type Node } from './core';
@@ -1154,6 +1155,8 @@ export function m$onDoubleTap(
     'click',
     (event) => {
       if (replaying || e.getAttribute('aria-disabled') === 'true') return;
+      // A tap on a control inside the view is the control's, at once: no double tap of the view, no wait (`inner-press.ts`).
+      if (innerControl(event, e)) return;
       if (event.detail >= 2) {
         clearTimeout(timer);
         timer = undefined;
@@ -1235,11 +1238,23 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
   pressRuns.set(e, press);
   e.addEventListener('click', (event) => {
     if (e.getAttribute('aria-disabled') === 'true') return;
-    if (linkAround(e)) {
+    const link = linkAround(e);
+    // The innermost pressable takes the press, as a native nested press does (`inner-press.ts`): a click on a control in the
+    // view's content (a ⋯ menu's trigger, a Follow button, a link) is that control's, and neither the view's press nor its link runs.
+    const inner = innerControl(event, e);
+    if (inner) {
+      // A link inside the view opens; any other control keeps the view's own link shut.
+      const anchor = inner.closest('a[href]');
+      if (link && !(anchor && anchor !== e && e.contains(anchor))) event.preventDefault();
+      return;
+    }
+    if (link) {
       if (isModifiedClick(event)) return;
       event.preventDefault();
+    } else if (e.parentElement?.closest('a[href]')) {
+      // A link around the pressable (a row's own) is not followed either: the press is this view's.
+      event.preventDefault();
     }
-    // The innermost pressable takes the press, as a native nested press does.
     event.stopPropagation();
     press();
   });
@@ -1379,6 +1394,13 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
     event.stopPropagation();
     if (e.getAttribute('aria-disabled') === 'true') {
       event.preventDefault();
+      return;
+    }
+    // A control in the linked view (a row's ⋯ menu, its Follow button) takes the click: the link does not open (`inner-press.ts`).
+    const inner = event.target === a ? null : innerControl(event, e);
+    if (inner) {
+      const anchor = inner.closest('a[href]');
+      if (!(anchor && anchor !== a && a.contains(anchor))) event.preventDefault();
       return;
     }
     // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.

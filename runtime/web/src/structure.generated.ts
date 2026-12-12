@@ -1551,7 +1551,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-sortable-chip-dragging{opacity:0.85;cursor:grabbing}
 .bl-sortable-chip-row[aria-disabled=true]>.bl-sortable-chip{touch-action:auto}
 .bl-fade{transition:opacity 150ms ease-out}
-.bl-fade:is(.bl-pressable,button,a):active:not(:disabled,[aria-disabled=true]){opacity:var(--bl-fade, 0.2);transition:none}
+.bl-fade:is(.bl-pressable,button,a):active:not(:disabled,[aria-disabled=true],:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):active)){opacity:var(--bl-fade, 0.2);transition:none}
 @media(prefers-reduced-motion:reduce){.bl-fade{transition:none}}
 :root .bl-button.bl-button.bl-inverted{--bl-btn-bg: color-mix(in srgb, var(--foreground) 72%, transparent);--bl-btn-fg: var(--background);--bl-btn-bd: transparent;--bl-btn-bw: 0px;--bl-btn-h: color-mix( in srgb, color-mix(in srgb, var(--foreground) 88%, var(--background)) 72%, transparent );--bl-btn-a: color-mix( in srgb, color-mix(in srgb, var(--foreground) 76%, var(--background)) 72%, transparent );--bl-btn-d: color-mix( in srgb, color-mix(in srgb, var(--foreground) 40%, var(--background)) 72%, transparent );--bl-btn-dfg: color-mix(in srgb, var(--background) 70%, var(--foreground))}
 [data-bl-id=sidebar-item],[data-bl-id=sidebar-logo],[data-bl-id=sidebar-collapse]{cursor:pointer;outline:none;text-decoration:none;transition:background-color 300ms ease-in-out,border-color 150ms ease,box-shadow 150ms ease}
@@ -1634,7 +1634,7 @@ a.bl-button[aria-disabled=true]{--bl-fill: var(--bl-btn-d);color:var(--bl-btn-df
 .bl-li-supporting{display:-webkit-box;overflow:hidden;white-space:pre-line;font-size:13px;line-height:18px;color:var(--muted-foreground);-webkit-box-orient:vertical;-webkit-line-clamp:var(--bl-li-lines, 1)}
 .bl-li-trailing{display:flex;flex:none;align-items:center}
 .bl-li-pressable{cursor:pointer}
-.bl-li-pressable:active:not(.bl-li-disabled),.bl-li-active{background:var(--bl-li-selected)}
+.bl-li-pressable:active:not(.bl-li-disabled,:has(:is(button,a[href],input,select,textarea,summary,label,[role=button],[role=link],[role=menuitem],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=option],[role=slider]):active)),.bl-li-active{background:var(--bl-li-selected)}
 .bl-li-pressable:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
 .bl-li-disabled{opacity:0.5;pointer-events:none}
 .bl-bottom-avatar{display:flex;width:24px;height:24px}

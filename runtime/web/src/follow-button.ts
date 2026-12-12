@@ -8,8 +8,8 @@
 //             semibold by default through the Button's `.weight`.
 //   paint     `subtle` and `support` at `sm` by default (each of `.style`, `.tint`, `.size`, `.shape` the Button's own); while
 //             following, the Button's `.pressed` paint (`bl-pressed`: the rest fill 8% toward black, as Android's `selected`).
-//   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: it never
-//             reaches a pressable around it (a row's `.onPress`), as the old kit's `preventParentActions`.
+//   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: a pressable
+//             around it (a row's `.onPress`) leaves a click on a control to the control (`inner-press.ts`).
 //   a11y      a switch, checked while following, named by `accessibilityLabel` (else the label shown) and described by its hint.
 //
 // The record may itself be a getter: the compiler hands `$r(() => ({ label: …, accessibilityLabel: `${name}` }))` when a field reads
@@ -137,8 +137,7 @@ export function FollowButton(
   option(options.disabled, (v) => {
     disabled = !!v;
   });
-  e.addEventListener('click', (event) => {
-    event.stopPropagation();
+  e.addEventListener('click', () => {
     if (disabled || loading) return;
     void binding[1](!on);
   });

@@ -4,6 +4,7 @@
 
 import { glass } from './glass';
 import { bind, type Child, el, insert, variant } from './core';
+import { innerControl } from './inner-press';
 import { Icon, own, type BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
 
@@ -186,6 +187,8 @@ export function ListItem(title?: Value<string>): BloomElement {
       if (name && !e.hasAttribute('aria-label')) e.setAttribute('aria-label', name);
       e.addEventListener('click', (event) => {
         if (e.getAttribute('aria-disabled') === 'true') return;
+        // A control in the row (its trailing button, a menu's trigger) takes its own click (`inner-press.ts`).
+        if (innerControl(event, e)) return;
         event.stopPropagation();
         const run = $v(action);
         if (run) void run();
