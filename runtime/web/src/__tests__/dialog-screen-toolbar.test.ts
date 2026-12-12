@@ -12,6 +12,8 @@ import {
   Text,
   TopToolbar,
 } from '../index';
+import { DOM_STRUCTURE } from '../structure.generated';
+import { LARGE_TITLE_LINKED } from '../top-toolbar';
 
 test("a screen's top toolbar in a dialog ends with the dialog's close, given when it opens and to a screen that comes in later", async () => {
   const [open, setOpen] = $signal(false);
@@ -54,6 +56,31 @@ test("a large title is the screen's first row with its second line, and the bar'
   expect(small.getAttribute('aria-level')).toBe('2');
   expect(small.style.opacity).toBe('0');
   screen.remove();
+});
+
+test("with view timelines the bar's title is the stylesheet's to fade (its large title's timeline): no scroll listener, no inline opacity", () => {
+  (globalThis as { CSS?: unknown }).CSS = {
+    supports: (condition: string) => condition === LARGE_TITLE_LINKED,
+  };
+  const listen = jest.spyOn(document, 'addEventListener');
+  try {
+    const bar = m$titleDisplay(TopToolbar('Manage your account'), 'large');
+    const screen = m$topToolbar(ScrollView(Text('Rows')), bar);
+    document.body.append(screen);
+    expect(listen.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0);
+    expect(bar.querySelector<HTMLElement>('.bl-top-toolbar-title')!.style.opacity).toBe('');
+    screen.remove();
+  } finally {
+    listen.mockRestore();
+    delete (globalThis as { CSS?: unknown }).CSS;
+  }
+  // The stylesheet asks the browser the same question, and animates the bar's title on the large title's timeline over the same range.
+  const part = DOM_STRUCTURE.split('\n').find((line) => line.includes('--bl-large-title'))!;
+  expect(part.startsWith(`@supports ${LARGE_TITLE_LINKED}{`)).toBe(true);
+  expect(part).toContain(
+    'animation-timeline:--bl-large-title;animation-range:exit calc(35% - 20px) exit calc(90% - 20px)',
+  );
+  expect(part).toContain('view-timeline-inset:var(--bl-chrome-top, 0px) 0px');
 });
 
 test('a toolbar with no title draws no large one, and a Back the program computes comes and goes with its action', async () => {

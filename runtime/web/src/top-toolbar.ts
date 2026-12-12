@@ -154,6 +154,17 @@ export function watchMedia(toolbar: HTMLElement): () => void {
   };
 }
 
+/**
+ * What the large title's fade needs from the browser (`nodes.css`, `.bl-top-toolbar-large-title`): view timelines, their scope, their inset and a range
+ * offset in a calc. The same condition as the stylesheet's `@supports`, kept equal by a test.
+ */
+export const LARGE_TITLE_LINKED =
+  '(animation-timeline: view()) and (timeline-scope: --bl-large-title) and (view-timeline-inset: 0px) and (animation-range: exit calc(35% - 20px))';
+const largeTitleLinked = (): boolean =>
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports(LARGE_TITLE_LINKED);
+
 export function TopToolbar(title?: Child): BloomElement {
   const topToolbar: BloomElement = el('header', 'bl-top-toolbar');
   const row = el('div', 'bl-top-toolbar-row');
@@ -179,7 +190,9 @@ export function TopToolbar(title?: Child): BloomElement {
   topToolbar.appendChild(row);
   // `.titleDisplay(.large)`: the large title (the old kit's `DialogLargeTitle`, iOS's): the title, and the second line under it, are the screen's first
   // row (`attachTopToolbar` puts it under the toolbar, in the flow of what scrolls the screen), and the bar's title fades in as the large one passes under the
-  // bar: from 35 % of the large title's height scrolled, over the next 55 % (`revealTitle`). The large title is the screen's heading; the bar's is the second.
+  // bar: from 35 % of the large title's height scrolled, over the next 55 %. The large title is the screen's heading; the bar's is the second. The fade is
+  // `nodes.css`'s, a scroll-driven animation on the large title's view timeline: nothing here runs as the page scrolls. Only a browser without view timelines
+  // (`LARGE_TITLE_LINKED`: Firefox, still) keeps `revealTitle`, a scroll listener that measures both boxes.
   const large = el('div', 'bl-top-toolbar-large');
   const largeTitle = el('div', 'bl-top-toolbar-large-title');
   largeTitle.setAttribute('role', 'heading');
@@ -336,6 +349,7 @@ export function TopToolbar(title?: Child): BloomElement {
           return;
         }
         mirrorLarge();
+        if (largeTitleLinked()) return;
         heading.style.opacity = '0';
         // Whatever scrolls the screen (the window, a dialog's or a sheet's body, a pane): a scroll does not bubble, so it is heard on its way down.
         const d = topToolbar.ownerDocument;
