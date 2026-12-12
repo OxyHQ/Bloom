@@ -330,6 +330,18 @@ impl Emitter<'_> {
             {
                 format!("({} as JSONValue)", self.call(e, call))
             }
+            // `Array.encode(items, codec)`: the array's type written out (`[String].encode(…)`), so Swift never infers `Element`.
+            ExprKind::Call(call)
+                if matches!(&call.callee.kind, ExprKind::Field(base, f) if f.name == "encode"
+                    && matches!(&base.kind, ExprKind::Name(n) if n == "Array"))
+                    && call.args.len() == 2
+                    && self
+                        .type_at(call.args[0].value.span)
+                        .is_some_and(|t| t.starts_with('[') && t.ends_with(']') && !t.contains(':')) =>
+            {
+                let t = self.swift_type_text(self.type_at(call.args[0].value.span).unwrap_or_default());
+                format!("{t}.encode({})", self.args(call))
+            }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             ExprKind::If(i) => {

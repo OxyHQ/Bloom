@@ -35,5 +35,5 @@ nonisolated public struct Profile: Codable, Equatable, Sendable {
 }
 
 nonisolated public func signUpFields(_ name: String, _ languages: [String]) -> OrderedDictionary<String, JSONValue> {
-  return (["username": (String.encode(name) as JSONValue), "languages": Array.encode(languages, (String.encode as (String) -> JSONValue))] as OrderedDictionary)
+  return (["username": (String.encode(name) as JSONValue), "languages": [String].encode(languages, (String.encode as (String) -> JSONValue))] as OrderedDictionary)
 }
