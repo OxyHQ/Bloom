@@ -12,12 +12,18 @@ import BloomTheme
     #expect(theme.colors.background == BloomTheme.resolve(preset: .blue, mode: .light).colors.background)
   }
 
+  /// The DOM's numbers (`buildThemeFromSeed` against `buildTheme("blue", "dark")`): a contrast level
+  /// moves the roles the engine solves (the subtle primary's text, the error family); the primary,
+  /// the text and the background are the policy's tones, which no contrast moves.
   @Test func aTunedPresetIsItsSeedsRecipeAndAContrastOfZeroChangesNothing() {
     let preset = BloomTheme.resolve(preset: .blue, mode: .dark)
     let flat = BloomRecipe(preset: .blue, contrast: 0).theme(mode: .dark)
-    #expect(flat.colors.primary == preset.colors.primary)
+    #expect(flat.colors == preset.colors)
     let high = BloomRecipe(preset: .blue, contrast: 1).theme(mode: .dark)
-    #expect(high.colors.primary != preset.colors.primary || high.colors.text != preset.colors.text)
+    #expect(high.colors.primarySubtleForeground == "rgb(231 241 255)")
+    #expect(high.colors.destructive == "rgb(255 236 233)")
+    #expect(high.colors.negativeForeground == "rgb(0 0 0)")
+    #expect(high.colors.primary == preset.colors.primary && high.colors.text == preset.colors.text)
   }
 
   @Test func aPinnedAccentChangesTheSecondaryFamily() {

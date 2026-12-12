@@ -167,20 +167,19 @@ persistence (`persistence.ts`).
 
 ### Byte-identical, tested against the TS goldens
 
-- The port is correct when it produces the TS goldens byte for byte:
-  `src/theme/__tests__/fixtures/color-engine-golden.json` (every seed × variant × scheme) and
-  `src/theme/__tests__/__fixtures__/golden-resolved-tokens.json` (every preset, light and dark,
-  `generate-theme-golden.ts`). The Kotlin test (JVM, `bloom-ui`'s unit tests) and the Swift test
-  read those same files from the repo; there is no native copy of a golden.
+- The port is correct when it produces the TS goldens byte for byte, frozen in
+  `runtime/theme-engine/test/goldens`: `color-engine-golden.json` (every seed × variant × scheme),
+  `golden-resolved-tokens.json` (every preset, light and dark, as the DOM's `getResolvedTokens`
+  resolves them) and `native-*-golden.jsonl`. The Kotlin test (JVM, `bloom-ui`'s unit tests) and the
+  Swift test read those same files from the repo; there is no native copy of a golden.
 - Floating point: the engine's maths runs in IEEE doubles on every platform. Kotlin uses
   `StrictMath` (fdlibm) for `pow`, `cbrt`, `atan2`, `exp`, `log`, so a value that rounds at a hex
   boundary rounds the same as on Hermes and V8. Darwin's libm and glibc both differ from V8 in the
   last ulp for those functions, so the Swift engine vendors the fdlibm functions it calls: Linux
   and Apple give V8's bits. A golden mismatch is a failing test, never a tolerance.
-- A golden either lane needs beyond these (ambient, contrast, scopes) is written by a TS script
-  into `src/theme/__tests__/fixtures/`, so both lanes read the same file.
-- A colour-policy change is rebased the way it is today (`generate-theme-golden.ts`, on
-  purpose, never in prebuild), and the native tests follow the new golden with no native edit.
+- The ambient, contrast and scope cases (`native-*-golden.jsonl`) were written by the TypeScript
+  engine that every port was held to, which is gone; like the other files beside them they are
+  frozen, so both lanes read the same file and a port that drifts fails.
 
 ### The API
 

@@ -1,19 +1,19 @@
-// The goldens are the TypeScript's own output, read from the repo (there is no Swift copy):
-// src/theme/__tests__/fixtures/*.json(l) and __fixtures__/golden-resolved-tokens.json. This
+// The goldens are the TypeScript engine's own output, read from the repo (there is no Swift copy):
+// runtime/theme-engine/test/goldens, beside the ones the Bloom engine is held to. This
 // file is an order-preserving JSON reader and a writer that prints exactly what
 // `JSON.stringify` prints, so a test compares text, never a tolerance.
 import Foundation
 @testable import BloomTheme
 
-/// The repository root, from this file's path (Tests/BloomThemeTests/ → … → the repo).
-let repoRoot: URL = {
+/// The colour engine's goldens, from this file's path (runtime/ios/Tests/BloomThemeTests/ → runtime/).
+let goldensDirectory: URL = {
   var url = URL(fileURLWithPath: #filePath)
-  for _ in 0..<9 { url.deleteLastPathComponent() }
-  return url
+  for _ in 0..<4 { url.deleteLastPathComponent() }
+  return url.appendingPathComponent("theme-engine/test/goldens")
 }()
 
-func repoText(_ path: String) throws -> String {
-  try String(contentsOf: repoRoot.appendingPathComponent(path), encoding: .utf8)
+func goldenText(_ file: String) throws -> String {
+  try String(contentsOf: goldensDirectory.appendingPathComponent(file), encoding: .utf8)
 }
 
 /// A JSON value with its object members in document order.
@@ -215,7 +215,7 @@ struct GoldenLine {
 }
 
 func goldenLines(_ file: String) throws -> [GoldenLine] {
-  try repoText("src/theme/__tests__/fixtures/" + file).split(separator: "\n").map { line in
+  try goldenText(file).split(separator: "\n").map { line in
     let text = String(line)
     guard let marker = text.range(of: ",\"output\":") else { throw JS.ParseError.noOutput(text) }
     let head = try JS.parse(String(text[..<marker.lowerBound]) + "}")
