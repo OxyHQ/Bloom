@@ -745,6 +745,19 @@ impl Emitter<'_> {
         match &e.kind {
             ExprKind::Closure(c) => self.closure(c, e.span, self.indent),
             ExprKind::Name(_) => self.fn_reference(e).unwrap_or_else(|| self.expr(e)),
+            // A type's codec handed on (`Array.encode(languages, String.encode)`): Swift also sees the curried `encode(to:)` of `T`,
+            // and with it Xcode 26's checker could not infer the array's `Element` ("generic parameter 'Element' could not be
+            // inferred", OxyCore's sign-up in Gemies' iOS build). Its type names the static one.
+            ExprKind::Field(base, f)
+                if f.name == "encode"
+                    && matches!(&base.kind, ExprKind::Name(n) if n.chars().next().is_some_and(char::is_uppercase)
+                        && !matches!(n.as_str(), "Array" | "Optional" | "Dictionary" | "Set")) =>
+            {
+                // A container's codec takes its element's codec too: it stays as written.
+                let ExprKind::Name(n) = &base.kind else { unreachable!() };
+                let t = self.swift_type_text(n);
+                format!("({} as ({t}) -> JSONValue)", self.expr(e))
+            }
             // `cond ? loadMore : nil`: the method as a closure too.
             ExprKind::Ternary(c, a, b)
                 if matches!(a.kind, ExprKind::Name(_)) || matches!(b.kind, ExprKind::Name(_)) =>
