@@ -115,6 +115,14 @@ public enum LayoutDirection: Sendable { case leftToRight, rightToLeft }
 public enum ColorScheme: Sendable, Hashable { case light, dark }
 public enum ColorSchemeContrast: Sendable { case standard, increased }
 public enum Visibility: Sendable { case automatic, visible, hidden }
+/// A height a sheet rests at.
+public struct PresentationDetent: Hashable, Sendable {
+  let id: String
+  public static let medium = PresentationDetent(id: "medium")
+  public static let large = PresentationDetent(id: "large")
+  public static func fraction(_ fraction: CGFloat) -> PresentationDetent { PresentationDetent(id: "fraction \(fraction)") }
+  public static func height(_ height: CGFloat) -> PresentationDetent { PresentationDetent(id: "height \(height)") }
+}
 public struct ToolbarPlacement: Sendable {
   public static let navigationBar = ToolbarPlacement()
   public static let tabBar = ToolbarPlacement()
@@ -819,6 +827,11 @@ extension View {
   public func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> some View { self }
   public func tag<V: Hashable>(_ tag: V) -> some View { self }
   public func sheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View { self }
+  public func presentationDetents(_ detents: Set<PresentationDetent>) -> some View { self }
+  public func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View { self }
+  public func presentationDragIndicator(_ visibility: Visibility) -> some View { self }
+  public func presentationCornerRadius(_ cornerRadius: CGFloat?) -> some View { self }
+  public func presentationBackground<V: View>(alignment: Alignment = .center, @ViewBuilder content: () -> V) -> some View { self }
   public func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> some View { self }
   public func accessibilityLabel(_ label: String) -> some View { self }
   public func accessibilityHint(_ hint: String) -> some View { self }

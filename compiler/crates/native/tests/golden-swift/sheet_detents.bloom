@@ -1,0 +1,19 @@
+// A sheet's `.presentationDetents` on SwiftUI: its own sheet resting at those heights (the runtime's `BloomSheetDetent`s), the
+// selection both ways, a `PresentationDetent` value in the list or the whole list a value, and `.onDismissed` written last.
+public struct Replies: View {
+  @State var open = false
+  @State var share = false
+  @State var detent: PresentationDetent = .medium
+  let custom: PresentationDetent
+  let heights: [PresentationDetent]
+
+  var body: some View {
+    VStack { Text("x") }
+      .sheet(open, {
+        BottomSheet { Text("replies") }
+          .presentationDetents([.fraction(0.3), .medium, .large, .height(240), custom], selection: $detent)
+          .onDismissed { detent = .medium }
+      }, { onDismiss: { open = false } })
+      .sheet(share, { BottomSheet { Text("share") }.presentationDetents(heights) }, { onDismiss: { share = false } })
+  }
+}
