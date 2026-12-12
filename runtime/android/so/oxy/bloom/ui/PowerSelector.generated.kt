@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 inline fun PortablePowerSelector(level: Binding<Long>, labels: List<String>, title: String, noinline onCommit: () -> Unit, modifier: Modifier = Modifier) {
-  VStack(alignment = HAlign.center, spacing = Space._30, modifier = modifier.bloomFrame(width = Length.full).bloomPadding(Edge.horizontal, Space._28)) {
+  VStack(alignment = HAlign.center, spacing = Space._3xl, modifier = modifier.bloomFrame(width = Length.full).bloomPadding(Edge.horizontal, Space._2xl)) {
     if (!labels.isEmpty()) {
       HStack(alignment = VAlign.center, spacing = Space.xs) {
         if (!title.isEmpty()) {

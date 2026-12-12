@@ -21,8 +21,8 @@ public struct SettingsSkeleton: View {
         for index in 0..<count {
           HStack(spacing: .lg) {
             VStack(alignment: .leading, spacing: .sm) {
-              Skeleton("box").frame(width: "1/2", height: SETTINGS_SKELETON_TITLE).corner("6")
-              Skeleton("box").frame(width: "4/5", height: SETTINGS_SKELETON_LINE).corner("6")
+              Skeleton("box").frame(width: "1/2", height: SETTINGS_SKELETON_TITLE).corner(.xsPlus)
+              Skeleton("box").frame(width: "4/5", height: SETTINGS_SKELETON_LINE).corner(.xsPlus)
             }
             .grow()
             Skeleton("box").frame(width: SETTINGS_SKELETON_PILL_WIDTH, height: SETTINGS_SKELETON_PILL_HEIGHT).corner(.full)
@@ -52,7 +52,7 @@ public struct FormSkeleton: View {
       VStack(alignment: .leading, spacing: .xl) {
         for index in 0..<count {
           VStack(alignment: .leading, spacing: .sm) {
-            Skeleton("box").frame(width: "1/3", height: FORM_SKELETON_LABEL).corner("6")
+            Skeleton("box").frame(width: "1/3", height: FORM_SKELETON_LABEL).corner(.xsPlus)
             Skeleton("box").frame(width: .full, height: index == 1 ? FORM_SKELETON_AREA : FORM_SKELETON_FIELD).corner(.md)
           }
           .frame(width: .full)
@@ -82,8 +82,8 @@ public struct ListSkeleton: View {
           HStack(spacing: .md) {
             Skeleton("circle").frame(width: LIST_SKELETON_DISC, height: LIST_SKELETON_DISC)
             VStack(alignment: .leading, spacing: .sm) {
-              Skeleton("box").frame(width: "55%", height: LIST_SKELETON_TITLE).corner("6")
-              Skeleton("box").frame(width: "4/5", height: LIST_SKELETON_LINE).corner("6")
+              Skeleton("box").frame(width: "55%", height: LIST_SKELETON_TITLE).corner(.xsPlus)
+              Skeleton("box").frame(width: "4/5", height: LIST_SKELETON_LINE).corner(.xsPlus)
             }
             .grow()
           }

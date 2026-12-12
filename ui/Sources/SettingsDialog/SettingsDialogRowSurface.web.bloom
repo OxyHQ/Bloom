@@ -11,7 +11,7 @@ struct SettingsDialogRowSurface: View {
   var body: some View {
     HStack(alignment: .center, spacing: .none) { content }
     .frame(width: .full)
-    .corner("10")
+    .corner(.smPlus)
     .background(selected ? .popover : .transparent)
     .when(.hovered) { v in v.background(selected ? .popover : "popover/60") }
     .when(.focused) { v in v.ring(.primary, .thick) }

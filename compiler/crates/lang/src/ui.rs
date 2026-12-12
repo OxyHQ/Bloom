@@ -6,8 +6,8 @@ use rustc_hash::FxHashMap as HashMap;
 use std::rc::Rc;
 
 use bloom_language_compiler::spec::{
-    ELEMENT_FIELDS, MODIFIERS, NODES, NONE_MODIFIERS, NUMBER_PARAMS, NodeSpec, OBJECT_FIELDS, OBJECTS,
-    POINT_PARAMS, SIGNATURES, TOKEN_SETS,
+    CORNER_STEPS, ELEMENT_FIELDS, MODIFIERS, NODES, NONE_MODIFIERS, NUMBER_PARAMS, NodeSpec, OBJECT_FIELDS,
+    OBJECTS, POINT_PARAMS, SIGNATURES, SPACE_STEPS, STEP_MODIFIERS, TOKEN_SETS,
 };
 use bloom_language_compiler::{Doc, Tour};
 
@@ -96,6 +96,24 @@ pub fn takes_bool(set: &str) -> bool {
 /// `.supportingLines(2)` as `.supportingLines(.adaptive)`.
 pub fn takes_number(set: &str) -> bool {
     NUMBER_PARAMS.contains(&set)
+}
+
+/// The scale a modifier takes a step of and nothing in between (`spec.steps`): `padding` and a stack's
+/// spacing a step of `space`, `corner` one of `corner`.
+pub fn step_scale(modifier: &str) -> Option<&'static str> {
+    STEP_MODIFIERS.iter().find(|(name, _)| *name == modifier).map(|(_, scale)| *scale)
+}
+
+/// The step of `scale` nearest `points` and its points; halfway between two, the larger.
+pub fn nearest_step(scale: &str, points: f64) -> (&'static str, f64) {
+    let steps = if scale == "corner" { CORNER_STEPS } else { SPACE_STEPS };
+    let mut best = steps[0];
+    for &(name, value) in steps {
+        if (value - points).abs() <= (best.1 - points).abs() {
+            best = (name, value);
+        }
+    }
+    best
 }
 
 pub fn str_set(name: &str) -> Rc<StrSet> {

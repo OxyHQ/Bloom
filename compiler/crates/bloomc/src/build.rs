@@ -64,8 +64,9 @@ pub fn check(paths: &[PathBuf], jobs: usize, allow_ts_imports: bool) -> Result<b
 /// formatted; false when a file does not parse or (`check`) is not formatted.
 /// The codes whose fix-it `fmt --fix` applies: a deprecated declaration's rename
 /// (`@available(*, deprecated, renamed:)`) and `type` → `typealias` (B0951), and an unavailable
-/// one's, the toolbar rename's among them (B0952).
-const FIXED: &[&str] = &["B0951", "B0952"];
+/// one's, the toolbar rename's among them (B0952), and a number written where a step of the spacing or
+/// corner scale goes, rewritten to the nearest step (B0511).
+const FIXED: &[&str] = &["B0951", "B0952", "B0511"];
 
 /// What `migrate --from 0.x` applies after the syntax: the renames of the names the language retired
 /// (B0952: `.header` is `.topToolbar`, `Header` is `TopToolbar`), which need the file checked.

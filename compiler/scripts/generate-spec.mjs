@@ -207,6 +207,21 @@ const tokenSets = tokenSetsOf(spec);
 
 const rustStr = (s) => JSON.stringify(s);
 const rustList = (items) => `&[${items.map(rustStr).join(', ')}]`;
+/** A scale's steps, smallest first: its named rungs with a value in points (not a size named by its value, not `full`). */
+const steps = (scale) =>
+  Object.entries(scales[scale])
+    .filter(
+      ([name, value]) => typeof value === 'number' && String(value) !== name && name !== 'full',
+    )
+    .sort(([, a], [, b]) => a - b)
+    .map(
+      ([name, value]) =>
+        `    (${rustStr(name)}, ${Number.isInteger(value) ? `${value}.0` : value}),`,
+    )
+    .join('\n');
+for (const scale of ['space', 'corner'])
+  for (const modifier of spec.steps[scale])
+    if (!(modifier in modifiers)) throw new Error(`steps.${scale}: ${modifier} is no modifier`);
 const rustOption = (s) => (s ? `Some(${rustStr(s)})` : 'None');
 
 const rust = `//! ${HEADER}
@@ -255,6 +270,25 @@ pub const POINT_PARAMS: &[&str] = ${rustList(pointParams)};
 
 /// The parameters that take a whole number written out besides their tokens (\`supportingLines(2)\`, an avatar's \`.size(64)\`).
 pub const NUMBER_PARAMS: &[&str] = ${rustList(numberParams)};
+
+/// The space scale's steps and their points (\`scales.space\` less the sizes named by their value), smallest first.
+pub const SPACE_STEPS: &[(&str, f64)] = &[
+${steps('space')}
+];
+
+/// The corner scale's steps and their points (\`scales.corner\` less the runtime's radii named by their value and \`full\`), smallest first.
+pub const CORNER_STEPS: &[(&str, f64)] = &[
+${steps('corner')}
+];
+
+/// Each modifier that takes a step and nothing in between (\`steps\`), and the scale it takes one of.
+pub const STEP_MODIFIERS: &[(&str, &str)] = &[
+${['space', 'corner']
+  .flatMap((scale) =>
+    spec.steps[scale].map((modifier) => `    (${rustStr(modifier)}, ${rustStr(scale)}),`),
+  )
+  .join('\n')}
+];
 
 /// The modifiers that place, size or name a view, reading nothing where a tree starts (\`reads.nothing\`).
 pub const READS_NOTHING: &[&str] = ${rustList(spec.reads.nothing)};

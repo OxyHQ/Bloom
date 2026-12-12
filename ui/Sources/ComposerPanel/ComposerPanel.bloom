@@ -119,7 +119,7 @@ public struct ComposerPanel: View {
           return true
         }
         .padding(.horizontal, .xxs)
-        .padding(.top, "6")
+        .padding(.top, .xsPlus)
         .frame(width: .full)
       HStack(alignment: .center, spacing: .lg) {
         if !providers.isEmpty {
@@ -144,7 +144,7 @@ public struct ComposerPanel: View {
       .justify(.end)
       .frame(width: .full)
     }
-    .padding(.all, "10")
+    .padding(.all, .smPlus)
     .background(.card)
     .corner(.xxl)
     .frame(width: .full)

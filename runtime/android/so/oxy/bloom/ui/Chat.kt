@@ -103,7 +103,7 @@ private fun Bubble(
         verticalArrangement = Arrangement.spacedBy(2.dp),
       ) {
         // Inside the padding, the photo's corner is the bubble's less the nearest edge: concentric with it.
-        CompositionLocalProvider(LocalMediaRadius provides (BubbleBig - minOf(BubblePadX, BubblePadY)), LocalForeground provides ink) {
+        CompositionLocalProvider(LocalMediaRadius provides concentric(BubbleBig, minOf(BubblePadX, BubblePadY)), LocalForeground provides ink) {
           text?.invoke()
           content?.invoke()
         }

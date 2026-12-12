@@ -10,11 +10,15 @@
   ],
   "scales": {
     "space": {
+      "$comment": "Bloom's one spacing scale, on a 4-point grid: none 0, 2xs 2, xs 4, xsPlus 6, sm 8, smPlus 10, md 12, mdPlus 14, lg 16, xl 20, 2xl 24, 3xl 32, 4xl 40, 5xl 60. The three Plus steps are the half-steps the apps need (halfway to the next step); 2xs is the half-step below xs. Padding, a stack's spacing, gaps and insets take a step (or a computed number, or an app's defineTokens name); a numeric token ('13') there is an error that names the nearest step (B0511). The numeric tokens after the steps are sizes (a frame's width, a toolbar's height), which the steps do not reach. The corner scale has the same steps up to 2xl, so a corner inside a padding is the outer corner less the padding, a step itself (concentric: lg less xs is md).",
       "none": 0,
       "2xs": 2,
       "xs": 4,
+      "xsPlus": 6,
       "sm": 8,
+      "smPlus": 10,
       "md": 12,
+      "mdPlus": 14,
       "lg": 16,
       "xl": 20,
       "2xl": 24,
@@ -74,11 +78,15 @@
       "1200": 1200
     },
     "corner": {
+      "$comment": "A corner's radius: the space scale's steps up to 2xl (the same names, the same points), then 3xl (28, a sheet's and the composer's pill) and full. Concentric: a box inside another's padding rounds by the outer radius less that padding (inner = outer - padding, never below none), which `.corner(.concentric)` draws and one generated function computes on every platform (the web's and Android's `concentric`, iOS's `Scale.concentric`). The numeric tokens are the runtime's own component radii; a view's `.corner` takes a step (B0511).",
       "none": 0,
       "2xs": 2,
       "xs": 4,
+      "xsPlus": 6,
       "sm": 8,
+      "smPlus": 10,
       "md": 12,
+      "mdPlus": 14,
       "lg": 16,
       "xl": 20,
       "2xl": 24,
@@ -1438,6 +1446,30 @@
       "panelWidth",
       "tableWidth"
     ]
+  },
+  "steps": {
+    "$comment": "The modifiers that take a step of a scale and nothing in between: a padding, a stack's spacing, a gap and an inset take a step of scales.space, a corner a step of scales.corner. A numeric token written there ('13', '-6') is an error (B0511) that names the nearest step and rewrites to it (bloom fmt --fix-only); a number the view computes, an app's defineTokens name and a percentage stay. Every app and BloomUI are held to it.",
+    "space": [
+      "padding",
+      "spacing",
+      "horizontalSpacing",
+      "verticalSpacing",
+      "childSpacing",
+      "safeAreaInset",
+      "contentInset",
+      "inset",
+      "ringInset",
+      "sideGutter",
+      "contentClearance",
+      "contentMargins",
+      "gutter",
+      "panelGap",
+      "compactPadding",
+      "arrowsInset",
+      "sideOffset",
+      "alignOffset"
+    ],
+    "corner": ["corner", "cornerRadius", "barCorner", "mediaCorner"]
   },
   "numbers": {
     "$comment": "The parameters that take a whole number written out besides their tokens: a count the component takes as a number (a list row's supporting lines, 1 to 3, or adaptive to the row's width), and an avatar's diameter in points besides its rungs (the kit's Avatar took any number: `.size(64)`, or a value the view computes). The number is the runtime's own type, never a token ('2'), and its range is TypeScript's to check.",

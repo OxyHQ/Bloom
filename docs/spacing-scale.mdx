@@ -1,0 +1,48 @@
+---
+title: The spacing scale
+description: Bloom's one scale for padding, spacing, gaps, insets and corners, the concentric rule, and what `bloom check` holds apps to.
+---
+
+# The spacing scale
+
+Every padding, stack spacing, gap, inset and corner in Bloom, BloomUI and the apps is a step of one scale, so everything lines up.
+It lives in one place, `compiler/spec/language.json` (`scales.space`, `scales.corner`, `steps`), and is generated from there for the
+web (`runtime/web/src/tokens.generated.ts`), Android (`Scale.generated.kt`: `Space`, `Corner`, `concentric`) and iOS (`Tokens`,
+`Scale.concentric`).
+
+## The steps
+
+A 4-point grid, with the half-steps the apps need:
+
+| Step | Points | | Step | Points |
+| --- | --- | --- | --- | --- |
+| `none` | 0 | | `lg` | 16 |
+| `2xs` (`.xxs`) | 2 | | `xl` | 20 |
+| `xs` | 4 | | `2xl` (`.xxl`) | 24 |
+| `xsPlus` | 6 | | `3xl` (`.xxxl`) | 32 |
+| `sm` | 8 | | `4xl` (`.xxxxl`) | 40 |
+| `smPlus` | 10 | | `5xl` (`.xxxxxl`) | 60 |
+| `md` | 12 | | | |
+| `mdPlus` | 14 | | | |
+
+A `Plus` step is halfway to the next one; `2xs` is the half-step below `xs`. A padding may be negative (`"-sm"`).
+
+Corners take the same steps up to `2xl`, then `3xl` (28, a sheet's and the composer's pill) and `full`.
+
+## Concentric corners
+
+A box inside another's padding rounds by the outer corner less the padding, never below `none`; a pill stays a pill:
+`inner = outer - padding`. With the shared steps the answer is a step too: a `lg` card with `xs` padding holds `md` corners.
+`.corner(.concentric)` draws it for you; runtime code calls the generated `concentric(outer, inset)`.
+
+## What `bloom check` holds you to
+
+- `.padding`, a stack's `spacing:`, `.spacing`, the gaps and the insets (`spec.steps.space`), and `.corner`, `.cornerRadius`,
+  `.barCorner` and `.mediaCorner` (`spec.steps.corner`) take a step. A number there, written out (`12`) or as a token (`"13"`),
+  is B0511 (B0502 for a bare number): the message names the nearest step and the fix rewrites to it. `bloom fmt --fix-only`
+  applies it to a whole package.
+- A number the view computes (a thread's indent times its depth) still goes, and so does a component's own geometry, named once
+  with `defineTokens({ space: { footerInset: 64 } })` and used by its name: a value that is the component's shape, not a step.
+- The numeric tokens of `space` (`"44"`, `"320"`) are sizes: a frame's width, a toolbar's height. They are never a padding or a gap.
+- Layout is flow: stacks, `spacing:`, padding, `.sticky`. `.margin`, `.offset`, `.position` and `.zIndex` are B0508, which names
+  what to use instead.

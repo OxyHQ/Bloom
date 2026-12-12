@@ -79,16 +79,16 @@ public struct ChartRangePill: View {
   public let label: String
 
   public var body: some View {
-    HStack(alignment: .center, spacing: "6") {
+    HStack(alignment: .center, spacing: .xsPlus) {
       Icon(.calendar).size(.sm).foreground(.muted)
       Text(label).font(.body).weight(.medium).foreground(.foreground).lines(1)
     }
     .padding(.leading, .sm)
-    .padding(.trailing, "10")
+    .padding(.trailing, .smPlus)
     .frame(height: "3xl")
     .background(.mutedFill)
     .border(.border, .thin)
-    .corner("10")
+    .corner(.smPlus)
     .shrink(.never)
   }
 }
@@ -151,7 +151,7 @@ public struct ChartLegend: View {
   public var body: some View {
     HStack(alignment: .center, spacing: .lg) {
       for item in items {
-        HStack(alignment: .center, spacing: "6") {
+        HStack(alignment: .center, spacing: .xsPlus) {
           Shape("square").fill(chartColorRole(item.hue)).size(.md).corner(.xs).shrink(.never)
           Text(item.label).font(.body).foreground(.muted).lines(1).shrink(.normal)
           Text(item.value).font(.body).weight(.medium).foreground(.foreground).monospacedDigit().lines(1).shrink(.never)

@@ -106,7 +106,7 @@ public struct BarListCard: View {
       .foreground(.textTertiary)
       .lines(1)
       .shrink(.never)
-      .padding(.bottom, "10")
+      .padding(.bottom, .smPlus)
   }
 
   /// The tabs (or the one list's title) and the caption, over a rule edge to edge.
@@ -119,7 +119,7 @@ public struct BarListCard: View {
           .weight(.medium)
           .foreground(.foreground)
           .lines(1)
-          .padding(.horizontal, "10")
+          .padding(.horizontal, .smPlus)
           .padding(.vertical, .sm)
           .shrink(.normal)
       } else {
@@ -189,7 +189,7 @@ public struct BarListCard: View {
       .shrink(.never)
     }
     .justify(.between)
-    .padding(.horizontal, "10")
+    .padding(.horizontal, .smPlus)
     .frame(width: .full, height: "36")
     // The bar behind the label and the value: a Meter as tall as the row, the series colour at 14% (its emphasis at 26% hovered).
     let bar = Meter(barListFraction(item.value, top: top))

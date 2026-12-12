@@ -3,6 +3,8 @@
 // views' declared values (`.corner`, `.padding`, `.border`, and a component's own shape), recorded as they are set: nothing is measured. A view with a
 // corner of its own starts a shape; a view with padding or a border and no corner of its own passes the shape on, less its room.
 
+import { concentric } from './tokens.generated';
+
 /** A box's four edges or its four corners, in px. */
 export interface Edges {
   top: number;
@@ -35,13 +37,9 @@ const shapeOf = (e: Element): Shape => {
   return s;
 };
 
-/** A pill stays a pill (the kit's `9999` and up). */
-const PILL = 9999;
-
-/** Circular corners subtract the smaller adjacent gap and clamp at zero (the kit's `resolveConcentricCorners`). */
+/** Circular corners subtract the smaller adjacent gap and clamp at zero (the kit's `resolveConcentricCorners`): the scale's `concentric`, a pill staying a pill. */
 export function resolveCorners(corners: Corners, gap: Edges): Corners {
-  const one = (radius: number, a: number, b: number) =>
-    radius >= PILL ? radius : Math.max(0, radius - Math.min(a, b));
+  const one = (radius: number, a: number, b: number) => concentric(radius, Math.min(a, b));
   return {
     topLeft: one(corners.topLeft, gap.top, gap.left),
     topRight: one(corners.topRight, gap.top, gap.right),

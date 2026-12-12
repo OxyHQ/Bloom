@@ -187,7 +187,7 @@ public struct DataTable<Row>: View {
       }
       .grow()
       if let toolbar {
-        HStack(alignment: .center, spacing: "10") { toolbar }.wrap()
+        HStack(alignment: .center, spacing: .smPlus) { toolbar }.wrap()
       }
     }
     .wrap()

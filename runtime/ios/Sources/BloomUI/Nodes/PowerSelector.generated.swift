@@ -27,7 +27,7 @@ public struct PortablePowerSelector: View {
   let onCommit: () -> Void
 
   public var body: some View {
-    VStack(alignment: .center, spacing: 30.0) {
+    VStack(alignment: .center, spacing: .xxxl) {
       if !labels.isEmpty {
         HStack(alignment: .center, spacing: .xs) {
           if !title.isEmpty {
@@ -46,7 +46,7 @@ public struct PortablePowerSelector: View {
       .bloomForeground(.primary)
       .bloomLabel(title)
     }
-    .bloomPadding(.horizontal, 28.0)
+    .bloomPadding(.horizontal, .xxl)
     .bloomFrame(width: .full)
   }
 

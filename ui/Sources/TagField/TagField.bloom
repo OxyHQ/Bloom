@@ -128,9 +128,9 @@ public struct TagField: View {
   public var body: some View {
     let shown = offered()
     let isFull = full()
-    VStack(alignment: .leading, spacing: "6") {
+    VStack(alignment: .leading, spacing: .xsPlus) {
       InputGroup {
-        HStack(alignment: .center, spacing: "6") {
+        HStack(alignment: .center, spacing: .xsPlus) {
           for tag in tags {
             Chip(Text(tag))
               .style(.subtle)

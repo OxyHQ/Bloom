@@ -27,7 +27,7 @@ public struct SidebarLogoView: View {
     }
     .when(collapsed) { v in v.spacing(.none) }
     .frame(width: stretch ? .full : .fit)
-    .corner("10")
+    .corner(.smPlus)
     .when(.focused) { v in v.ring(.primary, .thick) }
     .id("sidebar-logo")
     .onPress(logo.onPress)

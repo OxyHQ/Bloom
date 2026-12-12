@@ -83,8 +83,11 @@ public enum Tokens {
     "none": .points(0),
     "2xs": .points(2),
     "xs": .points(4),
+    "xsPlus": .points(6),
     "sm": .points(8),
+    "smPlus": .points(10),
     "md": .points(12),
+    "mdPlus": .points(14),
     "lg": .points(16),
     "xl": .points(20),
     "2xl": .points(24),
@@ -1434,13 +1437,16 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .xs }
   }
 
-  /// `corner`: 12 token(s).
+  /// `corner`: 15 token(s).
   public enum Corner: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case none = "none"
     case xxs = "2xs"
     case xs = "xs"
+    case xsPlus = "xsPlus"
     case sm = "sm"
+    case smPlus = "smPlus"
     case md = "md"
+    case mdPlus = "mdPlus"
     case lg = "lg"
     case xl = "xl"
     case xxl = "2xl"
@@ -1458,8 +1464,11 @@ public enum Tokens {
       case .none: 0
       case .xxs: 2
       case .xs: 4
+      case .xsPlus: 6
       case .sm: 8
+      case .smPlus: 10
       case .md: 12
+      case .mdPlus: 14
       case .lg: 16
       case .xl: 20
       case .xxl: 24
@@ -1488,13 +1497,16 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .concentric }
   }
 
-  /// `cornerRadius`: 11 token(s).
+  /// `cornerRadius`: 14 token(s).
   public enum CornerRadius: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case none = "none"
     case xxs = "2xs"
     case xs = "xs"
+    case xsPlus = "xsPlus"
     case sm = "sm"
+    case smPlus = "smPlus"
     case md = "md"
+    case mdPlus = "mdPlus"
     case lg = "lg"
     case xl = "xl"
     case xxl = "2xl"
@@ -4187,8 +4199,11 @@ extension Tokens.Length {
   public static let none = Tokens.Length(token: "none", measure: .points(0))
   public static let xxs = Tokens.Length(token: "2xs", measure: .points(2))
   public static let xs = Tokens.Length(token: "xs", measure: .points(4))
+  public static let xsPlus = Tokens.Length(token: "xsPlus", measure: .points(6))
   public static let sm = Tokens.Length(token: "sm", measure: .points(8))
+  public static let smPlus = Tokens.Length(token: "smPlus", measure: .points(10))
   public static let md = Tokens.Length(token: "md", measure: .points(12))
+  public static let mdPlus = Tokens.Length(token: "mdPlus", measure: .points(14))
   public static let lg = Tokens.Length(token: "lg", measure: .points(16))
   public static let xl = Tokens.Length(token: "xl", measure: .points(20))
   public static let xxl = Tokens.Length(token: "2xl", measure: .points(24))
