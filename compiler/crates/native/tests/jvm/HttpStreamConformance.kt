@@ -38,7 +38,13 @@ fun main() {
   val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
   val finished = CountDownLatch(1)
   val disconnected = CountDownLatch(1)
-  // The body of /slow: written in three flushes, the second splitting "é" (two bytes) across the flush.
+  // The program has the first chunk in its hands: /slow writes the rest only then.
+  val firstHeard = CountDownLatch(1)
+  // Whether the program had it while the server was still writing (the server waited for it, not the other way round).
+  val heardWhileWriting = java.util.concurrent.atomic.AtomicBoolean(false)
+  // The body of /slow: written in three flushes, the second splitting "é" (two bytes) across the flush. The server writes the
+  // rest once the program has the first chunk, so the test asks what it means (the chunk came before the body was done) and not
+  // how fast it came: a cold JVM on a busy runner may take longer than any fixed time to open the connection.
   server.createContext("/slow") { exchange ->
     exchange.responseHeaders.add("content-type", "text/event-stream")
     exchange.sendResponseHeaders(200, 0)
@@ -46,9 +52,9 @@ fun main() {
     val bytes = "data: café\n\ndata: two\n".toByteArray(Charsets.UTF_8)
     val cut = bytes.indexOf(0xC3.toByte()) + 1
     out.write(bytes, 0, cut); out.flush()
-    Thread.sleep(300)
+    // A client that held the body until the end never says it heard the first chunk: the server goes on after the wait.
+    heardWhileWriting.set(firstHeard.await(30, TimeUnit.SECONDS))
     out.write(bytes, cut, bytes.size - cut); out.flush()
-    Thread.sleep(300)
     out.write("data: three".toByteArray()); out.flush()
     out.close()
     finished.countDown()
@@ -114,13 +120,15 @@ fun main() {
   val base = "http://127.0.0.1:${server.address.port}/"
   runBlocking {
     // 1. The first chunk is in the program's hands before the server has finished writing.
-    val arrivals = mutableListOf<Pair<Long, String>>()
-    val started = System.nanoTime()
-    val status = readChunks(base, "slow", null) { arrivals.add((System.nanoTime() - started) / 1_000_000 to it) }
+    val arrivals = mutableListOf<String>()
+    val status = readChunks(base, "slow", null) {
+      arrivals.add(it)
+      firstHeard.countDown()
+    }
     check("a streamed status", status, 200L)
-    check("the chunks joined are the body, the split character whole", arrivals.joinToString("") { it.second }, "data: café\n\ndata: two\ndata: three")
-    check("a chunk is never a half character", arrivals.all { !it.second.contains('�') }, true)
-    check("the first chunk arrives while the server is still writing", arrivals.first().first < 250, true)
+    check("the chunks joined are the body, the split character whole", arrivals.joinToString(""), "data: café\n\ndata: two\ndata: three")
+    check("a chunk is never a half character", arrivals.all { !it.contains('�') }, true)
+    check("the first chunk arrives while the server is still writing", heardWhileWriting.get(), true)
     check("the body arrives in more than one piece", arrivals.size >= 2, true)
     // 2. Lines are whole across chunks (\r\n and \n), and an unfinished last line comes at the end.
     val lines = mutableListOf<String>()
