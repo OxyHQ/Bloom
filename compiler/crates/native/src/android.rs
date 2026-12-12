@@ -8,6 +8,206 @@ use std::path::Path;
 use crate::Program;
 
 /// The runtime's sources, embedded so the binary writes a complete project.
+/// Whether the runtime's own Kotlin (not `TokenTypes.kt`, which declares what it lacks) declares the class, object,
+/// interface or type alias `name`.
+pub(crate) fn runtime_declares(name: &str) -> bool {
+    static DECLARED: std::sync::OnceLock<std::collections::HashSet<&'static str>> =
+        std::sync::OnceLock::new();
+    DECLARED
+        .get_or_init(|| {
+            let files =
+                RUNTIME.iter().copied().chain(STD_RUNTIME.iter().map(|(_, path, text)| (*path, *text)));
+            let mut names = std::collections::HashSet::new();
+            for (_, text) in files {
+                for line in text.lines().map(str::trim_start) {
+                    if line.starts_with("//") || line.starts_with('*') {
+                        continue;
+                    }
+                    let words: Vec<&'static str> = line
+                        .split(|c: char| !c.is_alphanumeric() && c != '_')
+                        .filter(|w| !w.is_empty())
+                        .collect();
+                    for w in words.windows(2) {
+                        if matches!(w[0], "class" | "object" | "interface" | "typealias") {
+                            names.insert(w[1]);
+                        }
+                    }
+                }
+            }
+            names
+        })
+        .contains(name)
+}
+
+/// Whether the runtime's class or object `class` has a member `member` (an enum entry, or a `val`/`fun` in its body): a token's
+/// constant (`Corner.panel`) the emitter may write only where it exists.
+pub(crate) fn runtime_member(class: &str, member: &str) -> bool {
+    let files = RUNTIME.iter().copied().chain(STD_RUNTIME.iter().map(|(_, path, text)| (*path, *text)));
+    for (_, text) in files {
+        for head in [
+            format!("class {class} "),
+            format!("class {class}("),
+            format!("class {class}{{"),
+            format!("object {class} "),
+        ] {
+            let Some(at) = text.find(&head) else { continue };
+            let Some(open) = text[at..].find('{').map(|o| at + o) else { continue };
+            let mut depth = 0usize;
+            let mut end = text.len();
+            for (i, c) in text[open..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = open + i;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let body = &text[open + 1..end];
+            let words: Vec<&str> = body
+                .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '`')
+                .filter(|w| !w.is_empty())
+                .collect();
+            let entries = body.split(';').next().unwrap_or_default();
+            let entry = entries.split(',').any(|e| {
+                e.trim().trim_matches('`').split(|c: char| !c.is_alphanumeric() && c != '_').next()
+                    == Some(member)
+            });
+            if entry
+                || words
+                    .windows(2)
+                    .any(|w| matches!(w[0], "val" | "var" | "fun") && w[1].trim_matches('`') == member)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Every Kotlin file the backend may write beside an app's: the runtime, the standard library's, the glass engine's and a
+/// widget's (Glance), whose functions an emitted call may name.
+fn runtime_texts() -> impl Iterator<Item = &'static str> {
+    RUNTIME
+        .iter()
+        .chain(ENGINE.iter())
+        .chain(WIDGET_RUNTIME.iter())
+        .chain(THEME_ENGINE.iter())
+        .map(|(_, text)| *text)
+        .chain(STD_RUNTIME.iter().map(|(_, _, text)| *text))
+}
+
+/// Whether the runtime declares a function `name` (`fun Modifier.bloomRing(`, `fun bloomTake(`): what a generic modifier call
+/// names must exist, or kotlinc fails an app that `bloom check --platform android` passed.
+pub(crate) fn runtime_function(name: &str) -> bool {
+    let (dotted, bare) = (format!(".{name}("), format!("fun {name}("));
+    runtime_texts().any(|text| {
+        text.contains(&bare)
+            || text
+                .match_indices(&dotted)
+                .any(|(at, _)| text[..at].rsplit('\n').next().is_some_and(|line| line.contains("fun ")))
+    })
+}
+
+/// The parameter names of the runtime's top-level function `name` (each overload's, together), or `None` when it has none.
+pub(crate) fn runtime_params(name: &str) -> Option<std::collections::HashSet<String>> {
+    type Cache =
+        std::sync::Mutex<std::collections::HashMap<String, Option<std::collections::HashSet<String>>>>;
+    static CACHE: std::sync::OnceLock<Cache> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(name) {
+        return hit.clone();
+    }
+    let read = read_runtime_params(name);
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(name.to_string(), read.clone());
+    read
+}
+
+fn read_runtime_params(name: &str) -> Option<std::collections::HashSet<String>> {
+    // `fun Button(` at a line's start or after its annotations and modifiers (`@Composable fun Button(`, `internal fun …`).
+    let head = format!("fun {name}(");
+    let mut found = false;
+    let mut params = std::collections::HashSet::new();
+    for text in runtime_texts() {
+        for (at, _) in text.match_indices(&head) {
+            if at > 0 && !matches!(text.as_bytes()[at - 1], b'\n' | b' ' | b'\t') {
+                continue;
+            }
+            found = true;
+            let open = at + head.len();
+            // The parameter list to its closing parenthesis: commas at its own depth split it; brackets, generics, a function
+            // type's arrow (`-> Unit`) and string literals in default values do not.
+            let mut depth = 1usize;
+            let mut current = String::new();
+            let mut parts = Vec::new();
+            let mut quoted = false;
+            let mut previous = ' ';
+            // Comments in the list (`// .foreground(c): …`) are not code: dropped before it is read.
+            let rest: String = text[open..]
+                .lines()
+                .take(200)
+                .map(|line| match line.find("//") {
+                    Some(at) if !line[..at].contains('"') => &line[..at],
+                    _ => line,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            for c in rest.chars() {
+                if quoted {
+                    if c == '"' && previous != '\\' {
+                        quoted = false;
+                    }
+                    previous = c;
+                    continue;
+                }
+                match c {
+                    '"' => quoted = true,
+                    '(' | '<' | '[' | '{' => depth += 1,
+                    '>' if previous == '-' => {}
+                    ')' | '>' | ']' | '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    ',' if depth == 1 => {
+                        parts.push(std::mem::take(&mut current));
+                        previous = c;
+                        continue;
+                    }
+                    _ => {}
+                }
+                if depth == 1 {
+                    current.push(c);
+                }
+                previous = c;
+            }
+            parts.push(current);
+            for part in parts {
+                let Some((head, _)) = part.split_once(':') else { continue };
+                if let Some(name) = head.split_whitespace().last() {
+                    params.insert(name.trim_matches('`').to_string());
+                }
+            }
+        }
+    }
+    found.then_some(params)
+}
+
+/// [`runtime_params`], for the tests.
+pub fn runtime_params_of(name: &str) -> Option<std::collections::HashSet<String>> {
+    runtime_params(name)
+}
+
+/// [`runtime_declares`], for the tests.
+pub fn runtime_declares_type(name: &str) -> bool {
+    runtime_declares(name)
+}
+
 const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/std/Std.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Std.kt")),
     ("so/oxy/bloom/std/Externs.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Externs.kt")),
@@ -1906,5 +2106,11 @@ dependencies {{
     {
         write(&dir.join("app/src/main/kotlin").join(path), text)?;
     }
+    // A Kotlin class for each token set the runtime has none for, written from the spec as the project is (never a committed
+    // copy, which every change to the spec or the runtime would leave stale).
+    write(
+        &dir.join("app/src/main/kotlin/so/oxy/bloom/tokens/TokenTypes.kt"),
+        &crate::kotlin::token_types_source(),
+    )?;
     Ok(())
 }

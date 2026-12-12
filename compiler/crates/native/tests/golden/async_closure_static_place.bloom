@@ -1,0 +1,19 @@
+// An async closure assigned through a type's static member (`Session.shared.beforeSignOut = { await … }`) is the async function the
+// place holds, as it is through a local: a `suspend` lambda, never a task fired in a view's scope (`scope.launch`, which a class has
+// not). Mention's ActivityPush bound it to a name first to compile (#2729).
+public final class Session {
+  public static let shared = Session()
+  public var beforeSignOut: (() async -> Void)? = none
+  public init() {}
+}
+
+public final class Push {
+  public static let shared = Push()
+  public init() {}
+
+  public func start(_ who: String) async {
+    Session.shared.beforeSignOut = { await Push.shared.leave(who) }
+  }
+
+  public func leave(_ who: String) async {}
+}

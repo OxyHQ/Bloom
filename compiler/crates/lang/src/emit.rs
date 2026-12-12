@@ -3237,7 +3237,16 @@ impl<'a> Emitter<'a> {
             Some((res, value)) => (res, Some(value)),
             None => match self.ck.assigns.get(&a.span).cloned() {
                 Some(res) => (res, None),
-                None => return,
+                // A statement the checker took but left no place for is never dropped: an error naming it.
+                None => {
+                    self.diagnostics.push(
+                        Diagnostic::error("B0962", a.target.span, "the compiler cannot write this assignment for the web yet")
+                            .label("its place has no write the emitter knows")
+                            .help("write it through a local (`let s = Type.shared; s.field = value`) and report the construct")
+                            .spec("43-soundness-rules"),
+                    );
+                    return;
+                }
             },
         };
         let op = match a.op {
@@ -3491,6 +3500,10 @@ impl<'a> Emitter<'a> {
                 let mut parts = Vec::new();
                 let mut target = &a.target;
                 loop {
+                    // A type's static member is the root (`Session.shared` of `Session.shared.beforeSignOut`), written by its name.
+                    if self.ck.static_place_roots.contains(&target.id) {
+                        break;
+                    }
                     match &target.kind {
                         ExprKind::Field(inner, name) => {
                             parts.push((None, Some(name.name.clone())));

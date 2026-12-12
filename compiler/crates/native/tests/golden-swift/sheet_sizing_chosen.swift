@@ -40,7 +40,7 @@ public struct HighlightSheet: View {
     .bloomDetachedSheet(isPresented: Binding(get: { creating }, set: {
       guard !$0 else { return }
       creating = false
-    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, fullScreen: (open ? false : (creating ? true : false))) {
+    }), maxWidth: BloomSheetMetrics.panelMaxWidth, material: .surface, detached: false, showDragIndicator: true, label: nil, fullScreen: (open ? false : (creating))) {
       Text("Editor")
     }
   }

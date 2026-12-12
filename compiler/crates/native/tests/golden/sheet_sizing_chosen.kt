@@ -25,7 +25,7 @@ fun HighlightSheet(modifier: Modifier = Modifier) {
   }
   BloomSheet(open = creating, onOpenChange = { _ -> ({ 
     creating = false
-})() }, detached = false, fullScreen = (if (open) false else (if (creating) true else false)), fill = (if (open) false else (if (creating) false else true))) {
+})() }, detached = false, fullScreen = (if (open) false else (creating)), fill = (if (open) false else !(creating))) {
     Text("Editor")
   }
 }

@@ -130,7 +130,7 @@ data class Record_refresh_f26634(
 @Immutable
 data class Record_dialogButton_b4550d(
   val label: String,
-  val color: Any? = null,
+  val color: so.oxy.bloom.tokens.DialogActionColor? = null,
   val onPress: Any? = null,
   val disabled: Boolean? = null,
   val loading: Boolean? = null,
