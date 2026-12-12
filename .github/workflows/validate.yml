@@ -188,6 +188,12 @@ jobs:
         run: |
           node --test scripts/test-changelog.mjs
           node scripts/changelog.mjs check
+      # A `*.generated.*` file is edited only by its generator: one this change touches that no generator writes fails
+      # (scripts/check-generated.mjs; the language job runs every generator's --check).
+      - name: No generated file edited without its generator
+        run: |
+          node --test scripts/test-check-generated.mjs
+          node scripts/check-generated.mjs --edited HEAD^
       # scripts/ship.sh runs under any locale (a bare `$name` before non-ASCII text broke it outside UTF-8).
       - name: Shell scripts brace a variable before text; ship.sh takes a UTF-8 locale
         run: node --test scripts/test-ship.mjs

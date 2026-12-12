@@ -175,7 +175,15 @@ fn a_production_build_has_none_of_the_tools() {
     fs::write(app.join("Sources/Probe/App.bloom"), APP.replace("TITLE", "prod")).unwrap();
     let build = bloom(&app, &["build", "web", "--release"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
-    let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
+    // The entry and every chunk it splits off (the runtime's lazy parts, as the paint engine's seed solving, leave the shared code
+    // in a chunk of its own).
+    let dist = app.join(".bloom/dist/web");
+    let js: String = fs::read_dir(&dist)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "js"))
+        .map(|e| fs::read_to_string(e.path()).unwrap())
+        .collect();
     for tool in [
         "$devAt",
         "$devView",
@@ -189,7 +197,7 @@ fn a_production_build_has_none_of_the_tools() {
         assert!(!js.contains(tool), "{tool} is in the production bundle");
     }
     let html = fs::read_to_string(app.join(".bloom/dist/web/index.html")).unwrap();
-    assert!(html.contains("entry.js") && !html.contains("modulepreload") && !html.contains("@dev"), "{html}");
+    assert!(html.contains("entry.js") && !html.contains("@dev"), "{html}");
     let module = fs::read_to_string(app.join(".bloom/build-dom/Sources/Probe/App.bloom.ts")).unwrap();
     assert!(!module.contains("$dev"), "{module}");
     let _ = fs::remove_dir_all(app.parent().unwrap());

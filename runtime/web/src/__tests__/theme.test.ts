@@ -94,6 +94,8 @@ describe('a seed', () => {
   it('gives the view the engine’s palette of the colour, and another colour another one', async () => {
     const [seed, setSeed] = $signal('#ff5500');
     const view = m$seed(VStack(Text('a')), seed);
+    // The seed engine is loaded when a view first asks for one (`paint-engine/seed.ts`); the view is drawn in its colour once it is here.
+    await settle();
     const first = view.getAttribute('data-bloom-scope')!;
     expect(
       document.head.querySelector(`style[data-bloom-scope-style="${first}"]`)!.textContent,

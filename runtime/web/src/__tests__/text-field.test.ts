@@ -42,7 +42,7 @@ import { TEXT_FIELD_WORDS } from '../text-field.generated';
 
 // The generator's sources: the English words (`scripts/dom/inputs.json`) and the colour and paint engine's text field geometry.
 import INPUTS from '../../scripts/dom/inputs.json';
-import { textField } from '../paint-engine.generated';
+import { textField } from '../paint-engine';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 

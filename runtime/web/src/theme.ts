@@ -4,16 +4,18 @@
 // The theme is CSS variables (`light-dark()` colours) and the paints baked from them (a surface's
 // depths, the buttons, a dialog), so a scope is the variables and paints the view's palette gives,
 // set for the view (`data-bloom-scope`), and everything inside reads them. The palette is solved here, where
-// the page runs, by Bloom's own engine (`paint-engine.generated.js`: the module the React host reads) and
-// the same `domStyleParts` that bakes the page's stylesheet, so any preset or any colour works and a page that
-// names none carries none of it. A theme on the app's root view is the page's too (its background and what
-// shows past the view), as the root's is on Android.
+// the page runs, by Bloom's own engine (`paint-engine/`) and the same `domStyleParts` that bakes the page's
+// stylesheet, so any preset or any colour works. A seed's palette (and a tuned preset's, solved as its seed) is
+// the engine's `seed.ts`, loaded when a view first asks for one: at once when the page's own colour is one
+// (what the page saved, read before the first frame), else once the first screen has settled. A theme on the
+// app's root view is the page's too (its background and what shows past the view), as the root's is on Android.
 import { onCleanup } from './reactive';
 import { isCovered, onCoveredChange } from './marks';
 import { markPageSettled, PAGE_THEME_KEY, PREPAINT_VARS } from './theme-prepaint';
 import { setPageChrome } from './browser-chrome';
-import * as engine from './paint-engine.generated';
+import * as engine from './paint-engine';
 import { domStyleParts, modeRules, scopedModes } from './paint';
+import { afterFirstScreen } from './route-views';
 import { DOM_PAINT_SPEC } from './structure.generated';
 
 type Mode = 'light' | 'dark';
@@ -102,10 +104,65 @@ const keyOf = (r: Recipe) =>
     r.contrast ?? null,
   ]);
 
+/** Whether a recipe is solved as a seed: a seed, or a preset tuned by a variant or a contrast level. */
+const solvedAsSeed = (r: Recipe) =>
+  r.seed !== undefined ||
+  (r.preset !== undefined && (r.variant !== undefined || r.contrast !== undefined));
+
+type SeedEngine = typeof import('./paint-engine/seed');
+let seedEngine: SeedEngine | undefined;
+let seedLoading: Promise<void> | undefined;
+/** What waits for the seed engine: drawn again once it is here. */
+const awaitingSeed = new Set<() => void>();
+
+/** The seed engine, asked for once; what waits for it runs when it comes. */
+function loadSeedEngine(): Promise<void> {
+  seedLoading ??= import('./paint-engine/seed').then(
+    (loaded) => {
+      seedEngine = loaded;
+      const waiting = [...awaitingSeed];
+      awaitingSeed.clear();
+      for (const run of waiting) run();
+    },
+    () => {
+      // Offline or a failed chunk: asked for again by the next view that needs it.
+      seedLoading = undefined;
+    },
+  );
+  return seedLoading;
+}
+
+/** A recipe whose palette is the seed engine's while it has not come: `then` runs once it is here. */
+function awaitsSeed(r: Recipe | undefined, then: () => void): boolean {
+  if (!r || seedEngine || !solvedAsSeed(r)) return false;
+  awaitingSeed.add(then);
+  void loadSeedEngine();
+  return true;
+}
+
+/** The page saved a colour solved as a seed: its engine is asked for now, with the page's other files, so the first frame has it. */
+function loadForSavedPage(): void {
+  try {
+    const saved = globalThis.localStorage?.getItem(PAGE_THEME_KEY);
+    const recipe = saved ? (JSON.parse(saved) as PageTheme).recipe : undefined;
+    if (recipe && solvedAsSeed(recipe)) void loadSeedEngine();
+  } catch {
+    // No storage, or nothing readable in it: a seed is asked for when a view names one.
+  }
+}
+
+let prefetching = false;
+/** A page that names colours may name a seed later (a profile's colour): its engine is asked for once the first screen has settled. */
+function prefetchSeedEngine(): void {
+  if (prefetching || seedEngine) return;
+  prefetching = true;
+  afterFirstScreen(() => void loadSeedEngine());
+}
+
 /**
  * The palette of a recipe. A preset with nothing to tune is the engine's preset (its hand-authored tokens included). One that is tuned (a variant or a
  * contrast level) is its seed's recipe, solved as a seed, so a preset whose tokens are authored (`oxy`) loses them to the engine's roles; its accents
- * pin the engine's pair (`secondaryHex`, `tertiaryHex`) when none is given.
+ * pin the engine's pair (`secondaryHex`, `tertiaryHex`) when none is given. A recipe solved as a seed needs the seed engine loaded ({@link awaitsSeed}).
  */
 function paletteOf(r: Recipe): Palette | undefined {
   let { seed, variant, secondary, tertiary } = r;
@@ -128,11 +185,13 @@ function paletteOf(r: Recipe): Palette | undefined {
     tertiary ??= recipe.tertiaryHex;
   }
   if (seed !== undefined) {
+    if (!seedEngine) return undefined;
+    const { buildThemeFromSeed, buildSeedScopeVars } = seedEngine;
     const accents = { secondarySeed: secondary, tertiarySeed: tertiary };
     const options = { seed, variant: variant as never, contrastLevel: contrast, ...accents };
     return {
-      theme: (mode) => engine.buildThemeFromSeed(seed!, mode, variant as never, contrast, accents),
-      vars: (mode) => engine.buildSeedScopeVars({ ...options, mode }),
+      theme: (mode) => buildThemeFromSeed(seed!, mode, variant as never, contrast, accents),
+      vars: (mode) => buildSeedScopeVars({ ...options, mode }),
     };
   }
   if (r.preset !== undefined) {
@@ -322,6 +381,7 @@ function syncChrome(): void {
   if (!html) return;
   const stack = claimsOn.get(html);
   const recipe = effective(html, stack?.length ? stack[stack.length - 1] : ownColour.get(html));
+  if (awaitsSeed(recipe, syncChrome)) return;
   let pair: readonly [string, string] | undefined;
   if (recipe) {
     const key = keyOf(recipe);
@@ -339,8 +399,10 @@ function syncChrome(): void {
 function recordPage(): void {
   const html = globalThis.document?.documentElement;
   if (!html) return;
-  const saved = pageTheme(html);
   markPageSettled();
+  // What the page saved stays until its own colour can be solved.
+  if (awaitsSeed(effective(html, ownColour.get(html)), recordPage)) return;
+  const saved = pageTheme(html);
   syncChrome();
   try {
     if (saved.bg || saved.scheme)
@@ -384,13 +446,27 @@ function effective(target: HTMLElement, own: Recipe | undefined): Recipe | undef
   };
 }
 
+const redraws = new WeakMap<HTMLElement, () => void>();
+/** The one redraw of a view that waits for the seed engine (once, however often it asks). */
+function redraw(target: HTMLElement): () => void {
+  let run = redraws.get(target);
+  if (!run) {
+    run = () => applyColour(target);
+    redraws.set(target, run);
+  }
+  return run;
+}
+
 function applyColour(target: HTMLElement): void {
   const stack = claimsOn.get(target);
   const own = stack?.length ? stack[stack.length - 1] : ownColour.get(target);
   const recipe = effective(target, own);
-  const palette = recipe && paletteOf(recipe);
-  if (recipe && palette) target.setAttribute('data-bloom-scope', scopeOf(recipe, palette));
-  else target.removeAttribute('data-bloom-scope');
+  // A seed's colour keeps what the view is drawn in until its engine has come, and is drawn then.
+  if (!awaitsSeed(recipe, redraw(target))) {
+    const palette = recipe && paletteOf(recipe);
+    if (recipe && palette) target.setAttribute('data-bloom-scope', scopeOf(recipe, palette));
+    else target.removeAttribute('data-bloom-scope');
+  }
   // A view that only tunes the colour in scope draws over whatever that is now: the colour around it changing (a screen's claim, the app's) draws it again.
   if (!isEmpty(own) && !hasBase(own)) target.setAttribute('data-bloom-tunes', '');
   else target.removeAttribute('data-bloom-tunes');
@@ -542,6 +618,7 @@ export function setColour(
   value: string | number | undefined,
 ): void {
   checkRecipePart(part, value);
+  prefetchSeedEngine();
   ownColour.set(target, { ...ownColour.get(target), [part]: value });
   applyColour(target);
   // A view built before it is in the page has no colour around it yet: the one it tunes is read once it is.
@@ -557,6 +634,8 @@ export function setPreset(target: HTMLElement, preset: string | undefined): void
 export function setSeed(target: HTMLElement, seed: string | undefined): void {
   setColour(target, 'seed', seed);
 }
+
+loadForSavedPage();
 
 // ---- the presets by name (`stdlib/Bloom/ColorPresets.bloom`) ----------------------------------------
 //

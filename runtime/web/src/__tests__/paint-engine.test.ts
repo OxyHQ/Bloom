@@ -1,0 +1,172 @@
+/** @jest-environment node */
+// The colour and paint engine is typed source (`src/paint-engine`), recovered from the React kit's bundle it was shipped as. This holds it to
+// what that bundle answered across its themes, keeps React out of it, and keeps what a page loads first apart from what it loads by need.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import * as core from '../paint-engine';
+import * as seed from '../paint-engine/seed';
+import { paintCases } from './paint-cases';
+
+const ENGINE = join(__dirname, '../paint-engine');
+const golden = JSON.parse(readFileSync(join(__dirname, 'paint-engine.golden.json'), 'utf8'));
+
+const sources = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? sources(path) : name.endsWith('.ts') ? [path] : [];
+  });
+
+/** The engine's modules a module reaches through its static imports (`import … from`, `export … from`), itself included. */
+function reached(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const visit = (file: string) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const text = readFileSync(file, 'utf8');
+    for (const [, spec] of text.matchAll(/^(?:import|export)\b[^'"]*?from\s+'(\.[^']+)'/gm)) {
+      const base = resolve(dirname(file), spec!);
+      const target = [`${base}.ts`, join(base, 'index.ts')].find((f) => {
+        try {
+          return statSync(f).isFile();
+        } catch {
+          return false;
+        }
+      });
+      if (target) visit(target);
+    }
+  };
+  visit(entry);
+  return new Set([...seen].map((f) => relative(ENGINE, f)));
+}
+
+it('answers what the bundle it was recovered from answered, for every preset in both schemes and for seeds over every variant and contrast', () => {
+  // A difference here is a palette or a paint that changed: if it is meant, regenerate the digests (`paintCases`) with the change.
+  expect(paintCases({ ...core, ...seed })).toEqual(golden);
+});
+
+it('imports no React and no React Native', () => {
+  for (const file of sources(ENGINE)) {
+    const code = readFileSync(file, 'utf8');
+    expect({
+      file: relative(ENGINE, file),
+      react: /from '(react|react-native)(\/[^']*)?'|require\(/.test(code),
+    }).toEqual({
+      file: relative(ENGINE, file),
+      react: false,
+    });
+  }
+});
+
+it('loads by need: a seed’s solving and the presets’ catalog are not what a page loads first', () => {
+  const first = reached(join(ENGINE, 'index.ts'));
+  expect(first.has('theme/build-theme-from-seed.ts')).toBe(false);
+  expect(first.has('seed.ts')).toBe(false);
+  expect(first.has('theme/color-preset-catalog.ts')).toBe(false);
+  // The page's runtime asks for the seed engine only with a dynamic import (`theme.ts`).
+  const theme = readFileSync(join(__dirname, '../theme.ts'), 'utf8');
+  expect(theme).toContain("import('./paint-engine/seed')");
+  expect(theme).not.toMatch(/^import[^;]*'\.\/paint-engine\/seed'/m);
+  for (const file of readdirSync(join(__dirname, '..')).filter((f) => f.endsWith('.ts'))) {
+    expect({
+      file,
+      catalog: readFileSync(join(__dirname, '..', file), 'utf8').includes('color-preset-catalog'),
+    }).toEqual({
+      file,
+      catalog: false,
+    });
+  }
+});
+
+it('names each preset in the standard library and on iOS as its catalog does', () => {
+  const { COLOR_PRESET_REGISTRY } =
+    require('../paint-engine/theme/color-preset-catalog') as typeof import('../paint-engine/theme/color-preset-catalog');
+  // What `colorPresetLabel` says without a table entry: the id's words, capitalised.
+  const capitalised = (name: string) =>
+    name
+      .split('-')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  const expected = Object.fromEntries(
+    COLOR_PRESET_REGISTRY.filter((p) => p.displayName !== capitalised(p.name)).map((p) => [
+      p.name,
+      p.displayName,
+    ]),
+  );
+  const table = (file: string) => {
+    const text = readFileSync(join(__dirname, '../../../..', file), 'utf8');
+    const block = text.split('COLOR_PRESET_DISPLAY_NAMES')[1]!.split('= [')[1]!.split('\n]')[0]!;
+    return Object.fromEntries(
+      [...block.matchAll(/"([^"]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]),
+    );
+  };
+  expect(table('stdlib/Bloom/ColorPresets.bloom')).toEqual(expected);
+  expect(table('runtime/ios/Sources/BloomUI/ColorPresets.swift')).toEqual(expected);
+});
+
+it('is the preset registry iOS reads (Presets.generated.swift): each preset’s recipe and catalog entry, in order, and who may wear it', () => {
+  const catalog =
+    require('../paint-engine/theme/color-preset-catalog') as typeof import('../paint-engine/theme/color-preset-catalog');
+  const presets =
+    require('../paint-engine/theme/color-presets') as typeof import('../paint-engine/theme/color-presets');
+  const swift = readFileSync(
+    join(__dirname, '../../../ios/Sources/BloomTheme/Generated/Presets.generated.swift'),
+    'utf8',
+  );
+  const field = (entry: string, name: string) => {
+    const m = entry.match(new RegExp(`\\b${name}: (nil|"[^"]*"|\\.[\\w]+|true|false)`));
+    const v = m?.[1];
+    return v === undefined || v === 'nil'
+      ? undefined
+      : v.startsWith('"')
+        ? JSON.parse(v)
+        : v.startsWith('.')
+          ? v.slice(1)
+          : v === 'true';
+  };
+  const entries = swift.split('ColorPresetRecipe(\n').slice(1);
+  const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+  expect(
+    entries.map((e) =>
+      [
+        'name',
+        'displayName',
+        'family',
+        'description',
+        'hex',
+        'variant',
+        'secondaryHex',
+        'tertiaryHex',
+        'pairing',
+        'featured',
+        'label',
+        'gate',
+      ].map((f) => field(e, f)),
+    ),
+  ).toEqual(
+    catalog.COLOR_PRESET_REGISTRY.map((p) => [
+      camel(p.name),
+      p.displayName,
+      p.family,
+      p.description,
+      p.hex,
+      p.variant,
+      p.secondaryHex,
+      p.tertiaryHex,
+      p.pairing,
+      p.featured,
+      p.label,
+      p.gate,
+    ]),
+  );
+  const list = (name: string) =>
+    [
+      ...(
+        swift.match(new RegExp(`static let ${name}: \\[AppColorName\\] = \\[([^\\]]*)\\]`))?.[1] ??
+        ''
+      ).matchAll(/\.(\w+)/g),
+    ].map((m) => m[1]);
+  expect(list('freeColorNames')).toEqual(presets.FREE_COLOR_NAMES.map(camel));
+  expect(list('handleColorNames')).toEqual(presets.HANDLE_COLOR_NAMES.map(camel));
+  expect(list('premiumColorNames')).toEqual(presets.PREMIUM_COLOR_NAMES.map(camel));
+  expect(list('colorPlaygroundNames')).toEqual(catalog.COLOR_PLAYGROUND_NAMES.map(camel));
+});

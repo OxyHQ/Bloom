@@ -13,7 +13,7 @@ import {
   type AvatarShapeId,
 } from './catalog-ids';
 import { CHARACTER_COLORS } from './character-colors';
-import { normalizeAvatarSkinColor } from '../paint-engine.generated';
+import { normalizeAvatarSkinColor } from '../paint-engine/agent-avatar/skin-color';
 import { CHARACTER_PRESET_DEFAULTS } from './character-preset-defaults';
 
 /**

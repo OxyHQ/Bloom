@@ -4,7 +4,7 @@
 // the paths of frame N. The format is documented in docs/avatars-2026-12.md.
 
 import { ACCOUNT_COLORS } from './agent-avatar-account-colors.generated';
-import { normalizeAvatarSkinColor } from './paint-engine.generated';
+import { normalizeAvatarSkinColor } from './paint-engine/agent-avatar/skin-color';
 import { AGENT_AVATAR_FILES } from './agent-avatar-files';
 
 /** The window an avatar is drawn through: a square round the figures of the 320 canvas. */
