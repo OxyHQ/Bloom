@@ -619,7 +619,9 @@ private object ScrollInsetSlot
  * binding as [position]. On a list that does not page, [position] is a request: the row whose id
  * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
  * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
- * again. An id no row has yet waits for the rows to arrive.
+ * again. An id no row has yet waits for the rows to arrive. `.floatingContent(v)`: a view over the rows, held under the screen's top
+ * toolbar (and under a sticky row docked there) whatever the scroll, centred; it takes no room and paints nothing of its own (an
+ * "N new posts" pill), drawn by a lazy list ([FloatingOverList]).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -649,6 +651,8 @@ fun <T> VirtualList(
   keyboardNavigation: Boolean = false,
   // `.onAwayFromTop { away in … }`: told when the list leaves its top (more than a point from it) and comes back, only when that changes.
   onAwayFromTop: ((Boolean) -> Unit)? = null,
+  // `.floatingContent(pill)`: a view floating over the rows under the screen's top toolbar ([FloatingOverList]).
+  floatingContent: (@Composable () -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val keyed = remember(items, itemKey) {
@@ -669,7 +673,7 @@ fun <T> VirtualList(
   }
   IdentifiedVirtualList(
     keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind, onAwayFromTop,
+    paging, position, restorationKey, kind, onAwayFromTop, floatingContent,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
@@ -701,6 +705,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   restorationKey: String? = null,
   contentType: ((Int, T) -> Any?)? = null,
   onAwayFromTop: ((Boolean) -> Unit)? = null,
+  floatingContent: (@Composable () -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -709,7 +714,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, row = row)
+      IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, row = row)
     }
     return
   }
@@ -718,7 +723,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   // then, drawn as a column in the page's own scroll, with the chrome's room the page keeps.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     if (constraints.hasBoundedHeight) {
-      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, row)
+      LazyVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position, restorationKey, contentType, onAwayFromTop, floatingContent, row)
     } else {
       InlineVirtualList(items, headerContent, footerContent, emptyState, onEndReached, row)
     }
@@ -765,6 +770,7 @@ private fun <T : Identifiable> LazyVirtualList(
   restorationKey: String?,
   contentType: ((Int, T) -> Any?)?,
   onAwayFromTop: ((Boolean) -> Unit)?,
+  floatingContent: (@Composable () -> Unit)?,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val prepareSidebar = LocalSidebarPreparation.current
@@ -864,6 +870,7 @@ private fun <T : Identifiable> LazyVirtualList(
   val chromePadding = remember(chrome, listDensity, headerContent == null) {
     ChromePadding(if (headerContent == null) chrome.top - chrome.underlay else chrome.top, chrome, listDensity)
   }
+  FloatingOverList(floatingContent, state, firstSticky) {
   LazyColumn(
     modifier.fillMaxSize().then(prefetch?.viewportModifier() ?: Modifier),
     state = state,
@@ -923,6 +930,7 @@ private fun <T : Identifiable> LazyVirtualList(
     if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
   }
   }
+  }
   if (onEndReached != null) {
     val action by rememberUpdatedState(onEndReached)
     // The list's length the action last ran for: it runs again only once rows were added.
@@ -946,6 +954,39 @@ private fun <T : Identifiable> LazyVirtualList(
         action()
       }
     }
+  }
+}
+
+/**
+ * `.floatingContent(v)` over a lazy list: [floating] hangs from the line where a sticky row pins (the list's top padding, the top toolbar's
+ * foot), lowered by the height of the list's first sticky row while that row is docked there (a profile's tab strip), centred. It is no
+ * item of the list: it takes no room, has no fill and docks nothing, so the toolbar keeps its floating look and only the view's own surface
+ * shows (an "N new posts" pill). Where it rests is read when it is placed, so the scroll recomposes nothing. Without [floating] the list is
+ * drawn alone.
+ */
+@Composable
+private fun FloatingOverList(
+  floating: (@Composable () -> Unit)?,
+  state: androidx.compose.foundation.lazy.LazyListState,
+  firstSticky: String?,
+  list: @Composable () -> Unit,
+) {
+  if (floating == null) {
+    list()
+    return
+  }
+  Box(Modifier.fillMaxSize()) {
+    list()
+    Box(
+      Modifier.fillMaxWidth().layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+        val info = state.layoutInfo
+        val docked = firstSticky?.let { key -> info.visibleItemsInfo.firstOrNull { it.key == key } }
+        val held = if (docked != null && docked.offset <= 0) docked.size else 0
+        layout(placeable.width, placeable.height) { placeable.place(0, info.beforeContentPadding + held) }
+      },
+      contentAlignment = Alignment.TopCenter,
+    ) { floating() }
   }
 }
 

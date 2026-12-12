@@ -4784,6 +4784,15 @@ What fills a 160 band with no rows (a string in the muted body type).
 - Signature: `.emptyState(value: TableContent)`
 - Taken by: [tableBody](bloom-language-nodes.mdx#tablebody), [list](bloom-language-nodes.mdx#list), [virtualList](bloom-language-nodes.mdx#virtuallist)
 
+### `floatingContent`
+
+A view over a list's rows, held under the screen's top toolbar whatever the scroll (and under a row the list pins there, a profile's tab strip), centred: an "N new posts" pill. It is no row: it takes no room (it hangs from a line 0 high where the rows start), paints nothing of its own and does not dock the toolbar, so only the view's own surface shows. Where a list pins a strip under the toolbar, that strip is the bar; a view that must float over the rows is this one.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value
+- Signature: `.floatingContent(value: Child)`
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+
 ### `supporting`
 
 The line under the title.

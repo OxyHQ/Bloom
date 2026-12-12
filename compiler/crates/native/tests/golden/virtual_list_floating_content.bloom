@@ -1,0 +1,10 @@
+// A feed's "N new posts" pill (`.floatingContent`): a view over the rows, held under the screen's top toolbar, that takes no room.
+public struct Feed: View {
+  let posts: [String]
+  let fresh: Int
+
+  var body: some View {
+    VirtualList(posts, { row in Text(row.item) })
+      .floatingContent(fresh > 0 ? Button("\(fresh) new posts") {} : VStack(spacing: .none) {})
+  }
+}

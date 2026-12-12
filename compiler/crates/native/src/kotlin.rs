@@ -12418,10 +12418,13 @@ impl<'a> Emitter<'a> {
                 ("Breadcrumb", "separatorView", Some(a))
                 | ("TableColumn" | "BreadcrumbItem", "prefix", Some(a)) => self.view_arg(&a.value, indent),
                 // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
-                // drawn as the list's first or last item, or in place of its rows when it has none.
-                ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {
-                    self.view_arg(&a.value, indent)
-                }
+                // drawn as the list's first or last item, or in place of its rows when it has none;
+                // `.floatingContent(pill)` floats over the rows under the screen's top toolbar.
+                (
+                    "VirtualList",
+                    "headerContent" | "footerContent" | "emptyState" | "floatingContent",
+                    Some(a),
+                ) => self.view_arg(&a.value, indent),
                 // `.onEndReached(load, 2)`: the action, and how many viewports before the end.
                 ("VirtualList" | "ScrollView", "onEndReached", _) => {
                     let action = match m.trailing.as_deref() {

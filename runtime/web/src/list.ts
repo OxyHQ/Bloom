@@ -4,7 +4,8 @@
 // screens away gives its content back (its DOM, its listeners, its computations) and holds the height it had, and it
 // draws again when it comes near (`windowRows`). Off screen a row is `content-visibility: auto`, and
 // `.estimatedItemSize` is the size a row that was never drawn holds. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
-// runs once each time the scroll reaches the end of a list that has grown since.
+// runs once each time the scroll reaches the end of a list that has grown since. `.floatingContent` is a view over the rows, held under the screen's top toolbar,
+// that takes no room and paints nothing of its own (an "N new posts" pill).
 
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
@@ -201,8 +202,36 @@ export function VirtualList<T>(
   const body = el('div', 'bl-vlist-body');
   const empty = el('div', 'bl-vlist-empty');
   const footer = el('div', 'bl-vlist-footer');
-  header.hidden = footer.hidden = empty.hidden = true;
-  e.append(header, body, empty, footer);
+  // `.floatingContent(view)`: a line 0 high where the rows start, held at the chrome's foot (`nodes.css`), the view hanging from it over the rows.
+  const floating = el('div', 'bl-vlist-floating');
+  header.hidden = footer.hidden = empty.hidden = floating.hidden = true;
+  e.append(header, floating, body, empty, footer);
+  // The rows the list pins under the toolbar, and how tall each is: a floating view rests under them (`--bl-vlist-held`), not over a profile's tab strip.
+  const held = new Map<Element, number>();
+  let heldSizes: ResizeObserver | undefined;
+  const holdUnder = (content: Element): (() => void) => {
+    if (floating.hidden || typeof ResizeObserver === 'undefined') return () => {};
+    const sum = () => {
+      let height = 0;
+      for (const h of held.values()) height += h;
+      if (height > 0) e.style.setProperty('--bl-vlist-held', `${height}px`);
+      else e.style.removeProperty('--bl-vlist-held');
+    };
+    heldSizes ??= new ResizeObserver((entries) => {
+      for (const entry of entries)
+        if (held.has(entry.target))
+          held.set(entry.target, entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+      sum();
+    });
+    held.set(content, 0);
+    heldSizes.observe(content);
+    return () => {
+      heldSizes?.unobserve(content);
+      held.delete(content);
+      sum();
+    };
+  };
+  onCleanup(() => heldSizes?.disconnect());
   let key: ((item: T, index: number) => unknown) | undefined;
   let reached: (() => unknown) | undefined;
   let reachedAt = -1;
@@ -260,7 +289,7 @@ export function VirtualList<T>(
     // A pinned row is marked by its place, so a move of the list moves the mark with the row's index. While it is held it tells its screen's
     // toolbar when it docks (`dock.ts`); the observer lasts as long as the row is pinned, not as long as its index stays the same. A list with no
     // `.stickyIndices` (its chain has run when the rows start) gives its rows nothing to watch.
-    const held =
+    const pin =
       pinned === undefined ? undefined : $derive(() => ($v(pinned) ?? []).includes(index()));
     // The row's content, in a root of its own: given back when the row is far from the screen, drawn again when it comes near, in the context it was
     // built in. A pinned row, and one holding the focus, keeps it. Its `@State`s are the row's for its key (`row-state.ts`): drawn again, it is
@@ -289,7 +318,7 @@ export function VirtualList<T>(
         keys?.drawn(slot);
       },
       release: (height) => {
-        if (!release || (held && untrack(held)) || slot.contains(slot.ownerDocument.activeElement))
+        if (!release || (pin && untrack(pin)) || slot.contains(slot.ownerDocument.activeElement))
           return;
         if (height > 0) {
           heights += height;
@@ -306,7 +335,7 @@ export function VirtualList<T>(
       rows.delete(slot);
       release?.();
     });
-    if (windowed && shown && !(held && untrack(held))) {
+    if (windowed && shown && !(pin && untrack(pin))) {
       batch.push({ slot, content });
       if (batch.length === 1) queueMicrotask(settleBatch);
     } else {
@@ -316,15 +345,17 @@ export function VirtualList<T>(
     }
     // A pinned row is `display: contents` (`data-pinned`): the row's own content is what sticks (`data-sticky`), and the mark that docks the toolbar is its sibling in the flow,
     // at the place the content has before it is held: a mark inside the sticky box would stick with it, and a view timeline never sees it leave.
-    if (!held) return slot;
+    if (!pin) return slot;
     effect(() => {
-      if (!held()) return;
+      if (!pin()) return;
       const content = untrack(() => slot.firstElementChild);
       slot.setAttribute('data-pinned', '');
       content?.setAttribute('data-sticky', 'top');
       const unmark = watchDock(slot);
+      const unhold = content ? holdUnder(content) : () => {};
       onCleanup(() => {
         unmark();
+        unhold();
         // A content another list holds now (a strip a screen hands to each of its kept tabs) is that list's to pin: it keeps its mark.
         if (content?.parentElement === slot) content.removeAttribute('data-sticky');
         slot.removeAttribute('data-pinned');
@@ -457,6 +488,7 @@ export function VirtualList<T>(
     headerContent: view(header),
     footerContent: view(footer),
     emptyState: view(empty),
+    floatingContent: view(floating),
     itemKey: (k: (item: T, index: number) => unknown) => {
       key = k;
     },

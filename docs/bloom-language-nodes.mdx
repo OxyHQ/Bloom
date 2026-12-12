@@ -3163,6 +3163,7 @@ Modifiers:
 - [`.headerFitsContent()`](bloom-language-modifiers.mdx#headerfitscontent) `()`: The header is its content's height and the list's width: its container neither grows nor shrinks and stretches across (`ListHeaderComponentStyle`'s `flexGrow: 0, flexShrink: 0, alignSelf: 'stretch'`), so the engine never stretches it to the viewport and the row after it (a sticky one) starts under it.
 - [`.footerContent()`](bloom-language-modifiers.mdx#footercontent) `(value: Child)`
 - [`.emptyState()`](bloom-language-modifiers.mdx#emptystate) `(value: Child)`
+- [`.floatingContent()`](bloom-language-modifiers.mdx#floatingcontent) `(value: Child)`: A view over the rows, held under the screen's top toolbar (and under a row the list pins there), centred; it takes no room, paints nothing and docks nothing (an "N new posts" pill).
 - [`.tuning()`](bloom-language-modifiers.mdx#tuning) `(value: VirtualListTuning)`: The engine's tuning knobs, honoured by the engine that knows them.
 - [`.screen()`](bloom-language-modifiers.mdx#screen) `(options?: VirtualListScreen)`: The list is its screen's scroller, without a `ScrollView` around it: the header's fade, the bottom bar's fold, the reselect and the insets bind to it (Bloom's `screen`, `{}` by default). It must be inside a screen.
 - [`.scrollbar()`](bloom-language-modifiers.mdx#scrollbar) `(value: ScrollbarVisibility)`: When the native scroll indicator shows (`never` hides it); on the web the screen's scroller owns the bar.
