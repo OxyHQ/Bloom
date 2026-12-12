@@ -31,7 +31,7 @@ fun Shortcuts(locked: Boolean, modifier: Modifier = Modifier) {
     BloomShortcut("g", command = true, control = false, option = false, shift = true, global = true, textFields = false, enabled = !(locked), action = ({ 
     count = Math.addExact(count, 100L)
 }))
-    Text("Tap", modifier = Modifier.bloomOnPress({ 
+    Text("Tap", modifier = Modifier.bloomFocusLook().bloomOnPress({ 
     count = Math.addExact(count, 1000L)
 }))
     BloomShortcut("j", command = false, control = false, option = false, shift = false, global = false, textFields = false, enabled = true, action = ({ 

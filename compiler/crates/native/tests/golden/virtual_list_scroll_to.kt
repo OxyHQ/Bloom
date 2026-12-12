@@ -20,7 +20,7 @@ fun Profile(name: String, entries: List<Entry>, modifier: Modifier = Modifier) {
   var top by remember { mutableStateOf<String?>(null) }
   var refreshing by remember { mutableStateOf(false) }
   VirtualList(entries, row = { row ->
-    Text(row.item.text, modifier = Modifier.bloomOnPress({ 
+    Text(row.item.text, modifier = Modifier.bloomFocusLook().bloomOnPress({ 
     top = "\u0000tabs"
 }))
   }, headerContent = {

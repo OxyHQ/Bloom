@@ -1,0 +1,268 @@
+package so.oxy.bloom.ui
+
+// The D-pad's focus (`docs/tv.mdx` §2), SwiftUI's names: `.focusable()`, `.focusSection()`, `.defaultFocus()`, the remote's keys
+// (`.onMoveCommand`, `.onPlayPauseCommand`, `.onExitCommand`) and the focus look every focusable view wears. A phone driven by touch sees
+// none of it: the look and the default focus wait for a key's focus (Compose's keyboard input mode: a TV's D-pad, a keyboard).
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.TraversableNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.findNearestAncestor
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/**
+ * `.focusable()`: a stop for the D-pad that is not a press (a card that only shows). `.focusable(false)` takes the view out of the focus
+ * order and keeps its press (a pressable whose action another control already offers). A press is a stop already: the compiler writes
+ * no `.focusable()` beside one.
+ */
+fun Modifier.bloomFocusable(enabled: Boolean = true): Modifier =
+  if (enabled) focusable() else focusProperties { canFocus = false }
+
+/**
+ * `.focusSection()`: a group the D-pad enters as one (a row of cards, a rail, a control bar). Coming back into it returns to the view
+ * that had the focus when it left; the first time, to its `.defaultFocus()` view, else to the nearest in the move's direction.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+fun Modifier.bloomFocusSection(): Modifier = composed {
+  val section = remember { FocusSection() }
+  this.then(FocusSectionElement(section)).focusRestorer(section.preferred ?: FocusRequester.Default).focusGroup()
+}
+
+/**
+ * `.defaultFocus()`: where the focus starts. In a `.focusSection()` it is where the section's first entry goes; elsewhere (a screen's
+ * first stop, a section as a whole) it takes the focus when it is first drawn, once, while keys drive the app. Once is kept with the
+ * view's saved state, so a row a list composes again as it scrolls back does not take the focus a second time. `false` takes none.
+ */
+fun Modifier.bloomDefaultFocus(enabled: Boolean = true): Modifier = if (!enabled) this else composed {
+  val requester = remember { FocusRequester() }
+  val link = remember { DefaultFocusLink(requester) }
+  var taken by rememberSaveable { mutableStateOf(false) }
+  val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  LaunchedEffect(keys, taken) {
+    if (!keys || taken) return@LaunchedEffect
+    // A frame later the view is laid out (the node attached and found its section): a view in a section is only its fallback.
+    withFrameNanos {}
+    if (link.inSection) return@LaunchedEffect
+    if (runCatching { requester.requestFocus() }.getOrDefault(false)) taken = true
+  }
+  this.focusRequester(requester).then(DefaultFocusElement(link))
+}
+
+/**
+ * A screen of a navigation stack as one focus section (the stack's layers): when it comes back in front (Back took the screen over it
+ * away) while keys drive the app, the focus goes back to the view in it that had it, as it left. A screen pushed in front starts where
+ * its `.defaultFocus()` says.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun Modifier.screenFocus(inFront: Boolean): Modifier = composed {
+  val requester = remember { FocusRequester() }
+  val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  val was = remember { booleanArrayOf(inFront) }
+  LaunchedEffect(inFront) {
+    val back = inFront && !was[0]
+    was[0] = inFront
+    if (!back || !keys) return@LaunchedEffect
+    // A frame later the screen is placed again (a covered layer is not), so its views can take the focus.
+    withFrameNanos {}
+    runCatching { requester.requestFocus() }
+  }
+  this.focusRequester(requester).focusRestorer().focusGroup()
+}
+
+/** `.onMoveCommand`'s value: the D-pad's or the arrow keys' four directions (SwiftUI's `MoveCommandDirection`, the spec's set). */
+enum class MoveCommandDirection { up, down, left, right }
+
+/** The direction a key moves, none for any other key. */
+internal fun moveCommandDirection(key: Key): MoveCommandDirection? = when (key) {
+  Key.DirectionUp -> MoveCommandDirection.up
+  Key.DirectionDown -> MoveCommandDirection.down
+  Key.DirectionLeft -> MoveCommandDirection.left
+  Key.DirectionRight -> MoveCommandDirection.right
+  else -> null
+}
+
+/** The remote's play/pause button, and a keyboard's play and pause keys (`.onPlayPauseCommand`). */
+internal fun isPlayPause(key: Key): Boolean = key == Key.MediaPlayPause || key == Key.MediaPlay || key == Key.MediaPause
+
+/**
+ * `.onMoveCommand { direction in … }`: a move of the D-pad (or an arrow key) while the focus is in the view runs [action] with its
+ * direction, and is the view's: the focus does not move. A key held repeats.
+ */
+fun Modifier.bloomOnMoveCommand(action: (MoveCommandDirection) -> Unit): Modifier = onKeyEvent { event ->
+  val direction = moveCommandDirection(event.key) ?: return@onKeyEvent false
+  if (event.type == KeyEventType.KeyDown) action(direction)
+  true
+}
+
+/** `.onPlayPauseCommand { … }`: the remote's play/pause while the focus is in the view. */
+fun Modifier.bloomOnPlayPauseCommand(action: () -> Unit): Modifier = onKeyEvent { event ->
+  if (!isPlayPause(event.key)) return@onKeyEvent false
+  if (event.type == KeyEventType.KeyDown) action()
+  true
+}
+
+/**
+ * `.onExitCommand { … }`: the remote's Back (and a keyboard's Escape) while the focus is in the view runs [action] in place of the
+ * screen's Back. Back reaches the app as the platform's back, not as a key (predictive back), so it is a back handler enabled while
+ * the focus is inside the view and its screen is in front.
+ */
+fun Modifier.bloomOnExitCommand(action: () -> Unit): Modifier = composed {
+  val run by rememberUpdatedState(action)
+  var inside by remember { mutableStateOf(false) }
+  BackHandler(enabled = inside && LocalBackInFront.current) { run() }
+  this.onFocusChanged { inside = it.hasFocus }.onKeyEvent { event ->
+    if (event.key != Key.Escape) return@onKeyEvent false
+    if (event.type == KeyEventType.KeyDown) run()
+    true
+  }
+}
+
+/**
+ * The focus look (`docs/tv.mdx` §2): while a key's focus is on the press or the `.focusable()` the compiler puts it around, the view
+ * grows by [FocusLook.scale] and draws a ring of [FocusLook.ring] in the foreground colour inside its edge, concentric with its corner;
+ * it is drawn over its neighbours meanwhile. No shadow, no glow. The chain's outermost modifier, so the view's clip does not cut it.
+ */
+fun Modifier.bloomFocusLook(corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier = composed {
+  this.then(FocusLookElement(corner, cornerSide, Colors.foreground))
+}
+
+/** A section's state: the `.defaultFocus()` view inside it, its first entry's target. */
+internal class FocusSection {
+  var preferred: FocusRequester? by mutableStateOf(null)
+}
+
+/** What a `.defaultFocus()` view knows of where it is: in a section (its fallback), or alone (it takes the focus). */
+internal class DefaultFocusLink(val requester: FocusRequester) {
+  var inSection = false
+}
+
+private const val FOCUS_SECTION_KEY = "so.oxy.bloom.FocusSection"
+
+private data class FocusSectionElement(val section: FocusSection) : ModifierNodeElement<FocusSectionNode>() {
+  override fun create() = FocusSectionNode(section)
+  override fun update(node: FocusSectionNode) {
+    node.section = section
+  }
+}
+
+private class FocusSectionNode(var section: FocusSection) : Modifier.Node(), TraversableNode {
+  override val traverseKey: Any = FOCUS_SECTION_KEY
+}
+
+private data class DefaultFocusElement(val link: DefaultFocusLink) : ModifierNodeElement<DefaultFocusNode>() {
+  override fun create() = DefaultFocusNode(link)
+  override fun update(node: DefaultFocusNode) {
+    node.link = link
+  }
+}
+
+private class DefaultFocusNode(var link: DefaultFocusLink) : Modifier.Node() {
+  private var section: FocusSection? = null
+
+  override fun onAttach() {
+    val found = (findNearestAncestor(FOCUS_SECTION_KEY) as? FocusSectionNode)?.section
+    section = found
+    link.inSection = found != null
+    found?.preferred = link.requester
+  }
+
+  override fun onDetach() {
+    section?.let { if (it.preferred === link.requester) it.preferred = null }
+    section = null
+  }
+}
+
+private data class FocusLookElement(val corner: Dp, val cornerSide: CornerSide, val ring: Color) :
+  ModifierNodeElement<FocusLookNode>() {
+  override fun create() = FocusLookNode(corner, cornerSide, ring)
+  override fun update(node: FocusLookNode) {
+    node.corner = corner
+    node.cornerSide = cornerSide
+    node.ring = ring
+  }
+}
+
+private class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring: Color) :
+  Modifier.Node(), FocusEventModifierNode, LayoutModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+  /** 0 at rest, 1 focused: the growth and the ring's opacity, on the `select` spring. */
+  private val shown = Animatable(0f)
+  private var focused by mutableStateOf(false)
+
+  override fun onFocusEvent(focusState: FocusState) {
+    if (!isAttached) return
+    val on = focusState.isFocused && currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard
+    if (on == focused) return
+    focused = on
+    coroutineScope.launch {
+      shown.animateTo(if (on) 1f else 0f, spring(dampingRatio = FocusLook.dampingRatio, stiffness = FocusLook.stiffness))
+    }
+  }
+
+  // Drawn over its neighbours while focused (the growth reaches past its box).
+  override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+    val placeable = measurable.measure(constraints)
+    return layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = if (focused) 1f else 0f) }
+  }
+
+  override fun ContentDrawScope.draw() {
+    val t = shown.value
+    if (t <= 0f) {
+      drawContent()
+      return
+    }
+    val content = this
+    scale(1f + (FocusLook.scale - 1f) * t) {
+      content.drawContent()
+      val w = FocusLook.ring.toPx()
+      val outline = cornerShape(concentric(corner, FocusLook.ring / 2), cornerSide)
+        .createOutline(Size(size.width - w, size.height - w), layoutDirection, this)
+      translate(w / 2, w / 2) { drawOutline(outline, ring.copy(alpha = ring.alpha * t), style = Stroke(w)) }
+    }
+  }
+}

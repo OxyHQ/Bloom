@@ -15,7 +15,7 @@ inline fun Row(title: String, dense: Boolean = false, noinline onOpen: (String) 
 }, noinline onLike: () -> Unit = { 
 }, noinline onMute: () -> Unit = { 
 }, modifier: Modifier = Modifier) {
-  Text(title, modifier = modifier.bloomOnPress({ onLike() }))
+  Text(title, modifier = modifier.bloomFocusLook().bloomOnPress({ onLike() }))
 }
 
 fun ping(text: String, loud: Boolean = false, then: () -> Unit = { 

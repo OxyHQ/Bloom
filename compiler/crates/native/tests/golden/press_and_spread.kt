@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 inline fun TermRow(label: String, noinline pressed: () -> Unit, modifier: Modifier = Modifier) {
-  HStack(alignment = VAlign.baseline, justify = Justify.between, modifier = modifier.bloomOnPress({ pressed() }, pressFade = 0.7f).bloomRole(AccessibilityRole.button).bloomPadding(Edge.vertical, Space._6).bloomFrame(minHeight = Space._44)) {
+  HStack(alignment = VAlign.baseline, justify = Justify.between, modifier = modifier.bloomFocusLook().bloomOnPress({ pressed() }, pressFade = 0.7f).bloomRole(AccessibilityRole.button).bloomPadding(Edge.vertical, Space._6).bloomFrame(minHeight = Space._44)) {
     Text(label, lines = 1L)
     Text("12 posts", foreground = Colors.muted)
   }
@@ -26,7 +26,7 @@ inline fun Section(rows: List<String>, modifier: Modifier = Modifier) {
         TermRow(row, { 
 }, modifier = Modifier.bloomMargin(Edge.leading, Space.xs))
       }
-      HStack(justify = Justify.evenly, modifier = Modifier.bloomOnPress({ 
+      HStack(justify = Justify.evenly, modifier = Modifier.bloomFocusLook().bloomOnPress({ 
 }, pressFade = 0.2f)) {
         Text("a")
         Text("b")

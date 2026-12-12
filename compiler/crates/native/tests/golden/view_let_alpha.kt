@@ -17,11 +17,11 @@ inline fun Badge(tone: String, modifier: Modifier = Modifier) {
 @Composable
 fun TrendRow(showBorder: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier) {
   if (showBorder) {
-    HStack(alignment = VAlign.center, modifier = modifier.bloomOnPress({ onPress() }).bloomBorder(Colors.border, BorderWidth._0_5, BorderEdge.bottom).bloomPadding(Edge.vertical, (if (showBorder) Space.md else Space._6))) {
+    HStack(alignment = VAlign.center, modifier = modifier.bloomFocusLook().bloomOnPress({ onPress() }).bloomBorder(Colors.border, BorderWidth._0_5, BorderEdge.bottom).bloomPadding(Edge.vertical, (if (showBorder) Space.md else Space._6))) {
       Text("trend")
     }
   } else {
-    HStack(alignment = VAlign.center, modifier = modifier.bloomOnPress({ onPress() }).bloomPadding(Edge.vertical, (if (showBorder) Space.md else Space._6))) {
+    HStack(alignment = VAlign.center, modifier = modifier.bloomFocusLook().bloomOnPress({ onPress() }).bloomPadding(Edge.vertical, (if (showBorder) Space.md else Space._6))) {
       Text("trend")
     }
   }

@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 fun Title(modifier: Modifier = Modifier) {
   var title by remember { mutableStateOf<String?>(null) }
   val trimmed = title?.trimmed()
-  Text(trimmed ?: "none", modifier = modifier.bloomOnPress({ 
+  Text(trimmed ?: "none", modifier = modifier.bloomFocusLook().bloomOnPress({ 
     title = " Loaded "
 }))
 }

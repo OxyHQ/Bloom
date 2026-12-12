@@ -128,6 +128,14 @@ export {
   m$pinch,
   type PinchValue,
 } from './gestures';
+export {
+  m$defaultFocus,
+  m$focusable,
+  m$focusSection,
+  m$onExitCommand,
+  m$onMoveCommand,
+  m$onPlayPauseCommand,
+} from './focus';
 export { SortableChip, SortableChipRow } from './sortable-chip-row';
 export { CountryFlag, PhoneInput } from './phone-input';
 export { InputGroup, InputGroupAddon } from './input-group';

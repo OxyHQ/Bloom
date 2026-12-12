@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Row(title: String, subtitle: String = "", dense: Boolean = false, noinline onOpen: () -> Unit, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier) {
-    Text(title, modifier = Modifier.bloomOnPress({ onOpen() }))
+    Text(title, modifier = Modifier.bloomFocusLook().bloomOnPress({ onOpen() }))
     if (!subtitle.isEmpty()) {
       Text(subtitle, foreground = Colors.muted)
     }

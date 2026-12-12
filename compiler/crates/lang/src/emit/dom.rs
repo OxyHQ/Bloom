@@ -775,6 +775,13 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "onPinchEnded",
     // The device shaken while the view is drawn (`gestures.ts`, `devicemotion`).
     "onShake",
+    // The D-pad's focus and the remote's keys (`focus.ts`, `docs/tv.mdx`).
+    "focusable",
+    "focusSection",
+    "defaultFocus",
+    "onMoveCommand",
+    "onPlayPauseCommand",
+    "onExitCommand",
     // Whether the view is on screen past a share of it (`geometry.ts`, an `IntersectionObserver`).
     "onVisible",
     // What the view does, in a tooltip and its description (`help.ts`).
@@ -3568,6 +3575,7 @@ mod tests {
             "keyframes.ts",
             "alia-voice.ts",
             "gestures.ts",
+            "focus.ts",
             "help.ts",
             "bottom-bar.ts",
         ]

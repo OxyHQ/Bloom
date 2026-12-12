@@ -20,7 +20,7 @@ fun Meta(about: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     opened = 0L
   }
   VStack(modifier = modifier) {
-    HStack(modifier = Modifier.bloomDisabled(about == null).bloomOnPress({ openAbout() })) {
+    HStack(modifier = Modifier.bloomFocusLook().bloomDisabled(about == null).bloomOnPress({ openAbout() })) {
       Icon(Icons.flower)
       Text("Joined")
     }

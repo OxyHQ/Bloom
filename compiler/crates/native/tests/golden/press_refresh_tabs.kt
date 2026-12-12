@@ -18,7 +18,7 @@ data class Row(
 @Composable
 inline fun Inbox(rows: List<Row> = listOf<Row>(), refreshing: Boolean = false, tab: String = "all", busy: Boolean = false, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   VirtualList(rows, row = { row ->
-    Text(row.item.title, textAlign = TextAlignment.center, modifier = Modifier.bloomOnPress({ onIntent("open") }, onLongPress = { onIntent("menu") }))
+    Text(row.item.title, textAlign = TextAlignment.center, modifier = Modifier.bloomFocusLook().bloomOnPress({ onIntent("open") }, onLongPress = { onIntent("menu") }))
   }, headerContent = {
     Tabs(Binding({ tab }, { key -> onIntent(key) }), style = TabsStyle.underline) {
       TabItem("all", "All", count = 3L)

@@ -965,7 +965,7 @@ fun <T : Any> NavigationStack(
   CompositionLocalProvider(LocalStackNavigator provides nav, LocalSharedElements provides shared) {
   Box(modifier.then(touched).semantics { isTraversalGroup = true }.fillMaxSize().background(Colors.page)) {
     // The base: the root, or the tab bar's pages.
-    Layer(shown = { cover < 0 }) {
+    Layer(shown = { cover < 0 }, inFront = nav.top() == null) {
       // The window's glass of the base (its top toolbar, the bar) is out of sight once a screen is
       // pushed over it, and back once none is.
       val baseVisible = remember(nav) { { nav.entries.isEmpty() } }
@@ -984,7 +984,7 @@ fun <T : Any> NavigationStack(
     }
     for ((index, entry) in nav.entries.withIndex()) {
       key(entry.key) {
-        Layer(shown = { cover <= index }) {
+        Layer(shown = { cover <= index }, inFront = nav.top() === entry) {
           val visible = remember(entry) { { nav.entries.lastOrNull() === entry || nav.entries.indexOf(entry) == nav.entries.size - 2 && nav.entries.last().leaving } }
           val back = remember(nav, entry) { ScreenBack(nav, entry) }
           val sharedLayer = remember(entry) { SharedLayer(entry.key, { entry.out.value }, entry.sheet) }
@@ -1102,9 +1102,10 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable
-private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
+private fun Layer(shown: () -> Boolean, inFront: Boolean, content: @Composable () -> Unit) {
   Box(
-    Modifier.layout { measurable, constraints ->
+    // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
+    Modifier.screenFocus(inFront).layout { measurable, constraints ->
       if (!shown()) {
         layout(constraints.maxWidth, constraints.maxHeight) {}
       } else {

@@ -15,9 +15,9 @@ fun DetailRow(detail: Boolean, id: String, open: (String) -> Unit, modifier: Mod
     open("about")
   }
   VStack(modifier = modifier) {
-    Text("post", modifier = Modifier.bloomOnPress((if (detail) null else ({ open(id) }))))
-    Text("about", modifier = Modifier.bloomOnPress((if (detail) null else ({ openAbout() }))))
-    Text("either", modifier = Modifier.bloomOnPress((if (detail) ({ openAbout() }) else ({ open(id) }))))
+    Text("post", modifier = Modifier.bloomFocusLook().bloomOnPress((if (detail) null else ({ open(id) }))))
+    Text("about", modifier = Modifier.bloomFocusLook().bloomOnPress((if (detail) null else ({ openAbout() }))))
+    Text("either", modifier = Modifier.bloomFocusLook().bloomOnPress((if (detail) ({ openAbout() }) else ({ open(id) }))))
     ActionBar() {
       Action(Icons.barChartBox, "Insights", onPress = { open(id) })
     }
