@@ -721,7 +721,7 @@ The action that takes the initial focus and Enter.
 
 ### `buttons`
 
-The action row: Bloom's `DialogAction`s, in order.
+The action row: Bloom's `DialogAction`s, in order. A button closes the dialog, and its `onPress` runs once the dialog has gone, after `.onDismissed`, in the order the buttons were pressed, on every platform; one with `shouldCloseOnPress: false` runs its `onPress` at once and leaves the dialog up.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value

@@ -2,6 +2,8 @@
 // The display and chat nodes on the DOM: what each draws (a golden of its markup, so a change to a node's
 // structure is a change to a file a reviewer reads), and how it answers its own modifiers and its state.
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { setBavInflater } from '../agent-avatar-bav';
 
@@ -163,6 +165,17 @@ describe('Avatar', () => {
     expect(html).toContain('--bl-avatar: 40px');
     expect(html).toContain('bl-avatar-verified');
     expect(html).toContain('bl-avatar-presence-online');
+  });
+
+  it("is the spec's default with no size (xl, 40, as on Android and iOS)", () => {
+    const spec = JSON.parse(
+      readFileSync(join(__dirname, '../../../../compiler/spec/language.json'), 'utf8'),
+    );
+    const rung = spec.nodes.avatar.defaults.size as string;
+    expect(rung).toBe('xl');
+    expect(drawn(() => Avatar('', { name: 'A' }))).toContain(
+      `--bl-avatar: ${spec.scales.avatarSize[rung]}px`,
+    );
   });
 
   it('takes a diameter past the rungs, its letter 0.45 of the disc (the kit’s, an application’s 64 logo)', () => {

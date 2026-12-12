@@ -167,6 +167,16 @@ for (const [name, object] of Object.entries(objects)) {
       throw new Error(`objects.${name}.fields.${key}: unknown field type ${type}`);
   }
 }
+// A node's defaults (`avatar.defaults.size: "xl"`): what a modifier it takes is when the view sets none, a token of that modifier's set.
+for (const [kind, node] of Object.entries(nodes)) {
+  for (const [name, token] of Object.entries(withoutComment(node.defaults ?? {}))) {
+    if (!node.modifiers.includes(name))
+      throw new Error(`nodes.${kind}.defaults.${name}: the node does not list .${name}()`);
+    const set = node[name];
+    if (typeof set !== 'string' || !(tokenSetsOf(spec)[set] ?? []).includes(token))
+      throw new Error(`nodes.${kind}.defaults.${name}: ${token} is no token of its set (${set})`);
+  }
+}
 for (const [kind, node] of Object.entries(nodes)) {
   for (const [name, params] of Object.entries(node.params ?? {})) {
     if (!node.modifiers.includes(name))

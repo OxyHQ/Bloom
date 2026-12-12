@@ -239,7 +239,7 @@ public struct BloomZeroSizeLayout: Layout {
 public struct Avatar: View {
   let source: String?
   let name: String?
-  var diameter = Double(Tokens.AvatarSize.xl.value)
+  var diameter = Double(Scale.avatarDefaultSize.value)
   let initials: String?
   let initialsBackground, initialsForeground: BloomColor?
   /// `.shape(.heart)`: one of Bloom's silhouettes (`Shapes.swift`), the circle by default; the picture and the initials are cut to it.

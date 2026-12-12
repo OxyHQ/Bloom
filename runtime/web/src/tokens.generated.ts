@@ -33,3 +33,5 @@ export type VariantModifier = (typeof variantModifiers)[number];
 export const scrim: { readonly color: string; readonly alpha: number; readonly blur: number; readonly saturation: number } = {"color":"#0f0f0f","alpha":0.73,"blur":16,"saturation":1.8};
 /** Concentric corners (`spec.scales.corner`): a box inside another's padding rounds by the outer radius less the padding, never below none; a pill (`full`) stays a pill. Android's and iOS's `concentric` are the same rule. */
 export const concentric = (outer: number, inset: number): number => (outer >= 9999 ? outer : Math.max(0, outer - inset));
+/** An Avatar's diameter with no `.size` (`spec.nodes.avatar.defaults.size`, `xl`): Android's and iOS's `avatarDefaultSize` are the same rung. */
+export const avatarDefaultSize = 40;
