@@ -1180,8 +1180,13 @@ fun Video(
     if (screen.media[slot] != span) screen.media[slot] = span
   }
   if (screen != null) DisposableEffect(screen, slot) { onDispose { screen.media.remove(slot) } }
+  // In a shared view (`.sharedElement`), where the picture is drawn: its move carries it from the fit it had to this one.
+  val shared = remember(slot) { SharedMedia() }
+  shared.naturalWidth = slot.ratio
+  shared.naturalHeight = if (slot.ratio > 0f) 1f else 0f
+  shared.cover = slot.fit == ContentFit.cover
   // Clipped: a covering picture is scaled past the box (the TextureView's transform).
-  Box(modifier.then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
+  Box(modifier.sharedMedia(shared).then(watch).videoShape(slot.ratio).clipToBounds().then(placed).then(pipPlace)) {
     if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
     val bridge = slot.bridge
     if (!slot.firstFrame && bridge != null) {

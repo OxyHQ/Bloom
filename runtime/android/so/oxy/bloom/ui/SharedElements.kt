@@ -53,7 +53,68 @@ internal class SharedNode(var id: String, val layer: SharedLayer) {
 
   /** Whether its drawing has been recorded for the overlay this move: until it has, the view it leaves stays drawn. */
   var recorded = false
+
+  /** The media it shows (a `Video` in it), which says where it draws its frame: what the move carries from one fit to the other. */
+  var media: SharedMedia? = null
+
+  /** Where its media draws its frame on screen now, or none. */
+  fun content(): SharedRect? = media?.frame()
 }
+
+/**
+ * The media of a shared view: where its box is, its picture's own size and whether it fills the box (`cover`) or shows whole in it. A
+ * `Video` says so to the shared view around it ([ModifierLocalSharedNode]).
+ */
+internal class SharedMedia {
+  var coords: LayoutCoordinates? = null
+  var naturalWidth = 0f
+  var naturalHeight = 0f
+  var cover = false
+
+  fun frame(): SharedRect? {
+    val box = coords?.takeIf { it.isAttached }?.boundsInRoot() ?: return null
+    if (naturalWidth <= 0f || naturalHeight <= 0f || box.width <= 0f || box.height <= 0f) return null
+    return sharedFittedFrame(SharedRect(box.left, box.top, box.width, box.height), naturalWidth, naturalHeight, cover)
+  }
+}
+
+/** The shared view around a view (`.sharedElement`), for the media in it to say where it draws ([SharedMedia]). */
+internal val ModifierLocalSharedNode = androidx.compose.ui.modifier.modifierLocalOf<SharedNode?> { null }
+
+/** The shared view's own, given to every view in it ([ModifierLocalSharedNode]). */
+private class SharedNodeProvider(var shared: SharedNode) : Modifier.Node(), androidx.compose.ui.modifier.ModifierLocalModifierNode {
+  override val providedValues = androidx.compose.ui.modifier.modifierLocalMapOf(ModifierLocalSharedNode to shared)
+
+  fun set(next: SharedNode) {
+    shared = next
+    provide(ModifierLocalSharedNode, next)
+  }
+}
+
+private data class SharedNodeProviderElement(val node: SharedNode) : androidx.compose.ui.node.ModifierNodeElement<SharedNodeProvider>() {
+  override fun create() = SharedNodeProvider(node)
+
+  override fun update(node: SharedNodeProvider) = node.set(this.node)
+}
+
+/** The media's word to the shared view around it, as it comes into the layout. */
+private class SharedMediaReporter(var media: SharedMedia) : Modifier.Node(), androidx.compose.ui.modifier.ModifierLocalModifierNode {
+  override fun onAttach() {
+    ModifierLocalSharedNode.current?.media = media
+  }
+}
+
+private data class SharedMediaElement(val media: SharedMedia) : androidx.compose.ui.node.ModifierNodeElement<SharedMediaReporter>() {
+  override fun create() = SharedMediaReporter(media)
+
+  override fun update(node: SharedMediaReporter) {
+    node.media = media
+    if (node.isAttached) node.onAttach()
+  }
+}
+
+/** The media in a shared view: it tells the view where it draws its frame, so the move carries the picture from one fit to the other. */
+internal fun Modifier.sharedMedia(media: SharedMedia): Modifier = this.then(SharedMediaElement(media)).onPlaced { media.coords = it }
 
 /**
  * A stack's shared views. A view on a pushed screen whose id a view of the layer under it has is that view's destination: while the
@@ -109,14 +170,22 @@ internal class SharedElements(private val layerBelow: (Long) -> Long?) {
       val from = source.coords?.takeIf { it.isAttached }?.boundsInRoot() ?: continue
       val picture = node.picture?.takeIf { node.recorded } ?: continue
       if (to.width <= 0f || to.height <= 0f || from.width <= 0f || from.height <= 0f) continue
+      // The picture's media from where the view it leaves drew it to where it draws it (a video whole in its card, then filling its reel).
       val f = sharedFlightFrame(
-        from.left, from.top, from.width, from.height, to.left, to.top, to.width, to.height, source.corner, node.corner, 1f - out,
+        SharedRect(from.left, from.top, from.width, from.height),
+        SharedRect(to.left, to.top, to.width, to.height),
+        source.content(),
+        node.content(),
+        source.corner,
+        node.corner,
+        1f - out,
       )
-      val clip = RoundRect(f.clipLeft, f.clipTop, f.clipRight, f.clipBottom, CornerRadius(f.radius, f.radius))
+      val c = f.clip
+      val clip = RoundRect(c.x - origin.x, c.y - origin.y, c.x + c.width - origin.x, c.y + c.height - origin.y, CornerRadius(f.radius, f.radius))
       with(scope) {
-        translate(f.left - origin.x, f.top - origin.y) {
-          scale(f.scale, f.scale, pivot = androidx.compose.ui.geometry.Offset.Zero) {
-            clipPath(Path().apply { addRoundRect(clip) }) { drawLayer(picture) }
+        clipPath(Path().apply { addRoundRect(clip) }) {
+          translate(f.left - origin.x, f.top - origin.y) {
+            scale(f.scale, f.scale, pivot = androidx.compose.ui.geometry.Offset.Zero) { drawLayer(picture) }
           }
         }
       }
@@ -147,6 +216,7 @@ fun Modifier.bloomSharedElement(id: String, corner: Dp = 0.dp): Modifier = compo
     onDispose { elements.remove(node) }
   }
   this
+    .then(SharedNodeProviderElement(node))
     .pointerInput(elements, node) {
       awaitPointerEventScope {
         while (true) {

@@ -8,7 +8,7 @@
 import { $r, $signal, mount, Observable, Video } from '../index';
 import { morph } from '../morph';
 import { root } from '../reactive';
-import { registerSharedElement } from '../shared-element';
+import { fittedFrame, registerSharedElement, sharedFrame } from '../shared-element';
 import { setVideoDecoders, videoAttach, videoPlay } from '../video';
 import { resetAudioSession } from '../audio-session';
 
@@ -322,9 +322,9 @@ test('without View Transitions the new view is moved from the old one’s box (F
   await settle();
   expect(animate).toHaveBeenCalledTimes(1);
   const [frames] = animate.mock.calls[0] as [Keyframe[]];
-  // Covering the 100 box from its middle (150, 450): a quarter of its size, moved there, then where it is.
-  expect(frames[0]?.transform).toBe('translate(-50px, 250px) scale(0.25)');
-  expect(frames[1]?.transform).toBe('none');
+  // Covering the 100 box from its middle (150, 450): a quarter of its size, its corner there, then where it is.
+  expect(frames[0]?.transform).toBe('translate(100px, 400px) scale(0.25)');
+  expect(frames.at(-1)?.transform).toBe('none');
 
   page.hidden = true;
   feed.hidden = false;
@@ -339,4 +339,61 @@ test('without View Transitions the new view is moved from the old one’s box (F
   await settle();
   expect(animate).not.toHaveBeenCalled();
   delete (window as { matchMedia?: unknown }).matchMedia;
+});
+
+describe('a shared video changes its fit on the move’s curve (`sharedFrame`)', () => {
+  // A 9:16 video whole in a post's card (contain) opening into a reel that fills a 395 by 779 window (cover).
+  const natural = { width: 900, height: 1600 };
+  const card = { x: 11, y: 272, width: 236, height: 420 };
+  const reel = { x: 0, y: 0, width: 395, height: 779 };
+  const inCard = fittedFrame(card, natural, 'contain');
+  const inReel = fittedFrame(reel, natural, 'cover');
+  /** Where the reel's video frame lands on screen at a frame of the move. */
+  const landed = (t: number) => {
+    const f = sharedFrame(card, reel, inCard, inReel, 15, 0, t);
+    return {
+      x: f.left + (inReel.x - reel.x) * f.scale,
+      y: f.top + (inReel.y - reel.y) * f.scale,
+      width: inReel.width * f.scale,
+      height: inReel.height * f.scale,
+      clip: f.clip,
+      radius: f.radius,
+    };
+  };
+  const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(0.01);
+
+  test('fittedFrame: contain whole inside, cover past the edges, centred', () => {
+    near(inCard.width, 236);
+    near(inCard.height, 236 * (16 / 9));
+    near(inReel.height, 779);
+    near(inReel.x, (395 - 779 * (9 / 16)) / 2);
+  });
+
+  test('its first frame is the card’s own picture: the frame where the card drew it, clipped to the card at its corner', () => {
+    const at = landed(0);
+    near(at.x, inCard.x);
+    near(at.y, inCard.y);
+    near(at.width, inCard.width);
+    near(at.height, inCard.height);
+    expect(at.clip).toEqual(card);
+    expect(at.radius).toBe(15);
+  });
+
+  test('halfway the frame is halfway from contain to cover, never a jump; at the end it is the reel’s', () => {
+    const mid = landed(0.5);
+    near(mid.width, (inCard.width + inReel.width) / 2);
+    near(mid.x, (inCard.x + inReel.x) / 2);
+    const end = sharedFrame(card, reel, inCard, inReel, 15, 0, 1);
+    expect(end).toEqual({ left: 0, top: 0, scale: 1, clip: reel, radius: 0 });
+  });
+
+  test('its size grows on one curve: every step a little more, none a leap', () => {
+    let before = landed(0).width;
+    for (let k = 1; k <= 20; k++) {
+      const now = landed(k / 20).width;
+      expect(now).toBeGreaterThan(before);
+      expect(now - before).toBeLessThan((inReel.width - inCard.width) / 10);
+      before = now;
+    }
+  });
 });
