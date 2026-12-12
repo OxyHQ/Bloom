@@ -1851,17 +1851,14 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*needs:bl-deck-row*/.bl-deck-row{display:flex;flex-direction:row;align-items:stretch;flex:1 0 auto;min-width:0;height:100%;box-sizing:border-box;padding-inline-end:var(--bl-panel-gap);overflow-x:clip}
 .bl-deck-panel{display:flex;flex-direction:column;position:relative;flex:var(--bl-pgrow, 0) 0 var(--bl-pw, 390px);max-width:var(--bl-pmax, none);box-sizing:border-box;margin:var(--bl-panel-gap) 0 var(--bl-panel-gap) var(--bl-panel-gap);min-width:0;transition:flex-basis 380ms cubic-bezier(0.4,0,0.2,1),max-width 380ms cubic-bezier(0.4,0,0.2,1),margin 380ms cubic-bezier(0.4,0,0.2,1),opacity 380ms cubic-bezier(0.4,0,0.2,1)}
 .bl-deck-row>.bl-deck-panel:first-child{margin-inline-start:0}
-@starting-style{.bl-deck-row[data-deck-ready]>.bl-deck-panel{flex-basis:0px;max-width:0px;margin-inline-start:0;opacity:0}}
-@starting-style{.bl-deck-row[data-deck-ready]>.bl-deck-panel.bl-deck-ghost{flex-basis:var(--bl-pw, 390px);max-width:var(--bl-pmax, none);margin-inline-start:var(--bl-panel-gap);opacity:1}}
 .bl-deck-panel[data-closing]{flex:0 0 0px;max-width:0px;min-width:0;margin-inline:0;opacity:0;pointer-events:none}
-.bl-deck-row[data-deck-resizing]>.bl-deck-panel,.bl-deck-row[data-deck-reordering]>.bl-deck-panel{transition:none}
-.bl-deck-row[data-deck-resizing],.bl-deck-row[data-deck-reordering]{user-select:none}
+.bl-deck-row[data-deck-resizing]>.bl-deck-panel,.bl-deck-row[data-reordering]>.bl-deck-panel{transition:none}
+.bl-deck-row[data-deck-resizing],.bl-deck-row[data-reordering]{user-select:none}
+.bl-deck-panel[data-reorder-dragging]{z-index:3}
 .bl-deck-row[data-deck-resizing]{cursor:col-resize}
 .bl-deck-part{flex:var(--bl-part-w, 1) 1 0;min-height:224px;min-width:0;margin:0;transition:flex-grow 380ms cubic-bezier(0.4,0,0.2,1),margin 380ms cubic-bezier(0.4,0,0.2,1),opacity 380ms cubic-bezier(0.4,0,0.2,1)}
 .bl-deck-part[data-transient]{min-height:128px}
 .bl-deck-part+.bl-deck-part-separator+.bl-deck-part{margin-block-start:var(--bl-panel-gap)}
-@starting-style{.bl-deck-row[data-deck-ready] .bl-deck-part{flex-grow:0.0001;opacity:0}}
-@starting-style{.bl-deck-row[data-deck-ready] .bl-deck-part.bl-deck-ghost{flex-grow:var(--bl-part-w, 1);opacity:1}}
 .bl-deck-part[data-closing]{flex-grow:0.0001;min-height:0;margin-block:0;opacity:0;pointer-events:none}
 .bl-deck-panel[data-appearance=plain]>.bl-deck-part{background:transparent}
 .bl-deck-row[data-deck-resizing] .bl-deck-part{transition:none}

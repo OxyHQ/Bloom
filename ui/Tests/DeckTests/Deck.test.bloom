@@ -40,3 +40,45 @@ test("a snapshot applied from the account is not sent back, and the same value a
   deck.activate("a")
   #expect(saves.count == 1)
 }
+
+test("a move keeps every panel as it is (the same states, so nothing in them is drawn again) and saves once") {
+  let deck = DeckState(
+    key: "test.deck.move",
+    defaults: [DeckPanelState(id: "a", source: "/a"), DeckPanelState(id: "b", source: "/b"), DeckPanelState(id: "c", source: "/c")],
+  )
+  let saves = counting(deck)
+  let a = deck.find("a")
+  let b = deck.find("b")
+  let c = deck.find("c")
+  deck.move("a", to: 2)
+  #expect(deck.panels.map { p in p.id } == ["b", "c", "a"])
+  #expect(deck.panels[0] === b)
+  #expect(deck.panels[1] === c)
+  #expect(deck.panels[2] === a)
+  #expect(saves.count == 1)
+  // To where it already is: no move, nothing saved.
+  deck.move("a", to: 2)
+  #expect(saves.count == 1)
+}
+
+test("the account answering with the order just sent keeps the panels and sends nothing back") {
+  let deck = twoPanels("test.deck.echo")
+  let saves = counting(deck)
+  let a = deck.find("a")
+  deck.move("a", to: 1)
+  #expect(saves.count == 1)
+  deck.apply(deck.snapshot())
+  #expect(deck.panels.map { p in p.id } == ["b", "a"])
+  #expect(deck.panels[1] === a)
+  #expect(saves.count == 1)
+}
+
+test("a new panel's id is past the defaults' and every held one: never deck-0, never a default's that was removed") {
+  let deck = DeckState(
+    key: "test.deck.ids",
+    defaults: [DeckPanelState(id: "deck-1", source: "/a"), DeckPanelState(id: "deck-2", source: "/b"), DeckPanelState(id: "deck-3", source: "/c")],
+  )
+  deck.remove("deck-2")
+  deck.add("/d")
+  #expect(deck.panels.map { p in p.id } == ["deck-1", "deck-3", "deck-4"])
+}

@@ -1,11 +1,13 @@
 // `SortableChipRow` and `SortableChip` on the DOM (ADR 0004): a reorderable row of chips, wrapped as a profile's links are.
 // Press and drag a chip to move it (past a small threshold, so a click still opens it); the arrow keys move a focused chip
-// by one. Only the order changes: the app keeps the chips' data and draws them again in the order `.onReorder` gives it.
+// by one. Only the order changes: the app keeps the chips' data and draws them again in the order `.onReorder` gives it, and the
+// chips that changed places glide there from where they were (`reorder.ts`' `glideAfter`, what every reorderable list of Bloom shows).
 // Drawn as the Kotlin runtime draws it (`ui/SortableChipRow.kt`); its rules are `nodes.css`'s (`bl-sortable-chip-row`).
 
 import { bind, type Child, el, insert } from './core';
 import { own, type BloomElement } from './nodes';
 import { callback, type Value } from './reactive';
+import { glideAfter } from './reorder';
 
 /** Pointer travel (px) before a press becomes a drag, so a click still reaches the chip. */
 export const SORTABLE_DRAG_THRESHOLD = 6;
@@ -104,9 +106,17 @@ export function SortableChipRow(...chips: Child[]): BloomElement {
   const watch = globalThis.MutationObserver;
   if (watch) new watch(settleFocus).observe(e, { childList: true });
 
-  const commit = (from: number, to: number, key: string, refocus: boolean) => {
-    if (from < 0 || to === from) return;
-    void onReorder?.(moveItem(keysNow(), from, to));
+  /** The chips as a list whose order changes: what moved glides from where it was (a dragged chip from under the pointer) to its new place. */
+  const row = { axis: 'x' as const, items: chipsNow };
+  const commit = (from: number, to: number, key: string, refocus: boolean, before?: () => void) => {
+    if (from < 0 || to === from) {
+      if (before) glideAfter(row, before);
+      return;
+    }
+    glideAfter(row, () => {
+      before?.();
+      void onReorder?.(moveItem(keysNow(), from, to));
+    });
     // The moved chip keeps the keyboard's focus when the app draws the row again.
     if (refocus)
       queueMicrotask(() => {
@@ -190,8 +200,10 @@ export function SortableChipRow(...chips: Child[]): BloomElement {
       if (!drag) return;
       const done = drag;
       drag = null;
-      chip.classList.remove('bl-sortable-chip-dragging');
-      chip.style.removeProperty('transform');
+      const land = () => {
+        chip.classList.remove('bl-sortable-chip-dragging');
+        chip.style.removeProperty('transform');
+      };
       // The release ends a drag, not a click: the chip's own press does not run.
       const swallow = (click: Event) => {
         click.stopPropagation();
@@ -199,8 +211,10 @@ export function SortableChipRow(...chips: Child[]): BloomElement {
       };
       chip.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => chip.removeEventListener('click', swallow, { capture: true }), 0);
+      // Let go, the chip glides into its new place (or back to its own when it was cancelled or let go where it was).
       if (event.type !== 'pointercancel')
-        commit(keysNow().indexOf(done.key), done.over, done.key, false);
+        commit(keysNow().indexOf(done.key), done.over, done.key, false, land);
+      else glideAfter(row, land);
       void onDragChange?.(false);
     };
     globalThis.addEventListener('pointermove', move);

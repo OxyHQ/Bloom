@@ -6,7 +6,7 @@
 // - `DeckPanel`: a column of the row at the width its state says, holding one card or, while an engagement panel is open on it, two with a gap between.
 // - `DeckPart`: one card of a column (the shared card: `Card`, `.pinned(false)`, clipped, the frame Gemies' shell draws).
 // - `DeckSeparator`, `DeckPartSeparator`: the handle between two columns, or between the two cards of one (`role="separator"`; a drag or the arrow keys resize).
-// - `DeckHandle`: the grip that moves a panel: a drag (the others make way), or the arrow keys, Home and End.
+// - `DeckHandle`: the grip that moves a panel: a drag (the others make way), or the arrow keys, Home and End (`reorder.ts`, the gesture Bloom's lists share).
 //
 // Nothing is measured except while a gesture runs: the layout is the stylesheet's (widths are tokens, the row is a flex row), and a drag writes the one
 // width it is changing. The result of a gesture is handed back (`onResize(width)`, `onMove(index)`) for the state to hold.
@@ -14,24 +14,17 @@
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
+import { dragToReorder, moveToReorder, prefersReducedMotion, type ReorderList } from './reorder';
 import { followGrip, gripStrip, NUDGE } from './resize-handle';
 import { pathSvg } from './svg-icon';
 import { $r, $v, onCleanup, type Value, callback } from './reactive';
 
-const prefersReducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
-/** The element that scrolls the row's panels across: the page (the row is not a scroller). */
-const pageScroller = (): Element => document.scrollingElement ?? document.documentElement;
-
-/** How near the row's edge a dragged panel starts scrolling it, and the most it scrolls per frame. */
-const EDGE = 48;
-const EDGE_STEP = 24;
-/** The time a panel takes to come or go (the sheet's `380ms`), in milliseconds. */
+/** The time a panel or a card takes to come or go (the sheet's `380ms`), in milliseconds, and its curve. */
 const CLOSE_MS = 380;
+const EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 /** A panel's size is the sheet's again: no inline box left from a gesture, and no transition for the frame it takes to hand the size over. */
 function settle(panel: HTMLElement): void {
   panel.style.transition = 'none';
@@ -40,8 +33,6 @@ function settle(panel: HTMLElement): void {
   panel.style.maxWidth = '';
   requestAnimationFrame(() => requestAnimationFrame(() => (panel.style.transition = '')));
 }
-/** The time a panel takes to land in its slot, and the others to make way (the kit's). */
-const MOVE_MS = 150;
 
 /** The panels of the row a grip can move: a fixed one (`.panelGrow(false)`: the shell's main screen, first in the row) is never moved, and nothing is moved past it. */
 const panelsOf = (row: Element): HTMLElement[] =>
@@ -49,6 +40,7 @@ const panelsOf = (row: Element): HTMLElement[] =>
     (c): c is HTMLElement =>
       c instanceof HTMLElement &&
       c.classList.contains('bl-deck-panel') &&
+      !c.classList.contains('bl-deck-ghost') &&
       !c.hasAttribute('data-deck-fixed'),
   );
 
@@ -64,14 +56,51 @@ function announce(row: Element, text: string): void {
   live.textContent = text;
 }
 
+/** The size a panel, or a card, comes in from and goes out to (the sheet's `[data-closing]`). */
+const NOTHING: Record<string, Keyframe> = {
+  'bl-deck-panel': { flexBasis: '0px', maxWidth: '0px', marginInlineStart: '0px', opacity: 0 },
+  'bl-deck-part': { flexGrow: 0.0001, opacity: 0 },
+};
+
 /**
- * What goes leaves a picture of itself: a child of `holder` with class `kind` that the state took away (its element is removed, not moved: a reorder takes it out and puts it
- * back, and it is connected again when the records are delivered) is replaced by an inert clone that narrows and fades (the sheet's, `[data-closing]`) and is let go at the
- * end of the transition. Under reduced motion nothing stays. The size a thing comes and goes with is the sheet's; this only keeps its place while it goes.
+ * What comes and what goes in `holder` (its children of class `kind`), and only that: a child the state brings grows from nothing; a child it takes
+ * away leaves an inert picture of itself that narrows and fades (the sheet's, `[data-closing]`) and is let go at the end of the transition. A child
+ * that is only moved (a new order: taken out and put back, or moved in place, in one go) neither comes nor goes. Nothing plays before `ready()` (what
+ * a row is first drawn with is there from the first frame), nor under reduced motion.
  */
-function ghosts(holder: HTMLElement, kind: string): void {
+function presence(holder: HTMLElement, kind: string, ready: () => boolean): void {
   if (typeof MutationObserver === 'undefined') return;
   const watch = new MutationObserver((records) => {
+    const added = new Set<Node>();
+    const removed = new Set<Node>();
+    for (const record of records) {
+      for (const node of record.addedNodes) added.add(node);
+      for (const node of record.removedNodes) removed.add(node);
+    }
+    if (prefersReducedMotion()) return;
+    for (const node of added) {
+      if (
+        !(node instanceof HTMLElement) ||
+        !node.classList.contains(kind) ||
+        node.classList.contains('bl-deck-ghost') ||
+        removed.has(node) ||
+        node.parentNode !== holder ||
+        !ready() ||
+        typeof node.animate !== 'function'
+      )
+        continue;
+      node.animate([{ ...NOTHING[kind], offset: 0 }], { duration: CLOSE_MS, easing: EASE });
+    }
+    // What each removed node came after: a row goes node by node (its markers, its panel, its handle), so the node a panel came after may be gone too;
+    // its own record says what that one came after, back to a node that is still there.
+    const before = new Map<Node, Node | null>();
+    for (const record of records)
+      for (const node of record.removedNodes) before.set(node, record.previousSibling);
+    const anchor = (node: Node | null): Node | null => {
+      let at = node;
+      while (at && at.parentNode !== holder) at = before.has(at) ? (before.get(at) ?? null) : null;
+      return at;
+    };
     for (const record of records)
       for (const node of record.removedNodes) {
         if (
@@ -81,16 +110,13 @@ function ghosts(holder: HTMLElement, kind: string): void {
           node.classList.contains('bl-deck-ghost')
         )
           continue;
-        if (prefersReducedMotion()) continue;
         const ghost = node.cloneNode(true) as HTMLElement;
         ghost.classList.add('bl-deck-ghost');
         ghost.setAttribute('aria-hidden', 'true');
         ghost.setAttribute('inert', '');
-        const after =
-          record.previousSibling && record.previousSibling.parentNode === holder
-            ? record.previousSibling.nextSibling
-            : holder.firstChild;
-        holder.insertBefore(ghost, after);
+        // It stays where it was: after what is left of what it came after (the start of the holder when nothing is).
+        const previous = anchor(record.previousSibling);
+        holder.insertBefore(ghost, previous ? previous.nextSibling : holder.firstChild);
         void ghost.offsetWidth;
         ghost.dataset.closing = '';
         let gone = false;
@@ -117,9 +143,8 @@ export function DeckRow(...children: Child[]): BloomElement {
   e.setAttribute('role', 'group');
   insert(e, children);
   let revealed: string | undefined;
-  ghosts(e, 'bl-deck-panel');
-  // The row is ready two frames after it is drawn: what it was drawn with is there from the first frame, and only a panel that comes later grows from nothing (the sheet's
-  // `@starting-style` is scoped to a ready row).
+  presence(e, 'bl-deck-panel', () => e.hasAttribute('data-deck-ready'));
+  // The row is ready two frames after it is drawn: what it was drawn with is there from the first frame, and only a panel that comes later grows from nothing.
   requestAnimationFrame(() => requestAnimationFrame(() => e.setAttribute('data-deck-ready', '')));
   e.$own = {
     ...e.$own,
@@ -130,7 +155,7 @@ export function DeckRow(...children: Child[]): BloomElement {
           if (request === revealed || request.startsWith('\u0000')) return;
           revealed = request;
           const panelId = request.split('\u0000')[0] ?? '';
-          // The panel is drawn after this binding runs (the state changed first): ask once it is there.
+          // The panel is drawn after this binding runs (the state changed first), and starts coming in once it is: ask in the next frame.
           const show = (tries: number) => {
             const panel = [...e.querySelectorAll<HTMLElement>('.bl-deck-panel')].find(
               (p) => p.dataset.deckId === panelId,
@@ -148,7 +173,7 @@ export function DeckRow(...children: Child[]): BloomElement {
               );
             } else if (tries > 0) requestAnimationFrame(() => show(tries - 1));
           };
-          queueMicrotask(() => show(3));
+          requestAnimationFrame(() => show(3));
         },
       ),
     label: (v: Value<string | null | undefined>) =>
@@ -176,13 +201,13 @@ export function DeckAdd(...children: Child[]): BloomElement {
 /**
  * `DeckPanel { parts }`: a column of the Deck at `.panelWidth(w)` (between `.resizeRange`): one card, or two with a gap between while an engagement panel is open on it.
  * `.deckAppearance(.plain)` takes the cards' fill off. A card that goes (a part closed) leaves an inert picture of itself that narrows and fades while the
- * other takes its room; one that comes does the same the other way (the stylesheet's, `@starting-style`).
+ * other takes its room; one that comes does the same the other way (`presence`).
  */
 export function DeckPanel(...children: Child[]): BloomElement {
   const e: BloomElement = el('section', 'bl-deck-panel');
   e.setAttribute('role', 'region');
   insert(e, children);
-  ghosts(e, 'bl-deck-part');
+  presence(e, 'bl-deck-part', () => !!e.closest('.bl-deck-row[data-deck-ready]'));
   let low = 0;
   let high = Number.POSITIVE_INFINITY;
   let wanted = 0;
@@ -368,9 +393,10 @@ export function DeckSeparator(): BloomElement {
 
 /**
  * `DeckHandle()`: the grip that moves a panel (put it in the panel's header). A drag moves the panel with the pointer and the others make way; letting go
- * lands it in the slot nearest its centre; near the row's edge the row scrolls. The arrow keys (Left and Right, swapped in a right-to-left page), Home and
- * End move it one place or to the end. `.panelId(id)` names the panel (the grip is found again after a move), `.label(name)` is what it is called, and
- * `.onMove(index)` receives the place the panel goes to.
+ * lands it in the slot nearest its centre, and only then is the move handed over (`reorder.ts`); near the row's edge the page scrolls. The arrow keys
+ * (Left and Right, swapped in a right-to-left page), Home and End move it one place or to the end, the others gliding into their new places. `.panelId(id)`
+ * names the panel (the grip is found again after a move), `.label(name)` is what it is called, and `.onMove(index)` receives the place the panel goes to,
+ * once per move.
  */
 export function DeckHandle(): BloomElement {
   const e: BloomElement = el('button', 'bl-deck-handle');
@@ -385,181 +411,72 @@ export function DeckHandle(): BloomElement {
   let name = '';
   let id = '';
   let move: ((index: number) => void) | undefined;
-  const place = () => {
+  /** A drag that has not landed yet: a press meanwhile starts nothing. */
+  let busy = false;
+  /** The row the panel is in, as a list a gesture reorders. */
+  const list = (): { panel: HTMLElement; row: HTMLElement; reorder: ReorderList } | undefined => {
     const panel = e.closest<HTMLElement>('.bl-deck-panel');
     const row = panel?.parentElement ?? null;
-    return panel && row ? { panel, row, panels: panelsOf(row) } : undefined;
+    if (!panel || !row) return undefined;
+    return {
+      panel,
+      row,
+      reorder: {
+        host: row,
+        axis: 'x',
+        items: () => panelsOf(row),
+        commit: (_, to) => {
+          announce(row, `${name}, position ${to + 1} of ${panelsOf(row).length}`);
+          move?.(to);
+          refocus();
+        },
+        // The panels are seen from where the row starts (what stays at the start edge, the sidebar, ends there) to the window's end.
+        bounds: () => {
+          const page = document.scrollingElement ?? document.documentElement;
+          return {
+            start: row.getBoundingClientRect().left + page.scrollLeft,
+            end: document.documentElement.clientWidth,
+          };
+        },
+      },
+    };
   };
-  /** After the state moved the panel the grip may be a new node: focus the one that is its. */
+  /** The grip keeps the keyboard where the panel is moved in place; where the DOM cannot (it is taken out and put back), the grip of the panel takes it again. */
   const refocus = () =>
-    queueMicrotask(() =>
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`.bl-deck-handle[data-deck-handle="${CSS.escape(id)}"]`)
-          ?.focus({ preventScroll: true }),
-      ),
-    );
-  const to = (index: number) => {
-    const where = place();
-    if (!where) return;
-    const from = where.panels.indexOf(where.panel);
-    const next = clamp(index, 0, where.panels.length - 1);
-    if (next === from) return;
-    announce(where.row, `${name}, position ${next + 1} of ${where.panels.length}`);
-    move?.(next);
-    refocus();
-  };
-
-  let drag:
-    | {
-        pointer: number;
-        startX: number;
-        startScroll: number;
-        from: number;
-        rects: DOMRect[];
-        panels: HTMLElement[];
-        row: HTMLElement;
-        target: number;
-        frame: number;
-        lastX: number;
-        lastY: number;
-      }
-    | undefined;
-  const shift = (d: NonNullable<typeof drag>, dx: number) => {
-    const dragged = d.panels[d.from]!;
-    dragged.style.transform = `translateX(${dx}px)`;
-    const centre = d.rects[d.from]!.left + d.rects[d.from]!.width / 2 + dx;
-    let best = d.from;
-    let distance = Number.POSITIVE_INFINITY;
-    d.rects.forEach((r, i) => {
-      const gap = Math.abs(r.left + r.width / 2 - centre);
-      if (gap < distance) {
-        distance = gap;
-        best = i;
-      }
+    requestAnimationFrame(() => {
+      if (document.activeElement === e || !e.isConnected) return;
+      document
+        .querySelector<HTMLElement>(`.bl-deck-handle[data-deck-handle="${CSS.escape(id)}"]`)
+        ?.focus({ preventScroll: true });
     });
-    d.target = best;
-    const room =
-      d.rects[d.from]!.width +
-      (d.rects[1] && d.rects[0] ? Math.max(0, d.rects[1].left - d.rects[0].right) : 0);
-    d.panels.forEach((p, i) => {
-      if (i === d.from) return;
-      const left = d.from < best && i > d.from && i <= best;
-      const right = d.from > best && i >= best && i < d.from;
-      p.style.transform = left ? `translateX(${-room}px)` : right ? `translateX(${room}px)` : '';
-    });
-  };
-  const clear = (d: NonNullable<typeof drag>) => {
-    cancelAnimationFrame(d.frame);
-    d.row.removeAttribute('data-deck-reordering');
-    for (const p of d.panels) {
-      p.style.transform = '';
-      p.style.transition = '';
-      p.style.zIndex = '';
-    }
-  };
-  const end = (cancelled: boolean) => {
-    const d = drag;
-    if (!d) return;
-    drag = undefined;
-    e.removeAttribute('data-dragging');
-    window.removeEventListener('keydown', escape, true);
-    window.removeEventListener('blur', cancel);
-    window.removeEventListener('resize', cancel);
-    if (cancelled || d.target === d.from) return clear(d);
-    // Lands in its slot, then the state holds it.
-    const dragged = d.panels[d.from]!;
-    const landing =
-      d.target > d.from
-        ? d.rects[d.target]!.right - d.rects[d.from]!.right
-        : d.rects[d.target]!.left - d.rects[d.from]!.left;
-    const done = () => {
-      clear(d);
-      to(d.target);
-    };
-    if (prefersReducedMotion() || !dragged.animate) return done();
-    dragged.style.transition = `transform ${MOVE_MS}ms cubic-bezier(.4,0,.2,1)`;
-    dragged.style.transform = `translateX(${landing}px)`;
-    setTimeout(done, MOVE_MS);
-  };
-  const cancel = () => end(true);
-  const escape = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || !drag) return;
-    event.preventDefault();
-    end(true);
-  };
-  const follow = () => {
-    const d = drag;
-    if (!d) return;
-    // The panels' visible room: from where the row starts in the page (what stays at the start edge, the sidebar, ends there) to the window's end.
-    const page = pageScroller();
-    const start = d.row.getBoundingClientRect().left + page.scrollLeft;
-    const end = document.documentElement.clientWidth;
-    const near =
-      d.lastX - start < EDGE
-        ? -Math.min(EDGE_STEP, (start + EDGE - d.lastX) / 2)
-        : end - d.lastX < EDGE
-          ? Math.min(EDGE_STEP, (d.lastX - end + EDGE) / 2)
-          : 0;
-    if (near !== 0) {
-      page.scrollBy({ left: near, behavior: 'instant' });
-      shift(d, d.lastX - d.startX + (page.scrollLeft - d.startScroll));
-    }
-    d.frame = requestAnimationFrame(follow);
-  };
   e.addEventListener('pointerdown', (event) => {
-    const where = place();
-    if (event.button !== 0 || !event.isPrimary || !where || where.panels.length < 2 || drag) return;
-    event.preventDefault();
-    e.setPointerCapture?.(event.pointerId);
+    const where = list();
+    if (!where || busy) return;
+    if (
+      !dragToReorder(where.reorder, where.panel, e, event, () => {
+        busy = false;
+        e.removeAttribute('data-dragging');
+      })
+    )
+      return;
+    busy = true;
     e.focus({ preventScroll: true });
-    const from = where.panels.indexOf(where.panel);
-    drag = {
-      pointer: event.pointerId,
-      startX: event.clientX,
-      startScroll: pageScroller().scrollLeft,
-      from,
-      rects: where.panels.map((p) => p.getBoundingClientRect()),
-      panels: where.panels,
-      row: where.row,
-      target: from,
-      frame: 0,
-      lastX: event.clientX,
-      lastY: event.clientY,
-    };
-    where.row.setAttribute('data-deck-reordering', '');
-    where.panel.style.zIndex = '3';
     e.setAttribute('data-dragging', '');
-    for (const p of where.panels)
-      p.style.transition =
-        p === where.panel || prefersReducedMotion() ? 'none' : `transform ${MOVE_MS}ms ease`;
-    window.addEventListener('keydown', escape, true);
-    window.addEventListener('blur', cancel);
-    window.addEventListener('resize', cancel);
-    drag.frame = requestAnimationFrame(follow);
   });
-  e.addEventListener('pointermove', (event) => {
-    if (!drag || event.pointerId !== drag.pointer) return;
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    shift(drag, event.clientX - drag.startX + (pageScroller().scrollLeft - drag.startScroll));
-  });
-  e.addEventListener('pointerup', (event) => {
-    if (drag && event.pointerId === drag.pointer) end(false);
-  });
-  e.addEventListener('pointercancel', () => end(true));
-  e.addEventListener('lostpointercapture', () => drag && end(true));
   e.addEventListener('keydown', (event) => {
-    const where = place();
-    if (!where || drag) return;
-    const from = where.panels.indexOf(where.panel);
+    const where = list();
+    if (!where || busy) return;
+    const panels = panelsOf(where.row);
+    const from = panels.indexOf(where.panel);
     const direction = getComputedStyle(e).direction === 'rtl' ? -1 : 1;
-    if (event.key === 'ArrowLeft') to(from - direction);
-    else if (event.key === 'ArrowRight') to(from + direction);
-    else if (event.key === 'Home') to(0);
-    else if (event.key === 'End') to(where.panels.length - 1);
+    let to: number;
+    if (event.key === 'ArrowLeft') to = from - direction;
+    else if (event.key === 'ArrowRight') to = from + direction;
+    else if (event.key === 'Home') to = 0;
+    else if (event.key === 'End') to = panels.length - 1;
     else return;
     event.preventDefault();
+    moveToReorder(where.reorder, where.panel, to);
   });
   e.$own = {
     ...e.$own,
