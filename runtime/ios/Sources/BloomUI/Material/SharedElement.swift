@@ -27,7 +27,7 @@ private struct BloomSharedNamespaceKey: EnvironmentKey {
 }
 
 private struct BloomSharedElementsKey: EnvironmentKey {
-  @MainActor static let defaultValue: BloomSharedElements? = nil
+  static let defaultValue: BloomSharedElements? = nil
 }
 
 extension EnvironmentValues {
@@ -53,7 +53,10 @@ private struct SharedElementSource: ViewModifier {
     if #available(iOS 18.0, *), let namespace {
       content
         .matchedTransitionSource(id: id, in: namespace)
-        .simultaneousGesture(TapGesture().onEnded { elements?.pressed = id })
+        .simultaneousGesture(TapGesture().onEnded {
+          // A gesture's end runs on the main thread: the press is remembered before the push it makes is drawn.
+          MainActor.assumeIsolated { elements?.pressed = id }
+        })
     } else {
       content
     }
