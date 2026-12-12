@@ -3771,6 +3771,29 @@ html.bl-root-chat > body {
   height: 100dvh;
 }
 /*end*/
+/*needs:app-shell-context-frame*/
+/* The protected zone of a framed shell's context column in the document (AppShell's `app-shell-context-frame`: the gutter it keeps above and below, beside
+   pinned cards): the same `--bl-frame-top` and `--bl-frame-bottom` a pinned card publishes, so what sticks in it (`.sticky(.top)`, `[data-sticky]`: Mention's rail
+   search) is held at the panels' top inset, level with the main panel's toolbar, and never rises into the gutter, however far the column is lifted to show its foot.
+   What scrolls under it is veiled in that gutter, as a pinned card's frame veils its own (`.bl-card-veil`): a strip of the page's colour, sticky at the window's
+   top and as tall as the zone, that takes no room in the flow (its negative margin puts it in the frame's own padding). */
+[data-bl-id="app-shell-context-frame"] {
+  --bl-frame-top: var(--bl-panel-gap);
+  --bl-frame-bottom: var(--bl-panel-gap);
+}
+[data-bl-id="app-shell-context-frame"]::before {
+  content: "";
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: block;
+  flex: none;
+  height: var(--bl-frame-top);
+  margin-block-start: calc(-1 * var(--bl-frame-top));
+  background: var(--background);
+  pointer-events: none;
+}
+/*end*/
 /*needs:bl-grip*/
 /* The grip of a resize handle (kit `ResizeHandle`, `resize-handle-css.ts`), which `ResizeHandle` and the Deck's separators draw: a strip across the room
    between two panes, and on it a box (radius 4, a hairline in the border colour on the page's background, three lines 2 apart in the muted ink) that

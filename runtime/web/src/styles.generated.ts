@@ -1823,6 +1823,10 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*needs:app-shell-sticky-column*/[data-bl-id=app-shell-sticky-column]{height:100vh;height:100dvh}
 /*end*/
 
+/*needs:app-shell-context-frame*/[data-bl-id=app-shell-context-frame]{--bl-frame-top: var(--bl-panel-gap);--bl-frame-bottom: var(--bl-panel-gap)}
+[data-bl-id=app-shell-context-frame]::before{content:"";position:sticky;inset-block-start:0;z-index:2;display:block;flex:none;height:var(--bl-frame-top);margin-block-start:calc(-1 * var(--bl-frame-top));background:var(--background);pointer-events:none}
+/*end*/
+
 /*needs:bl-grip*/.bl-grip-strip{position:absolute;--bl-grip-position: 50%}
 .bl-grip{position:absolute;display:flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;border:1px solid var(--border);border-radius:4px;background:var(--background);opacity:0;transition:opacity 150ms ease}
 .bl-grip-line{flex:none;background:var(--muted-foreground)}
