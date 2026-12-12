@@ -825,6 +825,92 @@ test('web.security embeds: only those addresses may be framed by other sites', a
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
 });
 
+test('web.security routes: the most specific route that matches an address changes the app settings for its page', async () => {
+  const ACCOUNTS = [
+    '/',
+    '/login',
+    '/authorize',
+    '/device',
+    '/mcp/link',
+    '/devices/:id',
+    '/settings',
+  ];
+  const worker = createWorker({
+    routes: ACCOUNTS,
+    security: {
+      sensitive: false,
+      sources: [['connect-src', ['https://api.oxy.so']]],
+      routes: [
+        ['/login', { sensitive: true, sources: [] }],
+        [
+          '/authorize',
+          {
+            sensitive: true,
+            sources: [
+              ['connect-src', ['https://auth.example.com', 'https://api.oxy.so']],
+              ['img-src', ['https://cloud.oxy.so']],
+            ],
+          },
+        ],
+        ['/devices/[...rest]', { webAssembly: true, sources: [] }],
+        ['/devices/[id]', { sensitive: true, sources: [] }],
+        ['/[...rest]', { trustedTypes: true, sources: [] }],
+      ],
+    },
+  });
+  const files = assets();
+  const at = async (path) => {
+    const page = await worker.fetch(get(path), files);
+    return { page, csp: page.headers.get('content-security-policy') };
+  };
+
+  // A sensitive route: its page has the sign-in headers, the app's sources kept.
+  const login = await at('/login');
+  assert.equal(login.page.status, 200);
+  assert.ok(login.csp.includes("form-action 'none'"), login.csp);
+  assert.ok(login.csp.includes("connect-src 'self' https://api.oxy.so;"), login.csp);
+  assert.equal(login.page.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(login.page.headers.get('permissions-policy'), /publickey-credentials-get=\(\)/);
+  assert.equal(login.page.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(login.page.headers.get('cross-origin-opener-policy'), null);
+  // A trailing slash is the same address, and the shell's scripts are hashed as on any page.
+  const slash = await at('/login/');
+  assert.equal(slash.csp, login.csp);
+  assert.ok(
+    login.csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+  );
+
+  // A route's sources are added to the app's, each once.
+  const authorize = await at('/authorize');
+  assert.ok(
+    authorize.csp.includes("connect-src 'self' https://api.oxy.so https://auth.example.com;"),
+    authorize.csp,
+  );
+  assert.ok(authorize.csp.includes("img-src 'self' data: https://cloud.oxy.so;"), authorize.csp);
+  assert.ok(authorize.csp.includes("form-action 'none'"), authorize.csp);
+
+  // The most specific route: fixed segments first, then a one-segment value before the rest.
+  const device = await at('/devices/abc');
+  assert.equal(device.page.headers.get('referrer-policy'), 'no-referrer');
+  assert.doesNotMatch(device.csp, /wasm-unsafe-eval/);
+  const deeper = await at('/devices/abc/keys');
+  assert.match(deeper.csp, /'wasm-unsafe-eval'/);
+  assert.equal(deeper.page.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+
+  // Any other address: the catch-all route over the app's settings; `/` is none of `/[...rest]`.
+  const settings = await at('/settings');
+  assert.match(settings.csp, /require-trusted-types-for 'script'/);
+  assert.ok(settings.csp.includes("form-action 'self'"), settings.csp);
+  assert.equal(settings.page.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.equal(settings.page.headers.get('permissions-policy'), null);
+  const home = await at('/');
+  assert.doesNotMatch(home.csp, /trusted-types/);
+  assert.equal(home.page.headers.get('cross-origin-resource-policy'), null);
+
+  // The build's page is read once for every route's policy.
+  assert.equal(files.asked.filter((path) => path === '/').length, 1 + 8);
+});
+
 const ROUTED_SHELL =
   '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Mention</title>' +
   '<script type="module" src="/entry.js"></script><link rel="modulepreload" href="/chunk-shell1.js">' +

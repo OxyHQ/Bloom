@@ -60,12 +60,26 @@ const TOP_KEYS: &[&str] =
 /// What `web` says (ADR 0013).
 const WEB_KEYS: &[&str] = &["documents", "redirects", "notFound", "security"];
 const DOCUMENTS_KEYS: &[&str] = &["origin", "host"];
-/// What `web.security` says: `sensitive`, and each key of [`SECURITY_SOURCES`].
+/// What `web.security` says: its flags ([`SECURITY_FLAGS`]), `embeds`, `routes` and each key of [`SECURITY_SOURCES`].
 const SECURITY_KEYS: &[&str] = &[
     "sensitive",
     "webAssembly",
     "trustedTypes",
     "embeds",
+    "routes",
+    "connect",
+    "images",
+    "media",
+    "fonts",
+    "scripts",
+    "frames",
+    "workers",
+];
+/// What a route of `web.security.routes` says: the flags and the sources, never `embeds` or `routes`.
+const ROUTE_SECURITY_KEYS: &[&str] = &[
+    "sensitive",
+    "webAssembly",
+    "trustedTypes",
     "connect",
     "images",
     "media",
@@ -1068,6 +1082,21 @@ pub struct WebSecurity {
     /// The sources each directive adds to the page's own (`connect-src` → `https://api.example.com`), in
     /// [`SECURITY_SOURCES`]' order, only the directives written.
     pub sources: Vec<(String, Vec<String>)>,
+    /// What the pages at some addresses change of all this (`/login` sensitive, `/authorize` reaching one more API), in
+    /// file-route syntax (`/device`, `/p/[id]`, `/docs/[...rest]`), in the order written. The Worker takes the most specific
+    /// route that matches an address (the most fixed segments, then the most one-segment values) over the app's settings.
+    pub routes: Vec<(String, RouteSecurity)>,
+}
+
+/// A route of `web.security.routes`: what its pages change of the app's `web.security`. A flag written replaces the app's;
+/// its sources are added to the app's, directive by directive.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RouteSecurity {
+    pub sensitive: Option<bool>,
+    pub web_assembly: Option<bool>,
+    pub trusted_types: Option<bool>,
+    /// As [`WebSecurity::sources`]: what each directive adds, only the directives written.
+    pub sources: Vec<(String, Vec<String>)>,
 }
 
 /// Whether `source` is one a page may name in `web.security`: a scheme alone (`data:`, `blob:`, `https:`, `wss:`), or
@@ -1301,29 +1330,14 @@ fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecu
         return None;
     };
     unknown_keys(members, SECURITY_KEYS, "`web.security`", errors);
-    let mut security = WebSecurity::default();
-    if let Some(sensitive) = value.get("sensitive") {
-        match sensitive.kind {
-            Kind::Bool(on) => security.sensitive = on,
-            _ => errors.push(
-                error("B0811", sensitive.span, "`web.security.sensitive` is true or false")
-                    .label(format!("this is {}", sensitive.describe())),
-            ),
-        }
-    }
-    for (key, slot) in
-        [("webAssembly", &mut security.web_assembly), ("trustedTypes", &mut security.trusted_types)]
-    {
-        if let Some(flag) = value.get(key) {
-            match flag.kind {
-                Kind::Bool(on) => *slot = on,
-                _ => errors.push(
-                    error("B0811", flag.span, format!("`web.security.{key}` is true or false"))
-                        .label(format!("this is {}", flag.describe())),
-                ),
-            }
-        }
-    }
+    let own = security_of(value, "web.security", errors);
+    let mut security = WebSecurity {
+        sensitive: own.sensitive.unwrap_or_default(),
+        web_assembly: own.web_assembly.unwrap_or_default(),
+        trusted_types: own.trusted_types.unwrap_or_default(),
+        sources: own.sources,
+        ..WebSecurity::default()
+    };
     if let Some(embeds) = value.get("embeds") {
         match &embeds.kind {
             Kind::Array(items) => {
@@ -1350,11 +1364,72 @@ fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecu
             ),
         }
     }
+    if let Some(routes) = value.get("routes") {
+        match &routes.kind {
+            Kind::Object(entries) => {
+                for (address, span, settings) in entries {
+                    let problem = if !address.starts_with('/') {
+                        Some(format!("`{address}`: a route's address starts with `/`"))
+                    } else if security.routes.iter().any(|(other, _)| other == address) {
+                        Some(format!("`{address}` is written twice"))
+                    } else {
+                        pattern_values(address).err()
+                    };
+                    if let Some(message) = problem {
+                        errors.push(
+                            error("B0811", *span, message).label("this route").help(
+                                "write it as the file routes are: `/login`, `/p/[id]`, `/docs/[...rest]`",
+                            ),
+                        );
+                        continue;
+                    }
+                    let what = format!("web.security.routes[\"{address}\"]");
+                    let Kind::Object(fields) = &settings.kind else {
+                        errors.push(
+                            error("B0811", settings.span, format!("`{what}` is an object"))
+                                .label(format!("this is {}", settings.describe()))
+                                .help("write `{ \"sensitive\": true, \"connect\": [\"https://api.example.com\"] }`"),
+                        );
+                        continue;
+                    };
+                    unknown_keys(fields, ROUTE_SECURITY_KEYS, &format!("`{what}`"), errors);
+                    security.routes.push((address.clone(), security_of(settings, &what, errors)));
+                }
+            }
+            _ => errors.push(
+                error("B0811", routes.span, "`web.security.routes` is an object of addresses")
+                    .label(format!("this is {}", routes.describe()))
+                    .help("write `{ \"/login\": { \"sensitive\": true } }`"),
+            ),
+        }
+    }
+    Some(security)
+}
+
+/// The flags and the sources of `value` (`web.security`, or one of its routes, named `what`): each flag written, the
+/// sources of each directive written ([`SECURITY_SOURCES`]' order, each once).
+fn security_of(value: &Json, what: &str, errors: &mut Vec<Diagnostic>) -> RouteSecurity {
+    let mut security = RouteSecurity::default();
+    for (key, slot) in [
+        ("sensitive", &mut security.sensitive),
+        ("webAssembly", &mut security.web_assembly),
+        ("trustedTypes", &mut security.trusted_types),
+    ] {
+        if let Some(flag) = value.get(key) {
+            match flag.kind {
+                Kind::Bool(on) => *slot = Some(on),
+                _ => errors.push(
+                    error("B0811", flag.span, format!("`{what}.{key}` is true or false"))
+                        .label(format!("this is {}", flag.describe())),
+                ),
+            }
+        }
+    }
     for (key, directive) in SECURITY_SOURCES {
         let Some(list) = value.get(key) else { continue };
         let Kind::Array(items) = &list.kind else {
             errors.push(
-                error("B0811", list.span, format!("`web.security.{key}` is a list of sources"))
+                error("B0811", list.span, format!("`{what}.{key}` is a list of sources"))
                     .label(format!("this is {}", list.describe()))
                     .help("write `[\"https://api.example.com\"]`"),
             );
@@ -1381,7 +1456,7 @@ fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecu
             security.sources.push((directive.to_string(), sources));
         }
     }
-    Some(security)
+    security
 }
 
 #[cfg(test)]
@@ -1460,6 +1535,73 @@ mod web_tests {
         assert!(said(r#"{ "web": { "security": { "sensitive": "yes" } } }"#).contains("true or false"));
         assert!(said(r#"{ "web": { "security": { "style": [] } } }"#).contains("has no key \"style\""));
         assert!(web_settings(r#"{ "web": { "security": { "connect": ["http://localhost:4100", "ws://localhost:4100"] } } }"#).is_ok());
+    }
+
+    #[test]
+    fn web_security_routes_change_the_apps_settings_at_their_addresses() {
+        let security = web_settings(
+            r#"{ "web": { "security": { "connect": ["https://api.oxy.so"],
+                 "routes": {
+                   "/login": { "sensitive": true },
+                   "/authorize": { "sensitive": true, "connect": ["https://auth.example.com", "https://auth.example.com"] },
+                   "/devices/[id]": { "webAssembly": false },
+                   "/docs/[...rest]": {}
+                 } } } }"#,
+        )
+        .unwrap()
+        .security
+        .unwrap();
+        assert_eq!(security.sources, vec![("connect-src".into(), vec!["https://api.oxy.so".into()])]);
+        assert_eq!(
+            security.routes,
+            vec![
+                ("/login".into(), RouteSecurity { sensitive: Some(true), ..RouteSecurity::default() }),
+                (
+                    "/authorize".into(),
+                    RouteSecurity {
+                        sensitive: Some(true),
+                        sources: vec![("connect-src".into(), vec!["https://auth.example.com".into()])],
+                        ..RouteSecurity::default()
+                    }
+                ),
+                (
+                    "/devices/[id]".into(),
+                    RouteSecurity { web_assembly: Some(false), ..RouteSecurity::default() }
+                ),
+                ("/docs/[...rest]".into(), RouteSecurity::default()),
+            ]
+        );
+        let said = |json: &str| web_settings(json).unwrap_err();
+        assert!(
+            said(r#"{ "web": { "security": { "routes": ["/login"] } } }"#).contains("an object of addresses")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "login": {} } } } }"#).contains("starts with `/`")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/a/[...r]/b": {} } } } }"#)
+                .contains("the last segment")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/login": true } } } }"#)
+                .contains("`web.security.routes[\"/login\"]` is an object")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/login": { "sensitive": "yes" } } } } }"#)
+                .contains("`web.security.routes[\"/login\"].sensitive` is true or false")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/login": { "embeds": [] } } } } }"#)
+                .contains("has no key \"embeds\"")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/login": { "connect": ["'self'"] } } } } }"#)
+                .contains("is a keyword")
+        );
+        assert!(
+            said(r#"{ "web": { "security": { "routes": { "/login": {}, "/login": {} } } } }"#)
+                .contains("written twice")
+        );
     }
 
     #[test]

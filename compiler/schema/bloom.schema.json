@@ -111,6 +111,71 @@
               "type": "array",
               "items": { "type": "string", "pattern": "^/." }
             },
+            "routes": {
+              "description": "Per-route settings, by address written as the file routes are (`/login`, `/devices/[id]`, `/docs/[...rest]`): the pages at an address take the most specific route that matches it (the most fixed segments, then the most one-segment values) over the app's settings here, a flag it writes replacing the app's and its sources added to the app's; every other address keeps the app's. An identity provider's sign-in pages in an app with a normal policy: `{ \"/login\": { \"sensitive\": true } }`.",
+              "type": "object",
+              "propertyNames": { "pattern": "^/" },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "sensitive": {
+                    "description": "This route's pages hold a sign-in, or not (replaces the app's `sensitive`).",
+                    "type": "boolean"
+                  },
+                  "webAssembly": {
+                    "description": "This route's pages compile WebAssembly, or not (replaces the app's `webAssembly`).",
+                    "type": "boolean"
+                  },
+                  "trustedTypes": {
+                    "description": "This route's pages require Trusted Types, or not (replaces the app's `trustedTypes`).",
+                    "type": "boolean"
+                  },
+                  "connect": {
+                    "description": "Sources `connect-src` adds for this route, to the app's and the page's own (as `web.security.connect`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "images": {
+                    "description": "Sources `img-src` adds for this route, to the app's and the page's own (as `web.security.images`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "media": {
+                    "description": "Sources `media-src` adds for this route, to the app's and the page's own (as `web.security.media`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "fonts": {
+                    "description": "Sources `font-src` adds for this route, to the app's and the page's own (as `web.security.fonts`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "scripts": {
+                    "description": "Sources `script-src` adds for this route, to the app's and the page's own (as `web.security.scripts`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "frames": {
+                    "description": "Sources `frame-src` adds for this route, to the app's and the page's own (as `web.security.frames`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  },
+                  "workers": {
+                    "description": "Sources `worker-src` adds for this route, to the app's and the page's own (as `web.security.workers`).",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": { "type": "string" }
+                  }
+                }
+              }
+            },
             "sensitive": {
               "description": "An origin that holds a sign-in (an identity provider): `Referrer-Policy: no-referrer`, `form-action 'none'`, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.",
               "type": "boolean"
