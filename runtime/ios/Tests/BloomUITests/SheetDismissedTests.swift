@@ -77,7 +77,10 @@ private struct DismissedFixture: View {
   state.open = true
   try await until { present(in: host) }
   state.open = false
-  try await Task.sleep(for: .milliseconds(30))
+  // Laid out leaving (as above), then reopened at once: a pause measured on the clock could outlast the
+  // exit when the main thread is busy, and the sheet would have gone.
+  host.layoutSubtreeIfNeeded()
+  #expect(state.sheetGone == 1)
   state.open = true
   try await Task.sleep(for: .milliseconds(500))
   #expect(state.sheetGone == 1)

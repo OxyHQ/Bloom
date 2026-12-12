@@ -75,10 +75,11 @@ private struct Owner:View {
   let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
     characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
-  app.postEvent(escape, atStart: true)
-  if let event = app.nextEvent(matching: .keyDown, until: Date(timeIntervalSinceNow: 0.3), inMode: .default, dequeue: true) {
-    app.sendEvent(event)
-  }
+  // Dispatched by the app, which hands it to the panel's local monitor and then the window, never posted:
+  // `postEvent` wakes the event loop with CFRunLoopStop on the main run loop, and outside an app's event
+  // loop that stop ends the test runner's own (Swift's async main returns from CFRunLoopRun and exits 0
+  // with every test still running).
+  app.sendEvent(escape)
   until { !model.presented }
   #expect(!model.presented)
   #expect(window.firstResponder === fieldEditor)
