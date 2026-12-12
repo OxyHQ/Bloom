@@ -312,6 +312,11 @@ pub enum AssignRes {
     },
     /// A field of a TS value (`player.loop = true`): TS's own write, which tsc checks.
     Foreign,
+    /// A field of a class's object reached through an expression that is no place the checker holds (`Sheet.shared.open = true`,
+    /// `shared` a static computed property): written in that object, through its store when the class is `@Observable`.
+    Member {
+        observable: bool,
+    },
     /// A place the emitter rebuilds from the target (2.0): a field of a class (`model`
     /// `Some(observable)`: written in place, through its store when observable, `raw` in
     /// its `init`), or an element of a `var`'s list (`xs[i].done = true`).
@@ -587,6 +592,9 @@ pub struct CheckResult {
     pub type_only_imports: HashSet<Span>,
     /// The names an assignment writes (`count` in `count += 1`): written, not read.
     pub assign_targets: HashSet<ExprId>,
+    /// The root of a place written through a type's static member (`Session.shared` in `Session.shared.beforeSignOut = …`): the
+    /// static's own name, where a backend stops walking the place.
+    pub static_place_roots: HashSet<ExprId>,
     /// Each written type's span → the type it names.
     pub type_exprs: HashMap<Span, Ty>,
     /// `Foreign` values accepted as a Bloom type: emitted `(value satisfies T)`.
@@ -6662,8 +6670,38 @@ impl<'o> Checker<'o> {
             }
         }
         segs.reverse();
-        let ExprKind::Name(name) = &root.kind else { return false };
+        // A type's static member as the root (`Session.shared.beforeSignOut = …`): the place is in the object the static holds,
+        // as it is through a local holding it. Its first segment is the static itself, the root the backends write from.
+        let mut static_name = None;
+        if let ExprKind::Name(type_name) = &root.kind
+            && self.lookup(type_name).is_none()
+            && self.type_names.contains_key(type_name.as_str())
+            && let Some(Seg::Field(member)) = segs.first()
+        {
+            let mangled = crate::extensions::mangle(crate::extensions::key(type_name), &member.name, true);
+            if self.lookup(&mangled).is_some() {
+                let mut at = &a.target;
+                while let ExprKind::Field(inner, _) | ExprKind::Index(inner, _) = &at.kind {
+                    if matches!(&inner.kind, ExprKind::Name(n) if n == type_name) {
+                        break;
+                    }
+                    at = inner;
+                }
+                root = at;
+                segs.remove(0);
+                static_name = Some(mangled);
+            }
+        }
+        let name = match (&static_name, &root.kind) {
+            (Some(mangled), _) => mangled,
+            (None, ExprKind::Name(name)) => name,
+            _ => return false,
+        };
         let Some(local) = self.lookup(name) else { return false };
+        if static_name.is_some() {
+            self.out.static_place_roots.insert(root.id);
+            self.expr(root, None);
+        }
         let info = self.out.locals[local].clone();
         let class = match self.resolve(&info.ty) {
             Ty::Adt(def, _) => self.out.defs[def].class.clone().map(|c| (def, c)),
@@ -6677,7 +6715,9 @@ impl<'o> Checker<'o> {
         // that asks whether it is a class's object (Kotlin writes in it, never a copy).
         let mut prefixes: Vec<&Expr> = Vec::new();
         let mut at = &a.target;
-        while let ExprKind::Field(inner, _) | ExprKind::Index(inner, _) = &at.kind {
+        while at.id != root.id
+            && let ExprKind::Field(inner, _) | ExprKind::Index(inner, _) = &at.kind
+        {
             prefixes.push(inner);
             at = inner;
         }
@@ -7153,8 +7193,34 @@ impl<'o> Checker<'o> {
         let ExprKind::Name(name) = &root.kind else { return };
         self.out.assign_targets.insert(root.id);
         let Some(local) = self.lookup(name) else {
-            self.expr(&a.target, None);
-            self.expr(&a.value, None);
+            // A class's field through an expression (`Sheet.shared.open = true`, a static computed `shared`): written in the object
+            // the expression gives, the value checked against the field's type.
+            if let ExprKind::Field(object, field) = &a.target.kind
+                && let recv = self.expr(object, None)
+                && let Ty::Adt(def, args) = self.resolve(&recv)
+                && let Some(class) = self.out.defs[def].class.clone()
+                && let Some(declared) =
+                    self.out.defs[def].fields().iter().find(|f| f.name == field.name).cloned()
+            {
+                self.model_write(def, &class, field, false);
+                let ty = substitute(&declared.ty, &args);
+                let value = self.expr(&a.value, Some(&ty));
+                if a.op == AssignOp::Set && !self.coerce(&value, &ty) {
+                    self.mismatch(a.value.span, &value, &ty);
+                }
+                self.out.types.entry(a.target.id).or_insert(ty);
+                self.out.assigns.insert(a.span, AssignRes::Member { observable: class.observable });
+                return;
+            }
+            // Through a type's static member (`Session.shared.beforeSignOut = { await leave() }`): the value is checked against the
+            // place's type, as any other assignment's is, so a closure there is the function the place holds (an async one is no
+            // task fired where it is written).
+            let target = self.expr(&a.target, None);
+            let expected = (!matches!(target, Ty::Unknown)).then_some(&target);
+            let value = self.expr(&a.value, expected);
+            if expected.is_some() && a.op == AssignOp::Set && !self.coerce(&value, &target) {
+                self.mismatch(a.value.span, &value, &target);
+            }
             return;
         };
         // `report = none` inside `if report != none { … }`: the write is the state's.

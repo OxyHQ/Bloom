@@ -1,0 +1,23 @@
+// A field of a class's object reached through an expression the checker holds as no place: a static computed property
+// (`Sheet.shared.open = true`, `shared` read from a store each time). The write is that object's, through its store when the class
+// is observable, on every target; the web's code dropped it without a word.
+@Observable
+public final class Sheet {
+  public var open: Bool = false
+  public var count = 0
+  static let held = Sheet()
+  public static var shared: Sheet { held }
+}
+
+public final class Counter {
+  public var total = 0
+  static let held = Counter()
+  public static var shared: Counter { held }
+}
+
+public func press() {
+  Sheet.shared.open = true
+  Sheet.shared.count += 1
+  Counter.shared.total += 2
+  Counter.shared.total = 0
+}

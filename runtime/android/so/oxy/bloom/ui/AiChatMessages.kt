@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 enum class AiChatLineTone { primary, secondary }
 
 /** `.cardRadius` of the family (`rounded-2xl`): the bubble's corner. */
-private val CardRadius = 16.dp
+private val BubbleCorner = 16.dp
 
 /** Each block of a reply starts this long after the one before it (`STAGGER_MS`). */
 private const val StaggerMillis = 180
@@ -119,7 +119,7 @@ fun AiChatUserMessage(
   content: @Composable () -> Unit,
 ) {
   val fill = surfaceFillOn(LocalBacking.current ?: Colors.surface)
-  val shape = RoundedCornerShape(CardRadius)
+  val shape = RoundedCornerShape(BubbleCorner)
   // Half the column and a little over (the offset's 6): a layout modifier, not a subcomposition per message.
   Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
     RevealFade(animate, Modifier.offset(x = 6.dp).widthFraction(0.5f, extra = 6.dp)) {

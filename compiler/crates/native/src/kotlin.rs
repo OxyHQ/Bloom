@@ -2086,6 +2086,13 @@ impl<'a> Emitter<'a> {
             Ty::Strings(set) if !set.token => "String".into(),
             // A colour (a role, `Color(hex:)`): Compose's `Color`, as the runtime's `Colors` are.
             Ty::Strings(set) if set.name == "color" => "androidx.compose.ui.graphics.Color".into(),
+            // Every other token set is a Kotlin type ([`token_value_type`]).
+            Ty::Strings(set)
+                if set.token
+                    && bloom_language_compiler::spec::TOKEN_SETS.iter().any(|(s, _)| *s == set.name) =>
+            {
+                token_value_type(&set.name)
+            }
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
             // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
@@ -2594,19 +2601,16 @@ impl<'a> Emitter<'a> {
                     {
                         return "TextAlignment".into();
                     }
-                    // A token type written as a value's (`let rowLabel: Font`), unless the file names its own: what the
-                    // runtime's token object holds (`Font.body2` is a `TextStyle`, `Space.lg` a `Dp`).
-                    token @ ("Font" | "Space" | "Corner" | "BorderWidth" | "Weight" | "Leading"
-                    | "AvatarSize")
-                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == token) =>
+                    // A token type written as a value's (`let rowLabel: Font`, `let sizing: SheetSizing`), unless the file names
+                    // its own: what the runtime's token object holds (`Font.body2` is a `TextStyle`, `Space.lg` a `Dp`), else
+                    // the set's class ([`token_value_type`]).
+                    token
+                        if args.is_empty()
+                            && token != "Length"
+                            && !self.file.checked.defs.iter().any(|d| d.name == token)
+                            && let Some(set) = bloom_lang::backend::token_set_by_type(token) =>
                     {
-                        return match token {
-                            "Font" => "androidx.compose.ui.text.TextStyle",
-                            "Weight" => "androidx.compose.ui.text.font.FontWeight",
-                            "Leading" => "androidx.compose.ui.unit.TextUnit",
-                            _ => "androidx.compose.ui.unit.Dp",
-                        }
-                        .into();
+                        return token_value_type(&set.name);
                     }
                     // A frame's length written as a value's type (`func cardWidth(_ s: Double) -> Length`), unless the file
                     // names its own: a `Dp` (`"44"`, `.full`), a `LengthFraction` (`"80%"`, `"3/4"`) or `LengthFit` (`.fit`),
@@ -3103,7 +3107,10 @@ impl<'a> Emitter<'a> {
                 }
                 let kind = if *mutable { "var" } else { "val" };
                 let t = t.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                // A sibling static read bare in the value (Swift's implicit `Self.`) is the type's own (`Sheet__held`).
+                let saved = self.static_owner.replace(owner.clone());
                 let v = self.expr(v);
+                self.static_owner = saved;
                 format!("{vis}{kind} {}{t} = {v}\n", static_name(&lowered(&name.name)))
             }
             TypeMemberKind::Computed { name, ty: rty, body, setter } => {
@@ -3112,7 +3119,10 @@ impl<'a> Emitter<'a> {
                 }
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
+                // A sibling static read bare in the getter (`static var shared: Sheet { held }`) is the type's own.
+                let saved = self.static_owner.replace(owner.clone());
                 let body_text = self.block(&body.stmts, 2, Mode::Value);
+                self.static_owner = saved;
                 self.locals.pop();
                 let head = format!("{vis}val {}: {rt}", static_name(&lowered(&name.name)));
                 if generics.is_empty() {
@@ -7668,7 +7678,11 @@ impl<'a> Emitter<'a> {
                     if let [a] = call.args.as_slice()
                         && let ExprKind::ImplicitMember(m) = &a.value.kind =>
                 {
-                    border_style = Some(m.name.clone());
+                    border_style = (m.name != "solid").then(|| format!("BorderStyle.{}", m.name));
+                }
+                // A `BorderStyle` value (the runtime's own enum).
+                "borderStyle" if let [a] = call.args.as_slice() => {
+                    border_style = Some(self.expr(&a.value));
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
@@ -7696,6 +7710,13 @@ impl<'a> Emitter<'a> {
                     layout.push(format!(
                         ".bloomRole(if ({cond}) AccessibilityRole.{} else AccessibilityRole.{})",
                         yes.name, no.name
+                    ));
+                }
+                // A `Role` value: the runtime's role of the token it holds.
+                "role" if let [a] = call.args.as_slice() => {
+                    let token = self.token_string("role", &a.value);
+                    layout.push(format!(
+                        ".bloomRole(AccessibilityRole.entries.firstOrNull {{ it.name == {token} }} ?: AccessibilityRole.none)"
                     ));
                 }
                 // `.headingLevel(2)` on a view (a top toolbar's and a screen's is its title's): a heading for TalkBack and nothing drawn,
@@ -8129,10 +8150,10 @@ impl<'a> Emitter<'a> {
             node_mods.retain(|(name, _)| *name != "linkTone");
         }
         // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
-        if let Some(style) = border_style.filter(|s| s != "solid") {
+        if let Some(style) = border_style {
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
                 m.pop();
-                m.push_str(&format!(", style = BorderStyle.{style})"));
+                m.push_str(&format!(", style = {style})"));
             }
         }
         self.rotation_anchor = outer_anchor;
@@ -8353,11 +8374,16 @@ impl<'a> Emitter<'a> {
         let anchor = format!("bloomPopover{}", call.callee.span.start);
         let mut args =
             vec![format!("anchor = {anchor}"), format!("presented = {}", self.expr(popover.presented))];
-        if let Some(side) = popover.side {
-            args.push(format!("side = \"{side}\""));
+        // The runtime takes the side and the alignment as their spec strings: a value's is its `.token`.
+        if let Some(side) = &popover.side {
+            let side =
+                side.render(&mut |c| self.expr(c), &|t| format!("{t:?}"), &|v| format!("({v}).token"), true);
+            args.push(format!("side = {side}"));
         }
-        if let Some(align) = popover.align {
-            args.push(format!("align = \"{align}\""));
+        if let Some(align) = &popover.align {
+            let align =
+                align.render(&mut |c| self.expr(c), &|t| format!("{t:?}"), &|v| format!("({v}).token"), true);
+            args.push(format!("align = {align}"));
         }
         if let Some(offset) = popover.side_offset {
             args.push(format!(
@@ -8496,23 +8522,39 @@ impl<'a> Emitter<'a> {
         }
         // A token each modifier took, as written or chosen by a condition (`.sizing(creating ? .fill : .content)`).
         if let Some(transition) = &sheet.glass_transition {
-            let v = transition.render(&mut |c| self.expr(c), &|t| format!("GlassTransition.{t}"), true);
+            let v =
+                transition.render(&mut |c| self.expr(c), &|t| format!("GlassTransition.{t}"), &|v| v, true);
             args.push(format!("transition = {v}"));
         }
         if let Some(material) = &sheet.material {
-            let v = material.render(&mut |c| self.expr(c), &|t| format!("SheetMaterial.{t}"), true);
+            let v = material.render(&mut |c| self.expr(c), &|t| format!("SheetMaterial.{t}"), &|v| v, true);
             args.push(format!("material = {v}"));
         }
         if sheet.drag_indicator.always("visible") != Some(true) {
-            let v = sheet.drag_indicator.is("visible", &mut |c| self.expr(c), true);
+            let v = sheet.drag_indicator.is(
+                "visible",
+                &mut |c| self.expr(c),
+                &|t| format!("{}.{}", token_set_class("dragIndicator"), token_name(t)),
+                true,
+            );
             args.push(format!("showDragIndicator = {v}"));
         }
         if sheet.sizing.always("fullScreen") != Some(false) {
-            let v = sheet.sizing.is("fullScreen", &mut |c| self.expr(c), true);
+            let v = sheet.sizing.is(
+                "fullScreen",
+                &mut |c| self.expr(c),
+                &|t| format!("{}.{}", token_set_class("sheetSizing"), token_name(t)),
+                true,
+            );
             args.push(format!("fullScreen = {v}"));
         }
         if sheet.sizing.always("fill") != Some(false) {
-            let v = sheet.sizing.is("fill", &mut |c| self.expr(c), true);
+            let v = sheet.sizing.is(
+                "fill",
+                &mut |c| self.expr(c),
+                &|t| format!("{}.{}", token_set_class("sheetSizing"), token_name(t)),
+                true,
+            );
             args.push(format!("fill = {v}"));
         }
         match sheet.scrollable {
@@ -8541,15 +8583,25 @@ impl<'a> Emitter<'a> {
                             self.expr(x)
                         )
                     }
+                    crate::sheet::Detent::Value(x) => {
+                        let v = self.expr(x);
+                        format!("({v}).let {{ SheetDetent.of(it.kind, it.value) }}")
+                    }
                 })
                 .collect();
             args.push(format!("detents = listOf({})", detents.join(", ")));
-            if let Some(selection) = sheet.detent_selection {
-                args.push(format!(
-                    "detentSelection = sheetDetentBinding({}, {{ it.kind }}, {{ it.value }}) {{ kind, value -> PresentationDetent(kind = kind, value = value) }}",
-                    self.expr(selection)
-                ));
-            }
+        } else if let Some(list) = sheet.detents_value {
+            // A `[PresentationDetent]` value: each the runtime's `SheetDetent` of its kind and value.
+            let v = self.expr(list);
+            args.push(format!("detents = ({v}).map {{ SheetDetent.of(it.kind, it.value) }}"));
+        }
+        if (!sheet.detents.is_empty() || sheet.detents_value.is_some())
+            && let Some(selection) = sheet.detent_selection
+        {
+            args.push(format!(
+                "detentSelection = sheetDetentBinding({}, {{ it.kind }}, {{ it.value }}) {{ kind, value -> PresentationDetent(kind = kind, value = value) }}",
+                self.expr(selection)
+            ));
         }
         if let Some(radius) = sheet.corner_radius {
             args.push(format!(
@@ -8617,10 +8669,15 @@ impl<'a> Emitter<'a> {
                 _ => None,
             })
         };
-        let Some(base) = call.args.first().and_then(|a| token(self, &a.value)) else {
-            return Err(self.unsupported(call.callee.span, "a dialog's placement other than a token"));
+        // A written placement, or a `DialogPlacement` value (the runtime's own enum) or a choice of them.
+        let Some(base) = call.args.first() else {
+            return Err(self.unsupported(call.callee.span, "a dialog with no placement"));
         };
-        let mut args = vec![format!("DialogPlacement.{base}")];
+        let base = match token(self, &base.value) {
+            Some(t) => format!("DialogPlacement.{t}"),
+            None => self.expr(&base.value),
+        };
+        let mut args = vec![base];
         if let Some(map) = call.args.get(1) {
             let ExprKind::Record(entries) = &map.value.kind else {
                 return Err(self.unsupported(
@@ -8632,10 +8689,11 @@ impl<'a> Emitter<'a> {
                 let RecordEntry::Field { key, value } = entry else {
                     return Err(self.unsupported(map.value.span, "a spread in a dialog's placements"));
                 };
-                let Some(placement) = token(self, value) else {
-                    return Err(self.unsupported(value.span, "a dialog's placement other than a token"));
+                let placement = match token(self, value) {
+                    Some(t) => format!("DialogPlacement.{t}"),
+                    None => self.expr(value),
                 };
-                args.push(format!("{} = DialogPlacement.{placement}", key.name));
+                args.push(format!("{} = {placement}", key.name));
             }
         }
         Ok(format!("DialogPlacements({})", args.join(", ")))
@@ -9605,6 +9663,25 @@ impl<'a> Emitter<'a> {
                 _ => format!(".weight(({}).toFloat().coerceAtLeast(0.0001f))", self.expr(&a.value)),
             };
         }
+        // `.flex(v)` of a `Flex` value: its token read where it is drawn, as a written one is read here.
+        if name == "flex"
+            && let Some(a) = call.args.first()
+            && !matches!(&a.value.kind, ExprKind::ImplicitMember(_))
+            && !matches!(&a.value.kind, ExprKind::Str { parts, .. } if matches!(parts.as_slice(), [StrPart::Text(_)]))
+        {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            let v = self.expr(&a.value);
+            let shrink = if self.scopes.last() == Some(&"row") {
+                "flexShrink(1f)"
+            } else {
+                "weight(1f, fill = false)"
+            };
+            return format!(
+                ".then(when (({v}).token) {{ \"1\", \"auto\", \"grow\" -> Modifier.weight(1f); \"initial\" -> Modifier.{shrink}; else -> Modifier }})"
+            );
+        }
         let name = if name == "flex" {
             let token = call.args.first().and_then(|a| match &a.value.kind {
                 ExprKind::Str { parts, .. } => match parts.as_slice() {
@@ -9615,7 +9692,7 @@ impl<'a> Emitter<'a> {
                 _ => None,
             });
             match token.as_deref() {
-                Some("1" | "auto" | "grow") => "grow",
+                Some("1" | "one" | "auto" | "grow") => "grow",
                 Some("initial") => "shrink",
                 Some("none") => return String::new(),
                 _ => {
@@ -9635,6 +9712,21 @@ impl<'a> Emitter<'a> {
             }
             // In a row, React Native's flex-shrink (the runtime's `FlexRow`): `.first` gives way
             // before `.normal`; in a column, a weight measured after its siblings, and nothing for `.never`.
+            // A `Shrink` value: its token read where it is drawn.
+            if let Some(a) = call.args.first()
+                && !matches!(&a.value.kind, ExprKind::ImplicitMember(_))
+            {
+                let v = self.expr(&a.value);
+                return if self.scopes.last() == Some(&"row") {
+                    format!(
+                        ".flexShrink(when (({v}).token) {{ \"first\" -> 10f; \"never\", \"none\" -> 0f; else -> 1f }})"
+                    )
+                } else {
+                    format!(
+                        ".then(when (({v}).token) {{ \"never\", \"none\" -> Modifier; else -> Modifier.weight(1f, fill = false) }})"
+                    )
+                };
+            }
             if self.scopes.last() == Some(&"row") {
                 let factor = match call.args.first().map(|a| &a.value.kind) {
                     Some(ExprKind::ImplicitMember(m)) if m.name == "first" => "10f",
@@ -9668,7 +9760,7 @@ impl<'a> Emitter<'a> {
                 _ => None,
             };
             return match token {
-                Some("1" | "auto" | "grow") => ".weight(1f)".into(),
+                Some("1" | "one" | "auto" | "grow") => ".weight(1f)".into(),
                 Some("initial") if self.scopes.last() == Some(&"row") => ".flexShrink(1f)".into(),
                 Some("initial") => ".weight(1f, fill = false)".into(),
                 Some("none") => String::new(),
@@ -9712,38 +9804,42 @@ impl<'a> Emitter<'a> {
         }
         // `.safeAreaPadding(.bottom)`: the edge keeps clear of the system bars (the runtime's `bloomSafeAreaPadding`).
         if name == "safeAreaPadding" {
-            let edge = match call.args.first().map(|a| &a.value.kind) {
-                None => Some("all".to_string()),
-                Some(ExprKind::ImplicitMember(m)) => Some(m.name.clone()),
-                Some(ExprKind::Str { parts, .. }) => match parts.as_slice() {
+            // A written edge is checked here; a `PhysicalEdge` value (or a choice of edges) is read as its token where it is drawn.
+            let written = |e: &Expr| match &e.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
                     [StrPart::Text(t)] => Some(t.clone()),
                     _ => None,
                 },
                 _ => None,
             };
-            // `.safeAreaPadding(edge, .content)`: the content's safe area, the chrome's room over the content as well as the device's.
-            let content = call.args.get(1).is_some_and(|a| match &a.value.kind {
-                ExprKind::ImplicitMember(m) => m.name == "content",
-                ExprKind::Str { parts, .. } => {
-                    matches!(parts.as_slice(), [StrPart::Text(t)] if t == "content")
-                }
-                _ => false,
-            });
-            return match edge {
-                Some(e)
-                    if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"]
-                        .contains(&e.as_str()) =>
-                {
-                    if content {
-                        format!(".bloomSafeAreaPadding(\"{e}\", \"content\")")
-                    } else {
-                        format!(".bloomSafeAreaPadding(\"{e}\")")
+            let edge = match call.args.first() {
+                None => "\"all\"".to_string(),
+                Some(a) => match written(&a.value) {
+                    Some(e)
+                        if ["all", "top", "bottom", "horizontal", "vertical", "left", "right"]
+                            .contains(&e.as_str()) =>
+                    {
+                        format!("{e:?}")
                     }
-                }
-                _ => {
-                    self.unsupported(call.callee.span, "this `.safeAreaPadding` edge");
-                    String::new()
-                }
+                    Some(_) => {
+                        self.unsupported(call.callee.span, "this `.safeAreaPadding` edge");
+                        return String::new();
+                    }
+                    None => self.token_string("physicalEdge", &a.value),
+                },
+            };
+            // `.safeAreaPadding(edge, .content)`: the content's safe area, the chrome's room over the content as well as the
+            // device's; a `SafeArea` value chooses where it is drawn.
+            return match call.args.get(1) {
+                None => format!(".bloomSafeAreaPadding({edge})"),
+                Some(a) => match written(&a.value) {
+                    Some(area) if area == "content" => format!(".bloomSafeAreaPadding({edge}, \"content\")"),
+                    Some(_) => format!(".bloomSafeAreaPadding({edge})"),
+                    None => {
+                        format!(".bloomSafeAreaPadding({edge}, {})", self.token_string("safeArea", &a.value))
+                    }
+                },
             };
         }
         // `.position({ top: .none, leading: .none })`, `.position(right: .lg, top: insets.top + 8)`:
@@ -9773,6 +9869,13 @@ impl<'a> Emitter<'a> {
             });
             if let Some(n) = level {
                 return format!(".bloomZIndex({n}L)");
+            }
+            // A `ZIndex` value: each token's level, chosen by the token it holds.
+            if token.is_none() && matches!(self.ty_of(&a.value), Some(Ty::Strings(set)) if set.token) {
+                let held = self.token_string("zIndex", &a.value);
+                return format!(
+                    ".bloomZIndex(when ({held}) {{ \"raised\" -> 1L; \"floating\" -> 10L; \"dropdown\" -> 40L; \"base\", \"auto\" -> 0L; else -> {held}.toLongOrNull() ?: 0L }})"
+                );
             }
         }
         // `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r), anchor: .top)` (SwiftUI's, as
@@ -9859,6 +9962,12 @@ impl<'a> Emitter<'a> {
             "onTapGesture" => "bloomOnPress".to_string(),
             other => format!("bloom{}", upper_first(other)),
         };
+        // A modifier the runtime has no function for is not drawn on Android: reported here (`bloom check --platform android`
+        // fails on it), never written as a call kotlinc refuses in the app's build.
+        if !crate::android::runtime_function(&kname) {
+            self.unsupported(call.callee.span, format!("`.{name}` (the runtime has no `{kname}`)"));
+            return String::new();
+        }
         let mut args = args;
         if let Some(closure) = call.trailing.as_deref() {
             args.push(self.closure(closure));
@@ -10036,6 +10145,10 @@ impl<'a> Emitter<'a> {
                 let (a, b) = (self.rotation_degrees(a), self.rotation_degrees(b));
                 format!("(if ({}) {a} else {b})", self.expr(cond))
             }
+            // A `Rotation` value (the runtime's enum of the scale): its degrees.
+            _ if matches!(self.ty_of(e), Some(Ty::Strings(set)) if set.token && set.name == "rotation") => {
+                format!("({}).degrees.toDouble()", self.expr(e))
+            }
             _ => format!("({}).toDouble()", self.expr(e)),
         }
     }
@@ -10117,6 +10230,21 @@ impl<'a> Emitter<'a> {
             ExprKind::Ternary(cond, a, b) => {
                 let (a, b) = (self.opacity_value(a)?, self.opacity_value(b)?);
                 Some(format!("(if ({}) {a} else {b})", self.expr(cond)))
+            }
+            // An `Opacity` value: each token's fraction, chosen by the token it holds.
+            _ if matches!(self.ty_of(e), Some(Ty::Strings(set)) if set.token && set.name == "opacity") => {
+                let held = self.expr(e);
+                let arms: Vec<String> = bloom_language_compiler::spec::TOKEN_SETS
+                    .iter()
+                    .find(|(set, _)| *set == "opacity")
+                    .map(|(_, tokens)| {
+                        tokens
+                            .iter()
+                            .filter_map(|t| opacity_fraction(t).map(|f| format!("{t:?} -> {f:?}")))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Some(format!("when (({held}).token) {{ {}; else -> 1.0 }}", arms.join("; ")))
             }
             _ => None,
         }
@@ -10221,6 +10349,24 @@ impl<'a> Emitter<'a> {
     }
 
     /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
+    /// The spec string of the token an expression of the token set `set` holds, as a Kotlin `String`: a written token's own
+    /// (`.md` is `"md"`), a choice's of each branch, and a value's `.token` (`TokenTypes.kt`'s classes hold it).
+    fn token_string(&mut self, set: &str, value: &Expr) -> String {
+        match &value.kind {
+            ExprKind::Paren(inner) => self.token_string(set, inner),
+            ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => format!("{t:?}"),
+            ExprKind::ImplicitMember(m) => {
+                format!("{:?}", bloom_lang::backend::swift_token(set, &m.name).unwrap_or(m.name.as_str()))
+            }
+            ExprKind::Ternary(c, a, b) => {
+                let c = self.expr(c);
+                let (a, b) = (self.token_string(set, a), self.token_string(set, b));
+                format!("(if ({c}) {a} else {b})")
+            }
+            _ => format!("({}).token", self.expr(value)),
+        }
+    }
+
     fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
@@ -10314,6 +10460,42 @@ impl<'a> Emitter<'a> {
                 && matches!(self.ty_of(value), Some(Ty::Strings(set)) if set.name == "colorRole") =>
             {
                 format!("{}.color", wrap_postfix(&self.expr(value)))
+            }
+            // A value of a token set `TokenTypes.kt` declares (`let a: Alignment`), where the parameter takes the
+            // runtime's own type (`SelfAlign`, a `Double`): each token as the parameter writes it when it is written, chosen by the
+            // token the value holds.
+            _ if let Some(Ty::Strings(set)) = self.ty_of(value).cloned()
+                && generated_token_set(&set.name) =>
+            {
+                let held = self.expr(value);
+                let names: Vec<&'static str> = bloom_lang::backend::swift_names(&set.name).collect();
+                let mut arms = Vec::new();
+                let mut first = None;
+                for name in names {
+                    let Some(token) = bloom_lang::backend::swift_token(&set.name, name) else { continue };
+                    // As a written token is read (the checker's token, `.xxs` is "2xs"): the parameter's class's constant, where
+                    // the runtime has one (a token it has none for falls to the first's).
+                    let class = length_or_space(token_class(node, param), token);
+                    let arm = token_value(class, token);
+                    if let Some(member) = arm.strip_prefix(&format!("{class}.")).map(|m| {
+                        m.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '`')
+                            .next()
+                            .unwrap_or_default()
+                            .trim_matches('`')
+                    }) && crate::android::runtime_declares(class)
+                        && !crate::android::runtime_member(class, member)
+                    {
+                        continue;
+                    }
+                    first.get_or_insert_with(|| arm.clone());
+                    arms.push(format!("{token:?} -> {arm}"));
+                }
+                match first {
+                    Some(first) => {
+                        format!("when (({held}).token) {{ {}; else -> {first} }}", arms.join("; "))
+                    }
+                    None => held,
+                }
             }
             _ => self.expr(value),
         }
@@ -11586,11 +11768,12 @@ impl<'a> Emitter<'a> {
                         continue;
                     }
                 };
-                let ExprKind::ImplicitMember(edge) = &edge.value.kind else {
-                    self.unsupported(edge.value.span, "an inset edge that is not a token");
-                    continue;
+                // A written edge, or an `InsetEdge` value (the runtime's own enum).
+                let edge = match &edge.value.kind {
+                    ExprKind::ImplicitMember(edge) => format!("InsetEdge.{}", edge.name),
+                    _ => self.expr(&edge.value),
                 };
-                args.push(format!("insetEdge = InsetEdge.{}", edge.name));
+                args.push(format!("insetEdge = {edge}"));
                 args.push(format!("inset = {}", self.view_arg(&view.value, indent)));
                 if let Some(spacing) = spacing {
                     args.push(format!(
@@ -11998,15 +12181,14 @@ impl<'a> Emitter<'a> {
                 // `Shape(…).stroke(.primary, .thick)`: the border's colour, and its width (a hairline rung) when given.
                 ("Shape", "stroke", Some(a)) => {
                     if let Some(width) = m.args.get(1) {
-                        let width = format!(
-                            "BorderWidth.{}",
-                            match &width.value.kind {
-                                ExprKind::ImplicitMember(w) => token_name(&w.name),
-                                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() =>
-                                    token_name(t),
-                                _ => "thin".to_string(),
+                        // A written rung, or a `BorderWidth` value (a `Dp`, as the rungs are), never dropped for the thin one.
+                        let width = match &width.value.kind {
+                            ExprKind::ImplicitMember(w) => format!("BorderWidth.{}", token_name(&w.name)),
+                            ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                                format!("BorderWidth.{}", token_name(t))
                             }
-                        );
+                            _ => self.token_or_expr(node, "strokeWidth", &width.value),
+                        };
                         args.push(format!("strokeWidth = {width}"));
                     }
                     self.token_or_expr(node, name, &a.value)
@@ -12022,7 +12204,8 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 // The runtime draws every layout (`AvatarGroupLayout`), the cluster's magnetic bubbles too.
-                ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row" | "conversation" | "cluster")) =>
+                // A written layout outside them is refused; an `AvatarLayout` value is read as the token it holds (`token_or_expr`).
+                ("AvatarGroup", "layout", Some(a)) if matches!(&a.value.kind, ExprKind::ImplicitMember(l) if !matches!(l.name.as_str(), "stack" | "row" | "conversation" | "cluster")) =>
                 {
                     self.unsupported(a.value.span, "an AvatarGroup layout that is not one of its own");
                     continue;
@@ -12262,9 +12445,29 @@ impl<'a> Emitter<'a> {
                     {
                         spec
                     }
-                    _ => {
-                        self.unsupported(a.value.span, "a `.textShadow` other than a written token");
+                    ExprKind::Str { .. } => {
+                        self.unsupported(
+                            a.value.span,
+                            "a `.textShadow` other than a token of `scales.textShadow`",
+                        );
                         continue;
+                    }
+                    // A `TextShadow` value or a choice of them: each token's spec, chosen by the token it holds.
+                    _ => {
+                        let token = self.token_string("textShadow", &a.value);
+                        let arms: Vec<String> = bloom_language_compiler::spec::TOKEN_SETS
+                            .iter()
+                            .find(|(set, _)| *set == "textShadow")
+                            .map(|(_, tokens)| {
+                                tokens
+                                    .iter()
+                                    .filter_map(|t| {
+                                        text_shadow_spec(t).map(|spec| format!("{t:?} -> {spec}"))
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        format!("when ({token}) {{ {}; else -> null }}", arms.join("; "))
                     }
                 },
                 (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
@@ -12282,6 +12485,16 @@ impl<'a> Emitter<'a> {
                 "buttonStyle" => "style",
                 other => other,
             };
+            // A parameter the runtime's node does not take is not drawn on Android: reported, never written for kotlinc to refuse.
+            if let Some(params) = crate::android::runtime_params(node)
+                && !params.contains(param)
+            {
+                self.unsupported(
+                    m.callee.span,
+                    format!("`.{name}` on `{node}` (the runtime's `{node}` takes no `{param}`)"),
+                );
+                continue;
+            }
             args.push(format!("{param} = {value}"));
         }
         // A heading's face is the display face, its size the `.font` it has (`text_font`), or the body's when it has none.
@@ -12617,6 +12830,11 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
                 format!("AvatarShape({t:?})")
+            }
+            // A `ShapeName` value: the shape of the token it holds.
+            _ if matches!(self.ty_of(e), Some(Ty::Strings(set)) if set.token && generated_token_set(&set.name)) =>
+            {
+                format!("AvatarShape(({}).token)", self.expr(e))
             }
             _ => format!("AvatarShape({})", self.expr(e)),
         }
@@ -13776,6 +13994,11 @@ impl<'a> Emitter<'a> {
                     && set.token =>
             {
                 let class = token_set_class(&set.name);
+                // A token of a set `TokenTypes.kt` declares: its value of that string (a text shadow's CSS has no
+                // member name).
+                if generated_token_set(&set.name) {
+                    return format!("{class}({t:?})");
+                }
                 // A fraction of the parent (`.frame(width: "3/4")`, React's `75%`): the runtime's
                 // `LengthFraction`, not a space token (`Space._3/4` would divide 3 dp by 4).
                 if class == "Length"
@@ -15728,13 +15951,53 @@ fn witness_name(name: &str) -> String {
 }
 
 /// The runtime's class for one of the spec's token sets, by the set's name.
+/// The package of `TokenTypes.kt`'s classes, always written in full: a token type's name is often an app's or BloomUI's
+/// own type too (`SidebarSize`, `ShellPresentation`), which a wildcard import would make ambiguous.
+pub const TOKENS_PACKAGE: &str = "so.oxy.bloom.tokens";
+
+/// The Kotlin class a token set's constants are read from (`SheetSizing.fullScreen`): the runtime's own, or the generated
+/// class's full name.
 fn token_set_class(set: &str) -> String {
+    let class = runtime_token_class(set);
+    if is_generated_class(set, &class) { format!("{TOKENS_PACKAGE}.{class}") } else { class }
+}
+
+/// Whether the set's class (`runtime_token_class`) is `TokenTypes.kt`'s: the runtime has none, it holds itself (not a
+/// `Dp` or a `TextStyle`), and the standard library does not take the name.
+fn is_generated_class(set: &str, class: &str) -> bool {
+    held_type(class, set).is_none()
+        && !STDLIB_TYPES.contains(&class)
+        && !crate::android::runtime_declares(class)
+}
+
+/// What a runtime token object's constants are, where they are not the class itself.
+fn held_type(class: &str, set: &str) -> Option<&'static str> {
+    Some(match class {
+        "Space" | "Corner" | "BorderWidth" => "androidx.compose.ui.unit.Dp",
+        "Font" => "androidx.compose.ui.text.TextStyle",
+        "Weight" => "androidx.compose.ui.text.font.FontWeight",
+        "Leading" => "androidx.compose.ui.unit.TextUnit",
+        "Colors" if set == "colorRole" => "ColorRole",
+        "Colors" => "androidx.compose.ui.graphics.Color",
+        // An avatar's size as a value is its diameter (`AvatarSize.lg.dp`).
+        "AvatarSize" => "androidx.compose.ui.unit.Dp",
+        "Scale" | "Tracking" => "Double",
+        // A motion token is the runtime's timing (`Motion.fade` is an `Animation`).
+        "Motion" => "Animation",
+        // A frame's length is a `Dp`, a `LengthFraction` or `LengthFit`, which share no type but `Any`.
+        "Length" => "Any",
+        _ => return None,
+    })
+}
+
+fn runtime_token_class(set: &str) -> String {
     match set {
         "color" | "colorRole" | "foreground" => "Colors".into(),
         // A table's widths are the space scale's rungs (or points, which are no token).
         "space" | "spacing" | "padding" | "margin" | "tableWidth" => "Space".into(),
         "font" | "textStyle" => "Font".into(),
-        "corner" | "radius" => "Corner".into(),
+        // A corner's radius is the corner scale's rung.
+        "corner" | "radius" | "cornerRadius" => "Corner".into(),
         "tone" => "Tone".into(),
         "controlSize" | "size" => "ControlSize".into(),
         "weight" | "fontWeight" => "Weight".into(),
@@ -15896,6 +16159,62 @@ fn plain_text(e: &Expr) -> Option<&Expr> {
 /// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
 /// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
 /// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
+/// The Kotlin type of a value of the token set `set` (`let v: SheetSizing`, `@State var size: ControlSize`, a parameter): what
+/// the runtime's token object holds where the set is one (`Space.md` is a `Dp`, `Font.body` a `TextStyle`), else the set's
+/// class: the runtime's own (`ControlSize`, `SheetMaterial`) or the one `TokenTypes.kt` declares for it
+/// ([`token_types_source`]). Every token type is a Kotlin type, so a value of one compiles wherever the language takes it.
+pub fn token_value_type(set: &str) -> String {
+    let class = runtime_token_class(set);
+    held_type(&class, set).map(str::to_string).unwrap_or_else(|| token_set_class(set))
+}
+
+/// The token types whose name is a standard library type, which the language means by that name (`Duration` is the standard
+/// library's, whose `.fast` the token set's modifiers also take): no class of their own, which two wildcard imports would make
+/// ambiguous. `tests/kotlin_token_types.rs` holds this to the standard library's public types.
+pub const STDLIB_TYPES: &[&str] = &["Duration"];
+
+/// Whether `TokenTypes.kt` declares the class of the token set `set` (the runtime has none of its own).
+pub fn generated_token_set(set: &str) -> bool {
+    is_generated_class(set, &runtime_token_class(set))
+}
+
+/// `TokenTypes.kt` (package [`TOKENS_PACKAGE`], its classes always named in full), written into each Android project beside the
+/// runtime: a Kotlin type for each token set the runtime has no class
+/// for, a value class of the token's spec string (`SheetSizing.fullScreen` is `SheetSizing("full-screen")`, read as
+/// `.token`), each token a member by the name Bloom writes it (`.fullScreen`).
+pub fn token_types_source() -> String {
+    let mut out = String::from(
+        "// Generated by bloom_native::kotlin::token_types_source from the language spec's token sets. Do not edit.\n\
+         @file:Suppress(\"unused\", \"ObjectPropertyName\")\n\npackage so.oxy.bloom.tokens\n",
+    );
+    let mut written = std::collections::BTreeSet::new();
+    let mut sets: Vec<&(&str, &[&str])> = bloom_language_compiler::spec::TOKEN_SETS.iter().collect();
+    sets.sort_by_key(|(set, _)| *set);
+    for (set, tokens) in sets {
+        let class = runtime_token_class(set);
+        if !generated_token_set(set) || !written.insert(class.clone()) {
+            continue;
+        }
+        out.push_str(&format!(
+            "\n/** A value of the token set `{set}` (`let v: {class}`): the token's spec string. */\n@JvmInline\nvalue class {class}(val token: String) {{\n  companion object {{\n"
+        ));
+        let mut members = std::collections::BTreeSet::new();
+        for token in tokens.iter() {
+            let swift: Vec<&str> = bloom_lang::backend::swift_names(set)
+                .filter(|n| bloom_lang::backend::swift_token(set, n) == Some(token))
+                .collect();
+            for name in swift {
+                let member = token_name(name);
+                if members.insert(member.clone()) {
+                    out.push_str(&format!("    val {member} = {class}({token:?})\n"));
+                }
+            }
+        }
+        out.push_str("  }\n}\n");
+    }
+    out
+}
+
 fn token_name(name: &str) -> String {
     let mut flat = String::new();
     let mut upper = false;

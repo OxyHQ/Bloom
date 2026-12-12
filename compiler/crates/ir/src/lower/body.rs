@@ -1155,7 +1155,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let value = self.coerce(fx, value, self.local(*local).map_or(Kind::R, |l| kind(Some(&l.ty))));
                 fx.fb.emit(op::STATE_SET, &[frame, index, value]);
             }
-            AssignRes::Place { model: Some(_), .. } => {
+            // A class's field reached through an expression (`Sheet.shared.open = v`) is the same write in its object.
+            AssignRes::Place { model: Some(_), .. } | AssignRes::Member { .. } => {
                 // A class's field, in place: `obj.f = v` (or `self.f`).
                 let ExprKind::Field(base, field) = &target.kind else {
                     return self.no(span, "this place");

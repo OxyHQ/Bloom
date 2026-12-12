@@ -1,0 +1,13 @@
+import type { Observable } from "@oxy.so/bloom-language/dom";
+export interface Sheet extends Observable {
+  open: boolean;
+  count: number;
+}
+export declare const Sheet: new () => Sheet;
+export declare function Sheet$$get$shared(): Sheet;
+export interface Counter {
+  total: number;
+}
+export declare const Counter: new () => Counter;
+export declare function Counter$$get$shared(): Counter;
+export declare function press(): void;
