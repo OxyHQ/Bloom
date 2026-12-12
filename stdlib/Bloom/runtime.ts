@@ -1102,6 +1102,21 @@ export function isCancellation(error: unknown): boolean {
   );
 }
 
+/** The error a scoped client's request throws once its account is no longer in front (AccountScope.bloom): a cancellation. */
+export function accountLeftError(account: string): Error {
+  return Object.assign(new Error(`The account ${account} is no longer in front`), {
+    name: 'CancellationError',
+    bloomAccountLeft: account,
+  });
+}
+
+/** The account of an `accountLeftError`, or `undefined` for any other error. */
+export function accountLeftOf(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const account = (error as Error & { bloomAccountLeft?: unknown }).bloomAccountLeft;
+  return typeof account === 'string' ? account : undefined;
+}
+
 /** A JS `Error` (`as? JSError`): its name, message and stack, or `undefined`. */
 export function jsErrorFrom(
   error: unknown,

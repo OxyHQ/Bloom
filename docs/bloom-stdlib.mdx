@@ -980,7 +980,12 @@ call returns when the body ends:
 ```swift
 let response = try await api.streamLines(.post, "v1/chat/completions", json: body,
   cancellation: Task.signal) { line in sse.feed(line) }
+
 ```
+
+A client of an app whose person switches accounts belongs to the account it was made for (`scoped()`, AccountScope.bloom):
+once another account is in front, a request it would send is not sent and throws `AccountLeft`, a cancellation, so the work of
+an account that left never goes out with the next account's bearer. A request already sent is answered as usual.
 
 ### `struct HTTPReply: Equatable`
 
@@ -1046,6 +1051,11 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `var headers: [String: String]`
 - `var timeoutSeconds: Double`: Each request's timeout, in seconds (`timeout(_:)` sets it from a `Duration`).
 - `var authorization: HTTPAuthorization?`: What authorizes each request, when something does.
+- `var owner: HTTPOwner?`: Whose the requests are (`scoped()`, AccountScope.bloom): none, whoever is in front.
+
+### `final class HTTPOwner`
+
+The account a client's requests belong to (`HTTPClient.scoped()`), and how to read who is in front now. A class, so that two clients are equal when they share the very same one, as `HTTPAuthorization` is.
 
 ### `extension HTTPClient`
 
@@ -1053,6 +1063,7 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `func timeout(_ duration: Duration) -> HTTPClient`: The client with this timeout per request.
 - `func authorizing(_ authorizer: (HTTPRequestInfo) async -> String?) -> HTTPClient`: The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token): `none` sends the request with the client's headers as they are.
 - `func whenUnauthorized(_ refresh: () async -> Bool) -> HTTPClient`: The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the request again with the authorizer asked anew. `false` leaves the 401 as the `HTTPError`.
+- `var account: String?`: The account the requests belong to (`scoped()`), none for whoever is in front.
 - `func url(_ path: String, query: [String: String] = [:]) -> URL`: The URL of `path` (relative to `baseURL`) with `query`.
 - `func send(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, text plain: String? = none, cancellation: TaskSignal? = none) async throws -> HTTPResponse`: One request; throws an `HTTPError` unless its status is 200–299. Its body is `json`, or `text` as plain text (Engine.IO's polling frames), or none.
 - `func stream(_ method: HTTPMethod, _ path: String, query: [String: String] = [:], json body: JSONValue? = none, cancellation: TaskSignal? = none, onChunk: (String) -> Void) async throws -> HTTPResponse`: One request whose body is read as it arrives: `onChunk` gets each piece of text while the request is open and the call returns the status and headers (its `text` empty) when the body ends. Throws an `HTTPError` (the body read whole) when the status is outside 200–299, and `onChunk` is then never called; a network failure, a timeout or a cancellation (`cancellation`, or the `.task` that leaves) throws the platform's error and stops the body.
@@ -1063,7 +1074,7 @@ A client for one server: its base URL, the headers every request sends, a timeou
 - `func get<T>(_ path: String, as codec: Codec<T>, query: [String: String] = [:], cancellation: TaskSignal? = none) async throws -> T`: `GET path`, its body decoded as a `T`.
 - `func post<B, T>(_ path: String, body: B, encoding: Codec<B>, as codec: Codec<T>, cancellation: TaskSignal? = none) async throws -> T`: `POST path` with `body` (encoded by `encoding`), the answer decoded as a `T`.
 - `func perform(_ method: HTTPMethod, _ path: String, json body: JSONValue? = none, cancellation: TaskSignal? = none) async throws`: `method path` with a JSON body, the answer ignored (`POST /posts/:id/like`).
-- `func beacon(_ path: String, method: HTTPMethod = .post, query: [String: String] = [:], json body: JSONValue? = none) async`: A request that outlives the page (`method`: `POST` by default): what a report flushed as the page hides or closes is sent with (an analytics batch). On the web `fetch`'s `keepalive`, so the browser still sends it while the page is torn down, with the client's headers and the authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry); elsewhere an ordinary request the app's process sends on. Its answer is not read, a 401 is not refreshed and a failure is dropped: it returns once the request is handed to the platform. A browser takes at most 64 KB of keepalive bodies at a time.  AppLifecycle.onChange { front in if !front { Task { await api.beacon("telemetry", json: batch) } } }
+- `func beacon(_ path: String, method: HTTPMethod = .post, query: [String: String] = [:], json body: JSONValue? = none) async`: A request that outlives the page (`method`: `POST` by default): what a report flushed as the page hides or closes is sent with (an analytics batch). On the web `fetch`'s `keepalive`, so the browser still sends it while the page is torn down, with the client's headers and the authorizer's `Authorization` (which `navigator.sendBeacon` cannot carry); elsewhere an ordinary request the app's process sends on. Its answer is not read, a 401 is not refreshed and a failure is dropped (a scoped client's whose account left too): it returns once the request is handed to the platform. A browser takes at most 64 KB of keepalive bodies at a time.  AppLifecycle.onChange { front in if !front { Task { await api.beacon("telemetry", json: batch) } } }
 
 ### `final class HTTPLineSplitter`
 
@@ -2205,7 +2216,7 @@ Waits `duration`; throws a cancellation when `cancellation` fires first.
 
 ### `func isCancelled(_ error: Error) -> Bool`
 
-Whether `error` is a task's cancellation (not a failure to report).
+Whether `error` is a task's cancellation (not a failure to report): a cancelled task's, or a request refused because the account it belonged to is no longer in front (`AccountLeft`).
 
 ### `struct TimeoutError: Error, Equatable`
 
@@ -4096,6 +4107,90 @@ A socket's events written into `@Model` stores, applied together once per frame.
 
 - `static func listen(_ socket: EventSocket, _ handlers: [String: (JSONValue) -> Unit]) -> Realtime`: Calls each handler with its event's payload; `cancel()` stops listening.
 - `func cancel()`: Stops listening.
+
+## AccountScope
+
+Bloom (data): `AccountScope`, the account an app shows now, and what belongs to it: `AccountScoped`, a store kept for each
+account; `PerAccount` (AccountViews.bloom), a view drawn for one account; `HTTPClient.scoped()`, requests that belong to one account.
+
+An app whose person switches between accounts (Oxy's account switcher) shows ONE account at a time. Whatever depends on who is
+viewing (a like, a follow, a vote, a draft, a badge, a menu that says "your post", a page read as them) belongs to that account
+and is never shown to another; what anyone sees the same (a post's text, its counts, a public profile) is shared by all of them.
+The app's account says who is in front, once (OxyCore's `OxyAccount` does it as it is made):
+
+```swift
+AccountScope.shared.follow { session.isAuthResolved ? (session.userId ?? "") : none }
+
+```
+
+A store of the viewer's own state is one per account, made the first time that account reads it; while another account is in
+front it is kept as it was, never drawn, and switching back finds it at once:
+
+```swift
+@Observable public final class Likes {
+  static let scoped = AccountScoped { account in Likes(account: account) }
+  public static var shared: Likes { scoped.current }
+}
+
+```
+
+A screen is drawn for the account in front and made again, its `@State` fresh and its tasks cancelled, when another comes in front
+(`PerAccount { RouteScreen(route: route) }`), and a client made for an account sends nothing once it has left (`client.scoped()`):
+a request it would send throws `AccountLeft`, a cancellation (`isCancelled`), and an answer to one already sent lands where it was
+asked from, the store of the account that asked.
+
+### `final class AccountScope`
+
+Who is in front, as the app's account says it (`follow`): an account's id, `""` when nobody is signed in. Observable, so a view that reads `key` (or a store of it) is drawn again when what the source reads changes (the app's session).
+
+### `struct AccountHolder`
+
+What the scope asks of each `AccountScoped`: the accounts it holds, and to forget one.
+
+- `let accounts: () -> [String]`
+- `let forget: (String) -> Unit`
+
+### `enum AccountRetention`
+
+How long an account's copy of a store is kept once another account is in front.
+
+- `case kept`: Kept, never drawn, while the account stays on the device (until `AccountScope.forget`): switching back finds it as it was. What the viewer read and changed: their likes, their notifications, their drafts.
+- `case whileInFront`: Made anew each time the account comes in front: what only lasts while the account is shown (a sheet that is open, a handoff between two screens), which must not open again when the person switches back.
+
+### `final class AccountScoped<T>`
+
+A store of the viewer's own state, one copy per account (`current` is the account in front's), made by `make` the first time an account reads it. `limit` accounts are kept at most, the one longest out of front going first.
+
+### `func accountStore(_ name: String, _ account: String) -> KeyValueStore`
+
+A key-value store of one account (`<name>@<account>`), for a store whose copies are per account (`AccountScoped`). What `name` held before it was per account (written by whoever was signed in then, nearly always the account now in front) is moved to the first account that opens it, so nothing a person kept is lost when an app scopes it.
+
+### `struct AccountLeft: Equatable`
+
+A request of a client that belongs to an account (`HTTPClient.scoped()`) once another account is in front: it is not sent, and throws `AccountLeft.error(account)`, a cancellation (`isCancelled`), not a failure to report. `error as? AccountLeft` reads it.
+
+- `let account: String`: The account the request belonged to.
+
+### `extension HTTPClient`
+
+- `func scoped(to account: String? = none) -> HTTPClient`: The client whose requests belong to `account` (by default the account in front now, `AccountScope.shared.key`): once another account is in front, each request it would send is not sent and throws `AccountLeft` (a cancellation). A store of one account's state (`AccountScoped`) and a screen drawn for one (`PerAccount`) hold such a client, so nothing they started goes out as the next account.
+
+### `extension AccountLeft`
+
+- `static func error(_ account: String) -> Error`: What work of `account` throws once it is no longer in front.
+- `static func cast(_ error: Error) -> AccountLeft?`: The `AccountLeft` an error is, or none.
+
+## AccountViews
+
+Bloom (views): `PerAccount`, what a screen is, drawn for the account in front (`AccountScope`, AccountScope.bloom). A file of its
+own, so the view-free modules that read the account in front (HTTP's scoped clients) reach no view.
+
+### `struct PerAccount: View`
+
+What `content` is, drawn for the account in front (`AccountScope.shared.key`): another account in front makes it again, its `@State` fresh and its tasks cancelled, so nothing a screen read or held as one account is drawn for another. The stack it is in keeps its place (a screen pushed stays pushed, as the same screen of the new account).  NavigationStack(root: Route.home) { route in PerAccount { RouteScreen(route: route) } }
+
+- `let content: View`
+- `var body: some View`
 
 ## Documents
 

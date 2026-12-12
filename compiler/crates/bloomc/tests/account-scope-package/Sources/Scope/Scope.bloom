@@ -1,0 +1,43 @@
+// A viewer's store as an app writes one (`AccountScoped`), and who is in front as an app's account says it (`AccountScope.follow`).
+
+/// The posts one account liked.
+@Observable
+public final class Likes {
+  public let account: String
+  public private(set) var liked: [String] = []
+
+  public init(account: String) { self.account = account }
+
+  public func like(_ id: String) { liked.append(id) }
+
+  static let scoped = AccountScoped { account in Likes(account: account) }
+  public static var shared: Likes { scoped.current }
+}
+
+/// A sheet that is open for the account in front only.
+@Observable
+public final class Sheet {
+  public var open: Bool = false
+
+  static let scoped = AccountScoped(.whileInFront) { _ in Sheet() }
+  public static var shared: Sheet { scoped.current }
+}
+
+/// How many accounts a store with a limit of two keeps.
+public final class Recent {
+  public let account: String
+  public init(account: String) { self.account = account }
+
+  static let scoped = AccountScoped(limit: 2) { account in Recent(account: account) }
+  public static var shared: Recent { scoped.current }
+  public static var held: [String] { scoped.accounts }
+}
+
+/// A store persisted per account (`accountStore`), cleared when its account leaves the device.
+public final class Drafts {
+  public let store: KeyValueStore
+  public init(account: String) { self.store = accountStore("scope.drafts", account) }
+
+  static let scoped = AccountScoped(onForget: { account in accountStore("scope.drafts", account).clear() }) { account in Drafts(account: account) }
+  public static var shared: Drafts { scoped.current }
+}

@@ -47,7 +47,8 @@ public func sleep(for duration: Duration, cancellation: TaskSignal? = none) asyn
   try await sleepMs(duration.milliseconds, cancellation)
 }
 
-/// Whether `error` is a task's cancellation (not a failure to report).
+/// Whether `error` is a task's cancellation (not a failure to report): a cancelled task's, or a request refused because the account
+/// it belonged to is no longer in front (`AccountLeft`).
 public func isCancelled(_ error: Error) -> Bool { isCancellation(error) }
 
 /// What `withTimeout` throws when its deadline passes before the work ends.

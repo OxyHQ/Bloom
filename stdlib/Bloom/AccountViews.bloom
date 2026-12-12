@@ -1,0 +1,21 @@
+// Bloom (views): `PerAccount`, what a screen is, drawn for the account in front (`AccountScope`, AccountScope.bloom). A file of its
+// own, so the view-free modules that read the account in front (HTTP's scoped clients) reach no view.
+
+/// What `content` is, drawn for the account in front (`AccountScope.shared.key`): another account in front makes it again, its
+/// `@State` fresh and its tasks cancelled, so nothing a screen read or held as one account is drawn for another. The stack it is in
+/// keeps its place (a screen pushed stays pushed, as the same screen of the new account).
+///
+///     NavigationStack(root: Route.home) { route in PerAccount { RouteScreen(route: route) } }
+public struct PerAccount: View {
+  public let content: View
+
+  public var body: some View {
+    // One row keyed by the account: a new key is a new row, made from nothing (`$each` on the web, Compose's `key` on Android, which
+    // `.id` is on a node).
+    Group {
+      for account in [AccountScope.shared.key] {
+        Group { content }.id(account)
+      }
+    }
+  }
+}

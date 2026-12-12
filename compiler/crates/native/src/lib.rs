@@ -740,6 +740,9 @@ pub fn load_with_std(dir: &Path, std: &[&str]) -> Result<Program, Vec<Problem>> 
 /// brings them.
 const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("HTTP", &["JSON"]),
+    // The account in front (`AccountScope`): its stores, its key-value stores, its views and the cancellation a scoped request throws.
+    ("AccountScope", &["Core", "Storage", "Concurrency", "HTTP"]),
+    ("AccountViews", &["AccountScope"]),
     ("WebSocket", &["Concurrency", "Time"]),
     ("Documents", &["URL"]),
     ("Media", &["Documents", "URL"]),
