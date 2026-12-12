@@ -1,0 +1,72 @@
+// The TV's sign-in (docs/tv.mdx §5): a TV has no keyboard to type a password with, so the person signs in on their phone. The screen
+// shows a QR the phone scans and, for a phone that cannot, the address to open there and the short code to type. The app gives what its
+// account's device sign-in says (Oxy's `OxyAccount.qr`: `payload`, `approvalUrl`, `authorizeCode`), and asks for a new one when it
+// expires; the address is never written here (Oxy's config gives it). Until a code is there, its places are skeletons.
+
+/// The QR's side on a TV, in points: a phone across the room reads it.
+public let TV_SIGN_IN_QR_SIDE: Double = 200.0
+
+/// The address `approvalUrl` names, as a person types it: its host and path, without `https://` or the code it carries
+/// (`https://accounts.oxy.so/device?user_code=ABCD` is `accounts.oxy.so/device`).
+public func tvSignInAddress(_ approvalUrl: String) -> String {
+  guard let url = URL.parse(approvalUrl) else { return approvalUrl }
+  let path = url.path == "/" ? "" : url.path
+  return "\(url.host)\(path)"
+}
+
+/// The side of each module of `code` drawn `side` points wide, its four-module quiet zone included, in whole points.
+public func tvQRModuleSize(_ code: QRCode, side: Double) -> Double {
+  max(1.0, (side / Double(code.size + 8)).floor())
+}
+
+/// The sign-in: its title and what to do, the QR, and the address with the code.
+public struct TVSignIn: View {
+  public let title: String
+  /// What the QR is for ("Scan with your phone's camera").
+  public let scan: String
+  /// What the address is for ("Or open this address on your phone and enter the code").
+  public let type: String
+  /// What the QR encodes; `none` while the code is asked for.
+  public var payload: String? = none
+  /// The approval page (`approvalUrl`); `none` while the code is asked for.
+  public var approvalUrl: String? = none
+  /// The short code to type (`authorizeCode`); `none` while it is asked for.
+  public var code: String? = none
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .xxxl) {
+      VStack(alignment: .leading, spacing: .lg) {
+        Text(title).font(.display3).weight(.semibold).foreground(.foreground).lines(2)
+        Text(scan).font(.title2).foreground(.muted)
+        VStack(alignment: .leading, spacing: .sm) {
+          Text(type).font(.headline).foreground(.muted)
+          if let approvalUrl {
+            Text(tvSignInAddress(approvalUrl)).font(.title2).weight(.semibold).foreground(.foreground)
+          } else {
+            Skeleton("box").frame(width: "1/2", height: "28").corner(.sm)
+          }
+          if let code {
+            Text(code).font(.display3).weight(.bold).tracking(.wide).foreground(.foreground)
+          } else {
+            Skeleton("box").frame(width: "1/3", height: "56").corner(.sm)
+          }
+        }
+      }
+      .shrink(.normal)
+      VStack(alignment: .center, spacing: .none) {
+        if let payload, let qr = QRCode.encode(payload, correction: .medium) {
+          QRCodeView(code: qr, moduleSize: tvQRModuleSize(qr, side: TV_SIGN_IN_QR_SIDE))
+        } else {
+          Skeleton("box").frame(width: TV_SIGN_IN_QR_SIDE, height: TV_SIGN_IN_QR_SIDE)
+        }
+      }
+      .padding(.md)
+      .background(.white)
+      .corner(.xl)
+      .shrink(.never)
+    }
+    .justify(.center)
+    .safeAreaPadding()
+    .frame(width: .full, height: .full)
+  }
+}
