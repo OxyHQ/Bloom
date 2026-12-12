@@ -204,7 +204,7 @@ pub(crate) fn entry_mount(views: &RouteViews, view: &str) -> String {
         })
         .collect();
     format!(
-        "import {{ loadRouteViews, preloadViews }} from \"./.bloom/dom/route-views\";\nconst views = loadRouteViews({{{}}});\nPromise.all([catalog.catch(() => {{}}), views, stylesheet]).then(() => {{ mount({view}, document.getElementById(\"root\")!); preloadViews(); }});",
+        "import {{ loadRouteViews, preloadViews }} from \"./.bloom/dom/route-views\";\nconst views = loadRouteViews({{{}}});\nPromise.all([catalog.catch(() => {{}}), views, stylesheet, colours]).then(() => {{ mount({view}, document.getElementById(\"root\")!); preloadViews(); }});",
         cases.join(",")
     )
 }
@@ -260,6 +260,7 @@ mod tests {
             [("home".to_string(), vec!["RootLayout".to_string(), "Home".to_string()])].into();
         let mount = entry_mount(&views, "App");
         assert!(mount.contains("loadRouteViews({\"home\":[\"RootLayout\",\"Home\"]})"), "{mount}");
-        assert!(mount.contains("Promise.all([catalog.catch(() => {}), views, stylesheet]).then(() => { mount(App, document.getElementById(\"root\")!); preloadViews(); });"), "{mount}");
+        // The page's colours too (`themeReady`): the first frame is drawn in the colour the page saved.
+        assert!(mount.contains("Promise.all([catalog.catch(() => {}), views, stylesheet, colours]).then(() => { mount(App, document.getElementById(\"root\")!); preloadViews(); });"), "{mount}");
     }
 }

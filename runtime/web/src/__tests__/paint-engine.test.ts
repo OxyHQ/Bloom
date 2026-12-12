@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import * as core from '../paint-engine';
-import * as seed from '../paint-engine/seed';
+import * as solve from '../paint-engine/solve';
 import { paintCases } from './paint-cases';
 
 const ENGINE = join(__dirname, '../paint-engine');
@@ -16,14 +16,16 @@ const sources = (dir: string): string[] =>
     return statSync(path).isDirectory() ? sources(path) : name.endsWith('.ts') ? [path] : [];
   });
 
-/** The engine's modules a module reaches through its static imports (`import … from`, `export … from`), itself included. */
+/** The engine's modules a module reaches through its static imports (`import … from`, `export … from`, not a type's), itself included. */
 function reached(entry: string): Set<string> {
   const seen = new Set<string>();
   const visit = (file: string) => {
     if (seen.has(file)) return;
     seen.add(file);
     const text = readFileSync(file, 'utf8');
-    for (const [, spec] of text.matchAll(/^(?:import|export)\b[^'"]*?from\s+'(\.[^']+)'/gm)) {
+    for (const [, spec] of text.matchAll(
+      /^(?:import|export)\b(?!\s+type\b)[^'"]*?from\s+'(\.[^']+)'/gm,
+    )) {
       const base = resolve(dirname(file), spec!);
       const target = [`${base}.ts`, join(base, 'index.ts')].find((f) => {
         try {
@@ -41,7 +43,7 @@ function reached(entry: string): Set<string> {
 
 it('answers what the bundle it was recovered from answered, for every preset in both schemes and for seeds over every variant and contrast', () => {
   // A difference here is a palette or a paint that changed: if it is meant, regenerate the digests (`paintCases`) with the change.
-  expect(paintCases({ ...core, ...seed })).toEqual(golden);
+  expect(paintCases({ ...core, ...solve })).toEqual(golden);
 });
 
 it('imports no React and no React Native', () => {
@@ -57,15 +59,22 @@ it('imports no React and no React Native', () => {
   }
 });
 
-it('loads by need: a seed’s solving and the presets’ catalog are not what a page loads first', () => {
+it('loads by need: the solving (the colour engine, the policy, the presets) and the presets’ catalog are not what a page loads first', () => {
   const first = reached(join(ENGINE, 'index.ts'));
-  expect(first.has('theme/build-theme-from-seed.ts')).toBe(false);
-  expect(first.has('seed.ts')).toBe(false);
-  expect(first.has('theme/color-preset-catalog.ts')).toBe(false);
-  // The page's runtime asks for the seed engine only with a dynamic import (`theme.ts`).
+  for (const solving of [
+    'solve.ts',
+    'theme/build-theme.ts',
+    'theme/build-theme-from-seed.ts',
+    'theme/color-policy.ts',
+    'theme/color-presets.ts',
+    'theme/color-engine/generate-role-colors.ts',
+    'theme/color-preset-catalog.ts',
+  ])
+    expect({ solving, first: first.has(solving) }).toEqual({ solving, first: false });
+  // The page's runtime asks for the solving only with a dynamic import (`theme.ts`).
   const theme = readFileSync(join(__dirname, '../theme.ts'), 'utf8');
-  expect(theme).toContain("import('./paint-engine/seed')");
-  expect(theme).not.toMatch(/^import[^;]*'\.\/paint-engine\/seed'/m);
+  expect(theme).toContain("import('./paint-engine/solve')");
+  expect(theme).not.toMatch(/^import[^;]*'\.\/paint-engine\/solve'/m);
   for (const file of readdirSync(join(__dirname, '..')).filter((f) => f.endsWith('.ts'))) {
     expect({
       file,
