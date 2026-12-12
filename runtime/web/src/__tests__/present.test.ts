@@ -11,6 +11,7 @@ import {
   navigationReplace,
   navigationRoot,
 } from '../navigator';
+import { traversed } from './traversal';
 
 const table = {
   root: 'home',
@@ -21,7 +22,8 @@ const table = {
 const screen = (route: { kind: string; [label: string]: unknown }) =>
   m$title(VStack(Text(`${route.kind}:${String(route.id ?? '')}`)), route.kind);
 
-const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+// A Back on the page's stack lands in a later task, with its `popstate`: wait for it, then `ms`.
+const settle = (ms = 20) => traversed(ms);
 const shown = () => document.querySelector('.bl-navigation-stack')?.textContent ?? '';
 
 let dispose: (() => void) | undefined;

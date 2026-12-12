@@ -6,6 +6,7 @@
 import { installRoutes, m$title, mount, ScrollView, Text, VStack } from '../index';
 import { navigationBack, navigationPush, navigationRoot } from '../navigator';
 import { MOVED, resetScrollPlaces, scrollPlaces } from '../scroll-restoration';
+import { traversed } from './traversal';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 /** The app has a press once the control's mark of it is painted (`choice.ts`): a frame, or the wait a page without frames gets. */
@@ -350,44 +351,61 @@ describe('the place of a VirtualList', () => {
   });
 
   it('is waited for while the rows arrive, and kept on its row when the rows around it are laid out and move it', async () => {
-    const real = Array.from({ length: 30 }, () => 200);
-    const { screen } = leftAt(real, 1950);
-    const places = scrollPlaces('rows-late');
-    places.persist(screen, 'k');
-    expect(JSON.parse(globalThis.sessionStorage.getItem('bloom.scroll.rows-late')!).k).toEqual([
-      -1, 0, 8, -50,
-    ]);
+    // The list is kept on its row until its layout has been still for a while (`SETTLE`), read on the clock: the test holds the clock
+    // (the frames run), so a busy machine cannot make that while pass between two of its steps.
+    jest.useFakeTimers({
+      doNotFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+        'Date',
+        'queueMicrotask',
+        'nextTick',
+        'setImmediate',
+      ],
+    });
+    try {
+      const real = Array.from({ length: 30 }, () => 200);
+      const { screen } = leftAt(real, 1950);
+      const places = scrollPlaces('rows-late');
+      places.persist(screen, 'k');
+      expect(JSON.parse(globalThis.sessionStorage.getItem('bloom.scroll.rows-late')!).k).toEqual([
+        -1, 0, 8, -50,
+      ]);
 
-    const again = document.createElement('div');
-    document.body.appendChild(again);
-    const second = list(
-      again,
-      Array.from({ length: 30 }, () => 64),
-    );
-    const view = scrolls(second.box, { max: second.total() });
-    // only three rows have come: the row is not there, so nothing is written for it
-    const arriving = second.rows.slice(3);
-    arriving.forEach((row) => row.remove());
-    places.enter(again, 'k');
-    await frames(3);
-    expect(view.scrollTop).toBe(0);
-    expect(writes).toHaveLength(0);
-    // the rest comes, estimated: the row is written at its offset
-    arriving.forEach((row) => second.body.appendChild(row));
-    await frames(3);
-    expect(second.rows[8]!.getBoundingClientRect().top).toBe(-50);
-    // the rows above it near the screen are laid out at their own height: the list moves, and is put on its row again
-    for (const above of [5, 6, 7]) second.state.heights[above] = 200;
-    second.body.appendChild(document.createElement('div'));
-    await frames(3);
-    expect(second.rows[8]!.getBoundingClientRect().top).toBe(-50);
-    // and the person scrolling takes it over: nothing more is written
-    const before = writes.length;
-    again.dispatchEvent(new Event('wheel'));
-    second.state.heights[4] = 500;
-    second.body.appendChild(document.createElement('div'));
-    await frames(3);
-    expect(writes).toHaveLength(before);
+      const again = document.createElement('div');
+      document.body.appendChild(again);
+      const second = list(
+        again,
+        Array.from({ length: 30 }, () => 64),
+      );
+      const view = scrolls(second.box, { max: second.total() });
+      // only three rows have come: the row is not there, so nothing is written for it
+      const arriving = second.rows.slice(3);
+      arriving.forEach((row) => row.remove());
+      places.enter(again, 'k');
+      await frames(3);
+      expect(view.scrollTop).toBe(0);
+      expect(writes).toHaveLength(0);
+      // the rest comes, estimated: the row is written at its offset
+      arriving.forEach((row) => second.body.appendChild(row));
+      await frames(3);
+      expect(second.rows[8]!.getBoundingClientRect().top).toBe(-50);
+      // the rows above it near the screen are laid out at their own height: the list moves, and is put on its row again
+      for (const above of [5, 6, 7]) second.state.heights[above] = 200;
+      second.body.appendChild(document.createElement('div'));
+      await frames(3);
+      expect(second.rows[8]!.getBoundingClientRect().top).toBe(-50);
+      // and the person scrolling takes it over: nothing more is written
+      const before = writes.length;
+      again.dispatchEvent(new Event('wheel'));
+      second.state.heights[4] = 500;
+      second.body.appendChild(document.createElement('div'));
+      await frames(3);
+      expect(writes).toHaveLength(before);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("is the page's when the list flows with the document: the row is aligned in the viewport", async () => {
@@ -547,7 +565,7 @@ describe('Back and Forward of a stack', () => {
     expect(box().scrollTop).toBe(0);
     // Back through the app: the home screen is drawn again, and put where it was left
     navigationBack();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await traversed();
     expect(box().textContent).toBe('home');
     await frames(6);
     expect(box().scrollTop).toBe(260);
@@ -564,12 +582,12 @@ describe('Back and Forward of a stack', () => {
     scrolls(box(), limit).scrollTop = 45;
     // the browser's button
     globalThis.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await traversed();
     expect(box().textContent).toBe('home');
     await frames(6);
     expect(box().scrollTop).toBe(310);
     globalThis.history.forward();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await traversed();
     expect(box().textContent).toBe('detail');
     await frames(6);
     expect(box().scrollTop).toBe(45);
@@ -588,7 +606,7 @@ describe('Back and Forward of a stack', () => {
     expect(page.scrollTop).toBe(0);
     page.scrollTop = 80;
     navigationBack();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await traversed();
     await frames(6);
     expect(page.scrollTop).toBe(1500);
     dispose();
@@ -643,7 +661,7 @@ describe('Back and Forward of a stack', () => {
     await settle();
     scrolls(box(), limit).scrollTop = 99;
     navigationBack();
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    await traversed();
     // a new push replaces what was ahead (the detail entry): its place goes with it
     navigationPush('detail');
     await settle();

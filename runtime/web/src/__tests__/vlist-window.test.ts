@@ -42,6 +42,10 @@ const report = (rows: Element[], near: boolean, height = 120) => {
 };
 
 let frames: FrameRequestCallback[] = [];
+/** The clock the frame budget is read on; a row that takes time to build moves it. */
+let clock = 0;
+// A frame draws the waiting rows that fit its time budget, read on the clock. The test plays the frames, and the clock with them: no time passes
+// inside one, so what a frame draws does not depend on how busy the machine running the test is.
 const frame = () => {
   const run = frames;
   frames = [];
@@ -54,10 +58,13 @@ beforeEach(() => {
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver =
     FakeIntersectionObserver;
   globalThis.requestAnimationFrame = ((f: FrameRequestCallback) => frames.push(f)) as never;
+  clock = 0;
+  jest.spyOn(performance, 'now').mockImplementation(() => clock);
   document.body.innerHTML = '<div id="root"></div>';
 });
 
 afterEach(() => {
+  jest.restoreAllMocks();
   delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
 });
 
@@ -114,6 +121,37 @@ describe("a VirtualList's window", () => {
     setItems(['a', 'b', ...page, 'new']);
     await settle();
     expect(root.querySelector('.bl-vlist-body')!.lastElementChild!.textContent).toBe('new');
+  });
+
+  it('draws in a frame the rows that fit its time budget, and the rest in the frames after', async () => {
+    const [items, setItems] = $signal(['a', 'b']);
+    const root = document.getElementById('root')!;
+    // Each row takes 4 ms to build: a frame's 6 ms hold two.
+    mount(
+      () =>
+        VirtualList(items, ({ item }) => {
+          clock += 4;
+          return Text(item);
+        }),
+      root,
+    );
+    await settle();
+    const first = [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')];
+    report(first, false, 100);
+    report(first, true);
+    frame();
+    const page = Array.from({ length: 6 }, (_, i) => `p${i}`);
+    setItems(['a', 'b', ...page]);
+    await settle();
+    const fresh = [...root.querySelectorAll<HTMLElement>('.bl-vlist-row')].slice(2);
+    report(fresh, true);
+    const drawn = () => fresh.map((r) => r.textContent);
+    frame();
+    expect(drawn()).toEqual(['p0', 'p1', '', '', '', '']);
+    frame();
+    expect(drawn()).toEqual(['p0', 'p1', 'p2', 'p3', '', '']);
+    frame();
+    expect(drawn()).toEqual(['p0', 'p1', 'p2', 'p3', 'p4', 'p5']);
   });
 
   it("keeps a row's @State for its key when it draws again, and none of a row that left", async () => {
