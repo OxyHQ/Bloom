@@ -30,6 +30,33 @@ private struct KeyboardPanelRequests: PreferenceKey {
   }
 }
 
+/// What the authored controls take from where they were written: the scheme, the text settings and
+/// Bloom's theme and control values. Never the whole `EnvironmentValues`: it carries the source
+/// hosting controller's own SwiftUI state into the panel's, whose controls then had no accessibility
+/// elements (VoiceOver and XCUITest never found them).
+private struct KeyboardPanelEnvironment: ViewModifier {
+  let source: EnvironmentValues
+  func body(content: Content) -> some View {
+    content
+      .environment(\.colorScheme, source.colorScheme)
+      .environment(\.locale, source.locale)
+      .environment(\.calendar, source.calendar)
+      .environment(\.timeZone, source.timeZone)
+      .environment(\.layoutDirection, source.layoutDirection)
+      .environment(\.dynamicTypeSize, source.dynamicTypeSize)
+      .environment(\.font, source.font)
+      .environment(\.bloomPalette, source.bloomPalette)
+      .environment(\.bloomRecipe, source.bloomRecipe)
+      .environment(\.bloomInk, source.bloomInk)
+      .environment(\.bloomLocale, source.bloomLocale)
+      .environment(\.bloomControlSize, source.bloomControlSize)
+      .environment(\.bloomButtonStyle, source.bloomButtonStyle)
+      .environment(\.bloomCornerRadius, source.bloomCornerRadius)
+      .environment(\.bloomHapticsEnabled, source.bloomHapticsEnabled)
+      .environment(\.bloomCountFormat, source.bloomCountFormat)
+  }
+}
+
 /// Presents the authored controls next to the current editor's keyboard. Publishing the request
 /// from its slot lets a clipped toolbar present across its own window without replacing the editor.
 public struct KeyboardOverlay<Content: View>: View {
@@ -46,7 +73,8 @@ public struct KeyboardOverlay<Content: View>: View {
       .preference(key: KeyboardPanelRequests.self, value: presented ? KeyboardPanelRequest(
         shade: KeyboardPanelShade(background: environment.bloomPalette.rgba(.background),
           increasedContrast: environment.colorSchemeContrast == .increased),
-        id: id, content: AnyView(content().environment(\.self, environment)), close: { presented = false }
+        id: id, content: AnyView(content().modifier(KeyboardPanelEnvironment(source: environment))),
+        close: { presented = false }
       ) : nil)
   }
 }
