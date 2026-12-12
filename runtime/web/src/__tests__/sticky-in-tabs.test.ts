@@ -11,6 +11,7 @@ import {
   navigationTabContent,
 } from '../navigator';
 import { STYLESHEET } from '../styles.generated';
+import { traversed } from './traversal';
 
 const table = {
   root: 'home',
@@ -24,7 +25,8 @@ const table = {
   tabs: [],
 };
 type Route = { kind: string; username?: string };
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+// A Back on the page's stack lands in a later task, with its `popstate`: wait for it, then `ms`.
+const settle = (ms = 0) => traversed(ms);
 
 /** What would stop `position: sticky` from holding against the document: a box between that clips, transforms or contains. */
 function breaks(from: Element): string[] {
@@ -113,22 +115,22 @@ it('keeps the strip pinned in a tab sticky against the document, before a tab ch
     expect(breaks(pinned()!)).toEqual([]);
     expect(wrappers().every((display) => display === 'contents')).toBe(true);
     navigationAddress('/@ada/media');
-    await settle(150);
+    await settle();
     expect(pinned()?.closest('.bl-tab-page:not([hidden])')?.textContent).toContain('rows:media');
     expect(breaks(pinned()!)).toEqual([]);
     expect(wrappers().every((display) => display === 'contents')).toBe(true);
     // The media tab's list lets its pinned row go while it is covered (its rows change): the mark leaves the strip.
     navigationBack();
-    await settle(150);
+    await settle();
     lists[1]?.();
     expect(pinned()?.closest('.bl-tab-page:not([hidden])')?.textContent).toContain('rows:posts');
     expect(breaks(pinned()!)).toEqual([]);
     // Shown again, each tab has the strip as it had it: pinned.
     navigationAddress('/@ada/media');
-    await settle(150);
+    await settle();
     lists[1]?.();
     navigationBack();
-    await settle(150);
+    await settle();
     expect(pinned()?.getAttribute('data-sticky')).toBe('top');
     expect(getComputedStyle(pinned()!).position).toBe('sticky');
   } finally {

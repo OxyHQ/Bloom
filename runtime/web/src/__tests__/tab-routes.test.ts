@@ -13,6 +13,7 @@ import {
   navigationRoot,
   navigationTabContent,
 } from '../navigator';
+import { traversed } from './traversal';
 
 /** The text of what is in sight: a screen the stack keeps covered (`hidden`) is not. */
 const inSight = (node: Element | null | undefined): string => {
@@ -64,7 +65,8 @@ const screen = (route: Route) => {
   return VStack(Text(`${route.kind}:${route.id ?? ''}`));
 };
 
-const settle = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+// A Back on the page's stack lands in a later task, with its `popstate`: wait for it, not for a fixed time.
+const settle = (ms = 0) => traversed(ms);
 const shown = () => inSight(document.querySelector('.bl-navigation-stack'));
 
 beforeEach(() => {

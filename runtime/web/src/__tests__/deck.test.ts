@@ -26,6 +26,7 @@ import {
   type PanelOptions,
 } from '../navigator';
 import { resetScrollPlaces } from '../scroll-restoration';
+import { traversed } from './traversal';
 
 /** The text of what is in sight: a screen the stack keeps covered, or a tab kept out of sight (`hidden`), is not. */
 const inSight = (node: Element | null | undefined): string => {
@@ -224,7 +225,8 @@ describe('the page stack owns the address bar while the columns never do', () =>
       await settle();
       expect(location.pathname).toBe('/c/two');
       history.back();
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      // The browser's Back lands in a later task, with its `popstate`.
+      await traversed();
       expect([front(0), front(2)]).toEqual(['c:one', 'c:col']);
       expect(location.pathname).toBe('/c/one');
       // Back of a bare call after touching a column goes back in that column alone.
