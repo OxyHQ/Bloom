@@ -254,6 +254,33 @@ export function pageFragment(): string | undefined {
   return fragment === '' ? undefined : fragment;
 }
 
+/**
+ * Drops the fragment from the page's address: `history.replaceState` with the same path and query and the entry's own
+ * state (the navigators' stamps), so nothing navigates, no entry is added and `popstate` never fires. Nothing off the
+ * web, when the address has no fragment (not even a bare `#`), or when the browser refuses the address (a sandboxed page).
+ */
+export function pageClearFragment(): void {
+  const win = globalThis as {
+    location?: { href?: unknown; pathname?: unknown; search?: unknown };
+    history?: {
+      state?: unknown;
+      replaceState?: (state: unknown, unused: string, url: string) => void;
+    };
+  };
+  const at = win.location;
+  // `location.hash` is empty for a bare `#` too: the address itself says whether it has one.
+  if (typeof at?.href !== 'string' || !at.href.includes('#') || !win.history?.replaceState) return;
+  try {
+    win.history.replaceState(
+      win.history.state,
+      '',
+      `${String(at.pathname ?? '')}${String(at.search ?? '')}`,
+    );
+  } catch {
+    // an address the browser refuses leaves it as it was
+  }
+}
+
 /** Opens an empty popup named `name`, centred over the page: its handle, or -1 when blocked. */
 export function popupOpen(name: string, width: number, height: number): number {
   const win = host();

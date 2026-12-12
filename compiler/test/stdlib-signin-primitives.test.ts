@@ -11,6 +11,7 @@
 import { appIsForeground, observeAppForeground } from '../../stdlib/Bloom/app-lifecycle';
 import {
   browserOpen,
+  pageClearFragment,
   pageFragment,
   pageOrigin,
   popupClose,
@@ -239,6 +240,68 @@ describe('Browser.fragment', () => {
     expect(pageFragment()).toBeUndefined();
     delete (globalThis as { location?: unknown }).location;
     expect(pageFragment()).toBeUndefined();
+  });
+});
+
+describe('Browser.clearFragment', () => {
+  afterEach(() => {
+    delete (globalThis as { location?: unknown }).location;
+    delete (globalThis as { history?: unknown }).history;
+  });
+
+  function page(href: string) {
+    const url = new URL(href);
+    const calls: [unknown, string, string][] = [];
+    const state = { bloomNav: { seq: 2, owner: 'page' } };
+    (globalThis as { location?: unknown }).location = {
+      href,
+      pathname: url.pathname,
+      search: url.search,
+      hash: url.hash,
+    };
+    (globalThis as { history?: unknown }).history = {
+      state,
+      replaceState: (...args: [unknown, string, string]) => calls.push(args),
+      pushState: () => {
+        throw new Error('no entry is added');
+      },
+    };
+    return { calls, state };
+  }
+
+  it('replaces the address with its path and query, the entry and its state kept', () => {
+    const { calls, state } = page(
+      'https://accounts.example.com/authorize?client_id=a&x=1#t=one-use',
+    );
+    pageClearFragment();
+    expect(calls).toEqual([[state, '', '/authorize?client_id=a&x=1']]);
+  });
+
+  it('drops a bare # too', () => {
+    const { calls } = page('https://accounts.example.com/login#');
+    pageClearFragment();
+    expect(calls.map((call) => call[2])).toEqual(['/login']);
+  });
+
+  it('does nothing without a fragment, off the web, or when the browser refuses', () => {
+    const { calls } = page('https://accounts.example.com/login?next=%2F');
+    pageClearFragment();
+    expect(calls).toEqual([]);
+    (globalThis as { history?: unknown }).history = {
+      state: null,
+      replaceState: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    (globalThis as { location?: unknown }).location = {
+      href: 'https://a.example/#x',
+      pathname: '/',
+      search: '',
+    };
+    expect(() => pageClearFragment()).not.toThrow();
+    delete (globalThis as { location?: unknown }).location;
+    delete (globalThis as { history?: unknown }).history;
+    expect(() => pageClearFragment()).not.toThrow();
   });
 });
 
