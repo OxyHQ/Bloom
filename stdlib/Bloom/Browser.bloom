@@ -49,6 +49,9 @@ extern module "./browser-window" {
   private func pageOrigin() -> String?
   /// The fragment of the page's address, without its `#`; `none` off the web or when it has none.
   private func pageFragment() -> String?
+  /// Drops the fragment from the page's address (`history.replaceState`, the same path and query): no navigation, no
+  /// history entry; nothing off the web or when the address has none.
+  private func pageClearFragment()
   private func popupOpen(_ name: String, _ width: Int, _ height: Int) -> Int
   private func popupNavigate(_ id: Int, _ url: String) -> Bool
   private func popupClose(_ id: Int)
@@ -122,6 +125,16 @@ public struct Browser {
   /// handed a secret in its fragment keeps it out of every server's and CDN's log, since a browser never sends the
   /// fragment. `none` off the web, and when the address has none.
   public static var fragment: String? { pageFragment() }
+
+  /// Drops the fragment from the page's address at once, with no navigation and no history entry (the same path and
+  /// query, the entry's state kept): a secret read from `fragment` (a one-use token) no longer shows in the address bar,
+  /// a bookmark, a copied link or the tab's history. Nothing off the web, or when the address has none.
+  ///
+  ///     if let token = Browser.fragment {
+  ///       Browser.clearFragment()
+  ///       redeem(token)
+  ///     }
+  public static func clearFragment() { pageClearFragment() }
 }
 
 /// A message the page around this one's frame posted.

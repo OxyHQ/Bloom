@@ -46,6 +46,9 @@ internal fun pageOrigin(): String? = null
 /** There is no page address on Android: `Browser.fragment` is `none`. */
 internal fun pageFragment(): String? = null
 
+/** There is no page address on Android: `Browser.clearFragment()` does nothing. */
+internal fun pageClearFragment() {}
+
 @Suppress("UNUSED_PARAMETER")
 internal fun popupOpen(name: String, width: Long, height: Long): Long = -1L
 
