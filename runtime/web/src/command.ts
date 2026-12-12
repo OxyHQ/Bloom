@@ -31,6 +31,7 @@ import { bind, type Child, el, insert } from './core';
 import { RiSearchLine } from './glyphs.generated';
 import { dialogSurface, Icon, type BloomElement } from './nodes';
 import { $v, onCleanup, type Value, callback } from './reactive';
+import { writeFieldText } from './field-text';
 
 /** What the palette says that is its own (`COMMAND_MESSAGES`): the English words, which a catalog by language replaces. */
 const WORDS = {
@@ -262,7 +263,7 @@ export function Command(...rows: Child[]): BloomElement {
 
   const setQuery = (value: string) => {
     query = value;
-    if (field.value !== value) field.value = value;
+    writeFieldText(field, value);
     refresh();
   };
 

@@ -27,6 +27,7 @@ import {
   type Value,
   callback,
 } from './reactive';
+import { keepSame } from './kept-values';
 import { buildWithRowState, rowState } from './row-state';
 
 /** What a row closure is given: its item and its place in the list. */
@@ -264,7 +265,14 @@ export function VirtualList<T>(
   // microtask after it is built.
   const [started, start] = $signal(false);
   queueMicrotask(() => start(true));
-  const list = () => (started() ? ($v(items) ?? []) : []);
+  // Without `.itemKey` a row is kept by its item: an item equal to the one before is that one (`keepSame`), so a list of values made
+  // again on each pass (a screen's `rows()` reading its query) keeps the rows that did not change, a search field among them.
+  let kept: readonly T[] = [];
+  const list = () => {
+    if (!started()) return [];
+    const now = $v(items) ?? [];
+    return key ? now : (kept = keepSame(kept, now));
+  };
   // A row is built once for its key: it reads its item and index as they are then, so a move redraws nothing.
   // Each row sits in its own block, named by its item's `id` (an `Identifiable`'s) or its key: `.scrollPosition(id:)` finds the row there, a row
   // that draws nothing (a chat's tail) is still a place to scroll to, and a row that is a view with no box of its own (a context menu's) has one.
