@@ -368,7 +368,7 @@ fn run_package(platform: &str, args: &Args, check: &project::CheckOptions) -> Re
             }
             // The app's Worker (ADR 0013): its page per address at the edge. A single view's page (`--view`) is no app.
             if options.view.is_none() {
-                let worker = edge_worker::write_worker(&package)?;
+                let worker = edge_worker::write_worker(&package, &options.base, options.dev)?;
                 eprintln!("bloom: web: the Worker is {}", worker.display());
             }
             if run {

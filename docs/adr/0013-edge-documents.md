@@ -2,7 +2,7 @@
 
 - **Status:** accepted 2026-12-10. Built: bloom.json's `web`, the Worker `bloom build web` writes, the DOM runtime's handoff of the server's head;
   2026-12-11 the first load (each address's chunks, the stylesheet off the paint's path); 2026-12-12 an origin's first frame never shown to a reader,
-  `web.security.routes` (a policy per route).
+  `web.security.routes` (a policy per route), `web.pages` (pages of their own).
   Not built: server rendering of Bloom screens, a `head(params)` of a route written in Bloom (below, Later).
 - **Resumen (es):** [0013-resumen-es.md](0013-resumen-es.md).
 - **Builds on:** [ADR 0004](0004-leaving-react.md) (the DOM renderer), [ADR 0010](0010-file-routes.md) (file routes), [ADR 0012](0012-bloom-json-and-folder-modules.md)
@@ -41,7 +41,9 @@ that origin's document of each address into the build's own page.**
   "security": {
     "sensitive": false, "connect": ["https://api.oxy.so", "wss://api.oxy.so"], "images": ["https://cloud.oxy.so"],
     "routes": { "/login": { "sensitive": true }, "/authorize": { "sensitive": true, "connect": ["https://auth.example.com"] } }
-  }
+  },
+  // Pages of their own (optional): an address answered by an HTML file of the package, not the app (a sign-in bridge).
+  "pages": { "/bridge": "web/bridge.html" }
 }
 ```
 
@@ -72,6 +74,21 @@ address (the most fixed segments, then the most one-segment values: `/devices/[i
 the written order among equals) for the page's policy and headers, and the app's settings everywhere else; the page's scripts' hashes are the
 same for every route (the build's page, read once). `bloom check` names a mistake in a route (B0811): an address that does not start with `/` or
 is no file route, one written twice, a key a route does not take, a flag that is not a boolean, a source that is a keyword.
+
+### Pages of their own (`web.pages`)
+
+Added 2026-12-12 for oxy's `/bridge` (until then `auth.oxy.so/bridge`, `bridge.html` and its module): a page with no UI that a popup opens
+from an app's first sign-in press, runs, posts one message to its opener and closes. It must not load the app: booting the whole app there
+would never answer. `web.pages` maps a fixed address (`/bridge`, `/mcp/link`; never a value, never `/`) to an HTML file of the package
+(`web/bridge.html`: a path from the package's root, never in `public/`, which is copied as it is and would serve the unbundled file at a second
+address). `bloom build web` bundles every page with Bun's HTML bundler: the file's module scripts with what they import (the package's own
+TypeScript, its npm dependencies) and its stylesheets become hashed files of the build (`chunk-<hash>.js`, kept a year at the edge, under the
+build's base); the page's HTML is not written among the build's files: the Worker holds it, and answers the address (a trailing slash the
+same; after `web.redirects`, before the build's files) with it, `200`, `no-cache`, never asked of the document origin. Under `web.security`
+the page takes the settings of its address (`security.routes`: `"/bridge": { "sensitive": true }`), its policy's `script-src` its own inline
+scripts' hashes and `'self'` (its module), never the app's page's. A page at an address a route of the app has fails the build: the app's
+route table never claims a page's address. Only the Worker serves them: `bloom dev web` does not, and an app opens one with a whole
+navigation (a popup, `Browser.open`), never its navigator.
 
 ### The Worker
 
@@ -209,6 +226,9 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   cache fresh and stale, other methods.
 - `compiler/crates/bloomc/tests/edge_worker.rs`: `bloom build web` writes the Worker with `web` and the routes (no not-found, an Optional segment),
   and a bad redirect fails the build. `crates/lang` `layout::web_tests`: the settings and their errors (`web.security.routes` included).
+- `compiler/crates/bloomc/tests/edge_worker.rs`: a page of `web.pages` bundled (its script hashed, with what it imports and none of the app),
+  its HTML the Worker's and no file of the build, a page at a route's address a failed build. `edge-worker.test.mjs`: the page at its address
+  with its own scripts' hashes and its address's settings, never the app or the origin, without `web.security` no policy.
 - `compiler/test/edge-worker.test.mjs`: `web.security` (the policy, `sensitive`, `webAssembly`, `trustedTypes`, `embeds`, a page never without its
   policy) and its `routes` (a sensitive route in an app with a normal policy, sources added, the most specific route, a catch-all).
 - `compiler/test/edge-worker.test.mjs` also: each address's chunks in the root route's place, the route with the most fixed segments, a first

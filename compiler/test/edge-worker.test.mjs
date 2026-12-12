@@ -911,6 +911,82 @@ test('web.security routes: the most specific route that matches an address chang
   assert.equal(files.asked.filter((path) => path === '/').length, 1 + 8);
 });
 
+const BRIDGE =
+  '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><title>Oxy</title>' +
+  '<script>window.__bridge = 1;</script>' +
+  '<script type="module" crossorigin src="/chunk-bridge1.js"></script></head><body></body></html>';
+
+test('web.pages: an address answered by a page of its own, never the app, under the security settings of its address', async () => {
+  origin(() => {
+    throw new Error('a page of its own is never asked of the document origin');
+  });
+  const worker = createWorker({
+    documents: DOCUMENTS,
+    routes: ['/', '/login', '/settings'],
+    pages: [['/bridge', BRIDGE]],
+    redirects: [['/old-bridge', '/bridge']],
+    security: {
+      sensitive: false,
+      sources: [['connect-src', ['https://api.oxy.so']]],
+      routes: [
+        ['/login', { sensitive: true, sources: [] }],
+        ['/bridge', { sensitive: true, sources: [] }],
+      ],
+    },
+  });
+  const files = assets({ '/chunk-bridge1.js': ['bridge()', 'text/javascript'] });
+  const page = await worker.fetch(get('/bridge'), files);
+  assert.equal(page.status, 200);
+  assert.equal(await page.text(), BRIDGE);
+  assert.match(page.headers.get('content-type'), /^text\/html/);
+  assert.equal(page.headers.get('cache-control'), 'no-cache');
+  // Its own inline script is allowed, the app's page's are not, and its module is a file of the build ('self').
+  const csp = page.headers.get('content-security-policy');
+  assert.ok(csp.includes(`script-src 'self' ${await scriptHash('window.__bridge = 1;')};`), csp);
+  assert.ok(
+    !csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+    csp,
+  );
+  // The sensitive settings of its address, the app's sources kept.
+  assert.ok(csp.includes("form-action 'none'"), csp);
+  assert.ok(csp.includes("connect-src 'self' https://api.oxy.so;"), csp);
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(page.headers.get('permissions-policy'), /publickey-credentials-get=\(\)/);
+  assert.equal(page.headers.get('cross-origin-opener-policy'), null);
+  // Neither the app's page nor the asset server was asked for it.
+  assert.deepEqual(files.asked, []);
+  // Its script is a file of the build, kept a year; a trailing slash and a HEAD are the same page; a redirect reaches it.
+  const script = await worker.fetch(get('/chunk-bridge1.js', { accept: '*/*' }), files);
+  assert.equal(await script.text(), 'bridge()');
+  assert.equal(script.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal((await worker.fetch(get('/bridge/'), files)).status, 200);
+  const head = await worker.fetch(get('/bridge', { method: 'HEAD' }), files);
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await worker.fetch(get('/old-bridge'), files)).headers.get('location'), '/bridge');
+  // Another address is the app, with the app's page's hashes.
+  origin(() => new Response('<html></html>', { headers: { 'content-type': 'text/html' } }));
+  const app = await worker.fetch(get('/settings'), files);
+  assert.match(await app.text(), /<div id="root">/);
+  assert.ok(
+    app.headers
+      .get('content-security-policy')
+      .includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+  );
+  assert.equal(app.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+
+test('web.pages without web.security: the page as it is, with no policy', async () => {
+  const worker = createWorker({ routes: ['/'], pages: [['/bridge', BRIDGE]] });
+  const page = await worker.fetch(get('/bridge'), assets());
+  assert.equal(page.status, 200);
+  assert.equal(await page.text(), BRIDGE);
+  assert.equal(page.headers.get('content-security-policy'), null);
+  // Another method is no page: it goes to the assets as it came (there is no origin).
+  const posted = await worker.fetch(get('/bridge', { method: 'POST' }), assets());
+  assert.equal(posted.status, 404);
+});
+
 const ROUTED_SHELL =
   '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Mention</title>' +
   '<script type="module" src="/entry.js"></script><link rel="modulepreload" href="/chunk-shell1.js">' +

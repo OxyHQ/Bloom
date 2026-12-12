@@ -24,6 +24,7 @@ use crate::project::Package;
 use crate::site::{Site, escape};
 
 mod cache;
+pub(crate) mod pages;
 mod route_chunks;
 mod strings;
 pub(crate) use cache::DomCache;
