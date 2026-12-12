@@ -266,3 +266,36 @@ private class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var ring
     }
   }
 }
+
+/**
+ * Where a scroll holds the view the D-pad's focus is on while keys drive the app: [FocusLook.pivot] of the scroll's length from its
+ * leading edge (Google TV's). A row's focused card stays put while the row moves under it, a page's focused row sits a third from the top;
+ * near an end the scroll stops at its edge. Touch scrolls as before.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal object FocusPivot : androidx.compose.foundation.gestures.BringIntoViewSpec {
+  override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+    val target = FocusLook.pivot * containerSize
+    // A view longer than what is left after the pivot is shown from its end, a view longer than the scroll from its start.
+    val leading = when {
+      size > containerSize -> 0f
+      containerSize - target < size -> containerSize - size
+      else -> target
+    }
+    return offset - leading
+  }
+}
+
+/**
+ * The app's root host for the D-pad (the generated `MainActivity` draws it): while keys drive the app, every scroll holds the focused view
+ * at [FocusPivot]. The tree under it is the same either way, so a touch or a key changes no composition but this value.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@androidx.compose.runtime.Composable
+fun BloomFocusHost(content: @androidx.compose.runtime.Composable () -> Unit) {
+  val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  val touch = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+  androidx.compose.runtime.CompositionLocalProvider(
+    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (keys) FocusPivot else touch,
+  ) { content() }
+}

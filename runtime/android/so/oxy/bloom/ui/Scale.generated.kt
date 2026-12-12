@@ -116,4 +116,6 @@ object FocusLook {
   val ring: Dp = 2.dp
   val dampingRatio: Float = 0.82f
   val stiffness: Float = 223.8f
+  /** Where a scroll holds the focused view while keys drive the app (`spec.tv.focusPivot`): a share of its length from its leading edge. */
+  val pivot: Float = 0.3f
 }

@@ -66,6 +66,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -2142,9 +2143,16 @@ fun Button(
     ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
     else -> Modifier.bloomMaterial(outline, bg)
   }
+  // The D-pad's focus on it (a key's, not a touch's): the fill inverts, the theme's text colour under its background as the label
+  // (`docs/tv.mdx` §2), in its own shape; no ring, no shadow.
+  val keys = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
+  val focusedState = remember { androidx.compose.runtime.mutableStateOf(false) }
+  val keyFocus = keys && focusedState.value
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+      .then(if (keyFocus) Modifier.background(Colors.foreground, outline) else Modifier)
+      .then(Modifier.onFocusChanged { focusedState.value = it.isFocused })
       .then(
         Modifier.bloomNodePress(press, onLongPress, enabled = !loading),
       )
@@ -2153,7 +2161,7 @@ fun Button(
     contentAlignment = Alignment.Center,
   ) {
     if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
-    val color = foreground ?: fg
+    val color = if (keyFocus) Colors.background else foreground ?: fg
     Box(Modifier.clip(outline).padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
       Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
         if (iconOnly) {
