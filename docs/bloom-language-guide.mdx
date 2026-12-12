@@ -1134,7 +1134,11 @@ public struct FeedScreen: View {
 
 A change is a `Mutation`: calling it runs it (`try await like(id)`), `start(id)` runs it without
 waiting, and `isPending` and `error` follow it. Its `optimistic:` edits the cache by key, and the
-edit is rolled back when the mutation throws. `QueryCache.shared` reads and writes the cache:
+edit is rolled back when the mutation throws. An item drawn before the server has it (a post just
+written, under an id of the client's) is swapped for the server's answer by `reconcile: { cache,
+output, input in … }` when the call succeeds, and `rollback: { cache, error, input in … }` says what
+a failure leaves in place of the restore (the item kept, marked to retry), so it never vanishes
+silently. `QueryCache.shared` reads and writes the cache:
 `invalidate(["feed"])` marks every key starting with `"feed"` stale, and the ones a view reads are
 read again.
 

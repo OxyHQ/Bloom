@@ -751,6 +751,16 @@ func queryScope(_ refetch: QueryRefetch) -> String {
 ///     try await like(id)     // its result, or what it threw
 ///     like.start(id)         // started, not awaited
 ///
+/// An item the client makes before the server has it (a post just written, a message sent) is drawn at once by `optimistic:`
+/// under an id of the client's, and the server's answer takes its place by `reconcile:`; `rollback:` decides what a failure
+/// leaves in place of the edit undone (the item kept, marked to retry), so it never silently vanishes:
+///
+///     @State private var send = Mutation(
+///       optimistic: { cache, draft in cache.update(["feed"]) { (page: Feed?) in page?.inserting(draft.post, first: true) } },
+///       reconcile: { cache, sent, draft in cache.update(["feed"]) { (page: Feed?) in page?.replacing(draft.localId, with: sent) } },
+///       rollback: { cache, _, draft in cache.update(["feed"]) { (page: Feed?) in page?.marking(draft.localId, failed: true) } },
+///     ) { (draft: Draft) in try await api.publish(draft) }
+///
 /// `success:` and `failure:` are what it tells the person (a toast) when a call succeeds or fails; a cancelled call says nothing.
 /// With them a save is the mutation and its button, nothing else:
 ///
@@ -775,6 +785,12 @@ public final class Mutation<Input, Output> {
   // flight reports to the latest handlers (TanStack Query's). Never observed: a write is no render.
   @ObservationIgnored var perform: (Input) async throws -> Output
   @ObservationIgnored var optimistic: ((QueryCache, Input) -> Unit)?
+  /// After a call succeeded: the server's answer put in the place of what `optimistic` drew (a client's id swapped for the
+  /// server's), in the same turn as the call's end, so no reader sees both or neither.
+  @ObservationIgnored var reconcile: ((QueryCache, Output, Input) -> Unit)?
+  /// After a call failed: what is left in place of `optimistic`'s edit (an item kept, marked to retry). None: every key it wrote
+  /// is restored to its value before it.
+  @ObservationIgnored var rollback: ((QueryCache, Error, Input) -> Unit)?
   @ObservationIgnored var onSuccess: ((Output, Input) -> Unit)?
   @ObservationIgnored var onError: ((Error, Input) -> Unit)?
   @ObservationIgnored var onSettled: (() -> Unit)?
@@ -787,6 +803,8 @@ public final class Mutation<Input, Output> {
     success: String? = none,
     failure: String? = none,
     optimistic: ((QueryCache, Input) -> Unit)? = none,
+    reconcile: ((QueryCache, Output, Input) -> Unit)? = none,
+    rollback: ((QueryCache, Error, Input) -> Unit)? = none,
     onSuccess: ((Output, Input) -> Unit)? = none,
     onError: ((Error, Input) -> Unit)? = none,
     onSettled: (() -> Unit)? = none,
@@ -797,12 +815,15 @@ public final class Mutation<Input, Output> {
     self.failure = failure
     self.perform = perform
     self.optimistic = optimistic
+    self.reconcile = reconcile
+    self.rollback = rollback
     self.onSuccess = onSuccess
     self.onError = onError
     self.onSettled = onSettled
   }
 
-  /// Runs the mutation: its result, or what it threw (after the optimistic edit is rolled back).
+  /// Runs the mutation: its result (reconciled into the cache), or what it threw (after the optimistic edit is rolled back, or
+  /// left as `rollback:` says).
   public func callAsFunction(_ input: Input) async throws -> Output {
     let cache = QueryCache.shared
     self.isPending = true
@@ -814,6 +835,7 @@ public final class Mutation<Input, Output> {
     }
     do {
       let output = try await self.perform(input)
+      if let swap = self.reconcile { swap(cache, output, input) }
       done()
       self.isPending = false
       if let message = self.success { toast(message, type: "success") }
@@ -821,7 +843,11 @@ public final class Mutation<Input, Output> {
       if let handler = self.onSettled { handler() }
       return output
     } catch {
-      if let record { queryRollback(cache.handle, record) }
+      if let keep = self.rollback {
+        keep(cache, error, input)
+      } else if let record {
+        queryRollback(cache.handle, record)
+      }
       done()
       self.isPending = false
       self.error = error

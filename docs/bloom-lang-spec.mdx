@@ -2249,7 +2249,9 @@ every matching key holding a value, `invalidate(_:)` by prefix,
 read its items. A `Mutation<Input, Output>` is an
 `@Observable final class`: `try await m(x)` runs it (`callAsFunction`), `m.start(x)` runs it
 unawaited, `isPending` and `error` follow it, `optimistic: { cache, x in … }` edits the cache and
-is rolled back when it throws, and `onSuccess`/`onError`/`onSettled` follow it.
+is rolled back when it throws, `reconcile: { cache, output, x in … }` puts the answer in the place of
+the edit when it succeeds (before `isPending` ends), `rollback: { cache, error, x in … }` replaces
+the restore when it throws, and `onSuccess`/`onError`/`onSettled` follow it.
 
 Every backend keeps these semantics: equal keys share one value and one fetch (a second reader
 joins the fetch in flight); a value is fresh for `staleTime` (default 0) after it was read, a
