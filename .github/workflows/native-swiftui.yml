@@ -63,7 +63,15 @@ jobs:
       - name: Test Foundation and theme conformance on macOS
         id: runtime
         working-directory: runtime/ios
-        run: swift test
+        # swift-testing's summary is the proof the run finished: a run that ends early (the main run loop
+        # stopped under it) exits 0 with tests still running, so the exit status alone is not enough.
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+          grep -Eq '^✔ Test run with [0-9]+ tests? in [0-9]+ suites? passed' "$RUNNER_TEMP/swift-test.log" || {
+            echo "::error::swift test ended without swift-testing's summary: the run stopped before every test finished"
+            exit 1
+          }
       - name: Capture host formatting differences
         if: failure() && steps.runtime.outcome == 'failure'
         working-directory: runtime/ios
