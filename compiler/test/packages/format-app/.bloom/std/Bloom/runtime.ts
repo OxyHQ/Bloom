@@ -219,9 +219,10 @@ function ownCurrencyFormat(
     currency: symbolCurrency(locale),
     currencyDisplay: 'narrowSymbol',
   });
-  let text = '';
-  for (const part of format.formatToParts(n)) text += part.type === 'currency' ? symbol : part.value;
-  return text;
+  return format
+    .formatToParts(n)
+    .map((part) => (part.type === 'currency' ? symbol : part.value))
+    .join('');
 }
 
 /** Each locale's currency whose narrow symbol is one symbol character: the euro's, else the dollar's (Swiss German writes "EUR"). */
