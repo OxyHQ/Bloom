@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -593,11 +594,14 @@ fun TextField(
   onKeyCommand: ((String) -> Boolean)? = null,
   // `.prefix("@")`: words before the input, in the field's text (the DOM's `bl-tf-affix`, 14 on 20).
   prefix: String? = null,
+  // `.multiline()`: the text over several lines, the field growing with it (the DOM's textarea); Return is a new line.
+  multiline: Boolean = false,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
   modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel, prefix = prefix,
+  multiline = multiline && !secure,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -712,6 +716,7 @@ internal fun FieldInput(
   onKeyCommand: ((String) -> Boolean)? = null,
   floatingLabel: Boolean = false,
   prefix: String? = null,
+  multiline: Boolean = false,
 ) {
   val field = LocalFieldControl.current
   // In an `InputGroup` the group paints the one shell (`InputGroup.kt`): the field draws bare, at the group's size, and takes its
@@ -753,7 +758,8 @@ internal fun FieldInput(
     keyboard != null -> keyboard.compose()
     else -> KeyboardType.Text
   }
-  val defaultIme = if (search) ImeAction.Search else ImeAction.Done
+  // A multiline field's Return is a new line, unless the app names what it does (`.submitLabel`).
+  val defaultIme = if (search) ImeAction.Search else if (multiline) ImeAction.Default else ImeAction.Done
   // React Native's `autoCorrect`: on, the keyboard corrects; off, it suggests nothing either
   // (`TYPE_TEXT_FLAG_NO_SUGGESTIONS`), which Compose's `autoCorrectEnabled = false` does not set.
   val correct = autocorrect ?: !(secure || search)
@@ -796,7 +802,7 @@ internal fun FieldInput(
   } else if (bare) {
     shell = shell.heightIn(min = h)
   } else {
-    shell = (if (floats) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
+    shell = (if (floats || multiline) shell.heightIn(min = h) else shell.height(h)).bloomMaterial(shape, fill)
     if (!isInvalid) shell = shell.border(1.dp, palette.restBorder, shape)
     shell = shell.border(2.dp, ring, shape)
   }
@@ -819,12 +825,15 @@ internal fun FieldInput(
         foreground = if (isDisabled) palette.textDisabled else palette.text, modifier = Modifier.padding(end = 2.dp),
       )
     }
+    // A multiline field grows with its lines: its first line where a single-line field's sits, the same room under its last.
+    val lineHeight = with(LocalDensity.current) { lineStyle.lineHeight.takeIf { it.isSp }?.toDp() ?: 20.dp }
     val contentHeight = when {
       inPlate -> Modifier.padding(vertical = Space.sm)
+      multiline && !floats -> Modifier.padding(vertical = ((h - lineHeight) / 2).coerceAtLeast(0.dp))
       bare || floats -> Modifier
       else -> Modifier.fillMaxHeight()
     }
-    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = if (floats) Alignment.TopStart else Alignment.CenterStart) {
+    Box(Modifier.weight(1f).then(contentHeight).padding(start = 4.dp), contentAlignment = if (floats || multiline) Alignment.TopStart else Alignment.CenterStart) {
       if (floats) {
         // 6 in from the shell's edge: the row's padding and the text's 4 put the text at 12.
         FloatingFieldLabel(name, floated = hasFocus || value.isNotEmpty(), invalid = isInvalid, disabled = isDisabled, palette = palette, start = 6.dp - fieldPadding(size) - 4.dp)
@@ -846,7 +855,7 @@ internal fun FieldInput(
           },
           enabled = !isDisabled,
           readOnly = !editable,
-          singleLine = true,
+          singleLine = !multiline,
           textStyle = lineStyle,
           decorationBox = { inner ->
             if (floats) Box(Modifier.padding(top = FLOAT_FIELD_TOP, bottom = FLOAT_FIELD_BOTTOM)) { inner() } else inner()

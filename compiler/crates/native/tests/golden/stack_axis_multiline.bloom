@@ -1,0 +1,16 @@
+// A stack's `.axis` (the DOM's flex direction), set or turned by a breakpoint's variant, and a multiline `TextField`: the
+// runtime's `VStack`/`HStack` take `axis` and its `TextField` takes `multiline` (Peable's two-column page and its form fields).
+
+public struct Columns: View {
+  @State var note: String = ""
+  let wide: Bool
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xl) {
+      VStack { Text("main") }.grow()
+      HStack { Text("aside") }.axis(.vertical)
+      TextField($note, "Note").multiline(true)
+    }
+    .axis(.vertical)
+    .when(wide) { v in v.axis(.horizontal) }
+  }
+}
