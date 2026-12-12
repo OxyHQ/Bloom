@@ -331,3 +331,47 @@ fn a_test_never_loads_an_installed_react_or_react_native() {
     assert!(!report.contains("was loaded"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }
+
+/// A test reads the strings the web page shows: the package's catalogs (`Resources/Localizable`) are registered before its tests
+/// run, as the page registers them, so `String(localized:)` of a key they hold is its text, a key named at run time too (oxy's
+/// account screens asserted "Terms of Service" and read `legal.termsOfService.title`).
+#[test]
+fn a_test_reads_the_strings_of_the_package_catalogs() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-catalogs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let files: &[(&str, &str)] = &[
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Words\",\n  platforms: [.web],\n  targets: [\n    .module(\"Words\"),\n    .tests(\"WordsTests\", dependencies: [\"Words\"]),\n  ]\n)\n",
+        ),
+        (
+            "Resources/Localizable/en.json",
+            "{\n  \"legal.terms.title\": \"Terms of Service\",\n  \"follow.hint\": \"Follows {count} account\"\n}\n",
+        ),
+        (
+            "Resources/Localizable/es.json",
+            "{\n  \"legal.terms.title\": \"Términos del servicio\",\n  \"follow.hint\": \"Sigue a {count} cuenta\"\n}\n",
+        ),
+        (
+            "Sources/Words/Words.bloom",
+            "public func title(_ policy: String) -> String { String(localized: \"legal.\\(policy).title\") }\n\npublic func hint(_ count: Int) -> String { String(localized: \"follow.hint\", args: [\"count\": \"\\(count)\"]) }\n",
+        ),
+        (
+            "Tests/WordsTests/WordsTests.bloom",
+            "import Words\n\ntest(\"the catalog's text\") {\n  #expect(title(\"terms\") == \"Terms of Service\")\n  #expect(hint(1) == \"Follows 1 account\")\n}\n",
+        ),
+    ];
+    for (file, text) in files {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, text).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains("1 pass"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
