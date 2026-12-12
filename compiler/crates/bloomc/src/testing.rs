@@ -114,6 +114,22 @@ fn standalone(
     write("tsconfig.json", &json::write(&config))?;
     let mut entry = String::new();
     let base = crate::dom::mirror_base(package)?;
+    // The package's string catalogs, its `path:` dependencies' and Bloom's words, registered before any test runs, as the web
+    // page registers them: a test of the web build reads the strings the page shows (`String(localized:)` of a key the package's
+    // catalogs hold was the key itself, though the page shows its text).
+    let catalogs = crate::library::catalogs(&package.root)?;
+    if !catalogs.is_empty() {
+        let at =
+            package.root.strip_prefix(&base).unwrap_or(Path::new("")).to_string_lossy().replace('\\', "/");
+        let std_at = if at.is_empty() { String::new() } else { format!("{at}/") };
+        write(
+            ".bloom/catalogs.ts",
+            &format!(
+                "import {{ registerCatalog }} from \"../{std_at}.bloom/std/Bloom/runtime\";\n{catalogs}"
+            ),
+        )?;
+        entry.push_str("import \"./.bloom/catalogs.ts\";\n");
+    }
     for file in sources {
         let relative =
             file.strip_prefix(&base).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
