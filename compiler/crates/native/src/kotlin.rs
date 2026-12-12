@@ -12166,8 +12166,11 @@ impl<'a> Emitter<'a> {
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
                 // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
-                // both as a diameter in dp (Avatar's `Dp` overload).
-                ("Avatar", "size", Some(a)) if matches!(a.value.kind, ExprKind::Ternary(..)) => {
+                // both as a diameter in dp (Avatar's `Dp` overload); `.size(64)`, a diameter past the rungs, too.
+                ("Avatar", "size", Some(a))
+                    if matches!(a.value.kind, ExprKind::Ternary(..))
+                        || matches!(self.ty_of(&a.value), Some(Ty::Int | Ty::Float)) =>
+                {
                     self.dp_arg(node, name, &a.value)
                 }
                 // `.shape(.heart)`, `.shape("4-sided-cookie")`: every one of Bloom's silhouettes (`Shapes.kt`), by its
@@ -12807,12 +12810,16 @@ impl<'a> Emitter<'a> {
     }
 
     /// A length in dp: a token of the parameter's scale (`.md` is `AvatarSize.md.dp`, `.sm` of
-    /// spacing `Space.sm`), or a `Dp` the app declares (`feedCardSizes.avatarSize.member`).
+    /// spacing `Space.sm`), a `Dp` the app declares (`feedCardSizes.avatarSize.member`), or a number of dp.
     fn dp_arg(&mut self, node: &str, param: &str, e: &Expr) -> String {
         if let ExprKind::Ternary(c, a, b) = &e.kind {
             let c = self.expr(c);
             let (a, b) = (self.dp_arg(node, param, a), self.dp_arg(node, param, b));
             return format!("(if ({c}) {a} else {b})");
+        }
+        // A number of points (an avatar's `.size(64)`, a diameter past the rungs): that many dp.
+        if matches!(self.ty_of(e), Some(Ty::Int | Ty::Float)) {
+            return format!("androidx.compose.ui.unit.Dp(({}).toFloat())", self.expr(e));
         }
         let text = self.token_or_expr(node, param, e);
         if text.starts_with("AvatarSize.") { format!("{text}.dp") } else { text }

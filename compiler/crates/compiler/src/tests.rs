@@ -202,6 +202,22 @@ fn frame_keys_and_values_are_checked() {
 }
 
 #[test]
+fn an_avatar_takes_a_diameter_past_its_rungs() {
+    // The kit's Avatar took any number: an application's 64 logo, a group's 56, written out.
+    let names = "Avatar, AvatarGroup, VStack";
+    let output = compiled_with(
+        names,
+        "export const x = (f, m) => VStack(Avatar(f).size(64), AvatarGroup(m).size(56));\n",
+    );
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let output = compiled_with(names, "export const x = (f) => Avatar(f).size('xxl');\n");
+    assert_eq!(output.diagnostics[0].message, "Unknown avatarSize token 'xxl' for .size()");
+    // Another node's size written out is still its token.
+    let output = compiled("export const x = () => Icon(RiMoreFill).size(64);\n");
+    assert_eq!(output.diagnostics[0].message, ".size() takes iconSize tokens, not the number 64");
+}
+
+#[test]
 fn placement_keys_and_tokens_are_checked() {
     let output = compiled("export const x = () => HStack().position({ top: 'none', trailing: '-sm' });\n");
     assert!(output.diagnostics.is_empty());

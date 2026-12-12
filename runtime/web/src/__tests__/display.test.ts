@@ -165,6 +165,12 @@ describe('Avatar', () => {
     expect(html).toContain('bl-avatar-presence-online');
   });
 
+  it('takes a diameter past the rungs, its letter 0.45 of the disc (the kit’s, an application’s 64 logo)', () => {
+    const html = drawn(() => m$size(Avatar('', { name: 'Console' }), 64));
+    expect(html).toContain('--bl-avatar: 64px');
+    expect(html).toContain('font-size: 29px');
+  });
+
   it('hashes a name to a tint as the React avatar does', () => {
     expect(['blue', 'lime', 'pink', 'neutral']).toContain(avatarTintForName('Nate'));
     expect(avatarTintForName('')).toBe('blue');

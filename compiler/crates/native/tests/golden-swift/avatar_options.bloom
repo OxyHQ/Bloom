@@ -1,12 +1,18 @@
-/// `Avatar(url, { name: n })`: the fallback disc's name (and initials), as the runtime takes them.
+/// `Avatar(url, { name: n })`: the fallback disc's name (and initials), as the runtime takes them; a diameter past the rungs, written out
+/// (an application's 64 logo) or computed.
 public struct AvatarOptions: View {
   let url: String?
   let name: String
+  let logo: Double
+  let side: Int
 
   public var body: some View {
     HStack {
       Avatar(url, { name: name })
       Avatar(url, { name: name, initials: "AB" }).size(.sm)
+      Avatar(url, { name: name }).size(64)
+      Avatar(url, { name: name }).size(logo)
+      Avatar(url, { name: name }).size(side)
     }
   }
 }

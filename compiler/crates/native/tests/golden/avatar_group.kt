@@ -40,6 +40,9 @@ inline fun Mark(small: Boolean, face: String, maybe: String?, wide: Face, modifi
     Avatar(face, size = (if (small) AvatarSize.lg.dp else AvatarSize.xl.dp))
     AvatarGroup(items = listOf(wide).map { AvatarFace(id = it.id, uri = it.uri) })
     Avatar(maybe ?: wide.uri, name = "Ada")
+    Avatar(face, name = "Ada", size = androidx.compose.ui.unit.Dp((64L).toFloat()))
+    Avatar(face, size = (if (small) androidx.compose.ui.unit.Dp((48.0).toFloat()) else androidx.compose.ui.unit.Dp((96.0).toFloat())))
+    AvatarGroup(items = listOf(wide).map { AvatarFace(id = it.id, uri = it.uri) }, size = androidx.compose.ui.unit.Dp((56L).toFloat()))
   }
 }
 

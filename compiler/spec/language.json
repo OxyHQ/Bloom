@@ -1440,8 +1440,8 @@
     ]
   },
   "numbers": {
-    "$comment": "The parameters that take a whole number written out besides their tokens: a count the component takes as a number (a list row's supporting lines, 1 to 3, or adaptive to the row's width). The number is the runtime's own type, never a token ('2'), and its range is TypeScript's to check.",
-    "params": ["supportingLines"]
+    "$comment": "The parameters that take a whole number written out besides their tokens: a count the component takes as a number (a list row's supporting lines, 1 to 3, or adaptive to the row's width), and an avatar's diameter in points besides its rungs (the kit's Avatar took any number: `.size(64)`, or a value the view computes). The number is the runtime's own type, never a token ('2'), and its range is TypeScript's to check.",
+    "params": ["supportingLines", "avatarSize"]
   },
   "variants": {
     "$comment": [
