@@ -1,0 +1,110 @@
+/// The thread's lines that are not a bubble: who is working, how long a turn worked, the placeholder of a thread on its way.
+
+let THREAD_DOT: Double = 4.0
+let THREAD_SKELETON_LINE: Double = 14.0
+let THREAD_SKELETON_BUBBLE: Double = 48.0
+
+/// What the other side is doing: its portrait at 20, the words in the secondary colour at 13 on 18 ("Pepe is typing") and, while
+/// it writes, three dots 4px wide. A row sits under the last turn with 10px above and 16 below, in the reading column's gutter.
+public struct ThreadWorking: View {
+  let label: String
+  /// They are writing: the dots follow the words.
+  let writing: Bool
+  let avatar: () -> View
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      ZStack { avatar() }.frame(width: THREAD_MARK, height: THREAD_MARK)
+      Text(label).font(.body2).foreground(.muted).lines(1)
+      if writing { ThreadDots() }
+    }
+    .frame(width: .full)
+    .padding(.horizontal, .lg)
+    .padding(.top, .smPlus)
+    .padding(.bottom, .lg)
+    .liveRegion(.polite)
+    .label(label)
+  }
+}
+
+/// Typing dots at size 4: three round marks in the muted colour, 4px apart.
+public struct ThreadDots: View {
+  public init() {}
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .xs) {
+      for i in [0, 1, 2] {
+        ZStack {}.frame(width: THREAD_DOT, height: THREAD_DOT).background(.muted).corner(.full)
+      }
+    }
+  }
+}
+
+/// A turn's status line ("Worked for 5m 32s", "Reasoning"): the words in the secondary tone, and the way into that turn's thought.
+public struct TurnStatusLine: View {
+  let label: String
+  let hint: String
+  let onPress: (() -> Void)?
+
+  var body: some View {
+    let line = Text(label).font(.body).foreground(.muted).padding(.vertical, .xs)
+    if let open = onPress {
+      Card { line }.style(.plain).hint(hint).onPress { open() }
+    } else {
+      line
+    }
+  }
+}
+
+/// A conversation's turns on their way: the person's bubbles at the end, the replies as lines at the start, with the shape
+/// and the uneven widths of the real thread, so nothing moves when it arrives.
+public struct ThreadSkeleton: View {
+  let width: Double
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .lg) {
+      ThreadSkeletonQuestion(width: width * 0.65, height: THREAD_SKELETON_BUBBLE)
+      ThreadSkeletonReply(widths: [width * 0.8, width * 0.7, width * 0.45])
+      ThreadSkeletonQuestion(width: width * 0.5, height: 40.0)
+      ThreadSkeletonReply(widths: [width * 0.85, width * 0.6])
+    }
+    .frame(width: .full)
+    .padding(.horizontal, .lg)
+    .padding(.vertical, .lg)
+    .label(String.common(.loading))
+  }
+}
+
+struct ThreadSkeletonQuestion: View {
+  let width: Double
+  let height: Double
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .none) {
+      Spacer()
+      Skeleton("text").frame(width: width, height: height).corner(.xl)
+    }
+    .frame(width: .full)
+  }
+}
+
+struct ThreadSkeletonReply: View {
+  let widths: [Double]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .smPlus) {
+      for w in widths {
+        Skeleton("text").frame(width: w, height: THREAD_SKELETON_LINE).corner(.md)
+      }
+    }
+  }
+}
+
+/// The thread while it loads, in the reading column: bubbles' worth of grey, never a spinner.
+public struct ConversationSkeleton: View {
+  public init() {}
+
+  var body: some View {
+    ThreadSkeleton(width: CONVERSATION_SKELETON_WIDTH).frame(maxWidth: CONVERSATION_COLUMN)
+  }
+}

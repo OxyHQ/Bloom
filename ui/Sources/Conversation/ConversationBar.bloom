@@ -1,0 +1,73 @@
+// A conversation's messaging bar (docs/conversation.mdx): the screen's bottom toolbar. Over the app's `Composer` (its `chat` or `pill`
+// layout, its "+" and its microphone are the app's), the line that says why a send did not go or what the microphone is doing, and the
+// quote of the message the next one replies to; all in the reading column, centred.
+
+/// The message the next one replies to, as the bar shows it over the composer.
+public struct ConversationReply {
+  /// "Replying to Craft": who it answers, in the reader's words.
+  public let title: String
+  /// What it said, on one line.
+  public let text: String
+}
+
+/// The messaging bar: a notice, the reply's quote and the composer.
+public struct ConversationBar: View {
+  /// The line over the composer (a failed send, the microphone transcribing); none draws no line.
+  var notice: String? = none
+  /// The notice is an error (in the destructive tone), not a state (muted).
+  var noticeFails: Bool = false
+  /// A button after the notice (Try again, Open settings).
+  var noticeAction: (() -> View)? = none
+  /// The quote over the composer while a reply is open, and the label of the button that drops it.
+  var reply: ConversationReply? = none
+  var cancelReplyLabel: String = ""
+  var onCancelReply: () -> Void = {}
+  /// The app's composer.
+  let composer: () -> View
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      if let said = notice {
+        HStack(alignment: .center, spacing: .sm) {
+          Text(said).font(.sm).foreground(noticeFails ? "destructive" : "muted")
+          if let action = noticeAction { action() }
+        }
+        .padding(.horizontal, .md)
+        .frame(maxWidth: CONVERSATION_COLUMN)
+      }
+      if let quoted = reply {
+        ConversationReplyBar(reply: quoted, cancelLabel: cancelReplyLabel, onCancel: onCancelReply)
+      }
+      VStack(alignment: .center, spacing: .none) { composer() }
+      .padding(.horizontal, .md)
+      .frame(maxWidth: CONVERSATION_COLUMN)
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The quote over the composer while a reply is open: who it answers, what it said (one line) and the button that drops it.
+public struct ConversationReplyBar: View {
+  let reply: ConversationReply
+  let cancelLabel: String
+  let onCancel: () -> Void
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Icon(.replyLine).size(.sm).foreground(.muted)
+      VStack(alignment: .leading, spacing: .none) {
+        Text(reply.title).font(.sm).weight(.semibold).lineLimit(1)
+        Text(reply.text).font(.sm).foregroundStyle(.muted).lineLimit(1)
+      }
+      .grow()
+      Button(Icon(.close).size(.sm))
+      .style(.plain)
+      .tint(.neutral)
+      .size(.compact)
+      .label(cancelLabel)
+      .onPress { onCancel() }
+    }
+    .padding(.horizontal, .lg)
+    .frame(maxWidth: CONVERSATION_COLUMN)
+  }
+}

@@ -1,0 +1,60 @@
+// A conversation's top toolbar (docs/conversation.mdx): who it is with, centred and stacked (their picture over their name in a
+// capsule), what they are doing under it ("Typing…"), and a press on them opening who they are. The app's first button (its menu;
+// none: the stack's Back) and its own actions at the end are its slots.
+
+/// The top toolbar of a conversation with `title`: `visual` is who it is with (a portrait, an avatar, a group's faces), `capsule`
+/// sets the name on a capsule over the lines (`false`: plain), `titleLabel` names what a press on them does (none: nothing).
+@MainActor
+public func conversationToolbar(
+  _ title: String,
+  subtitle: String? = none,
+  capsule: Bool = true,
+  visual: () -> View,
+  leading: View? = none,
+  actions: View? = none,
+  titleLabel: String? = none,
+  onTitle: () -> Void = {},
+) -> View {
+  if let lead = leading, let end = actions {
+    return TopToolbar(title)
+      .titleAlign(.center)
+      .titleReveal(.always)
+      .titleLayout(.stacked)
+      .titleAppearance(capsule ? .capsule : .plain)
+      .subtitle(subtitle)
+      .titleVisual { visual() }
+      .toolbarLeading(lead)
+      .toolbar(end)
+      .titleAction(titleLabel, { onTitle() })
+  }
+  if let lead = leading {
+    return TopToolbar(title)
+      .titleAlign(.center)
+      .titleReveal(.always)
+      .titleLayout(.stacked)
+      .titleAppearance(capsule ? .capsule : .plain)
+      .subtitle(subtitle)
+      .titleVisual { visual() }
+      .toolbarLeading(lead)
+      .titleAction(titleLabel, { onTitle() })
+  }
+  if let end = actions {
+    return TopToolbar(title)
+      .titleAlign(.center)
+      .titleReveal(.always)
+      .titleLayout(.stacked)
+      .titleAppearance(capsule ? .capsule : .plain)
+      .subtitle(subtitle)
+      .titleVisual { visual() }
+      .toolbar(end)
+      .titleAction(titleLabel, { onTitle() })
+  }
+  return TopToolbar(title)
+    .titleAlign(.center)
+    .titleReveal(.always)
+    .titleLayout(.stacked)
+    .titleAppearance(capsule ? .capsule : .plain)
+    .subtitle(subtitle)
+    .titleVisual { visual() }
+    .titleAction(titleLabel, { onTitle() })
+}

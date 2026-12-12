@@ -1,0 +1,29 @@
+public struct DatedThreadMessage {
+  let id: String
+  let createdAt: String?
+}
+
+/// Visit the first message after local midnight or, in bubble chats, an hour of silence.
+/// Optimistic messages have no server timestamp yet and leave the previous date intact.
+public func visitDateBreaks(
+  _ messages: [DatedThreadMessage],
+  _ showTime: Bool,
+  after previousDate: Date?,
+  _ visit: (String, Date) -> Void,
+) -> Date? {
+  var previous = previousDate
+  let calendar = Calendar.current
+  for message in messages {
+    guard let stamp = message.createdAt else { continue }
+    guard let date = Date.parse(iso8601: stamp) else { continue }
+    if let last = previous {
+      if (showTime && date.timeIntervalSince(last) >= 3600.0) || !calendar.isSameDay(last, date) {
+        visit(message.id, date)
+      }
+    } else if showTime {
+      visit(message.id, date)
+    }
+    previous = date
+  }
+  return previous
+}

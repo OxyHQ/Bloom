@@ -1,0 +1,48 @@
+import Conversation
+
+// `continuesMessageAuthor` of thread/ThreadRow.tsx: the person's turns are one run, a reply continues the previous reply of the same gemie.
+test("two turns of the person are one run") {
+  let user = ThreadSpeaker(role: "user", authorId: "", hasWork: false, hasText: true)
+  #expect(continuesAuthor(user, user))
+  #expect(continuesAuthor(none, user) == false)
+}
+
+test("a reply continues the previous reply of the same gemie and not another's") {
+  let craft = ThreadSpeaker(role: "assistant", authorId: "p1", hasWork: false, hasText: true)
+  let muse = ThreadSpeaker(role: "assistant", authorId: "p2", hasWork: false, hasText: true)
+  #expect(continuesAuthor(craft, craft))
+  #expect(continuesAuthor(craft, muse) == false)
+}
+
+test("a reply that did work, or that follows one with no words, starts a run") {
+  let plain = ThreadSpeaker(role: "assistant", authorId: "p1", hasWork: false, hasText: true)
+  let worked = ThreadSpeaker(role: "assistant", authorId: "p1", hasWork: true, hasText: true)
+  let silent = ThreadSpeaker(role: "assistant", authorId: "p1", hasWork: false, hasText: false)
+  #expect(continuesAuthor(plain, worked) == false)
+  #expect(continuesAuthor(worked, plain) == false)
+  #expect(continuesAuthor(silent, plain) == false)
+  let user = ThreadSpeaker(role: "user", authorId: "", hasWork: false, hasText: true)
+  #expect(continuesAuthor(user, plain) == false)
+}
+
+test("a quote's excerpt is one line of at most 240 characters") {
+  #expect(quoteExcerpt("  one\ntwo  ") == "one two")
+  var long = ""
+  for i in 0..<300 { long += "a" }
+  #expect(quoteExcerpt(long).count == 240)
+}
+
+test("a day starts at the first message after midnight, and in a bubble thread after an hour of silence") {
+  let messages = [
+    DatedThreadMessage(id: "a", createdAt: "2026-12-10T10:00:00Z"),
+    DatedThreadMessage(id: "b", createdAt: "2026-12-10T10:20:00Z"),
+    DatedThreadMessage(id: "c", createdAt: "2026-12-10T11:30:00Z"),
+    DatedThreadMessage(id: "d", createdAt: none),
+  ]
+  var bubbles: [String] = []
+  let _ = visitDateBreaks(messages, true, after: none, { id, _ in bubbles.append(id) })
+  #expect(bubbles == ["a", "c"])
+  var days: [String] = []
+  let _ = visitDateBreaks(messages, false, after: none, { id, _ in days.append(id) })
+  #expect(days.isEmpty)
+}

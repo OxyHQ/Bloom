@@ -1,0 +1,51 @@
+/// The thread's reading rules, pure: which turn follows another speaker's, the words of a quote and the label of a day.
+
+/// What the thread needs of a message to decide whether its author continues.
+public struct ThreadSpeaker {
+  public let role: String
+  /// Who wrote it; empty for the conversation's own default author.
+  public let authorId: String
+  public let hasWork: Bool
+  public let hasText: Bool
+
+  public init(role: String, authorId: String, hasWork: Bool, hasText: Bool) {
+    self.role = role
+    self.authorId = authorId
+    self.hasWork = hasWork
+    self.hasText = hasText
+  }
+}
+
+/// The reader owns every outgoing turn, so two in a row are one run; a reply continues the
+/// previous reply of the same author unless either carries work (a plan, tools) or the previous one had no words.
+public func continuesAuthor(_ previous: ThreadSpeaker?, _ current: ThreadSpeaker) -> Bool {
+  if current.role == "user" { return previous?.role == "user" }
+  guard let before = previous else { return false }
+  if before.role != "assistant" || current.role != "assistant" { return false }
+  if current.hasWork || before.hasWork { return false }
+  return before.authorId == current.authorId && before.hasText
+}
+
+/// A quote's excerpt (`quoteExcerpt`): the words on one line, at most 240 characters.
+public func quoteExcerpt(_ text: String) -> String {
+  let flat = text.trimmed().replacingOccurrences(of: "\n", with: " ")
+  return flat.count > 240 ? String(flat.prefix(240)) : flat
+}
+
+/// The label a day takes in the thread (`threadDateReader`): "Today", "Yesterday" or the weekday and date, with the year when it is not this
+/// one; a bubble thread (`showTime`) adds the time of day after it.
+public func threadDayLabel(
+  _ date: Date, now: Date, locale: String, today: String, yesterday: String, showTime: Bool,
+) -> String {
+  let calendar = Calendar.current
+  var label = ""
+  if calendar.isSameDay(date, now) {
+    label = today
+  } else if calendar.isSameDay(date, now.addingTimeInterval(-86400.0)) {
+    label = yesterday
+  } else {
+    label = date.formatted(date: .abbreviated, time: .omitted, locale: locale)
+  }
+  if !showTime { return label }
+  return "\(label) \(date.formatted(date: .omitted, time: .shortened, locale: locale))"
+}

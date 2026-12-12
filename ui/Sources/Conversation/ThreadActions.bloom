@@ -1,0 +1,35 @@
+/// How the actions beside a bubble are drawn where there is no hover (the app on Android, which draws no `hovered` variant): always there.
+/// `ThreadActions.web.bloom` is the web's: hidden until the row is hovered or focused, and a washed button while hovered.
+
+struct ThreadActionReveal: View {
+  let touch: Bool
+  let shown: Bool
+  let actions: () -> View
+
+  var body: some View { actions() }
+}
+
+/// A hover action: Bloom's Button, plain, round and compact (28 across, the nearest of its scale to the original's 24; under a finger its 44 target reaches past it), its glyph 16 in the muted ink.
+struct ThreadIconButton: View {
+  let kind: String
+  let label: String
+  let onPress: () -> Void
+
+  var body: some View {
+    Button(Icon(kind == "reply" ? .replyLine : .more).size(.sm).foreground(.muted))
+      .iconOnly()
+      .style(.plain)
+      .shape(.circle)
+      .size(.compact)
+      .label(label)
+      .onPress { onPress() }
+  }
+}
+
+/// The frame a turn's row hovers in: nothing where there is no hover.
+struct ThreadHoverFrame: View {
+  let onHover: (Bool) -> Void
+  let inner: View
+
+  var body: some View { inner }
+}
