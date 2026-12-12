@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -35,6 +37,11 @@ import so.oxy.bloom.std.Viewport__shared
 import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.HStack
 import so.oxy.bloom.ui.ScreenChrome
+import so.oxy.bloom.ui.ScrollView
+import so.oxy.bloom.ui.TextAlignment
+import so.oxy.bloom.ui.TitleAppearance
+import so.oxy.bloom.ui.TitleLayout
+import so.oxy.bloom.ui.TopToolbar
 import so.oxy.bloom.ui.Skeleton
 import so.oxy.bloom.ui.SkeletonGroup
 import so.oxy.bloom.ui.TabContent
@@ -127,6 +134,35 @@ class FirstFrameLayoutTest {
     val bar = compose.onNodeWithTag("bar").fetchSemanticsNode().boundsInRoot
     val box = compose.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot
     assertEquals(bar.top - 16 * density, box.bottom, 1f)
+  }
+
+  /**
+   * A conversation's toolbar (its portrait stacked over the name's capsule, taller than the row) over a short thread: the first line rests
+   * under the title in the first frame it is laid out in and never moves after, not behind the title for a frame and then below it.
+   */
+  @Test fun theContentKeepsClearOfAStackedTitleFromTheFirstFrame() {
+    val tops = mutableListOf<Float>()
+    show {
+      ScreenChrome(
+        topToolbar = {
+          TopToolbar(
+            title = "Ana",
+            titleAlign = TextAlignment.center,
+            titleLayout = TitleLayout.stacked,
+            titleAppearance = TitleAppearance.capsule,
+            titleVisual = { Box(Modifier.size(72.dp).testTag("portrait")) },
+          )
+        },
+      ) {
+        ScrollView { Box(Modifier.fillMaxWidth().height(24.dp).testTag("first").onGloballyPositioned { tops += it.positionInRoot().y }) }
+      }
+    }
+    compose.mainClock.advanceTimeByFrame()
+    compose.waitForIdle()
+    assertTrue("the first line was never laid out", tops.isNotEmpty())
+    assertTrue("the first line moved after its first frame: $tops", tops.all { it == tops.first() })
+    val portrait = compose.onNodeWithTag("portrait").fetchSemanticsNode().boundsInRoot
+    assertTrue("the first line (${tops.first()}) rests under the title's portrait (${portrait.bottom})", tops.first() >= portrait.bottom)
   }
 
   private fun assertViewport(wide: Boolean, regular: Boolean) {

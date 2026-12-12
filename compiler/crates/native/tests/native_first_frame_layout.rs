@@ -33,6 +33,41 @@ fn a_pinned_views_room_is_never_told_after_layout() {
     );
 }
 
+/// What a top toolbar measures below its band (a stacked title, a page's tabs in its accessory) is the content's room in the pass that
+/// measures it: the screen measures its toolbar before its content, the toolbar writes the room as it is measured, and the content reads
+/// it as it is laid out ([ChromeInsets.topReserve]), never told by `onSizeChanged` for the next frame.
+#[test]
+fn a_top_toolbars_title_and_tabs_are_the_contents_room_in_the_first_pass() {
+    let chrome = runtime("ui/Chrome.kt");
+    let body = chrome.split("private fun ScreenChromeLayers(").nth(1).expect("ScreenChromeLayers");
+    let body = body.split("\n}\n").next().unwrap();
+    assert!(
+        body.contains("layoutId == TopToolbarSlot"),
+        "the top toolbar is not measured before the content"
+    );
+    assert!(
+        body.contains("topReserve = topReserve,"),
+        "the content is not handed the toolbar's room as a layout-time read"
+    );
+    let toolbar = chrome.split("\nfun TopToolbar(").nth(1).expect("TopToolbar");
+    let toolbar = toolbar.split("\n}\n").next().unwrap();
+    assert!(
+        !toolbar.contains("onSizeChanged { size -> titleRoom"),
+        "a stacked title tells its height after layout again"
+    );
+    assert!(
+        !toolbar.contains("onSizeChanged { size -> accessoryRoom"),
+        "an accessory tells its room after layout again"
+    );
+    let views = runtime("ui/Views.kt");
+    assert!(
+        views.contains(
+            "override fun calculateTopPadding() = top + with(units) { chrome.topReservePx().toDp() }"
+        ),
+        "a list does not read the toolbar's room as it measures"
+    );
+}
+
 /// The toast stack's rows behind are the front one's height in the pass that measures them, on Android and on SwiftUI: the front row
 /// is measured first by the stack's layout, never told by `onSizeChanged` or `onGeometryChange` for the next frame.
 #[test]

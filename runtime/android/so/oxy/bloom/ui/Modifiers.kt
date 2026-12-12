@@ -796,7 +796,7 @@ fun Modifier.bloomSafeAreaPadding(edge: String, source: String): Modifier = if (
     else -> null
   }
   (if (across != null) Modifier.windowInsetsPadding(safe.only(across)) else Modifier).layout { measurable, constraints ->
-    val t = if (top) maxOf(safe.getTop(this), chrome.top.roundToPx()) else 0
+    val t = if (top) maxOf(safe.getTop(this), chrome.top.roundToPx() + chrome.topReservePx()) else 0
     val b = if (bottom) maxOf(safe.getBottom(this), chrome.footPx(this)) else 0
     val room = t + b
     val placeable = measurable.measure(

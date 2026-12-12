@@ -137,9 +137,19 @@ data class ChromeInsets(
    * [footPx].
    */
   val reserve: (() -> Int)? = null,
+  /**
+   * What the top toolbar keeps below its band, in px, as of the call: a stacked title's height past the row and an accessory's row
+   * ([topToolbarReserve]). The toolbar is measured before the content in the screen's pass and writes them as it is measured, and this
+   * is read where the room is used (a layout block, a list's padding as it measures), never while composing, so the content's first row
+   * rests clear of them in the frame it first appears in. Read it through [topPx]; [top] is the room known while composing.
+   */
+  val topReserve: (() -> Int)? = null,
 ) {
   /** The whole room at the foot in px: [bottom] and what the bottom toolbar [reserve]s. Call it from a layout or a draw block. */
   fun footPx(density: androidx.compose.ui.unit.Density): Int = with(density) { bottom.roundToPx() } + (reserve?.invoke() ?: 0)
+
+  /** What the top toolbar reserves past [top], in px. Call it from a layout or a draw block. */
+  fun topReservePx(): Int = topReserve?.invoke() ?: 0
 }
 
 /** `Modifier.height`, with the height in px read when the box is laid out (not when it is composed): see [ChromeInsets.reserve]. */
@@ -231,14 +241,14 @@ internal val LocalTopToolbarContentHeight = staticCompositionLocalOf<androidx.co
  * Set by the screen's chrome for a top toolbar with an accessory (`.accessory { … }`) to tell the room the accessory measured below the bar's band (its
  * height and the inset under it): the screen starts its content's rows that much lower.
  */
-internal val LocalTopToolbarAccessoryHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
+internal val LocalTopToolbarAccessoryHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
 
 /**
  * Set by the screen's chrome for a top toolbar with a stacked title (`.titleLayout(.stacked)`: a portrait over the name, hanging below the
- * row) to tell the height the title measured: the screen deepens its band by what it measures past the row ([topToolbarRoom]), so the
- * content's first row rests under the title, as the web's toolbar foot does, never behind it.
+ * row) to tell the height the title measures, in px, written as it is measured: the content keeps clear of what it measures past the row
+ * ([topToolbarReserve], [ChromeInsets.topReserve]), in the same pass, as the web's toolbar foot does, never behind it.
  */
-internal val LocalTopToolbarTitleHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
+internal val LocalTopToolbarTitleHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
 
 /** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
 internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
@@ -1054,8 +1064,8 @@ fun TopToolbar(
   // A stacked title hangs below the row: its height is told to the screen, whose band reaches its foot (none while it is not stacked).
   val titleRoom = LocalTopToolbarTitleHeight.current
   androidx.compose.runtime.DisposableEffect(titleRoom, stackedVisual) {
-    if (!stackedVisual) titleRoom?.value = 0.dp
-    onDispose { titleRoom?.value = 0.dp }
+    if (!stackedVisual) titleRoom?.intValue = 0
+    onDispose { titleRoom?.intValue = 0 }
   }
   // A top toolbar over an overlay screen fades the content into the page by default (`soft`); the others keep the veil (`auto`).
   val edge = scrollEdge ?: if (free) ScrollEdge.none else if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
@@ -1079,8 +1089,9 @@ fun TopToolbar(
   // old kit's `accessory`, as the DOM draws it). Its room below the band is measured and told to the screen, whose content starts under it; the
   // edge and the docked fill reach its foot.
   val accessoryRoom = LocalTopToolbarAccessoryHeight.current
-  val accessoryExtra = if (accessory != null) accessoryRoom?.value ?: 0.dp else 0.dp
-  androidx.compose.runtime.DisposableEffect(accessoryRoom) { onDispose { accessoryRoom?.value = 0.dp } }
+  // The toolbar's own edge and fill reach the accessory's foot (read while composing: only the edge follows a frame later).
+  val accessoryExtra = if (accessory != null) with(LocalDensity.current) { (accessoryRoom?.intValue ?: 0).toDp() } else 0.dp
+  androidx.compose.runtime.DisposableEffect(accessoryRoom) { onDispose { accessoryRoom?.intValue = 0 } }
   // `.titleDisplay(.large)`: the screen's speaking scroll draws the large title as its first row; the bar's title waits for it to pass.
   val large = titleDisplay == TitleDisplay.large && title != null && scroll != null
   val largeSubtitle = if (large) subtitle?.invoke() else null
@@ -1201,9 +1212,13 @@ fun TopToolbar(
           // A stacked identity hangs below the row: it is not held to the row's height, and its top is the row's.
           val hanging = if (stackedVisual) Modifier.align(Alignment.Top).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
           val press = if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", subtitle, onTitle) else Modifier
-          val density = LocalDensity.current
-          // Measured inside the hanging box (after its unbounded wrap): the title's own height, not the row's.
-          val told = if (stackedVisual && titleRoom != null) Modifier.onSizeChanged { size -> titleRoom.value = with(density) { size.height.toDp() } } else Modifier
+          // Written as it is measured, inside the hanging box (after its unbounded wrap): the title's own height, not the row's. The screen
+          // measures its toolbar before its content, so the content keeps clear of it in the same pass.
+          val told = if (stackedVisual && titleRoom != null) Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            if (titleRoom.intValue != placeable.height) titleRoom.intValue = placeable.height
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+          } else Modifier
           if (symmetric) {
             Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
             Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press).then(told), contentAlignment = Alignment.Center) { titleBlock() }
@@ -1232,9 +1247,11 @@ fun TopToolbar(
               val above = m.topToolbarGap.roundToPx()
               val inner = measurable.measure(constraints.offset(horizontal = -2 * side, vertical = -(above + side)))
               val height = if (inner.height == 0) 0 else inner.height + above + side
+              // Written as it is measured (the screen measures its toolbar before its content): its room below the band.
+              val room = if (height == 0) 0 else height - above
+              if (accessoryRoom != null && accessoryRoom.intValue != room) accessoryRoom.intValue = room
               layout(constraints.maxWidth, height) { if (height > 0) inner.placeRelative(side, above) }
-            }
-            .onSizeChanged { size -> accessoryRoom?.value = if (size.height == 0) 0.dp else with(density) { size.height.toDp() } - m.topToolbarGap },
+            },
         ) { accessory() }
       }
     }
@@ -1343,10 +1360,13 @@ private fun ToolbarIdentity(
   val stacked = layout == TitleLayout.stacked && visual != null
   val capsule = appearance == TitleAppearance.capsule
   val overlapping = stacked && centred && capsule
-  var visualHeight by remember { mutableStateOf(0) }
-  val density = androidx.compose.ui.platform.LocalDensity.current
+  // The visual's height in px, written as it is measured: the column measures it before the capsule, which reads it as it is laid out, so the
+  // capsule's rise over the visual's foot is right in the first frame (read while composing, it came a frame late and the title grew by it).
+  val visualHeight = remember { androidx.compose.runtime.mutableIntStateOf(0) }
   RecomposeProbe.hit("ToolbarIdentity")
-  val overlap = minOf(12.dp, with(density) { (if (visualHeight > 0) visualHeight.toDp() else m.control) / 8 })
+  val overlapPx: androidx.compose.ui.unit.Density.() -> Int = {
+    minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else m.control.toPx()) / 8f).roundToInt())
+  }
   val label: @Composable () -> Unit = {
     if (title != null) {
       BasicText(
@@ -1379,14 +1399,20 @@ private fun ToolbarIdentity(
         Modifier
           .then(if (overlapping) Modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            layout(placeable.width, (placeable.height - overlap.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+            layout(placeable.width, (placeable.height - overlapPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
           } else Modifier)
           .bloomGlass(GlassValue.regular, 24.dp)
           .heightIn(min = if (overlapping) 40.dp else if (stacked) 0.dp else m.control)
+          // Over the visual's foot, the label is held clear of the rise by as much (read as it is laid out, as the rise is).
+          .then(if (overlapping) Modifier.layout { measurable, constraints ->
+            val rise = overlapPx()
+            val placeable = measurable.measure(constraints.offset(vertical = -rise))
+            layout(placeable.width, placeable.height + rise) { placeable.place(0, rise) }
+          } else Modifier)
           .padding(
             start = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
             end = if (overlapping) 13.dp else if (stacked) 10.dp else 14.dp,
-            top = if (overlapping) overlap + 0.dp else if (stacked) 4.dp else 6.dp,
+            top = if (overlapping) 0.dp else if (stacked) 4.dp else 6.dp,
             bottom = if (overlapping) 6.dp else if (stacked) 4.dp else 6.dp,
           ),
         contentAlignment = Alignment.Center,
@@ -1403,7 +1429,11 @@ private fun ToolbarIdentity(
     ) {
       Box(
         Modifier
-          .onSizeChanged { visualHeight = it.height }
+          .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            if (visualHeight.intValue != placeable.height) visualHeight.intValue = placeable.height
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+          }
           .then(if (overlapping) Modifier.heightIn(min = m.control).zIndex(1f) else Modifier.padding(top = 0.dp)),
         contentAlignment = Alignment.Center,
       ) { visual() }
@@ -1876,11 +1906,20 @@ private fun ScreenChromeLayers(
   // A `content` top toolbar (`.presentation(.content)`) tells the room its own view measured: that is its band.
   val contentBand = remember { mutableStateOf(0.dp) }
   // A top toolbar's accessory (`.accessory { … }`: a page's tabs) tells the room it measured under the band: the content starts below it too.
-  val accessoryBand = remember { mutableStateOf(0.dp) }
-  // A stacked title (a conversation's portrait over the name) tells the height it measured: the band reaches its foot ([topToolbarRoom]).
-  val titleBand = remember { mutableStateOf(0.dp) }
-  val rowBand = if (contentBand.value > 0.dp) contentBand.value else band
-  val top = if (topToolbar != null) outer.top + statusTop + topToolbarRoom(rowBand.value, ChromeMetrics.control.value, titleBand.value.value).dp + accessoryBand.value else outer.top
+  val accessoryBand = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  // A stacked title (a conversation's portrait over the name) tells the height it measures, in px.
+  val titleBand = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) else outer.top
+  // What the toolbar keeps below its band (its stacked title past the row, its accessory), in px: written as the toolbar is measured, which
+  // the screen's layout does before it measures the content, and read by the content as it is laid out, so its first row rests under them
+  // in its first frame. Under an overlaid toolbar the content rises under all of it, so it keeps none.
+  val controlPx = with(density) { ChromeMetrics.control.roundToPx() }
+  val outerReserve = outer.topReserve
+  val topReserve: (() -> Int)? = if (topToolbar == null || topToolbarPlacement == ChromePlacement.overlay) outerReserve else remember(controlPx, outerReserve) {
+    { (outerReserve?.invoke() ?: 0) + topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue) }
+  }
+  // The edges are drawn to the toolbar's foot (read while composing: a picture, it follows a frame later).
+  val drawnTop = top + with(density) { topToolbarReserve(controlPx, titleBand.intValue, accessoryBand.intValue).toDp() }
   // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
@@ -1915,9 +1954,9 @@ private fun ScreenChromeLayers(
   // In a sheet there is no status bar to fade under: a `soft` edge fades the content under the toolbar's row, as `softToolbar` does (the web draws
   // its soft edge over the row too), so a conversation's text never stands under the sheet's title.
   val fadesUnderRow = topSoft == ScrollEdge.softToolbar || (topSoft == ScrollEdge.soft && inSheet && insetTop == null)
-  val maskFrom = if (fadesUnderRow) (top - SOFT_EDGE_TOOLBAR).coerceAtLeast(0.dp) else 0.dp
+  val maskFrom = if (fadesUnderRow) (drawnTop - SOFT_EDGE_TOOLBAR).coerceAtLeast(0.dp) else 0.dp
   val maskTo = when {
-    fadesUnderRow -> top
+    fadesUnderRow -> drawnTop
     topSoft == ScrollEdge.soft && insetTop != null -> insetTop + SOFT_EDGE_EXTENSION
     else -> null
   }
@@ -1946,6 +1985,7 @@ private fun ScreenChromeLayers(
         followBottomToolbar = followsIme,
         bottom = if (overlaysBottomToolbar || showsBottomToolbar) 0.dp else outer.bottom,
         reserve = if (overlaysBottomToolbar) reserve else if (showsBottomToolbar) null else outer.reserve,
+        topReserve = topReserve,
         // Under an overlaid top toolbar the content's first view rises under the toolbar's band; over media (a cover, a reel) under the
         // status bar too, from the window's top, as the web's page under `viewport-fit=cover` (the toolbar keeps the status bar's room).
         underlay = if (topToolbar != null && topToolbarPlacement == ChromePlacement.overlay) {
@@ -1969,10 +2009,11 @@ private fun ScreenChromeLayers(
       }
     }
     CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
+      // In a slot of its own, measured before the content: what it measures (a stacked title, an accessory) is the content's room.
       if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
-        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
-      } else {
-        drawnTopToolbar?.invoke()
+        Box(Modifier.layoutId(TopToolbarSlot).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
+      } else if (drawnTopToolbar != null) {
+        Box(Modifier.layoutId(TopToolbarSlot)) { drawnTopToolbar() }
       }
     }
     if (showsBottomToolbar) {
@@ -2023,7 +2064,9 @@ private fun ScreenChromeLayers(
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val bar = measurables.firstOrNull { it.layoutId == BottomToolbarSlot }?.measure(loose)
     if (bar != null && bottomToolbarRoom.intValue != bar.height) bottomToolbarRoom.intValue = bar.height
-    val placeables = measurables.map { if (it.layoutId == BottomToolbarSlot) bar!! else it.measure(loose) }
+    // The top toolbar before the content too: its stacked title and its accessory write their room as they are measured.
+    val head = measurables.firstOrNull { it.layoutId == TopToolbarSlot }?.measure(loose)
+    val placeables = measurables.map { if (it.layoutId == BottomToolbarSlot) bar!! else if (it.layoutId == TopToolbarSlot) head!! else it.measure(loose) }
     val width = maxOf(constraints.minWidth, placeables.maxOfOrNull { it.width } ?: 0)
     val height = maxOf(constraints.minHeight, placeables.maxOfOrNull { it.height } ?: 0)
     layout(width, height) {
@@ -2035,6 +2078,9 @@ private fun ScreenChromeLayers(
 
 /** The layout id of a screen's bottom toolbar in its box ([ScreenChromeLayers]): measured before the content it keeps clear. */
 private object BottomToolbarSlot
+
+/** The layout id of a screen's top toolbar in its box: measured before the content, which keeps clear of what it measured. */
+private object TopToolbarSlot
 
 /**
  * `.underlay(…)`: a layer behind the whole screen, its toolbars included, that is read as a picture (a wallpaper): it is in no
