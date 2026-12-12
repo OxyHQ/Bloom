@@ -145,6 +145,8 @@ impl Package {
             package: Some(self.root.clone()),
             allow_ts_imports,
             modules: true,
+            // What Android and iOS read as written (B0424) holds wherever the package is checked when it builds for them.
+            native_targets: self.manifest.builds_for("android") || self.manifest.builds_for("ios"),
             ..Default::default()
         }
     }

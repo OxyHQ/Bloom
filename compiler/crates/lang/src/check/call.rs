@@ -3264,6 +3264,26 @@ impl Checker<'_> {
 
     /// A node constructor: positional arguments, checked against the
     /// constructor's signature (`spec::SIGNATURES`); a trailing closure is its children.
+    /// B0424: an argument the native backends read as written, given as a value, in a package that builds for Android or iOS.
+    fn literal_argument(&mut self, arg: &Expr, written: crate::literal_args::Written, what: &str) {
+        if !self.options.native_targets || crate::literal_args::is_written(arg, written) {
+            return;
+        }
+        let shape = match written {
+            crate::literal_args::Written::Record => "a record literal (`{ … }`)",
+            crate::literal_args::Written::List => "a list literal (`[ … ]`)",
+            crate::literal_args::Written::ListOfRecords => {
+                "a list literal of record literals (`[{ … }, { … }]`)"
+            }
+        };
+        self.report(
+            Diagnostic::error("B0424", arg.span, format!("{what} must be written out as {shape}"))
+                .label("a value, which Android and iOS cannot read")
+                .help("write the fields here; this package builds for Android or iOS, whose backends read them as written")
+                .spec("43-soundness-rules"),
+        );
+    }
+
     fn node_call(&mut self, expr: &Expr, call: &Call, kind: &'static str) -> Ty {
         let ExprKind::Name(name) = &call.callee.kind else { unreachable!("a node is called by name") };
         let ctor = ui::node(kind)
@@ -3280,6 +3300,9 @@ impl Checker<'_> {
         // A shell's builder is checked for its one page below (B0507).
         if !row && !(ctor == "AppLayout" && call.trailing.is_some()) {
             self.node_arity(call, ctor, kind, params);
+        }
+        for (arg, written, what) in crate::literal_args::constructor_arguments(ctor, call) {
+            self.literal_argument(arg, written, what);
         }
         // `AppLayout { content }`: a shell holds one page, the builder's one line.
         if ctor == "AppLayout"
@@ -4308,6 +4331,9 @@ impl Checker<'_> {
                 }
                 None => name,
             };
+        if let Some((arg, written, what)) = crate::literal_args::modifier_argument(ctor, &name.name, call) {
+            self.literal_argument(arg, written, what);
+        }
         let Some(params) = ui::modifier_params(spec, &name.name) else {
             let takers = ui::takers(&name.name);
             let help = match closest(&name.name, spec.modifiers.iter().copied()) {
