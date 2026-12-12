@@ -1554,6 +1554,8 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-top-toolbar[data-accessory]:not([data-presentation=content],[data-title-layout=stacked])>.bl-top-toolbar-row{box-sizing:border-box;height:calc(var(--bl-top-toolbar-row, 56px) - 4px);padding-top:4px}
 .bl-top-toolbar-leading,.bl-top-toolbar-trailing{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .bl-top-toolbar-search{min-width:0;pointer-events:auto}
+.bl-top-toolbar-screen[style*=--bl-pull-stretch]>.bl-top-toolbar>.bl-top-toolbar-row{transform:translateY(calc(var(--bl-pull-stretch) / 2))}
+.bl-top-toolbar-screen[style*=--bl-pull-stretch]>.bl-top-toolbar::before{inset-block-end:calc(-1 * (var(--bl-reading-transition, 0px) + var(--bl-pull-stretch)))}
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open])>:not(.bl-top-toolbar-search){display:none}
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open])>.bl-top-toolbar-search{flex:1}
 .bl-tf[data-search-collapsible]:not([data-search-open]){width:var(--bl-control-regular);min-width:var(--bl-control-regular);padding:0;justify-content:center}
@@ -1961,6 +1963,8 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-vlist-body{display:flex;flex-direction:column;flex:none;min-width:0}
 .bl-vlist-floating{position:sticky;top:calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + var(--bl-vlist-held, 0px));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
 .bl-vlist-floating>*{flex:none}
+.bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}
+.bl-refresh-disc{flex:none;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:1px solid var(--surface-hairline, var(--border));background:var(--card, var(--background));color:var(--primary);display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform,opacity}
 .bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}
 .bl-vlist-row{display:block;min-width:0}
 .bl-vlist-body>:nth-child(n+13){content-visibility:auto;contain-intrinsic-size:auto var(--bl-vlist-item, 64px)}

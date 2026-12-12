@@ -91,6 +91,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -509,10 +511,12 @@ fun ScrollView(
   // [VirtualList]'s).
   refreshing: Boolean = false,
   onRefresh: (() -> Unit)? = null,
+  // `onPull`: the app's own indicator, told the pull's progress ([PullToRefresh]); the scroll draws no disc then.
+  onPull: ((Double) -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   if (onRefresh != null) {
-    PullToRefresh(refreshing, onRefresh, modifier) {
+    PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
       ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, content = content)
     }
     return
@@ -666,6 +670,8 @@ fun <T> VirtualList(
   stickyIndices: List<Long>? = null,
   refreshing: Boolean = false,
   onRefresh: (() -> Unit)? = null,
+  // `.refreshable({ …, onPull })`: the app's own indicator, told the pull's progress ([PullToRefresh]); the list draws no disc then.
+  onPull: ((Double) -> Unit)? = null,
   paging: Boolean = false,
   position: so.oxy.bloom.std.Binding<String?>? = null,
   restorationKey: String? = null,
@@ -703,7 +709,7 @@ fun <T> VirtualList(
   }
   IdentifiedVirtualList(
     keyed, modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, refreshing, onRefresh,
-    paging, position, restorationKey, kind, onAwayFromTop, floatingContent,
+    paging, position, restorationKey, kind, onAwayFromTop, floatingContent, onPull,
   ) { r ->
     if (keys == null) draw(r) else KeyboardRow(keys, r.index.toInt()) { draw(r) }
   }
@@ -736,6 +742,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
   contentType: ((Int, T) -> Any?)? = null,
   onAwayFromTop: ((Boolean) -> Unit)? = null,
   floatingContent: (@Composable () -> Unit)? = null,
+  onPull: ((Double) -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
@@ -743,7 +750,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
     return
   }
   if (onRefresh != null) {
-    PullToRefresh(refreshing, onRefresh, modifier) {
+    PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
       IdentifiedVirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, restorationKey = restorationKey, contentType = contentType, onAwayFromTop = onAwayFromTop, floatingContent = floatingContent, row = row)
     }
     return
@@ -1624,9 +1631,21 @@ fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modi
   }
 }
 
+/** What a traced mark keeps between compositions: where it stands, and the pull a refresh started from. */
+private class TraceHolder {
+  var state: TraceState = TraceState.Rest
+  var pulled = 0f
+  var looping = false
+}
+
 /**
  * `SVGIcon("M…", "0 0 24 24")`: a vector mark (a brand, a logo) as path data in a view box, filled with the foreground (`.foreground(…)` tints it), as large as its frame:
  * the box's own shape, so `.frame(height: …)` sets the width. It scales to fit, centred, as the DOM's `<svg>` does.
+ *
+ * A mark can be a pull to refresh's indicator, as a logo that draws itself in a feed's toolbar ([traceFrame], the web's `svg-icon.ts`): `.trace(progress)` pulled
+ * (the mark gives way to its light track, a dash runs along `.traceStroke`'s stroke from its start and leaves its end at the threshold, the mark coming down
+ * and growing with the pull), `.traceLoop(on)` refreshing (the dash runs back and on along the track; turned off, the stroke is drawn in whole and the mark
+ * is back with a halo in `.traceAccent`). With animations off it fades with the pull instead, stays light while refreshing and its halo fades.
  */
 @Composable
 fun SVGIcon(
@@ -1635,15 +1654,92 @@ fun SVGIcon(
   modifier: Modifier = Modifier,
   /** The glyph's colour (`.foregroundStyle`); unspecified, the surrounding foreground. */
   foreground: Color = Color.Unspecified,
+  trace: Double? = null,
+  traceLoop: Boolean = false,
+  traceStroke: String? = null,
+  traceWidth: Double? = null,
+  traceAccent: Color = Color.Unspecified,
 ) {
   val parts = viewBox.trim().split(Regex("[ ,]+")).mapNotNull { it.toFloatOrNull() }
   val box = if (parts.size == 4 && parts[2] > 0f && parts[3] > 0f) parts else listOf(0f, 0f, 24f, 24f)
   val parsed = remember(path) { PathParser().parsePathString(path).toPath() }
+  val stroke = remember(traceStroke, parsed) { traceStroke?.takeIf { it.isNotBlank() }?.let { PathParser().parsePathString(it).toPath() } ?: parsed }
   val color = if (foreground == Color.Unspecified) currentForeground else foreground
-  Canvas(modifier.aspectRatio(box[2] / box[3])) {
+  val accent = if (traceAccent == Color.Unspecified) color else traceAccent
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val still = remember(context) {
+    android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+  }
+  // Where it stands, moved by the pull and the refresh as they come (a plain holder: what changes on screen is the clock below).
+  val holder = remember { TraceHolder() }
+  val nowMs = System.nanoTime() / 1_000_000
+  val progress = trace?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0)?.toFloat()
+  if (progress != null) holder.pulled = progress
+  if (traceLoop && !holder.looping) holder.state = TraceState.Loop(nowMs, holder.pulled)
+  if (!traceLoop && holder.looping) {
+    holder.state = TraceState.Done(nowMs)
+    holder.pulled = 0f
+  }
+  holder.looping = traceLoop
+  if (holder.state !is TraceState.Loop && holder.state !is TraceState.Done) {
+    holder.state = if (progress != null) TraceState.Pull(progress) else TraceState.Rest
+  }
+  if (holder.state is TraceState.Done && progress != null) holder.state = TraceState.Pull(progress)
+  val state = holder.state
+  // The clock of a loop or an end, a frame at a time while it moves.
+  val clock = remember { androidx.compose.runtime.mutableLongStateOf(nowMs) }
+  LaunchedEffect(state, still) {
+    clock.longValue = System.nanoTime() / 1_000_000
+    while (traceMoving(state, clock.longValue, still)) {
+      androidx.compose.runtime.withFrameNanos { clock.longValue = it / 1_000_000 }
+    }
+    if (state is TraceState.Done && holder.state === state) {
+      holder.state = TraceState.Rest
+      clock.longValue = System.nanoTime() / 1_000_000
+    }
+  }
+  // Read here, in the composition: a mark drawn inside another's recorded layer (a glass toolbar's title) is drawn again only when it composes.
+  val now = clock.longValue
+  Canvas(
+    modifier.aspectRatio(box[2] / box[3]).graphicsLayer {
+      val f = traceFrame(holder.state, now, still)
+      translationY = f.drop * size.height
+      scaleX = f.scale
+      scaleY = f.scale
+    },
+  ) {
+    val f = traceFrame(holder.state, now, still)
     val s = minOf(this.size.width / box[2], this.size.height / box[3])
-    translate((this.size.width - box[2] * s) / 2f - box[0] * s, (this.size.height - box[3] * s) / 2f - box[1] * s) {
-      scale(s, s, pivot = Offset.Zero) { drawPath(parsed, color) }
+    val dx = (this.size.width - box[2] * s) / 2f - box[0] * s
+    val dy = (this.size.height - box[3] * s) / 2f - box[1] * s
+    val round = { w: Float ->
+      Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+    }
+    translate(dx, dy) {
+      scale(s, s, pivot = Offset.Zero) {
+        if (f.halo > 0f) drawPath(parsed, accent, alpha = f.halo, style = round(box[3] * TRACE_HALO * 2))
+        if (f.mark > 0f) drawPath(parsed, color, alpha = f.mark)
+        val width = (traceWidth?.toFloat() ?: (box[3] * TRACE_WEIGHT))
+        if (f.track > 0f) drawPath(stroke, color, alpha = f.track * TRACK_ALPHA, style = round(width))
+        if (f.dashed) {
+          // The dash along the stroke's contours in turn: each its share of [from, to] of the whole length.
+          val measure = android.graphics.PathMeasure(stroke.asAndroidPath(), false)
+          val lengths = mutableListOf<Float>()
+          do { lengths.add(measure.length) } while (measure.nextContour())
+          val total = lengths.sum()
+          val out = android.graphics.Path()
+          measure.setPath(stroke.asAndroidPath(), false)
+          var start = 0f
+          for (length in lengths) {
+            val a = maxOf(0f, f.dashFrom * total - start)
+            val b = minOf(length, f.dashTo * total - start)
+            if (b > a) measure.getSegment(a, b, out, true)
+            start += length
+            if (!measure.nextContour()) break
+          }
+          drawPath(out.asComposePath(), color, style = round(width))
+        }
+      }
     }
   }
 }

@@ -124,6 +124,7 @@ data class Record_checked_c36e36(
 data class Record_refresh_f26634(
   val refreshing: Any? = null,
   val onRefresh: Any? = null,
+  val onPull: Any? = null,
 )
 
 /** `dialogButton` */

@@ -1350,7 +1350,7 @@
       }
     },
     "refresh": {
-      "keys": ["refreshing", "onRefresh"],
+      "keys": ["refreshing", "onRefresh", "onPull"],
       "tokens": "value"
     },
     "accessibilityValue": {
@@ -2106,6 +2106,10 @@
     "contentMargins": ["edge?", "space"],
     "contentGrows": ["value?"],
     "refreshable": ["refresh", "refreshTint?"],
+    "trace": ["value?"],
+    "traceLoop": ["value?"],
+    "traceStroke": ["value", "value?"],
+    "traceAccent": ["color"],
     "onEndReached": ["value", "value?"],
     "onAwayFromTop": ["value"],
     "floatingContent": ["value"],
@@ -3234,7 +3238,7 @@
     "svgIcon": {
       "constructors": ["SVGIcon"],
       "signature": ["string", "string?"],
-      "modifiers": []
+      "modifiers": ["trace", "traceLoop", "traceStroke", "traceAccent"]
     },
     "deckPart": {
       "constructors": ["DeckPart"],
@@ -6326,6 +6330,7 @@
     "tint",
     "titleAction",
     "total",
+    "trace",
     "verified",
     "wrap",
     "wrapControl"

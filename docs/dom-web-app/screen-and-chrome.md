@@ -157,8 +157,8 @@ where the scroller IS the document, so the page does not bounce at its start or 
   not stretch, so it just stops.
 - **`contain`** on the docked sidebar (`.bl-chat-nav`), the menu and listbox lists and the dialog and sheet body (`.bl-dialog-body`): at its end the wheel does not go on to scroll the page behind.
 
-Pull-to-refresh: `none` turns it off on Android Chrome (`contain` would too). The DOM has none to lose: `.refreshable()` on a list is a no-op in the DOM runtime and Gemies does not use one. An app that needs it
-has to opt out of `none` for its page (no declarative switch exists yet, so none was added). Safari before 16 does not know `overscroll-behavior` and still bounces; there is no CSS-only fix and none was made with JS.
+Pull-to-refresh: `none` turns the browser's own off on Android Chrome (`contain` would too). `.refreshable()` on a list is the list's own gesture (`refresh.ts`): a finger dragged down at the top of
+its scroller, or a trackpad's scroll up that starts there, told to the app's own indicator (`onPull`) or drawn by the standard disc, held at the chrome's foot; the page never stretches for it. Safari before 16 does not know `overscroll-behavior` and still bounces; there is no CSS-only fix and none was made with JS.
 
 Checked in Chrome (`govs.mjs`: computed `overscroll-behavior-y` of `html`, `body`, the sidebar and the three bounded panels' scrollers) and in the unit test of the sheet (`layout.test.ts`: the rules in `page.css`,
 `nodes.css`, `menu.css`, `listbox.css`, `dialog.css`). Not checked: the real bounce of macOS (Safari or Chrome with a trackpad) and pull-to-refresh on a device.

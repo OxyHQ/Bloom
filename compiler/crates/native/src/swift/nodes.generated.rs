@@ -337,7 +337,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("RouteStops", &["density"]),
     ("Row", &["size", "subtitle", "leadingView", "trailing", "lines", "disabled", "destructive", "selected", "active", "highlighted", "density"]),
     ("RowActionButton", &["style", "active", "disabled", "pressed"]),
-    ("SVGIcon", &[]),
+    ("SVGIcon", &["trace", "traceLoop", "traceStroke", "traceAccent"]),
     ("SaleActionCard", &["loading"]),
     ("SavedSearchCard", &[]),
     ("ScrollArea", &["contentMargins", "contentGrows", "spacing", "axis", "scrollbar", "scrollbarSide", "size", "scrollDismissesKeyboard", "keyboardTaps", "safeAreaInset", "safeAreaBar", "restorationKey"]),

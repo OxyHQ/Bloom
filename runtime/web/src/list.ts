@@ -5,7 +5,7 @@
 // draws again when it comes near (`windowRows`). Off screen a row is `content-visibility: auto`, and
 // `.estimatedItemSize` is the size a row that was never drawn holds. `.headerContent`, `.footerContent` and `.emptyState` are views at the list's ends; `.onEndReached`
 // runs once each time the scroll reaches the end of a list that has grown since. `.floatingContent` is a view over the rows, held under the screen's top toolbar,
-// that takes no room and paints nothing of its own (an "N new posts" pill).
+// that takes no room and paints nothing of its own (an "N new posts" pill). `.refreshable` is pull to refresh (`refresh.ts`).
 
 import { $each, bind, type Child, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
@@ -28,6 +28,7 @@ import {
   callback,
 } from './reactive';
 import { keepSame } from './kept-values';
+import { pullToRefresh, type RefreshValue } from './refresh';
 import { buildWithRowState, rowState } from './row-state';
 
 /** What a row closure is given: its item and its place in the list. */
@@ -584,7 +585,9 @@ export function VirtualList<T>(
     itemType: () => {},
     columns: () => {},
     itemLayout: () => {},
-    refreshable: () => {},
+    // `.refreshable({ refreshing, onRefresh, onPull })`: the list's pull, a finger or a trackpad past the top of its scroller (`refresh.ts`);
+    // the app's own view shows it with `onPull`, else the standard disc, held at the chrome's foot.
+    refreshable: (v: Value<RefreshValue | null | undefined>) => pullToRefresh(e, scroller, v),
     stickyIndices: (v: Value<readonly number[] | undefined>) => {
       pinned = v;
     },

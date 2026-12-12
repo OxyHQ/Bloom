@@ -2150,6 +2150,15 @@
   min-width: 0;
   pointer-events: auto;
 }
+/* A pull drawn by the toolbar's own view (`.refreshable`'s `onPull`, `refresh.ts`): the screen's top toolbar stretches with it, its row's items centred in the
+   taller bar (moved half the stretch) and its edge grown by the whole of it. `--bl-pull-stretch` is set on the screen only while a pull is out, and only
+   transforms and the edge's own absolute box follow it: nothing in the flow moves, the content stays where it is. */
+.bl-top-toolbar-screen[style*="--bl-pull-stretch"] > .bl-top-toolbar > .bl-top-toolbar-row {
+  transform: translateY(calc(var(--bl-pull-stretch) / 2));
+}
+.bl-top-toolbar-screen[style*="--bl-pull-stretch"] > .bl-top-toolbar::before {
+  inset-block-end: calc(-1 * (var(--bl-reading-transition, 0px) + var(--bl-pull-stretch)));
+}
 .bl-top-toolbar-row:has(.bl-top-toolbar-search [data-search-open]) > :not(.bl-top-toolbar-search) {
   display: none;
 }
@@ -4576,6 +4585,37 @@ html.bl-root-chat > body {
 }
 .bl-vlist-floating > * {
   flex: none;
+}
+/* `.refreshable(…)`'s standard indicator (`refresh.ts`): a line 0 high at the list's top, held at the chrome's foot as the floating line is (sticky: it takes no room and
+   moves nothing), put there at the first pull and gone after; a disc hangs from it and comes down out of the toolbar's foot with the pull (a transform, nothing laid out
+   again), Bloom's spinner in the accent on the card's fill, with a hairline and no shadow. The toolbar, after the content, stays over it. An app's own indicator (`onPull`)
+   needs none. */
+.bl-vlist-refresh {
+  position: sticky;
+  top: var(--bl-chrome-top, var(--bl-frame-top, 0px));
+  flex: none;
+  height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: visible;
+  pointer-events: none;
+}
+.bl-refresh-disc {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1px solid var(--surface-hairline, var(--border));
+  background: var(--card, var(--background));
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform, opacity;
 }
 /* A row is as wide as the list (the column the screen gives it); `.contentMaxWidth(n)` caps every row at `n`, centred (`--bl-vlist-column`). */
 .bl-vlist-body > *,
