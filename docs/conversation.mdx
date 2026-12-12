@@ -24,7 +24,7 @@ the one.
 | Piece | What it draws |
 | --- | --- |
 | `ConversationLines` | The thread's list: a `VirtualList` in the reading column (`CONVERSATION_LINE_WIDTH`, 664), opened at the newest line and following it as it grows, the earlier pages' line at the top (`ConversationHistory`), a tail slot after the last line (a reply arriving, typing, a failure), the ambient field behind. |
-| `ThreadBubble` | One message: the person's bubble at the end (the theme's primary), the other side's at the start (the popover surface), 4/5 of the column at most, its place in a run (`continues`), the quote it replies to, the reactions under it, the hover actions, the selection mark. The words are the caller's (`content`). |
+| `ThreadBubble` | One message: the person's bubble at the end (the theme's primary), the other side's at the start (the popover surface), 4/5 of the column at most, its place in a run (`continues`), the quote it replies to, the reactions under it, the hover actions, the selection mark. The words are the caller's (`content`); given the message's `words`, one to three emoji alone are drawn large with no bubble (`JumboEmoji`). |
 | `ThreadReplyIdentity`, `ThreadWorking`, `ThreadDots`, `ThreadSkeleton`, `ConversationSkeleton`, `TurnStatusLine` | A name over a run, "is typing" with its dots, the thread while it loads (never a spinner). |
 | `ChatTranscript`, `visitDateBreaks`, `threadDayLabel`, `continuesAuthor` | The day label on its glass capsule, where a day (or an hour of silence) starts, its words, and when a message continues its author's run. |
 | `ConversationTurnMenu` | The long press of a message: the quick reactions, Reply, Copy, the app's own rows, Select. Each is offered only when the caller handles it. |

@@ -1,0 +1,112 @@
+# What `String.onlyEmojiCount(max:)` answers, on every platform: the TypeScript runtime
+# (runtime/web/text/emoji.ts, its test), Android's EmojiOnly.kt (tests/jvm/EmojiOnlyConformance.kt)
+# and iOS's EmojiOnly.swift (EmojiOnlyTests) read this file.
+#
+# One case a line: `max | answer | code points in hex | what it is`. An empty list of code points is the
+# empty text.
+
+# One, two, three; then too many.
+3 | 1 | 1F600 | one grinning face
+3 | 2 | 1F600 1F602 | two
+3 | 3 | 1F600 1F602 1F525 | three
+3 | 0 | 1F600 1F602 1F525 1F44D | four, over the limit
+1 | 1 | 1F600 | one, limit one
+1 | 0 | 1F600 1F600 | two, limit one
+0 | 0 | 1F600 | limit zero
+5 | 5 | 1F600 1F600 1F600 1F600 1F600 | five, limit five
+
+# Whitespace around and between is allowed.
+3 | 2 | 1F600 0020 1F602 | a space between
+3 | 3 | 0020 1F600 0020 0020 1F602 0009 1F525 000A | spaces, a tab and a newline around
+3 | 2 | 1F600 000D 000A 1F602 | CR LF between
+3 | 1 | 00A0 2764 FE0F 3000 | no-break and ideographic spaces around
+3 | 0 | 0020 | a space alone
+3 | 0 | 000A 0009 | only whitespace
+3 | 0 |  | the empty text
+
+# Any other character disqualifies.
+3 | 0 | 0068 0069 0020 1F600 | "hi 😀"
+3 | 0 | 1F600 0021 | an emoji and "!"
+3 | 0 | 0024 0046 0041 0049 0052 | "$FAIR"
+3 | 0 | 0024 0046 0041 0049 0052 0020 1F680 | "$FAIR 🚀"
+3 | 0 | 0040 006E 0061 0074 0065 0020 1F44B | "@nate 👋"
+3 | 0 | 0068 0074 0074 0070 0073 003A 002F 002F 0078 002E 0063 006F | a link
+3 | 0 | 0023 0074 0061 0067 | "#tag"
+3 | 0 | 1F600 200B 1F600 | a zero-width space between (not whitespace)
+3 | 0 | 4F60 597D | CJK
+3 | 0 | AC00 | Hangul
+3 | 0 | 0031 | a digit
+3 | 0 | 0031 0032 0033 | digits
+3 | 0 | 0023 | "#" alone
+3 | 0 | 002A | "*" alone
+3 | 0 | 2014 | an em dash
+3 | 0 | 2665 0041 | a suit and a letter
+
+# Skin tones.
+3 | 1 | 1F44D 1F3FD | thumbs up, medium skin tone
+3 | 2 | 1F44D 1F3FD 1F44D 1F3FF | two thumbs, two tones
+3 | 1 | 261D 1F3FB | text-default index pointing up with a tone
+3 | 1 | 1F3FB | a skin tone alone (a swatch)
+3 | 0 | 1F3FB 1F3FB | a tone on a tone
+3 | 0 | 0031 1F3FB | a tone on a digit
+
+# ZWJ sequences.
+3 | 1 | 1F468 200D 1F469 200D 1F467 200D 1F466 | family: man, woman, girl, boy
+3 | 1 | 1F469 1F3FB 200D 2764 FE0F 200D 1F48B 200D 1F468 1F3FC | kiss with two skin tones
+3 | 1 | 2764 FE0F 200D 1F525 | heart on fire
+3 | 1 | 1F441 FE0F 200D 1F5E8 FE0F | eye in speech bubble
+3 | 1 | 1F9D1 1F3FB 200D 1F91D 200D 1F9D1 1F3FF | people holding hands, two tones
+3 | 1 | 1F3F3 FE0F 200D 1F308 | rainbow flag
+3 | 1 | 1F3F3 200D 1F308 | rainbow flag without its FE0F
+3 | 1 | 1F3C3 200D 2642 FE0F | man running
+3 | 1 | 1F3C3 1F3FD 200D 2640 FE0F 200D 27A1 FE0F | woman running facing right, medium tone
+3 | 2 | 1F468 200D 1F4BB 0020 1F469 200D 1F52C | two ZWJ sequences, a space between
+3 | 3 | 1F468 200D 1F469 200D 1F467 1F468 200D 1F469 200D 1F467 1F468 200D 1F469 200D 1F467 | three families
+3 | 0 | 1F468 200D 1F469 200D 1F467 1F468 200D 1F469 200D 1F467 1F468 200D 1F469 200D 1F467 1F600 | three families and one more
+3 | 1 | 1F600 200D 1F600 | two faces joined (one character, as UAX #29 reads it)
+3 | 1 | 1F600 200D | a trailing ZWJ
+3 | 0 | 200D 1F600 | a leading ZWJ
+3 | 0 | 0031 200D 1F600 | a ZWJ after a digit does not join
+
+# Flags.
+3 | 1 | 1F1EA 1F1F8 | Spain
+3 | 3 | 1F1EA 1F1F8 1F1EB 1F1F7 1F1EF 1F1F5 | three flags
+3 | 0 | 1F1EA 1F1F8 1F1EB 1F1F7 1F1EF 1F1F5 1F1FA 1F1F8 | four flags
+3 | 0 | 1F1EA | a lone regional indicator
+3 | 0 | 1F1EA 1F1F8 1F1EB | a flag and a lone indicator
+3 | 0 | 1F1EA FE0F | a lone indicator with FE0F
+3 | 2 | 1F1EA 1F1F8 0020 1F600 | a flag and a face
+3 | 1 | 1F3F4 E0067 E0062 E0073 E0063 E0074 E007F | Scotland (a tag sequence)
+3 | 2 | 1F3F4 E0067 E0062 E0065 E006E E0067 E007F 1F3F4 E0067 E0062 E0077 E006C E0073 E007F | England and Wales
+
+# Keycaps.
+3 | 1 | 0031 FE0F 20E3 | keycap 1
+3 | 1 | 0023 FE0F 20E3 | keycap #
+3 | 1 | 002A 20E3 | keycap * without its FE0F
+3 | 3 | 0031 FE0F 20E3 0032 FE0F 20E3 0033 FE0F 20E3 | keycaps 1 2 3
+3 | 0 | 0031 FE0F | a digit with FE0F, no keycap
+3 | 0 | 1F600 20E3 | a keycap mark on a face
+3 | 0 | 20E3 | a keycap mark alone
+
+# Presentation: text by default, U+FE0F, U+FE0E.
+3 | 1 | 2764 FE0F | red heart
+3 | 0 | 2764 | red heart without FE0F (text by default)
+3 | 0 | 2764 FE0E | red heart as text
+3 | 0 | 1F600 FE0E | a face as text
+3 | 0 | 00A9 | copyright sign
+3 | 1 | 00A9 FE0F | copyright sign as emoji
+3 | 1 | 2122 FE0F | trade mark as emoji
+3 | 2 | 263A FE0F 263A FE0F | two smiling faces
+3 | 1 | 2B50 | star (an emoji by default)
+3 | 1 | 1F004 | mahjong red dragon (an emoji by default)
+3 | 0 | 1F170 | blood type A (text by default)
+3 | 1 | 1F170 FE0F | blood type A as emoji
+3 | 0 | 3030 | wavy dash
+3 | 1 | 3030 FE0F | wavy dash as emoji
+3 | 0 | FE0F | FE0F alone
+3 | 0 | FE0F 1F600 | FE0F before a face
+3 | 1 | 1FAE8 | shaking face (Unicode 15)
+3 | 1 | 1FAE9 | face with bags under eyes (Unicode 16)
+
+# Long texts are not read.
+3 | 0 | 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 1F600 | forty faces

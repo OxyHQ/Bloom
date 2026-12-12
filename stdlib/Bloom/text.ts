@@ -6,5 +6,6 @@ export {
   characterOffset,
   characterSlice,
   characters,
+  emojiOnlyCount,
   utf16Offset,
 } from '../../runtime/web/text/text';

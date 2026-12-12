@@ -1,0 +1,25 @@
+import JumboEmoji
+
+test("one to three emoji are drawn large, whitespace aside") {
+  #expect(jumboEmojiCount("😂") == 1)
+  #expect(jumboEmojiCount(" 🇪🇸 👍🏽\n") == 2)
+  #expect(jumboEmojiCount("👨‍👩‍👧‍👦❤️‍🔥1️⃣") == 3)
+}
+
+test("text, tokens, mentions, links and a fourth emoji are drawn as text") {
+  #expect(jumboEmojiCount("hi 😂") == 0)
+  #expect(jumboEmojiCount("$FAIR") == 0)
+  #expect(jumboEmojiCount("@nate 👋") == 0)
+  #expect(jumboEmojiCount("https://mention.org") == 0)
+  #expect(jumboEmojiCount("😂😂😂😂") == 0)
+  #expect(jumboEmojiCount("❤") == 0)
+  #expect(jumboEmojiCount("") == 0)
+}
+
+test("one emoji takes the largest role, two or three a step down") {
+  let one: Font = .display2
+  let more: Font = .display3
+  #expect(jumboEmojiFont(1) == one)
+  #expect(jumboEmojiFont(2) == more)
+  #expect(jumboEmojiFont(3) == more)
+}

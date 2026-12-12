@@ -51,6 +51,7 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 - `var characterCount: Int`: How many user-perceived characters the string has: `count`, by its older name.
 - `var utf16: UTF16View`: The string's UTF-16 code units: `s.utf16.count` is JS's `length`.
 - `var isBlank: Bool`: Whether the string is empty or only whitespace.
+- `func onlyEmojiCount(max: Int) -> Int`: How many emoji the string is when it is nothing else, whitespace aside, and at most `max`; 0 when it holds any other character (`"$FAIR"`, a mention, a link), is empty, or holds more: `"😂".onlyEmojiCount(max: 3) == 1`, `"🇪🇸 👍🏽".onlyEmojiCount(max: 3) == 2`, `"hi 😂".onlyEmojiCount(max: 3) == 0`. An emoji is one character (a ZWJ sequence, a flag, a keycap, a skin tone are each one) drawn as an emoji: `"❤"` without U+FE0F is text. The same answer on every platform, from one table and one corpus (`compiler/conformance/emoji-only`); a text longer than 24 UTF-16 units per emoji is answered 0 without being read. What draws emoji alone large (jumbo emoji).
 - `func firstIndex(of sub: String, from: Int = 0) -> Int?`: The character offset of the first `sub` at or after character `from`, or `none`.
 - `func lastIndex(of sub: String) -> Int?`: The character offset of the last `sub`, or `none`.
 - `func droppingPrefix(_ prefix: String) -> String`: The string without `prefix`, when it starts with it.

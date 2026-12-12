@@ -80,7 +80,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = codable ]; then
     rm -rf "$OUT/codable-pkg" && cp -r "$src" "$OUT/codable-pkg" && src="$OUT/codable-pkg"
     mkdir -p "$src/Sources/Codable" && cp "$C/test/packages/format-app/Sources/App/UnknownCases.bloom" "$src/Sources/Codable/"
-    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt")
+    std=(--std JSON); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/EmojiOnly.kt" "$STD/EmojiTable.generated.kt" "$STD/LoggerExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
   # http-stream: the standard library's HTTP (with the JSON it calls) beside its externs (HttpExterns.kt),
@@ -89,13 +89,13 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = http-stream ]; then
     rm -rf "$OUT/http-pkg" && cp -r "$src" "$OUT/http-pkg" && src="$OUT/http-pkg"
     cp "$C/test/packages/format-app/Sources/App/HttpAuth.bloom" "$src/Sources/Streams/"
-    std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/Files.kt" "$STD/HttpExterns.kt")
+    std=(--std HTTP); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/EmojiOnly.kt" "$STD/EmojiTable.generated.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/Files.kt" "$STD/HttpExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
   fi
   # websocket: the standard library's WebSocket beside its externs (WebSocketExterns.kt, over OkHttp, whose jars the harness
   # runs with), against a server that speaks RFC 6455 on the loopback (the harness starts it).
   if [ "$dir" = websocket ]; then
-    std=(--std JSON,Core,URL,Time,Localization,Logger,Concurrency,WebSocket); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/WebSocketExterns.kt")
+    std=(--std JSON,Core,URL,Time,Localization,Logger,Concurrency,WebSocket); extra=("$STD/Externs.kt" "$STD/CharacterKinds.kt" "$STD/EmojiOnly.kt" "$STD/EmojiTable.generated.kt" "$STD/LoggerExterns.kt" "$STD/ConcurrencyExterns.kt" "$STD/WebSocketExterns.kt")
     stubs=JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,MathStubs,CodableStubs
     deps=":$(jar com.squareup.okhttp3/okhttp/4.12.0):$(jar com.squareup.okio/okio-jvm/3.6.0)"
   fi
@@ -130,6 +130,8 @@ bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 bash "$HERE/scripts/plot-motion-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
+# Whether a text is only emoji, and how many (String.onlyEmojiCount), against the corpus every platform reads.
+bash "$HERE/scripts/emoji-only-conformance.sh" || status=1
 # The media viewer's flight out of a thumbnail and back (gallery.ts's galleryFrame).
 bash "$HERE/scripts/gallery-flight-conformance.sh" || status=1
 bash "$HERE/scripts/shared-flight-conformance.sh" || status=1
