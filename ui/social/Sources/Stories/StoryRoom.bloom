@@ -1,0 +1,204 @@
+// A live audio room in the stories tray, as Twitter's Spaces sat in its fleets row: a wide capsule in the live colour after the
+// reader's own tile and before the people, its first two people's faces overlapping inside it, "+N" for the rest, the room's glyph
+// on a disc at its bottom-trailing corner, and the room's name under it, in a tile two story tiles wide. A press opens the room
+// (`onRoom`, the app's own join).
+//
+// The capsule is one box in flow: the faces (Bloom's `AvatarGroup`, the first on top) and the count side by side, padded in by the
+// capsule's own inset; the glyph's disc is the box's bottom-trailing layer, and the gap round it is cut out of the capsule
+// (`.cutout`), so what is behind shows through it, as the "+" on the reader's own ring. The capsule's width is declared, so the cut
+// sits where the disc is without measuring anything.
+
+/// The capsule's width: two story tiles (`STORY_TILE`), 148. Written out: a top-level constant read from another file is not
+/// initialised yet when this one is (the web loads the files in any order).
+public let STORY_ROOM_WIDTH = 148.0
+/// The faces' diameter: the capsule's height less its inset on both sides (the 56 picture and its 1 ring).
+public let STORY_ROOM_FACE = 58.0
+/// The glyph's disc box at the bottom-trailing corner: 24, a 20 disc and the 2 gap round it, cut out of the capsule.
+public let STORY_ROOM_BADGE = 24.0
+public let STORY_ROOM_BADGE_GAP = 2.0
+/// The most faces the capsule draws; the rest are "+N".
+public let STORY_ROOM_FACES = 2
+
+/// A person of a room: their id, the name they are called by and their picture.
+public struct StoryRoomPerson: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public var uri: String? = none
+}
+
+/// A live room for the tray. `people` are the room's people in the order the faces and the fallback name read them (its host
+/// first, then its speakers); `count` is everyone in it, listeners included.
+public struct StoryRoom: Identifiable, Equatable {
+  public let id: String
+  public var title: String = ""
+  public var people: [StoryRoomPerson] = []
+  public var count: Int = 0
+}
+
+/// The name under a room: its title, else its people's names, the first and the count of the others ("Alex", "Alex + Sara",
+/// "Alex +3"), as each language writes them.
+public func storyRoomName(_ room: StoryRoom) -> String {
+  let title = room.title.trimmed()
+  if !title.isEmpty { return title }
+  let names = room.people.map { $0.name.trimmed() }.filter { !$0.isEmpty }
+  guard let first = names.first else { return "" }
+  if names.count == 1 { return first }
+  if names.count == 2 {
+    return String(
+      localized: "stories.room.two",
+      args: ["first": first, "second": names[1]],
+      defaultValue: "{first} + {second}",
+    )
+  }
+  return String(
+    localized: "stories.room.more",
+    args: ["first": first, "count": "\(names.count - 1)"],
+    defaultValue: "{first} +{count}",
+  )
+}
+
+/// How many people a room has: its `count`, never fewer than the people it names.
+public func storyRoomCount(_ room: StoryRoom) -> Int { max(room.count, room.people.count) }
+
+/// The "+N" of the people past the faces drawn, none when every one is drawn.
+public func storyRoomOthers(_ room: StoryRoom) -> Int? {
+  let others = storyRoomCount(room) - min(room.people.count, STORY_ROOM_FACES)
+  return others > 0 ? others : none
+}
+
+/// What a screen reader says of a room: "<name>, live with N people".
+public func storyRoomLabel(_ room: StoryRoom) -> String {
+  let count = storyRoomCount(room)
+  return String(
+    localized: "stories.room.label",
+    count: count,
+    args: ["name": storyRoomName(room), "count": "\(count)"],
+    defaultValue: "{name}, live with {count} people",
+  )
+}
+
+/// One tile of the tray, in its order: the reader's own (`own`), a live room (`room`) or a person (`user`).
+public struct StoryTrayEntry: Identifiable, Equatable {
+  public let id: String
+  public var own: Bool = false
+  public var user: StoryUser? = none
+  public var room: StoryRoom? = none
+}
+
+/// The tray's tiles in order, one list: the reader's own first (their "Your story" and its "+"), then the live rooms, then the people.
+/// A room listed twice is drawn once.
+public func storyTrayEntries(
+  own: StoryUser?,
+  rooms: [StoryRoom],
+  users: [StoryUser],
+) -> [StoryTrayEntry] {
+  var entries: [StoryTrayEntry] = []
+  if let mine = own { entries.append(StoryTrayEntry(id: mine.id, own: true, user: mine)) }
+  var seen: [String] = []
+  for room in rooms {
+    if seen.contains(room.id) { continue }
+    seen.append(room.id)
+    entries.append(StoryTrayEntry(id: "room-\(room.id)", room: room))
+  }
+  for user in users { entries.append(StoryTrayEntry(id: user.id, user: user)) }
+  return entries
+}
+
+/// The capsule's colours: its fill and what sits on it (the faces' ring, the count, the glyph).
+public struct StoryRoomColors: Equatable {
+  public let fill: Color
+  public let ink: Color
+}
+
+/// The faces of a room overlapping, the first on top, at `size`: the capsule's, and any list that names a room's people.
+///
+///     StoryRoomFaces(people: room.people, size: 24.0, ring: .background)
+public struct StoryRoomFaces: View {
+  public let people: [StoryRoomPerson]
+  public var size: Double = STORY_ROOM_FACE
+  /// The ring each face is cut from its neighbour by: the colour behind the faces.
+  public var ring: Color = .background
+
+  public var body: some View {
+    AvatarGroup(Array(people.prefix(STORY_ROOM_FACES)))
+    .size(size)
+    .max(STORY_ROOM_FACES)
+    .overflow(.truncate)
+    .ringColor(ring)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A room in the tray: the capsule and the room's name under it.
+///
+///     StoryRoomTile(room: room, colors: StoryRoomColors(fill: liveRed, ink: .white), onPress: { join(room.id) })
+public struct StoryRoomTile: View {
+  public let room: StoryRoom
+  /// The capsule's colours; none: the theme's accent (`.primary` under `.onPrimary`), read where the tile is drawn.
+  public var colors: StoryRoomColors? = none
+  public var onPress: (() -> Void)? = none
+
+  /// The glyph's 20 disc in its 24 box: the room around the disc is the gap cut out of the capsule.
+  func badge() -> View {
+    ZStack {
+      ZStack { Icon(.liveRoomFill).size(.xs).foregroundStyle(colors?.ink ?? .onPrimary) }
+      .alignment(.center)
+      .frame(
+        width: STORY_ROOM_BADGE - STORY_ROOM_BADGE_GAP * 2.0,
+        height: STORY_ROOM_BADGE - STORY_ROOM_BADGE_GAP * 2.0,
+      )
+      .background(colors?.fill ?? .primary)
+      .corner(.full)
+    }
+    .alignment(.center)
+    .frame(width: STORY_ROOM_BADGE, height: STORY_ROOM_BADGE)
+  }
+
+  func capsule() -> View {
+    let box = storyRingBox(STORY_AVATAR)
+    HStack(alignment: .center, spacing: .sm) {
+      StoryRoomFaces(people: room.people, size: STORY_ROOM_FACE, ring: colors?.ink ?? .onPrimary)
+      if let others = storyRoomOthers(room) {
+        Text("+\(others)")
+        .font(.lg)
+        .weight(.bold)
+        .foregroundStyle(colors?.ink ?? .onPrimary)
+        .lineLimit(1)
+      }
+    }
+    .padding(.all, .xs)
+    .frame(width: STORY_ROOM_WIDTH, height: box)
+    .background(colors?.fill ?? .primary)
+    .corner(.full)
+    // The disc and its gap cut out of the capsule, at its bottom-trailing corner where the disc sits.
+    .cutout(
+      diameter: STORY_ROOM_BADGE,
+      x: STORY_ROOM_WIDTH - STORY_ROOM_BADGE / 2.0,
+      y: box - STORY_ROOM_BADGE / 2.0,
+    )
+  }
+
+  public var body: some View {
+    let box = storyRingBox(STORY_AVATAR)
+    // Bloom's plain card: the pressable surface, the tile its content (the tray's "+" is one too).
+    Card {
+      VStack(alignment: .center, spacing: .xs) {
+        ZStack {
+          capsule()
+          badge().layerAlignment(x: 1.0, y: 1.0)
+        }
+        .frame(width: STORY_ROOM_WIDTH, height: box)
+        Text(storyRoomName(room))
+        .font(.xs)
+        .foregroundStyle(.foreground)
+        .lineLimit(1)
+        .textAlign(.center)
+        .frame(width: STORY_ROOM_WIDTH)
+      }
+    }
+    .style(.plain)
+    .frame(width: STORY_ROOM_WIDTH)
+    .label(storyRoomLabel(room))
+    .onPress { onPress?.() }
+  }
+}

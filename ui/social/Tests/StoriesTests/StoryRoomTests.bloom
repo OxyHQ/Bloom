@@ -1,0 +1,58 @@
+import Stories
+
+func person(_ id: String, _ name: String) -> StoryRoomPerson { StoryRoomPerson(id: id, name: name) }
+
+test("a room is named by its title, trimmed") {
+  let room = StoryRoom(id: "r", title: "  Friday jams ", people: [person("a", "Alex")], count: 3)
+  #expect(storyRoomName(room) == "Friday jams")
+}
+
+test("a room with no title is named by its people: one, two, or the first and the count of the others") {
+  #expect(storyRoomName(StoryRoom(id: "r", people: [person("a", "Alex")])) == "Alex")
+  #expect(
+    storyRoomName(StoryRoom(id: "r", people: [person("a", "Alex"), person("s", "Sara")])) ==
+      "Alex + Sara",
+  )
+  let four = [person("a", "Alex"), person("s", "Sara"), person("b", "Bo"), person("c", "Cy")]
+  #expect(storyRoomName(StoryRoom(id: "r", title: " ", people: four)) == "Alex +3")
+  // A person with no name is not counted as one.
+  #expect(
+    storyRoomName(StoryRoom(id: "r", people: [person("a", "Alex"), person("x", " ")])) == "Alex",
+  )
+  #expect(storyRoomName(StoryRoom(id: "r")) == "")
+}
+
+test("the capsule draws two faces and counts the rest, listeners included") {
+  let two = [person("a", "Alex"), person("s", "Sara")]
+  #expect(storyRoomOthers(StoryRoom(id: "r", people: two, count: 4)) == 2)
+  #expect(storyRoomOthers(StoryRoom(id: "r", people: two, count: 2)) == none)
+  #expect(storyRoomOthers(StoryRoom(id: "r", people: [person("a", "Alex")], count: 1)) == none)
+  // Never fewer people than it names.
+  #expect(storyRoomCount(StoryRoom(id: "r", people: two + [person("b", "Bo")], count: 0)) == 3)
+  #expect(storyRoomOthers(StoryRoom(id: "r", people: two + [person("b", "Bo")], count: 0)) == 1)
+}
+
+test("a screen reader hears the room's name and how many are in it") {
+  let room = StoryRoom(id: "r", title: "Friday jams", people: [person("a", "Alex")], count: 5)
+  #expect(storyRoomLabel(room) == "Friday jams, live with 5 people")
+  let untitled = StoryRoom(id: "r", people: [person("a", "Alex"), person("s", "Sara")], count: 2)
+  #expect(storyRoomLabel(untitled) == "Alex + Sara, live with 2 people")
+}
+
+test("the tray is one list: the reader's own first, then the live rooms, then the people") {
+  let me = StoryUser(id: "me", name: "Me", isOwn: true)
+  let rooms = [
+    StoryRoom(id: "r1", title: "Jams"),
+    StoryRoom(id: "r2", title: "News"),
+    StoryRoom(id: "r1", title: "Jams"),
+  ]
+  let people = [StoryUser(id: "ana", name: "Ana"), StoryUser(id: "bo", name: "Bo")]
+  let entries = storyTrayEntries(own: me, rooms: rooms, users: people)
+  #expect(entries.map { $0.id } == ["me", "room-r1", "room-r2", "ana", "bo"])
+  #expect(entries[0].own && entries[1].room?.title == "Jams" && entries[3].user?.name == "Ana")
+  #expect(storyTrayEntries(own: none, rooms: [], users: people).map { $0.id } == ["ana", "bo"])
+  #expect(
+    storyTrayEntries(own: none, rooms: [StoryRoom(id: "r", title: "T")], users: []).map { $0.id } ==
+      ["room-r"],
+  )
+}

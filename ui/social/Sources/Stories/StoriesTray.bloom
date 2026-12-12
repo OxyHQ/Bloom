@@ -1,4 +1,5 @@
-// The tray: a row of avatars in their story rings, the reader's own "Your story" first, that scrolls sideways. A press opens the
+// The tray: a row of avatars in their story rings, the reader's own "Your story" first, then the live rooms the app hands it (a
+// capsule each, `StoryRoomTile`), then the people, that scrolls sideways. A press opens the
 // viewer full screen, unfolding from the avatar pressed (the presentation's matched geometry), and closing folds it back into the
 // avatar of the person it closed on. While the people load the tray is its skeleton: rings and names as grey shapes.
 //
@@ -23,6 +24,12 @@ public struct StoriesTray: View {
   /// The reader's own: first, as "Your story". Its press opens their stories when they have some; on Android and iOS it carries the
   /// "+" and, with none, asks for one (`onAdd`), where the platform makes stories (`STORY_CREATION`).
   public var own: StoryUser? = none
+  /// Live rooms, after the reader's own tile and before the people (`StoryRoomTile`), as Twitter's Spaces sat in its fleets row.
+  public var rooms: [StoryRoom] = []
+  /// The rooms' capsule colours: the app's live colour, else the theme's accent.
+  public var roomColors: StoryRoomColors? = none
+  /// A room pressed, by id: the app opens or joins it.
+  public var onRoom: ((String) -> Void)? = none
   /// While the people load: the skeleton.
   public var loading: Bool = false
   public var colors: StoryRingColors = STORY_RING_WARM
@@ -122,15 +129,22 @@ public struct StoriesTray: View {
         if loading {
           for index in 0..<STORY_SKELETON_TILES { StoryTileSkeleton().id("skeleton-\(index)") }
         } else {
-          if let mine = own {
-            tile(
-              mine,
-              name: String(localized: "stories.yours", defaultValue: "Your story"),
-              adds: STORY_CREATION,
-            )
-            .id(mine.id)
+          for entry in storyTrayEntries(own: own, rooms: rooms, users: users) {
+            if let room = entry.room {
+              StoryRoomTile(room: room, colors: roomColors, onPress: { onRoom?.(room.id) })
+              .id(entry.id)
+            } else if let user = entry.user {
+              tile(
+                user,
+                name: entry.own ? String(
+                  localized: "stories.yours",
+                  defaultValue: "Your story",
+                ) : user.name,
+                adds: entry.own && STORY_CREATION,
+              )
+              .id(entry.id)
+            }
           }
-          for user in users { tile(user, name: user.name, adds: false).id(user.id) }
         }
       }
       .padding(.horizontal, .md)
