@@ -179,3 +179,88 @@ it('is the preset registry iOS reads (Presets.generated.swift): each preset’s 
   expect(list('premiumColorNames')).toEqual(presets.PREMIUM_COLOR_NAMES.map(camel));
   expect(list('colorPlaygroundNames')).toEqual(catalog.COLOR_PLAYGROUND_NAMES.map(camel));
 });
+
+describe('a palette solved where its colour is saved (`colorPalette`)', () => {
+  const { colorPalette, recipeOfColor } = solve;
+  const { paletteTheme, isColorPalette, PALETTE_ENGINE } =
+    require('../paint-engine/palette') as typeof import('../paint-engine/palette');
+  const MODES = ['light', 'dark'] as const;
+  const vars = (record: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(record).filter(([k]) => k.startsWith('--') && !k.startsWith('--color-')),
+    );
+
+  it('is, byte for byte, the theme and the variables a view solves on the page, for every preset and seed', () => {
+    for (const preset of solve.APP_COLOR_NAMES) {
+      const palette = JSON.parse(JSON.stringify(colorPalette(preset)));
+      expect(isColorPalette(palette)).toBe(true);
+      for (const mode of MODES) {
+        expect(JSON.stringify(paletteTheme(palette, mode))).toBe(
+          JSON.stringify(solve.buildTheme(preset as never, mode, false, undefined)),
+        );
+        expect(JSON.stringify(palette[mode].vars)).toBe(
+          JSON.stringify(vars(solve.buildScopeVars(preset as never, mode, undefined))),
+        );
+      }
+    }
+    for (const seed of [
+      '#1d9bf0',
+      '#ef4444',
+      '#10b981',
+      '#808080',
+      '#000000',
+      '#ffffff',
+      '#ffd400',
+      '#7c3aed',
+    ]) {
+      const palette = JSON.parse(JSON.stringify(colorPalette(seed)));
+      for (const mode of MODES) {
+        expect(JSON.stringify(paletteTheme(palette, mode))).toBe(
+          JSON.stringify(
+            solve.buildThemeFromSeed(seed, mode, undefined, undefined, {
+              secondarySeed: undefined,
+              tertiarySeed: undefined,
+            }),
+          ),
+        );
+        expect(JSON.stringify(palette[mode].vars)).toBe(
+          JSON.stringify(
+            vars(
+              solve.buildSeedScopeVars({
+                seed,
+                variant: undefined,
+                contrastLevel: undefined,
+                secondarySeed: undefined,
+                tertiarySeed: undefined,
+                mode,
+              }),
+            ),
+          ),
+        );
+      }
+    }
+  });
+
+  it('stands for the recipe a profile draws its saved colour in', () => {
+    expect(recipeOfColor('Blue')).toEqual({ preset: 'blue' });
+    expect(recipeOfColor('amber')).toEqual({ preset: 'yellow' });
+    expect(recipeOfColor('#F50')).toEqual({ seed: '#ff5500' });
+    expect(recipeOfColor(' #1D9BF0 ')).toEqual({ seed: '#1d9bf0' });
+    expect(recipeOfColor('chartreuse')).toBeUndefined();
+    expect(colorPalette('#zzz')).toBeUndefined();
+  });
+
+  it('names the engine that solved it, and a change to what the engine answers names another', () => {
+    // When this fails the engine answers differently (paint-engine.golden.json changed): bump PALETTE_ENGINE, so servers solve their saved
+    // colours again and a page draws no palette of the old engine, and pin the new pair here.
+    const digest = require('node:crypto')
+      .createHash('sha256')
+      .update(readFileSync(join(__dirname, 'paint-engine.golden.json'), 'utf8'))
+      .digest('hex')
+      .slice(0, 16);
+    expect({ engine: PALETTE_ENGINE, golden: digest }).toEqual({
+      engine: '1',
+      golden: 'b978e846737f3ded',
+    });
+  });
+});

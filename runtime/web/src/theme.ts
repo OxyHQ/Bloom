@@ -19,6 +19,7 @@ import { markPageSettled, PAGE_THEME_KEY, PREPAINT_VARS } from './theme-prepaint
 import { setPageChrome } from './browser-chrome';
 import * as engine from './paint-engine';
 import { BAKED_PALETTE, type PaletteData } from './baked-palette';
+import { isColorPalette, paletteTheme } from './paint-engine/palette';
 import {
   APP_COLOR_NAMES,
   HANDLE_COLOR_NAMES,
@@ -177,12 +178,45 @@ function loadSolver(): Promise<void> {
 /** Whether a recipe's palette is at hand: known, or solvable now. */
 const drawable = (r: Recipe) => isEmpty(r) || !!solver || known.has(keyOf(r));
 
-/** A recipe whose palette needs the solver while it has not come: `then` runs once it is here. */
+/**
+ * A recipe whose palette needs the solver while it has not come: `then` runs once it is here, or once the palette is given (a view's own
+ * `.colorPalette`, set after its colour). The solver is asked for after what is being built now, which may give it.
+ */
 function awaitsSolver(r: Recipe | undefined, then: () => void): boolean {
   if (!r || drawable(r)) return false;
   awaitingSolver.add(then);
-  void loadSolver();
+  queueMicrotask(() => {
+    if (awaitingSolver.size > 0) void loadSolver();
+  });
   return true;
+}
+
+/** What waits for a palette runs again: one has just been given. */
+function flushAwaiting(): void {
+  const waiting = [...awaitingSolver];
+  awaitingSolver.clear();
+  for (const run of waiting) run();
+}
+
+/**
+ * A palette solved where its colour was saved (`@oxy.so/bloom-language/paint-engine`'s `colorPalette`, a profile's or a theme's, sent with
+ * the person's data): its colour is drawn from it with no solving here, a view that waits for it at once. A value that is no palette of this
+ * engine (none, another engine's) gives nothing: the colour is solved here.
+ */
+export function givePalette(value: unknown): void {
+  // Several at once (an account's colour and its theme's).
+  if (Array.isArray(value)) {
+    for (const each of value) givePalette(each);
+    return;
+  }
+  if (!isColorPalette(value)) return;
+  const key = keyOf(value.recipe);
+  if (known.has(key)) return;
+  known.set(key, {
+    theme: (mode) => paletteTheme(value, mode),
+    vars: (mode) => value[mode].vars as Record<string, string>,
+  });
+  flushAwaiting();
 }
 
 /** The colour the page saved last time (`PAGE_THEME_KEY`'s recipe). */
