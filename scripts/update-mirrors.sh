@@ -34,7 +34,7 @@ pending="${root}/.android-build/mirrors-rebuild-pending"
 say() { echo "$(date '+%Y-%m-%dT%H:%M:%S%z') update-mirrors: $*"; }
 # The log keeps its last 5,000 lines.
 log="${HOME}/Library/Logs/oxy-mirrors.log"
-if [ "$(wc -l <"${log}" 2>/dev/null || echo 0)" -gt 10000 ]; then
+if [ -f "${log}" ] && [ "$(wc -l <"${log}")" -gt 10000 ]; then
   tail -n 5000 "${log}" >"${log}.tmp" && mv "${log}.tmp" "${log}"
 fi
 
