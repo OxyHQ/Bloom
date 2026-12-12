@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.drawable.ColorDrawable
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -13,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -42,6 +44,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -398,6 +407,9 @@ internal fun VideoControlsLayer(
   onAutoplayNext: (() -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  remote: Boolean = false,
+  onPrevious: (() -> Unit)? = null,
+  onNext: (() -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -505,10 +517,57 @@ internal fun VideoControlsLayer(
     autoplayNext?.get() == true
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
+  // The TV's remote (`docs/tv.mdx` §4, [remoteAction]): the picture takes the focus as the player is drawn and whenever the controls hide;
+  // any key shows them, Back hides them before it leaves, and up from their bar comes back to the picture.
+  val picture = remember { FocusRequester() }
+  var onPicture by remember { mutableStateOf(false) }
+  if (remote) {
+    LaunchedEffect(Unit) {
+      withFrameNanos {}
+      runCatching { picture.requestFocus() }
+    }
+    LaunchedEffect(shown) { if (!shown) runCatching { picture.requestFocus() } }
+    BackHandler(enabled = shown && LocalBackInFront.current) { shown = false }
+  }
+  val keys = if (!remote) Modifier else Modifier
+    .focusRequester(picture)
+    .onKeyEvent { event ->
+      val code = event.nativeKeyEvent.keyCode
+      if (!onPicture && shown && code == android.view.KeyEvent.KEYCODE_DPAD_UP) {
+        if (event.type == KeyEventType.KeyDown) runCatching { picture.requestFocus() }
+        return@onKeyEvent true
+      }
+      val action = remoteAction(code, onPicture, shown, onPrevious != null, onNext != null)
+      if (event.type != KeyEventType.KeyDown) return@onKeyEvent action != null
+      if (action == null) {
+        if (!shown) shown = true
+        touch()
+        return@onKeyEvent false
+      }
+      when (action) {
+        RemoteAction.playPause -> {
+          togglePlay()
+          pulse()
+        }
+        RemoteAction.play -> if (!player.isPlaying) togglePlay()
+        RemoteAction.pause -> if (player.isPlaying) togglePlay()
+        RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)
+        RemoteAction.forward -> seekTo(player.currentTime + SKIP_SECONDS)
+        RemoteAction.previous -> onPrevious?.invoke()
+        RemoteAction.next -> onNext?.invoke()
+        RemoteAction.captions -> if (player.captions.isNotEmpty()) slot.chooseCaption(if (slot.captionChoice >= 0) -1 else 0)
+        RemoteAction.show -> Unit
+      }
+      if (action != RemoteAction.previous && action != RemoteAction.next) shown = true
+      touch()
+      true
+    }
+    .onFocusChanged { onPicture = it.isFocused }
+    .focusable()
   Box(
     // A tap on the picture plays or pauses it and shows the controls; a double tap on a side third skips ten seconds. A tap there waits the
     // double tap's moment before it plays or pauses; a tap in the middle never waits (the DOM's rule).
-    modifier.pointerInput(duration, upNextShown) {
+    modifier.then(keys).pointerInput(duration, upNextShown) {
       if (upNextShown) return@pointerInput
       awaitEachGesture {
         awaitFirstDown()
@@ -689,14 +748,17 @@ internal fun VideoControlsLayer(
                       }
                     }
                   }
-                  ChromeButton(
-                    content = { Icon(if (fullscreen) Icons.collapseDiagonal else Icons.expandDiagonalS, foreground = Colors.foreground) },
-                    onPress = {
-                      onFullscreen(!fullscreen)
-                      touch()
-                    },
-                    modifier = Modifier.semantics { contentDescription = if (fullscreen) words.exitFullscreen else words.fullscreen },
-                  )
+                  // A TV's player is the whole screen already.
+                  if (!remote) {
+                    ChromeButton(
+                      content = { Icon(if (fullscreen) Icons.collapseDiagonal else Icons.expandDiagonalS, foreground = Colors.foreground) },
+                      onPress = {
+                        onFullscreen(!fullscreen)
+                        touch()
+                      },
+                      modifier = Modifier.semantics { contentDescription = if (fullscreen) words.exitFullscreen else words.fullscreen },
+                    )
+                  }
                 }
               },
             ) {
