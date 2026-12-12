@@ -1643,7 +1643,7 @@ fun Avatar(
       contentScale = androidx.compose.ui.layout.ContentScale.Crop,
     )
   } else {
-    BloomImage(source, ContentFit.cover, box, benchMark = false)
+    BloomImage(source, ContentFit.cover, box, benchMark = false, failedState = false)
   }
 }
 

@@ -252,6 +252,50 @@ describe('Card and Image', () => {
       dispose();
     });
   });
+
+  describe('failed-media state', () => {
+    it("shows Bloom's failed-media state, never a blank box, for a picture that does not load, until one does", async () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const [source, setSource] = $signal('https://media.example/missing.jpg');
+      const dispose = mount((() => Image(source, 'Photo')) as never, host);
+      const box = host.querySelector('.bl-image') as HTMLElement;
+      const img = box.querySelector('img') as HTMLImageElement;
+      expect(box.classList.contains('bl-media-failed')).toBe(false);
+      expect(box.querySelector('.bl-media-failed-glyph')).toBeNull();
+
+      img.dispatchEvent(new Event('error'));
+      expect(box.classList.contains('bl-media-failed')).toBe(true);
+      // The picture glyph, decorative: the box keeps the picture's name.
+      const glyph = box.querySelector(':scope > .bl-media-failed-glyph') as HTMLElement;
+      expect(glyph.getAttribute('aria-hidden')).toBe('true');
+      expect(glyph.querySelector('svg')).not.toBeNull();
+      expect(box.getAttribute('aria-label')).toBe('Photo');
+
+      // Another address starts clean, and a second failure adds no second glyph.
+      setSource('https://media.example/also-missing.jpg');
+      await Promise.resolve();
+      expect(box.classList.contains('bl-media-failed')).toBe(false);
+      img.dispatchEvent(new Event('error'));
+      expect(box.querySelectorAll('.bl-media-failed-glyph')).toHaveLength(1);
+
+      img.dispatchEvent(new Event('load'));
+      expect(box.classList.contains('bl-media-failed')).toBe(false);
+      dispose();
+      host.remove();
+    });
+
+    it('shows no failed state for an image given no address', () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const dispose = mount((() => Image('')) as never, host);
+      const box = host.querySelector('.bl-image') as HTMLElement;
+      (box.querySelector('img') as HTMLImageElement).dispatchEvent(new Event('error'));
+      expect(box.classList.contains('bl-media-failed')).toBe(false);
+      dispose();
+      host.remove();
+    });
+  });
 });
 
 describe('MessageBubble and TypingBubble', () => {

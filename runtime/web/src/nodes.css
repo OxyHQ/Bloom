@@ -9531,3 +9531,31 @@ button.bl-heatmap-cell:focus-visible {
   border-style: dotted !important;
 }
 /*end*/
+
+/*needs:bl-media-failed*/
+/* Bloom's failed-media state (`media-failure.ts`): a picture that did not load (an `Image`, the media viewer's page) is the placeholder
+   fill with the picture glyph at its centre in the muted ink, never a blank box. The picture keeps its cell, hidden (no broken-picture
+   mark, no alt text); the glyph shares the cell, 40% of the box's width up to 32. Last in the sheet: it outranks the box's own
+   background (the viewer's preview). */
+.bl-media-failed {
+  display: grid;
+  background: var(--muted);
+}
+.bl-media-failed > * {
+  grid-area: 1 / 1;
+}
+.bl-media-failed > img {
+  visibility: hidden;
+}
+.bl-media-failed-glyph {
+  display: none;
+}
+.bl-media-failed > .bl-media-failed-glyph {
+  display: flex;
+  place-self: center;
+  width: min(32px, 40%);
+  height: auto;
+  aspect-ratio: 1;
+  color: var(--muted-foreground);
+}
+/*end*/

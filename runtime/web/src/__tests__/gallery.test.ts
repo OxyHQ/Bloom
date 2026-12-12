@@ -91,6 +91,30 @@ test('a gallery opens on its page with its counter, alt text and arrows, and clo
   }
 });
 
+test("a page whose picture does not load shows Bloom's failed-media state, not the feed's copy or a blank box", async () => {
+  const [open, setOpen] = $signal(true);
+  const app = host();
+  const items = [
+    { uri: 'https://example.test/missing.jpg', previewUri: 'https://example.test/thumb.jpg' },
+  ];
+  const dispose = mount(
+    () => m$fullScreenCover(Button(Text('Open')), [open, setOpen] as const, Gallery(items)),
+    app,
+  );
+  try {
+    land();
+    const box = document.querySelector<HTMLElement>('.bl-gallery-media')!;
+    expect(box.style.backgroundImage).toContain('thumb.jpg');
+    box.querySelector<HTMLImageElement>('.bl-gallery-picture')!.dispatchEvent(new Event('error'));
+    expect(box.classList.contains('bl-media-failed')).toBe(true);
+    expect(box.style.backgroundImage).toBe('');
+    expect(box.querySelectorAll(':scope > .bl-media-failed-glyph')).toHaveLength(1);
+  } finally {
+    dispose();
+    app.remove();
+  }
+});
+
 test('Escape closes a gallery, and the binding turning false closes it too', async () => {
   const [open, setOpen] = $signal(true);
   const app = host();
