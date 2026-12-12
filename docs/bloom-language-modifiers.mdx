@@ -427,7 +427,7 @@ A ramp step or a size rung; or a face, which keeps the size: `mono`, Bloom's mon
 - Signature: `.leading(value: LeadingToken)`
 - Taken by: every node (universal), and [tabItem](bloom-language-nodes.mdx#tabitem)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
-- `leading` tokens: `'tight'`, `'close'`, `'snug'`, `'easy'`, `'normal'`, `'relaxed'`, `'14px'`, `'16px'`, `'18px'`, `'20px'`, `'22px'`, `'24px'`, `'28px'`, `'32px'`, `'36px'`, `'40px'`, `'96px'`
+- `leading` tokens: `'tight'`, `'close'`, `'snug'`, `'easy'`, `'normal'`, `'relaxed'`, `'14px'`, `'16px'`, `'18px'`, `'20px'`, `'22px'`, `'23px'`, `'24px'`, `'28px'`, `'32px'`, `'36px'`, `'40px'`, `'96px'`
 
 ### `tracking`
 
@@ -490,7 +490,7 @@ Children that do not fit flow onto further lines.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value (optional)
 - Signature: `.wrap(value?: boolean)`
-- Taken by: [stack](bloom-language-nodes.mdx#stack), [codeLines](bloom-language-nodes.mdx#codelines), [codeBlock](bloom-language-nodes.mdx#codeblock)
+- Taken by: [stack](bloom-language-nodes.mdx#stack)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 
 ### `axis`
@@ -573,7 +573,7 @@ The intrinsic pixel size, once loaded.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `size`
 - Signature: `.size(value: IconSizeToken)`
-- Taken by: [icon](bloom-language-nodes.mdx#icon), [avatar](bloom-language-nodes.mdx#avatar), [avatarGroup](bloom-language-nodes.mdx#avatargroup), [badge](bloom-language-nodes.mdx#badge), [iconCircle](bloom-language-nodes.mdx#iconcircle), [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [shape](bloom-language-nodes.mdx#shape), [buttonGroup](bloom-language-nodes.mdx#buttongroup), [fab](bloom-language-nodes.mdx#fab), [actionBar](bloom-language-nodes.mdx#actionbar), [row](bloom-language-nodes.mdx#row), [chip](bloom-language-nodes.mdx#chip), [admonition](bloom-language-nodes.mdx#admonition), [kbd](bloom-language-nodes.mdx#kbd), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [label](bloom-language-nodes.mdx#label), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [sidebar](bloom-language-nodes.mdx#sidebar), [toolbarView](bloom-language-nodes.mdx#toolbarview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [timeField](bloom-language-nodes.mdx#timefield), [rating](bloom-language-nodes.mdx#rating), [ratingInput](bloom-language-nodes.mdx#ratinginput), [meterRing](bloom-language-nodes.mdx#meterring), [table](bloom-language-nodes.mdx#table), [markdown](bloom-language-nodes.mdx#markdown), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [accordion](bloom-language-nodes.mdx#accordion), [codeLines](bloom-language-nodes.mdx#codelines), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [tooltip](bloom-language-nodes.mdx#tooltip), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [phoneInput](bloom-language-nodes.mdx#phoneinput), [inputGroup](bloom-language-nodes.mdx#inputgroup), [socialButton](bloom-language-nodes.mdx#socialbutton), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [suggestionList](bloom-language-nodes.mdx#suggestionlist), [emojiPicker](bloom-language-nodes.mdx#emojipicker), [reactionPicker](bloom-language-nodes.mdx#reactionpicker), [playButton](bloom-language-nodes.mdx#playbutton), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar), [listingHeader](bloom-language-nodes.mdx#listingheader), [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker), [followButton](bloom-language-nodes.mdx#followbutton), [trustBadge](bloom-language-nodes.mdx#trustbadge), [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton), [guestPicker](bloom-language-nodes.mdx#guestpicker), [callScreen](bloom-language-nodes.mdx#callscreen), [directionsSteps](bloom-language-nodes.mdx#directionssteps), [placePicker](bloom-language-nodes.mdx#placepicker), [noteEditorToolbar](bloom-language-nodes.mdx#noteeditortoolbar), [offeringBadge](bloom-language-nodes.mdx#offeringbadge), [lockup](bloom-language-nodes.mdx#lockup), [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton), [voiceControls](bloom-language-nodes.mdx#voicecontrols), [addressRow](bloom-language-nodes.mdx#addressrow), [addressList](bloom-language-nodes.mdx#addresslist)
+- Taken by: [icon](bloom-language-nodes.mdx#icon), [avatar](bloom-language-nodes.mdx#avatar), [avatarGroup](bloom-language-nodes.mdx#avatargroup), [badge](bloom-language-nodes.mdx#badge), [iconCircle](bloom-language-nodes.mdx#iconcircle), [loading](bloom-language-nodes.mdx#loading), [button](bloom-language-nodes.mdx#button), [shape](bloom-language-nodes.mdx#shape), [buttonGroup](bloom-language-nodes.mdx#buttongroup), [fab](bloom-language-nodes.mdx#fab), [actionBar](bloom-language-nodes.mdx#actionbar), [row](bloom-language-nodes.mdx#row), [chip](bloom-language-nodes.mdx#chip), [admonition](bloom-language-nodes.mdx#admonition), [kbd](bloom-language-nodes.mdx#kbd), [textField](bloom-language-nodes.mdx#textfield), [textEditor](bloom-language-nodes.mdx#texteditor), [label](bloom-language-nodes.mdx#label), [toggle](bloom-language-nodes.mdx#toggle), [checkbox](bloom-language-nodes.mdx#checkbox), [radioGroup](bloom-language-nodes.mdx#radiogroup), [segmented](bloom-language-nodes.mdx#segmented), [picker](bloom-language-nodes.mdx#picker), [search](bloom-language-nodes.mdx#search), [sidebar](bloom-language-nodes.mdx#sidebar), [toolbarView](bloom-language-nodes.mdx#toolbarview), [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [settingsSelect](bloom-language-nodes.mdx#settingsselect), [timeField](bloom-language-nodes.mdx#timefield), [rating](bloom-language-nodes.mdx#rating), [ratingInput](bloom-language-nodes.mdx#ratinginput), [meterRing](bloom-language-nodes.mdx#meterring), [table](bloom-language-nodes.mdx#table), [markdown](bloom-language-nodes.mdx#markdown), [slider](bloom-language-nodes.mdx#slider), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [accordion](bloom-language-nodes.mdx#accordion), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [tooltip](bloom-language-nodes.mdx#tooltip), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [breadcrumbItem](bloom-language-nodes.mdx#breadcrumbitem), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [animatedCheck](bloom-language-nodes.mdx#animatedcheck), [spinnerIcon](bloom-language-nodes.mdx#spinnericon), [phoneInput](bloom-language-nodes.mdx#phoneinput), [inputGroup](bloom-language-nodes.mdx#inputgroup), [socialButton](bloom-language-nodes.mdx#socialbutton), [agentAvatar](bloom-language-nodes.mdx#agentavatar), [agentAvatarSelection](bloom-language-nodes.mdx#agentavatarselection), [composerIconButton](bloom-language-nodes.mdx#composericonbutton), [suggestionList](bloom-language-nodes.mdx#suggestionlist), [emojiPicker](bloom-language-nodes.mdx#emojipicker), [reactionPicker](bloom-language-nodes.mdx#reactionpicker), [playButton](bloom-language-nodes.mdx#playbutton), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar), [listingHeader](bloom-language-nodes.mdx#listingheader), [mapPriceMarker](bloom-language-nodes.mdx#mappricemarker), [followButton](bloom-language-nodes.mdx#followbutton), [trustBadge](bloom-language-nodes.mdx#trustbadge), [filterTriggerButton](bloom-language-nodes.mdx#filtertriggerbutton), [guestPicker](bloom-language-nodes.mdx#guestpicker), [callScreen](bloom-language-nodes.mdx#callscreen), [directionsSteps](bloom-language-nodes.mdx#directionssteps), [placePicker](bloom-language-nodes.mdx#placepicker), [noteEditorToolbar](bloom-language-nodes.mdx#noteeditortoolbar), [offeringBadge](bloom-language-nodes.mdx#offeringbadge), [lockup](bloom-language-nodes.mdx#lockup), [lockupSkeleton](bloom-language-nodes.mdx#lockupskeleton), [voiceControls](bloom-language-nodes.mdx#voicecontrols), [addressRow](bloom-language-nodes.mdx#addressrow), [addressList](bloom-language-nodes.mdx#addresslist)
 
 ### `style`
 
@@ -4497,7 +4497,7 @@ Wording of your own for its buttons and month chevrons (Bloom speaks them in `lo
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.labels(value: DatePickerLabels)`
-- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [codeBlock](bloom-language-nodes.mdx#codeblock), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [video](bloom-language-nodes.mdx#video)
+- Taken by: [datePicker](bloom-language-nodes.mdx#datepicker), [dateRangePicker](bloom-language-nodes.mdx#daterangepicker), [calendar](bloom-language-nodes.mdx#calendar), [rangeCalendar](bloom-language-nodes.mdx#rangecalendar), [rating](bloom-language-nodes.mdx#rating), [ratingSummary](bloom-language-nodes.mdx#ratingsummary), [carousel](bloom-language-nodes.mdx#carousel), [carouselDots](bloom-language-nodes.mdx#carouseldots), [rangeSlider](bloom-language-nodes.mdx#rangeslider), [stepper](bloom-language-nodes.mdx#stepper), [stepperRow](bloom-language-nodes.mdx#stepperrow), [breadcrumb](bloom-language-nodes.mdx#breadcrumb), [activityHeatmap](bloom-language-nodes.mdx#activityheatmap), [colorSwatchPicker](bloom-language-nodes.mdx#colorswatchpicker), [sortablePhotoGrid](bloom-language-nodes.mdx#sortablephotogrid), [expandableText](bloom-language-nodes.mdx#expandabletext), [categoryBar](bloom-language-nodes.mdx#categorybar), [phoneInput](bloom-language-nodes.mdx#phoneinput), [notification](bloom-language-nodes.mdx#notification), [gallery](bloom-language-nodes.mdx#gallery), [meetingScheduler](bloom-language-nodes.mdx#meetingscheduler), [video](bloom-language-nodes.mdx#video)
 
 ### `quickSelect`
 
@@ -4936,7 +4936,7 @@ The index down the side that jumps between sections.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.headerContent(value: Child)`
-- Taken by: [list](bloom-language-nodes.mdx#list), [virtualList](bloom-language-nodes.mdx#virtuallist), [carousel](bloom-language-nodes.mdx#carousel), [codeBlock](bloom-language-nodes.mdx#codeblock)
+- Taken by: [list](bloom-language-nodes.mdx#list), [virtualList](bloom-language-nodes.mdx#virtuallist), [carousel](bloom-language-nodes.mdx#carousel)
 
 ### `footerContent`
 
@@ -5196,78 +5196,6 @@ How the bar enters: a timed motion token (Bloom's 300ms ease by default).
 - Signature: `.revealMotion(value: TimedMotionToken)`
 - Taken by: [ratingBar](bloom-language-nodes.mdx#ratingbar), [meter](bloom-language-nodes.mdx#meter), [accordion](bloom-language-nodes.mdx#accordion), [collapsible](bloom-language-nodes.mdx#collapsible)
 - `timedMotion` tokens: `'press'`, `'present'`, `'dismiss'`, `'fade'`, `'slide'`, `'thumb'`, `'pop'`, `'roll'`, `'enter'`, `'exit'`, `'restack'`, `'spin'`, `'pulse'`
-
-### `language`
-
-Its language: JavaScript and TypeScript (`js`, `jsx`, `ts`, `tsx`) are highlighted.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.language(value: CodeLanguage)`
-- Taken by: [pre](bloom-language-nodes.mdx#pre), [codeLines](bloom-language-nodes.mdx#codelines), [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `lineNumbers`
-
-Line numbers in a gutter.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value (optional)
-- Signature: `.lineNumbers(value?: boolean)`
-- Taken by: [pre](bloom-language-nodes.mdx#pre), [codeLines](bloom-language-nodes.mdx#codelines), [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `highlight`
-
-Lines marked as added, removed or highlighted (`+3`, `-4`, `5`).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.highlight(value: readonly string[])`
-- Taken by: [codeLines](bloom-language-nodes.mdx#codelines), [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `languageLabel`
-
-The header's language name, in place of the language's own.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.languageLabel(value: string)`
-- Taken by: [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `filename`
-
-The header's file name.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.filename(value: string)`
-- Taken by: [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `diff`
-
-The header's change counts.
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value; a value
-- Signature: `.diff(additions: number, deletions: number)`
-- Taken by: [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `copyable`
-
-The header's copy button (shown by default).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.copyable(value: boolean)`
-- Taken by: [codeBlock](bloom-language-nodes.mdx#codeblock)
-
-### `onCopy`
-
-What copying does (the clipboard by default).
-
-- Category: `node`, an option of the node it is chained on, read by that node's own implementation
-- Parameters: a value
-- Signature: `.onCopy(value: (code: string) => void | Promise<void>)`
-- Taken by: [codeBlock](bloom-language-nodes.mdx#codeblock)
 
 ### `onRemove`
 

@@ -1,0 +1,81 @@
+---
+title: Code
+description: BloomUI's code views, in Bloom's language — inline code, highlighted lines, a block of code and the code card with its header and copy button, on the web and Android from one source.
+order: 99
+---
+
+# Code
+
+`Code`, `CodeLines`, `Pre` and `CodeBlock` are the kit's code views as one BloomUI module (`ui/Sources/Code`, `import Code`). They are
+ordinary Bloom: Bloom's `Text` in its monospaced face, a row per line, a `ScrollArea` for lines that keep their width, Bloom's `Button`
+to copy, one source the DOM and Compose draw. The highlighter is plain Bloom too (`tokenizeCode`, with its tests in
+`ui/Tests/CodeTests`).
+
+```swift
+import Code
+
+// A key in a table cell.
+DataColumn(id: "key", header: "Key", value: { .text($0.key) }, cell: { row in Code(row.key) })
+
+// A request id to paste into a support message: no numbers, wrapped, the copy button.
+CodeBlock(code: requestId, filename: "Request ID", lineNumbers: false, wrap: true)
+
+// A secret shown once, its copy telling the screen's own toast.
+CodeBlock(code: secret, filename: "Secret", lineNumbers: false, wrap: true, onCopy: { code in
+  await Pasteboard.general.setString(code)
+  toast("Secret copied")
+})
+
+// A file, highlighted, with its diff.
+CodeBlock(code: source, language: "tsx", filename: "theme-toggle.tsx", additions: 156, deletions: 23)
+```
+
+## Code
+
+`Code(_ code: String)`: inline code, Bloom's monospaced face in the text colour at the size of the text around it. It is a `Text`, so a
+text's modifiers reach it (`Code(key).lines(1)`).
+
+## CodeBlock
+
+A card (the card fill, a 1 border in the input stroke, a 16 corner, its content clipped) with a header when there is something to put
+in it, over the lines at `sm`, 12 in at the sides and 10 above and below.
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `code` | | The code. |
+| `language` | `none` | The grammar (`js`, `jsx`, `ts`, `tsx`, `javascript`, `typescript` are highlighted; any other is plain), and, upper-cased, the header's chip. |
+| `languageLabel` | `none` | The chip's words when they differ from the upper-cased `language`. |
+| `filename` | `none` | The header's file name, or what the code is ("Request ID"). |
+| `additions`, `deletions` | `none` | The diff's counts in the header (`+156 -23`). |
+| `highlight` | `[]` | Names painted as class names wherever they appear. |
+| `lineNumbers` | `true` | Each line's number before it. |
+| `wrap` | `false` | A long line wraps under itself; otherwise the lines keep their width and scroll sideways. |
+| `copyable` | `true` | The header's copy button. |
+| `onCopy` | `none` | What copying does; the pasteboard by default. |
+| `headerContent` | `none` | More of the header, before the diff's counts. |
+| `copyLabel`, `copiedLabel` | "Copy code", "Code copied" | The copy button's words, before and after a copy. |
+
+The header is 36 tall, 10 in at the sides, a 1 rule in the input stroke under it. At its leading end, 8 apart: the language chip (14
+tall, a 6 corner, a 1 border in the input stroke on the secondary subtle fill, 6 in, the monospaced face at 10 medium in the secondary
+text) and the file name (the monospaced face at 12 on 20, the muted text, one line). At its trailing end, 8 apart: `headerContent`, the
+diff (the monospaced face at 11, the success and error texts, 4 apart) and the copy button: Bloom's compact plain icon button, its glyph
+a check in the success text for 1.6 seconds after a copy, named "Code copied" while it shows.
+
+## CodeLines and Pre
+
+`CodeLines(code:language:highlight:lineNumbers:wrap:size:)` is the lines alone: a row per line, its number (right-aligned in the
+tertiary text, out of a selection and of what a screen reader reads) then the code, selectable. `size: .sm` is the monospaced face at 11
+on 18 rows, numbers 12 wide and 12 from the code (a card in a page or a reply); `.md` 13 on 23, numbers 20 wide and 13 from it (a full
+panel). `Pre(code:language:lineNumbers:)` is the `CodeBlock` card without its header, unnumbered by default.
+
+## Highlighting
+
+`tokenizeCode(source, language:, highlight:)` splits the code into lines of `CodeToken`s, each a `CodeTokenKind`. JavaScript,
+TypeScript and JSX are read as everyday code is: keywords (and `true`, `false`, `null`), operators, strings and template literals,
+comments, constants (ALL_CAPS names and numbers), class names (capitalised names and JSX tags), functions (a declared one, or a name
+before `(`), JSX attributes and their values, and punctuation. Any other language is plain: a grammar that half understands a language
+paints valid code as broken. The colours are the theme's (`codeTokenColor`): plain code and strings in the muted text, punctuation and
+line numbers in the tertiary text, keywords and operators in the success text, class names in the success colour, constants in the
+primary colour.
+
+iOS does not build BloomUI's views yet.

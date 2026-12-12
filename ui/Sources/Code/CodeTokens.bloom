@@ -1,0 +1,483 @@
+// The code views' highlighter: a small JavaScript / TypeScript / JSX tokenizer. Bloom takes no highlighter dependency, so this
+// classifies exactly the token kinds the code palette colours, the way a common `tsx` grammar does for everyday code:
+//
+//   keyword      import, export, const, function, return, type… and true/false
+//   operator     = === => ? : + - * / < > ! & |  (`:` included, as JavaScript grammars do)
+//   string       '…' "…" and whole `…` template literals
+//   comment      // … and /* … */
+//   constant     ALL_CAPS identifiers, and numbers
+//   className    Capitalised identifiers and JSX tag names
+//   function     a declared function's name, or an identifier followed by `(`
+//   attrName     a JSX attribute name
+//   attrValue    a JSX attribute's quoted value
+//   punctuation  { } [ ] ( ) ; , . and a JSX tag's < </ > />
+//   plain        everything else
+//
+// Any other language comes back untokenised: one plain token per line. A grammar that half-understands a language paints valid
+// code as broken, which is worse than no colour at all.
+
+/// What a highlighted run of code is (`tokenizeCode`).
+public enum CodeTokenKind: Equatable {
+  case plain
+  case keyword
+  case operatorSign
+  case string
+  case comment
+  case constant
+  case className
+  case function
+  case attrName
+  case attrValue
+  case punctuation
+}
+
+/// One run of code and what it is.
+public struct CodeToken: Equatable {
+  public let kind: CodeTokenKind
+  public let text: String
+}
+
+/// The languages `tokenizeCode` colours (in lower case).
+let CODE_HIGHLIGHTED: [String] = ["js", "jsx", "ts", "tsx", "javascript", "typescript"]
+
+/// Whether `language` is one `tokenizeCode` colours (`TypeScript` as `typescript`).
+public func isHighlightedLanguage(_ language: String?) -> Bool {
+  guard let language else { return false }
+  return CODE_HIGHLIGHTED.contains(language.lowercased())
+}
+
+let CODE_KEYWORDS: Set<String> = Set(
+  [
+    "abstract",
+    "as",
+    "async",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "declare",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "from",
+    "function",
+    "get",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "is",
+    "keyof",
+    "let",
+    "module",
+    "namespace",
+    "new",
+    "null",
+    "of",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "readonly",
+    "require",
+    "return",
+    "satisfies",
+    "set",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "type",
+    "typeof",
+    "undefined",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+  ],
+)
+
+let CODE_DIGITS = "0123456789"
+let CODE_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+let CODE_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+let CODE_HEX = "0123456789abcdefABCDEF_"
+
+/// A space of the source (`\s`): spaces, tabs and line breaks.
+func codeIsSpace(_ c: String) -> Bool {
+  c == " " ||
+    c == "\t" ||
+    c == "\n" ||
+    c == "\u{0D}" ||
+    c == "\u{0D}\n" ||
+    c == "\u{0B}" ||
+    c == "\u{0C}" ||
+    c == "\u{A0}"
+}
+
+func codeIsDigit(_ c: String) -> Bool { c.count == 1 && CODE_DIGITS.contains(c) }
+
+func codeIsLetter(_ c: String) -> Bool { c.count == 1 && CODE_LETTERS.contains(c) }
+
+func codeIsUpper(_ c: String) -> Bool { c.count == 1 && CODE_UPPER.contains(c) }
+
+/// A name's first character (`[A-Za-z_$]`).
+func codeIsNameStart(_ c: String) -> Bool { codeIsLetter(c) || c == "_" || c == "$" }
+
+/// A name's later character (`[\w$]`).
+func codeIsNamePart(_ c: String) -> Bool { codeIsNameStart(c) || codeIsDigit(c) }
+
+/// An ALL_CAPS name (two or more capitals, digits or underscores after a capital) or a single capital.
+func codeIsConstantName(_ name: String) -> Bool {
+  let cs = name.characters
+  if cs.isEmpty || !codeIsUpper(cs[0]) { return false }
+  for c in cs { if !(codeIsUpper(c) || codeIsDigit(c) || c == "_") { return false } }
+  return true
+}
+
+/// Walks a source once, collecting its tokens.
+final class CodeScanner {
+  let cs: [String]
+  let marked: Set<String>
+  var i: Int = 0
+  var tokens: [CodeToken] = []
+  /// The last significant token, to tell a JSX `<` from a less-than.
+  var last: CodeToken? = none
+
+  init(_ source: String, marked: Set<String>) {
+    self.cs = source.characters
+    self.marked = marked
+  }
+
+  /// The character at `j`, or "" past either end.
+  func at(_ j: Int) -> String { j >= 0 && j < cs.count ? cs[j] : "" }
+
+  /// The characters from `start` up to (not including) `end`.
+  func slice(_ start: Int, _ end: Int) -> String {
+    var out = ""
+    var j = max(0, start)
+    while j < end && j < cs.count {
+      out += cs[j]
+      j += 1
+    }
+    return out
+  }
+
+  /// Whether `word` is written at `j`.
+  func written(_ word: String, at j: Int) -> Bool {
+    var k = 0
+    for c in word.characters {
+      if at(j + k) != c { return false }
+      k += 1
+    }
+    return true
+  }
+
+  /// A run of `kind`; plain and punctuation join the run before them when it is of the same kind.
+  func push(_ kind: CodeTokenKind, _ text: String) {
+    if text.isEmpty { return }
+    if let previous = tokens.last, previous.kind == kind, kind == .plain || kind == .punctuation {
+      tokens[tokens.count - 1] = CodeToken(kind: kind, text: previous.text + text)
+    } else {
+      tokens.append(CodeToken(kind: kind, text: text))
+    }
+  }
+
+  func significant(_ kind: CodeTokenKind, _ text: String) {
+    push(kind, text)
+    last = CodeToken(kind: kind, text: text)
+  }
+
+  /// Where the string opened by `quote` at `start` ends: after its closing quote, at a line break (but in a template), or at the end.
+  func stringEnd(_ start: Int, _ quote: String) -> Int {
+    var j = start + 1
+    while j < cs.count {
+      let ch = cs[j]
+      if ch == "\\" {
+        j += 2
+        continue
+      }
+      if ch == quote { return j + 1 }
+      if (ch == "\n" || ch == "\u{0D}\n") && quote != "`" { return j }
+      j += 1
+    }
+    return cs.count
+  }
+
+  /// Whether the run before `start`, past its spaces, ends with `word`.
+  func precededBy(_ start: Int, _ word: String) -> Bool {
+    var j = start - 1
+    while j >= 0 && codeIsSpace(cs[j]) { j -= 1 }
+    return slice(max(0, j - word.count + 1), j + 1) == word
+  }
+
+  /// The name at `start` (`[A-Za-z_$][\w$]*`), or "".
+  func name(_ start: Int) -> String {
+    if !codeIsNameStart(at(start)) { return "" }
+    var j = start + 1
+    while codeIsNamePart(at(j)) { j += 1 }
+    return slice(start, j)
+  }
+
+  /// A JSX tag's name at `start` (`[A-Za-z_$][\w$.-]*`), or "".
+  func tagName(_ start: Int) -> String {
+    if !codeIsNameStart(at(start)) { return "" }
+    var j = start + 1
+    while codeIsNamePart(at(j)) || at(j) == "." || at(j) == "-" { j += 1 }
+    return slice(start, j)
+  }
+
+  /// The number at `start`: hexadecimal (`0x…`), or digits with an optional fraction, exponent and `n`; "" when none.
+  func number(_ start: Int) -> String {
+    if !codeIsDigit(at(start)) { return "" }
+    if at(start) == "0" &&
+      (at(start + 1) == "x" || at(start + 1) == "X") &&
+      CODE_HEX.contains(at(start + 2)) &&
+      at(start + 2) != "" {
+      var j = start + 2
+      while at(j) != "" && CODE_HEX.contains(at(j)) { j += 1 }
+      return slice(start, j)
+    }
+    var j = start + 1
+    while codeIsDigit(at(j)) || at(j) == "_" { j += 1 }
+    if at(j) == "." && codeIsDigit(at(j + 1)) {
+      j += 2
+      while codeIsDigit(at(j)) { j += 1 }
+    }
+    if at(j) == "e" || at(j) == "E" {
+      var k = j + 1
+      if at(k) == "+" || at(k) == "-" { k += 1 }
+      if codeIsDigit(at(k)) {
+        while codeIsDigit(at(k)) { k += 1 }
+        j = k
+      }
+    }
+    if at(j) == "n" { j += 1 }
+    return slice(start, j)
+  }
+
+  /// The operator at `start`, the first of these that is written there (as an alternation tries them); "" when none.
+  func operatorAt(_ start: Int) -> String {
+    let c = at(start)
+    let next = at(start + 1)
+    for word in ["...", "??=", "??", "?.", "=>"] { if written(word, at: start) { return word } }
+    if (c == "!" || c == "=") && next == "=" { return at(start + 2) == "=" ? c + "==" : c + "=" }
+    for pair in ["&&", "||", "**", "<<"] {
+      if written(pair, at: start) { return at(start + 2) == "=" ? pair + "=" : pair }
+    }
+    if written(">>", at: start) {
+      var word = ">>"
+      if at(start + 2) == ">" { word += ">" }
+      if at(start + word.count) == "=" { word += "=" }
+      return word
+    }
+    if written("++", at: start) || written("--", at: start) { return c + next }
+    if c.count == 1 && "-+*/%&|^!<>".contains(c) { return next == "=" ? c + "=" : c }
+    if c.count == 1 && "~?:=".contains(c) { return c }
+    return ""
+  }
+
+  /// A JSX tag from its `<` or `</`: its name, its attributes (a quoted value, an embedded expression) and its `>` or `/>`.
+  func readTag() {
+    let closing = at(i + 1) == "/"
+    significant(.punctuation, closing ? "</" : "<")
+    i += closing ? 2 : 1
+    let tag = tagName(i)
+    push(.className, tag)
+    i += tag.count
+    while i < cs.count {
+      let ch = cs[i]
+      if ch == "/" && at(i + 1) == ">" {
+        significant(.punctuation, "/>")
+        i += 2
+        return
+      }
+      if ch == ">" {
+        significant(.punctuation, ">")
+        i += 1
+        return
+      }
+      if ch == "\"" || ch == "'" {
+        let end = stringEnd(i, ch)
+        push(.punctuation, ch)
+        push(.attrValue, slice(i + 1, end - 1))
+        push(.punctuation, at(end - 1) == ch ? ch : "")
+        i = end
+        continue
+      }
+      if ch == "=" {
+        push(.punctuation, "=")
+        i += 1
+        continue
+      }
+      if ch == "{" {
+        // An embedded expression: code up to the matching brace.
+        var depth = 0
+        var j = i
+        while j < cs.count {
+          if cs[j] == "{" {
+            depth += 1
+          } else if cs[j] == "}" {
+            depth -= 1
+            if depth == 0 { break }
+          }
+          j += 1
+        }
+        push(.punctuation, "{")
+        for token in scanCode(slice(i + 1, j), marked: marked) { push(token.kind, token.text) }
+        if j < cs.count { push(.punctuation, "}") }
+        i = j + 1
+        continue
+      }
+      let attr = name(i)
+      if !attr.isEmpty {
+        push(.attrName, attr)
+        i += attr.count
+        continue
+      }
+      push(.plain, ch)
+      i += 1
+    }
+  }
+
+  /// Whether a `<` at `i` opens a tag: a letter or `/`-and-letter after it, and no value before it (else it is a less-than).
+  func opensTag() -> Bool {
+    let next = at(i + 1)
+    if !(codeIsLetter(next) || next == "/") { return false }
+    if next == "/" && !codeIsLetter(at(i + 2)) { return false }
+    guard let previous = last else { return true }
+    let afterValue = previous.kind == .plain ||
+      previous.kind == .constant ||
+      previous.kind == .className ||
+      (previous.kind == .punctuation &&
+        (previous.text.hasSuffix(")") || previous.text.hasSuffix("]")))
+    return !afterValue
+  }
+
+  /// What a name at `i` is.
+  func nameKind(_ word: String) -> CodeTokenKind {
+    var j = i + word.count
+    while j < cs.count && codeIsSpace(cs[j]) { j += 1 }
+    let following = at(j)
+    if marked.contains(word) { return .className }
+    if CODE_KEYWORDS.contains(word) && !precededBy(i, ".") { return .keyword }
+    if precededBy(i, "function") { return .function }
+    if codeIsConstantName(word) { return .constant }
+    if codeIsUpper(word.characters[0]) { return .className }
+    if following == "(" { return .function }
+    return .plain
+  }
+
+  func scan() -> [CodeToken] {
+    while i < cs.count {
+      let ch = cs[i]
+      let next = at(i + 1)
+      if ch == "/" && next == "/" {
+        var stop = i
+        while stop < cs.count && cs[stop] != "\n" && cs[stop] != "\u{0D}\n" { stop += 1 }
+        push(.comment, slice(i, stop))
+        i = stop
+        continue
+      }
+      if ch == "/" && next == "*" {
+        var stop = i + 2
+        while stop < cs.count && !written("*/", at: stop) { stop += 1 }
+        stop = stop < cs.count ? stop + 2 : cs.count
+        push(.comment, slice(i, stop))
+        i = stop
+        continue
+      }
+      if ch == "\"" || ch == "'" || ch == "`" {
+        let end = stringEnd(i, ch)
+        significant(.string, slice(i, end))
+        i = end
+        continue
+      }
+      if codeIsSpace(ch) {
+        push(.plain, ch)
+        i += 1
+        continue
+      }
+      if ch == "<" && opensTag() {
+        readTag()
+        continue
+      }
+      let digits = number(i)
+      if !digits.isEmpty {
+        significant(.constant, digits)
+        i += digits.count
+        continue
+      }
+      let word = name(i)
+      if !word.isEmpty {
+        significant(nameKind(word), word)
+        i += word.count
+        continue
+      }
+      if ch.count == 1 && "{}[]();,.".contains(ch) {
+        significant(.punctuation, ch)
+        i += 1
+        continue
+      }
+      let sign = operatorAt(i)
+      if !sign.isEmpty {
+        significant(.operatorSign, sign)
+        i += sign.count
+        continue
+      }
+      push(.plain, ch)
+      i += 1
+    }
+    return tokens
+  }
+}
+
+/// The tokens of `source` read as JavaScript, TypeScript or JSX, `marked` names painted as class names.
+func scanCode(_ source: String, marked: Set<String>) -> [CodeToken] {
+  CodeScanner(source, marked: marked).scan()
+}
+
+/// `tokens` split into lines: a token spanning a line break (a comment, a template) is split with it.
+func codeLines(_ tokens: [CodeToken]) -> [[CodeToken]] {
+  var lines: [[CodeToken]] = [[]]
+  for token in tokens {
+    var first = true
+    for part in token.text.components(separatedBy: "\n") {
+      if !first { lines.append([]) }
+      first = false
+      if !part.isEmpty { lines[lines.count - 1].append(CodeToken(kind: token.kind, text: part)) }
+    }
+  }
+  return lines
+}
+
+/// `source` split into lines of tokens. `language` picks the grammar (`js`, `jsx`, `ts`, `tsx` and their long names); any other
+/// comes back as plain lines. `highlight` names identifiers to paint as class names wherever they appear.
+public func tokenizeCode(
+  _ source: String,
+  language: String? = none,
+  highlight: [String] = [],
+) -> [[CodeToken]] {
+  if !isHighlightedLanguage(language) {
+    return source
+      .components(separatedBy: "\n")
+      .map { line in line.isEmpty ? [] : [CodeToken(kind: .plain, text: line)] }
+  }
+  return codeLines(scanCode(source, marked: Set(highlight)))
+}

@@ -1,0 +1,139 @@
+import Code
+
+/// The kinds and trimmed texts of `source`'s tokens, spaces left out (`keyword:import`).
+func kinds(_ source: String, _ language: String = "tsx") -> [String] {
+  var out: [String] = []
+  for line in tokenizeCode(source, language: language) {
+    for token in line {
+      let text = token.text.trimmingStart().trimmingEnd()
+      if !text.isEmpty { out.append("\(kindName(token.kind)):\(text)") }
+    }
+  }
+  return out
+}
+
+func kindName(_ kind: CodeTokenKind) -> String {
+  switch kind {
+  case .plain:
+    return "plain"
+  case .keyword:
+    return "keyword"
+  case .operatorSign:
+    return "operator"
+  case .string:
+    return "string"
+  case .comment:
+    return "comment"
+  case .constant:
+    return "constant"
+  case .className:
+    return "className"
+  case .function:
+    return "function"
+  case .attrName:
+    return "attrName"
+  case .attrValue:
+    return "attrValue"
+  case .punctuation:
+    return "punctuation"
+  }
+}
+
+test("keywords, names, strings, operators, constants and punctuation") {
+  #expect(
+    kinds("import type { Metadata } from \"next\";") ==
+      [
+        "keyword:import",
+        "keyword:type",
+        "punctuation:{",
+        "className:Metadata",
+        "punctuation:}",
+        "keyword:from",
+        "string:\"next\"",
+        "punctuation:;",
+      ],
+  )
+  #expect(
+    kinds("const MAX = a === 1 ? b.c(2) : null") ==
+      [
+        "keyword:const",
+        "constant:MAX",
+        "operator:=",
+        "plain:a",
+        "operator:===",
+        "constant:1",
+        "operator:?",
+        "plain:b",
+        "punctuation:.",
+        "function:c",
+        "punctuation:(",
+        "constant:2",
+        "punctuation:)",
+        "operator::",
+        "keyword:null",
+      ],
+  )
+}
+
+test("JSX tags and attributes, and a tag told from a less-than") {
+  #expect(
+    kinds("<Shell wide title=\"Home\" code={CODE} />") ==
+      [
+        "punctuation:<",
+        "className:Shell",
+        "attrName:wide",
+        "attrName:title",
+        "punctuation:=\"",
+        "attrValue:Home",
+        "punctuation:\"",
+        "attrName:code",
+        "punctuation:={",
+        "constant:CODE",
+        "punctuation:}",
+        "punctuation:/>",
+      ],
+  )
+  #expect(kinds("if (a < b) x()").contains("operator:<"))
+}
+
+test("a token across lines is split with them, and empty lines are kept") {
+  let lines = tokenizeCode("/* one\ntwo */\n\nconst x = `a\nb`;", language: "ts")
+  #expect(lines.count == 5)
+  #expect(lines[0][0] == CodeToken(kind: .comment, text: "/* one"))
+  #expect(lines[2].isEmpty)
+  #expect(lines[4][0] == CodeToken(kind: .string, text: "b`"))
+}
+
+test("highlighted names are class names, and other languages stay plain") {
+  #expect(kinds("nextTheme = 1", "js")[0] == "plain:nextTheme")
+  #expect(
+    tokenizeCode("nextTheme = 1", language: "js", highlight: ["nextTheme"])[0][0] ==
+      CodeToken(kind: .className, text: "nextTheme"),
+  )
+  #expect(
+    tokenizeCode("name = \"bloom\"\n", language: "toml") ==
+      [[CodeToken(kind: .plain, text: "name = \"bloom\"")], []],
+  )
+  #expect(
+    tokenizeCode("{\"a\": 1}", language: "json") == [[CodeToken(kind: .plain, text: "{\"a\": 1}")]],
+  )
+  #expect(isHighlightedLanguage("TypeScript"))
+  #expect(!isHighlightedLanguage(none))
+  #expect(!isHighlightedLanguage("bash"))
+}
+
+test("numbers, operators and declared functions") {
+  #expect(
+    kinds("x ??= 0x1F + 1_000.5e-3n", "ts") ==
+      ["plain:x", "operator:??=", "constant:0x1F", "operator:+", "constant:1_000.5e-3n"],
+  )
+  #expect(
+    kinds("a >>>= b => c?.d", "js") ==
+      ["plain:a", "operator:>>>=", "plain:b", "operator:=>", "plain:c", "operator:?.", "plain:d"],
+  )
+  #expect(
+    kinds("function go () {}", "js") ==
+      ["keyword:function", "function:go", "punctuation:()", "punctuation:{}"],
+  )
+  #expect(kinds("// note", "js") == ["comment:// note"])
+}
