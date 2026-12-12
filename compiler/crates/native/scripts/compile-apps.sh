@@ -167,6 +167,14 @@ EOF
     printf '      let stopOpens = Notifications.onOpen { _ in }\n      defer { stopOpens() }\n'
     printf '      let stopTokens = Notifications.onPushTokenChange { _ in }\n      defer { stopTokens() }\n'
     printf '      let _ = await Notifications.pushToken()\n      await Notifications.setBadge(0)\n'
+    printf '      if let blob = URL.parse("https://cdn.example.com/blob") {\n'
+    printf '        if let file = try? await FileBytes.fetch(blob, headers: ["A": "b"], name: "a", mimeType: "", cancellation: Task.signal, onProgress: { _ in }) {\n'
+    printf '          let slice = (try? await FileBytes.read(file.url, offset: 0, length: (try? await FileBytes.size(of: file.url)) ?? 0)) ?? ""\n'
+    printf '          if let writer = try? await FileWriter.create(name: "b", mimeType: "image/jpeg") {\n'
+    printf '            try? await writer.append(slice)\n            let _ = try? await writer.finish()\n            await writer.discard()\n          }\n'
+    printf '          let _ = try? await FileBytes.save(file.url, name: "a", mimeType: "")\n'
+    printf '          let _ = BlurHash.image((try? await BlurHash.encode(file.url)) ?? "")\n          file.release()\n'
+    printf '        }\n      }\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
   echo "$dir"

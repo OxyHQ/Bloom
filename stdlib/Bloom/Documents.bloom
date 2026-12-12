@@ -113,6 +113,106 @@ public enum FileDigest {
   }
 }
 
+extern module "./file-bytes" {
+  private func fileBytesRead(_ url: String, _ offset: Int, _ length: Int) async throws -> String
+  private func fileBytesSize(_ url: String) async throws -> Int
+  private func fileBytesFetch(_ url: String, _ headers: [String], _ name: String, _ mimeType: String, _ signal: TaskSignal?, _ onProgress: (Int) -> Void) async throws -> [String]
+  private func fileBytesSave(_ url: String, _ name: String, _ mimeType: String) async throws -> Bool
+  private func fileWriterCreate(_ name: String, _ mimeType: String) async throws -> String
+  private func fileWriterAppend(_ id: String, _ base64: String) async throws
+  private func fileWriterFinish(_ id: String) async throws -> [String]
+  private func fileWriterDiscard(_ id: String) async throws
+}
+
+/// What `FileBytes` and `FileWriter` throw when the platform answers without a file.
+public struct FileBytesError: Error, Equatable {
+  public let message: String
+}
+
+/// The one document four strings (URL, name, size, MIME type) stand for; throws when they do not make one.
+private func onePickedDocument(_ flat: [String]) throws -> PickedDocument {
+  guard let document = pickedDocuments(flat).first else { throw FileBytesError(message: "no file was written") }
+  return document
+}
+
+/// A file's bytes, a slice at a time, never held whole: what an app that seals a file itself (end-to-end encryption) reads it by,
+/// a slice at a time into a `FileWriter`. Bytes are standard base64 (with padding) both ways.
+public enum FileBytes {
+  /// At most `length` bytes of the file at `url` (a `PickedDocument`'s, a `FileWriter`'s, a fetched one's: `blob:`/`data:` on the
+  /// web, `content:`/`file:` on Android) from `offset`, as base64; fewer at its end, "" past it. A file that cannot be read throws.
+  public static func read(_ url: URL, offset: Int, length: Int) async throws -> String {
+    if offset < 0 || length <= 0 { return "" }
+    return try await fileBytesRead(url.absoluteString, offset, length)
+  }
+
+  /// The size in bytes of the file at `url`; throws when it cannot be read.
+  public static func size(of url: URL) async throws -> Int {
+    try await fileBytesSize(url.absoluteString)
+  }
+
+  /// The resource at `url` (https/http, or `blob:`/`data:` on the web) fetched into a file the app owns (web: a `blob:` URL;
+  /// Android: a file under `cacheDir/bloom-files`), the GET carrying `headers`; a non-2xx answer, a failed read or `cancellation`
+  /// throws; `onProgress` hears the bytes received so far. Release it with `release()`.
+  public static func fetch(
+    _ url: URL,
+    headers: [String: String] = [:],
+    name: String,
+    mimeType: String,
+    cancellation: TaskSignal? = none,
+    onProgress: ((Int) -> Void)? = none,
+  ) async throws -> PickedDocument {
+    var flat: [String] = []
+    for (key, value) in headers {
+      flat.append(key)
+      flat.append(value)
+    }
+    let report = onProgress ?? { received in }
+    return try onePickedDocument(try await fileBytesFetch(url.absoluteString, flat, name, mimeType, cancellation, report))
+  }
+
+  /// Saves the file at `url` (an app-owned or picked one) as a file the person keeps, as `saveFile(data:)` does for text: the web
+  /// downloads it (`<a download>` over the URL), Android asks where (`ACTION_CREATE_DOCUMENT`) and copies the bytes there streaming.
+  /// True once saved, false when the person backs out; it throws when the platform has nowhere to save it or the copy fails.
+  public static func save(_ url: URL, name: String, mimeType: String) async throws -> Bool {
+    try await fileBytesSave(url.absoluteString, name, mimeType)
+  }
+}
+
+/// A file the app writes a slice at a time into its own temporary storage (web: parts of a Blob; Android: a file under
+/// `cacheDir/bloom-files`), finished into a `PickedDocument` an upload, `Image`, `Video` or `FileBytes` reads. `release()` on the
+/// finished document lets it go (web: revokes its `blob:` URL; Android: deletes the file).
+public struct FileWriter {
+  /// The platform's handle on the file being written.
+  let id: String
+  /// The finished document's name.
+  public let name: String
+  /// The finished document's MIME type.
+  public let mimeType: String
+}
+
+extension FileWriter {
+  /// A new, empty file named `name` of the MIME type `mimeType`.
+  public static func create(name: String, mimeType: String) async throws -> FileWriter {
+    let id = try await fileWriterCreate(name, mimeType)
+    return FileWriter(id: id, name: name, mimeType: mimeType)
+  }
+
+  /// Appends base64 bytes; throws when they are not base64 or the write fails.
+  public func append(_ base64: String) async throws {
+    try await fileWriterAppend(self.id, base64)
+  }
+
+  /// The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.
+  public func finish() async throws -> PickedDocument {
+    try onePickedDocument(try await fileWriterFinish(self.id))
+  }
+
+  /// Drops what was written (an aborted send).
+  public func discard() async {
+    try? await fileWriterDiscard(self.id)
+  }
+}
+
 /// The system's document picker.
 public enum DocumentPicker {
   /// Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives

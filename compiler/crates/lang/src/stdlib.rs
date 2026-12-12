@@ -76,6 +76,8 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Geolocation.bloom", include_str!("../../../../stdlib/Bloom/Geolocation.bloom")),
     // An image cropped, scaled, turned or mirrored and written again (`ImageManipulator`).
     ("ImageManipulator.bloom", include_str!("../../../../stdlib/Bloom/ImageManipulator.bloom")),
+    // A picture's few colours in a short string and the placeholder it draws (`BlurHash`), its pixels `ImageManipulator`'s reader's.
+    ("BlurHash.bloom", include_str!("../../../../stdlib/Bloom/BlurHash.bloom")),
     // A view recorded and replayed as a picture, a colour filter, and pictures and videos made on the device (`MediaRender`).
     ("MediaRender.bloom", include_str!("../../../../stdlib/Bloom/MediaRender.bloom")),
     // Files dropped onto a view (`FileDrop`): the web's drag and drop.
@@ -188,6 +190,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("document-picker.web.ts", include_str!("../../../../stdlib/Bloom/document-picker.web.ts")),
     // `FileDigest`'s incremental SHA-256 over a file's slices (no React; Android's is the Kotlin runtime's `MessageDigest`).
     ("file-digest.ts", include_str!("../../../../stdlib/Bloom/file-digest.ts")),
+    // `FileBytes` and `FileWriter`: a file's bytes a slice at a time, a fetch into a `blob:` URL, a file written a slice at a time
+    // (Blob and `fetch`, no React; Android's are the Kotlin runtime's).
+    ("file-bytes.ts", include_str!("../../../../stdlib/Bloom/file-bytes.ts")),
     // The language's string helpers, from its `/text` (the strings and their break table, nothing
     // of the UI): one copy per app, which `runtime.ts` reads as `./text`.
     (

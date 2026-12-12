@@ -260,6 +260,34 @@ fn an_app_that_changes_images_links_the_image_manipulator_only_then() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/ImageManipulatorExterns.kt")), "{:?}", plain.files);
 }
 
+const FILE_BYTES: &str = "public struct App: View {\n  @State private var hash = \"\"\n  public var body: some View {\n    Text(hash).task {\n      if let url = URL.parse(\"https://cdn.example.com/blob\") {\n        let fetched = try? await FileBytes.fetch(url, headers: [\"Authorization\": \"Bearer t\"], name: \"a.bin\", mimeType: \"application/octet-stream\", cancellation: Task.signal, onProgress: { received in })\n        if let file = fetched {\n          let size = (try? await FileBytes.size(of: file.url)) ?? 0\n          let slice = (try? await FileBytes.read(file.url, offset: 0, length: size)) ?? \"\"\n          var written: PickedDocument? = none\n          if let writer = try? await FileWriter.create(name: \"b.bin\", mimeType: \"image/jpeg\") {\n            try? await writer.append(slice)\n            written = try? await writer.finish()\n            await writer.discard()\n          }\n          let _ = try? await FileBytes.save(file.url, name: \"a.bin\", mimeType: \"application/octet-stream\")\n          let next = (try? await BlurHash.encode(written?.url ?? url, componentsX: 4, componentsY: 3)) ?? \"\"\n          hash = BlurHash.image(next, width: 32, height: 32) ?? \"\"\n          file.release()\n        }\n      }\n    }\n  }\n}\n";
+
+#[test]
+fn an_app_that_reads_and_writes_file_bytes_links_the_documents_and_image_externs() {
+    let p = project("file-bytes", FILE_BYTES, &["Documents", "BlurHash"]);
+    for file in ["std/DocumentsExterns.kt", "std/ImageManipulatorExterns.kt", "std/ImageGeometry.kt"] {
+        assert!(p.files.iter().any(|f| f.ends_with(file)), "{file} in {:?}", p.files);
+    }
+    // The Bloom side calls the externs with plain strings, numbers and lists; the hash and its picture are Bloom's.
+    for call in [
+        "fileBytesFetch(",
+        "fileBytesSize(",
+        "fileBytesRead(",
+        "fileWriterCreate(",
+        "fileWriterAppend(",
+        "fileWriterFinish(",
+        "fileWriterDiscard(",
+        "fileBytesSave(",
+        "imagePixels(",
+        "fun blurHashOf(",
+        "fun bmpBytes(",
+    ] {
+        assert!(p.std.contains(call), "{call}");
+    }
+    let plain = project("no-file-bytes", PLAIN, &[]);
+    assert!(!plain.files.iter().any(|f| f.ends_with("std/ImageManipulatorExterns.kt")), "{:?}", plain.files);
+}
+
 const CAPTURE: &str = "public struct App: View {\n  @State var name: String = \"\"\n  public var body: some View {\n    Button(\"Camera\") { Task { name = (await PhotoPicker.pick(source: .camera)).first?.name ?? \"\" } }\n  }\n}\n";
 
 #[test]

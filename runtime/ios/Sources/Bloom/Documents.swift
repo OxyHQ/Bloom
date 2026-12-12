@@ -1,7 +1,8 @@
 // Bloom (I/O): Documents.bloom on iOS: picking documents with `UIDocumentPickerViewController` (ported from
 // `Native/BloomDocuments/ios`: each picked file is copied into the app's temporary directory, `asCopy`, so the app reads it
 // without a security scope), a file's SHA-256 read a slice at a time (`FileDigest`), and a text saved as a file the person keeps
-// (`saveFile`, the document picker's export). `FileData` is Camera.swift's.
+// (`saveFile`, the document picker's export), a file's bytes a slice at a time (`FileBytes`) and a file written a slice at a time
+// (`FileWriter`). `FileData` is Camera.swift's.
 //
 // Bloom's `UTType` is its own (a MIME type, what every platform's picker takes), not UniformTypeIdentifiers' (written out in full
 // here where both are needed).
@@ -63,9 +64,15 @@ public struct PickedDocument: Equatable, Hashable, Sendable {
     self.mimeType = mimeType
   }
 
-  /// Lets go of what the platform holds for the document once the app is done with it: iOS's temporary copy needs nothing (the
-  /// system clears it), as Android's grant does not.
-  public func release() {}
+  /// Lets go of what the platform holds for the document once the app is done with it: a file the app wrote or fetched (`FileWriter`,
+  /// `FileBytes.fetch`, in the temporary directory's `bloom-files`) is deleted; a picker's temporary copy needs nothing (the system
+  /// clears it), as Android's grant does not.
+  public func release() {
+    guard let file = url.foundationURL, file.isFileURL,
+      file.deletingLastPathComponent().standardizedFileURL == FileBytes.directory.standardizedFileURL
+    else { return }
+    try? FileManager.default.removeItem(at: file)
+  }
 
   /// This document as a `data:` URL (see `FileData.dataURL`): none when it cannot be read.
   public func dataURL(maxSide: Int = 0, quality: Double = 0.85) async -> String? {
@@ -127,6 +134,218 @@ public enum FileDigest {
     #else
     throw DocumentsError.unsupported
     #endif
+  }
+}
+
+/// What `FileBytes` and `FileWriter` throw when the platform answers without a file.
+public struct FileBytesError: Error, Equatable, Hashable, Sendable {
+  public let message: String
+
+  public init(message: String) { self.message = message }
+}
+
+/// A file's bytes, a slice at a time, never held whole: what an app that seals a file itself (end-to-end encryption) reads it by.
+/// Bytes are standard base64 (with padding) both ways.
+public enum FileBytes {
+  /// Where the files the app writes (`FileWriter`) and fetches (`fetch`) are: the temporary directory's `bloom-files`.
+  static var directory: Foundation.URL {
+    FileManager.default.temporaryDirectory.appendingPathComponent("bloom-files", isDirectory: true)
+  }
+
+  /// The bytes of a `data:` URL, none when `url` is not one.
+  static func dataURLBytes(_ url: BloomURL) throws -> Data? {
+    let text = url.absoluteString
+    guard text.hasPrefix("data:") else { return nil }
+    guard let comma = text.range(of: ",") else { throw FileBytesError(message: "not a data: URL") }
+    let head = String(text[text.startIndex..<comma.lowerBound])
+    let body = String(text[comma.upperBound..<text.endIndex])
+    if head.hasSuffix(";base64") {
+      guard let data = Data(base64Encoded: body.removingPercentEncoding ?? body) else {
+        throw FileBytesError(message: "the data: URL is not base64")
+      }
+      return data
+    }
+    return Data((body.removingPercentEncoding ?? body).utf8)
+  }
+
+  /// At most `length` bytes of the file at `url` (a `file:` or `data:` URL) from `offset`, as base64; fewer at its end, "" past it. A
+  /// file that cannot be read throws.
+  public static func read(_ url: BloomURL, offset: Int, length: Int) async throws -> String {
+    if offset < 0 || length <= 0 { return "" }
+    if let data = try dataURLBytes(url) {
+      if offset >= data.count { return "" }
+      return data.subdata(in: offset..<min(data.count, offset + length)).base64EncodedString()
+    }
+    guard let file = HTTPClient.putRangeFileURL(url) else { throw FileBytesError(message: "the file could not be read") }
+    return try await Task.detached {
+      let reader = try FileHandle(forReadingFrom: file)
+      defer { try? reader.close() }
+      try reader.seek(toOffset: UInt64(offset))
+      return (try reader.read(upToCount: length) ?? Data()).base64EncodedString()
+    }.value
+  }
+
+  /// The size in bytes of the file at `url`; throws when it cannot be read.
+  public static func size(of url: BloomURL) async throws -> Int {
+    if let data = try dataURLBytes(url) { return data.count }
+    guard let file = HTTPClient.putRangeFileURL(url) else { throw FileBytesError(message: "the file could not be read") }
+    let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+    guard let size = (attributes[.size] as? NSNumber)?.intValue else { throw FileBytesError(message: "the file could not be read") }
+    return size
+  }
+
+  /// The resource at `url` (https/http, `data:` or `file:`) fetched into a file the app owns (the temporary directory's `bloom-files`),
+  /// the GET carrying `headers`; a non-2xx answer, a failed read or `cancellation` throws; `onProgress` hears the bytes received so far.
+  /// Release it with `release()`.
+  public static func fetch(
+    _ url: BloomURL,
+    headers: [String: String] = [:],
+    name: String,
+    mimeType: String,
+    cancellation: TaskSignal? = nil,
+    onProgress: ((Int) -> Void)? = nil,
+    isolation: isolated (any Actor)? = #isolation
+  ) async throws -> PickedDocument {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let file = directory.appendingPathComponent("fetch-\(UUID().uuidString.lowercased())")
+    do {
+      try cancellation?.checkCancellation()
+      var type = mimeType
+      if let data = try dataURLBytes(url) {
+        if type.isEmpty {
+          let head = url.absoluteString.dropFirst(5).prefix { $0 != "," && $0 != ";" }
+          type = String(head)
+        }
+        onProgress?(0)
+        try data.write(to: file)
+        onProgress?(data.count)
+      } else if let local = HTTPClient.putRangeFileURL(url) {
+        onProgress?(0)
+        try FileManager.default.copyItem(at: local, to: file)
+        onProgress?((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0)
+      } else {
+        #if canImport(FoundationNetworking)
+        throw FileBytesError(message: "no streaming fetch here")
+        #else
+        guard let remote = url.foundationURL else { throw FileBytesError(message: "the file could not be fetched") }
+        var request = URLRequest(url: remote)
+        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        if !(200..<300).contains(status) { throw FileBytesError(message: "the file could not be fetched (\(status))") }
+        if type.isEmpty, let given = response.mimeType { type = given }
+        guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+        let writer = try FileHandle(forWritingTo: file)
+        defer { try? writer.close() }
+        var buffer = Data()
+        buffer.reserveCapacity(1 << 16)
+        var received = 0
+        onProgress?(0)
+        for try await byte in bytes {
+          buffer.append(byte)
+          if buffer.count >= 1 << 16 {
+            try cancellation?.checkCancellation()
+            try Task.checkCancellation()
+            try writer.write(contentsOf: buffer)
+            received += buffer.count
+            buffer.removeAll(keepingCapacity: true)
+            onProgress?(received)
+          }
+        }
+        if !buffer.isEmpty {
+          try writer.write(contentsOf: buffer)
+          received += buffer.count
+          onProgress?(received)
+        }
+        #endif
+      }
+      try cancellation?.checkCancellation()
+      let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue
+      guard let out = BloomURL.parse(file.absoluteString) else { throw FileBytesError(message: "no file was written") }
+      return PickedDocument(url: out, name: name, size: size, mimeType: type.isEmpty ? nil : type)
+    } catch {
+      try? FileManager.default.removeItem(at: file)
+      throw error
+    }
+  }
+
+  /// Saves the file at `url` (an app-owned or picked one) as a file the person keeps, as `saveFile(data:)` does for text (the document
+  /// picker's export of a copy named `name`). True once saved, false when the person backs out; it throws when the platform has nowhere
+  /// to save it (macOS, a test) or the copy fails.
+  public static func save(_ url: BloomURL, name: String, mimeType: String) async throws -> Bool {
+    #if canImport(UIKit) && canImport(UniformTypeIdentifiers) && os(iOS)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-save-\(UUID().uuidString.lowercased())")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let safe = name.replacingOccurrences(of: "/", with: "-")
+    let file = folder.appendingPathComponent(safe.isEmpty ? "file" : safe)
+    if let data = try dataURLBytes(url) {
+      try data.write(to: file)
+    } else {
+      guard let local = HTTPClient.putRangeFileURL(url) else { throw FileBytesError(message: "the file could not be read") }
+      try FileManager.default.copyItem(at: local, to: file)
+    }
+    return try await BloomDocumentPicking.shared.export(file)
+    #else
+    _ = (url, name, mimeType)
+    throw DocumentsError.unsupported
+    #endif
+  }
+}
+
+/// A file the app writes a slice at a time into its own temporary storage (the temporary directory's `bloom-files`), finished into a
+/// `PickedDocument` an upload, `Image`, `Video` or `FileBytes` reads. `release()` on the finished document deletes it.
+public struct FileWriter: Sendable {
+  /// The file being written.
+  let file: Foundation.URL
+  /// The finished document's name.
+  public let name: String
+  /// The finished document's MIME type.
+  public let mimeType: String
+
+  /// The files being written, by path: a finished or discarded one is no longer here.
+  private static let open = Locked([String: FileHandle]())
+
+  /// A new, empty file named `name` of the MIME type `mimeType`.
+  public static func create(name: String, mimeType: String) async throws -> FileWriter {
+    try FileManager.default.createDirectory(at: FileBytes.directory, withIntermediateDirectories: true)
+    let file = FileBytes.directory.appendingPathComponent("write-\(UUID().uuidString.lowercased())")
+    guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
+    let handle = try FileHandle(forWritingTo: file)
+    open.withLock { $0[file.path] = handle }
+    return FileWriter(file: file, name: name, mimeType: mimeType)
+  }
+
+  private func handle() throws -> FileHandle {
+    guard let handle = Self.open.withLock({ $0[file.path] }) else {
+      throw FileBytesError(message: "the file writer is finished or discarded")
+    }
+    return handle
+  }
+
+  /// Appends base64 bytes; throws when they are not base64 or the write fails.
+  public func append(_ base64: String) async throws {
+    let writer = try handle()
+    guard let bytes = Data(base64Encoded: base64) else { throw FileBytesError(message: "the bytes are not base64") }
+    try await Task.detached { try writer.write(contentsOf: bytes) }.value
+  }
+
+  /// The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.
+  public func finish() async throws -> PickedDocument {
+    guard let writer = Self.open.withLock({ $0.removeValue(forKey: file.path) }) else {
+      throw FileBytesError(message: "the file writer is finished or discarded")
+    }
+    try writer.close()
+    let size = (try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue
+    guard let url = BloomURL.parse(file.absoluteString) else { throw FileBytesError(message: "no file was written") }
+    return PickedDocument(url: url, name: name, size: size, mimeType: mimeType)
+  }
+
+  /// Drops what was written (an aborted send).
+  public func discard() async {
+    let writer = Self.open.withLock { $0.removeValue(forKey: file.path) }
+    try? writer?.close()
+    try? FileManager.default.removeItem(at: file)
   }
 }
 

@@ -1,0 +1,302 @@
+// Bloom (media): BlurHash, a picture's few colours in a short string (the standard BlurHash algorithm, blurhash.org), drawn as a
+// blurred placeholder until the picture itself is there.
+//
+//     let hash = try await BlurHash.encode(photo.url)              // "LEHV6nWB2yk8pyo0adR*.7kCMdnj", sent beside the photo
+//     Image(BlurHash.image(hash) ?? "")                             // a 32 × 32 picture of it, until the photo loads
+//
+// Only the pixels are the platform's: the image read from its URL (as `ImageManipulator` reads it), turned upright and scaled down to at
+// most 32 px on its longer side (the web's canvas, Android's `Bitmap`, iOS's Core Graphics). The hash, its base 83 and the picture of a hash
+// (an uncompressed 24-bit BMP as a `data:` URL, which every platform's `Image` shows) are this file's, the same on every platform.
+
+extern module "./image-manipulator" {
+  private func imagePixels(_ url: String, _ maxSide: Int) async throws -> [Int]
+}
+
+/// What `BlurHash.encode` throws when it has no hash to give.
+public struct BlurHashError: Error, Equatable {
+  public let message: String
+}
+
+/// BlurHash's 83 digits, in order.
+private let BLURHASH_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~"
+
+/// The longer side, in pixels, an image is scaled down to before it is hashed.
+private let BLURHASH_SIDE = 32
+
+/// A picture's few colours in a short string, and the picture a string draws.
+public enum BlurHash {
+  /// The BlurHash of the image at `url` (any URL `ImageManipulator` reads, `data:` included), `componentsX` × `componentsY` (1…9 each,
+  /// default 4 × 3), computed from the image scaled down to at most 32 px on its longer side. Throws when it is no image, or when a
+  /// count of components is outside 1…9.
+  public static func encode(_ url: URL, componentsX: Int = 4, componentsY: Int = 3) async throws -> String {
+    if componentsX < 1 || componentsX > 9 || componentsY < 1 || componentsY > 9 {
+      throw BlurHashError(message: "the components are 1 to 9 each")
+    }
+    let read = try await imagePixels(url.absoluteString, BLURHASH_SIDE)
+    if read.count < 2 { throw BlurHashError(message: "the image could not be read") }
+    guard let hash = blurHashOf(read, 2, read[0], read[1], componentsX, componentsY) else {
+      throw BlurHashError(message: "the image could not be read")
+    }
+    return hash
+  }
+
+  /// The BlurHash of `width` × `height` pixels given as four numbers each (red, green, blue, alpha; 0 to 255), row by row from the top
+  /// left, as a canvas gives them; alpha is not read. None when the counts do not match or a count of components is outside 1…9.
+  public static func encodePixels(_ pixels: [Int], width: Int, height: Int, componentsX: Int = 4, componentsY: Int = 3) -> String? {
+    blurHashOf(pixels, 0, width, height, componentsX, componentsY)
+  }
+
+  /// The `width` × `height` pixels `hash` draws, four numbers each (red, green, blue, and alpha 255), row by row from the top left; none
+  /// when `hash` is not a BlurHash.
+  public static func pixels(_ hash: String, width: Int = 32, height: Int = 32) -> [Int]? {
+    blurHashPixels(hash, width, height)
+  }
+
+  /// A `data:` URL of a small picture (`width` × `height`, default 32 × 32) drawing `hash`, for an `Image` to show until the picture
+  /// itself is there; none when `hash` is not a BlurHash.
+  public static func image(_ hash: String, width: Int = 32, height: Int = 32) -> String? {
+    guard let drawn = blurHashPixels(hash, width, height) else { return none }
+    return "data:image/bmp;base64,\(base64Encoded(bmpBytes(drawn, width, height)))"
+  }
+}
+
+/// An sRGB channel (0 to 255) in linear light.
+private func srgbToLinear(_ value: Int) -> Double {
+  let v = Double(value) / 255.0
+  if v <= 0.04045 { return v / 12.92 }
+  return pow((v + 0.055) / 1.055, 2.4)
+}
+
+/// Linear light as an sRGB channel (0 to 255), rounded.
+private func linearToSrgb(_ value: Double) -> Int {
+  let v = max(0.0, min(1.0, value))
+  if v <= 0.0031308 { return Int((v * 12.92 * 255.0 + 0.5).truncated()) }
+  return Int(((1.055 * pow(v, 1.0 / 2.4) - 0.055) * 255.0 + 0.5).truncated())
+}
+
+/// `value`'s magnitude to the power `exponent`, with its sign.
+private func signPow(_ value: Double, _ exponent: Double) -> Double {
+  let magnitude = pow(abs(value), exponent)
+  return value < 0.0 ? 0.0 - magnitude : magnitude
+}
+
+/// `value` as `length` base 83 digits.
+private func base83(_ value: Int, _ length: Int) -> String {
+  let digits = BLURHASH_DIGITS.characters
+  var out = ""
+  var power = 1
+  for _ in 1..<length { power = power * 83 }
+  for _ in 0..<length {
+    out += String(digits[(value / power) % 83])
+    power = power / 83
+  }
+  return out
+}
+
+/// The number the base 83 digits `characters[from..<to]` write; none when one is not a digit.
+private func base83Value(_ characters: [String], _ from: Int, _ to: Int) -> Int? {
+  var value = 0
+  for i in from..<to {
+    guard let digit = BLURHASH_DIGITS.firstIndex(of: characters[i]) else { return none }
+    value = value * 83 + digit
+  }
+  return value
+}
+
+/// The hash of the pixels in `pixels` from `start` (`width` × `height`, four numbers each), as the reference encoder computes it.
+private func blurHashOf(_ pixels: [Int], _ start: Int, _ width: Int, _ height: Int, _ componentsX: Int, _ componentsY: Int) -> String? {
+  if componentsX < 1 || componentsX > 9 || componentsY < 1 || componentsY > 9 { return none }
+  if width < 1 || height < 1 || pixels.count - start != width * height * 4 { return none }
+  var linear: [Double] = []
+  for p in 0..<(width * height) {
+    let at = start + p * 4
+    linear.append(srgbToLinear(pixels[at]))
+    linear.append(srgbToLinear(pixels[at + 1]))
+    linear.append(srgbToLinear(pixels[at + 2]))
+  }
+  let scale = 1.0 / Double(width * height)
+  // Each component's three channels, the average colour (DC) first.
+  var factors: [Double] = []
+  for y in 0..<componentsY {
+    for x in 0..<componentsX {
+      let normalisation = x == 0 && y == 0 ? 1.0 : 2.0
+      var columns: [Double] = []
+      for i in 0..<width { columns.append(cos(Double.pi * Double(x) * Double(i) / Double(width))) }
+      var rows: [Double] = []
+      for j in 0..<height { rows.append(cos(Double.pi * Double(y) * Double(j) / Double(height))) }
+      var r = 0.0
+      var g = 0.0
+      var b = 0.0
+      for i in 0..<width {
+        for j in 0..<height {
+          let basis = normalisation * columns[i] * rows[j]
+          let at = (i + j * width) * 3
+          r += basis * linear[at]
+          g += basis * linear[at + 1]
+          b += basis * linear[at + 2]
+        }
+      }
+      factors.append(r * scale)
+      factors.append(g * scale)
+      factors.append(b * scale)
+    }
+  }
+  var hash = base83(componentsX - 1 + (componentsY - 1) * 9, 1)
+  var maximum = 1.0
+  if factors.count > 3 {
+    var largest = 0.0
+    for k in 3..<factors.count { largest = max(largest, abs(factors[k])) }
+    let quantised = Int(max(0.0, min(82.0, (largest * 166.0 - 0.5).floor())))
+    maximum = Double(quantised + 1) / 166.0
+    hash += base83(quantised, 1)
+  } else {
+    hash += base83(0, 1)
+  }
+  hash += base83(linearToSrgb(factors[0]) * 65536 + linearToSrgb(factors[1]) * 256 + linearToSrgb(factors[2]), 4)
+  var k = 3
+  while k + 2 < factors.count {
+    let qr = acQuantised(factors[k], maximum)
+    let qg = acQuantised(factors[k + 1], maximum)
+    let qb = acQuantised(factors[k + 2], maximum)
+    hash += base83(qr * 361 + qg * 19 + qb, 2)
+    k += 3
+  }
+  return hash
+}
+
+/// One channel of a detail component (AC), quantised to 0…18.
+private func acQuantised(_ value: Double, _ maximum: Double) -> Int {
+  Int(max(0.0, min(18.0, (signPow(value / maximum, 0.5) * 9.0 + 9.5).floor())))
+}
+
+/// The pixels `hash` draws at `width` × `height`, as the reference decoder computes them; none when it is not a BlurHash.
+private func blurHashPixels(_ hash: String, _ width: Int, _ height: Int) -> [Int]? {
+  if width < 1 || height < 1 { return none }
+  let characters = hash.characters.map { String($0) }
+  if characters.count < 6 { return none }
+  guard let sizeFlag = base83Value(characters, 0, 1) else { return none }
+  let componentsY = sizeFlag / 9 + 1
+  let componentsX = sizeFlag % 9 + 1
+  if characters.count != 4 + 2 * componentsX * componentsY { return none }
+  guard let quantisedMaximum = base83Value(characters, 1, 2) else { return none }
+  let maximum = Double(quantisedMaximum + 1) / 166.0
+  var colors: [Double] = []
+  for c in 0..<(componentsX * componentsY) {
+    if c == 0 {
+      guard let value = base83Value(characters, 2, 6) else { return none }
+      colors.append(srgbToLinear(value / 65536))
+      colors.append(srgbToLinear((value / 256) % 256))
+      colors.append(srgbToLinear(value % 256))
+    } else {
+      guard let value = base83Value(characters, 4 + c * 2, 6 + c * 2) else { return none }
+      colors.append(signPow(Double(value / 361 - 9) / 9.0, 2.0) * maximum)
+      colors.append(signPow(Double((value / 19) % 19 - 9) / 9.0, 2.0) * maximum)
+      colors.append(signPow(Double(value % 19 - 9) / 9.0, 2.0) * maximum)
+    }
+  }
+  // cos(π·x·i / width) for every column and component, and the same down the rows.
+  var columns: [Double] = []
+  for x in 0..<width {
+    for i in 0..<componentsX { columns.append(cos(Double.pi * Double(x) * Double(i) / Double(width))) }
+  }
+  var rows: [Double] = []
+  for y in 0..<height {
+    for j in 0..<componentsY { rows.append(cos(Double.pi * Double(y) * Double(j) / Double(height))) }
+  }
+  var out: [Int] = []
+  for y in 0..<height {
+    for x in 0..<width {
+      var r = 0.0
+      var g = 0.0
+      var b = 0.0
+      for j in 0..<componentsY {
+        for i in 0..<componentsX {
+          let basis = columns[x * componentsX + i] * rows[y * componentsY + j]
+          let at = (i + j * componentsX) * 3
+          r += colors[at] * basis
+          g += colors[at + 1] * basis
+          b += colors[at + 2] * basis
+        }
+      }
+      out.append(linearToSrgb(r))
+      out.append(linearToSrgb(g))
+      out.append(linearToSrgb(b))
+      out.append(255)
+    }
+  }
+  return out
+}
+
+/// `value` as `count` little-endian bytes.
+private func littleEndian(_ value: Int, _ count: Int) -> [Int] {
+  var out: [Int] = []
+  var rest = value
+  for _ in 0..<count {
+    out.append(rest % 256)
+    rest = rest / 256
+  }
+  return out
+}
+
+/// `rgba` (`width` × `height`, four numbers each, from the top left) as an uncompressed 24-bit BMP: its rows from the bottom, each pixel
+/// blue, green, red, each row padded to four bytes.
+private func bmpBytes(_ rgba: [Int], _ width: Int, _ height: Int) -> [Int] {
+  let rowSize = (width * 3 + 3) / 4 * 4
+  let imageSize = rowSize * height
+  var out: [Int] = [66, 77]
+  out.append(contentsOf: littleEndian(54 + imageSize, 4))
+  out.append(contentsOf: littleEndian(0, 4))
+  out.append(contentsOf: littleEndian(54, 4))
+  out.append(contentsOf: littleEndian(40, 4))
+  out.append(contentsOf: littleEndian(width, 4))
+  out.append(contentsOf: littleEndian(height, 4))
+  out.append(contentsOf: littleEndian(1, 2))
+  out.append(contentsOf: littleEndian(24, 2))
+  out.append(contentsOf: littleEndian(0, 4))
+  out.append(contentsOf: littleEndian(imageSize, 4))
+  out.append(contentsOf: littleEndian(2835, 4))
+  out.append(contentsOf: littleEndian(2835, 4))
+  out.append(contentsOf: littleEndian(0, 4))
+  out.append(contentsOf: littleEndian(0, 4))
+  var y = height - 1
+  while y >= 0 {
+    for x in 0..<width {
+      let at = (y * width + x) * 4
+      out.append(rgba[at + 2])
+      out.append(rgba[at + 1])
+      out.append(rgba[at])
+    }
+    for _ in 0..<(rowSize - width * 3) { out.append(0) }
+    y -= 1
+  }
+  return out
+}
+
+/// `bytes` (each 0 to 255) as standard base64, with padding (RFC 4648 section 4).
+private func base64Encoded(_ bytes: [Int]) -> String {
+  let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".characters
+  var out: [String] = []
+  var i = 0
+  while i + 2 < bytes.count {
+    let n = bytes[i] * 65536 + bytes[i + 1] * 256 + bytes[i + 2]
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append(String(alphabet[(n / 64) % 64]))
+    out.append(String(alphabet[n % 64]))
+    i += 3
+  }
+  let rest = bytes.count - i
+  if rest == 1 {
+    let n = bytes[i] * 65536
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append("==")
+  } else if rest == 2 {
+    let n = bytes[i] * 65536 + bytes[i + 1] * 256
+    out.append(String(alphabet[n / 262144]))
+    out.append(String(alphabet[(n / 4096) % 64]))
+    out.append(String(alphabet[(n / 64) % 64]))
+    out.append("=")
+  }
+  return out.joined(separator: "")
+}
