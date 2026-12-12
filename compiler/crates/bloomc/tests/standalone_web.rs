@@ -122,9 +122,10 @@ fn a_dom_build_resolves_the_text_helpers_the_stores_the_alternatives_and_the_cat
     let name = locales[0].file_name().to_string_lossy().into_owned();
     assert!(name.starts_with("en.") && name.ends_with(".json"), "{name}");
     assert!(!js.contains("Hello from the catalog"), "the catalog is in the entry");
-    assert!(js.contains(&format!("locales/{name}")), "the entry does not name the catalog");
+    // The page's head names it (and the entry reads where it is from the head: the strings are split once the bundle is written).
     let page = fs::read_to_string(app.join(".bloom/dist/web/index.html")).unwrap();
     assert!(page.contains(&format!("locales/{name}")) && page.contains("__bloomCatalog"), "{page}");
+    assert!(js.contains("__bloomCatalogSources"), "the entry does not read where the strings are");
     assert!(
         js.contains("web alternative") && !js.contains("native-only"),
         "the web alternative was not taken"

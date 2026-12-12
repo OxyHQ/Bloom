@@ -25,6 +25,7 @@ use crate::site::{Site, escape};
 
 mod cache;
 mod route_chunks;
+mod strings;
 pub(crate) use cache::DomCache;
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
@@ -184,8 +185,11 @@ pub fn index_html(site: &Site) -> String {
 /// What a build's page asks for with its entry ([`index_html_for`]).
 #[derive(Default)]
 pub(crate) struct PageAssets<'a> {
-    /// Each locale's catalog file: the page's locale's is asked for with the page ([`CATALOG_BOOT`]).
+    /// Each locale's first-load strings: the page's locale's are asked for with the page ([`CATALOG_BOOT`]).
     pub catalogs: &'a [(String, String)],
+    /// Where the chunks' own strings are (`locales/<hash>`) and the chunks that have some ([`write_strings`]): the head asks for those of
+    /// the route's chunks with the page, in its locale.
+    pub string_parts: Option<&'a (String, Vec<String>)>,
     /// The chunks the entry imports (and theirs): every address needs them.
     pub shell: &'a [String],
     /// The chunks of the root route's views (and theirs, the shell's left out), marked `data-bloom-route`: the Worker puts another
@@ -215,7 +219,9 @@ pub(crate) fn index_html_for(
     } else {
         format!(
             "<script>{}</script>",
-            CATALOG_BOOT.replace("/*SOURCES*/{}", &catalog_sources(assets.catalogs))
+            CATALOG_BOOT
+                .replace("/*SOURCES*/{}", &catalog_sources(assets.catalogs))
+                .replace("/*PARTS*/null", &string_parts(assets.string_parts))
         )
     };
     let base = &site.base;
@@ -256,10 +262,23 @@ fn catalog_sources(catalogs: &[(String, String)]) -> String {
     format!("{{{}}}", pairs.join(","))
 }
 
-/// The page's head asks for its locale's catalog before the entry loads (`globalThis.__bloomCatalog`, which the entry
+/// Where the chunks' own strings are, as a JS object (`{"d":"locales/1a2b3c4d","c":["ab12cd",…]}`), or `null`.
+fn string_parts(parts: Option<&(String, Vec<String>)>) -> String {
+    match parts {
+        Some((folder, chunks)) => {
+            let names: Vec<String> = chunks.iter().map(|c| format!("{c:?}")).collect();
+            format!("{{\"d\":{folder:?},\"c\":[{}]}}", names.join(","))
+        }
+        None => "null".into(),
+    }
+}
+
+/// The page's head asks for its locale's strings before the entry loads (`globalThis.__bloomCatalog`, which the entry
 /// registers before it draws): the locale the app last preferred (`bloom.locale`, the runtime's `setPreferredLocale`), else
-/// the device's, its language's file, else `en`'s.
-const CATALOG_BOOT: &str = "(function(){try{var s=/*SOURCES*/{},w=[];try{w.push(localStorage.getItem('bloom.locale'))}catch(e){}try{w.push(Intl.DateTimeFormat().resolvedOptions().locale)}catch(e){}w.push('en');var p;for(var i=0;i<w.length&&!p;i++){var l=w[i];if(!l)continue;if(s[l])p=l;else if(s[l.split('-')[0]])p=l.split('-')[0]}p=p||Object.keys(s)[0];var b=document.baseURI;window.__bloomCatalog=fetch(new URL(s[p],b)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(c){return[p,c]});window.__bloomCatalog.catch(function(){})}catch(e){}})();";
+/// the device's, its language's file, else `en`'s. It says where each locale's are (`__bloomCatalogSources`) and where the chunks'
+/// own are (`__bloomStringParts`), and asks for the parts of the route's chunks (`data-bloom-route`, the Worker's per address) at once:
+/// a route's chunk waits for them before it runs (`loadStrings`), and they come with the page, not after its code.
+const CATALOG_BOOT: &str = "(function(){try{var s=/*SOURCES*/{},t=/*PARTS*/null,w=[];window.__bloomCatalogSources=s;try{w.push(localStorage.getItem('bloom.locale'))}catch(e){}try{w.push(Intl.DateTimeFormat().resolvedOptions().locale)}catch(e){}w.push('en');var p;for(var i=0;i<w.length&&!p;i++){var l=w[i];if(!l)continue;if(s[l])p=l;else if(s[l.split('-')[0]])p=l.split('-')[0]}p=p||Object.keys(s)[0];var b=document.baseURI;window.__bloomCatalog=fetch(new URL(s[p],b)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(c){return[p,c]});window.__bloomCatalog.catch(function(){});if(t){var f={},r=document.querySelectorAll('link[data-bloom-route]');for(var j=0;j<r.length;j++){var m=/chunk-([a-z0-9]+)\\.js$/.exec(r[j].getAttribute('href')||'');if(m&&t.c.indexOf(m[1])>=0){var q=fetch(new URL(t.d+'/'+p+'/'+m[1]+'.json',b)).then(function(x){if(!x.ok)throw new Error(x.status);return x.json()});q.catch(function(){});f[m[1]]=q}}t.l=p;t.f=f;window.__bloomStringParts=t}}catch(e){}})();";
 
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one), and its stylesheet holding the first paint.
@@ -748,10 +767,9 @@ pub(crate) fn page_files(
         }
         // A build's page asks for its stylesheet without holding its first paint (`PageAssets::first_paint`): the entry turns it on and
         // draws once it has loaded (`page-boot.ts`).
-        Some(sources) => (
+        Some(_) => (
             format!(
-                "import {{ registerCatalog, registerCatalogSources, loadCatalog, preferredLocale }} from \"./{std_at}.bloom/std/Bloom/runtime\";\nimport {{ pageStylesheet }} from \"./.bloom/dom/page-boot\";\nconst stylesheet = pageStylesheet();\nregisterCatalogSources({});\nconst booted = (globalThis as {{ __bloomCatalog?: Promise<[string, unknown]> }}).__bloomCatalog;\nconst catalog: Promise<unknown> = booted ? booted.then(([locale, strings]) => registerCatalog(locale, strings)) : loadCatalog(preferredLocale());\n",
-                catalog_sources(sources)
+                "import {{ registerCatalog, registerCatalogSources, registerStringParts, loadCatalog, preferredLocale }} from \"./{std_at}.bloom/std/Bloom/runtime\";\nimport {{ pageStylesheet }} from \"./.bloom/dom/page-boot\";\nconst stylesheet = pageStylesheet();\nconst page = globalThis as {{ __bloomCatalog?: Promise<[string, unknown]>; __bloomCatalogSources?: Record<string, string>; __bloomStringParts?: Parameters<typeof registerStringParts>[0] }};\nregisterCatalogSources(page.__bloomCatalogSources ?? {{}});\nregisterStringParts(page.__bloomStringParts);\nconst booted = page.__bloomCatalog;\nconst catalog: Promise<unknown> = booted ? booted.then(([locale, strings]) => registerCatalog(locale, strings)) : loadCatalog(preferredLocale());\n",
             ),
             match route_views.filter(|views| !views.is_empty()) {
                 Some(views) => route_chunks::entry_mount(views, view),
@@ -816,18 +834,10 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     // Each route's screen in a chunk of its own, loaded with the page when the address draws it.
     let split = route_chunks::split(package, &out, &mirror_base(package)?)?;
     write(&out.join("route-modules.json"), &route_chunks::modules_json(&split))?;
-    // Each locale's catalog, a file of its own (`locales/<locale>.<hash>.json`): the page loads the one it shows.
-    let catalogs: Vec<(String, String, String)> = crate::library::catalog_files(root)?
-        .into_iter()
-        .map(|(locale, json)| {
-            let digest = crate::build::hash(&[json.as_bytes()]);
-            let url = format!("locales/{locale}.{:08x}.json", (digest >> 96) as u32);
-            (locale, url, json)
-        })
-        .collect();
-    let sources: Vec<(String, String)> = catalogs.iter().map(|(l, u, _)| (l.clone(), u.clone())).collect();
-    for (path, text) in page_files(package, options, &entry_file, &view, Some(&sources), Some(&split.views))?
-    {
+    // Each locale's strings, split by the chunks that show them once the bundler has written them (`strings.rs`): the page's head says
+    // where they are (`CATALOG_BOOT`), so the entry names none.
+    let catalogs = crate::library::catalog_files(root)?;
+    for (path, text) in page_files(package, options, &entry_file, &view, Some(&[]), Some(&split.views))? {
         write(&out.join(path), &text)?;
     }
     let app = &package.manifest.app;
@@ -895,9 +905,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     // says what `App(…)` gives.
     let site = Site::of(root, &package.manifest.name, app, &options.base, css)?;
     site.write(root, &dist)?;
-    for (_, url, json) in &catalogs {
-        write(&dist.join(url), json)?;
-    }
+    let strings = write_strings(&catalogs, &dist, &preload, options.jobs)?;
     // A minified chunk keeps the name of an identifier only where no scope declares it: a compiler temp (`$t1`) that survives was read
     // where it is not defined, and throws once that code runs (Allo's toolbars on mention.org, #1769). A build never ships one.
     if !options.dev {
@@ -928,7 +936,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let stylesheet = format!("{faces}{css}");
     let page = PageAssets {
-        catalogs: &sources,
+        catalogs: &strings.sources,
+        string_parts: strings.parts.as_ref(),
         shell: &preload.shell,
         route: root_chunks,
         route_chunks: Some(&manifest_url),
@@ -937,6 +946,91 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     write(&dist.join("index.html"), &index_html_for(&site, &stylesheet, &page, Some(&first_screen)))?;
     println!("bloom: web build (DOM renderer) in {}", crate::build::shown(&dist));
     Ok(true)
+}
+
+/// Where a build's strings are: each locale's first-load file, and the parts of the chunks that bring their own.
+struct Strings {
+    /// Each locale's first-load file (`locales/<locale>.<hash>.json`).
+    sources: Vec<(String, String)>,
+    /// The folder of the chunks' parts (`locales/<hash>`, a part at `<folder>/<locale>/<chunk>.json`) and the chunks that have one.
+    parts: Option<(String, Vec<String>)>,
+}
+
+/// Writes each locale's strings into `dist`, split by the chunks that show them ([`strings`]): the first load's file per locale, and a
+/// part per chunk and locale for the keys only that chunk names or builds; every chunk but the shell's waits for its part before it runs
+/// ([`strings::chunk_prologue`]). A build with no catalog writes none and changes no chunk.
+fn write_strings(
+    catalogs: &[(String, crate::library::Catalog)],
+    dist: &Path,
+    preload: &route_chunks::Preload,
+    jobs: usize,
+) -> Result<Strings, String> {
+    use crate::json::Value;
+    if catalogs.is_empty() {
+        return Ok(Strings { sources: Vec::new(), parts: None });
+    }
+    let mut code = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(dist).map_err(|e| e.to_string())?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "entry.js" || is_chunk_name(&name) {
+            let js = std::fs::read_to_string(entry.path())
+                .map_err(|e| format!("{}: {e}", entry.path().display()))?;
+            code.insert(name, js);
+        }
+    }
+    let scanned = crate::parallel::map(&code.iter().collect::<Vec<_>>(), jobs.max(1), |(_, js)| {
+        Ok::<_, String>(strings::ChunkStrings::scan(js))
+    });
+    let mut chunks = std::collections::BTreeMap::new();
+    for ((name, _), found) in code.iter().zip(scanned) {
+        chunks.insert(name.clone(), found?);
+    }
+    let shell: std::collections::BTreeSet<String> =
+        std::iter::once("entry.js".to_string()).chain(preload.shell.iter().cloned()).collect();
+    let keys: std::collections::BTreeSet<&str> =
+        catalogs.iter().flat_map(|(_, catalog)| catalog.keys().map(String::as_str)).collect();
+    let split = strings::split(keys, &chunks, &shell);
+    let only = |catalog: &std::collections::BTreeMap<String, Value>,
+                keys: &std::collections::BTreeSet<String>| {
+        crate::json::write(&Value::Object(
+            catalog
+                .iter()
+                .filter(|(key, _)| keys.contains(*key))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+        ))
+    };
+    let mut sources = Vec::new();
+    for (locale, catalog) in catalogs {
+        let json = only(catalog, &split.first);
+        let url =
+            format!("locales/{locale}.{:08x}.json", (crate::build::hash(&[json.as_bytes()]) >> 96) as u32);
+        write(&dist.join(&url), &json)?;
+        sources.push((locale.clone(), url));
+    }
+    // The parts, in a folder named by all of them: a release's parts never take an earlier release's place at the same address.
+    let mut files = Vec::new();
+    for (chunk, keys) in &split.parts {
+        for (locale, catalog) in catalogs {
+            files.push((format!("{locale}/{}.json", strings::stem(chunk)), only(catalog, keys)));
+        }
+    }
+    let digest = crate::build::hash(
+        &files.iter().flat_map(|(path, json)| [path.as_bytes(), json.as_bytes()]).collect::<Vec<_>>(),
+    );
+    let folder = format!("locales/{:08x}", (digest >> 96) as u32);
+    for (path, json) in &files {
+        write(&dist.join(&folder).join(path), json)?;
+    }
+    // Every chunk but the shell's waits for its strings, whether it has a part or not: its bytes, and the name the bundler hashed them
+    // into, never depend on the catalog.
+    for (name, js) in &code {
+        if name != "entry.js" && !shell.contains(name) {
+            write(&dist.join(name), &format!("{}{js}", strings::chunk_prologue(name)))?;
+        }
+    }
+    let with_parts = split.parts.keys().map(|chunk| strings::stem(chunk).to_string()).collect();
+    Ok(Strings { sources, parts: Some((folder, with_parts)) })
 }
 
 /// The source files under `dir` that are not `.bloom` (TS a module imports), copied to `out` at

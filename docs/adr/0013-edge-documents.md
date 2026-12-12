@@ -156,6 +156,12 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   frame to show, puts the origin's `body` in `<div data-bloom-origin-frame>` and hides it from every browser that runs scripts
   (a `<noscript>` style shows it to one that runs none), whatever the parts or the origin's own style say. The only first paint a
   reader gets is the app's own.
+- **The strings come with the chunks that show them.** A key is a literal of the compiled code, so the build reads each chunk's literals and
+  the pieces of the keys it builds (`dom/strings.rs`): the first load's file per locale has the keys the shell names or builds and every
+  key no chunk names (never a missing string); each other chunk has a part per locale, which it waits for before it runs (`await
+  globalThis.__bloomStrings?.(…)`, written into every chunk but the shell's so a chunk's bytes never depend on the catalog). The head
+  asks for the parts of the route's chunks with the page, a route asked for early brings its strings, and a language chosen later loads
+  those of every chunk shown first. Mention's `en` on a first load: 327 KB (83 KB compressed) → 110–122 KB (30–34 KB).
 - **A chunk never reads a name it does not declare.** A minified chunk keeps a name only where no scope declares it, so a compiler
   temp (`$t1`) that survives fails the build (#1769 shipped one); `file_routes_web.rs` loads every chunk of a routed build alone in
   a fresh page.

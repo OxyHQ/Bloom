@@ -199,6 +199,9 @@ export function prefetchRoute(kind: string): void {
       const href = new URL(chunk, doc.baseURI).href;
       if (named.has(href)) continue;
       named.add(href);
+      // Its strings too (the standard library's `loadStrings`), which the chunk waits for before it runs.
+      const stem = /chunk-([a-z0-9]+)\.js$/.exec(chunk)?.[1];
+      if (stem) void strings()?.(stem);
       const link = doc.createElement('link');
       link.rel = 'modulepreload';
       link.href = href;
@@ -206,6 +209,10 @@ export function prefetchRoute(kind: string): void {
     }
   });
 }
+
+/** The standard library's `loadStrings` of a web build (a chunk's own strings), when the page has one. */
+const strings = () =>
+  (globalThis as { __bloomStrings?: (chunk: string) => Promise<void> }).__bloomStrings;
 
 /** A link pointed at, pressed or focused: the route it opens is asked for before the press ends. */
 function onIntent(event: Event): void {

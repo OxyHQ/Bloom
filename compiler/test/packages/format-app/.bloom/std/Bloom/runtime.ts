@@ -1378,9 +1378,19 @@ export function subscribeLocale(listener: () => void): () => void {
   return () => localeListeners.delete(listener);
 }
 
+/** Merges `strings` into `locale`'s catalog: what a chunk brought earlier stays. */
+function mergeStrings(locale: string, strings: unknown): void {
+  const held = catalogs.get(locale);
+  catalogs.set(locale, held ? { ...held, ...(strings as Catalog) } : (strings as Catalog));
+}
+
+/** The locales whose first-load strings are registered (a chunk's part alone is not a locale's catalog). */
+const registered = new Set<string>();
+
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
-  catalogs.set(locale, catalog as Catalog);
+  mergeStrings(locale, catalog);
+  registered.add(locale);
   if (bootCatalog) return;
   bootCatalog = catalog as Catalog;
   // The page's first strings: its root says their language (`<html lang>`, `dir`) from the start.
@@ -1403,6 +1413,80 @@ export function registerCatalogSources(sources: Readonly<Record<string, string>>
   catalogSources = sources;
 }
 
+/**
+ * Where a web build put the strings only some chunks show (`bloom build web` splits each locale's strings by the chunks that name them):
+ * `d` the folder (a part at `<d>/<locale>/<chunk>.json`), `c` the chunks that have one, and what the page's head asked for already: `l`
+ * the locale and `f` its parts of the route's chunks.
+ */
+export interface StringParts {
+  readonly d: string;
+  readonly c: readonly string[];
+  readonly l?: string;
+  readonly f?: Readonly<Record<string, Promise<unknown>>>;
+}
+
+let stringParts:
+  | {
+      folder: string;
+      chunks: ReadonlySet<string>;
+      locale?: string;
+      asked: Readonly<Record<string, Promise<unknown>>>;
+    }
+  | undefined;
+/** The chunks that have asked for their strings: a locale chosen later loads theirs too. */
+const chunksShown = new Set<string>();
+const partLoads = new Map<string, Promise<void>>();
+
+export function registerStringParts(parts: StringParts | undefined): void {
+  if (!parts) return;
+  stringParts = {
+    folder: parts.d,
+    chunks: new Set(parts.c),
+    locale: parts.l,
+    asked: parts.f ?? {},
+  };
+}
+
+/** A chunk's strings in the catalog file's locale `name`, loaded once; one that fails to load leaves its keys as they are, never stops it. */
+function loadPart(name: string, chunk: string): Promise<void> {
+  const parts = stringParts;
+  if (!parts) return Promise.resolve();
+  const key = `${name}/${chunk}`;
+  const held = partLoads.get(key);
+  if (held) return held;
+  const asked = parts.locale === name ? parts.asked[chunk] : undefined;
+  const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
+  const fetched =
+    asked ??
+    (typeof fetch === 'function'
+      ? fetch(`${base}${parts.folder}/${name}/${chunk}.json`).then((reply) =>
+          reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`)),
+        )
+      : Promise.resolve({}));
+  const load = fetched.then(
+    (strings: unknown) => mergeStrings(name, strings),
+    () => {
+      partLoads.delete(key);
+    },
+  );
+  partLoads.set(key, load);
+  return load;
+}
+
+/**
+ * A chunk's own strings (the keys only it names), in the locale shown: a web build's chunk waits for them before it runs
+ * (`await globalThis.__bloomStrings?.("<chunk>")`), so none of its views draws a key. A chunk with none, or a page that is not a build's,
+ * waits for nothing.
+ */
+export function loadStrings(chunk: string): Promise<void> {
+  if (!stringParts?.chunks.has(chunk)) return Promise.resolve();
+  chunksShown.add(chunk);
+  const name = catalogFor(currentPreferred());
+  return name === undefined ? Promise.resolve() : loadPart(name, chunk);
+}
+
+(globalThis as { __bloomStrings?: (chunk: string) => Promise<void> }).__bloomStrings = loadStrings;
+
 /** The catalog file's locale for `locale`: its own, its language's, else `en`'s. */
 function catalogFor(locale: string): string | undefined {
   if (!catalogSources) return undefined;
@@ -1411,15 +1495,30 @@ function catalogFor(locale: string): string | undefined {
 }
 
 /** Loads the catalog of `locale` when it is not loaded (the views reading the locale are told once it is). */
+/** The chunks shown whose strings in `name` are not loaded (shown while the page was in another locale). */
+function missingParts(name: string): string[] {
+  return [...chunksShown].filter((chunk) => !partLoads.has(`${name}/${chunk}`));
+}
+
 export function loadCatalog(locale: string): Promise<void> {
   const name = catalogFor(locale);
-  if (name === undefined || catalogs.has(name) || typeof fetch !== 'function')
-    return Promise.resolve();
+  if (name === undefined || typeof fetch !== 'function') return Promise.resolve();
+  if (registered.has(name)) {
+    const missing = missingParts(name);
+    if (missing.length === 0) return Promise.resolve();
+    return Promise.all(missing.map((chunk) => loadPart(name, chunk))).then(() => {
+      if (catalogFor(currentPreferred()) === name) announceLocale();
+    });
+  }
   const loading = catalogLoads.get(name);
   if (loading) return loading;
   const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
   const load = fetch(`${base}${catalogSources?.[name]}`)
     .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(`${reply.status}`))))
+    // With the strings of every chunk already shown, in this locale: the page changes language whole.
+    .then((catalog: unknown) =>
+      Promise.all([...chunksShown].map((chunk) => loadPart(name, chunk))).then(() => catalog),
+    )
     .then((catalog: unknown) => {
       registerCatalog(name, catalog);
       // The strings of the locale shown: everything that read them draws again with them.
@@ -1451,7 +1550,11 @@ export function setPreferredLocale(locale: string): void {
       // No storage: the next visit starts from the device's locale.
     }
     const name = catalogFor(shown);
-    if (name !== undefined && !catalogs.has(name) && typeof fetch === 'function') {
+    if (
+      name !== undefined &&
+      (!registered.has(name) || missingParts(name).length > 0) &&
+      typeof fetch === 'function'
+    ) {
       // Offline or gone, it is applied all the same, its strings the fallback's.
       void loadCatalog(shown).then(() => {
         if (turn === preferring) applyPreferredLocale(next);
