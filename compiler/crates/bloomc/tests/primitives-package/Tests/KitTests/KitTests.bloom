@@ -88,6 +88,36 @@ test("a mutation that tells the person keeps its outcome") {
   #expect(failed == none)
   #expect(save.error != none)
 }
+test("an optimistic item is reconciled by the server's answer, and a failure keeps it as rollback says") {
+  QueryCache.shared.set(["outbox"], ["a"])
+  var seen: [String] = []
+  let send = Mutation(
+    optimistic: { cache, local in cache.update(["outbox"]) { (ids: [String]?) in [local] + (ids ?? []) } },
+    reconcile: { cache, sent, local in cache.update(["outbox"]) { (ids: [String]?) in (ids ?? []).map { $0 == local ? sent : $0 } } },
+    rollback: { cache, _, local in cache.update(["outbox"]) { (ids: [String]?) in (ids ?? []).map { $0 == local ? "failed:\(local)" : $0 } } },
+  ) { (local: String) in
+    let held: [String] = QueryCache.shared.get(["outbox"]) ?? []
+    seen.append(held.joined(separator: ","))
+    if local == "bad" { throw RuntimeError(message: "refused") }
+    return "server-\(local)"
+  }
+  #expect(await send.run("tmp") == "server-tmp")
+  // The optimistic item is there while the call runs.
+  #expect(seen == ["tmp,a"])
+  let reconciled: [String]? = QueryCache.shared.get(["outbox"])
+  #expect(reconciled == ["server-tmp", "a"])
+  #expect(await send.run("bad") == none)
+  let kept: [String]? = QueryCache.shared.get(["outbox"])
+  #expect(kept == ["failed:bad", "server-tmp", "a"])
+  // Without `rollback:` a failure restores what the edit replaced.
+  let plain = Mutation(optimistic: { cache, local in cache.update(["outbox"]) { (ids: [String]?) in [local] + (ids ?? []) } }) { (local: String) in
+    if !local.isEmpty { throw RuntimeError(message: "refused") }
+    return local
+  }
+  #expect(await plain.run("gone") == none)
+  let restored: [String]? = QueryCache.shared.get(["outbox"])
+  #expect(restored == ["failed:bad", "server-tmp", "a"])
+}
 test("Bloom's own words have their English without a catalog") {
   #expect(String.common(.cancel) == "Cancel")
   #expect(String.common(.retry) == "Try again")
