@@ -579,7 +579,8 @@ it one level up; a surface two levels deep paints as on the page for now. `.head
 chrome (`DialogContent`): `.title` and `.message` over the content, which name and describe the
 panel, and `.buttons`, a row of Bloom's buttons under it, full width, each in its colour's recipe
 (`default`, `cancel`, `destructive`). An action closes the dialog and its work runs once it has
-closed, after `.onDismissed`, unless it says `shouldCloseOnPress: false`. The backdrop is named
+closed, after `.onDismissed`, unless it says `shouldCloseOnPress: false` (then at once); Android
+(`ActionsAfterExit.kt`) and SwiftUI (`DialogActions`) keep the same contract. The backdrop is named
 from `.label` ("Dismiss dialog" without one). `.presentAt(.bottom, { md: .right })` says where it
 presents, resolved when it opens and kept until it has gone (`dialog-placement.ts`): `.center` the
 card, `.bottom` Bloom's bottom sheet (its grabber the first row, a pull down closes it, at most

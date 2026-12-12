@@ -32,9 +32,9 @@ export const GENERATORS = [
     cwd: 'runtime/web',
     command: ['bun', ['scripts/dom/generate.ts', '--check']],
     touches:
-      /^(runtime\/(web\/(src\/.*\.(css|ts)$|scripts\/dom\/)|theme-engine\/)|compiler\/spec\/|runtime\/android\/.*GlassTokens\.generated\.kt$|runtime\/ios\/.*GlassTokens\.generated\.swift$)/,
+      /^(runtime\/(web\/(src\/.*\.(css|ts)$|scripts\/dom\/)|theme-engine\/)|compiler\/spec\/|runtime\/android\/.*(GlassTokens|Scale)\.generated\.kt$|runtime\/ios\/.*(GlassTokens|Scale)\.generated\.swift$)/,
     outputs:
-      /^(runtime\/web\/src\/(styles|structure|text-field|tokens)\.generated\.ts|runtime\/android\/so\/oxy\/bloom\/glassmenu\/render\/GlassTokens\.generated\.kt|runtime\/ios\/Sources\/BloomUI\/Generated\/GlassTokens\.generated\.swift|compiler\/crates\/lang\/src\/preset_pages\.generated\.rs)$/,
+      /^(runtime\/web\/src\/(styles|structure|text-field|tokens)\.generated\.ts|runtime\/android\/so\/oxy\/bloom\/glassmenu\/render\/GlassTokens\.generated\.kt|runtime\/ios\/Sources\/BloomUI\/Generated\/GlassTokens\.generated\.swift|runtime\/android\/so\/oxy\/bloom\/ui\/Scale\.generated\.kt|runtime\/ios\/Sources\/BloomUI\/Generated\/Scale\.generated\.swift|compiler\/crates\/lang\/src\/preset_pages\.generated\.rs)$/,
   },
   {
     name: 'Paint engine for Android and iOS (runtime/web paint-engine/native)',
