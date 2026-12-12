@@ -4914,10 +4914,6 @@
       "signature": ["view", "view", "view", "view?"],
       "modifiers": []
     },
-    "composerPanel": {
-      "constructors": ["ComposerPanel"],
-      "modifiers": ["disabled", "model", "effort", "voiceState", "permission"]
-    },
     "composer": {
       "constructors": ["Composer"],
       "modifiers": [
@@ -5951,7 +5947,6 @@
     "KeyboardOverlay": ["binding", "...children"],
     "DetentTrack": ["binding", "value", "action?"],
     "ComposerFocusLayout": ["view", "view", "view", "view?"],
-    "ComposerPanel": ["binding", "value?"],
     "Composer": ["binding", "value?"],
     "ComposerPill": ["binding", "value?"],
     "ComposerPanelStatusTab": ["value?"],
