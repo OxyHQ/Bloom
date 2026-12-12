@@ -2249,6 +2249,8 @@
     "labelWidth": ["space"],
     "reveal": ["meterReveal"],
     "gridLines": ["value"],
+    "referenceLine": ["value"],
+    "bars": ["value"],
     "palette": ["value"],
     "valueText": ["value"],
     "decorative": [],
@@ -4865,9 +4867,19 @@
     "messageContextMenu": { "constructors": ["MessageContextMenu"], "modifiers": ["presented"] },
     "chartPlot": {
       "constructors": ["ChartPlot"],
-      "modifiers": ["style", "shape", "gridLines", "palette"],
+      "modifiers": [
+        "style",
+        "shape",
+        "gridLines",
+        "palette",
+        "tint",
+        "referenceLine",
+        "bars",
+        "labels"
+      ],
       "style": "chartPlotStyle",
-      "shape": "chartShape"
+      "shape": "chartShape",
+      "tint": "sparklineTone"
     },
     "chartCardSurface": { "constructors": ["ChartCardSurface"], "modifiers": ["spacing"] },
     "chartHeadline": { "constructors": ["ChartHeadline"], "modifiers": [] },

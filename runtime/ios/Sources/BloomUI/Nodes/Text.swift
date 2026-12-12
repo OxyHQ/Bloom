@@ -75,6 +75,9 @@ public struct Text: View, TextRunConvertible {
   /// `.onPress { … }` on a text (a mention, a link drawn by the app): a press runs it, the text staying a text (a run of a
   /// `Text([…])` keeps its look; the whole text takes the press).
   var press: (@MainActor () -> Void)?
+  /// `.contentTransition(.numeric, value)`: how a change of the text plays inside an animation (`TextRoll`).
+  var transition: Tokens.ContentTransition? = nil
+  var transitionValue: Double? = nil
   @Environment(\.bloomLiveRegion) private var liveRegion
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -174,6 +177,7 @@ public struct Text: View, TextRunConvertible {
       .truncationMode(truncation)
       .modifier(BloomTextBehaviour(selectable: isSelectable, href: href))
       .modifier(TextShadowModifier(paint: textShadow))
+      .modifier(TextRoll(kind: transition, value: transitionValue))
       .modifier(TextPress(action: press))
     if liveRegion == .none {
       text
@@ -214,6 +218,16 @@ public struct Text: View, TextRunConvertible {
 
   public func textAlign(_ value: BloomTextAlignment) -> Text { var t = self; t.alignment = value; return t }
   public func monospacedDigit(_ enabled: Bool = true) -> Text { var t = self; t.tabularDigits = enabled; return t }
+  /// `.contentTransition(.numeric, price)`: a change of the text, inside an animation (`.animation(.roll, price)`), rolls each
+  /// character that changed (SwiftUI's `numericText(value:)`) or the whole text (`.roll`, moved in from below when `value` rose,
+  /// from above when it fell), as the web's `content-transition.ts` and Android's rolling text do.
+  public func contentTransition(_ kind: Tokens.ContentTransition, _ value: Double? = nil) -> Text {
+    var t = self
+    t.transition = kind
+    t.transitionValue = value
+    return t
+  }
+  public func contentTransition(_ kind: Tokens.ContentTransition, _ value: Int) -> Text { contentTransition(kind, Double(value)) }
 
   /// `.selectable()`: `textSelection(.enabled)`.
   public func selectable(_ enabled: Bool = true) -> Text { var t = self; t.isSelectable = enabled; return t }
@@ -361,5 +375,36 @@ struct TextPress: ViewModifier {
 extension Text {
   /// `.onPress { … }`: the text, pressable.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> Text { var t = self; t.press = action; return t }
+}
+#endif
+
+#if canImport(SwiftUI)
+/// A `Text`'s `.contentTransition`: SwiftUI's numeric text for `.numeric`; for `.roll` the whole text moved in from below when the
+/// value rose (from above when it fell, the old text leaving the other way), read against the value the text last showed.
+struct TextRoll: ViewModifier {
+  let kind: Tokens.ContentTransition?
+  let value: Double?
+  @State private var shown: Double? = nil
+
+  func body(content: Content) -> some View {
+    switch kind {
+    case nil:
+      content
+    case .numeric:
+      content.contentTransition(value.map { .numericText(value: $0) } ?? .numericText())
+    case .roll:
+      let up = (value ?? 0) >= (shown ?? value ?? 0)
+      // The old text leaves the way the new one comes from: one view per value, moved in and out of a clipped cell.
+      ZStack {
+        content
+          .id(value)
+          .transition(.asymmetric(
+            insertion: .move(edge: up ? .bottom : .top).combined(with: .opacity),
+            removal: .move(edge: up ? .top : .bottom).combined(with: .opacity)))
+      }
+      .clipped()
+      .onChange(of: value, initial: true) { _, next in shown = next }
+    }
+  }
 }
 #endif

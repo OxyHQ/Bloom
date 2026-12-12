@@ -1,0 +1,12 @@
+// A price whose digits roll when it changes (`.contentTransition(.numeric, value)`), up when it rose, and a label that rolls whole.
+public struct RollingPrice: View {
+  let price: Double
+  let text: String
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text(text).font(.title1).weight(.bold).contentTransition(.numeric, price)
+      Text(text).contentTransition(.roll)
+    }
+  }
+}

@@ -1,5 +1,5 @@
-// A cartesian chart's plot: stacked bands under a dashed grid, the hovered category through its binding; and a line with its idle
-// days dashed, in the theme's sixth chart colour.
+// A cartesian chart's plot: stacked bands under a dashed grid, the hovered category through its binding; a line with its idle
+// days dashed, in the theme's sixth chart colour; and a price: its tone, its previous close, its volume and its hovered words.
 let PLOT_INSET: Double = 9.0
 let PLOT_HEIGHT: Double = 167.0
 
@@ -7,6 +7,9 @@ public struct ChartPlots: View {
   @State private var hovered: Int? = none
   let lines: [[Double]]
   let tokens: [Double]
+  let prices: [Double]
+  let volumes: [Double]
+  let times: [String]
 
   public var body: some View {
     VStack(alignment: .leading, spacing: .lg) {
@@ -20,6 +23,14 @@ public struct ChartPlots: View {
         .style(.line)
         .shape(.sharp)
         .palette(6)
+        .frame(width: .full, height: PLOT_HEIGHT)
+      ChartPlot([prices], $hovered)
+        .style(.line)
+        .shape(.sharp)
+        .tint(.negative)
+        .referenceLine(0.5)
+        .bars(volumes)
+        .labels(times)
         .frame(width: .full, height: PLOT_HEIGHT)
     }
   }

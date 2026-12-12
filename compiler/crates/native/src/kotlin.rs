@@ -1132,6 +1132,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("ResizeHandle", "style") => "ResizeHandleStyle",
         ("ResizeHandle", "thickness") => "Space",
         ("ChartPlot", "shape") => "ChartShape",
+        // A price's tone: up, down or neither, a sparkline's.
+        ("ChartPlot", "tint") => "SparklineTone",
+        // How a text's change rolls (`RollingText`).
+        ("Text", "contentTransition") => "ContentTransition",
         ("SpinnerIcon", "tint") | ("Shape", "fill" | "stroke") => "Colors",
         // A slider's colours are the theme's roles, its rail and thumb a rung of the space scale.
         ("Slider", "fillTint" | "trackTint" | "thumbTint") => "Colors",
@@ -12534,6 +12538,15 @@ impl<'a> Emitter<'a> {
                         && let [StrPart::Text(t)] = parts.as_slice() =>
                 {
                     token_value(length_or_space("Length", t), t)
+                }
+                // `.contentTransition(.numeric, price)`: how a change of the text rolls (`RollingText`), and the value whose rise
+                // or fall says which way.
+                ("Text", "contentTransition", Some(a)) => {
+                    if let Some(v) = m.args.get(1) {
+                        let v = self.expr(&v.value);
+                        args.push(format!("contentTransitionValue = {v}"));
+                    }
+                    self.token_or_expr(node, name, &a.value)
                 }
                 // `.sort(.descending) { … }`: the column's order, and what pressing its header does.
                 ("TableColumn", "sort", Some(a)) => {

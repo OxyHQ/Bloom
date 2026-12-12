@@ -288,6 +288,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "animation",
     "animatesColors",
     "delay",
+    // A text's change rolling in, each character that changed (`.numeric`) or the whole text (`.roll`): `content-transition.ts`.
+    "contentTransition",
     // Type.
     "font",
     "weight",
@@ -584,9 +586,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "contentInset",
     "ringInset",
     "filled",
-    // A `ChartPlot`'s own (`chart-plot.ts`): its grid and the chart colour of its first series.
+    // A `ChartPlot`'s own (`chart-plot.ts`): its grid, the chart colour of its first series, a price's previous close and its
+    // volume bars.
     "gridLines",
     "palette",
+    "referenceLine",
+    "bars",
     "dot",
     "max",
     "placement",

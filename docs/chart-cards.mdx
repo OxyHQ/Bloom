@@ -1,6 +1,6 @@
 ---
 title: Chart cards
-description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart and the daily tokens line, on the web and Android from one source, over one drawing primitive (ChartPlot).
+description: BloomUI's dashboard chart cards, in Bloom's language — the breakdown list, the area chart, the daily tokens line and the price chart, on the web and Android from one source, over one drawing primitive (ChartPlot) that moves and scrubs.
 order: 100
 ---
 
@@ -155,6 +155,50 @@ TokensChartCard(
 
 Hovering picks the nearest day: its label and value in the header, the cursor and the dot (the tertiary text on an idle day) on it; outside the plot it clears.
 
+## PriceChart
+
+A price over time, as a market's page draws it (X's `$AAPL` search, Mention's `$FAIR`): the line in the colour of the way the price went since its previous close, the fill under it, the previous close a short-dashed line across, the volume as bars along the floor when there is any, and the range chips under it. The screen owns the data and its header: it loads a range's points when one is chosen, and shows the scrubbed point's price while `hovered` holds one (its latest again once the scrub ends).
+
+```swift
+import ChartCards
+
+@State private var hovered: Int? = none
+@State private var range = "1d"
+
+PriceChart(
+  points: history.map { PricePoint(label: $0.time, value: $0.price, volume: $0.volume) },
+  hovered: $hovered,
+  previousClose: market.previousClose,
+  ranges: [
+    ChartRangeOption(id: "1d", label: "1D"),
+    ChartRangeOption(id: "1w", label: "1W"),
+    ChartRangeOption(id: "1m", label: "1M"),
+    ChartRangeOption(id: "1y", label: "1Y"),
+    ChartRangeOption(id: "all", label: "ALL"),
+  ],
+  range: range,
+  onRangeChange: { range = $0 },
+  format: { $0.formatted(fractionDigits: 2...4, currency: "USD") },
+)
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `points` | | One `PricePoint(label:, value:, volume:)` per time, oldest first; `label` is the time as the scrub writes it. |
+| `hovered` | | The point the scrub stands on (`Binding<Int?>`), none at rest. |
+| `previousClose` | the first point's | The price the change is measured from: the line's colour and the dashed line. |
+| `ranges`, `range`, `onRangeChange` | none | The range chips (`ChartRangeOption(id:, label:)`), the one shown, and what the screen hears when another is chosen. |
+| `format` | grouped, up to 3 decimals | How the scrub writes a price. |
+| `height` | 168 | The plot's height. |
+| `accessibilityLabel` | "Price chart" | The plot's name. |
+
+- **Plot:** `ChartPlot(…).style(.line).shape(.sharp)`, the whole width, `height` tall with 24 over it for the scrub's label. The prices (and the previous close) between their lowest and highest, 6% in from the plot's top and floor (`priceChartScale`); with volume, the line over the plot's top 78% and the bars under it, the largest 18% of the plot. A flat price lies on the middle line.
+- **Colour:** `.tint(.positive)` (the success text) when the last price is at or over the previous close, `.negative` (the error text) under it (`priceChartRose`); the fill fades from it at 32% to nothing.
+- **Scrub:** each point's label is its price (`format`) and its time, drawn over the plot on the cursor and read as the slider's value.
+- **Chips:** 8 under the plot, across its whole width, each an equal share: a compact Bloom `Button` per range, plain, the one shown subtle and pressed (a toggle to assistive tech), "Change period" the row's name.
+
+With no points it keeps its room and draws nothing; the line draws in when they land, and morphs when a range is chosen or a price moves.
+
 ## ChartPlot
 
 The one drawing primitive the cards need, a node of the language drawn by the DOM (`chart-plot.ts`, an SVG) and by Compose (`ChartPlot.kt`, a canvas): `ChartPlot(series, $hovered)`. `series` is each series' line as fractions of the plot's height (0 its floor, 1 its top), one value per category; the cards scale and stack the data in `.bloom` (`chartNiceTicks`, `chartStack`, `chartOverlap`, `chartFraction`) and hand it the result. The categories run edge to edge across its content box: its `.padding` insets the plot, and a dot or a line may reach into the padding.
@@ -163,14 +207,29 @@ The one drawing primitive the cards need, a node of the language drawn by the DO
 - `.shape(.curved)` (a monotone cubic, never past a point) or `.sharp`.
 - `.gridLines([fractions])`: a 1 dashed (4 4) line across at each, in the muted fill.
 - `.palette(n)`: the first series' chart colour (`chart<n>`), the next series the next.
-- `hovered` (`Binding<Int?>`): the nearest category to the pointer, or to a finger pressed and drawn across the plot; `none` once it leaves (or the finger lifts). The screen may set it too. At the hovered category: a 1 dashed (4 4) cursor in the border colour from the plot's top to its floor, and a 4 round dot per series in its colour's emphasis, ringed 2 in the card fill.
+- `.tint(.positive | .negative | .neutral | .accent)`: the first series in a sparkline's tone instead of its chart colour (the success text, the error text, the tertiary text, the chart blue): a price up or down.
+- `.referenceLine(fraction)`: a 1 short-dashed (2 3) line across there, in the tertiary text: a previous close.
+- `.bars([fractions])`: one bar per category from the floor up to its fraction of the plot, 60% of a category's step wide (1 to 6), in the tertiary text at 35%: a volume.
+- `.labels([text])`: the hovered category's words, over the plot's top (in its top padding, 4 above it) on the cursor and kept inside the plot (caption 1 medium, tabular, the muted text); also the slider's value to assistive tech.
+- `hovered` (`Binding<Int?>`): the nearest category to the pointer, or to a finger pressed and drawn across the plot (sideways: up and down still scrolls); `none` once it leaves (or the finger lifts), so the screen returns to its latest value. The screen may set it too. At the hovered category: a 1 dashed (4 4) cursor in the border colour from the plot's top to its floor, and a 4 round dot per series in its colour's emphasis, ringed 2 in the card fill, on the line where it is drawn. With it the plot is focusable: ← → move it one category (from none, the last), Home and End to the ends, Page Up and Page Down a tenth, Escape (or the focus leaving) clears it; to assistive tech it is a slider over the categories whose value is the hovered category's label (the last one's at rest). Android ticks the haptics at each category a finger crosses.
 
 A band fills with its series' colour fading down (55% to 4% at 60% stacked, 40% to 4% overlapping, 32% to nothing under a line), its top 2 thick in the colour's emphasis (in the colour itself under a line). The plot is drawn once it has its size, before its first paint, and again when its size, data or look changes.
+
+### Motion
+
+`ChartPlot` and `Sparkline` move on one implementation (the web's `plot-motion.ts`, Android's `PlotMotion.kt`, SwiftUI's `PlotMotion`), driven by Bloom's motion tokens:
+
+- **Draw-in:** a plot's first data is revealed from its leading edge to its trailing edge over `restack` (600 ms). The frame it is first painted in shows none of it, so nothing appears and then hides.
+- **Morph:** new data (a range chosen, a price that moved) moves the lines from where they are to where they go over `roll` (400 ms): each series is read at every place across either line has a point at (the union of both), on the curve the plot draws (straight, or the monotone cubic), and each height goes from the old line's to the new one's there. The first frame is the old line and the last the new one, whatever their counts; a change while one plays hands over from where the lines are. A live update that adds a point slides the line along and grows the new point.
+- **Reduced motion:** under `prefers-reduced-motion` (Android's animations off, iOS's Reduce Motion) neither plays: the plot is drawn as it ends.
+- **Cost:** each frame sets the plot's own paths (the SVG's `d`, Compose's draw phase, SwiftUI's animatable shape); no view is built or composed again.
+
+The values every runtime must reproduce (the line between its points, the morph, the scrub's hit-testing and keys, the label's place, the tokens' curves) are `runtime/plot-parity.generated.json`, written from the web's by `runtime/web/scripts/plot-parity.ts` and read by each runtime's tests.
 
 ## Where it draws
 
 - **Web (DOM):** everything.
 - **Android (Compose):** everything: `ChartPlot.kt` draws the plot in a canvas and reads the pointer and a finger; `Meter` takes `.barCorner`, `Tabs` `.separator(.none)`.
-- **iOS (SwiftUI):** not yet: the SwiftUI runtime does not draw `ChartPlot` (the language's chart roles and `Tabs(…).separator` it does), and no iOS app imports the module.
+- **iOS (SwiftUI):** `ChartPlot` and `Sparkline` (`Charts.swift`, `PlotMotion.swift`): a `Canvas` in a `TimelineView` that runs only while a draw-in or a morph plays, the drag scrub with a selection haptic, VoiceOver's adjustable action; `Text(…).contentTransition` is SwiftUI's own. No iOS app imports the module yet.
 
-Not ported: what no consumer uses: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The motion snaps: the bars growing in, the series revealing left to right and morphing on a change, the number rolling to its value, the tokens plot's sweep and its pulsing dot, and the chevron's turn. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.
+Not ported: what no consumer uses: the list's per-row colour and icon, its single-ink look (`mono`), its summary tiles (`stats`) and a controlled tab; the area chart's `shape` (it is curved), its headline override, its tiles under the plot and a controlled hovered category; the tokens card's delta chip, its colours and its plot height. The cards' own motion snaps (the bars growing in, the number rolling to its value, the tokens plot's pulsing dot, the chevron's turn); their plots draw in and morph as `ChartPlot` does. The X axis writes at most five categories at an even stride rather than measuring each label: a view does not measure its text in flow.

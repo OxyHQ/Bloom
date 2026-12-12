@@ -102,7 +102,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("CategoryBar", &["trailing", "spacing", "backdrop", "labels"]),
     ("ChartCardSurface", &["spacing"]),
     ("ChartHeadline", &[]),
-    ("ChartPlot", &["style", "shape", "gridLines", "palette"]),
+    ("ChartPlot", &["style", "shape", "gridLines", "palette", "tint", "referenceLine", "bars", "labels"]),
     ("ChartStatTiles", &["activeIndex"]),
     ("ChatBackground", &["style", "tint", "gradient"]),
     ("ChatComposer", &["disabled", "activeIndex", "autoGrow"]),

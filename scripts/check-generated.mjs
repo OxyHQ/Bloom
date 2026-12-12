@@ -77,6 +77,14 @@ export const GENERATORS = [
     outputs: /\/ShapeTables\.generated\.(kt|swift)$/,
   },
   {
+    name: 'Plot parity values (runtime/web plot-parity)',
+    cwd: 'runtime/web',
+    command: ['bun', ['scripts/plot-parity.ts', '--check']],
+    touches:
+      /^runtime\/(web\/(src\/(plot-motion|chart-plot)\.ts|scripts\/plot-parity\.ts)|plot-parity\.generated\.json)$/,
+    outputs: /^runtime\/plot-parity\.generated\.json$/,
+  },
+  {
     name: 'TextMate grammar (tools/tmlanguage generate)',
     cwd: 'tools/tmlanguage',
     command: ['node', ['scripts/generate.mjs', '--check']],

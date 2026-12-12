@@ -39,12 +39,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -766,22 +767,6 @@ enum class SparklineTone { accent, positive, negative, neutral }
 /** `curved` (a monotone cubic through the points) or `sharp` (straight segments). */
 enum class ChartShape { curved, sharp }
 
-/** The sparkline's points in a [width] by [height] box, inset so the stroke is never clipped. */
-internal fun sparklinePoints(data: List<Double>, width: Float, height: Float, inset: Float): List<androidx.compose.ui.geometry.Offset> {
-  if (data.size < 2) return emptyList()
-  val min = data.min()
-  val span = data.max() - min
-  val usableW = Math.max(0f, width - inset * 2)
-  val usableH = Math.max(0f, height - inset * 2)
-  return data.mapIndexed { i, v ->
-    androidx.compose.ui.geometry.Offset(
-      inset + usableW * i / (data.size - 1),
-      // A flat series sits on the middle line rather than the floor.
-      if (span == 0.0) height / 2 else (inset + usableH * (1 - (v - min) / span)).toFloat(),
-    )
-  }
-}
-
 /** The tangents of d3's `curveMonotoneX` (Fritsch-Carlson), at each point. */
 internal fun monotoneTangents(p: List<androidx.compose.ui.geometry.Offset>): FloatArray {
   val n = p.size
@@ -824,12 +809,22 @@ internal fun sparklineLine(p: List<androidx.compose.ui.geometry.Offset>, curved:
   return path
 }
 
+/** A sparkline's values as fractions of their own span (0 the lowest, 1 the highest; a flat series on the middle line). */
+internal fun sparklineFractions(data: List<Double>): List<Double> {
+  if (data.size < 2) return emptyList()
+  val min = data.min()
+  val span = data.max() - min
+  return data.map { if (span == 0.0) 0.5 else (it - min) / span }
+}
+
 /**
  * `Sparkline(series, { width: 50, height: 24 })`: a tiny axis-less trend line scaled to its own minimum
  * and maximum, [width] by [height] (72 by 28 by default), with a soft fill under it when [filled].
  * [foreground] is the line's own colour (`.foreground(…)`, as on every view), over [tint]'s tone.
- * Decorative unless [label] names it as an image. The paths and the fill's gradient are built once per
- * size and data (`drawWithCache`); a frame only draws them, and nothing recomposes.
+ * Decorative unless [label] names it as an image. It moves as a chart plot does (`PlotMotion.kt`): drawn in from its leading
+ * edge the first time it has data, morphed from the line it shows when the data changes, neither with the system's animations
+ * off; a frame only redraws, nothing recomposes. `.activeIndex($index)` makes it scrub (opt in, `plotScrub`): the point a
+ * finger is drawn across (a haptic tick on each) or a mouse is over, the arrow keys when it is focused; none when it lifts.
  */
 @Composable
 fun Sparkline(
@@ -841,75 +836,86 @@ fun Sparkline(
   filled: Boolean = true,
   foreground: Color? = null,
   label: String? = null,
-  // `.activeIndex($index)`: the point a finger scrubs across (a horizontal drag), marked with a hairline and a dot; none when it lifts.
+  // `.activeIndex($index)`: the point a finger scrubs across, marked with a hairline and a dot; none when it lifts.
   activeIndex: Binding<Long?>? = null,
   modifier: Modifier = Modifier,
 ) {
-  val stroke = foreground ?: when (tint) {
-    SparklineTone.positive -> Colors.successText
-    SparklineTone.negative -> Colors.errorText
-    SparklineTone.neutral -> Colors.textTertiary
-    SparklineTone.accent -> BloomTheme.palette.chart6Active
-  }
+  val stroke = foreground ?: sparklineToneColor(tint)
   val named = if (label != null) {
-    Modifier.semantics { contentDescription = label; role = Role.Image }
-  } else {
+    Modifier.semantics {
+      contentDescription = label
+      if (activeIndex == null) role = Role.Image
+    }
+  } else if (activeIndex == null) {
     Modifier.clearAndSetSemantics { }
+  } else {
+    Modifier
   }
   val page = Colors.background
+  val curved = shape == ChartShape.curved
+  val fractions = sparklineFractions(data)
+  val count = fractions.size
+  val motion = rememberPlotMotion(if (count < 2) emptyList() else listOf(plotSeries(fractions)), curved)
+  val active = activeIndex?.value?.toInt()
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val inset = with(density) { 1.5.dp.toPx() + 1.dp.toPx() }
   val scrub = if (activeIndex == null) {
     Modifier
   } else {
-    Modifier.pointerInput(data, activeIndex) {
-      val inset = 1.5.dp.toPx() + 1.dp.toPx()
-      // A Bloom `Int` is a Kotlin `Long`: the index the binding holds is one.
-      fun nearest(x: Float): Long? {
-        val points = sparklinePoints(data, size.width.toFloat(), size.height.toFloat(), inset)
-        if (points.size < 2) return null
-        return points.indices.minByOrNull { kotlin.math.abs(points[it].x - x) }?.toLong()
-      }
-      detectHorizontalDragGestures(
-        onDragStart = { start -> activeIndex.set(nearest(start.x)) },
-        onDragEnd = { activeIndex.set(null) },
-        onDragCancel = { activeIndex.set(null) },
-      ) { change: androidx.compose.ui.input.pointer.PointerInputChange, _: Float -> activeIndex.set(nearest(change.position.x)) }
-    }
+    // A Bloom `Int` is a Kotlin `Long`: the index the binding holds is one.
+    Modifier.plotScrub(
+      count = count,
+      current = active,
+      choose = { activeIndex.set(it?.toLong()) },
+      pick = { p, size -> if (count < 2) null else chartNearestIndex(p.x, count, inset, size.width - inset) },
+    )
   }
   Box(
-    modifier.size(width, height).then(named).then(scrub).drawWithCache {
+    modifier.size(width, height).then(named).then(scrub).drawBehind {
+      val now = motion.read()
+      val shown = now.shown.firstOrNull() ?: return@drawBehind
+      if (shown.size < 2) return@drawBehind
       val strokeWidth = 1.5.dp.toPx()
-      val points = sparklinePoints(data, size.width, size.height, strokeWidth + 1.dp.toPx())
-      if (points.size < 2) return@drawWithCache onDrawBehind { }
-      val line = sparklineLine(points, shape == ChartShape.curved)
-      val area = if (filled) {
-        androidx.compose.ui.graphics.Path().apply {
-          addPath(line)
-          lineTo(points.last().x, size.height)
-          lineTo(points.first().x, size.height)
-          close()
-        }
-      } else null
-      val fill = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(stroke.copy(alpha = 0.24f), stroke.copy(alpha = 0f)),
-        startY = points.minOf { it.y },
-        endY = size.height,
-      )
+      val usableW = maxOf(0f, size.width - inset * 2)
+      val usableH = maxOf(0f, size.height - inset * 2)
+      val xAt = { f: Double -> (inset + usableW * f).toFloat() }
+      val yAt = { f: Double -> (inset + usableH * (1 - f)).toFloat() }
+      val points = List(shown.size) { i -> androidx.compose.ui.geometry.Offset(xAt(shown.xs[i]), yAt(shown.ys[i])) }
+      val line = sparklineLine(points, curved)
       val outline = androidx.compose.ui.graphics.drawscope.Stroke(
         width = strokeWidth,
         cap = androidx.compose.ui.graphics.StrokeCap.Round,
         join = androidx.compose.ui.graphics.StrokeJoin.Round,
       )
-      onDrawBehind {
-        if (area != null) drawPath(area, fill)
-        drawPath(line, stroke, style = outline)
-        val at = activeIndex?.value?.let { points.getOrNull(it.toInt()) }
-        if (at != null) {
-          val top = androidx.compose.ui.geometry.Offset(at.x, 0f)
-          val floor = androidx.compose.ui.geometry.Offset(at.x, size.height)
-          drawLine(stroke.copy(alpha = 0.35f), top, floor, 1.dp.toPx())
-          drawCircle(page, 3.5.dp.toPx() + 1.5.dp.toPx(), at)
-          drawCircle(stroke, 3.5.dp.toPx(), at)
+      val body = {
+        if (filled) {
+          val area = androidx.compose.ui.graphics.Path().apply {
+            addPath(line)
+            lineTo(points.last().x, size.height)
+            lineTo(points.first().x, size.height)
+            close()
+          }
+          val fill = androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(stroke.copy(alpha = 0.24f), stroke.copy(alpha = 0f)),
+            startY = points.minOf { it.y },
+            endY = size.height,
+          )
+          drawPath(area, fill)
         }
+        drawPath(line, stroke, style = outline)
+      }
+      if (now.reveal < 1.0) {
+        clipRect(left = -2f, top = -2f, right = (now.reveal * size.width).toFloat(), bottom = size.height + 2f) { body() }
+      } else {
+        body()
+      }
+      val at = active?.takeIf { it in 0 until count }
+      if (at != null) {
+        val f = plotCategoryX(at, count)
+        val p = androidx.compose.ui.geometry.Offset(xAt(f), yAt(seriesAt(shown, f, curved)))
+        drawLine(stroke.copy(alpha = 0.35f), androidx.compose.ui.geometry.Offset(p.x, 0f), androidx.compose.ui.geometry.Offset(p.x, size.height), 1.dp.toPx())
+        drawCircle(page, 3.5.dp.toPx() + 1.5.dp.toPx(), p)
+        drawCircle(stroke, 3.5.dp.toPx(), p)
       }
     },
   )

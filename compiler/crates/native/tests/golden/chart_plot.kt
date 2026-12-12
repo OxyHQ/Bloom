@@ -14,11 +14,12 @@ val PLOT_INSET: Double = 9.0
 val PLOT_HEIGHT: Double = 167.0
 
 @Composable
-fun ChartPlots(lines: List<List<Double>>, tokens: List<Double>, modifier: Modifier = Modifier) {
+fun ChartPlots(lines: List<List<Double>>, tokens: List<Double>, prices: List<Double>, volumes: List<Double>, times: List<String>, modifier: Modifier = Modifier) {
   var hovered by remember { mutableStateOf<Long?>(null) }
   VStack(alignment = HAlign.start, spacing = Space.lg, modifier = modifier) {
     ChartPlot(lines, Binding({ hovered }, { hovered = it }), style = ChartPlotStyle.stacked, gridLines = listOf(0.0, 0.5, 1.0), modifier = Modifier.bloomLabel("Requests stacked area chart").bloomFrame(width = Length.full, height = PLOT_HEIGHT).bloomPadding(Edge.vertical, PLOT_INSET))
     ChartPlot(listOf(tokens), style = ChartPlotStyle.line, shape = ChartShape.sharp, palette = 6L, modifier = Modifier.bloomFrame(width = Length.full, height = PLOT_HEIGHT))
+    ChartPlot(listOf(prices), Binding({ hovered }, { hovered = it }), style = ChartPlotStyle.line, shape = ChartShape.sharp, tint = SparklineTone.negative, referenceLine = 0.5, bars = volumes, labels = times, modifier = Modifier.bloomFrame(width = Length.full, height = PLOT_HEIGHT))
   }
 }
 

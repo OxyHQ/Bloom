@@ -26,6 +26,7 @@ import {
   StatBar,
   Text,
 } from '../index';
+import { setPlotClockForTests } from '../plot-motion';
 
 function mounted(build: () => unknown): { host: HTMLElement; dispose: () => void } {
   const host = document.createElement('div');
@@ -149,6 +150,9 @@ describe('SplitBar', () => {
 });
 
 describe('Sparkline', () => {
+  // The lines as they end: reduced motion draws them at once (`plot-motion.test.ts` plays them).
+  beforeAll(() => setPlotClockForTests(undefined, true));
+  afterAll(() => setPlotClockForTests(undefined));
   const paths = (host: HTMLElement) => Array.from(host.querySelectorAll('path'));
 
   it('draws a decorative filled curve scaled to its own range, 72 by 28 by default', async () => {

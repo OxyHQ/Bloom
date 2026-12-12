@@ -2366,13 +2366,14 @@ fn chart_cards_are_checked() {
     let imports = "import { ChartCardSurface, ChartPlot, ChartStatTiles, LineChartCard, RadarChartCard, Sparkline, StepsCard, VStack } from '@oxy.so/bloom-language';\n";
     let check = |body: &str| compile(&format!("{imports}{body}"), "row.tsx");
     let valid = check(
-        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6), ChartCardSurface(d).spacing('sm'), LineChartCard().shape('curved').tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'), ChartStatTiles(d).activeIndex([1, d]));\n",
+        "export const x = (d) => VStack(ChartPlot(d).style('overlap').shape('sharp').gridLines([0, 1]).palette(6).tint('positive').referenceLine(0.5).bars([0.1]).labels(['a']), ChartCardSurface(d).spacing('sm'), LineChartCard().shape('curved').tint('primary').activeTint('error/half'), RadarChartCard().style('score'), Sparkline(d).tint('negative'), StepsCard(d).tint('info').activeTint('primary'), ChartStatTiles(d).activeIndex([1, d]));\n",
     );
     assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics.first().map(|d| &d.message));
     let cases = [
         ("ChartPlot(d).style('percent')", "Unknown chartPlotStyle token 'percent' for .style()"),
         ("ChartPlot(d).shape('step')", "Unknown chartShape token 'step' for .shape()"),
-        ("ChartPlot(d).tint('primary')", "ChartPlot has no modifier .tint()"),
+        ("ChartPlot(d).tint('primary')", "Unknown sparklineTone token 'primary' for .tint()"),
+        ("ChartPlot(d).filled()", "ChartPlot has no modifier .filled()"),
         ("RadarChartCard().style('filled-dots')", "Unknown radarVariant token 'filled-dots' for .style()"),
         ("Sparkline(d).tint('primary')", "Unknown sparklineTone token 'primary' for .tint()"),
         ("LineChartCard().activeTint('gold')", "Unknown color token 'gold' for .activeTint()"),

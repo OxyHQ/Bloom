@@ -19,6 +19,7 @@ import * as tokens from './tokens.generated';
 import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
 import { mountAliaLight } from './alia-light';
 import { animate, type AnimationValue } from './timing';
+import { contentTransition } from './content-transition';
 import {
   documentLanguage,
   documentLink,
@@ -2049,6 +2050,23 @@ export const m$contentInset = /* @__PURE__ */ ownModifier('contentInset');
 export const m$ringInset = /* @__PURE__ */ ownModifier('ringInset');
 export const m$filled = /* @__PURE__ */ ownModifier('filled');
 export const m$gridLines = /* @__PURE__ */ ownModifier('gridLines');
+/** `.referenceLine(fraction)`, `.bars([fractions])`: a chart plot's previous close and its volume bars (`chart-plot.ts`). */
+export const m$referenceLine = /* @__PURE__ */ ownModifier('referenceLine');
+export const m$bars = /* @__PURE__ */ ownModifier('bars');
+/**
+ * `.contentTransition(.numeric, value)`: how a `Text`'s change plays (`content-transition.ts`). Its own function, not a `Text`
+ * handler, so a page that rolls no text carries none of it.
+ */
+export function m$contentTransition(
+  node: Node,
+  kind: Value<string>,
+  value?: Value<unknown>,
+): BloomElement {
+  const e = element(node);
+  if (e.classList.contains('bl-text')) contentTransition(e, kind, value);
+  else warnUnused('contentTransition', e);
+  return e;
+}
 export const m$palette = /* @__PURE__ */ ownModifier('palette');
 /** `.color(…)`: an `EdgeScrim`'s colour. */
 export const m$color = /* @__PURE__ */ ownModifier('color');
