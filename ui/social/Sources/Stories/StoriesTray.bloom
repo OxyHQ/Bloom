@@ -6,6 +6,8 @@
 // and a viewer drawn from them would draw its story again with each (its bar starting over, a held story let go). The heart it
 // keeps itself (`StoryViewer`); the tray's rings follow `users` at once.
 
+import lazy { StoryViewer } from "./StoryViewer"
+
 /// A tile's width: the ring and its name under it, 74.
 public let STORY_TILE = 74.0
 /// The skeleton's name bar: 48 wide, on the name's own line (its `.xs` text), so the tray is as tall loading as loaded.
@@ -148,23 +150,25 @@ public struct StoriesTray: View {
       scope: scope,
       label: String(localized: "stories.viewer", defaultValue: "Stories"),
       onDismiss: { close() },
-      viewer: StoryViewer(
-        users: shown,
-        start: front,
-        menu: menu,
-        ownMenu: ownMenu,
-        reactions: reactions,
-        onClose: { close() },
-        onSeen: onSeen,
-        onReply: onReply,
-        onReact: onReact,
-        onLike: onLike,
-        onShare: onShare,
-        onMenu: onMenu,
-        onViewers: onViewers,
-        onOverlay: onOverlay,
-        onUserChange: { id in front = id },
-      ),
+      viewer: Deferred {
+        StoryViewer(
+          users: shown,
+          start: front,
+          menu: menu,
+          ownMenu: ownMenu,
+          reactions: reactions,
+          onClose: { close() },
+          onSeen: onSeen,
+          onReply: onReply,
+          onReact: onReact,
+          onLike: onLike,
+          onShare: onShare,
+          onMenu: onMenu,
+          onViewers: onViewers,
+          onOverlay: onOverlay,
+          onUserChange: { id in front = id },
+        )
+      } placeholder: { StoryViewerPlaceholder() },
     )
   }
 }

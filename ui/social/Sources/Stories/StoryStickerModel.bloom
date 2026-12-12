@@ -5,6 +5,8 @@
 
 /// A story card's width over its height.
 public let STORY_RATIO = 0.5625
+/// A sticker's side: 96.
+let STORY_STICKER = 96.0
 
 /// The frame width a sticker's natural size is drawn for: 360. A frame `w` wide draws it `w / 360` as large.
 public let STORY_STICKER_FRAME = 360.0

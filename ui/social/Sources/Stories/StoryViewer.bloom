@@ -17,18 +17,8 @@
 
 import MediaParts
 
-/// The quick reactions over the reply field.
-public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
-/// The author row's picture: 32.
-let STORY_AUTHOR_AVATAR = 32.0
-/// A sticker's side: 96.
-let STORY_STICKER = 96.0
-/// A wide window's column, the card over its bar, width over height: a card near 9:16 over the bar at a window's usual heights.
-let STORY_COLUMN_RATIO = 0.52
 /// The shade under the chrome at the card's top: 120.
 let STORY_SCRIM = 120.0
-/// The name's bar in a waiting page's author row: 96.
-let STORY_WAITING_NAME_WIDTH = 96.0
 /// How long the chrome takes to fade away while a story is held, and back: 150 ms.
 let STORY_FADE_MS = 150.0
 
@@ -214,46 +204,6 @@ public struct StoryViewer: View {
       reacting = false
       stopped = false
       if now >= 0 && now < users.count { onUserChange?.(users[now].id) }
-    }
-  }
-}
-
-/// A page whose stories are still on their way: the card's skeleton where the story will be, the author row's over it, laid out as
-/// a person's page is (`StoryPage`) so the story takes its place without a jump.
-struct StoryWaitingPage: View {
-  let wide: Bool
-  let responses: Bool
-  let insets: EdgeInsets
-
-  func card() -> View {
-    ZStack {
-      HStack(alignment: .center, spacing: .sm) {
-        Skeleton("circle").frame(width: STORY_AUTHOR_AVATAR, height: STORY_AUTHOR_AVATAR)
-        Skeleton("text").font(.sm).frame(width: STORY_WAITING_NAME_WIDTH)
-      }
-      .padding(.horizontal, .md)
-      .padding(.top, .lg)
-      .layerAlignment(x: 0.0, y: 0.0)
-    }
-    .frame(width: .full, height: .full)
-    .background(.black)
-    .corner(.md)
-    .clipped()
-  }
-
-  var body: some View {
-    if wide {
-      ZStack { card().frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO) }
-      .alignment(.center)
-      .padding(.vertical, .xl)
-      .frame(width: .full, height: .full)
-      .accessibilityHidden(true)
-    } else {
-      card()
-      .padding(.top, insets.top)
-      .padding(.bottom, insets.bottom)
-      .frame(width: .full, height: .full)
-      .accessibilityHidden(true)
     }
   }
 }

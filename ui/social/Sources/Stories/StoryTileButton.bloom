@@ -2,6 +2,8 @@
 // search result), pressed to watch it full screen, unfolding from the card and folding back into it, as the ring and the tray open
 // theirs (`StoryPresentation`). The app hands it the person with the stories it opens (often the one), and draws the card itself.
 
+import lazy { StoryViewer } from "./StoryViewer"
+
 /// `content` opening `user`'s stories, from its first unseen, when pressed.
 ///
 ///     StoryTileButton(user: StoryUser(id: story.id, name: name, items: [item]), content: StoryThumbnail(item: item), label: name)
@@ -45,17 +47,19 @@ public struct StoryTileButton: View {
       scope: scope,
       label: String(localized: "stories.viewer", defaultValue: "Stories"),
       onDismiss: { close() },
-      viewer: StoryViewer(
-        users: shown,
-        start: user.id,
-        reactions: reactions,
-        onClose: { close() },
-        onSeen: onSeen,
-        onReply: onReply,
-        onReact: onReact,
-        onLike: onLike,
-        onOverlay: onOverlay,
-      ),
+      viewer: Deferred {
+        StoryViewer(
+          users: shown,
+          start: user.id,
+          reactions: reactions,
+          onClose: { close() },
+          onSeen: onSeen,
+          onReply: onReply,
+          onReact: onReact,
+          onLike: onLike,
+          onOverlay: onOverlay,
+        )
+      } placeholder: { StoryViewerPlaceholder() },
     )
   }
 }

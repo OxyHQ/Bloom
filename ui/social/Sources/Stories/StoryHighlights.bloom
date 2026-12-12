@@ -13,6 +13,8 @@
 // (`storyHighlightReel`, the viewer's `responses: false`); its "…" menu is the app's (on the reader's own: edit, remove from the
 // highlight, delete).
 
+import lazy { StoryViewer } from "./StoryViewer"
+
 /// The highlights the skeleton draws.
 let STORY_HIGHLIGHT_SKELETON_TILES = 4
 
@@ -146,19 +148,21 @@ public struct StoryHighlights: View {
       scope: scope,
       label: String(localized: "stories.highlights", defaultValue: "Highlights"),
       onDismiss: { close() },
-      viewer: StoryViewer(
-        users: storyHighlightReels(highlights, reels: read(), own: own),
-        start: opening,
-        menu: menu,
-        ownMenu: ownMenu,
-        responses: false,
-        waiting: storyHighlightsWaiting(highlights, reels: read()),
-        onClose: { close() },
-        onMenu: { _, item, action in onMenu?(open, item, action) },
-        onOverlay: { _, item, overlay in onOverlay?(open, item, overlay) },
-        // The highlight in front is the app's to read (and its neighbours), and the one the viewer folds back into on close.
-        onUserChange: { id in open = id },
-      ),
+      viewer: Deferred {
+        StoryViewer(
+          users: storyHighlightReels(highlights, reels: read(), own: own),
+          start: opening,
+          menu: menu,
+          ownMenu: ownMenu,
+          responses: false,
+          waiting: storyHighlightsWaiting(highlights, reels: read()),
+          onClose: { close() },
+          onMenu: { _, item, action in onMenu?(open, item, action) },
+          onOverlay: { _, item, overlay in onOverlay?(open, item, overlay) },
+          // The highlight in front is the app's to read (and its neighbours), and the one the viewer folds back into on close.
+          onUserChange: { id in open = id },
+        )
+      } placeholder: { StoryViewerPlaceholder(responses: false) },
     )
   }
 }

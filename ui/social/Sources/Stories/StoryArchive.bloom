@@ -6,6 +6,8 @@
 // The archive reads nothing: the app hands it the stories it has read, newest first, and reads more (`onMore`) as the grid's end
 // comes into view.
 
+import lazy { StoryViewer } from "./StoryViewer"
+
 /// A person's archive, with the viewer it opens.
 ///
 ///     StoryArchive(owner: me, items: archive, more: hasMore, onMore: { loadMore() }, ownMenu: menu, onMenu: { item, action in act(item, action) })
@@ -55,15 +57,17 @@ public struct StoryArchive: View {
       scope: scope,
       label: String(localized: "stories.archive", defaultValue: "Archive"),
       onDismiss: { close() },
-      viewer: StoryViewer(
-        users: [storyArchiveReel(owner, items: items, from: opening)],
-        start: owner.id,
-        ownMenu: ownMenu,
-        responses: false,
-        onClose: { close() },
-        onMenu: { _, item, action in onMenu?(item, action) },
-        onOverlay: { _, item, overlay in onOverlay?(item, overlay) },
-      ),
+      viewer: Deferred {
+        StoryViewer(
+          users: [storyArchiveReel(owner, items: items, from: opening)],
+          start: owner.id,
+          ownMenu: ownMenu,
+          responses: false,
+          onClose: { close() },
+          onMenu: { _, item, action in onMenu?(item, action) },
+          onOverlay: { _, item, overlay in onOverlay?(item, overlay) },
+        )
+      } placeholder: { StoryViewerPlaceholder(responses: false) },
     )
   }
 }

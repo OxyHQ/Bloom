@@ -3,6 +3,8 @@
 // tray's same presentation, for one person). With no stories it is the avatar alone and takes no press. The viewer shows the person
 // as they were when it opened, as the tray's does.
 
+import lazy { StoryViewer } from "./StoryViewer"
+
 /// A person's avatar that opens their stories.
 ///
 ///     StoryRingButton(user: person, size: 80.0, onSeen: { user, item in markSeen(user, item) })
@@ -76,22 +78,24 @@ public struct StoryRingButton: View {
       scope: scope,
       label: String(localized: "stories.viewer", defaultValue: "Stories"),
       onDismiss: { close() },
-      viewer: StoryViewer(
-        users: shown,
-        start: user.id,
-        menu: menu,
-        ownMenu: ownMenu,
-        reactions: reactions,
-        onClose: { close() },
-        onSeen: onSeen,
-        onReply: onReply,
-        onReact: onReact,
-        onLike: onLike,
-        onShare: onShare,
-        onMenu: onMenu,
-        onViewers: onViewers,
-        onOverlay: onOverlay,
-      ),
+      viewer: Deferred {
+        StoryViewer(
+          users: shown,
+          start: user.id,
+          menu: menu,
+          ownMenu: ownMenu,
+          reactions: reactions,
+          onClose: { close() },
+          onSeen: onSeen,
+          onReply: onReply,
+          onReact: onReact,
+          onLike: onLike,
+          onShare: onShare,
+          onMenu: onMenu,
+          onViewers: onViewers,
+          onOverlay: onOverlay,
+        )
+      } placeholder: { StoryViewerPlaceholder() },
     )
   }
 }
