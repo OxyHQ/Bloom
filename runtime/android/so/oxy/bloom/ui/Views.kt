@@ -202,16 +202,29 @@ fun VStack(
   horizontalSpacing: Dp? = null,
   verticalSpacing: Dp? = null,
   hoverHighlight: Boolean? = null,
+  // `.axis(.horizontal)`, or one a breakpoint's variant sets (`.when(.lg) { v in v.axis(.horizontal) }`): the same children side
+  // by side, as the DOM's flex direction turns; the alignment is then across the row (leading is its top).
+  axis: Axis = Axis.vertical,
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val gap = verticalSpacing ?: spacing
   val modifier = (if (fitContent) modifier.width(IntrinsicSize.Max) else modifier).hoverWash(hoverHighlight)
-  val across = when (alignment) {
-    HAlign.center -> Alignment.CenterHorizontally
-    HAlign.trailing, HAlign.end -> Alignment.End
-    else -> Alignment.Start
+  val column = @Composable {
+    if (axis == Axis.horizontal) {
+      val across = when (alignment) {
+        HAlign.center -> Alignment.CenterVertically
+        HAlign.trailing, HAlign.end -> Alignment.Bottom
+        else -> Alignment.Top
+      }
+      FlexRow(horizontalSpacing ?: spacing, across, modifier, justify = justify) { with(FlexColumnScope) { content() } }
+    } else {
+      val across = when (alignment) {
+        HAlign.center -> Alignment.CenterHorizontally
+        HAlign.trailing, HAlign.end -> Alignment.End
+        else -> Alignment.Start
+      }
+      FlexColumn(verticalSpacing ?: spacing, across, modifier, justify = justify, content = content)
+    }
   }
-  val column = @Composable { FlexColumn(gap, across, modifier, justify = justify, content = content) }
   if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
 }
 
@@ -234,8 +247,25 @@ fun HStack(
   horizontalSpacing: Dp? = null,
   verticalSpacing: Dp? = null,
   hoverHighlight: Boolean? = null,
+  // `.axis(.vertical)`, or one a breakpoint's variant sets: the same children one under another, as the DOM's flex direction
+  // turns; the alignment is then across the column (top is its leading edge).
+  axis: Axis = Axis.horizontal,
   content: @Composable RowScope.() -> Unit,
 ) {
+  if (axis == Axis.vertical) {
+    val acrossColumn = when (alignment) {
+      VAlign.center -> Alignment.CenterHorizontally
+      VAlign.bottom, VAlign.end -> Alignment.End
+      else -> Alignment.Start
+    }
+    val column = @Composable {
+      FlexColumn(verticalSpacing ?: spacing, acrossColumn, modifier.hoverWash(hoverHighlight), justify = justify) {
+        with(FlexRowScope) { content() }
+      }
+    }
+    if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
+    return
+  }
   val modifier = modifier.hoverWash(hoverHighlight)
   val gap = horizontalSpacing ?: spacing
   val lines = verticalSpacing ?: spacing
