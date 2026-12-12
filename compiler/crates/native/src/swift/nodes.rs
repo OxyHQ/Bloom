@@ -67,7 +67,21 @@ pub fn takes_children(name: &str) -> bool {
         )
 }
 
-/// Whether `name` is one of BloomUI's token sets (`IconSize`, `Font`): `Tokens.IconSize` on Swift.
+/// Whether `name` is one of BloomUI's token sets (`IconSize`, `Font`, `DurationToken`): `Tokens.IconSize` on Swift.
 pub fn is_token_type(name: &str) -> bool {
-    table::TOKEN_TYPES.binary_search(&name).is_ok()
+    token_enum(name).is_some()
+}
+
+/// The `Tokens` enum of a token type: its own name (`IconSize`), or the set's where the Bloom type is renamed (`DurationToken` is
+/// `Tokens.Duration`, the standard library holding `Duration`).
+pub fn token_enum(name: &str) -> Option<String> {
+    if let Some((set, _)) = bloom_lang::backend::RENAMED_TOKEN_TYPES.iter().find(|(_, n)| *n == name) {
+        let mut c = set.chars();
+        return c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str());
+    }
+    let renamed_away = bloom_lang::backend::RENAMED_TOKEN_TYPES.iter().any(|(set, _)| {
+        let mut c = set.chars();
+        c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).as_deref() == Some(name)
+    });
+    (!renamed_away && table::TOKEN_TYPES.binary_search(&name).is_ok()).then(|| name.to_string())
 }

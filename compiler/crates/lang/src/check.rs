@@ -918,6 +918,8 @@ pub struct Checker<'o> {
     deferred_depth: usize,
     /// The body's root chain may carry `.task`.
     task_allowed: bool,
+    /// The next `builder` is a branch of a root view (`child`'s `if`/`switch`): its view takes a `.task` as the root's does.
+    branch_root: bool,
     /// Spans already reported: one error per place.
     reported: HashSet<Span>,
     /// Expressions optional only because a `?.` before them in their chain was `none`:
@@ -1172,6 +1174,7 @@ impl<'o> Checker<'o> {
             was_hook: false,
             deferred_depth: 0,
             task_allowed: false,
+            branch_root: false,
             reported: HashSet::default(),
             chained: HashSet::default(),
             ref_object: false,
@@ -7531,9 +7534,18 @@ impl<'o> Checker<'o> {
 
     /// A builder's lines (spec 7.2): views, `if`, `match`, `for` and `let`.
     fn builder(&mut self, stmts: &[Stmt]) {
+        // A branch of the body's root view (`if on { Row().task { … } } else { … }`): its own root view is the body's while it is
+        // drawn, and takes a `.task` and an `.onChange` as the body's root does (each backend starts them with the branch).
+        let root = std::mem::take(&mut self.branch_root);
         self.push();
         for stmt in stmts {
-            self.builder_line(stmt);
+            if root && matches!(stmt.kind, StmtKind::Expr(_)) {
+                self.task_allowed = true;
+                self.builder_line(stmt);
+                self.task_allowed = false;
+            } else {
+                self.builder_line(stmt);
+            }
         }
         self.pop();
     }
@@ -7573,9 +7585,12 @@ impl<'o> Checker<'o> {
     fn child(&mut self, expr: &Expr) {
         match &expr.kind {
             ExprKind::If(if_expr) => {
+                // A root `if` (the body's, or a root branch's): each branch's view is a root too.
+                let root = std::mem::take(&mut self.task_allowed);
                 self.record(expr, Ty::View(None));
                 self.push();
                 self.cond(&if_expr.cond);
+                self.branch_root = root;
                 self.builder(&if_expr.then.stmts);
                 self.pop();
                 // The `else` narrows where the test fails, as an `if`'s value does
@@ -7585,20 +7600,31 @@ impl<'o> Checker<'o> {
                     self.narrow(test, BinaryOp::Eq, BinaryOp::Or);
                 }
                 match if_expr.otherwise.as_deref() {
-                    Some(Else::If(next)) => self.child(next),
-                    Some(Else::Block(block)) => self.builder(&block.stmts),
+                    Some(Else::If(next)) => {
+                        self.task_allowed = root;
+                        self.child(next);
+                        self.task_allowed = false;
+                    }
+                    Some(Else::Block(block)) => {
+                        self.branch_root = root;
+                        self.builder(&block.stmts);
+                    }
                     None => {}
                 }
                 self.pop();
             }
             ExprKind::Match(m) => {
+                let root = std::mem::take(&mut self.task_allowed);
                 self.record(expr, Ty::View(None));
                 self.match_arms(m, expr.span, &mut |checker, body| match body {
                     ArmBody::Expr(e) => {
+                        checker.task_allowed = root;
                         checker.child(e);
+                        checker.task_allowed = false;
                         Ty::View(None)
                     }
                     ArmBody::Block(b) => {
+                        checker.branch_root = root;
                         checker.builder(&b.stmts);
                         Ty::View(None)
                     }

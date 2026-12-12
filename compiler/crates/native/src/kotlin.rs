@@ -9593,6 +9593,18 @@ impl<'a> Emitter<'a> {
     }
 
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
+        // `.background(.card, .center)`: a colour fills the whole box, which its alignment does not place (it places a view
+        // background, the web's `background-position`): the colour alone. It was written as the fill's corner, and kotlinc refused it.
+        if name == "background"
+            && let [color, alignment] = call.args.as_slice()
+            && color.label.is_none()
+            && alignment.label.is_none()
+            && !matches!(self.ty_of(&color.value), Some(Ty::View(_)))
+        {
+            let mut colour = call.clone();
+            colour.args.truncate(1);
+            return self.layout_modifier(node, name, &colour);
+        }
         // `.allowsHitTesting(false)`; `.children` is the view's presses and its children's, as `true`.
         if name == "allowsHitTesting" {
             let v = match call.args.first().map(|a| &a.value) {
@@ -10367,34 +10379,82 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The class a parameter's tokens are read from: the node's own (`token_class`), else the class of the token set the value is
+    /// typed as (`token_set_class`: the runtime's own or `TokenTypes.kt`'s), never a `Tokens` nothing declares (`.ring(.primary)`
+    /// and a table's widths named it, and kotlinc refused the app).
+    fn param_token_class(&self, node: &str, param: &str, value: &Expr, token: &str) -> String {
+        let class = length_or_space(token_class(node, param), token);
+        if class != "Tokens" {
+            return class.to_string();
+        }
+        match self.ty_of(value).map(|t| match t {
+            Ty::Option(inner) => inner.as_ref(),
+            t => t,
+        }) {
+            Some(Ty::Strings(set)) if set.token => {
+                let class = token_set_class(&set.name);
+                if class == "Length" && !matches!(token, "full" | "auto" | "fit") {
+                    "Space".to_string()
+                } else {
+                    class
+                }
+            }
+            _ => class.to_string(),
+        }
+    }
+
     fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
         if let Some(token) = self.file.checked.swift_tokens.get(&value.id).cloned() {
-            let class = length_or_space(token_class(node, param), &token);
+            let class = self.param_token_class(node, param, value, &token);
+            if class == "Tokens" {
+                return self.unsupported(
+                    value.span,
+                    format!("the token `{token}` of `{node}`'s `.{param}` (no class holds it on Android)"),
+                );
+            }
             return match token.split_once('/') {
                 Some((role, pct)) => {
                     let alpha = opacity_fraction(pct).unwrap_or(1.0);
                     format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                 }
-                None => token_value(class, &token),
+                None => token_value(&class, &token),
             };
         }
         match &value.kind {
             ExprKind::ImplicitMember(m) => {
-                token_value(length_or_space(token_class(node, param), &m.name), &m.name)
+                let class = self.param_token_class(node, param, value, &m.name);
+                if class == "Tokens" {
+                    return self.unsupported(
+                        value.span,
+                        format!(
+                            "the token `{}` of `{node}`'s `.{param}` (no class holds it on Android)",
+                            m.name
+                        ),
+                    );
+                }
+                token_value(&class, &m.name)
             }
             ExprKind::Str { parts, .. }
                 if self.text_tokens
                     && let [StrPart::Text(token)] = parts.as_slice() =>
             {
-                let class = length_or_space(token_class(node, param), token);
+                let class = self.param_token_class(node, param, value, token);
+                if class == "Tokens" {
+                    return self.unsupported(
+                        value.span,
+                        format!(
+                            "the token `{token}` of `{node}`'s `.{param}` (no class holds it on Android)"
+                        ),
+                    );
+                }
                 match token.split_once('/') {
                     Some((role, pct)) => {
                         let alpha = opacity_fraction(pct).unwrap_or(1.0);
                         format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
                     }
-                    None => token_value(class, token),
+                    None => token_value(&class, token),
                 }
             }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
@@ -15962,12 +16022,10 @@ fn token_set_class(set: &str) -> String {
     if is_generated_class(set, &class) { format!("{TOKENS_PACKAGE}.{class}") } else { class }
 }
 
-/// Whether the set's class (`runtime_token_class`) is `TokenTypes.kt`'s: the runtime has none, it holds itself (not a
-/// `Dp` or a `TextStyle`), and the standard library does not take the name.
+/// Whether the set's class (`runtime_token_class`) is `TokenTypes.kt`'s: the runtime has none, and it holds itself (not a `Dp` or
+/// a `TextStyle`).
 fn is_generated_class(set: &str, class: &str) -> bool {
-    held_type(class, set).is_none()
-        && !STDLIB_TYPES.contains(&class)
-        && !crate::android::runtime_declares(class)
+    held_type(class, set).is_none() && !crate::android::runtime_declares(class)
 }
 
 /// What a runtime token object's constants are, where they are not the class itself.
@@ -16005,7 +16063,8 @@ fn runtime_token_class(set: &str) -> String {
         "textAlign" => "TextAlignment".into(),
         // A ZStack's `.alignment("bottom")`, written as a string: the runtime's `Align`, as `.alignment(.bottom)` is.
         "overlayAlignment" => "Align".into(),
-        other => upper_first(other),
+        // The set's Bloom type (`duration` is `DurationToken`, the standard library holding `Duration`).
+        other => bloom_lang::backend::token_type_name(other),
     }
 }
 
@@ -16167,11 +16226,6 @@ pub fn token_value_type(set: &str) -> String {
     let class = runtime_token_class(set);
     held_type(&class, set).map(str::to_string).unwrap_or_else(|| token_set_class(set))
 }
-
-/// The token types whose name is a standard library type, which the language means by that name (`Duration` is the standard
-/// library's, whose `.fast` the token set's modifiers also take): no class of their own, which two wildcard imports would make
-/// ambiguous. `tests/kotlin_token_types.rs` holds this to the standard library's public types.
-pub const STDLIB_TYPES: &[&str] = &["Duration"];
 
 /// Whether `TokenTypes.kt` declares the class of the token set `set` (the runtime has none of its own).
 pub fn generated_token_set(set: &str) -> bool {

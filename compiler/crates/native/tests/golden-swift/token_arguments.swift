@@ -19,1325 +19,2146 @@ import struct SwiftUI.ForEach
 import struct SwiftUI.Group
 import struct SwiftUI.Spacer
 
+nonisolated public struct Face: Equatable, Sendable {
+  public let id: String
+  public let name: String
+
+  public init(id: String, name: String) {
+    self.id = id
+    self.name = name
+  }
+}
+
 public struct Written0: View {
   let v: Tokens.Edge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPadding(.all, .none)
   }
 
-  public init(v: Tokens.Edge) {
+  public init(v: Tokens.Edge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed0: View {
   let v: Tokens.Edge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPadding(v, .none)
   }
 
-  public init(v: Tokens.Edge) {
+  public init(v: Tokens.Edge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written1: View {
   let v: Tokens.Padding
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPadding(.all, .none)
   }
 
-  public init(v: Tokens.Padding) {
+  public init(v: Tokens.Padding, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed1: View {
   let v: Tokens.Padding
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPadding(.all, v)
   }
 
-  public init(v: Tokens.Padding) {
+  public init(v: Tokens.Padding, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written2: View {
   let v: Tokens.PhysicalEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSafeAreaPadding(.all, .device)
   }
 
-  public init(v: Tokens.PhysicalEdge) {
+  public init(v: Tokens.PhysicalEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed2: View {
   let v: Tokens.PhysicalEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSafeAreaPadding(v, .device)
   }
 
-  public init(v: Tokens.PhysicalEdge) {
+  public init(v: Tokens.PhysicalEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written3: View {
   let v: Tokens.SafeArea
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSafeAreaPadding(.all, .device)
   }
 
-  public init(v: Tokens.SafeArea) {
+  public init(v: Tokens.SafeArea, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed3: View {
   let v: Tokens.SafeArea
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSafeAreaPadding(.all, v)
   }
 
-  public init(v: Tokens.SafeArea) {
+  public init(v: Tokens.SafeArea, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written4: View {
   let v: Tokens.Shrink
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomShrink(.never)
   }
 
-  public init(v: Tokens.Shrink) {
+  public init(v: Tokens.Shrink, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed4: View {
   let v: Tokens.Shrink
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomShrink(v)
   }
 
-  public init(v: Tokens.Shrink) {
+  public init(v: Tokens.Shrink, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written5: View {
   let v: Tokens.Alignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAlignSelf(.start)
   }
 
-  public init(v: Tokens.Alignment) {
+  public init(v: Tokens.Alignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed5: View {
   let v: Tokens.Alignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAlignSelf(v)
   }
 
-  public init(v: Tokens.Alignment) {
+  public init(v: Tokens.Alignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written6: View {
   let v: Tokens.StickyEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSticky(.top)
   }
 
-  public init(v: Tokens.StickyEdge) {
+  public init(v: Tokens.StickyEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed6: View {
   let v: Tokens.StickyEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomSticky(v)
   }
 
-  public init(v: Tokens.StickyEdge) {
+  public init(v: Tokens.StickyEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written7: View {
   let v: Tokens.Cursor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCursor(.auto)
   }
 
-  public init(v: Tokens.Cursor) {
+  public init(v: Tokens.Cursor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed7: View {
   let v: Tokens.Cursor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCursor(v)
   }
 
-  public init(v: Tokens.Cursor) {
+  public init(v: Tokens.Cursor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written8: View {
   let v: Tokens.ZIndex
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomZIndex(.base)
   }
 
-  public init(v: Tokens.ZIndex) {
+  public init(v: Tokens.ZIndex, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed8: View {
   let v: Tokens.ZIndex
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomZIndex(v)
   }
 
-  public init(v: Tokens.ZIndex) {
+  public init(v: Tokens.ZIndex, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written9: View {
   let v: Tokens.Length
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBasis(.none)
   }
 
-  public init(v: Tokens.Length) {
+  public init(v: Tokens.Length, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed9: View {
   let v: Tokens.Length
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBasis(v)
   }
 
-  public init(v: Tokens.Length) {
+  public init(v: Tokens.Length, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written10: View {
   let v: Tokens.Flex
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomFlex(.auto)
   }
 
-  public init(v: Tokens.Flex) {
+  public init(v: Tokens.Flex, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed10: View {
   let v: Tokens.Flex
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomFlex(v)
   }
 
-  public init(v: Tokens.Flex) {
+  public init(v: Tokens.Flex, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written11: View {
   let v: Tokens.Edge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomMargin(.all, .none)
   }
 
-  public init(v: Tokens.Edge) {
+  public init(v: Tokens.Edge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed11: View {
   let v: Tokens.Edge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomMargin(v, .none)
   }
 
-  public init(v: Tokens.Edge) {
+  public init(v: Tokens.Edge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written12: View {
   let v: Tokens.Margin
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomMargin(.all, .none)
   }
 
-  public init(v: Tokens.Margin) {
+  public init(v: Tokens.Margin, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed12: View {
   let v: Tokens.Margin
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomMargin(.all, v)
   }
 
-  public init(v: Tokens.Margin) {
+  public init(v: Tokens.Margin, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written13: View {
   let v: Tokens.Scale
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScale(.dip)
   }
 
-  public init(v: Tokens.Scale) {
+  public init(v: Tokens.Scale, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed13: View {
   let v: Tokens.Scale
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScale(v)
   }
 
-  public init(v: Tokens.Scale) {
+  public init(v: Tokens.Scale, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written14: View {
   let v: Tokens.HitTesting
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAllowsHitTesting(.children)
   }
 
-  public init(v: Tokens.HitTesting) {
+  public init(v: Tokens.HitTesting, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed14: View {
   let v: Tokens.HitTesting
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAllowsHitTesting(v)
   }
 
-  public init(v: Tokens.HitTesting) {
+  public init(v: Tokens.HitTesting, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written15: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomBackground(.foreground, .center)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed15: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomBackground(v, .center)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written16: View {
+  let v: Tokens.OverlayAlignment
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomBackground(.foreground, .center)
+  }
+
+  public init(v: Tokens.OverlayAlignment, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed16: View {
+  let v: Tokens.OverlayAlignment
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomBackground(.foreground, v)
+  }
+
+  public init(v: Tokens.OverlayAlignment, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written18: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(.foreground, .hairline, .all)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed18: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(v, .hairline, .all)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written19: View {
   let v: Tokens.BorderWidth
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(.foreground, .hairline, .all)
   }
 
-  public init(v: Tokens.BorderWidth) {
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed19: View {
   let v: Tokens.BorderWidth
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(.foreground, v, .all)
   }
 
-  public init(v: Tokens.BorderWidth) {
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written20: View {
   let v: Tokens.BorderEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(.foreground, .hairline, .all)
   }
 
-  public init(v: Tokens.BorderEdge) {
+  public init(v: Tokens.BorderEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed20: View {
   let v: Tokens.BorderEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorder(.foreground, .hairline, v)
   }
 
-  public init(v: Tokens.BorderEdge) {
+  public init(v: Tokens.BorderEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written22: View {
   let v: Tokens.BorderStyle
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorderStyle(.solid)
   }
 
-  public init(v: Tokens.BorderStyle) {
+  public init(v: Tokens.BorderStyle, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed22: View {
   let v: Tokens.BorderStyle
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomBorderStyle(v)
   }
 
-  public init(v: Tokens.BorderStyle) {
+  public init(v: Tokens.BorderStyle, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written23: View {
+  let v: Tokens.Ring
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(.foreground, .hairline, .none)
+  }
+
+  public init(v: Tokens.Ring, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed23: View {
+  let v: Tokens.Ring
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(v, .hairline, .none)
+  }
+
+  public init(v: Tokens.Ring, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written24: View {
+  let v: Tokens.BorderWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(.foreground, .hairline, .none)
+  }
+
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed24: View {
+  let v: Tokens.BorderWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(.foreground, v, .none)
+  }
+
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written25: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(.foreground, .hairline, .none)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed25: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomRing(.foreground, .hairline, v)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written26: View {
   let v: Tokens.Corner
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCorner(.none, .all)
   }
 
-  public init(v: Tokens.Corner) {
+  public init(v: Tokens.Corner, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed26: View {
   let v: Tokens.Corner
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCorner(v, .all)
   }
 
-  public init(v: Tokens.Corner) {
+  public init(v: Tokens.Corner, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written27: View {
   let v: Tokens.CornerSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCorner(.none, .all)
   }
 
-  public init(v: Tokens.CornerSide) {
+  public init(v: Tokens.CornerSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed27: View {
   let v: Tokens.CornerSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomCorner(.none, v)
   }
 
-  public init(v: Tokens.CornerSide) {
+  public init(v: Tokens.CornerSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written29: View {
   let v: Tokens.Opacity
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomOpacity(.transparent)
   }
 
-  public init(v: Tokens.Opacity) {
+  public init(v: Tokens.Opacity, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed29: View {
   let v: Tokens.Opacity
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomOpacity(v)
   }
 
-  public init(v: Tokens.Opacity) {
+  public init(v: Tokens.Opacity, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written31: View {
   let v: Tokens.Corner
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAliaLight(.none)
   }
 
-  public init(v: Tokens.Corner) {
+  public init(v: Tokens.Corner, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed31: View {
   let v: Tokens.Corner
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAliaLight(v)
   }
 
-  public init(v: Tokens.Corner) {
+  public init(v: Tokens.Corner, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written32: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomForeground(.foreground)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed32: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomForeground(v)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written33: View {
   let v: Tokens.Font
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomFont(.largeTitle)
   }
 
-  public init(v: Tokens.Font) {
+  public init(v: Tokens.Font, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed33: View {
   let v: Tokens.Font
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomFont(v)
   }
 
-  public init(v: Tokens.Font) {
+  public init(v: Tokens.Font, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written34: View {
   let v: Tokens.Weight
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomWeight(.light)
   }
 
-  public init(v: Tokens.Weight) {
+  public init(v: Tokens.Weight, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed34: View {
   let v: Tokens.Weight
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomWeight(v)
   }
 
-  public init(v: Tokens.Weight) {
+  public init(v: Tokens.Weight, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written35: View {
   let v: Tokens.Leading
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomLeading(.tight)
   }
 
-  public init(v: Tokens.Leading) {
+  public init(v: Tokens.Leading, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed35: View {
   let v: Tokens.Leading
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomLeading(v)
   }
 
-  public init(v: Tokens.Leading) {
+  public init(v: Tokens.Leading, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written36: View {
   let v: Tokens.Tracking
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomTracking(.tight)
   }
 
-  public init(v: Tokens.Tracking) {
+  public init(v: Tokens.Tracking, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Passed36: View {
   let v: Tokens.Tracking
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomTracking(v)
   }
 
-  public init(v: Tokens.Tracking) {
+  public init(v: Tokens.Tracking, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written37: View {
+  let v: Tokens.Duration
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomOnLongPress({
+      }, .instant)
+  }
+
+  public init(v: Tokens.Duration, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed37: View {
+  let v: Tokens.Duration
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Text("x")
+    .bloomOnLongPress({
+      }, v)
+  }
+
+  public init(v: Tokens.Duration, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written38: View {
   let v: Tokens.Opacity
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPressFade(.transparent)
   }
 
-  public init(v: Tokens.Opacity) {
+  public init(v: Tokens.Opacity, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed37: View {
+public struct Passed38: View {
   let v: Tokens.Opacity
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPressFade(v)
   }
 
-  public init(v: Tokens.Opacity) {
+  public init(v: Tokens.Opacity, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written38: View {
+public struct Written39: View {
   let v: Tokens.Role
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
   }
 
-  public init(v: Tokens.Role) {
+  public init(v: Tokens.Role, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed38: View {
+public struct Passed39: View {
   let v: Tokens.Role
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomRole(v)
   }
 
-  public init(v: Tokens.Role) {
+  public init(v: Tokens.Role, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written39: View {
+public struct Written40: View {
   let v: Tokens.LiveRegion
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomLiveRegion(.polite)
   }
 
-  public init(v: Tokens.LiveRegion) {
+  public init(v: Tokens.LiveRegion, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed39: View {
+public struct Passed40: View {
   let v: Tokens.LiveRegion
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomLiveRegion(v)
   }
 
-  public init(v: Tokens.LiveRegion) {
+  public init(v: Tokens.LiveRegion, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written40: View {
+public struct Written41: View {
   let v: Tokens.PhysicalEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomHitSlop(.all, .none)
   }
 
-  public init(v: Tokens.PhysicalEdge) {
+  public init(v: Tokens.PhysicalEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed40: View {
+public struct Passed41: View {
   let v: Tokens.PhysicalEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomHitSlop(v, .none)
   }
 
-  public init(v: Tokens.PhysicalEdge) {
+  public init(v: Tokens.PhysicalEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written41: View {
+public struct Written42: View {
   let v: Tokens.HitSlop
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomHitSlop(.all, .none)
   }
 
-  public init(v: Tokens.HitSlop) {
+  public init(v: Tokens.HitSlop, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed41: View {
+public struct Passed42: View {
   let v: Tokens.HitSlop
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomHitSlop(.all, v)
   }
 
-  public init(v: Tokens.HitSlop) {
+  public init(v: Tokens.HitSlop, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written44: View {
+public struct Written45: View {
   let v: Tokens.Rotation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomRotation(.none)
   }
 
-  public init(v: Tokens.Rotation) {
+  public init(v: Tokens.Rotation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed44: View {
+public struct Passed45: View {
   let v: Tokens.Rotation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomRotation(v)
   }
 
-  public init(v: Tokens.Rotation) {
+  public init(v: Tokens.Rotation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written45: View {
+public struct Written46: View {
   let v: Tokens.Motion
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAnimation(.press)
   }
 
-  public init(v: Tokens.Motion) {
+  public init(v: Tokens.Motion, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed45: View {
+public struct Passed46: View {
   let v: Tokens.Motion
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomAnimation(v)
   }
 
-  public init(v: Tokens.Motion) {
+  public init(v: Tokens.Motion, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written55: View {
+public struct Written57: View {
   let v: Tokens.ScreenScroll
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScreenScroll(.auto)
   }
 
-  public init(v: Tokens.ScreenScroll) {
+  public init(v: Tokens.ScreenScroll, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed55: View {
+public struct Passed57: View {
   let v: Tokens.ScreenScroll
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScreenScroll(v)
   }
 
-  public init(v: Tokens.ScreenScroll) {
+  public init(v: Tokens.ScreenScroll, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written56: View {
+public struct Written58: View {
   let v: Tokens.ChromePlacement
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomTopToolbarPlacement(.inset)
   }
 
-  public init(v: Tokens.ChromePlacement) {
+  public init(v: Tokens.ChromePlacement, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed56: View {
+public struct Passed58: View {
   let v: Tokens.ChromePlacement
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomTopToolbarPlacement(v)
   }
 
-  public init(v: Tokens.ChromePlacement) {
+  public init(v: Tokens.ChromePlacement, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written57: View {
+public struct Written59: View {
   let v: Tokens.ScrollEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScrollEdge(.auto)
   }
 
-  public init(v: Tokens.ScrollEdge) {
+  public init(v: Tokens.ScrollEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed57: View {
+public struct Passed59: View {
   let v: Tokens.ScrollEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScrollEdge(v)
   }
 
-  public init(v: Tokens.ScrollEdge) {
+  public init(v: Tokens.ScrollEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written61: View {
+public struct Written63: View {
   let v: Tokens.ColorPreset
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(preset: .teal)
   }
 
-  public init(v: Tokens.ColorPreset) {
+  public init(v: Tokens.ColorPreset, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed61: View {
+public struct Passed63: View {
   let v: Tokens.ColorPreset
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(preset: v)
   }
 
-  public init(v: Tokens.ColorPreset) {
+  public init(v: Tokens.ColorPreset, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written62: View {
+public struct Written64: View {
   let v: Tokens.ColorVariant
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(variant: .vivid)
   }
 
-  public init(v: Tokens.ColorVariant) {
+  public init(v: Tokens.ColorVariant, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed62: View {
+public struct Passed64: View {
   let v: Tokens.ColorVariant
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(variant: v)
   }
 
-  public init(v: Tokens.ColorVariant) {
+  public init(v: Tokens.ColorVariant, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written63: View {
+public struct Written65: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScreenBackground(.foreground)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed63: View {
+public struct Passed65: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomScreenBackground(v)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written67: View {
+public struct Written69: View {
   let v: Tokens.ColorScopeMode
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(scheme: .light)
   }
 
-  public init(v: Tokens.ColorScopeMode) {
+  public init(v: Tokens.ColorScopeMode, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed67: View {
+public struct Passed69: View {
   let v: Tokens.ColorScopeMode
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomColorScope(scheme: v)
   }
 
-  public init(v: Tokens.ColorScopeMode) {
+  public init(v: Tokens.ColorScopeMode, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written68: View {
+public struct Written70: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPanelGap(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed68: View {
+public struct Passed70: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .bloomPanelGap(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written75: View {
+public struct Written77: View {
   let v: Tokens.TextAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textAlign(.start)
   }
 
-  public init(v: Tokens.TextAlign) {
+  public init(v: Tokens.TextAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed75: View {
+public struct Passed77: View {
   let v: Tokens.TextAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textAlign(v)
   }
 
-  public init(v: Tokens.TextAlign) {
+  public init(v: Tokens.TextAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written76: View {
+public struct Written78: View {
   let v: Tokens.TextCase
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textCase(.uppercase)
   }
 
-  public init(v: Tokens.TextCase) {
+  public init(v: Tokens.TextCase, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed76: View {
+public struct Passed78: View {
   let v: Tokens.TextCase
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textCase(v)
   }
 
-  public init(v: Tokens.TextCase) {
+  public init(v: Tokens.TextCase, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written77: View {
+public struct Written79: View {
   let v: Tokens.WordBreak
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .wordBreak(.all)
   }
 
-  public init(v: Tokens.WordBreak) {
+  public init(v: Tokens.WordBreak, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed77: View {
+public struct Passed79: View {
   let v: Tokens.WordBreak
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .wordBreak(v)
   }
 
-  public init(v: Tokens.WordBreak) {
+  public init(v: Tokens.WordBreak, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written78: View {
+public struct Written80: View {
   let v: TextShadow
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
   }
 
-  public init(v: TextShadow) {
+  public init(v: TextShadow, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed78: View {
+public struct Passed80: View {
   let v: TextShadow
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("x")
     .textShadow(v)
   }
 
-  public init(v: TextShadow) {
+  public init(v: TextShadow, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written80: View {
+public struct Written82: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1346,14 +2167,20 @@ public struct Written80: View {
     .spacing(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed80: View {
+public struct Passed82: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1362,14 +2189,20 @@ public struct Passed80: View {
     .spacing(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written81: View {
+public struct Written83: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1378,14 +2211,20 @@ public struct Written81: View {
     .horizontalSpacing(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed81: View {
+public struct Passed83: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1394,14 +2233,20 @@ public struct Passed81: View {
     .horizontalSpacing(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written82: View {
+public struct Written84: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1410,14 +2255,20 @@ public struct Written82: View {
     .verticalSpacing(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed82: View {
+public struct Passed84: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1426,14 +2277,20 @@ public struct Passed82: View {
     .verticalSpacing(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written85: View {
+public struct Written87: View {
   let v: Tokens.Alignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1442,14 +2299,20 @@ public struct Written85: View {
     .align(.start)
   }
 
-  public init(v: Tokens.Alignment) {
+  public init(v: Tokens.Alignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed85: View {
+public struct Passed87: View {
   let v: Tokens.Alignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1458,14 +2321,20 @@ public struct Passed85: View {
     .align(v)
   }
 
-  public init(v: Tokens.Alignment) {
+  public init(v: Tokens.Alignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written86: View {
+public struct Written88: View {
   let v: Tokens.Justify
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1474,14 +2343,20 @@ public struct Written86: View {
     .justify(.start)
   }
 
-  public init(v: Tokens.Justify) {
+  public init(v: Tokens.Justify, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed86: View {
+public struct Passed88: View {
   let v: Tokens.Justify
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     HStack {
@@ -1490,14 +2365,20 @@ public struct Passed86: View {
     .justify(v)
   }
 
-  public init(v: Tokens.Justify) {
+  public init(v: Tokens.Justify, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written91: View {
+public struct Written93: View {
   let v: Tokens.OverlayAlignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ZStack {
@@ -1506,14 +2387,20 @@ public struct Written91: View {
     .alignment(.center)
   }
 
-  public init(v: Tokens.OverlayAlignment) {
+  public init(v: Tokens.OverlayAlignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed91: View {
+public struct Passed93: View {
   let v: Tokens.OverlayAlignment
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ZStack {
@@ -1522,14 +2409,300 @@ public struct Passed91: View {
     .alignment(v)
   }
 
-  public init(v: Tokens.OverlayAlignment) {
+  public init(v: Tokens.OverlayAlignment, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written105: View {
+public struct Written95: View {
+  let v: Tokens.AvatarSize
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Avatar("", "A")
+    .size(.xs)
+  }
+
+  public init(v: Tokens.AvatarSize, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed95: View {
+  let v: Tokens.AvatarSize
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Avatar("", "A")
+    .size(v)
+  }
+
+  public init(v: Tokens.AvatarSize, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written97: View {
+  let v: Tokens.ShapeName
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Avatar("", "A")
+    .shape(.circle)
+  }
+
+  public init(v: Tokens.ShapeName, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed97: View {
+  let v: Tokens.ShapeName
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Avatar("", "A")
+    .shape(v)
+  }
+
+  public init(v: Tokens.ShapeName, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written100: View {
+  let v: Tokens.AvatarLayout
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .layout(.stack)
+  }
+
+  public init(v: Tokens.AvatarLayout, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed100: View {
+  let v: Tokens.AvatarLayout
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .layout(v)
+  }
+
+  public init(v: Tokens.AvatarLayout, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written101: View {
+  let v: Tokens.AvatarOverflow
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .overflow(.count)
+  }
+
+  public init(v: Tokens.AvatarOverflow, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed101: View {
+  let v: Tokens.AvatarOverflow
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .overflow(v)
+  }
+
+  public init(v: Tokens.AvatarOverflow, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written102: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .ringColor(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed102: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AvatarGroup(faces)
+    .ringColor(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written103: View {
+  let v: Tokens.BadgeStyle
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Badge()
+    .style(.solid)
+  }
+
+  public init(v: Tokens.BadgeStyle, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed103: View {
+  let v: Tokens.BadgeStyle
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Badge()
+    .style(v)
+  }
+
+  public init(v: Tokens.BadgeStyle, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written106: View {
+  let v: Tokens.ContentFit
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Image("https://example.com/a.png")
+    .contentFit(.cover)
+  }
+
+  public init(v: Tokens.ContentFit, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed106: View {
+  let v: Tokens.ContentFit
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Image("https://example.com/a.png")
+    .contentFit(v)
+  }
+
+  public init(v: Tokens.ContentFit, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written108: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Grid {
@@ -1538,14 +2711,20 @@ public struct Written105: View {
     .minCellWidth(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed105: View {
+public struct Passed108: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Grid {
@@ -1554,14 +2733,20 @@ public struct Passed105: View {
     .minCellWidth(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written106: View {
+public struct Written109: View {
   let v: Tokens.GridFlow
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Grid {
@@ -1570,14 +2755,20 @@ public struct Written106: View {
     .flow(.rows)
   }
 
-  public init(v: Tokens.GridFlow) {
+  public init(v: Tokens.GridFlow, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed106: View {
+public struct Passed109: View {
   let v: Tokens.GridFlow
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Grid {
@@ -1586,14 +2777,20 @@ public struct Passed106: View {
     .flow(v)
   }
 
-  public init(v: Tokens.GridFlow) {
+  public init(v: Tokens.GridFlow, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written107: View {
+public struct Written110: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1602,14 +2799,20 @@ public struct Written107: View {
     .colors(.foreground, .foreground)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed107: View {
+public struct Passed110: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1618,14 +2821,20 @@ public struct Passed107: View {
     .colors(v, .foreground)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written108: View {
+public struct Written111: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1634,14 +2843,20 @@ public struct Written108: View {
     .colors(.foreground, .foreground)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed108: View {
+public struct Passed111: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1650,14 +2865,20 @@ public struct Passed108: View {
     .colors(.foreground, v)
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written109: View {
+public struct Written112: View {
   let v: Tokens.LinkTone
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1666,14 +2887,20 @@ public struct Written109: View {
     .linkTone(.primary)
   }
 
-  public init(v: Tokens.LinkTone) {
+  public init(v: Tokens.LinkTone, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed109: View {
+public struct Passed112: View {
   let v: Tokens.LinkTone
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Button {
@@ -1682,14 +2909,300 @@ public struct Passed109: View {
     .linkTone(v)
   }
 
-  public init(v: Tokens.LinkTone) {
+  public init(v: Tokens.LinkTone, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written115: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .fill(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed115: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .fill(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written116: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .stroke(.foreground, .hairline)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed116: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .stroke(v, .hairline)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written117: View {
+  let v: Tokens.BorderWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .stroke(.foreground, .hairline)
+  }
+
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed117: View {
+  let v: Tokens.BorderWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomShape("heart")
+    .stroke(.foreground, v)
+  }
+
+  public init(v: Tokens.BorderWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written119: View {
+  let v: Tokens.ShapeName
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomMenuItem("Payouts")
+    .avatar(nil, .circle)
+  }
+
+  public init(v: Tokens.ShapeName, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed119: View {
+  let v: Tokens.ShapeName
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomMenuItem("Payouts")
+    .avatar(nil, v)
+  }
+
+  public init(v: Tokens.ShapeName, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written120: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomMenuItem("Payouts")
+    .iconForeground(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed120: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    BloomMenuItem("Payouts")
+    .iconForeground(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written121: View {
+  let v: Tokens.DividerStyle
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Divider()
+    .lineStyle(.single)
+  }
+
+  public init(v: Tokens.DividerStyle, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed121: View {
+  let v: Tokens.DividerStyle
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Divider()
+    .lineStyle(v)
+  }
+
+  public init(v: Tokens.DividerStyle, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written122: View {
+  let v: Tokens.DividerAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Divider()
+    .align(.start)
+  }
+
+  public init(v: Tokens.DividerAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed122: View {
+  let v: Tokens.DividerAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Divider()
+    .align(v)
+  }
+
+  public init(v: Tokens.DividerAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written123: View {
   let v: Tokens.DialogPlacement
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1699,14 +3212,20 @@ public struct Written120: View {
       .presentAt(.center))
   }
 
-  public init(v: Tokens.DialogPlacement) {
+  public init(v: Tokens.DialogPlacement, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed120: View {
+public struct Passed123: View {
   let v: Tokens.DialogPlacement
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1716,14 +3235,20 @@ public struct Passed120: View {
       .presentAt(v))
   }
 
-  public init(v: Tokens.DialogPlacement) {
+  public init(v: Tokens.DialogPlacement, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written121: View {
+public struct Written124: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1733,14 +3258,20 @@ public struct Written121: View {
       .bloomPadding(.none))
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed121: View {
+public struct Passed124: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1750,14 +3281,20 @@ public struct Passed121: View {
       .bloomPadding(v))
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written123: View {
+public struct Written126: View {
   let v: Tokens.FloatingSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1767,14 +3304,20 @@ public struct Written123: View {
       .side(.top, .start))
   }
 
-  public init(v: Tokens.FloatingSide) {
+  public init(v: Tokens.FloatingSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed123: View {
+public struct Passed126: View {
   let v: Tokens.FloatingSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1784,14 +3327,20 @@ public struct Passed123: View {
       .side(v, .start))
   }
 
-  public init(v: Tokens.FloatingSide) {
+  public init(v: Tokens.FloatingSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written124: View {
+public struct Written127: View {
   let v: Tokens.FloatingAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1801,14 +3350,20 @@ public struct Written124: View {
       .side(.top, .start))
   }
 
-  public init(v: Tokens.FloatingAlign) {
+  public init(v: Tokens.FloatingAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed124: View {
+public struct Passed127: View {
   let v: Tokens.FloatingAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1818,14 +3373,20 @@ public struct Passed124: View {
       .side(.top, v))
   }
 
-  public init(v: Tokens.FloatingAlign) {
+  public init(v: Tokens.FloatingAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written125: View {
+public struct Written128: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1835,14 +3396,20 @@ public struct Written125: View {
       .sideOffset(.none))
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed125: View {
+public struct Passed128: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1852,14 +3419,20 @@ public struct Passed125: View {
       .sideOffset(v))
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written126: View {
+public struct Written129: View {
   let v: Tokens.Padding
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1869,14 +3442,20 @@ public struct Written126: View {
       .alignOffset(.none))
   }
 
-  public init(v: Tokens.Padding) {
+  public init(v: Tokens.Padding, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed126: View {
+public struct Passed129: View {
   let v: Tokens.Padding
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -1886,14 +3465,20 @@ public struct Passed126: View {
       .alignOffset(v))
   }
 
-  public init(v: Tokens.Padding) {
+  public init(v: Tokens.Padding, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written127: View {
+public struct Written130: View {
   let v: Tokens.TopToolbarPresentation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1901,14 +3486,20 @@ public struct Written127: View {
     .presentation(.floating)
   }
 
-  public init(v: Tokens.TopToolbarPresentation) {
+  public init(v: Tokens.TopToolbarPresentation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed127: View {
+public struct Passed130: View {
   let v: Tokens.TopToolbarPresentation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1916,14 +3507,20 @@ public struct Passed127: View {
     .presentation(v)
   }
 
-  public init(v: Tokens.TopToolbarPresentation) {
+  public init(v: Tokens.TopToolbarPresentation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written128: View {
+public struct Written131: View {
   let v: Tokens.TitleAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1931,14 +3528,20 @@ public struct Written128: View {
     .titleAlign(.start)
   }
 
-  public init(v: Tokens.TitleAlign) {
+  public init(v: Tokens.TitleAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed128: View {
+public struct Passed131: View {
   let v: Tokens.TitleAlign
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1946,14 +3549,20 @@ public struct Passed128: View {
     .titleAlign(v)
   }
 
-  public init(v: Tokens.TitleAlign) {
+  public init(v: Tokens.TitleAlign, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written129: View {
+public struct Written132: View {
   let v: Tokens.Weight
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1961,14 +3570,20 @@ public struct Written129: View {
     .titleWeight(.light)
   }
 
-  public init(v: Tokens.Weight) {
+  public init(v: Tokens.Weight, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed129: View {
+public struct Passed132: View {
   let v: Tokens.Weight
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1976,14 +3591,20 @@ public struct Passed129: View {
     .titleWeight(v)
   }
 
-  public init(v: Tokens.Weight) {
+  public init(v: Tokens.Weight, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written130: View {
+public struct Written133: View {
   let v: Tokens.TitleLayout
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -1991,14 +3612,20 @@ public struct Written130: View {
     .titleLayout(.inline)
   }
 
-  public init(v: Tokens.TitleLayout) {
+  public init(v: Tokens.TitleLayout, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed130: View {
+public struct Passed133: View {
   let v: Tokens.TitleLayout
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2006,14 +3633,20 @@ public struct Passed130: View {
     .titleLayout(v)
   }
 
-  public init(v: Tokens.TitleLayout) {
+  public init(v: Tokens.TitleLayout, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written131: View {
+public struct Written134: View {
   let v: Tokens.TitleAppearance
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2021,14 +3654,20 @@ public struct Written131: View {
     .titleAppearance(.plain)
   }
 
-  public init(v: Tokens.TitleAppearance) {
+  public init(v: Tokens.TitleAppearance, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed131: View {
+public struct Passed134: View {
   let v: Tokens.TitleAppearance
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2036,14 +3675,20 @@ public struct Passed131: View {
     .titleAppearance(v)
   }
 
-  public init(v: Tokens.TitleAppearance) {
+  public init(v: Tokens.TitleAppearance, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written132: View {
+public struct Written135: View {
   let v: Tokens.TopToolbarTone
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2051,14 +3696,20 @@ public struct Written132: View {
     .tone(.`default`)
   }
 
-  public init(v: Tokens.TopToolbarTone) {
+  public init(v: Tokens.TopToolbarTone, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed132: View {
+public struct Passed135: View {
   let v: Tokens.TopToolbarTone
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2066,14 +3717,20 @@ public struct Passed132: View {
     .tone(v)
   }
 
-  public init(v: Tokens.TopToolbarTone) {
+  public init(v: Tokens.TopToolbarTone, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written135: View {
+public struct Written138: View {
   let v: Tokens.TitleReveal
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2081,14 +3738,20 @@ public struct Written135: View {
     .titleReveal(.auto)
   }
 
-  public init(v: Tokens.TitleReveal) {
+  public init(v: Tokens.TitleReveal, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed135: View {
+public struct Passed138: View {
   let v: Tokens.TitleReveal
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     TopToolbar { Text("x") }
@@ -2096,14 +3759,20 @@ public struct Passed135: View {
     .titleReveal(v)
   }
 
-  public init(v: Tokens.TitleReveal) {
+  public init(v: Tokens.TitleReveal, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written136: View {
+public struct Written139: View {
   let v: Tokens.CardRadius
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2112,14 +3781,20 @@ public struct Written136: View {
     .radius(.none)
   }
 
-  public init(v: Tokens.CardRadius) {
+  public init(v: Tokens.CardRadius, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed136: View {
+public struct Passed139: View {
   let v: Tokens.CardRadius
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2128,14 +3803,20 @@ public struct Passed136: View {
     .radius(v)
   }
 
-  public init(v: Tokens.CardRadius) {
+  public init(v: Tokens.CardRadius, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written137: View {
+public struct Written140: View {
   let v: Tokens.CardElevation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2144,14 +3825,20 @@ public struct Written137: View {
     .elevation(.none)
   }
 
-  public init(v: Tokens.CardElevation) {
+  public init(v: Tokens.CardElevation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed137: View {
+public struct Passed140: View {
   let v: Tokens.CardElevation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2160,14 +3847,20 @@ public struct Passed137: View {
     .elevation(v)
   }
 
-  public init(v: Tokens.CardElevation) {
+  public init(v: Tokens.CardElevation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written138: View {
+public struct Written141: View {
   let v: Tokens.CardBorder
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2176,14 +3869,20 @@ public struct Written138: View {
     .outline(.none)
   }
 
-  public init(v: Tokens.CardBorder) {
+  public init(v: Tokens.CardBorder, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed138: View {
+public struct Passed141: View {
   let v: Tokens.CardBorder
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Card {
@@ -2192,14 +3891,20 @@ public struct Passed138: View {
     .outline(v)
   }
 
-  public init(v: Tokens.CardBorder) {
+  public init(v: Tokens.CardBorder, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written139: View {
+public struct Written142: View {
   let v: Tokens.GroupedSeparator
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     GroupedSection {
@@ -2208,14 +3913,20 @@ public struct Written139: View {
     .separator(.space)
   }
 
-  public init(v: Tokens.GroupedSeparator) {
+  public init(v: Tokens.GroupedSeparator, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed139: View {
+public struct Passed142: View {
   let v: Tokens.GroupedSeparator
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     GroupedSection {
@@ -2224,14 +3935,20 @@ public struct Passed139: View {
     .separator(v)
   }
 
-  public init(v: Tokens.GroupedSeparator) {
+  public init(v: Tokens.GroupedSeparator, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written141: View {
+public struct Written144: View {
   let v: Tokens.EmptyStateMedia
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     EmptyState {
@@ -2240,14 +3957,20 @@ public struct Written141: View {
     .media(.glyph)
   }
 
-  public init(v: Tokens.EmptyStateMedia) {
+  public init(v: Tokens.EmptyStateMedia, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed141: View {
+public struct Passed144: View {
   let v: Tokens.EmptyStateMedia
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     EmptyState {
@@ -2256,14 +3979,276 @@ public struct Passed141: View {
     .media(v)
   }
 
-  public init(v: Tokens.EmptyStateMedia) {
+  public init(v: Tokens.EmptyStateMedia, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written145: View {
+  let v: Tokens.PressOpenTab
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+    }
+    .pressOpenTab(.report)
+  }
+
+  public init(v: Tokens.PressOpenTab, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed145: View {
+  let v: Tokens.PressOpenTab
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+    }
+    .pressOpenTab(v)
+  }
+
+  public init(v: Tokens.PressOpenTab, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written146: View {
+  let v: Tokens.GroupedSeparator
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+    }
+    .separator(.space)
+  }
+
+  public init(v: Tokens.GroupedSeparator, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed146: View {
+  let v: Tokens.GroupedSeparator
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+    }
+    .separator(v)
+  }
+
+  public init(v: Tokens.GroupedSeparator, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written147: View {
+  let v: Tokens.LabelFont
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+      .bloomFont(.largeTitle)
+    }
+  }
+
+  public init(v: Tokens.LabelFont, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed147: View {
+  let v: Tokens.LabelFont
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tabs($text) {
+      TabItem("a", "A")
+      .bloomFont(v)
+    }
+  }
+
+  public init(v: Tokens.LabelFont, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written151: View {
+  let v: Tokens.Autocapitalize
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    TextEditor($text, "Note")
+    .autocapitalize(.none)
+  }
+
+  public init(v: Tokens.Autocapitalize, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed151: View {
+  let v: Tokens.Autocapitalize
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    TextEditor($text, "Note")
+    .autocapitalize(v)
+  }
+
+  public init(v: Tokens.Autocapitalize, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written152: View {
+  let v: Tokens.PageTransition
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Pager($index) {
+      Text("x")
+    }
+    .pageTransition(.slide)
+  }
+
+  public init(v: Tokens.PageTransition, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed152: View {
+  let v: Tokens.PageTransition
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Pager($index) {
+      Text("x")
+    }
+    .pageTransition(v)
+  }
+
+  public init(v: Tokens.PageTransition, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written154: View {
+  let v: Tokens.SubmitLabel
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Search($text)
+    .submitLabel(.done)
+  }
+
+  public init(v: Tokens.SubmitLabel, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed154: View {
+  let v: Tokens.SubmitLabel
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Search($text)
+    .submitLabel(v)
+  }
+
+  public init(v: Tokens.SubmitLabel, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written155: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2272,14 +4257,20 @@ public struct Written152: View {
     .contentInset(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed152: View {
+public struct Passed155: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2288,14 +4279,20 @@ public struct Passed152: View {
     .contentInset(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written153: View {
+public struct Written156: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2304,14 +4301,20 @@ public struct Written153: View {
     .ringInset(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed153: View {
+public struct Passed156: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2320,14 +4323,20 @@ public struct Passed153: View {
     .ringInset(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written154: View {
+public struct Written157: View {
   let v: Tokens.KeyboardTaps
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2336,14 +4345,20 @@ public struct Written154: View {
     .keyboardTaps(.always)
   }
 
-  public init(v: Tokens.KeyboardTaps) {
+  public init(v: Tokens.KeyboardTaps, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed154: View {
+public struct Passed157: View {
   let v: Tokens.KeyboardTaps
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ChipRow {
@@ -2352,14 +4367,20 @@ public struct Passed154: View {
     .keyboardTaps(v)
   }
 
-  public init(v: Tokens.KeyboardTaps) {
+  public init(v: Tokens.KeyboardTaps, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written160: View {
+public struct Written163: View {
   let v: Tokens.InsetEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ScrollView {
@@ -2368,14 +4389,20 @@ public struct Written160: View {
     .safeAreaInset(.top, Text("o"), .none)
   }
 
-  public init(v: Tokens.InsetEdge) {
+  public init(v: Tokens.InsetEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed160: View {
+public struct Passed163: View {
   let v: Tokens.InsetEdge
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ScrollView {
@@ -2384,14 +4411,20 @@ public struct Passed160: View {
     .safeAreaInset(v, Text("o"), .none)
   }
 
-  public init(v: Tokens.InsetEdge) {
+  public init(v: Tokens.InsetEdge, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written161: View {
+public struct Written164: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ScrollView {
@@ -2400,14 +4433,20 @@ public struct Written161: View {
     .safeAreaInset(.top, Text("o"), .none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed161: View {
+public struct Passed164: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     ScrollView {
@@ -2416,14 +4455,20 @@ public struct Passed161: View {
     .safeAreaInset(.top, Text("o"), v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written163: View {
+public struct Written166: View {
   let v: Tokens.DragIndicator
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2435,14 +4480,20 @@ public struct Written163: View {
     }
   }
 
-  public init(v: Tokens.DragIndicator) {
+  public init(v: Tokens.DragIndicator, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed163: View {
+public struct Passed166: View {
   let v: Tokens.DragIndicator
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2454,14 +4505,20 @@ public struct Passed163: View {
     }
   }
 
-  public init(v: Tokens.DragIndicator) {
+  public init(v: Tokens.DragIndicator, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written164: View {
+public struct Written167: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2473,14 +4530,20 @@ public struct Written164: View {
     }
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed164: View {
+public struct Passed167: View {
   let v: BloomColor
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2492,14 +4555,20 @@ public struct Passed164: View {
     }
   }
 
-  public init(v: BloomColor) {
+  public init(v: BloomColor, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written165: View {
+public struct Written168: View {
   let v: Tokens.SheetMaterial
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2511,14 +4580,20 @@ public struct Written165: View {
     }
   }
 
-  public init(v: Tokens.SheetMaterial) {
+  public init(v: Tokens.SheetMaterial, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed165: View {
+public struct Passed168: View {
   let v: Tokens.SheetMaterial
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2530,14 +4605,20 @@ public struct Passed165: View {
     }
   }
 
-  public init(v: Tokens.SheetMaterial) {
+  public init(v: Tokens.SheetMaterial, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written166: View {
+public struct Written169: View {
   let v: Tokens.SheetSizing
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2549,14 +4630,20 @@ public struct Written166: View {
     }
   }
 
-  public init(v: Tokens.SheetSizing) {
+  public init(v: Tokens.SheetSizing, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed166: View {
+public struct Passed169: View {
   let v: Tokens.SheetSizing
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Text("a")
@@ -2568,14 +4655,20 @@ public struct Passed166: View {
     }
   }
 
-  public init(v: Tokens.SheetSizing) {
+  public init(v: Tokens.SheetSizing, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written167: View {
+public struct Written170: View {
   let v: Tokens.SettingsPresentation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     BloomUI.BottomToolbar {
@@ -2584,14 +4677,20 @@ public struct Written167: View {
     .presentation(.bar)
   }
 
-  public init(v: Tokens.SettingsPresentation) {
+  public init(v: Tokens.SettingsPresentation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed167: View {
+public struct Passed170: View {
   let v: Tokens.SettingsPresentation
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     BloomUI.BottomToolbar {
@@ -2600,14 +4699,64 @@ public struct Passed167: View {
     .presentation(v)
   }
 
-  public init(v: Tokens.SettingsPresentation) {
+  public init(v: Tokens.SettingsPresentation, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Written172: View {
+public struct Written174: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ResizeHandle({ distance in
+        number = distance
+      })
+    .thickness(.none)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed174: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ResizeHandle({ distance in
+        number = distance
+      })
+    .thickness(v)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written175: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     SettingsSection {
@@ -2616,14 +4765,20 @@ public struct Written172: View {
     .inset(.none)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed172: View {
+public struct Passed175: View {
   let v: Tokens.Space
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     SettingsSection {
@@ -2632,35 +4787,1162 @@ public struct Passed172: View {
     .inset(v)
   }
 
-  public init(v: Tokens.Space) {
+  public init(v: Tokens.Space, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written176: View {
+  let v: HourFormat
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    TimeField($time)
+    .hourFormat("12h")
+  }
+
+  public init(v: HourFormat, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed176: View {
+  let v: HourFormat
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    TimeField($time)
+    .hourFormat(v)
+  }
+
+  public init(v: HourFormat, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written182: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Meter(3.0, 5.0)
+    .trackTint(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed182: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Meter(3.0, 5.0)
+    .trackTint(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written184: View {
+  let v: Tokens.CornerRadius
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Meter(3.0, 5.0)
+    .barCorner(.none)
+  }
+
+  public init(v: Tokens.CornerRadius, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed184: View {
+  let v: Tokens.CornerRadius
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Meter(3.0, 5.0)
+    .barCorner(v)
+  }
+
+  public init(v: Tokens.CornerRadius, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written186: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MeterRing(3.0, 5.0)
+    .backdrop(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed186: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MeterRing(3.0, 5.0)
+    .backdrop(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written188: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a"))
+      })
+    .minWidth(.none)
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed188: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a"))
+      })
+    .minWidth(v)
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written189: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .width(.none)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed189: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .width(v)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written190: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .minWidth(.none)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed190: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .minWidth(v)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written191: View {
+  let v: Tokens.TableAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .align(.start)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed191: View {
+  let v: Tokens.TableAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .align(v)), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written192: View {
+  let v: Tokens.TableSort
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .sort(.ascending, {
+          })), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableSort, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed192: View {
+  let v: Tokens.TableSort
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")
+        .sort(v, {
+          })), TableBody {
+        TableRow(TableCell("a"))
+      })
+  }
+
+  public init(v: Tokens.TableSort, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written193: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .width(.none))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed193: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .width(v))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written194: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .minWidth(.none))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed194: View {
+  let v: Tokens.TableWidth
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .minWidth(v))
+      })
+  }
+
+  public init(v: Tokens.TableWidth, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written195: View {
+  let v: Tokens.TableAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .align(.start))
+      })
+  }
+
+  public init(v: Tokens.TableAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed195: View {
+  let v: Tokens.TableAlign
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Table(TableHeader(TableColumn("Name")), TableBody {
+        TableRow(TableCell("a")
+          .align(v))
+      })
+  }
+
+  public init(v: Tokens.TableAlign, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written196: View {
+  let v: Tokens.SupportingLines
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ListItem("All")
+    .supportingLines(.adaptive)
+  }
+
+  public init(v: Tokens.SupportingLines, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed196: View {
+  let v: Tokens.SupportingLines
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ListItem("All")
+    .supportingLines(v)
+  }
+
+  public init(v: Tokens.SupportingLines, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written197: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ListItem("All")
+    .compactPadding(.none)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed197: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    ListItem("All")
+    .compactPadding(v)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written198: View {
+  let v: Tokens.ScrollTargetBehavior
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    VirtualList(["a", "b"]) { row in Text(row) }
+    .scrollTargetBehavior(.paging)
+  }
+
+  public init(v: Tokens.ScrollTargetBehavior, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed198: View {
+  let v: Tokens.ScrollTargetBehavior
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    VirtualList(["a", "b"]) { row in Text(row) }
+    .scrollTargetBehavior(v)
+  }
+
+  public init(v: Tokens.ScrollTargetBehavior, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }
 
 public struct Written199: View {
+  let v: Tokens.KeyboardNavigation
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    VirtualList(["a", "b"]) { row in Text(row) }
+    .keyboardNavigation(.rows)
+  }
+
+  public init(v: Tokens.KeyboardNavigation, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed199: View {
+  let v: Tokens.KeyboardNavigation
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    VirtualList(["a", "b"]) { row in Text(row) }
+    .keyboardNavigation(v)
+  }
+
+  public init(v: Tokens.KeyboardNavigation, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written200: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .thumbSize(.none)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed200: View {
+  let v: Tokens.Space
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .thumbSize(v)
+  }
+
+  public init(v: Tokens.Space, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written201: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .fillTint(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed201: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .fillTint(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written202: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .thumbTint(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed202: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Slider($number, "Level")
+    .thumbTint(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written203: View {
   let v: Tokens.TooltipSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Tooltip("x") { Text("x") }
     .side(.top)
   }
 
-  public init(v: Tokens.TooltipSide) {
+  public init(v: Tokens.TooltipSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
   }
 }
 
-public struct Passed199: View {
+public struct Passed203: View {
   let v: Tokens.TooltipSide
   @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
 
   public var body: some View {
     Tooltip("x") { Text("x") }
     .side(v)
   }
 
-  public init(v: Tokens.TooltipSide) {
+  public init(v: Tokens.TooltipSide, faces: [Face]) {
     self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written204: View {
+  let v: Tokens.Duration
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tooltip("x") { Text("x") }
+    .openDelay(.instant)
+  }
+
+  public init(v: Tokens.Duration, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed204: View {
+  let v: Tokens.Duration
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Tooltip("x") { Text("x") }
+    .openDelay(v)
+  }
+
+  public init(v: Tokens.Duration, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written206: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    EdgeScrim(.bottom)
+    .color(.foreground)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed206: View {
+  let v: BloomColor
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    EdgeScrim(.bottom)
+    .color(v)
+  }
+
+  public init(v: BloomColor, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written207: View {
+  let v: Tokens.VideoGravity
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Video("https://example.com/a.mp4")
+    .videoGravity(.fill)
+  }
+
+  public init(v: Tokens.VideoGravity, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed207: View {
+  let v: Tokens.VideoGravity
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Video("https://example.com/a.mp4")
+    .videoGravity(v)
+  }
+
+  public init(v: Tokens.VideoGravity, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written208: View {
+  let v: Tokens.VideoControls
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Video("https://example.com/a.mp4")
+    .controls(.hidden)
+  }
+
+  public init(v: Tokens.VideoControls, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed208: View {
+  let v: Tokens.VideoControls
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    Video("https://example.com/a.mp4")
+    .controls(v)
+  }
+
+  public init(v: Tokens.VideoControls, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written212: View {
+  let v: Tokens.SocialIntent
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    SocialButton("oxy")
+    .intent(.`continue`)
+  }
+
+  public init(v: Tokens.SocialIntent, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed212: View {
+  let v: Tokens.SocialIntent
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    SocialButton("oxy")
+    .intent(v)
+  }
+
+  public init(v: Tokens.SocialIntent, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written215: View {
+  let v: Tokens.AgentMood
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AgentAvatar(.with { o1 in o1.preset = "blue_beret" })
+    .mood(.neutral)
+  }
+
+  public init(v: Tokens.AgentMood, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed215: View {
+  let v: Tokens.AgentMood
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    AgentAvatar(.with { o1 in o1.preset = "blue_beret" })
+    .mood(v)
+  }
+
+  public init(v: Tokens.AgentMood, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written222: View {
+  let v: Tokens.MessagePosition
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MessageBubble("incoming", "Hi")
+    .groupPosition(.single)
+  }
+
+  public init(v: Tokens.MessagePosition, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed222: View {
+  let v: Tokens.MessagePosition
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MessageBubble("incoming", "Hi")
+    .groupPosition(v)
+  }
+
+  public init(v: Tokens.MessagePosition, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Written223: View {
+  let v: Tokens.MessageMediaFit
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MessageBubble("incoming", "Hi")
+    .mediaFit(.bleed)
+  }
+
+  public init(v: Tokens.MessageMediaFit, faces: [Face]) {
+    self.v = v
+    self.faces = faces
+  }
+}
+
+public struct Passed223: View {
+  let v: Tokens.MessageMediaFit
+  @State private var open = false
+  @State private var text = "a"
+  @State private var number = 0.0
+  @State private var index = 0
+  @State private var time: String? = nil
+  let faces: [Face]
+
+  public var body: some View {
+    MessageBubble("incoming", "Hi")
+    .mediaFit(v)
+  }
+
+  public init(v: Tokens.MessageMediaFit, faces: [Face]) {
+    self.v = v
+    self.faces = faces
   }
 }

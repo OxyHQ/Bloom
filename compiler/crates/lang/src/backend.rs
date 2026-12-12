@@ -29,7 +29,8 @@ pub use crate::types::{
 };
 /// The spec's nodes, modifiers and token sets as the checker reads them: a backend's conformance tests walk every modifier.
 pub use crate::ui::{
-    ParamKind, modifier_params, param_kind, signature, swift_names, swift_token, token_set_by_type,
+    ParamKind, RENAMED_TOKEN_TYPES, modifier_params, param_kind, signature, swift_names, swift_token,
+    token_set_by_type, token_type_name,
 };
 /// Whether a type's conformances name `Validatable` (`validate.rs`).
 pub use crate::validate::conforms as conforms_validatable;

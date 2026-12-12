@@ -17,7 +17,6 @@ fn every_token_set_has_a_kotlin_type() {
         });
         let declared = ty.contains('.')
             || in_stdlib
-            || bloom_native::kotlin::STDLIB_TYPES.contains(&ty.as_str())
             || matches!(ty.as_str(), "Any" | "Double")
             || ty
                 .strip_prefix(&format!("{}.", bloom_native::kotlin::TOKENS_PACKAGE))
@@ -53,8 +52,10 @@ fn no_token_type_is_a_standard_library_type() {
             "TokenTypes.kt declares `{name}`, a standard library type"
         );
     }
-    for name in bloom_native::kotlin::STDLIB_TYPES {
-        assert!(public.contains(*name), "`{name}` is listed as a standard library type, which it is not");
+    // No token type is named as one either (the `duration` scale is `DurationToken`): a value of it is reachable by its name.
+    for (set, _) in bloom_language_compiler::spec::TOKEN_SETS {
+        let ty = bloom_lang::backend::token_type_name(set);
+        assert!(!public.contains(&ty), "the token set `{set}` is named `{ty}`, a standard library type");
     }
 }
 
@@ -66,4 +67,12 @@ fn the_runtime_signatures_are_read_whole() {
     for param in ["size", "style", "modifier", "foreground"] {
         assert!(button.contains(param), "Button's `{param}` is missing from {button:?}");
     }
+}
+
+/// A generic node's signature is read too (`fun <T> Option(`): a parameter it does not take is reported, never written.
+#[test]
+fn a_generic_runtime_signature_is_read() {
+    let option = bloom_native::android::runtime_params_of("Option").expect("the runtime's Option");
+    assert!(option.contains("value") || option.contains("label"), "{option:?}");
+    assert!(!option.contains("foreground"), "{option:?}");
 }

@@ -1917,6 +1917,7 @@ impl Emitter<'_> {
         self.conditional += 1;
         self.bufs.push(Vec::new());
         let children = self.dom_children(stmts);
+        self.dom_arm_effects(stmts);
         let prelude = self.bufs.pop().expect("the branch");
         self.conditional -= 1;
         let value = match children.len() {
@@ -1925,6 +1926,22 @@ impl Emitter<'_> {
             _ => Frag::join(children, ", ").wrap("[", "]"),
         };
         Self::dom_thunk(prelude, value)
+    }
+
+    /// The `.task`s and `.onChange`s of an arm's view (`if on { Row().task { … } }`, a body's branch, where the checker takes them):
+    /// started in the arm's builder, so they run while the arm is drawn and stop with it. They were dropped from the web's code.
+    fn dom_arm_effects(&mut self, stmts: &[Stmt]) {
+        let Some(root) =
+            stmts.iter().rev().find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None })
+        else {
+            return;
+        };
+        for (call, watched) in self.effects(root) {
+            match watched {
+                Some(ty) => self.dom_change_effect(call, &ty),
+                None => self.dom_task_effect(call),
+            }
+        }
     }
 
     /// The arm of a reactive `switch` whose pattern binds values (`case let .watch(id, index)`): `const $t = $unwrapped(() => holds ? subject :
@@ -1945,6 +1962,7 @@ impl Emitter<'_> {
             self.dom.as_mut().expect("the view").getters.insert(local);
         }
         let children = self.dom_children(stmts);
+        self.dom_arm_effects(stmts);
         let prelude = self.bufs.pop().expect("the arm");
         self.conditional -= 1;
         let value = match children.len() {

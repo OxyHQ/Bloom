@@ -1,0 +1,9 @@
+import type { Node } from "@oxy.so/bloom-language/dom";
+export type Tab = "home" | "search";
+export interface BranchesProps {
+  readonly on: boolean;
+  readonly name: string | undefined | null;
+  readonly tab: Tab;
+}
+/** A Bloom view: called once, it gives the DOM nodes it draws (`VStack(Branches())` in Bloom, `mount(Branches, element, props)` from TS). */
+export declare const Branches: (props: BranchesProps) => Node;
