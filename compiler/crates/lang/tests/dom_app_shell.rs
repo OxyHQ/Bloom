@@ -52,9 +52,11 @@ fn the_app_shell_draws_on_the_dom() {
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column) are hidden,
-    // and shown again from `lg`; the bar is hidden from it. The Deck is not hidden by a variant: below `lg` it is never made.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 5, "{}", out.code);
+    // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column beside framed
+    // panels, with its protected zone, and beside flat ones) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not
+    // hidden by a variant: below `lg` it is never made.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 6, "{}", out.code);
+    assert!(out.code.contains("\"app-shell-context-frame\""), "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
     assert!(out.code.contains("\"centered\""), "{}", out.code);
