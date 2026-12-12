@@ -7153,8 +7153,15 @@ impl<'o> Checker<'o> {
         let ExprKind::Name(name) = &root.kind else { return };
         self.out.assign_targets.insert(root.id);
         let Some(local) = self.lookup(name) else {
-            self.expr(&a.target, None);
-            self.expr(&a.value, None);
+            // Through a type's static member (`Session.shared.beforeSignOut = { await leave() }`): the value is checked against the
+            // place's type, as any other assignment's is, so a closure there is the function the place holds (an async one is no
+            // task fired where it is written).
+            let target = self.expr(&a.target, None);
+            let expected = (!matches!(target, Ty::Unknown)).then_some(&target);
+            let value = self.expr(&a.value, expected);
+            if expected.is_some() && a.op == AssignOp::Set && !self.coerce(&value, &target) {
+                self.mismatch(a.value.span, &value, &target);
+            }
             return;
         };
         // `report = none` inside `if report != none { … }`: the write is the state's.

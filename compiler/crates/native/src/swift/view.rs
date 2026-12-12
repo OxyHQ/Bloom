@@ -1164,10 +1164,15 @@ impl Emitter<'_> {
         };
         // A token each modifier took, as written or chosen by a condition (`.sizing(creating ? .fill : .content)`).
         let material = match &sheet.material {
-            Some(m) => m.render(&mut |c| self.expr(c), &|t| format!(".{t}"), false),
+            Some(m) => m.render(&mut |c| self.expr(c), &|t| format!(".{t}"), &|v| v, false),
             None => ".surface".into(),
         };
-        let show_drag_indicator = sheet.drag_indicator.is("visible", &mut |c| self.expr(c), false);
+        let show_drag_indicator = sheet.drag_indicator.is(
+            "visible",
+            &mut |c| self.expr(c),
+            &|t| format!("Tokens.DragIndicator.{t}"),
+            false,
+        );
         let label = sheet.label.map(|value| self.expr(value)).unwrap_or_else(|| "nil".into());
         let mut glass = String::new();
         if let Some((id, namespace)) = sheet.glass_id {
@@ -1179,12 +1184,17 @@ impl Emitter<'_> {
             );
         }
         if let Some(transition) = &sheet.glass_transition {
-            let transition = transition.render(&mut |c| self.expr(c), &|t| format!(".{t}"), false);
+            let transition = transition.render(&mut |c| self.expr(c), &|t| format!(".{t}"), &|v| v, false);
             let _ = write!(glass, ", glassTransition: {transition}");
         }
         // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover).
         if sheet.sizing.always("fullScreen") != Some(false) {
-            let full = sheet.sizing.is("fullScreen", &mut |c| self.expr(c), false);
+            let full = sheet.sizing.is(
+                "fullScreen",
+                &mut |c| self.expr(c),
+                &|t| format!("Tokens.SheetSizing.{t}"),
+                false,
+            );
             let _ = write!(glass, ", fullScreen: {full}");
         }
         let mut body = String::new();

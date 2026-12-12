@@ -1,0 +1,11 @@
+---
+package: '@oxy.so/bloom-language-compiler'
+bump: patch
+section: Fixed
+---
+
+- Android: every token type is a Kotlin type. A value of one (`let sizing: SheetSizing`, `@State var placement: DialogPlacement`, a parameter) named a class nothing declared, or the alias of one (`Padding`); now it is what the runtime's token object holds (`Space.md` a `Dp`, `Font.body` a `TextStyle`, `Motion.fade` an `Animation`), the runtime's own class (`ControlSize`, `SheetMaterial`), or a class of the token's spec string that `TokenTypes.generated.kt` declares for each set the runtime has none for (in `so.oxy.bloom.tokens`, always named in full, so it never meets an app's or BloomUI's own type of the same name). A written token of such a set is that class's value.
+- Every token argument of every modifier takes a value of its type, on Android and SwiftUI as on the web: a sheet's `.sizing`, `.material`, `.dragIndicator` and `.glassTransition`, a popover's `.side` (which a value made it drop silently), `.flex`, `.shrink`, `.textShadow`, `.safeAreaPadding`'s edge and area, `Shape(…).stroke`'s width, `.safeAreaInset`'s edge, a dialog's `.presentAt`, `.borderStyle`, `.role`, `.zIndex`, `.opacity`, `.rotation`, an avatar's `.shape`, an `AvatarGroup`'s `.layout`, and every argument read as the parameter's runtime type (a generated token's value is mapped to it token by token). `.presentationDetents` takes a `[PresentationDetent]` value, and a value among written detents. A conformance test walks every modifier of the spec with a value of each token parameter's type on the DOM, Kotlin and SwiftUI, and its golden is compiled by kotlinc.
+- Android: a modifier whose runtime function does not exist, or a node parameter the runtime's node does not take, is reported (`bloom check --platform android` fails on it) instead of written as a call kotlinc refused in the app's build.
+- An async closure assigned through a type's static member (`Session.shared.beforeSignOut = { await leave() }`) is checked against the place's type, so on Android it is the `suspend` function the place holds; it compiled as a task fired in a view's scope (`scope.launch`), which a class has not.
+- Android: `.flex(.one)` (the token `"1"` by its Swift name) grows, as `.flex("1")` does.
