@@ -97,6 +97,18 @@ for entry in "${mirrors[@]}"; do
   fi
 done
 
+# A mirror holds no build output: a `cargo build` run in the Bloom mirror left a branch's compiler at Bloom/target/debug/bloom,
+# which other agents took for main's. Agents build in their worktree's own target/; one found here goes, unless a process
+# still runs from it (then it is named, and goes on a later run).
+mirror_target="${root}/Bloom/target"
+if [ -d "${mirror_target}" ] && ! ${dry}; then
+  if users=$(pgrep -f "${mirror_target}/" | tr '\n' ' ') && [ -n "${users}" ]; then
+    stuck+=("Bloom: target/ holds a build (pid ${users}runs from it); build in your worktree's own target/, never in the mirror")
+  else
+    rm -rf "${mirror_target}"
+    say "removed ${mirror_target}: a mirror holds no build output (build in your worktree's own target/)."
+  fi
+fi
 [ -f "${pending}" ] && stuck+=("the last scripts/rebuild-shared-binary.sh failed (see ~/Library/Logs/oxy-mirrors.log); it is tried again every 10 minutes")
 if [ "${#stuck[@]}" -gt 0 ]; then
   {

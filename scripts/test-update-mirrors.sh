@@ -87,6 +87,11 @@ run
 check '[ ! -e "${root}/MIRRORS-STUCK.txt" ]' 'MIRRORS-STUCK.txt goes once every mirror is clean'
 check '[ "$(git -C "${root}/Peable" rev-parse HEAD)" = "$(git -C "${tmp}/author-Peable" rev-parse HEAD)" ]' 'a mirror back on its branch fast-forwards'
 
+# A build in the Bloom mirror goes: agents build in their worktree's own target/.
+mkdir -p "${root}/Bloom/target/debug" && echo branch-build >"${root}/Bloom/target/debug/bloom"
+run
+check '[ ! -e "${root}/Bloom/target" ]' "the Bloom mirror's target/ goes"
+
 # The LaunchAgent lets the dev servers outlive a run: launchd kills a finished job's process group unless it abandons it.
 check 'grep -q "<key>AbandonProcessGroup</key><true/>" "$(dirname "${src}")/install-mirror-updater.sh"' 'the LaunchAgent abandons its process group (the dev servers it restarts outlive the run)'
 check '! grep -q "<key>Nice</key>" "$(dirname "${src}")/install-mirror-updater.sh"' 'the LaunchAgent does not renice the dev servers it starts'
