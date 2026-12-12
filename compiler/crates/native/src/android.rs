@@ -80,6 +80,10 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/InputGroup.kt"),
     ),
     (
+        "so/oxy/bloom/ui/ResizeHandle.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/ResizeHandle.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/ChartPlot.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ChartPlot.kt"),
     ),

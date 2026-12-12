@@ -3771,6 +3771,136 @@ html.bl-root-chat > body {
   height: 100dvh;
 }
 /*end*/
+/*needs:bl-grip*/
+/* The grip of a resize handle (kit `ResizeHandle`, `resize-handle-css.ts`), which `ResizeHandle` and the Deck's separators draw: a strip across the room
+   between two panes, and on it a box (radius 4, a hairline in the border colour on the page's background, three lines 2 apart in the muted ink) that
+   shows under the pointer, the keyboard or a drag (a 150ms fade) and follows the pointer along the edge (`--bl-grip-position`). Each handle places them. */
+.bl-grip-strip {
+  position: absolute;
+  --bl-grip-position: 50%;
+}
+.bl-grip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.bl-grip-line {
+  flex: none;
+  background: var(--muted-foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-grip {
+    transition: none;
+  }
+}
+/*end*/
+/*needs:bl-resize-handle*/
+/* `ResizeHandle` (`resize-handle.ts`): the room between two panes, a flow item 8 across (the shell's panel gap; `.frame` sets it), its strip
+   `--bl-resize-thickness` deep centred on the room. The grip's box is 15 by 25 (25 by 15 along `.axis(.horizontal)`) at the strip's middle; the pill a
+   4 by 36 bar, radius 2, in the foreground colour, at 32% under the pointer or the keyboard and 55% while it drags. */
+.bl-resize-handle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 8px;
+  touch-action: none;
+  outline: none;
+  cursor: col-resize;
+  user-select: none;
+}
+.bl-resize-handle[aria-orientation="horizontal"] {
+  width: auto;
+  height: 8px;
+  cursor: row-resize;
+}
+.bl-resize-handle > .bl-grip-strip {
+  inset-block: 0;
+  inset-inline-start: calc(50% - var(--bl-resize-thickness) / 2);
+  width: var(--bl-resize-thickness);
+}
+.bl-resize-handle[aria-orientation="horizontal"] > .bl-grip-strip {
+  inset-inline: 0;
+  inset-block: calc(50% - var(--bl-resize-thickness) / 2) auto;
+  width: auto;
+  height: var(--bl-resize-thickness);
+}
+.bl-resize-handle .bl-grip {
+  width: 15px;
+  height: 25px;
+  inset-inline-start: calc(50% - 7.5px);
+  inset-block-start: calc(var(--bl-grip-position) - 12.5px);
+  flex-direction: row;
+}
+.bl-resize-handle[aria-orientation="horizontal"] .bl-grip {
+  width: 25px;
+  height: 15px;
+  inset-block-start: calc(50% - 7.5px);
+  inset-inline-start: calc(var(--bl-grip-position) - 12.5px);
+  flex-direction: column;
+}
+.bl-resize-handle .bl-grip-line {
+  width: 1px;
+  height: 13px;
+}
+.bl-resize-handle[aria-orientation="horizontal"] .bl-grip-line {
+  width: 13px;
+  height: 1px;
+}
+.bl-resize-handle:hover .bl-grip,
+.bl-resize-handle:focus-visible .bl-grip,
+.bl-resize-handle[data-dragging] .bl-grip {
+  opacity: 1;
+}
+.bl-resize-handle:focus-visible > .bl-grip-strip {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.bl-resize-handle[data-style="grip"] .bl-resize-pill,
+.bl-resize-handle[data-style="pill"] .bl-grip {
+  display: none;
+}
+.bl-resize-pill {
+  position: absolute;
+  inset-inline-start: calc(50% - 2px);
+  inset-block-start: calc(50% - 18px);
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--foreground);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.bl-resize-handle[aria-orientation="horizontal"] .bl-resize-pill {
+  inset-inline-start: calc(50% - 18px);
+  inset-block-start: calc(50% - 2px);
+  width: 36px;
+  height: 4px;
+}
+.bl-resize-handle[data-style="pill"]:hover .bl-resize-pill,
+.bl-resize-handle[data-style="pill"]:focus-visible .bl-resize-pill {
+  opacity: 0.32;
+}
+.bl-resize-handle[data-style="pill"][data-dragging] .bl-resize-pill {
+  opacity: 0.55;
+}
+.bl-resize-handle[data-style="pill"]:focus-visible > .bl-grip-strip {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-resize-pill {
+    transition: none;
+  }
+}
+/*end*/
 /*needs:bl-deck-row*/
 /* BloomUI's Deck (`deck.ts`, ADR 0009). The row is a flex row of panels as wide as they are: when they are wider than the window the PAGE scrolls across (the document, as the
    original's deck does), never the row. A panel is a column of the row: `flex: grow 0 width` from custom properties (`--bl-pw`, `--bl-pgrow`, `--bl-pmax`) so that a panel that
@@ -3905,65 +4035,44 @@ html.bl-root-chat > body {
   height: 0;
   cursor: row-resize;
 }
-.bl-deck-separator-grip {
-  position: absolute;
-  --bl-grip-position: 50%;
-}
-.bl-deck-separator > .bl-deck-separator-grip {
+.bl-deck-separator > .bl-grip-strip {
   inset-block: 0;
   inset-inline-start: calc(var(--bl-panel-gap) / 2 - 10px);
   width: 20px;
 }
-.bl-deck-part-separator > .bl-deck-separator-grip {
+.bl-deck-part-separator > .bl-grip-strip {
   inset-inline: 0;
   inset-block-start: calc(var(--bl-panel-gap) / 2 - 10px);
   height: 20px;
 }
-.bl-deck-grip {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  box-sizing: border-box;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--background);
-  opacity: 0;
-  transition: opacity 150ms ease;
-}
-.bl-deck-separator > .bl-deck-separator-grip > .bl-deck-grip {
+.bl-deck-separator .bl-grip {
   width: 15px;
   height: 25px;
   inset-inline-start: 2.5px;
   inset-block-start: calc(var(--bl-grip-position) - 12.5px);
   flex-direction: row;
 }
-.bl-deck-part-separator > .bl-deck-separator-grip > .bl-deck-grip {
+.bl-deck-part-separator .bl-grip {
   width: 25px;
   height: 15px;
   inset-block-start: 2.5px;
   inset-inline-start: calc(var(--bl-grip-position) - 12.5px);
   flex-direction: column;
 }
-.bl-deck-grip-line {
-  flex: none;
-  background: var(--muted-foreground);
-}
-.bl-deck-separator .bl-deck-grip-line {
+.bl-deck-separator .bl-grip-line {
   width: 1px;
   height: 13px;
 }
-.bl-deck-part-separator .bl-deck-grip-line {
+.bl-deck-part-separator .bl-grip-line {
   width: 13px;
   height: 1px;
 }
-:is(.bl-deck-separator, .bl-deck-part-separator):hover .bl-deck-grip,
-:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-deck-grip,
-:is(.bl-deck-separator, .bl-deck-part-separator)[data-dragging] .bl-deck-grip {
+:is(.bl-deck-separator, .bl-deck-part-separator):hover .bl-grip,
+:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-grip,
+:is(.bl-deck-separator, .bl-deck-part-separator)[data-dragging] .bl-grip {
   opacity: 1;
 }
-:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-deck-separator-grip {
+:is(.bl-deck-separator, .bl-deck-part-separator):focus-visible .bl-grip-strip {
   outline: 2px solid var(--ring, var(--primary));
   outline-offset: -2px;
   border-radius: 6px;
@@ -4047,7 +4156,6 @@ html.bl-root-chat > body {
 @media (prefers-reduced-motion: reduce) {
   .bl-deck-panel,
   .bl-deck-part,
-  .bl-deck-grip,
   .bl-deck-add button {
     transition: none;
   }

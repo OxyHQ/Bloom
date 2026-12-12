@@ -46,7 +46,7 @@ Padded by the device's safe area on those sides (all by default), as SwiftUI's `
 - Category: `layout`, places or sizes the view in its parent: padding, frame, flex, position
 - Parameters: `{ width, height, minWidth, minHeight, maxWidth, maxHeight }`, each [length](bloom-language-tokens.mdx#length)
 - Signature: `.frame(value: FrameSpec)`
-- Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary)
+- Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [popover](bloom-language-nodes.mdx#popover), [topToolbar](bloom-language-nodes.mdx#toptoolbar), [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [tabItem](bloom-language-nodes.mdx#tabitem), [errorBoundary](bloom-language-nodes.mdx#errorboundary), [resizeHandle](bloom-language-nodes.mdx#resizehandle)
 - Varies under `.when(condition, v => v…)` ([variants](bloom-language-tour.mdx#variants)).
 - `frame` tokens: 76, listed under [length](bloom-language-tokens.mdx#length)
 
@@ -4287,12 +4287,16 @@ The depth of its hit strip, across the separator.
 
 ### `onResizeStart`
 
+A resize handle's drag starts: the moment to note the size its distances are added to.
+
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onResizeStart(value: () => void)`
 - Taken by: [resizeHandle](bloom-language-nodes.mdx#resizehandle)
 
 ### `onResizeEnd`
+
+A resize handle's drag ends, or is cancelled: the moment to keep the size it left.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -4301,7 +4305,7 @@ The depth of its hit strip, across the separator.
 
 ### `onNudge`
 
-A keyboard nudge (on the web, the arrow keys move it by 16).
+A keyboard nudge: with it the handle takes the keyboard's focus, and the arrow keys along its axis move it 16 (reversed in a right-to-left page), as assistive technology's two actions do on Android.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value

@@ -1,0 +1,28 @@
+// A list beside its detail with the separator between them: a drag widens the list from where it started, the keys nudge it, the pill a split's
+// divider along the other axis.
+public struct ResizableList: View {
+  @State private var width: Double = 380.0
+  @State private var start: Double = 380.0
+  @State private var height: Double = 200.0
+
+  public var body: some View {
+    HStack(alignment: .top, spacing: .none) {
+      VStack(alignment: .leading, spacing: .none) { Text("Applications") }
+        .frame(width: width)
+      ResizeHandle({ distance in width = min(520.0, max(320.0, start + distance)) })
+        .onResizeStart { start = width }
+        .onResizeEnd { start = width }
+        .onNudge { step in width = min(520.0, max(320.0, width + step)) }
+        .label("Resize applications")
+      VStack(alignment: .leading, spacing: .none) {
+        Text("Detail").frame(height: height)
+        ResizeHandle({ distance in height = 200.0 + distance })
+          .axis(.horizontal)
+          .style(.pill)
+          .frame(height: .md)
+        Text("Logs")
+      }
+      .grow()
+    }
+  }
+}

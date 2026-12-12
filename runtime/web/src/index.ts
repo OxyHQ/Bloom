@@ -86,6 +86,7 @@ export { Action, ActionBar } from './actions';
 export { ErrorBoundary, type ErrorBoundaryContext } from './error-boundary';
 export { Kbd } from './kbd';
 export { Rating } from './rating';
+export { ResizeHandle } from './resize-handle';
 export { SocialButton } from './social-button';
 export { FollowButton, type FollowButtonOptions } from './follow-button';
 export { SVGIcon } from './svg-icon';

@@ -14,6 +14,7 @@
 import { bind, el, type Child, insert } from './core';
 import { Card } from './display';
 import type { BloomElement } from './nodes';
+import { followGrip, gripStrip, NUDGE } from './resize-handle';
 import { pathSvg } from './svg-icon';
 import { $r, $v, onCleanup, type Value, callback } from './reactive';
 
@@ -26,8 +27,6 @@ const clamp = (value: number, low: number, high: number): number =>
 /** The element that scrolls the row's panels across: the page (the row is not a scroller). */
 const pageScroller = (): Element => document.scrollingElement ?? document.documentElement;
 
-/** The step of an arrow key on a separator, in points (the kit's `ResizeHandle`: 16, no faster with Shift, no Home or End: measured on the original). */
-const NUDGE = 16;
 /** How near the row's edge a dragged panel starts scrolling it, and the most it scrolls per frame. */
 const EDGE = 48;
 const EDGE_STEP = 24;
@@ -246,7 +245,7 @@ export function DeckSeparator(): BloomElement {
   e.setAttribute('aria-orientation', 'vertical');
   e.tabIndex = 0;
   e.appendChild(gripStrip());
-  grip(e, 'x');
+  followGrip(e, () => 'x');
   let low = 0;
   let high = Number.POSITIVE_INFINITY;
   let commit: ((width: number) => void) | undefined;
@@ -711,7 +710,7 @@ export function DeckPartSeparator(): BloomElement {
       settle({ a, b });
     }
   };
-  grip(e, 'y');
+  followGrip(e, () => 'y');
   e.addEventListener('pointerdown', (event) => {
     const p = pair();
     if (event.button !== 0 || !event.isPrimary || !p || drag) return;
@@ -782,28 +781,4 @@ export function DeckPartSeparator(): BloomElement {
       ),
   };
   return e;
-}
-
-/** The strip a handle is on, and the grip it shows (15 by 25, three lines) while the pointer is on it, the keyboard is on it or it drags. */
-function gripStrip(): HTMLElement {
-  const strip = el('span', 'bl-deck-separator-grip');
-  const handle = el('span', 'bl-deck-grip');
-  for (let i = 0; i < 3; i++) handle.appendChild(el('span', 'bl-deck-grip-line'));
-  strip.appendChild(handle);
-  return strip;
-}
-
-/** While the pointer is over a handle the grip follows it along the edge, kept 13 from its ends (the kit's `--bloom-grip-position`). */
-function grip(handle: HTMLElement, axis: 'x' | 'y'): void {
-  handle.addEventListener('pointerenter', () => handle.addEventListener('pointermove', follow));
-  handle.addEventListener('pointerleave', () => handle.removeEventListener('pointermove', follow));
-  function follow(event: Event): void {
-    const strip = handle.querySelector<HTMLElement>('.bl-deck-separator-grip');
-    if (!strip) return;
-    const r = strip.getBoundingClientRect();
-    const e = event as PointerEvent;
-    const length = axis === 'y' ? r.width : r.height;
-    const at = axis === 'y' ? e.clientX - r.left : e.clientY - r.top;
-    strip.style.setProperty('--bl-grip-position', `${clamp(at, 13, Math.max(13, length - 13))}px`);
-  }
 }
