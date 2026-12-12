@@ -24,6 +24,11 @@ The owner paused iOS app work. This is where it stands and what comes next; the 
 4. **keepAlive and the back swipe:** try both in a running app (the dock's video, the swipe and the sheet's drag); the `sheets:`
    routes use the system's sheet, not Bloom's.
 5. **LiveAudio** needs LiveKit on iOS (listed, not started).
+6. **Nested presses:** a view with both `.onPress` and `.onLongPress` lays a UIKit view over its content (`BloomTouchPress` in
+   `Modifiers.swift`, the overlay in `BloomPressTarget.interactiveLabel`), and it takes every touch on the buttons inside: a button,
+   a ⋯ menu or a Follow in such a row runs the row's press instead of its own. The web and Android give the press to the innermost control (Bloom's
+   `inner-press.ts`, Compose's own consumption). Make the tap and the hold leave a touch that lands on a control in the content to
+   that control, and test it with a button inside such a row.
 
 ## How to build
 
