@@ -204,6 +204,29 @@ fn the_commerce_pieces_of_the_standard_library_run_in_bloom_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+/// The standard library's file and picture pieces run in `bloom test` (Bun's Blob and `fetch`, the web's sidecars): `BlurHash` gives
+/// the reference encoder's hashes and the reference decoder's pixels and draws a BMP `data:` URL; `FileWriter` writes a file a slice at a
+/// time that `FileBytes` reads back a slice at a time, fetches into a file of the app's and releases.
+#[test]
+fn the_file_and_picture_pieces_of_the_standard_library_run_in_bloom_test() {
+    if Command::new("bun").arg("--version").output().is_err() {
+        eprintln!("Bun is unavailable; skipping the standalone runner integration");
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("bloom-standalone-media-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/media-package");
+    for file in ["Package.bloom", "Sources/Kit/Kit.bloom", "Tests/KitTests/KitTests.bloom"] {
+        let to = root.join(file);
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::copy(fixture.join(file), &to).unwrap();
+    }
+    let tested = bloom(&root, &["test"]);
+    let report = log(&tested);
+    assert!(tested.status.success() && report.contains(" 0 fail") && report.contains("9 pass"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// The standard library's realtime pieces run in `bloom test` against a server the test plays (its own `SocketIOTransport`):
 /// namespaces multiplexed over one connection with a fresh `auth` each, events by namespace, listeners and rooms that stop, a room
 /// joined once for its views and again after a drop, its settle and its limit, emits that wait, acks, a refused namespace asked

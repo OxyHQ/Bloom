@@ -2,7 +2,8 @@
 // (`ActivityResultContracts.OpenDocument`), through the activity the build writes (`BloomResults`), as Bloom's own document module
 // (`BloomDocumentsModule.kt`) opens it for a React Native build. Four strings per document, in order: its URL (`content:`), its
 // display name, its size in bytes (empty when the provider does not say) and its MIME type (empty when unknown); none when the
-// person cancels. A `content:` grant lasts while the app does, and needs no release.
+// person cancels. A `content:` grant lasts while the app does, and needs no release; a file the app wrote or fetched
+// (`FileWriter`, `FileBytes.fetch`, in `cacheDir/bloom-files`) is deleted by `release()`.
 package so.oxy.bloom.std
 
 import android.graphics.Bitmap
@@ -18,6 +19,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 internal suspend fun documentsPick(types: List<String>, multiple: Boolean): List<String> {
@@ -53,8 +55,16 @@ internal suspend fun documentSave(text: String, name: String, mimeType: String):
 /** A React Native port's own picker: a native build has the system's, so it is not used. */
 internal fun documentsInstall(picker: JSONValue) {}
 
-/** A `content:` grant needs no release. */
-internal fun documentsRelease(url: String) {}
+/**
+ * `PickedDocument.release()`: a file the app wrote or fetched (`FileWriter`, `FileBytes.fetch`: a `file:` URL inside `cacheDir/bloom-files`)
+ * is deleted; nothing else is touched (a `content:` grant needs no release).
+ */
+internal fun documentsRelease(url: String) {
+  if (!url.startsWith("file:")) return
+  val file = runCatching { java.io.File(java.net.URI(url)) }.getOrNull() ?: return
+  val dir = java.io.File(BloomPlatform.context.cacheDir, "bloom-files")
+  if (file.parentFile?.canonicalPath == dir.canonicalPath) file.delete()
+}
 
 /**
  * A file as a `data:` URL (`FileData.dataURL`). With `maxSide` > 0 an image longer than that is scaled down to it, turned upright by its
@@ -140,4 +150,254 @@ internal suspend fun fileSha256(url: String, signal: TaskSignal?, onProgress: (L
     }
   }
   digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+}
+
+// `FileBytes` and `FileWriter`: a file's bytes a slice at a time, a resource fetched into a file the app owns, a file saved where the
+// person chooses and a file written a slice at a time. The app's files live in `cacheDir/bloom-files`, which `PickedDocument.release()`
+// clears one at a time. Every read and write runs on `Dispatchers.IO`, a buffer at a time; bytes cross as standard base64.
+
+/** The folder of the files the app writes (`FileWriter`) and fetches (`FileBytes.fetch`). */
+private fun bloomFilesDir(): java.io.File = java.io.File(BloomPlatform.context.cacheDir, "bloom-files").apply { mkdirs() }
+
+/** The file at [url] when it is a `file:` URL, else none. */
+private fun localFile(url: String): java.io.File? =
+  if (url.startsWith("file:")) java.io.File(java.net.URI(url)) else null
+
+/** The bytes of a `data:` URL. */
+private fun dataURLBytes(url: String): ByteArray {
+  val comma = url.indexOf(',')
+  if (comma < 0) throw IllegalArgumentException("not a data: URL")
+  val head = url.substring(0, comma)
+  val body = url.substring(comma + 1)
+  return if (head.endsWith(";base64")) Base64.decode(body, Base64.DEFAULT) else Uri.decode(body).toByteArray()
+}
+
+/** A stream of the file at [url] (`file:`, `content:`, `data:`); throws when it cannot be opened. */
+private fun openFile(url: String): java.io.InputStream {
+  localFile(url)?.let { return it.inputStream() }
+  if (url.startsWith("data:")) return dataURLBytes(url).inputStream()
+  return BloomPlatform.context.contentResolver.openInputStream(Uri.parse(url)) ?: throw java.io.FileNotFoundException(url)
+}
+
+/** Up to [length] bytes of [input] from where it stands, fewer at its end. */
+private fun readUpTo(input: java.io.InputStream, length: Long): ByteArray {
+  val out = ByteArrayOutputStream(minOf(length, 1L shl 20).toInt())
+  val buffer = ByteArray(64 * 1024)
+  var left = length
+  while (left > 0) {
+    val count = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+    if (count < 0) break
+    out.write(buffer, 0, count)
+    left -= count
+  }
+  return out.toByteArray()
+}
+
+/** Skips [count] bytes of a stream that cannot seek; false when it ends first. */
+private fun skipFully(input: java.io.InputStream, count: Long): Boolean {
+  var left = count
+  val buffer = ByteArray(64 * 1024)
+  while (left > 0) {
+    val skipped = input.skip(left)
+    if (skipped > 0) {
+      left -= skipped
+      continue
+    }
+    val read = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+    if (read < 0) return false
+    left -= read
+  }
+  return true
+}
+
+/**
+ * `FileBytes.read`: at most [length] bytes of the file at [url] from [offset], as base64; fewer at its end, "" past it. A file (a `file:`
+ * URL, or a `content:` one whose provider gives a file descriptor) is read from [offset] directly; a stream that cannot seek is skipped.
+ */
+internal suspend fun fileBytesRead(url: String, offset: Long, length: Long): String = withContext(Dispatchers.IO) {
+  if (offset < 0 || length <= 0) return@withContext ""
+  val local = localFile(url)
+  if (local != null) {
+    return@withContext java.io.RandomAccessFile(local, "r").use { file ->
+      if (offset >= file.length()) return@use ""
+      file.seek(offset)
+      val bytes = ByteArray(minOf(length, file.length() - offset).toInt())
+      file.readFully(bytes)
+      Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }
+  }
+  if (url.startsWith("content:")) {
+    val descriptor = runCatching { BloomPlatform.context.contentResolver.openFileDescriptor(Uri.parse(url), "r") }.getOrNull()
+    if (descriptor != null) {
+      val read = descriptor.use { fd ->
+        java.io.FileInputStream(fd.fileDescriptor).use { input ->
+          val seeked = runCatching { input.channel.position(offset) }.isSuccess
+          if (seeked) readUpTo(input, length) else null
+        }
+      }
+      if (read != null) return@withContext Base64.encodeToString(read, Base64.NO_WRAP)
+    }
+  }
+  openFile(url).use { input ->
+    if (!skipFully(input, offset)) return@use ""
+    Base64.encodeToString(readUpTo(input, length), Base64.NO_WRAP)
+  }
+}
+
+/** `FileBytes.size(of:)`: the file's size in bytes, by its provider's word or else by reading it through. */
+internal suspend fun fileBytesSize(url: String): Long = withContext(Dispatchers.IO) {
+  localFile(url)?.let { file ->
+    if (!file.isFile) throw java.io.FileNotFoundException(url)
+    return@withContext file.length()
+  }
+  if (url.startsWith("data:")) return@withContext dataURLBytes(url).size.toLong()
+  val uri = Uri.parse(url)
+  val resolver = BloomPlatform.context.contentResolver
+  val stated = runCatching {
+    resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+      if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+    }
+  }.getOrNull()
+  if (stated != null && stated >= 0) return@withContext stated
+  val described = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
+  if (described != null && described >= 0) return@withContext described
+  openFile(url).use { input ->
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+      coroutineContext.ensureActive()
+      val count = input.read(buffer)
+      if (count < 0) break
+      total += count
+    }
+    total
+  }
+}
+
+/** The four strings of a document: its `file:` URL, name, size and MIME type. */
+private fun documentOf(file: java.io.File, name: String, mimeType: String): List<String> =
+  listOf(Uri.fromFile(file).toString(), name, file.length().toString(), mimeType)
+
+/**
+ * `FileBytes.fetch`: a GET of [url] with [headers] (flat: name, value, …), its body streamed into a file under `cacheDir/bloom-files` with
+ * the bytes received reported to [onProgress]; a status outside 200–299, a failed read, a cancelled call or an aborted [signal] throws, and
+ * the partial file is deleted. A `data:` URL is written as it is. The type is [mimeType], else the answer's.
+ */
+internal suspend fun fileBytesFetch(
+  url: String,
+  headers: List<String>,
+  name: String,
+  mimeType: String,
+  signal: TaskSignal?,
+  onProgress: (Long) -> Unit,
+): List<String> = withContext(Dispatchers.IO) {
+  val file = java.io.File(bloomFilesDir(), "fetch-${java.util.UUID.randomUUID()}")
+  try {
+    if (signal?.aborted == true) throw kotlinx.coroutines.CancellationException("cancelled")
+    if (url.startsWith("data:") || url.startsWith("file:") || url.startsWith("content:")) {
+      val type = mimeType.ifEmpty { if (url.startsWith("data:")) url.substring(5).substringBefore(',').substringBefore(';') else "" }
+      onProgress(0L)
+      openFile(url).use { input -> file.outputStream().use { out -> copyReporting(input, out, signal, onProgress) } }
+      return@withContext documentOf(file, name, type)
+    }
+    val connection = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+    val closing = coroutineContext.job.invokeOnCompletion { connection.disconnect() }
+    try {
+      connection.requestMethod = "GET"
+      connection.instanceFollowRedirects = true
+      var i = 0
+      while (i + 1 < headers.size) {
+        connection.setRequestProperty(headers[i], headers[i + 1])
+        i += 2
+      }
+      val status = connection.responseCode
+      if (status !in 200..299) throw java.io.IOException("the file could not be fetched ($status)")
+      val type = mimeType.ifEmpty { connection.contentType?.substringBefore(';')?.trim().orEmpty() }
+      onProgress(0L)
+      connection.inputStream.use { input -> file.outputStream().use { out -> copyReporting(input, out, signal, onProgress) } }
+      documentOf(file, name, type)
+    } finally {
+      closing.dispose()
+      connection.disconnect()
+    }
+  } catch (failure: Throwable) {
+    file.delete()
+    throw failure
+  }
+}
+
+/** [input] copied into [out] a buffer at a time, the bytes so far told to [onProgress]; a cancel or an aborted [signal] stops it. */
+private suspend fun copyReporting(
+  input: java.io.InputStream,
+  out: java.io.OutputStream,
+  signal: TaskSignal?,
+  onProgress: (Long) -> Unit,
+) {
+  val buffer = ByteArray(64 * 1024)
+  var copied = 0L
+  while (true) {
+    coroutineContext.ensureActive()
+    if (signal?.aborted == true) throw kotlinx.coroutines.CancellationException("cancelled")
+    val count = input.read(buffer)
+    if (count < 0) break
+    out.write(buffer, 0, count)
+    copied += count
+    onProgress(copied)
+  }
+}
+
+/**
+ * `FileBytes.save`: asks where to save (`ACTION_CREATE_DOCUMENT`, [name] filled in) and copies the file at [url] there, a buffer at a
+ * time; false when the person backs out. A file that cannot be read, or a provider that refuses the write, throws.
+ */
+internal suspend fun fileBytesSave(url: String, name: String, mimeType: String): Boolean {
+  val uri = BloomResults.createDocument(name, mimeType.ifEmpty { "application/octet-stream" }) ?: return false
+  withContext(Dispatchers.IO) {
+    openFile(url).use { input ->
+      val stream = BloomPlatform.context.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.FileNotFoundException(uri.toString())
+      stream.use { input.copyTo(it, 64 * 1024) }
+    }
+  }
+  return true
+}
+
+/** A file being written: its file, its open stream and what the finished document is called. */
+private class FileWriting(val file: java.io.File, val out: java.io.OutputStream, val name: String, val mimeType: String)
+
+private val fileWritings = java.util.concurrent.ConcurrentHashMap<String, FileWriting>()
+
+private fun fileWriting(id: String): FileWriting =
+  fileWritings[id] ?: throw IllegalStateException("the file writer is finished or discarded")
+
+/** `FileWriter.create`: a new, empty file under `cacheDir/bloom-files`; its id. */
+internal suspend fun fileWriterCreate(name: String, mimeType: String): String = withContext(Dispatchers.IO) {
+  val id = java.util.UUID.randomUUID().toString()
+  val file = java.io.File(bloomFilesDir(), "write-$id")
+  fileWritings[id] = FileWriting(file, java.io.BufferedOutputStream(java.io.FileOutputStream(file), 64 * 1024), name, mimeType)
+  id
+}
+
+/** `FileWriter.append`: base64 bytes after what is written; throws when they are not base64 or the write fails. */
+internal suspend fun fileWriterAppend(id: String, base64: String) {
+  val writing = fileWriting(id)
+  val bytes = Base64.decode(base64, Base64.NO_WRAP)
+  withContext(Dispatchers.IO) { synchronized(writing) { writing.out.write(bytes) } }
+}
+
+/** `FileWriter.finish`: the written file as a document (`file:` URL, name, size, MIME type); the writer is gone after. */
+internal suspend fun fileWriterFinish(id: String): List<String> {
+  val writing = fileWritings.remove(id) ?: throw IllegalStateException("the file writer is finished or discarded")
+  return withContext(Dispatchers.IO) {
+    synchronized(writing) { writing.out.close() }
+    documentOf(writing.file, writing.name, writing.mimeType)
+  }
+}
+
+/** `FileWriter.discard`: the file and what was written in it are deleted. */
+internal suspend fun fileWriterDiscard(id: String) {
+  val writing = fileWritings.remove(id) ?: return
+  withContext(Dispatchers.IO) {
+    synchronized(writing) { runCatching { writing.out.close() } }
+    writing.file.delete()
+  }
 }

@@ -151,3 +151,57 @@ internal fun imageRelease(url: String) {
   val dir = File(BloomPlatform.context.cacheDir, "bloom-images")
   if (file.parentFile?.canonicalPath == dir.canonicalPath) file.delete()
 }
+
+/**
+ * `BlurHash.encode`'s pixels: the image at `url`, upright, scaled down so that its longer side is at most `maxSide` (decoded at the
+ * largest power of two that keeps it at least that, then filtered to it), as its width, its height and then four numbers per pixel (red,
+ * green, blue, alpha; 0 to 255), row by row from the top left.
+ */
+internal suspend fun imagePixels(url: String, maxSide: Long): List<Long> = withContext(Dispatchers.IO) {
+  val bytes = imageBytes(url)
+  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+  if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IllegalArgumentException("the image could not be read")
+  val side = maxSide.toInt().coerceAtLeast(1)
+  var sample = 1
+  while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
+  val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+    inSampleSize = sample
+    inPreferredConfig = Bitmap.Config.ARGB_8888
+  }) ?: throw IllegalArgumentException("the image could not be read")
+  val turn = Matrix()
+  when (orientationOf(bytes)) {
+    ExifInterface.ORIENTATION_ROTATE_90 -> turn.postRotate(90f)
+    ExifInterface.ORIENTATION_ROTATE_180 -> turn.postRotate(180f)
+    ExifInterface.ORIENTATION_ROTATE_270 -> turn.postRotate(270f)
+    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> turn.postScale(-1f, 1f)
+    ExifInterface.ORIENTATION_FLIP_VERTICAL -> turn.postScale(1f, -1f)
+    ExifInterface.ORIENTATION_TRANSPOSE -> { turn.postRotate(90f); turn.postScale(-1f, 1f) }
+    ExifInterface.ORIENTATION_TRANSVERSE -> { turn.postRotate(270f); turn.postScale(-1f, 1f) }
+  }
+  val upright = if (turn.isIdentity) decoded else Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, turn, true)
+  val longest = maxOf(upright.width, upright.height)
+  val scaled = if (longest <= side) upright else {
+    val scale = side.toDouble() / longest
+    Bitmap.createScaledBitmap(
+      upright,
+      maxOf(1, Math.round(upright.width * scale).toInt()),
+      maxOf(1, Math.round(upright.height * scale).toInt()),
+      true,
+    )
+  }
+  val width = scaled.width
+  val height = scaled.height
+  val colors = IntArray(width * height)
+  scaled.getPixels(colors, 0, width, 0, 0, width, height)
+  val out = ArrayList<Long>(2 + colors.size * 4)
+  out.add(width.toLong())
+  out.add(height.toLong())
+  for (color in colors) {
+    out.add(((color shr 16) and 0xFF).toLong())
+    out.add(((color shr 8) and 0xFF).toLong())
+    out.add((color and 0xFF).toLong())
+    out.add(((color ushr 24) and 0xFF).toLong())
+  }
+  out
+}

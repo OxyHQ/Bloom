@@ -211,3 +211,35 @@ export async function imageSize(url: string): Promise<number[]> {
 export function imageRelease(url: string): void {
   if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 }
+
+/** The side an image `width` by `height` is scaled to so that its longer side is at most `maxSide` (never up, never under 1). */
+export function scaledSize(width: number, height: number, maxSide: number): [number, number] {
+  const longest = Math.max(width, height);
+  if (maxSide <= 0 || longest <= maxSide) return [width, height];
+  const scale = maxSide / longest;
+  return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
+}
+
+/**
+ * `BlurHash.encode`'s pixels: the image at `url`, upright, scaled down so that its longer side is at most `maxSide`, as its width, its
+ * height and then four numbers per pixel (red, green, blue, alpha; 0 to 255), row by row from the top left.
+ */
+export async function imagePixels(url: string, maxSide: number): Promise<number[]> {
+  const bitmap = await decode(url);
+  try {
+    const [width, height] = scaledSize(bitmap.width, bitmap.height, maxSide);
+    const canvas = surface(width, height);
+    const c = context(canvas);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(bitmap, 0, 0, width, height);
+    const data = c.getImageData(0, 0, width, height).data;
+    const out = new Array<number>(2 + data.length);
+    out[0] = width;
+    out[1] = height;
+    for (let i = 0; i < data.length; i++) out[2 + i] = data[i] as number;
+    return out;
+  } finally {
+    bitmap.close?.();
+  }
+}

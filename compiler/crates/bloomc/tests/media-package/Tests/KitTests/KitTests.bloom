@@ -1,0 +1,107 @@
+import Kit
+
+// The vectors are the BlurHash reference implementation's encoder and decoder (TypeScript), run in node on the same pixels; a
+// black picture's hash is the one every BlurHash implementation gives.
+
+test("a BlurHash of pixels is the reference encoder's") {
+  let p = picture(8, 6)
+  #expect(BlurHash.encodePixels(p, width: 8, height: 6) == "LnIqZEBxF=K$.si~ODNIJ6Shr]w1")
+  #expect(BlurHash.encodePixels(p, width: 8, height: 6, componentsX: 1, componentsY: 1) == "00IqZE")
+  #expect(BlurHash.encodePixels(p, width: 8, height: 6, componentsX: 5, componentsY: 2) == "DnIqZEBxF=K$Jh.si~ODNIWq")
+  #expect(
+    BlurHash.encodePixels(p, width: 8, height: 6, componentsX: 9, componentsY: 9)
+      == "|nIqZEBxF=K$Jh%2J#-VW9.si~ODNIWqnQWqrtn+J6Shr]w1juayjbWVSzcWK0sAxGa_ofWUkCSddtesf*f6fRe:fke:f8yVOSoJt6WnofWnofS1ICR.r]w1juafjbWBSgyVOSoJt6WnofWnofS1dtesf*f6fRe:fke:f8"
+  )
+  #expect(BlurHash.encodePixels(solid(4, 4, 0, 0, 0), width: 4, height: 4) == "L00000fQfQfQfQfQfQfQfQfQfQfQ")
+}
+
+test("pixels that do not fit their size, or components outside 1 to 9, have no BlurHash") {
+  #expect(BlurHash.encodePixels(picture(8, 6), width: 8, height: 5) == none)
+  #expect(BlurHash.encodePixels(picture(8, 6), width: 8, height: 6, componentsX: 0) == none)
+  #expect(BlurHash.encodePixels(picture(8, 6), width: 8, height: 6, componentsY: 10) == none)
+}
+
+test("a BlurHash draws the reference decoder's pixels") {
+  let hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+  #expect(
+    BlurHash.pixels(hash, width: 4, height: 3)
+      == [135, 164, 177, 255, 161, 173, 177, 255, 181, 180, 171, 255, 160, 172, 174, 255, 124, 154, 169, 255, 148, 148, 154, 255, 164, 145, 134, 255, 146, 152, 155, 255, 124, 144, 154, 255, 144, 134, 132, 255, 163, 130, 104, 255, 148, 140, 134, 255]
+  )
+  let drawn = BlurHash.pixels(hash) ?? []
+  #expect(drawn.count == 32 * 32 * 4)
+  #expect(channelSums(drawn) == [153547, 153227, 151253])
+  #expect(BlurHash.pixels("L00000fQfQfQfQfQfQfQfQfQfQfQ", width: 2, height: 2) == [0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255])
+}
+
+test("what is not a BlurHash draws nothing") {
+  #expect(BlurHash.pixels("") == none)
+  #expect(BlurHash.pixels("L0000") == none)
+  #expect(BlurHash.pixels("LEHV6nWB2yk8pyo0adR*.7kCMdn") == none)
+  #expect(BlurHash.pixels("LEHV6nWB2yk8pyo0adR*.7kCMd\"j") == none)
+  #expect(BlurHash.image("not a hash") == none)
+  #expect(BlurHash.pixels("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 0) == none)
+}
+
+test("a BlurHash's picture is a BMP data: URL") {
+  #expect(
+    BlurHash.image("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 4, height: 3)
+      == "data:image/bmp;base64,Qk1aAAAAAAAAADYAAAAoAAAABAAAAAMAAAABABgAAAAAACQAAAATCwAAEwsAAAAAAAAAAAAAmpB8hIaQaIKjhoyUqZp8mpSUhpGkm5iSsaSHsa2hq7S1rqyg"
+  )
+  #expect((BlurHash.image("LEHV6nWB2yk8pyo0adR*.7kCMdnj") ?? "").count == 4190)
+}
+
+test("a file written a slice at a time reads back a slice at a time") {
+  let writer = try await FileWriter.create(name: "sealed.bin", mimeType: "application/octet-stream")
+  try await writer.append("AAEC")
+  try await writer.append("AwQFBgc=")
+  try await writer.append("")
+  let file = try await writer.finish()
+  #expect(file.name == "sealed.bin")
+  #expect(file.size == 8)
+  #expect(file.mimeType == "application/octet-stream")
+  #expect(try await FileBytes.size(of: file.url) == 8)
+  #expect(try await FileBytes.read(file.url, offset: 0, length: 3) == "AAEC")
+  #expect(try await FileBytes.read(file.url, offset: 2, length: 4) == "AgMEBQ==")
+  #expect(try await FileBytes.read(file.url, offset: 6, length: 10) == "Bgc=")
+  #expect(try await FileBytes.read(file.url, offset: 8, length: 4) == "")
+  #expect(try await FileBytes.read(file.url, offset: 0, length: 0) == "")
+  // A copy fetched from the app's own file: the same bytes, the type given.
+  var heard: [Int] = []
+  let copy = try await FileBytes.fetch(file.url, name: "copy.bin", mimeType: "application/x-copy", onProgress: { received in heard.append(received) })
+  #expect(copy.size == 8 && copy.mimeType == "application/x-copy" && copy.name == "copy.bin")
+  #expect(try await FileBytes.read(copy.url, offset: 0, length: 8) == "AAECAwQFBgc=")
+  #expect(heard.first == 0 && heard.last == 8)
+  copy.release()
+  file.release()
+  #expect(await throwsError { let _ = try await FileBytes.read(file.url, offset: 0, length: 1) })
+}
+
+test("a writer refuses what is not base64, and nothing after it is finished or discarded") {
+  let writer = try await FileWriter.create(name: "a.bin", mimeType: "application/octet-stream")
+  #expect(await throwsError { try await writer.append("not base64!") })
+  #expect(await throwsError { try await writer.append("AAE") })
+  await writer.discard()
+  #expect(await throwsError { try await writer.append("AAEC") })
+  #expect(await throwsError { let _ = try await writer.finish() })
+  let done = try await FileWriter.create(name: "b.bin", mimeType: "text/plain")
+  try await done.append("aGk=")
+  let file = try await done.finish()
+  #expect(await throwsError { try await done.append("AAEC") })
+  file.release()
+}
+
+test("a data: URL is fetched into a file of the app's") {
+  let url = URL.parse("data:application/octet-stream;base64,AAECAwQ=")!
+  let file = try await FileBytes.fetch(url, name: "five.bin", mimeType: "")
+  #expect(file.size == 5)
+  #expect(file.mimeType == "application/octet-stream")
+  #expect(try await FileBytes.read(file.url, offset: 0, length: 1048576) == "AAECAwQ=")
+  #expect(try await FileBytes.read(url, offset: 3, length: 2) == "AwQ=")
+  #expect(try await FileBytes.size(of: url) == 5)
+  file.release()
+}
+
+test("with no page there is nowhere to save a file") {
+  let url = URL.parse("data:text/plain;base64,aGk=")!
+  #expect(await throwsError { let _ = try await FileBytes.save(url, name: "hi.txt", mimeType: "text/plain") })
+}

@@ -1,0 +1,49 @@
+/// An 8 × 6 picture, four numbers a pixel: a gradient with a block of one colour in it.
+public func picture(_ width: Int, _ height: Int) -> [Int] {
+  var out: [Int] = []
+  for y in 0..<height {
+    for x in 0..<width {
+      let block = x >= 2 && x < 5 && y >= 1 && y < 4
+      out.append(block ? 230 : (x * 31) % 256)
+      out.append(block ? 40 : (y * 47) % 256)
+      out.append(((x + y) * 19) % 256)
+      out.append(255)
+    }
+  }
+  return out
+}
+
+/// `width` × `height` pixels of one colour.
+public func solid(_ width: Int, _ height: Int, _ red: Int, _ green: Int, _ blue: Int) -> [Int] {
+  var out: [Int] = []
+  for _ in 0..<(width * height) {
+    out.append(red)
+    out.append(green)
+    out.append(blue)
+    out.append(255)
+  }
+  return out
+}
+
+/// The sums of the red, green and blue of `pixels` (four numbers each).
+public func channelSums(_ pixels: [Int]) -> [Int] {
+  var sums = [0, 0, 0]
+  var i = 0
+  while i + 3 < pixels.count {
+    sums[0] += pixels[i]
+    sums[1] += pixels[i + 1]
+    sums[2] += pixels[i + 2]
+    i += 4
+  }
+  return sums
+}
+
+/// Whether `run` throws.
+public func throwsError(_ run: () async throws -> Void) async -> Bool {
+  do {
+    try await run()
+    return false
+  } catch {
+    return true
+  }
+}

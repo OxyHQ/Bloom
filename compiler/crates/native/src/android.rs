@@ -495,6 +495,17 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ImageManipulatorExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageManipulatorExterns.kt"),
     ),
+    // BlurHash.bloom: the image's pixels, scaled down, read as `ImageManipulator` reads an image (the hash itself is Bloom).
+    (
+        "BlurHash",
+        "so/oxy/bloom/std/ImageGeometry.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageGeometry.kt"),
+    ),
+    (
+        "BlurHash",
+        "so/oxy/bloom/std/ImageManipulatorExterns.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/ImageManipulatorExterns.kt"),
+    ),
     // MediaRender.bloom: a view's drawing replayed as a picture, a colour filter's layer, and Media3's Transformer (its dependencies are
     // written into the build file of an app that compiles the module only).
     (

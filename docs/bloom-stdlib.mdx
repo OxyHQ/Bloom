@@ -3000,6 +3000,36 @@ What `ImageManipulator` throws when it has no image to give.
 
 - `let message: String`
 
+## BlurHash
+
+Bloom (media): BlurHash, a picture's few colours in a short string (the standard BlurHash algorithm, blurhash.org), drawn as a
+blurred placeholder until the picture itself is there.
+
+```swift
+let hash = try await BlurHash.encode(photo.url)              // "LEHV6nWB2yk8pyo0adR*.7kCMdnj", sent beside the photo
+Image(BlurHash.image(hash) ?? "")                             // a 32 × 32 picture of it, until the photo loads
+
+```
+
+Only the pixels are the platform's: the image read from its URL (as `ImageManipulator` reads it), turned upright and scaled down to at
+most 32 px on its longer side (the web's canvas, Android's `Bitmap`, iOS's Core Graphics). The hash, its base 83 and the picture of a hash
+(an uncompressed 24-bit BMP as a `data:` URL, which every platform's `Image` shows) are this file's, the same on every platform.
+
+### `struct BlurHashError: Error, Equatable`
+
+What `BlurHash.encode` throws when it has no hash to give.
+
+- `let message: String`
+
+### `enum BlurHash`
+
+A picture's few colours in a short string, and the picture a string draws.
+
+- `static func encode(_ url: URL, componentsX: Int = 4, componentsY: Int = 3) async throws -> String`: The BlurHash of the image at `url` (any URL `ImageManipulator` reads, `data:` included), `componentsX` × `componentsY` (1…9 each, default 4 × 3), computed from the image scaled down to at most 32 px on its longer side. Throws when it is no image, or when a count of components is outside 1…9.
+- `static func encodePixels(_ pixels: [Int], width: Int, height: Int, componentsX: Int = 4, componentsY: Int = 3) -> String?`: The BlurHash of `width` × `height` pixels given as four numbers each (red, green, blue, alpha; 0 to 255), row by row from the top left, as a canvas gives them; alpha is not read. None when the counts do not match or a count of components is outside 1…9.
+- `static func pixels(_ hash: String, width: Int = 32, height: Int = 32) -> [Int]?`: The `width` × `height` pixels `hash` draws, four numbers each (red, green, blue, and alpha 255), row by row from the top left; none when `hash` is not a BlurHash.
+- `static func image(_ hash: String, width: Int = 32, height: Int = 32) -> String?`: A `data:` URL of a small picture (`width` × `height`, default 32 × 32) drawing `hash`, for an `Image` to show until the picture itself is there; none when `hash` is not a BlurHash.
+
 ## MediaRender
 
 Bloom (media): pictures and videos made on the device from what the app draws, as a story or a reel editor makes them.
@@ -4259,6 +4289,35 @@ A file read into the text a request carries it in: the picked or captured file a
 A file's content hash, read a slice at a time and never held whole: what a large upload addresses a file by before it sends it.  let sha = try await FileDigest.sha256(of: video.url, onProgress: { read in progress = Double(read) / Double(size) })
 
 - `static func sha256(of url: URL, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> String`: The SHA-256 of the file at `url` (a `PickedDocument`'s, a `CapturedPhoto`'s), as lowercase hex; `onProgress` hears how many bytes have been read. A file that cannot be read, or `cancellation`, throws.
+
+### `struct FileBytesError: Error, Equatable`
+
+What `FileBytes` and `FileWriter` throw when the platform answers without a file.
+
+- `let message: String`
+
+### `enum FileBytes`
+
+A file's bytes, a slice at a time, never held whole: what an app that seals a file itself (end-to-end encryption) reads it by, a slice at a time into a `FileWriter`. Bytes are standard base64 (with padding) both ways.
+
+- `static func read(_ url: URL, offset: Int, length: Int) async throws -> String`: At most `length` bytes of the file at `url` (a `PickedDocument`'s, a `FileWriter`'s, a fetched one's: `blob:`/`data:` on the web, `content:`/`file:` on Android) from `offset`, as base64; fewer at its end, "" past it. A file that cannot be read throws.
+- `static func size(of url: URL) async throws -> Int`: The size in bytes of the file at `url`; throws when it cannot be read.
+- `static func fetch(_ url: URL, headers: [String: String] = [:], name: String, mimeType: String, cancellation: TaskSignal? = none, onProgress: ((Int) -> Void)? = none) async throws -> PickedDocument`: The resource at `url` (https/http, or `blob:`/`data:` on the web) fetched into a file the app owns (web: a `blob:` URL; Android: a file under `cacheDir/bloom-files`), the GET carrying `headers`; a non-2xx answer, a failed read or `cancellation` throws; `onProgress` hears the bytes received so far. Release it with `release()`.
+- `static func save(_ url: URL, name: String, mimeType: String) async throws -> Bool`: Saves the file at `url` (an app-owned or picked one) as a file the person keeps, as `saveFile(data:)` does for text: the web downloads it (`<a download>` over the URL), Android asks where (`ACTION_CREATE_DOCUMENT`) and copies the bytes there streaming. True once saved, false when the person backs out; it throws when the platform has nowhere to save it or the copy fails.
+
+### `struct FileWriter`
+
+A file the app writes a slice at a time into its own temporary storage (web: parts of a Blob; Android: a file under `cacheDir/bloom-files`), finished into a `PickedDocument` an upload, `Image`, `Video` or `FileBytes` reads. `release()` on the finished document lets it go (web: revokes its `blob:` URL; Android: deletes the file).
+
+- `let name: String`: The finished document's name.
+- `let mimeType: String`: The finished document's MIME type.
+
+### `extension FileWriter`
+
+- `static func create(name: String, mimeType: String) async throws -> FileWriter`: A new, empty file named `name` of the MIME type `mimeType`.
+- `func append(_ base64: String) async throws`: Appends base64 bytes; throws when they are not base64 or the write fails.
+- `func finish() async throws -> PickedDocument`: The written file (`size` filled, `mimeType` as created); the writer cannot be appended to after.
+- `func discard() async`: Drops what was written (an aborted send).
 
 ### `enum DocumentPicker`
 
