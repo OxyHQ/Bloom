@@ -347,6 +347,18 @@
             "monochrome": { "$ref": "#/definitions/file" }
           }
         },
+        "tv": {
+          "type": "object",
+          "description": "The app's TV bundle (bloom build android --tv): Android TV and Google TV, from the same sources, a .tv.bloom file first.",
+          "additionalProperties": false,
+          "required": ["banner"],
+          "properties": {
+            "banner": {
+              "$ref": "#/definitions/file",
+              "description": "The TV launcher's banner, a 320 × 180 PNG."
+            }
+          }
+        },
         "splash": {
           "$ref": "#/definitions/colour",
           "description": "The launch background; by default white."

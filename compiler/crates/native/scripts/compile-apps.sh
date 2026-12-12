@@ -126,7 +126,8 @@ else
   daemon=(--no-daemon)
 fi
 # The app of every BloomUI and BloomSocial module: each is imported, so each is compiled into it (the modules an app imports are
-# its program). The module lists are read from their manifests, so a module added there is held here too.
+# its program). The module lists are read from their manifests, so a module added there is held here too. It is built as the TV
+# bundle (`--tv`, docs/tv.mdx), so its activity is the TV host's (the examples' are the phone's).
 ui_app() {
   local dir=$work/UIBench modules
   mkdir -p "$dir/Sources/UIBench"
@@ -139,10 +140,11 @@ let package = Package(
     .package("BloomUI", path: "$C/ui"),
     .package("BloomSocial", path: "$C/ui/social"),
   ],
-  app: App(id: "so.bloom.uibench", version: "0.1.0", build: 1, displayName: "UIBench"),
+  app: App(id: "so.bloom.uibench", version: "0.1.0", build: 1, displayName: "UIBench", tv: TV(banner: "tv-banner.png")),
   targets: [.app("UIBench", path: "Sources/UIBench", dependencies: ["BloomUI", "BloomSocial"])]
 )
 EOF
+  cp "$HERE/scripts/tv-banner.png" "$dir/tv-banner.png"
   {
     echo "import Bloom"
     for m in $modules; do echo "import $m"; done
@@ -182,8 +184,12 @@ EOF
 
 status=0
 for app in $APPS; do
+  form=()
+  project=android
   if [ "$app" = UI ]; then
     dir=$(ui_app)
+    form=(--tv)
+    project=android-tv
   else
     # A copy, so the checkout keeps no .bloom/ of its own; a kept folder keeps its own .bloom/ (the generated project and its
     # build) and takes everything else afresh.
@@ -195,12 +201,12 @@ for app in $APPS; do
     sed -i.bak "s#path: \"\.\./\.\./#path: \"$C/#g" "$dir/Package.bloom" && rm -f "$dir/Package.bloom.bak"
   fi
   started=$(date +%s)
-  if ! (cd "$dir" && "$BLOOM" build android --generate >/dev/null); then
+  if ! (cd "$dir" && "$BLOOM" build android --generate ${form[@]+"${form[@]}"} >/dev/null); then
     echo "compile-apps: $app: the Kotlin backend could not emit it" >&2
     status=1
     continue
   fi
-  if (cd "$dir/.bloom/native/android" && $GRADLE ${daemon[@]+"${daemon[@]}"} -q :app:compileDebugKotlin -PbloomArchitectures=arm64-v8a "$@"); then
+  if (cd "$dir/.bloom/native/$project" && $GRADLE ${daemon[@]+"${daemon[@]}"} -q :app:compileDebugKotlin -PbloomArchitectures=arm64-v8a "$@"); then
     echo "compile-apps: $app compiles ($(($(date +%s) - started)) s)"
   else
     echo "compile-apps: $app: kotlinc rejects its generated Kotlin (above)" >&2

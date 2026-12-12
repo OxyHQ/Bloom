@@ -194,7 +194,7 @@ fn native(package: &Package, platform: &'static str, digest: u128) -> Result<Rep
     }
     let apps = crate::standalone::app_targets(package);
     let only = (!apps.is_empty()).then_some(apps.as_slice());
-    let problems = match crate::standalone::native_sources(package, platform, only) {
+    let problems = match crate::standalone::native_sources(package, platform, only, false) {
         Ok(_) => Vec::new(),
         Err(problems) => problems,
     };

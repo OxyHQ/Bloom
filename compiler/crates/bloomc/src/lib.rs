@@ -4,8 +4,8 @@
 //! bloom new <name> [--template app|module|package-app|package-module]
 //! bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
 //! bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-//! bloom build web|android|ios [--release] [--store] [--generate] [--check-only]
-//! bloom run web|android|ios [--release] [--device <serial>]
+//! bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--tv]
+//! bloom run web|android|ios [--release] [--device <serial>] [--tv]
 //! bloom dev web [--port N] [--view Module/View] [--editor <name or URL template>]
 //! bloom dev android [--device <serial>]
 //! bloom test [filter]
@@ -71,8 +71,8 @@ const USAGE: &str = "usage:
   bloom new <name> [--template app|module|package-app|package-module]
   bloom check [--platform web,android,ios] [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--view Module/View] [--base /path/]
-  bloom run web|android|ios [--release] [--device <serial>]
+  bloom build web|android|ios [--release] [--store] [--generate] [--check-only] [--tv] [--view Module/View] [--base /path/]
+  bloom run web|android|ios [--release] [--device <serial>] [--tv]
   bloom run go [--lan] [--port N] [--platform android|ios] [--no-interactive]
   bloom dev web [--port N] [--view Module/View] [--editor vscode|cursor|zed|idea|<URL template>]
   bloom dev android [--device <serial>]
@@ -123,6 +123,8 @@ struct Args {
     generate: bool,
     /// `build android --check-only`: write the Gradle project and compile its Kotlin (`:app:compileDebugKotlin`), no APK.
     check_only: bool,
+    /// `build|run android --tv`: the app's TV bundle (`app.tv`, docs/tv.mdx): its `.tv.bloom` files first, a TV launcher's manifest.
+    tv: bool,
     /// `build android --store`: a release for the stores, the app bundle (AAB) and one APK per
     /// ABI, signed and checked against `$BLOOM_ANDROID_CERT_SHA256` when it is set.
     store: bool,
@@ -220,6 +222,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--generate" => args.generate = true,
             "--check-only" => args.check_only = true,
+            "--tv" => args.tv = true,
             "--store" => {
                 args.store = true;
                 args.release = true;
@@ -295,6 +298,11 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--check-only compiles the debug variant's Kotlin: not with --generate, --store or --release"
                 .into(),
         );
+    }
+    if args.tv
+        && !(matches!(args.command.as_str(), "build" | "run") && args.paths == [PathBuf::from("android")])
+    {
+        return Err("--tv is for `build android` and `run android`: the app's TV bundle".into());
     }
     if args.store && !android_build {
         return Err("--store is for `build android`: a store release's bundle and APKs".into());
@@ -624,6 +632,16 @@ mod tests {
         }
         for line in ["build android --check-only --generate", "build android --check-only --release"] {
             assert!(args(line).unwrap_err().contains("not with --generate"), "{line}");
+        }
+    }
+
+    #[test]
+    fn tv_is_an_android_build() {
+        assert!(args("build android --tv --check-only").unwrap().tv);
+        assert!(args("run android --tv").unwrap().tv);
+        for line in ["build web --tv", "build ios --tv", "check --tv", "dev android --tv"] {
+            let error = args(line).unwrap_err();
+            assert!(error.contains("--tv is for `build android`"), "{line}: {error}");
         }
     }
 

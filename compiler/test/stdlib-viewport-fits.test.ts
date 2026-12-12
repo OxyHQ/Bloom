@@ -65,3 +65,15 @@ test('without media queries (a test document) everything fits', () => {
     require('../../stdlib/Bloom/runtime') as typeof import('../../stdlib/Bloom/runtime');
   expect(runtime.viewportFits(1246)).toBe(true);
 });
+
+test('a screen with no pointer at all is a TV, and a window without media queries is none', () => {
+  const runtime =
+    require('../../stdlib/Bloom/runtime') as typeof import('../../stdlib/Bloom/runtime');
+  expect(runtime.viewportTv()).toBe(false);
+  (globalThis as { matchMedia?: unknown }).matchMedia = (query: string) => ({
+    matches: query === '(pointer: none)',
+  });
+  expect(runtime.viewportTv()).toBe(true);
+  (globalThis as { matchMedia?: unknown }).matchMedia = () => ({ matches: false });
+  expect(runtime.viewportTv()).toBe(false);
+});
