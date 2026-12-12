@@ -2,14 +2,6 @@
 module.exports = {
   testEnvironment: 'node',
   transform: {
-    // The Markdown parsers' bundle (`markdown-parser.generated.js`) is an ES module.
-    'markdown-parser\\.generated\\.js$': [
-      'ts-jest',
-      {
-        tsconfig: { allowJs: true, module: 'commonjs', esModuleInterop: true, skipLibCheck: true },
-        diagnostics: false,
-      },
-    ],
     '^.+\\.ts$': [
       'ts-jest',
       {

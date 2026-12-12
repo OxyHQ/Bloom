@@ -16,7 +16,7 @@ import {
   Section,
   Text,
 } from '../index';
-import { RiSettings3Line } from '../glyphs.generated';
+import { RiSettings3Line } from '../glyphs';
 
 function open(rows: () => Node) {
   for (const old of document.querySelectorAll('.bl-floating')) old.remove();

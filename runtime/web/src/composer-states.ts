@@ -4,7 +4,7 @@
 // (`PortableComposer`'s `above`, `outside` and `recordingRow` slots).
 
 import { el } from './core';
-import { RiArrowUpLine, RiCloseLine, RiFileTextLine } from './glyphs.generated';
+import { RiArrowUpLine, RiCloseLine, RiFileTextLine } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$onPress, m$shape, m$size, m$style } from './modifiers';
 

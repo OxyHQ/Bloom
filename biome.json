@@ -14,6 +14,7 @@
       "!**/*.generated.*",
       "!runtime/assets/avatar-vectors",
       "!runtime/web/src/vendor",
+      "!runtime/web/src/glyphs.ts",
       "!compiler/crates/migrate/tests/fixtures",
       "!tools/tree-sitter-bloom/src",
       "!tools/tmlanguage/bloom.tmLanguage.json",

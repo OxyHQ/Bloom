@@ -11,7 +11,7 @@ import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
 import { m$frame } from './modifiers';
-import { GLYPHS, GLYPH_STYLES } from './icons.generated';
+import { GLYPHS, GLYPH_STYLES } from './icons';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {

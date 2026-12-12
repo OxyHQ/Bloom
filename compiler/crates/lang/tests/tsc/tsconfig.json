@@ -18,7 +18,7 @@
     "types": ["node"],
     "paths": {
       "@oxy.so/bloom-language/dom": ["../../../../../runtime/web/src/index.ts"],
-      "@oxy.so/bloom-language/dom/glyphs": ["../../../../../runtime/web/src/glyphs.generated.ts"],
+      "@oxy.so/bloom-language/dom/glyphs": ["../../../../../runtime/web/src/glyphs.ts"],
       "@oxy.so/bloom-language/text": ["../../../../../runtime/web/text/text.ts"],
       "@/*": ["../fixtures/stubs/frontend/*"],
       "react-i18next": ["../fixtures/stubs/react-i18next.d.ts"],

@@ -30,7 +30,7 @@ import { glass } from './glass';
 import { type Child, el, insert } from './core';
 import { Avatar } from './display';
 import { ownCall } from './environment';
-import { RiVerifiedBadgeFill } from './glyphs.generated';
+import { RiVerifiedBadgeFill } from './glyphs';
 import { m$font, m$weight } from './modifiers';
 import { type BloomElement, Icon, own, Text } from './nodes';
 import { $v, effect, type Value } from './reactive';
