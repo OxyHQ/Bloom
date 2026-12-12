@@ -1031,6 +1031,7 @@ impl Emitter<'_> {
                         | "leadingView"
                         | "safeAreaInset"
                         | "toolbar"
+                        | "toolbarLeading"
                         | "sheet"
                         | "contextMenu"
                 ) =>

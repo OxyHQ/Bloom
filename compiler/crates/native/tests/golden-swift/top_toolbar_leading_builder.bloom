@@ -1,0 +1,16 @@
+// `.toolbarLeading { … }` with its controls chosen by an `if` (Gemies' exchange: Done while rows are selected): a builder.
+public struct Selecting: View {
+  @State var selection: [String] = []
+
+  var body: some View {
+    ScrollView { Text("rows") }
+      .topToolbar(
+        TopToolbar("Exchange")
+          .toolbarLeading {
+            if !selection.isEmpty {
+              ButtonGroup { Button(Icon(.close)).label("Done").onPress { selection = [] } }
+            }
+          },
+      )
+  }
+}
