@@ -82,16 +82,20 @@ private struct TallSheetProbe: NSViewRepresentable {
       let expected = SheetBounds(viewport: size, top: 0, bottom: 0, maxWidth: 800, detached: detached)
       let width = size.width - 2 * (expected.side + BloomSheetMetrics.padding)
       let height = expected.height - BloomSheetMetrics.grabber.strip
+      // A Mac that always shows scroll bars (legacy scrollers, as the CI runner) gives the bar its own
+      // column at the trailing edge: the content is that much narrower and sits that much to the left.
+      func gutter(_ scroll: NSScrollView) -> CGFloat { scroll.bounds.width - scroll.contentSize.width }
       for _ in 0..<100 {
         host.layoutSubtreeIfNeeded()
-        if let v = probe(in: host), abs(v.bounds.width - width) < 1,
-            let scroll = v.enclosingScrollView, abs(scroll.bounds.height - height) < 1 { break }
+        if let v = probe(in: host), let scroll = v.enclosingScrollView, abs(v.bounds.width - (width - gutter(scroll))) < 1,
+            abs(scroll.bounds.height - height) < 1 { break }
         RunLoop.main.run(until: Date().addingTimeInterval(0.012))
       }
       let v = try #require(probe(in: host))
       let scroll = try #require(v.enclosingScrollView)
-      #expect(abs(v.bounds.width - width) <= 1)
-      #expect(abs(v.convert(v.bounds, to: host).midX - size.width / 2) <= 1)
+      let bar = gutter(scroll)
+      #expect(abs(v.bounds.width - (width - bar)) <= 1)
+      #expect(abs(v.convert(v.bounds, to: host).midX - (size.width - bar) / 2) <= 1)
       #expect(abs(scroll.bounds.height - height) <= 1)
       #expect(v.bounds.height == 1600)
       scroll.contentView.scroll(to: CGPoint(x: 0, y: 300))

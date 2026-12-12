@@ -649,6 +649,9 @@ private final class PutRangeDelegate: NSObject, URLSessionDataDelegate, @uncheck
       defer { s.continuation = nil }
       return (s.continuation, s.body, s.response ?? task.response)
     }
+    // URLSession's progress is sampled: a small body can be sent and answered with no `didSendBodyData`, so the caller
+    // last heard 0 bytes of a part that went whole. The count the task ends with is its last progress.
+    if error == nil { onProgress.sent(Int(task.countOfBytesSent)) }
     if let error {
       continuation?.resume(throwing: error)
     } else if let response {
