@@ -91,8 +91,8 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 
 | Screen | From |
 | --- | --- |
-| The shell: a narrow rail at the leading edge (Home, Search, Subscriptions, the account, Settings at the end) that widens to its labels when it has the focus | BloomUI's AppShell, a TV form |
-| Home: rows of Continue watching (with progress), Subscriptions, Trending, one row per topic, Clips | `WatchScreen`'s shelves and `descriptorFeedPage`; `GET /watch/history`, `following_videos`, `videos`, `topic\|…` |
+| The shell: a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which holds sign-out; then Home and Search; no other screen without the owner's yes) that widens to its labels when it has the focus; no top toolbar | BloomUI's AppShell, a TV form |
+| Home: shelves, each a titled row that scrolls sideways under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait), Watch (landscape), one per topic | `WatchScreen`'s shelves and `descriptorFeedPage`; `GET /watch/history`, `videos`, `following_videos`, `topic\|…` |
 | Video detail: title, channel, Subscribe, description, the next videos | `WatchVideoDetails`, `VideoSuggestions` |
 | The player | Bloom's `Video` (§4), `WatchProgress` keeps the position |
 | Search: the system's voice search and a D-pad keyboard | `SearchScreen`'s Videos tab, `searchVideosPage` |
@@ -117,7 +117,8 @@ never Comments), our colours, no copied branding.
 Later phases (each its own plan): **watching together** (the people you follow who liked or reposted the video as small avatars over it, and
 reactions as they happen, on Bloom's realtime);
 **the phone as the remote** and **send to TV** from Mention on the phone (a realtime room between the person's two devices, through their
-Oxy session); Clips full screen with the neighbours dimmed; Stories on the TV; several accounts on one TV.
+Oxy session); the avatars of people you follow on a shelf's cards; Stories on the TV (the story in the middle, the next person's peeking dimmed
+beside it, previous and next as round buttons); Clips full screen the same way; several accounts on one TV.
 
 ## 7. Phases
 
