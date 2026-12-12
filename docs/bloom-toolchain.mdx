@@ -589,8 +589,9 @@ round away from its edge, sliding in and out over 280 ms; a map names the placem
 breakpoint up. `.dialog($open, Dialog(…))` presents a dialog from a view, in the view's theme.
 Android draws the same placements (`PanelPlacement.kt`): the side sheet, the centred card from
 `md` (a phone presents the centre from the bottom, detached) and the bottom sheet flush with the
-window's foot. iOS presents every dialog from the bottom for now. Its other modifiers are B0960
-for now.
+window's foot. iOS presents every dialog from the bottom for now. `.onDismissed` runs on each of
+them once the dialog has gone, its exit finished, as a sheet's `BottomSheet(…).onDismissed` does.
+Its other modifiers are B0960 for now.
 
 **A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
 menu palette's floating material, placed under it as a select's list is (flipped above when it

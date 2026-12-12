@@ -8517,6 +8517,17 @@ impl<'a> Emitter<'a> {
         if let Some(label) = sheet.label {
             args.push(format!("label = {}", self.expr(label)));
         }
+        if let Some(call) = sheet.on_dismissed {
+            match self.dismissed_action(call) {
+                Some(action) => args.push(format!("onDismissed = {action}")),
+                None => {
+                    return format!(
+                        "{p}{}\n",
+                        self.unsupported(call.callee.span, "`.onDismissed` with no action")
+                    );
+                }
+            }
+        }
         if let Some((id, namespace)) = sheet.glass_id {
             args.push(format!("sourceID = {}, namespace = {}", self.expr(id), self.expr(namespace)));
         }
@@ -8631,6 +8642,16 @@ impl<'a> Emitter<'a> {
         format!("{p}BloomSheet({}) {{\n{body}{p}}}\n", args.join(", "))
     }
 
+    /// `.onDismissed(action)` or `.onDismissed { … }` on a `Dialog` or a `BottomSheet`: the runtime's `onDismissed`, run once the
+    /// presentation has gone (its exit motion finished), however it was closed.
+    fn dismissed_action(&mut self, call: &Call) -> Option<String> {
+        match (call.trailing.as_deref(), call.args.first()) {
+            (Some(closure), _) => Some(self.closure(closure)),
+            (None, Some(arg)) => Some(self.press_action(&arg.value)),
+            (None, None) => None,
+        }
+    }
+
     /// `Dialog(content).presented(binding)`: `BloomDialog`, which presents while the binding holds and
     /// writes it false when asked to close. Its modifiers are its own arguments; one the runtime does not
     /// take is reported.
@@ -8734,6 +8755,15 @@ impl<'a> Emitter<'a> {
                 ("buttons", Some(v)) => match self.dialog_buttons(v) {
                     Ok(list) => args.push(format!("buttons = {list}")),
                     Err(e) => return format!("{p}{e}\n"),
+                },
+                ("onDismissed", _) => match self.dismissed_action(call) {
+                    Some(action) => args.push(format!("onDismissed = {action}")),
+                    None => {
+                        return format!(
+                            "{p}{}\n",
+                            self.unsupported(call.callee.span, "`.onDismissed` with no action")
+                        );
+                    }
                 },
                 ("testID" | "id", _) => {}
                 (name, _) => {

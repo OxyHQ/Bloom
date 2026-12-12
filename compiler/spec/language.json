@@ -3751,6 +3751,7 @@
         "keyboardAvoiding",
         "interactiveDismissDisabled",
         "onDismissAttempt",
+        "onDismissed",
         "manualActivation",
         "maxHeightRatio",
         "presentationDetents",

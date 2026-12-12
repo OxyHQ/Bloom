@@ -155,6 +155,8 @@ internal fun PlacedDialogPanel(
   maxWidth: Dp?,
   maxHeightRatio: Float?,
   scrollable: Boolean,
+  /** Run once it has gone, its 280 ms out finished (`.onDismissed`); never when it is reopened first or leaves the composition while up. */
+  onDismissed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   var mounted by remember { mutableStateOf(open) }
@@ -162,6 +164,7 @@ internal fun PlacedDialogPanel(
   if (!mounted) return
   val presenter = LocalView.current
   val close by rememberUpdatedState { if (open) onClose() }
+  val dismissed by rememberUpdatedState(onDismissed)
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(
@@ -182,7 +185,10 @@ internal fun PlacedDialogPanel(
     val presence = remember { Animatable(0f) }
     LaunchedEffect(open) {
       presence.animateTo(if (open) 1f else 0f, tween(DialogPanelGeometry.DURATION, easing = DialogPanelGeometry.easeOut))
-      if (!open) mounted = false
+      if (!open) {
+        mounted = false
+        dismissed?.invoke()
+      }
     }
     if (window != null) BloomWindowBlur(window) { presence.value }
     val density = LocalDensity.current

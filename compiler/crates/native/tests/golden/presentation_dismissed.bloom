@@ -1,0 +1,28 @@
+// What runs once a presentation has gone, its exit finished, however it was closed (`.onDismissed`): a dialog presented by its binding,
+// one a view presents from the bottom and as a side sheet from `md`, and a sheet's BottomSheet.
+public struct DismissedPresentations: View {
+  @State private var settings = false
+  @State private var confirm = false
+  @State private var options = false
+  @State private var log: [String] = []
+
+  func record(_ what: String) { log = log + [what] }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      Button("Settings") { settings = true }
+      Dialog(Text("Preferences"))
+        .label("Settings")
+        .onDismissed { record("settings") }
+        .presented($settings)
+      Button("Delete") { confirm = true }
+        .dialog($confirm, Dialog(Text("This can't be undone.")).presentAt(.bottom, { md: .right }).onDismissed { record("confirm") })
+      Button("Options") { options = true }
+        .sheet(options, {
+          BottomSheet { Text("Options") }
+            .detached()
+            .onDismissed { record("options") }
+        }, { title: "Options", onDismiss: { options = false } })
+    }
+  }
+}

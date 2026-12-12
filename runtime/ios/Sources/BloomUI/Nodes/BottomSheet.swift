@@ -66,5 +66,8 @@ public struct BottomSheet<Content: View>: View {
   public func glassID(_ id: String, _ namespace: Namespace.ID) -> Self { self }
   /// `.onDismissAttempt { … }`: what a refused dismissal runs; the presenter's.
   public func onDismissAttempt(_ action: @escaping () -> Void) -> Self { var copy = self; copy.dismissAttempt = action; return copy }
+  /// `.onDismissed { … }`: what runs once the sheet has gone; the presenter's (`bloomDetachedSheet(onDismissed:)`), which the emitter
+  /// hands it from a BottomSheet written in the `.sheet`'s closure.
+  public func onDismissed(_ action: @escaping @MainActor () -> Void) -> Self { self }
 }
 #endif

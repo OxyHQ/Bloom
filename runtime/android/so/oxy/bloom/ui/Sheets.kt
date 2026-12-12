@@ -243,6 +243,11 @@ fun BloomSheet(
   detents: List<SheetDetent> = emptyList(),
   /** `.presentationDetents(…, selection: $detent)`: the detent it rests at, both ways (it opens at it, else at the smallest). */
   detentSelection: Binding<SheetDetent>? = null,
+  /**
+   * `.onDismissed { … }`: run once the sheet has gone, its leave motion finished, however it was closed (Back, the backdrop, a pull, the
+   * handle, the owner setting [open] false). Reopened before it has gone, or taken out of the composition while up, it never ran.
+   */
+  onDismissed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   if (!LocalSheetPresented.current) return
@@ -251,6 +256,12 @@ fun BloomSheet(
   if (!mounted) return
   val presenter = LocalView.current
   val close by rememberUpdatedState { if (open) onOpenChange(false) }
+  val dismissed by rememberUpdatedState(onDismissed)
+  val gone = {
+    mounted = false
+    dismissed?.invoke()
+    Unit
+  }
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -320,7 +331,7 @@ fun BloomSheet(
         launch { fade.animateTo(0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(1f, SheetGeometry.leave())
         fade.snapTo(0f)
-        mounted = false
+        gone()
       }
     }
     // Matched, the backdrop still fades on its own over the whole window (every overlay's, `FADE_MS`), never with the card's morph:
@@ -582,7 +593,7 @@ fun BloomSheet(
         val target = destination
         if (target != null && !failed) {
           GlassSheetOverlay(source, target, open, onProgress = {},
-            onSettled = { expanded -> if (!expanded) mounted = false },
+            onSettled = { expanded -> if (!expanded) gone() },
             onUnavailable = { target.alpha = 1f; failed = true },
             onCoordinator = { coordinator = it })
         }
@@ -611,6 +622,8 @@ fun BloomDialog(
   maxHeightRatio: Float? = null,
   buttons: List<DialogButton> = emptyList(),
   placement: DialogPlacements? = null,
+  /** `.onDismissed { … }`: run once the dialog has gone, its exit finished, however it was closed ([BloomSheet]'s, [PlacedDialogPanel]'s). */
+  onDismissed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   val open = presented.value
@@ -628,6 +641,7 @@ fun BloomDialog(
       maxWidth = maxWidth,
       maxHeightRatio = maxHeightRatio,
       scrollable = scrollable,
+      onDismissed = onDismissed,
       content = body,
     )
     return
@@ -646,6 +660,7 @@ fun BloomDialog(
     // phone floats as a detached card.
     detached = !bottom,
     cornerRadius = if (bottom) DialogPanelGeometry.corner else SheetGeometry.corner,
+    onDismissed = onDismissed,
     content = body,
   )
 }

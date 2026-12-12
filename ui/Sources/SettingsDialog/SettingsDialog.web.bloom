@@ -59,6 +59,8 @@ public struct SettingsDialog: View {
     // Compact: no gutter and the window's whole height (the card is then the window's, with no corners); from `md` the kit's floating panel.
     .sideGutter(regular ? .xl : .none)
     .maxHeightRatio(regular ? 0.9 : 1.0)
+    // Once it has gone (however it was closed), what `state.close(then:)` queued runs.
+    .onDismissed { state.dismissed() }
     .presented(Binding(get: state.isPresented, set: { on in if !on { state.close() } }))
   }
 }

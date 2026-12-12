@@ -73,3 +73,25 @@ test("a row that runs an action is never the first page shown") {
   #expect(ran == 1)
   #expect(searchSettingsDialog(groups, "manage")[0].pages[0].id == "oxy-account")
 }
+
+public enum SettingsTestRoute: Routable {
+  case home
+  case settings(page: String?)
+}
+
+test("close(then:) runs its action once the dialog has gone, and at once with no dialog up") {
+  let state = SettingsDialogState(route: { page in SettingsTestRoute.settings(page: page) }, home: SettingsTestRoute.home)
+  var ran: [String] = []
+  // No dialog up (a native host's settings are a screen): the action runs now.
+  state.close(then: { ran.append("now") })
+  #expect(ran == ["now"])
+  // Up: it closes, and the actions wait for the dialog to have gone (its `.onDismissed`), then run in order, once.
+  state.isPresented = true
+  state.close(then: { ran.append("account") })
+  #expect(!state.isPresented)
+  #expect(ran == ["now"])
+  state.dismissed()
+  #expect(ran == ["now", "account"])
+  state.dismissed()
+  #expect(ran == ["now", "account"])
+}

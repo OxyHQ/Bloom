@@ -1187,6 +1187,18 @@ impl Emitter<'_> {
             let transition = transition.render(&mut |c| self.expr(c), &|t| format!(".{t}"), &|v| v, false);
             let _ = write!(glass, ", glassTransition: {transition}");
         }
+        // `BottomSheet { … }.onDismissed { … }`: once the sheet has gone, its exit finished.
+        if let Some(call) = sheet.on_dismissed {
+            let body = match (call.trailing.as_deref(), call.args.first().map(|a| &a.value)) {
+                (Some(c), _) => self.block(&c.body, indent + 1, Mode::Unit),
+                (None, Some(Expr { kind: ExprKind::Closure(c), .. })) => {
+                    self.block(&c.body, indent + 1, Mode::Unit)
+                }
+                (None, Some(action)) => format!("{inner}({})()\n", self.expr(action)),
+                (None, None) => return self.unsupported(span, "`.onDismissed` with no action"),
+            };
+            let _ = write!(glass, ", onDismissed: {{\n{body}{level}}}");
+        }
         // `.sizing(.fullScreen)`: the window, edge to edge (SwiftUI's full-screen cover).
         if sheet.sizing.always("fullScreen") != Some(false) {
             let full = sheet.sizing.is(

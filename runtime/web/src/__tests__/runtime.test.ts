@@ -75,6 +75,8 @@ import {
   m$label,
   m$accessibilityHidden,
   m$onDismissed,
+  m$dialog,
+  m$presentAt,
   m$message,
   m$buttons,
   m$onPress,
@@ -1680,6 +1682,89 @@ describe("Dialog's declarative chrome: .title, .message and .buttons (DialogCont
     await wait(200);
     expect(log).toEqual([]);
     dispose();
+  });
+});
+
+describe('.onDismissed: once a presentation has gone, its exit finished, however it was closed', () => {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const key = (k: string) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+    );
+
+  test('a dialog a view presents (`.dialog($open, Dialog(…))`, from the bottom) runs it after its exit, once', async () => {
+    const [open, setOpen] = $signal(false);
+    const log: string[] = [];
+    const trigger = Button(Text('Delete')) as HTMLButtonElement;
+    const dispose = mount(() => {
+      let d = m$presentAt(Dialog(Text('Gone for good.')), 'bottom');
+      d = m$onDismissed(d, () => log.push('dismissed'));
+      return m$dialog(trigger, [open, (v: boolean) => setOpen(v)] as const, d);
+    }, host());
+    try {
+      setOpen(true);
+      await flush();
+      document.querySelector<HTMLButtonElement>('.bl-dialog-backdrop')!.click();
+      await flush();
+      expect(open()).toBe(false);
+      // Asked to close, it is still leaving: nothing has run yet.
+      expect(log).toEqual([]);
+      expect(document.querySelector('.bl-dialog-root')).not.toBeNull();
+      await wait(200);
+      expect(document.querySelector('.bl-dialog-root')).toBeNull();
+      expect(log).toEqual(['dismissed']);
+      await wait(200);
+      expect(log).toEqual(['dismissed']);
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a sheet's BottomSheet runs it once the sheet has gone: Escape, the binding set false; never when the view goes", async () => {
+    const [open, setOpen] = $signal(false);
+    const log: string[] = [];
+    const trigger = Button(Text('Open')) as HTMLButtonElement;
+    const view = () =>
+      m$sheet(
+        trigger,
+        open,
+        () => m$onDismissed(BottomSheet(Text('Options')), () => log.push('dismissed')),
+        $r(() => ({ onDismiss: () => setOpen(false) })),
+      );
+    const dispose = mount(view, host());
+    try {
+      setOpen(true);
+      await flush();
+      key('Escape');
+      await flush();
+      expect(open()).toBe(false);
+      expect(log).toEqual([]);
+      expect(document.querySelector('.bl-sheet-root')).not.toBeNull();
+      await wait(200);
+      expect(document.querySelector('.bl-sheet-root')).toBeNull();
+      expect(log).toEqual(['dismissed']);
+      // The app closing it (its binding set false) is a dismissal too.
+      setOpen(true);
+      await flush();
+      setOpen(false);
+      await flush();
+      expect(log).toEqual(['dismissed']);
+      await wait(200);
+      expect(log).toEqual(['dismissed', 'dismissed']);
+      // Reopened while it leaves, it never finished closing: nothing runs.
+      setOpen(true);
+      await flush();
+      setOpen(false);
+      await flush();
+      setOpen(true);
+      await wait(200);
+      expect(log).toEqual(['dismissed', 'dismissed']);
+    } finally {
+      dispose();
+    }
+    // The view going away while it is open is no dismissal.
+    await wait(200);
+    expect(log).toEqual(['dismissed', 'dismissed']);
   });
 });
 

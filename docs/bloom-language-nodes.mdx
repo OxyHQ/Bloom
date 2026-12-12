@@ -2135,6 +2135,7 @@ Modifiers:
 - [`.bleed()`](bloom-language-modifiers.mdx#bleed) `(value?: boolean)`: The body runs to the window's edges, under the safe area: no padding and no width limit (a camera's panel). The native hosts and the DOM draw it.
 - [`.interactiveDismissDisabled()`](bloom-language-modifiers.mdx#interactivedismissdisabled) `(value?: boolean)`: A drag down does not dismiss it.
 - [`.onDismissAttempt()`](bloom-language-modifiers.mdx#ondismissattempt) `(value: () => boolean)`: Asked before the reader's dismissal (back, the backdrop, Escape, a drag); `false` keeps it open.
+- [`.onDismissed()`](bloom-language-modifiers.mdx#ondismissed) `(action: () => void)`: Once the sheet has gone, its exit motion finished, however it was closed (the dialog's `.onDismissed`).
 - [`.manualActivation()`](bloom-language-modifiers.mdx#manualactivation) `(value?: boolean)`: The body's drag starts only at the top of its scroll and past 8 down (for scrolling content on Android).
 - [`.presentationDetents()`](bloom-language-modifiers.mdx#presentationdetents) `(detents: [PresentationDetent], selection?: Binding<PresentationDetent>)`: The heights it rests at (`.medium`, `.large`, `.fraction(0.3)`, `.height(240)`), and the one it rests at, both ways.
 - [`.bottomToolbar()`](bloom-language-modifiers.mdx#bottomtoolbar) `(content: Child, options?: SheetFooter)`: A bar under the body, its height reserved; `viewport` keeps it at the screen's edge while dragged.
