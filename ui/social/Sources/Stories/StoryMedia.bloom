@@ -1,3 +1,5 @@
+// bloom:allow B0527 a shared post's card sits where its author placed it across the frame: the room before it is that place, a share of the row as the card's width is, no room for chrome
+
 // An item's picture, video or words, filling the card, and its overlays. A picture or a video that is not the card's shape is
 // drawn whole over a blurred copy of itself (`fit: .contain`), or fills the card cropped (`.cover`). The next item's picture (a
 // video's still) is drawn under the current one, unseen, so it has loaded when its turn comes; nothing further ahead loads.
