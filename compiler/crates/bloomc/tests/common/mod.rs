@@ -25,29 +25,36 @@ impl Drop for Dev {
     }
 }
 
-pub fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
+/// `bloom dev web --port 0`: the server binds a port the system picks and says which. A port the test picked and let go
+/// could be taken by another process (a parallel run) while the server compiled, before it bound it.
 pub fn start(app: &Path) -> Dev {
-    let port = free_port();
     let mut child = Command::new(env!("CARGO_BIN_EXE_bloom"))
         .current_dir(app)
-        .args(["dev", "web", "--port", &port.to_string()])
+        .args(["dev", "web", "--port", "0"])
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let mut errors = child.stderr.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap());
     let started = Instant::now();
-    loop {
+    let port = loop {
         let mut line = String::new();
-        assert!(lines.read_line(&mut line).unwrap() > 0, "the server stopped before it listened");
-        if line.contains("the page is at") {
-            break;
+        if lines.read_line(&mut line).unwrap() == 0 {
+            let mut said = String::new();
+            let _ = errors.read_to_string(&mut said);
+            panic!("the server stopped before it listened: {said}");
+        }
+        if let Some(rest) = line.split("the page is at http://localhost:").nth(1) {
+            break rest.split('/').next().and_then(|port| port.parse::<u16>().ok()).expect("the page's port");
         }
         assert!(started.elapsed() < Duration::from_secs(60), "the server did not start");
-    }
+    };
+    // What the server writes to stderr (a save's problems) is drained too, or a full pipe would stop it.
+    std::thread::spawn(move || {
+        let mut sink = Vec::new();
+        let _ = errors.read_to_end(&mut sink);
+    });
     // The rest of what it prints is not read: its pipe is drained by a thread.
     std::thread::spawn(move || {
         let mut sink = Vec::new();
