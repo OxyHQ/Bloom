@@ -1,7 +1,7 @@
 {
   "name": "@oxy.so/bloom-language",
   "version": "3.0.0",
-  "description": "Bloom's web runtime: the DOM renderer the compiler's web output draws through (signals, nodes, modifiers, the stylesheet), its text helpers and design tokens. The compiler embeds it; this package publishes it at `@oxy.so/bloom-language/dom`.",
+  "description": "Bloom's web runtime: the DOM renderer the compiler's web output draws through (signals, nodes, modifiers, the stylesheet), its text helpers and design tokens. The compiler embeds it; this package publishes it at `@oxy.so/bloom-language/dom`, and the colour engine's solving, for a server that solves a saved colour's palette, at `@oxy.so/bloom-language/paint-engine`.",
   "keywords": [
     "bloom",
     "bloomui",
@@ -17,6 +17,7 @@
   "exports": {
     "./dom": "./src/index.ts",
     "./dom/glyphs": "./src/glyphs.ts",
+    "./paint-engine": "./src/paint-engine/solve.ts",
     "./text": "./text/text.ts",
     "./package.json": "./package.json"
   },

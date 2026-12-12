@@ -796,6 +796,8 @@ impl Emitter<'_> {
                     | "documentLink"
                     | "documentLanguage"
                     | "documentStructuredData"
+                    // A colour's palette solved where it was saved: iOS solves a recipe on the device, in its first frame.
+                    | "colorPalette"
             )
         {
             return String::new();

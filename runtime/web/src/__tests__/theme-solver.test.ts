@@ -115,3 +115,59 @@ it('makes the first frame wait for the solver when the page saved a colour it ca
   expect(view.getAttribute('data-bloom-scope')).toMatch(/^scope-/);
   expect(view.hasAttribute('data-bloom-colour-pending')).toBe(false);
 });
+
+it('draws a colour on its first frame from the palette its server solved, with no solving on the page', async () => {
+  load();
+  const palette = JSON.parse(JSON.stringify(solve.colorPalette('#ff5500')));
+  const view = api.m$colorPalette(api.m$seed(api.VStack(api.Text('profile')), '#ff5500'), palette);
+  expect(view.hasAttribute('data-bloom-colour-pending')).toBe(false);
+  expect(view.getAttribute('data-bloom-scope')).toMatch(/^scope-/);
+  // Drawn from the palette alone: nothing of the view waits for the solver.
+  expect(document.querySelector('[data-bloom-colour-pending]')).toBeNull();
+  // The scope is the one the page would have solved: the same rules.
+  const css = document.head.querySelector(
+    `style[data-bloom-scope-style="${view.getAttribute('data-bloom-scope')}"]`,
+  )?.textContent;
+  jest.resetModules();
+  at.__bloomPaintSolver = solve;
+  load();
+  const solved = api.m$seed(api.VStack(api.Text('solved')), '#ff5500');
+  const solvedCss = Array.from(
+    document.head.querySelectorAll('style[data-bloom-scope-style]'),
+  ).find(
+    (s) => s.getAttribute('data-bloom-scope-style') === solved.getAttribute('data-bloom-scope'),
+  )?.textContent;
+  expect(css).toBe(
+    solvedCss?.replaceAll(
+      solved.getAttribute('data-bloom-scope')!,
+      view.getAttribute('data-bloom-scope')!,
+    ),
+  );
+});
+
+it('draws a view that waited for its colour once its palette is given', async () => {
+  load();
+  const view = api.m$seed(api.VStack(api.Text('later')), '#00aa88');
+  expect(view.hasAttribute('data-bloom-colour-pending')).toBe(true);
+  theme.givePalette(JSON.parse(JSON.stringify(solve.colorPalette('#00aa88'))));
+  expect(view.hasAttribute('data-bloom-colour-pending')).toBe(false);
+  expect(view.getAttribute('data-bloom-scope')).toMatch(/^scope-/);
+  // A palette of another engine is none.
+  theme.givePalette({ ...solve.colorPalette('#123456'), engine: '0' });
+  const other = api.m$seed(api.VStack(api.Text('other')), '#123456');
+  expect(other.hasAttribute('data-bloom-colour-pending')).toBe(true);
+});
+
+it('takes several palettes at once', () => {
+  load();
+  theme.givePalette([
+    JSON.parse(JSON.stringify(solve.colorPalette('#3355ff'))),
+    null,
+    JSON.parse(JSON.stringify(solve.colorPalette('plum'))),
+  ]);
+  for (const view of [
+    api.m$seed(api.VStack(api.Text('a')), '#3355ff'),
+    api.m$colorPreset(api.VStack(api.Text('b')), 'plum'),
+  ])
+    expect(view.hasAttribute('data-bloom-colour-pending')).toBe(false);
+});

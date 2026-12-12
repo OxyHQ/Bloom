@@ -16,7 +16,15 @@ import type { ErrorBoundaryContext } from './error-boundary';
 import { disable, ownCall, stopInherited } from './environment';
 import { $r, $v, effect, isGetter, onCleanup, type Value } from './reactive';
 import * as tokens from './tokens.generated';
-import { claimColour, scopeTo, startClaim, setColour, setScheme, type Recipe } from './theme';
+import {
+  claimColour,
+  givePalette,
+  scopeTo,
+  startClaim,
+  setColour,
+  setScheme,
+  type Recipe,
+} from './theme';
 import { mountAliaLight } from './alia-light';
 import { animate, type AnimationValue } from './timing';
 import { contentTransition } from './content-transition';
@@ -1886,6 +1894,17 @@ export function m$colorPreset(node: Node, preset: Value<string | null | undefine
 
 export function m$seed(node: Node, seed: Value<string | null | undefined>): BloomElement {
   return recipePart(node, 'seed', seed);
+}
+
+/**
+ * `.colorPalette(palette)`: the palette of the view's colour as the server solved it where the colour was saved (a profile's, an account's
+ * theme), so the view is drawn in it on its first frame with no solving on the page; an array gives each palette it holds. Anything that
+ * is no palette (none) changes nothing.
+ */
+export function m$colorPalette(node: Node, palette: Value<unknown>): BloomElement {
+  const e = element(node);
+  bind(palette, (value) => givePalette(value));
+  return e;
 }
 
 /** `.secondarySeed("#rrggbb")`: the secondary accent family is this colour, not the engine's rotation of the seed. */
