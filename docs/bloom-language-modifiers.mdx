@@ -3337,7 +3337,19 @@ The content container grows to fill the scroll (`flexGrow: 1` on React Native's 
 
 ### `refreshable`
 
-Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh }`, a refreshing value and the action a pull runs (a query's `isRefetching` and `refetch`). `tint` paints the refresh control's `tintColor` (iOS) and `colors` (Android) from a colour role, as an app hands it its theme's colour, or each platform's own (`{ ios: 'primary' }`: Android's spinner keeps its look); the platform's by default.
+Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh, onPull }`, a refreshing value and the action a pull runs (a query's `isRefetching` and `refetch`). `tint` paints the refresh control's `tintColor` (iOS) and `colors` (Android) from a colour role, as an app hands it its theme's colour, or each platform's own (`{ ios: 'primary' }`: Android's spinner keeps its look); the platform's by default.
+
+The list's own gesture is the pull: a finger dragged down past the top of the scroller the list is in, and on the web a trackpad's scroll up that starts at that top (one that started further down, a fling reaching the top, never is). A pull follows the finger at half its travel; let go 64 points down or more, it runs `onRefresh`, and the list is refreshing until `refreshing` is false again (if the app never says it is, after a second). The rows never move for it. Without `onPull` the platform's standard indicator shows it: a disc with Bloom's spinner that comes down out of the toolbar's foot on Android and the web, the system's spinner on iOS.
+
+`onPull: { progress in … }` makes the indicator the app's own view, anywhere on the screen (Mention's toolbar logo, as Threads draws its own): it is told the pull's progress as it changes, 0 to 1 at the threshold, held at 1 from a release past it until the app says it is refreshing, 0 then and after, and never at the first frame; the app draws `refreshing` itself, and the list draws no indicator. The screen's top toolbar stretches with such a pull, a rubber band (quick at first, slower and slower, towards 48 points), its row's items centred in the taller bar, and goes back in 0.3 s once let go; only the bar's layers move (the web's `--bl-pull-stretch` on the screen, Compose's `LocalPullStretch`), so the content stays where it is. Not under reduced motion. Android ticks a haptic as the threshold is crossed (iOS too, from iOS 18, where `onPull` reads the scroll's own geometry; before it, the system's spinner). Under reduced motion the standard disc fades in with the pull instead of turning, and a pull let go short is gone at once.
+
+```swift
+@State private var pull = 0.0
+
+TopToolbar("").titleVisual(Logo().trace(pull > 0.0 ? pull : none).traceLoop(model.refreshing).traceStroke(LOGO_STROKE, 8.0).traceAccent(.tertiary))
+VirtualList(posts) { row in PostRow(row.item) }
+  .refreshable({ refreshing: model.refreshing, onRefresh: { Task { await model.reload() } }, onPull: { progress in pull = progress } })
+```
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: `{ refreshing, onRefresh }`, each [value](bloom-language-tokens.mdx#value); `{ ios, android }`, each [color](bloom-language-tokens.mdx#color) (optional)
@@ -3345,6 +3357,42 @@ Pull to refresh: a binding a pull writes `true` (the app writes `false` when don
 - Taken by: [scrollView](bloom-language-nodes.mdx#scrollview), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - Narrower on: [virtualList](bloom-language-nodes.mdx#virtuallist) (a value)
 - `refreshTint` tokens: 46, listed under [color](bloom-language-tokens.mdx#color)
+
+### `trace`
+
+`SVGIcon`'s: the mark as a pull to refresh's indicator, pulled (`.refreshable`'s `onPull` tells the progress, 0 to 1 at the threshold), as a logo that draws itself in a feed's toolbar: over the first fifth of the pull the mark gives way to its track (its stroke, `.traceStroke`, in the foreground at 28 %), then a dash a sixth of the stroke long runs along it from its start and leaves its end exactly at the threshold; the mark grows a quarter with the pull. `none`: the mark at rest. Under reduced motion it fades to the track's lightness with the pull instead. One frame function on every platform (`traceFrame`, the web's `svg-icon.ts`; `RefreshPlacement.kt`; `BloomTrace`).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.trace(progress?: number | undefined)`
+- Taken by: [svgIcon](bloom-language-nodes.mdx#svgicon)
+
+### `traceLoop`
+
+`SVGIcon`'s: refreshing. The dash runs back along the track from the end (where the pull left it) and on again, a second each way, easing in and out, while the mark goes back to its size; turned off, the stroke is drawn in whole (0.45 s), and the mark is back, a touch larger for a moment, with a halo in `.traceAccent` around it that holds and fades (1.3 s). Under reduced motion the mark stays light while it refreshes and its halo fades.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value (optional)
+- Signature: `.traceLoop(on?: boolean)`
+- Taken by: [svgIcon](bloom-language-nodes.mdx#svgicon)
+
+### `traceStroke`
+
+`SVGIcon`'s: the stroke the track and the dash follow, as path data in the mark's view box (a letter's centre line, as a pen writes it), and its width in the view box. Without it, the mark's own outline at an 18th of its height.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: a value; a value (optional)
+- Signature: `.traceStroke(path: string, width?: number)`
+- Taken by: [svgIcon](bloom-language-nodes.mdx#svgicon)
+
+### `traceAccent`
+
+`SVGIcon`'s: the colour of the halo a refresh ends with (`.traceLoop`); the foreground without one.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [color](bloom-language-tokens.mdx#color)
+- Signature: `.traceAccent(color: ColorToken)`
+- Taken by: [svgIcon](bloom-language-nodes.mdx#svgicon)
 
 ### `onEndReached`
 

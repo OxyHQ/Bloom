@@ -351,6 +351,17 @@ private const val SCRIM_THRESHOLD = 20f
 val LocalChromeInsets = staticCompositionLocalOf { ChromeInsets() }
 
 /**
+ * A screen's top toolbar stretch, in px: how much taller the bar is drawn while a pull its own view draws (`.refreshable`'s `onPull`,
+ * [PullToRefresh]) is out. [ScreenChrome] holds one for its toolbar and its content; the bar draws it in its layers only (its row moved half of it,
+ * its fill grown by it), so nothing is measured again and the content stays where it is.
+ */
+class PullStretch {
+  val px = androidx.compose.animation.core.Animatable(0f)
+}
+
+val LocalPullStretch = staticCompositionLocalOf<PullStretch?> { null }
+
+/**
  * Counts how often a runtime composable's body runs, for the performance checks (`perf-chrome-device.mjs`): off unless the device's
  * `log.tag.BloomRecompose` is `VERBOSE` (`adb shell setprop log.tag.BloomRecompose VERBOSE`, set before the app starts), in which
  * case each run of a probed body logs its site once the composition has applied. A screen should not recompose while its
@@ -997,6 +1008,8 @@ fun TopToolbar(
   tone: TopToolbarTone = TopToolbarTone.default,
   accessory: (@Composable () -> Unit)? = null,
 ) {
+  // The screen's pull stretch (`LocalPullStretch`), read where the bar draws, never while it composes.
+  val pullStretch = LocalPullStretch.current
   // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
   if (presentation == TopToolbarPresentation.section) {
     SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier)
@@ -1087,7 +1100,17 @@ fun TopToolbar(
     // The container is as tall as the tallest thing drawn in it: the edge, or the opaque fill of a bar or a docked row.
     val fillBox = if (!floating || docking) status + lift + m.topToolbarBand + foot + accessoryExtra else 0.dp
     Box(
-      Modifier.fillMaxWidth().graphicsLayer { alpha = ownLook.value }.layout { measurable, constraints ->
+      Modifier.fillMaxWidth().graphicsLayer {
+        alpha = ownLook.value
+        // A pull drawn by the toolbar's own view stretches the bar's fill and edge down from its top (`LocalPullStretch`).
+        val stretch = pullStretch?.px?.value ?: 0f
+        if (stretch > 0f && size.height > 0f) {
+          transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+          scaleY = (size.height + stretch) / size.height
+        } else {
+          scaleY = 1f
+        }
+      }.layout { measurable, constraints ->
         val up = status.roundToPx()
         val tall = maxOf(edgeBox.roundToPx(), fillBox.roundToPx())
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
@@ -1176,7 +1199,10 @@ fun TopToolbar(
         val hasTrailing = toolbar != null || search != null || sheetClose != null
         Row(
           // A bar with a width of its own (`.frame(maxWidth:)`: the column's) sits in the middle of the room it is given; without one the line changes nothing.
-          modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control).then(
+          modifier = Modifier.wrapContentWidth(Alignment.CenterHorizontally).then(modifier).fillMaxWidth().padding(top = lift + m.topToolbarTop).height(m.control)
+            // The row stays in the middle of a bar a pull stretches: moved half the stretch, as it is drawn (no new layout).
+            .graphicsLayer { translationY = (pullStretch?.px?.value ?: 0f) / 2f }
+            .then(
             // The insets belong to the sides' slots when the title is symmetric: the slots then cover the whole width and weigh the same.
             if (symmetric) Modifier else Modifier.padding(start = m.topToolbarStart, end = m.topToolbarEnd),
           ).then(
@@ -1676,9 +1702,16 @@ fun ScreenChrome(
   content: @Composable () -> Unit,
 ) {
   val hide = backHidden || LocalBackHidden.current
-  val reaching: @Composable () -> Unit = { CompositionLocalProvider(LocalBackHidden provides hide, content = content) }
+  // One stretch for the screen: its list's pull writes it, its top toolbar draws it.
+  val pullStretch = remember { PullStretch() }
+  val reaching: @Composable () -> Unit = {
+    CompositionLocalProvider(LocalBackHidden provides hide, LocalPullStretch provides pullStretch, content = content)
+  }
+  val stretchedBar: (@Composable () -> Unit)? = remember(topToolbar, pullStretch) {
+    topToolbar?.let { bar -> @Composable { CompositionLocalProvider(LocalPullStretch provides pullStretch) { bar() } } }
+  }
   if (underlay == null) {
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     return
   }
   val host = LocalScreenUnderlay.current
@@ -1688,11 +1721,11 @@ fun ScreenChrome(
       host.value = { latest() }
       onDispose { host.value = null }
     }
-    ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+    ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
   } else {
     Box(Modifier.fillMaxSize()) {
       ScreenUnderlay(underlay)
-      ScreenChromeBody(topToolbar = topToolbar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
+      ScreenChromeBody(topToolbar = stretchedBar, ownScreen = ownScreen, background = background, bottomToolbar = bottomToolbar, replacesBottomBar = replacesBottomBar, topToolbarPlacement = topToolbarPlacement, bottomToolbarPlacement = bottomToolbarPlacement, bottomToolbarKeyboard = bottomToolbarKeyboard, bottomToolbarKeyboardGap = bottomToolbarKeyboardGap, bottomToolbarScrollEdge = bottomToolbarScrollEdge, bottomToolbarFoot = bottomToolbarFoot, topToolbarOverMedia = topToolbarOverMedia, topToolbarSafeArea = topToolbarSafeArea, modifier = modifier, content = reaching)
     }
   }
 }

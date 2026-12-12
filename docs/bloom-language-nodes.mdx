@@ -1164,7 +1164,14 @@ And every universal modifier.
 
 - `SVGIcon(…)`
 
-Takes the universal modifiers.
+Modifiers:
+
+- [`.trace()`](bloom-language-modifiers.mdx#trace) `(progress?: number)`: The mark as a pull to refresh's indicator, pulled: its track and a dash along its stroke as far as the pull is to its threshold; `none`, at rest.
+- [`.traceLoop()`](bloom-language-modifiers.mdx#traceloop) `(on?: boolean)`: Refreshing: the dash runs back and on along the track; off, the stroke drawn in whole and a halo.
+- [`.traceStroke()`](bloom-language-modifiers.mdx#tracestroke) `(path: string, width?: number)`: The stroke the track and the dash follow, in the view box.
+- [`.traceAccent()`](bloom-language-modifiers.mdx#traceaccent) `(color: ColorToken)`: The halo's colour.
+
+And every universal modifier.
 
 ### `deckPart`
 
@@ -2103,7 +2110,7 @@ Modifiers:
 - [`.contentMargins()`](bloom-language-modifiers.mdx#contentmargins) `(value: SpaceToken)` or `(edge: Edge, value: SpaceToken)`: Room around the content, inside the scroll (the content container's padding).
 - [`.contentGrows()`](bloom-language-modifiers.mdx#contentgrows) `(on?: boolean)`: The content container grows to fill the scroll (`flexGrow: 1` on React Native's `contentContainerStyle`), so content shorter than the viewport (an empty state) can centre or sit at its bottom; `false` (an `items.length === 0` written as a boolean) leaves it the content's height.
 - [`.spacing()`](bloom-language-modifiers.mdx#spacing) `(value: SpaceToken)`: The gap between the content's children.
-- [`.refreshable()`](bloom-language-modifiers.mdx#refreshable) `(value: Refresh, tint?: RefreshTint<ColorToken>)`: Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh }`, a refreshing value and the action a pull runs (a query's `isRefetching` and `refetch`). `tint` paints the refresh control's `tintColor` (iOS) and `colors` (Android) from a colour role, as an app hands it its theme's colour, or each platform's own (`{ ios: 'primary' }`: Android's spinner keeps its look); the platform's by default.
+- [`.refreshable()`](bloom-language-modifiers.mdx#refreshable) `(value: Refresh, tint?: RefreshTint<ColorToken>)`: Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh, onPull }`, a refreshing value, the action a pull runs (a query's `isRefetching` and `refetch`) and, for an indicator of the app's own (a toolbar's logo), what is told the pull's progress. `tint` paints the refresh control's `tintColor` (iOS) and `colors` (Android) from a colour role, as an app hands it its theme's colour, or each platform's own (`{ ios: 'primary' }`: Android's spinner keeps its look); the platform's by default.
 - [`.onEndReached()`](bloom-language-modifiers.mdx#onendreached) `(action: (() => void) | undefined, threshold?: number)`: Called once each time the end comes within `threshold` viewports (2 by default); `undefined` calls nothing.
 - [`.scrollIndicators()`](bloom-language-modifiers.mdx#scrollindicators) `(value: ScrollIndicators, axis?: Axis)`: The scroll indicators: `hidden`, `visible`, or the platform's (`automatic`, the default), on both axes or on the one `axis` names.
 - [`.scrollDismissesKeyboard()`](bloom-language-modifiers.mdx#scrolldismisseskeyboard) `(value: KeyboardDismiss)`: A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default.
@@ -3174,7 +3181,7 @@ Modifiers:
 - [`.itemLayout()`](bloom-language-modifiers.mdx#itemlayout) `(value: VirtualListItemLayout<T>)`: How many of the columns an item takes: the function sets `layout.span` (Bloom's `overrideItemLayout`; 1 by default), so a full-width row sits in the grid. FlashList and the web; the `FlatList` fallback gives every item one column.
 - [`.onEndReached()`](bloom-language-modifiers.mdx#onendreached) `(action: (() => void) | undefined, threshold?: number)`: Called near the end, `threshold` viewports from it; `undefined` (nothing more to load) calls nothing, as `onEndReached={undefined}`.
 - [`.onAwayFromTop()`](bloom-language-modifiers.mdx#onawayfromtop) `(action: ((away: boolean) => void) | undefined)`: Told `true` once the list's scroller has moved more than a point from its top, `false` back at it, only when that changes (a feed holding its updates while the person reads).
-- [`.refreshable()`](bloom-language-modifiers.mdx#refreshable) `(value: Refresh)` (here: a value): Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh }`, a refreshing value and the action a pull runs (a query's `isRefetching` and `refetch`).
+- [`.refreshable()`](bloom-language-modifiers.mdx#refreshable) `(value: Refresh)` (here: a value): Pull to refresh: a binding a pull writes `true` (the app writes `false` when done), or `{ refreshing, onRefresh, onPull }`, a refreshing value, the action a pull runs (a query's `isRefetching` and `refetch`) and, for an indicator of the app's own (a toolbar's logo), what is told the pull's progress.
 - [`.stickyIndices()`](bloom-language-modifiers.mdx#stickyindices) `(value: readonly number[] | undefined)`: The indices whose rows stick to the top; `undefined` sticks none, as `stickyHeaderIndices={undefined}`.
 - [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey) `(value: string)`: Where its scroll position is kept across visits.
 - [`.headerContent()`](bloom-language-modifiers.mdx#headercontent) `(value: Child)`

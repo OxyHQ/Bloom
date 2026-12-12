@@ -569,23 +569,196 @@ private struct SVGIconShape: Shape {
   }
 }
 
+/// Path segments cut at each move: each outline of a mark on its own, so each is traced along its own length.
+func bloomSubpaths(_ segments: [PathSegment]) -> [[PathSegment]] {
+  var out: [[PathSegment]] = []
+  for segment in segments {
+    if case .move = segment { out.append([]) }
+    if out.isEmpty { out.append([]) }
+    out[out.count - 1].append(segment)
+  }
+  return out
+}
+
+/// Where a traced mark stands: at rest, pulled, refreshing since `at` from a pull of `from`, or done since `at` (seconds).
+enum BloomTraceState: Equatable {
+  case rest
+  case pull(Double)
+  case loop(at: Double, from: Double)
+  case done(at: Double)
+}
+
+/// One frame of a traced mark (the web's `traceFrame`, the same numbers): the mark's and the track's opacity, the dash along the stroke, its
+/// move and the halo.
+struct BloomTraceFrame: Equatable {
+  var mark = 1.0
+  var track = 0.0
+  var dash: ClosedRange<Double>?
+  var drop = 0.0
+  var scale = 1.0
+  var halo = 0.0
+}
+
+enum BloomTrace {
+  static let trackAlpha = 0.28, fade = 0.2, dash = 0.16, drop = 0.0, grow = 0.25
+  static let leg = 1.0, back = 0.3, draw = 0.45, halo = 0.9, haloFade = 0.4
+  static let weight = 1.0 / 18, haloWidth = 1.0 / 22
+
+  private static func unit(_ x: Double) -> Double { Swift.min(1, Swift.max(0, x)) }
+  private static func easeInOut(_ x: Double) -> Double { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
+  private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
+  private static func dashAt(_ c: Double) -> ClosedRange<Double>? {
+    let a = Swift.max(0, c - dash / 2), b = Swift.min(1, c + dash / 2)
+    return b - a > 1e-6 ? a...b : nil
+  }
+
+  /// The frame at `now` (seconds) in `state`; `still` under reduced motion.
+  static func frame(_ state: BloomTraceState, _ now: Double, still: Bool = false) -> BloomTraceFrame {
+    switch state {
+    case .rest:
+      return BloomTraceFrame()
+    case let .pull(progress):
+      let p = unit(progress), f = unit(p / fade)
+      if still { return BloomTraceFrame(mark: 1 - (1 - trackAlpha) * f) }
+      let run = unit((p - fade) / (1 - fade))
+      return BloomTraceFrame(mark: 1 - f, track: f, dash: run > 0 ? dashAt(-dash / 2 + run * (1 + dash)) : nil, drop: drop * p, scale: 1 + grow * p)
+    case let .loop(at, from):
+      if still { return BloomTraceFrame(mark: trackAlpha) }
+      let t = Swift.max(0, now - at)
+      let p = unit(from) * (1 - easeOut(unit(t / back)))
+      let n = Int(t / leg), u = easeInOut(t.truncatingRemainder(dividingBy: leg) / leg)
+      let c = n % 2 == 0 ? 1 + dash / 2 - u * (1 + dash) : -dash / 2 + u * (1 + dash)
+      return BloomTraceFrame(mark: 0, track: 1, dash: dashAt(c), drop: drop * p, scale: 1 + grow * p)
+    case let .done(at):
+      let t = Swift.max(0, now - at)
+      if still { return BloomTraceFrame(halo: 1 - unit((t - halo) / haloFade)) }
+      if t < draw { return BloomTraceFrame(mark: 0, track: 1, dash: 0...easeOut(t / draw)) }
+      let pop = unit((t - draw) / 0.12), settle = unit((t - draw - 0.12) / 0.3)
+      return BloomTraceFrame(
+        mark: pop, track: 1 - pop, dash: pop < 1 ? 0...1 : nil, scale: 1 + 0.08 * pop * (1 - settle),
+        halo: 1 - unit((t - draw - halo) / haloFade))
+    }
+  }
+
+  /// Whether `state`'s frames still change with time.
+  static func moving(_ state: BloomTraceState, _ now: Double, still: Bool = false) -> Bool {
+    switch state {
+    case .loop: return !still
+    case let .done(at): return now - at < (still ? 0 : draw) + halo + haloFade
+    default: return false
+    }
+  }
+}
+
+/// A mark's stroke from `from` to `to` of its whole length (its subpaths in turn), stroked `width` in the view box, scaled with the mark.
+private struct SVGTracedShape: Shape {
+  let segments: [PathSegment]
+  let box: (x: Double, y: Double, width: Double, height: Double)
+  let from: Double
+  let to: Double
+  let width: Double
+
+  nonisolated func path(in rect: CGRect) -> Path {
+    let s = Swift.min(Double(rect.width) / box.width, Double(rect.height) / box.height)
+    let style = StrokeStyle(lineWidth: CGFloat(width * s), lineCap: .round, lineJoin: .round)
+    return SVGIconShape(segments: segments, box: box).path(in: rect).trimmedPath(from: CGFloat(from), to: CGFloat(to)).strokedPath(style)
+  }
+}
+
 /// `SVGIcon("M…", "0 0 67.65 74.16")`: a vector mark filled in the foreground, as large as its frame in the box's shape.
+///
+/// A mark can be a pull to refresh's indicator, as a logo that draws itself in a feed's toolbar (`BloomTrace`, the web's `svg-icon.ts`):
+/// `.trace(progress)` pulled (the mark gives way to its light track, a dash runs along `.traceStroke`'s stroke from its start and leaves its end
+/// at the threshold, the mark coming down and growing with the pull), `.traceLoop(on)` refreshing (the dash runs back and on along the track;
+/// turned off, the stroke is drawn in whole and the mark is back with a halo in `.traceAccent`). Under reduced motion it fades instead.
 public struct SVGIcon: View {
   let segments: [PathSegment]
   let box: (x: Double, y: Double, width: Double, height: Double)
+  var traced: Double?
+  var looping = false
+  var stroke: [PathSegment]?
+  var strokeWidth: Double?
+  var accent: BloomColor?
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var state = BloomTraceState.rest
+  @State private var pulled = 0.0
 
   public init(_ path: String, _ viewBox: String = "0 0 24 24") {
     self.segments = SVGPath.parse(path)
     self.box = bloomViewBox(viewBox)
   }
 
+  /// `.trace(progress)`: pulled, 0 to 1 at the threshold; `nil`, at rest.
+  public func trace(_ progress: Double?) -> SVGIcon {
+    var icon = self
+    icon.traced = progress.map { $0.isFinite ? Swift.min(1, Swift.max(0, $0)) : 1 }
+    return icon
+  }
+
+  /// `.traceLoop(true)`: refreshing.
+  public func traceLoop(_ on: Bool = true) -> SVGIcon {
+    var icon = self
+    icon.looping = on
+    return icon
+  }
+
+  /// `.traceStroke("M…", width)`: the stroke the track and the dash follow, in the view box.
+  public func traceStroke(_ path: String, _ width: Double? = nil) -> SVGIcon {
+    var icon = self
+    icon.stroke = SVGPath.parse(path)
+    icon.strokeWidth = width
+    return icon
+  }
+
+  /// `.traceAccent(colour)`: the halo's colour.
+  public func traceAccent(_ color: BloomColor) -> SVGIcon {
+    var icon = self
+    icon.accent = color
+    return icon
+  }
+
+  private func layers(_ f: BloomTraceFrame, _ color: Color, _ halo: Color) -> some View {
+    let line = stroke ?? segments
+    let width = strokeWidth ?? box.height * BloomTrace.weight
+    return ZStack {
+      if f.halo > 0 {
+        SVGTracedShape(segments: segments, box: box, from: 0, to: 1, width: box.height * BloomTrace.haloWidth * 2).fill(halo).opacity(f.halo)
+      }
+      SVGIconShape(segments: segments, box: box).fill(color).opacity(f.mark)
+      if f.track > 0 {
+        SVGTracedShape(segments: line, box: box, from: 0, to: 1, width: width).fill(color).opacity(f.track * BloomTrace.trackAlpha)
+      }
+      if let dash = f.dash {
+        SVGTracedShape(segments: line, box: box, from: dash.lowerBound, to: dash.upperBound, width: width).fill(color)
+      }
+    }
+    .scaleEffect(f.scale)
+  }
+
   public var body: some View {
-    SVGIconShape(segments: segments, box: box)
-      .fill(ink.foregroundColor(in: palette))
-      .aspectRatio(CGFloat(box.width / box.height), contentMode: .fit)
-      .accessibilityHidden(true)
+    let color = ink.foregroundColor(in: palette)
+    let halo = accent.map { palette.color($0) } ?? color
+    TimelineView(.animation(paused: !BloomTrace.moving(state, Date.now.timeIntervalSinceReferenceDate, still: reduceMotion))) { context in
+      let f = BloomTrace.frame(state, context.date.timeIntervalSinceReferenceDate, still: reduceMotion)
+      layers(f, color, halo)
+        .visualEffect { content, proxy in content.offset(y: f.drop * proxy.size.height) }
+    }
+    .aspectRatio(CGFloat(box.width / box.height), contentMode: .fit)
+    .accessibilityHidden(true)
+    .onChange(of: traced, initial: true) { _, now in
+      if let now { pulled = now }
+      if case .loop = state { return }
+      if let now { state = .pull(now) } else if case .pull = state { state = .rest }
+    }
+    .onChange(of: looping) { _, now in
+      let t = Date.now.timeIntervalSinceReferenceDate
+      if now { state = .loop(at: t, from: pulled) } else if case .loop = state {
+        state = .done(at: t)
+        pulled = 0
+      }
+    }
   }
 }
 
