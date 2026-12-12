@@ -29,6 +29,35 @@ pub const DEV_NAMES: &[&str] = &["$devAt", "$devState", "$devView"];
 /// React host is not among them: a DOM build has no React.
 pub const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/dom_sources.rs"));
 
+/// A glyph's path as its table writes it (`"M4 12…"`, a JS string literal), by its export's name (`RiEditLine`); none for a name the
+/// table does not hold. An emitted module writes the paths it draws in itself (`const RiEditLine = "…";`) rather than importing them
+/// from the table: the bundler keeps a module with the views that draw it, while the table, read by nearly every view, was split into
+/// the chunk every page loads with every glyph the whole app draws (Mention's first load carried 114 KB of paths).
+pub fn glyph_path(name: &str) -> Option<&'static str> {
+    use std::collections::HashMap;
+    use std::sync::OnceLock;
+    static PATHS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    PATHS
+        .get_or_init(|| {
+            let table = SOURCES
+                .iter()
+                .find(|(file, _)| *file == "glyphs.generated.ts")
+                .map(|(_, text)| *text)
+                .unwrap_or("");
+            table
+                .lines()
+                .filter_map(|line| {
+                    let rest = line.strip_prefix("export const ")?;
+                    let (name, value) = rest.split_once(" = ")?;
+                    let value = value.strip_suffix(';')?;
+                    (value.starts_with('"') && value.ends_with('"')).then_some((name, value))
+                })
+                .collect()
+        })
+        .get(name)
+        .copied()
+}
+
 /// The language's string helpers (the strings and their break table, nothing of the UI): what the
 /// standard library's `text.ts` re-exports. A DOM build bundles the compiler's copy, under
 /// [`TEXT_DIR`], so an app with no `node_modules` resolves it.

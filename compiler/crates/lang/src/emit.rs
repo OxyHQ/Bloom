@@ -1027,6 +1027,24 @@ impl<'a> Emitter<'a> {
             if names.is_empty() {
                 continue;
             }
+            // The glyphs the module draws: their paths written here (`crate::dom_runtime::glyph_path`), so each travels with the views
+            // that draw it; a name the table does not hold is imported, as before.
+            let names = if *module == crate::dom_runtime::GLYPHS {
+                let (inline, imported): (Vec<&str>, Vec<&str>) =
+                    names.into_iter().partition(|name| crate::dom_runtime::glyph_path(name).is_some());
+                for name in inline {
+                    out.s(&format!(
+                        "const {name} = {};\n",
+                        crate::dom_runtime::glyph_path(name).unwrap_or("\"\"")
+                    ));
+                }
+                imported
+            } else {
+                names
+            };
+            if names.is_empty() {
+                continue;
+            }
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         for (module, names) in &self.default_imports {
