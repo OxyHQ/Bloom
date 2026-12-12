@@ -320,6 +320,10 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ContentTransition.kt"),
     ),
     (
+        "so/oxy/bloom/ui/RollTiming.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/RollTiming.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/Segmented.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/Segmented.kt"),
     ),

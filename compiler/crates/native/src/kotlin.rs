@@ -12546,6 +12546,16 @@ impl<'a> Emitter<'a> {
                         let v = self.expr(&v.value);
                         args.push(format!("contentTransitionValue = {v}"));
                     }
+                    // The chain's `.animation` timing (the last written, as the view's motion takes it): the roll plays over it, as
+                    // the web reads the view's `--bl-motion-*`.
+                    if let Some((_, call)) = chain.mods.iter().rev().find(|(n, _)| *n == "animation")
+                        && let Some(timing) = call.args.first()
+                        && timing.label.is_none()
+                    {
+                        let timing = self.expr(&timing.value);
+                        args.push(format!("contentTransitionDuration = ({timing}).duration"));
+                        args.push(format!("contentTransitionCurve = ({timing}).curve"));
+                    }
                     self.token_or_expr(node, name, &a.value)
                 }
                 // `.sort(.descending) { … }`: the column's order, and what pressing its header does.

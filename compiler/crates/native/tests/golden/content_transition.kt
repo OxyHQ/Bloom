@@ -12,8 +12,9 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun RollingPrice(price: Double, text: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.sm, modifier = modifier) {
-    Text(text, font = Font.title1, weight = Weight.bold, contentTransitionValue = price, contentTransition = ContentTransition.numeric)
+    Text(text, font = Font.title1, weight = Weight.bold, contentTransitionValue = price, contentTransitionDuration = (Motion.roll).duration, contentTransitionCurve = (Motion.roll).curve, contentTransition = ContentTransition.numeric, modifier = Modifier.bloomMotion(animation = Motion.roll, key = price))
     Text(text, contentTransition = ContentTransition.roll)
+    Text(text, contentTransitionValue = price, contentTransitionDuration = (Animation__timingCurve(0.2, 0.0, 0.0, 1.0, duration = 250.0)).duration, contentTransitionCurve = (Animation__timingCurve(0.2, 0.0, 0.0, 1.0, duration = 250.0)).curve, contentTransition = ContentTransition.numeric, modifier = Modifier.bloomMotion(animation = Animation__timingCurve(0.2, 0.0, 0.0, 1.0, duration = 250.0), key = price))
   }
 }
 
