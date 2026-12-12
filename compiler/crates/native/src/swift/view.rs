@@ -1135,6 +1135,13 @@ impl Emitter<'_> {
             Ok(sheet) => sheet,
             Err(reason) => return self.unsupported(span, reason),
         };
+        // The heights a sheet rests at are not drawn on iOS yet: reported (`bloom check --platform ios` fails), never ignored.
+        if !sheet.detents.is_empty() || sheet.detents_value.is_some() {
+            self.unsupported(
+                span,
+                "`.presentationDetents` (a sheet's resting heights are not drawn on iOS yet)",
+            );
+        }
         let level = pad(indent);
         let inner = pad(indent + 1);
         let is_open = self.expr(sheet.open);

@@ -128,17 +128,25 @@ pub(crate) fn runtime_params(name: &str) -> Option<std::collections::HashSet<Str
 }
 
 fn read_runtime_params(name: &str) -> Option<std::collections::HashSet<String>> {
-    // `fun Button(` at a line's start or after its annotations and modifiers (`@Composable fun Button(`, `internal fun …`).
-    let head = format!("fun {name}(");
+    // `fun Button(` at a line's start or after its annotations and modifiers (`@Composable fun Button(`, `internal fun …`), its type
+    // parameters too (`fun <T> Option(`).
     let mut found = false;
     let mut params = std::collections::HashSet::new();
     for text in runtime_texts() {
-        for (at, _) in text.match_indices(&head) {
-            if at > 0 && !matches!(text.as_bytes()[at - 1], b'\n' | b' ' | b'\t') {
-                continue;
-            }
+        let opens: Vec<usize> = text
+            .match_indices("fun ")
+            .filter(|(at, _)| *at == 0 || matches!(text.as_bytes()[at - 1], b'\n' | b' ' | b'\t'))
+            .filter_map(|(at, _)| {
+                let mut rest = &text[at + 4..];
+                if rest.starts_with('<') {
+                    let close = rest.find("> ")?;
+                    rest = &rest[close + 2..];
+                }
+                rest.strip_prefix(name)?.strip_prefix('(').map(|after| text.len() - after.len())
+            })
+            .collect();
+        for open in opens {
             found = true;
-            let open = at + head.len();
             // The parameter list to its closing parenthesis: commas at its own depth split it; brackets, generics, a function
             // type's arrow (`-> Unit`) and string literals in default values do not.
             let mut depth = 1usize;

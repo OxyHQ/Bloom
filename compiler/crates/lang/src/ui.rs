@@ -47,14 +47,33 @@ pub fn token_set(name: &str) -> Option<&'static [&'static str]> {
     TOKEN_SETS.iter().find(|(set, _)| *set == name).map(|(_, tokens)| *tokens)
 }
 
+/// The token sets whose Bloom type is not the set's name capitalised, because the standard library takes that name: the
+/// `duration` scale (`.fast`, `"250"`) is `DurationToken`, as `Duration` is the library's time span (`.milliseconds(500)`).
+pub const RENAMED_TOKEN_TYPES: &[(&str, &str)] = &[("duration", "DurationToken")];
+
+/// A token set's name as a Bloom type (`space` is `Space`, `duration` is `DurationToken`).
+pub fn token_type_name(set: &str) -> String {
+    if let Some((_, name)) = RENAMED_TOKEN_TYPES.iter().find(|(s, _)| *s == set) {
+        return name.to_string();
+    }
+    let mut chars = set.chars();
+    chars.next().map(|f| f.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+}
+
 /// `Space` → the `space` set: a token set named as a Bloom type.
 pub fn token_set_by_type(name: &str) -> Option<Rc<StrSet>> {
+    if let Some((set, _)) = RENAMED_TOKEN_TYPES.iter().find(|(_, n)| *n == name) {
+        return Some(str_set(set));
+    }
     let mut chars = name.chars();
     let first = chars.next()?;
     if !first.is_ascii_uppercase() {
         return None;
     }
     let set = first.to_ascii_lowercase().to_string() + chars.as_str();
+    if RENAMED_TOKEN_TYPES.iter().any(|(s, _)| *s == set) {
+        return None;
+    }
     token_set(&set).map(|_| str_set(&set))
 }
 

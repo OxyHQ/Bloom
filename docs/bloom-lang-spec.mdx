@@ -2321,7 +2321,7 @@ the `try?` before it covers, which never falls back), B0231 (a
 requirement of a conformance not met), B0232 (a type argument or `any P` value that does not
 conform), B0220 (`?` inside a condition), B0301/B0302 (non-exhaustive / unreachable `match`), B0402
 (captured `var`), B0403/B0404 (an immutable place / a `private(set)` field written outside its class), B0410 (state read after write), B0411 (a `@ref` used while the view draws), B0420 (hook not a view member), B0424 (an argument Android and iOS read as written, a node's options record or a list of buttons, given as a value in a package that builds for them: an error on every platform it is checked for), B0430 (async
-call neither awaited nor spawned), B0431 (`.task` not on the body's root), B0432 (`Task.signal`
+call neither awaited nor spawned), B0431 (`.task` or `.onChange` not on the body's root view, or on the view of a branch of it: an `if`'s, `else`'s or `switch` case's), B0432 (`Task.signal`
 outside a task), B0434 (an effect returns after its cleanup is set), B0435 (a second `equal`, or one without props), B0501/B0502 (modifier / token), B0506 (a node that would never be drawn), B0520–B0528 (a screen's chrome made by hand: a Back, a second menu button or one on a pushed screen, an edge away from its toolbar, a top bar, a close or a sheet's title row of its own, a spacer box, and a stale `// bloom:allow`; [the toolbar contract](toolbar-contract.md#9-what-bloom-check-holds)), B0601 (untyped `Foreign` use), B0602 (no
 declarations found for a TS import), B0610 (`X.tsx` beside `X.bloom`). Parsing recovers at item,
 statement and closing-brace boundaries, so one typo reports one error.

@@ -1,0 +1,29 @@
+// A view's `.task` and `.onChange` in a branch of its body (`if`, `else`, `if let`, `switch`) run while that branch is drawn, and
+// stop with it, on every target: the web's code dropped them without a word.
+func load(_ what: String) async {}
+
+public enum Tab {
+  case home
+  case search
+}
+
+public struct Branches: View {
+  let on: Bool
+  let name: String?
+  let tab: Tab
+
+  public var body: some View {
+    if on {
+      Text("on").task { await load("on") }
+    } else if let name {
+      Text(name).task(id: name) { await load(name) }.onChange(of: name) { old, new in Task { await load(new) } }
+    } else {
+      switch tab {
+      case .home:
+        Text("home").task { await load("home") }
+      case .search:
+        Text("search")
+      }
+    }
+  }
+}

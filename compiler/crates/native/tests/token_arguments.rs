@@ -29,15 +29,10 @@ struct Case {
     bare_name: String,
 }
 
-fn upper_first(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-}
-
 fn dom(source: &str) -> Vec<String> {
     let options =
         bloom_lang::Options { platform: Some(bloom_lang::Platform::Web), ..bloom_lang::Options::default() };
-    let out = bloom_lang::compile(source, "Case.bloom", &options);
+    let out = bloom_lang::compile(&format!("{PRELUDE}{source}"), "Case.bloom", &options);
     out.diagnostics.iter().map(|d| format!("{} {}", d.code, d.message)).collect()
 }
 
@@ -48,10 +43,66 @@ fn token(set: &str) -> Option<String> {
     })
 }
 
+/// What every case's view holds besides the value: the states and values the hosts below are built from.
+const FIELDS: &str = "  @State private var open = false\n  @State private var text = \"a\"\n  @State private var number = 0.0\n  @State private var index = 0\n  @State private var time: String? = none\n  let faces: [Face]\n";
+
+/// The declarations the hosts read (an `AvatarGroup`'s members are an app's struct), once per source.
+const PRELUDE: &str =
+    "public struct Face: Equatable {\n  public let id: String\n  public let name: String\n}\n";
+
 fn view(name: &str, ty: &str, body: &str) -> String {
     format!(
-        "public struct {name}: View {{\n  let v: {ty}\n  @State private var open = false\n  public var body: some View {{\n    {body}\n  }}\n}}\n"
+        "public struct {name}: View {{\n  let v: {ty}\n{FIELDS}  public var body: some View {{\n    {body}\n  }}\n}}\n"
     )
+}
+
+/// A node built as an app builds it, where the first constructor call that checks on the web is none Android takes (a `Slider`
+/// has its value, a `TableColumn` is in a table's header): the call, and the view it is placed in (`@` stands for it).
+const HOSTS: &[(&str, &str, &str)] = &[
+    ("avatarGroup", "AvatarGroup(faces)", "@"),
+    ("badge", "Badge()", "@"),
+    ("image", "Image(\"https://example.com/a.png\")", "@"),
+    ("shape", "Shape(\"heart\")", "@"),
+    ("menuItem", "Item(\"Payouts\")", "@"),
+    ("divider", "Divider()", "@"),
+    ("tabs", "Tabs($text) { TabItem(\"a\", \"A\") }", "@"),
+    ("tabItem", "TabItem(\"a\", \"A\")", "Tabs($text) { @ }"),
+    ("textEditor", "TextEditor($text, \"Note\")", "@"),
+    ("pager", "Pager($index) { Text(\"x\") }", "@"),
+    ("option", "Option(7, \"7 Days\")", "@"),
+    ("search", "Search($text)", "@"),
+    ("resizeHandle", "ResizeHandle({ distance in number = distance })", "@"),
+    ("timeField", "TimeField($time)", "@"),
+    ("meter", "Meter(3.0, 5.0)", "@"),
+    ("meterRing", "MeterRing(3.0, 5.0)", "@"),
+    ("table", "Table(TableHeader(TableColumn(\"Name\")), TableBody { TableRow(TableCell(\"a\")) })", "@"),
+    (
+        "tableColumn",
+        "TableColumn(\"Name\")",
+        "Table(TableHeader(@), TableBody { TableRow(TableCell(\"a\")) })",
+    ),
+    ("tableCell", "TableCell(\"a\")", "Table(TableHeader(TableColumn(\"Name\")), TableBody { TableRow(@) })"),
+    ("listItem", "ListItem(\"All\")", "@"),
+    ("virtualList", "VirtualList([\"a\", \"b\"]) { row in Text(row) }", "@"),
+    ("slider", "Slider($number, \"Level\")", "@"),
+    ("edgeScrim", "EdgeScrim(.bottom)", "@"),
+    ("socialButton", "SocialButton(\"oxy\")", "@"),
+    ("agentAvatar", "AgentAvatar({ preset: \"blue_beret\" })", "@"),
+    ("messageBubble", "MessageBubble(\"incoming\", \"Hi\")", "@"),
+    ("icon", "Icon(.moreFill)", "@"),
+    ("avatar", "Avatar(\"\", { name: \"A\" })", "@"),
+    ("video", "Video(\"https://example.com/a.mp4\")", "@"),
+];
+
+/// A free parameter's value where a modifier takes one of its own kind (the action a long press runs, the picture a menu row shows),
+/// tried before the general placeholders: the web takes looser values than the native nodes do (a menu row's picture is a
+/// `DestinationAvatar?`, which the web's single-file check cannot name, so none).
+const MODIFIER_VALUES: &[(&str, &str)] = &[("onLongPress", "{ }"), ("sort", "{ }"), ("avatar", "none")];
+
+/// `call` as its node is placed: in its host's view, then where a presented node is drawn.
+fn place(kind: &str, call: &str) -> String {
+    let wrapper = HOSTS.iter().find(|(k, _, _)| *k == kind).map_or("@", |(_, _, w)| *w);
+    presented(kind, &wrapper.replace('@', call))
 }
 
 /// A presented node is drawn where it is presented: a sheet's in `.sheet`, a popover's in `.popover`, a dialog's in `.dialog`.
@@ -66,8 +117,11 @@ fn presented(kind: &str, call: &str) -> String {
     }
 }
 
-/// A call of `node`'s first constructor that checks, with placeholder arguments.
+/// A call of `node`'s first constructor that checks, with placeholder arguments (the node's own from `HOSTS` first).
 fn host(node: &NodeSpec) -> Option<String> {
+    if let Some((_, call, _)) = HOSTS.iter().find(|(k, _, _)| *k == node.kind) {
+        return dom(&view("Probe", "Bool", &place(node.kind, call))).is_empty().then(|| call.to_string());
+    }
     let constructor = node.constructors.first()?;
     let params = signature(constructor);
     // A node that holds views is given one first (a string there is a title some nodes do not take on Android: `HStack("x")`),
@@ -88,7 +142,7 @@ fn host(node: &NodeSpec) -> Option<String> {
             params.iter().map(|_| "\"x\"").collect::<Vec<_>>().join(", ")
         ));
     }
-    shapes.into_iter().find(|h| dom(&view("Probe", "Bool", &presented(node.kind, h))).is_empty())
+    shapes.into_iter().find(|h| dom(&view("Probe", "Bool", &place(node.kind, h))).is_empty())
 }
 
 fn cases() -> (Vec<Case>, Vec<String>) {
@@ -148,12 +202,18 @@ fn cases() -> (Vec<Case>, Vec<String>) {
                 dom(&view(
                     "Probe",
                     "Bool",
-                    &presented(node.kind, &format!("{host}.{modifier}({})", args.join(", "))),
+                    &place(node.kind, &format!("{host}.{modifier}({})", args.join(", "))),
                 ))
                 .is_empty()
             };
+            let candidates: Vec<&str> = MODIFIER_VALUES
+                .iter()
+                .filter(|(m, _)| m == modifier)
+                .map(|(_, v)| *v)
+                .chain(VALUES.iter().copied())
+                .collect();
             for &at in &free {
-                if let Some(value) = VALUES.iter().find(|v| {
+                if let Some(value) = candidates.iter().find(|v| {
                     let mut args = written.clone();
                     args[at] = v.to_string();
                     checks(&args)
@@ -174,19 +234,12 @@ fn cases() -> (Vec<Case>, Vec<String>) {
                 if !TOKEN_SETS.iter().any(|(s, _)| *s == set.name) {
                     continue;
                 }
-                let ty = upper_first(&set.name);
-                // A token type named as a standard library type (`Duration`) is not reachable by its name: the name is the
-                // library's, which these modifiers do not take (yet).
-                if bloom_native::kotlin::STDLIB_TYPES.contains(&ty.as_str()) {
-                    skipped
-                        .push(format!("{}.{modifier}: `{ty}` names the standard library's type", node.kind));
-                    continue;
-                }
+                let ty = bloom_lang::backend::token_type_name(&set.name);
                 let n = cases.len();
                 let call = |arg: &str| {
                     let mut args = written.clone();
                     args[i] = arg.to_string();
-                    presented(node.kind, &format!("{host}.{modifier}({})", args.join(", ")))
+                    place(node.kind, &format!("{host}.{modifier}({})", args.join(", ")))
                 };
                 let (literal_name, value_name, bare_name) =
                     (format!("Written{n}"), format!("Passed{n}"), format!("Bare{n}"));
@@ -196,7 +249,7 @@ fn cases() -> (Vec<Case>, Vec<String>) {
                     value: view(&value_name, &ty, &call("v")),
                     literal_name,
                     value_name,
-                    bare: view(&bare_name, &ty, &presented(node.kind, &host)),
+                    bare: view(&bare_name, &ty, &place(node.kind, &host)),
                     bare_name,
                 });
             }
@@ -204,88 +257,6 @@ fn cases() -> (Vec<Case>, Vec<String>) {
     }
     (cases, skipped)
 }
-
-/// The cases whose written form kotlinc itself refuses (the emitter's or the placeholder host's gap, not the argument's: a `Slider`
-/// written with no value, a `.ring` whose `Tokens` Kotlin lacks), each with what kotlinc said. They are left out of the golden that
-/// `scripts/compile-goldens.sh` compiles; each one fixed is taken off this list (the golden then holds it). A node added to the spec
-/// whose placeholder kotlinc refuses goes here when its golden is blessed.
-const KOTLINC_WRITTEN_GAPS: &[(&str, &str)] = &[
-    ("resizeHandle.thickness #0 (Space)", "No value passed for parameter 'onResize'."),
-    ("text.background #0 (Color)", "Unresolved reference 'center'."),
-    ("text.background #1 (OverlayAlignment)", "Unresolved reference 'center'."),
-    ("text.ring #0 (Ring)", "Unresolved reference 'Tokens'."),
-    ("text.ring #1 (BorderWidth)", "Unresolved reference 'Tokens'."),
-    ("text.ring #2 (Space)", "Unresolved reference 'Tokens'."),
-    ("icon.size #0 (IconSize)", "None of the following candidates is applicable:"),
-    ("avatar.shape #0 (ShapeName)", "No value passed for parameter 'source'."),
-    ("avatarGroup.layout #0 (AvatarLayout)", "No value passed for parameter 'items'."),
-    ("avatarGroup.overflow #0 (AvatarOverflow)", "No value passed for parameter 'items'."),
-    ("avatarGroup.ringColor #0 (Color)", "No value passed for parameter 'items'."),
-    (
-        "badge.style #0 (BadgeStyle)",
-        "Too many arguments for 'fun Badge(content: Any? = ..., style: BadgeStyle = ..., tint: Tone",
-    ),
-    ("image.contentFit #0 (ContentFit)", "No value passed for parameter 'source'."),
-    ("shape.fill #0 (Color)", "No value passed for parameter 'name'."),
-    ("shape.stroke #0 (Color)", "No value passed for parameter 'name'."),
-    ("shape.stroke #1 (BorderWidth)", "No value passed for parameter 'name'."),
-    (
-        "menuItem.avatar #1 (ShapeName)",
-        "Argument type mismatch: actual type is 'Unit', but 'DestinationAvatar?' was expected.",
-    ),
-    ("menuItem.iconForeground #0 (Color)", "No value passed for parameter 'title'."),
-    ("divider.lineStyle #0 (DividerStyle)", "No value passed for parameter 'label'."),
-    ("divider.align #0 (DividerAlign)", "No value passed for parameter 'label'."),
-    ("tabs.pressOpenTab #0 (PressOpenTab)", "Cannot infer type for this parameter. Specify it explicitly."),
-    ("tabs.separator #0 (GroupedSeparator)", "Cannot infer type for this parameter. Specify it explicitly."),
-    ("tabItem.font #0 (LabelFont)", "No value passed for parameter 'label'."),
-    ("textEditor.autocapitalize #0 (Autocapitalize)", "No value passed for parameter 'text'."),
-    ("pager.pageTransition #0 (PageTransition)", "No value passed for parameter 'selection'."),
-    ("option.foreground #0 (ColorRole)", "No parameter with name 'foreground' found."),
-    ("search.submitLabel #0 (SubmitLabel)", "No value passed for parameter 'text'."),
-    ("timeField.hourFormat #0 (HourFormat)", "No value passed for parameter 'selection'."),
-    ("meter.trackTint #0 (Color)", "No value passed for parameter 'value'."),
-    ("meter.thickness #0 (Space)", "No value passed for parameter 'value'."),
-    ("meter.barCorner #0 (CornerRadius)", "No value passed for parameter 'value'."),
-    ("meterRing.backdrop #0 (Color)", "No value passed for parameter 'value'."),
-    ("table.minWidth #0 (TableWidth)", "Unresolved reference 'Tokens'."),
-    ("tableColumn.width #0 (TableWidth)", "None of the following candidates is applicable:"),
-    ("tableColumn.minWidth #0 (TableWidth)", "Unresolved reference 'Tokens'."),
-    ("tableColumn.align #0 (TableAlign)", "None of the following candidates is applicable:"),
-    ("tableColumn.sort #0 (TableSort)", "None of the following candidates is applicable:"),
-    ("tableCell.width #0 (TableWidth)", "None of the following candidates is applicable:"),
-    ("tableCell.minWidth #0 (TableWidth)", "Unresolved reference 'Tokens'."),
-    ("tableCell.align #0 (TableAlign)", "None of the following candidates is applicable:"),
-    (
-        "listItem.supportingLines #0 (SupportingLines)",
-        "Too many arguments for 'fun ListItem(title: String = ..., subtitle: String? = ..., support",
-    ),
-    (
-        "listItem.compactPadding #0 (Space)",
-        "Too many arguments for 'fun ListItem(title: String = ..., subtitle: String? = ..., support",
-    ),
-    (
-        "virtualList.scrollTargetBehavior #0 (ScrollTargetBehavior)",
-        "Cannot infer type for this parameter. Specify it explicitly.",
-    ),
-    (
-        "virtualList.keyboardNavigation #0 (KeyboardNavigation)",
-        "Cannot infer type for this parameter. Specify it explicitly.",
-    ),
-    ("slider.thumbSize #0 (Space)", "No value passed for parameter 'value'."),
-    ("slider.fillTint #0 (Color)", "No value passed for parameter 'value'."),
-    ("slider.thumbTint #0 (Color)", "No value passed for parameter 'value'."),
-    (
-        "edgeScrim.color #0 (Color)",
-        "Too many arguments for 'fun EdgeScrim(edge: Edge = ..., color: Color = ..., modifier: Modi",
-    ),
-    ("video.videoGravity #0 (VideoGravity)", "None of the following candidates is applicable:"),
-    ("video.controls #0 (VideoControls)", "None of the following candidates is applicable:"),
-    ("socialButton.intent #0 (SocialIntent)", "No value passed for parameter 'brand'."),
-    ("agentAvatar.mood #0 (AgentMood)", "No value passed for parameter 'size'."),
-    ("messageBubble.groupPosition #0 (MessagePosition)", "No value passed for parameter 'direction'."),
-    ("messageBubble.mediaFit #0 (MessageMediaFit)", "No value passed for parameter 'direction'."),
-];
 
 /// The struct each line of `source` is in.
 fn struct_at(source: &str, offset: usize) -> String {
@@ -354,9 +325,8 @@ fn every_token_argument_takes_an_expression() {
     )
     .unwrap();
     let (program, source, native) = loop {
-        let source: String = native
-            .iter()
-            .map(|c| format!("{}\n{}\n{}", c.literal, c.value, c.bare))
+        let source: String = std::iter::once(PRELUDE.to_string())
+            .chain(native.iter().map(|c| format!("{}\n{}\n{}", c.literal, c.value, c.bare)))
             .collect::<Vec<_>>()
             .join("\n");
         std::fs::write(module.join("Cases.bloom"), &source).unwrap();
@@ -434,11 +404,12 @@ fn every_token_argument_takes_an_expression() {
     // `tests/golden/token_arguments.kt`, and the Swift goldens are type-checked): an emitted value of the wrong Kotlin or Swift
     // type fails there, not in an app. `BLESS=1` rewrites them.
     // A case whose written form a backend cannot emit either (the node's gap) is left out: it would only carry the gap.
-    let mut failed: BTreeSet<&str> =
+    // Every case whose written and passed forms the backends emit goes in: there is no list of cases kotlinc may refuse, so one it
+    // refuses fails `scripts/compile-goldens.sh` until the emitter (or the walker's host) is fixed.
+    let failed: BTreeSet<&str> =
         failures.iter().chain(gaps.iter()).filter_map(|f| f.split(" on ").next()).collect();
-    failed.extend(KOTLINC_WRITTEN_GAPS.iter().map(|(what, _)| *what));
     let golden: String = std::iter::once(
-        "// Generated by tests/token_arguments.rs (BLESS=1): every token argument handed a value of its type.\n".to_string(),
+        format!("{PRELUDE}\n// Generated by tests/token_arguments.rs (BLESS=1): every token argument handed a value of its type.\n"),
     )
     .chain(
         native

@@ -594,11 +594,11 @@ impl<'a> Emitter<'a> {
                             if bloom_lang::stdlib::contains(std::path::Path::new(specifier)))
                 });
                 if args.is_empty()
-                    && nodes::is_token_type(&name.name)
+                    && let Some(token) = nodes::token_enum(&name.name)
                     && !self.declares_type(&name.name)
                     && !std_type
                 {
-                    return format!("Tokens.{}", name.name);
+                    return format!("Tokens.{token}");
                 }
                 if args.is_empty() {
                     format!("{some}{}", name.name)

@@ -1,0 +1,40 @@
+import { $derive, $onChange, $r, $switch, $task, $unwrapped, Text } from "@oxy.so/bloom-language/dom";
+import type { Node } from "@oxy.so/bloom-language/dom";
+
+async function load(what: string): Promise<void> {
+}
+
+export type Tab = "home" | "search";
+
+export interface BranchesProps {
+  readonly on: boolean;
+  readonly name: string | undefined;
+  readonly tab: Tab;
+}
+export function Branches(props: BranchesProps): Node {
+const $t0 = $derive(() => props.name);
+const $t0$ = $unwrapped($t0);
+const $view = $switch(() => (props.on) ? 0 : (($t0() != null)) ? 1 : 2, [() => {
+$task(async ($signal: AbortSignal) => {
+await (load("on"));
+});
+return Text("on");
+}, () => {
+$task(async ($signal: AbortSignal) => {
+await (load($t0$()));
+}, () => [$t0$()]);
+$onChange<string>(() => $t0$(), ($a: string, $b: string) => $a === $b, (old: string, new_: string) => {
+void (async () => {
+await (load(new_));
+})();
+});
+return Text($r(() => $t0$()));
+}, () => $switch(() => (props.tab === "home") ? 0 : (props.tab === "search") ? 1 : 2, [() => {
+$task(async ($signal: AbortSignal) => {
+await (load("home"));
+});
+return Text("home");
+}, () => Text("search")])]);
+return $view;
+}
+
