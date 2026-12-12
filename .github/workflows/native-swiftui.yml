@@ -56,7 +56,9 @@ jobs:
           cd Travel
           "$cli" run ios --device "$BLOOM_IOS_SIMULATOR"
           test -x .bloom/dist/ios/simulator/Travel.app/Travel
-          xcrun simctl get_app_container "$BLOOM_IOS_SIMULATOR" so.bloom.travel app
+          # The id `bloom new` wrote (`so.example.travel`), not a copy of it here.
+          app_id=$(python3 -c 'import json; print(json.load(open("bloom.json"))["app"]["id"])')
+          xcrun simctl get_app_container "$BLOOM_IOS_SIMULATOR" "$app_id" app
       - name: Test Foundation and theme conformance on macOS
         id: runtime
         working-directory: runtime/ios
