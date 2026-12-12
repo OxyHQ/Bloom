@@ -66,6 +66,13 @@ public struct TopToolbar {
     return copy
   }
 
+  /// `.toolbarLeading { … }` as a builder (its controls chosen by `if`s): what it draws, at the leading end.
+  @MainActor public func bloomToolbarLeading<Items: View>(@ViewBuilder _ items: () -> Items) -> Self {
+    var copy = self
+    copy.leading.append(AnyView(items()))
+    return copy
+  }
+
   /// `.titleAlign(.center)`: the title in the middle of the bar (the system's inline title already is; a title drawn in the
   /// principal slot is centred there).
   public func titleAlign(_ value: Tokens.TitleAlign) -> Self { var copy = self; copy.align = value; return copy }
