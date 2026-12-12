@@ -11761,9 +11761,9 @@ impl<'a> Emitter<'a> {
                 self.unsupported(m.callee.span, format!("Search's `.{name}`"));
                 continue;
             }
-            // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's (or the scroll's) `refreshing` and
-            // `onRefresh`. (On a list, a binding, or Swift's `.refreshable { await … }`, not yet; a scroll's
-            // `.refreshable { await … }` is its own `refreshable`.)
+            // `.refreshable({ refreshing: r, onRefresh: { … }, onPull: { p in … } })`: the list's (or the scroll's) `refreshing`,
+            // `onRefresh` and `onPull` (the app's own indicator, told the pull's progress). (On a list, a binding, or Swift's
+            // `.refreshable { await … }`, not yet; a scroll's `.refreshable { await … }` is its own `refreshable`.)
             if *name == "refreshable"
                 && (node == "VirtualList"
                     || (node == "ScrollView"
@@ -11774,7 +11774,7 @@ impl<'a> Emitter<'a> {
                         for entry in entries {
                             match entry {
                                 RecordEntry::Field { key, value }
-                                    if matches!(key.name.as_str(), "refreshing" | "onRefresh") =>
+                                    if matches!(key.name.as_str(), "refreshing" | "onRefresh" | "onPull") =>
                                 {
                                     let text = match &value.kind {
                                         ExprKind::Closure(c) => self.closure(c),
@@ -12591,6 +12591,14 @@ impl<'a> Emitter<'a> {
                         args.push(format!("endThreshold = ({t}).toDouble()"));
                     }
                     action
+                }
+                // `.traceStroke("M…", 8)`: the stroke a traced mark's track and dash follow, and its width in the view box.
+                ("SVGIcon", "traceStroke", Some(a)) => {
+                    if let Some(w) = m.args.get(1) {
+                        let w = self.expr(&w.value);
+                        args.push(format!("traceWidth = ({w}).toDouble()"));
+                    }
+                    self.expr(&a.value)
                 }
                 (_, "lineLimit", Some(a)) => self.expr(&a.value),
                 ("Video", "poster", Some(a)) => self.url_text(&a.value),

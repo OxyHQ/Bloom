@@ -3925,14 +3925,14 @@ fn a_refresh_is_a_binding_or_its_value_and_action() {
     let names = "ScrollView, VirtualList, Text";
     let ok = compiled_with(
         names,
-        "export const x = (q, b, rows, row) => [ScrollView(Text('a')).refreshable(b, 'primary'), ScrollView(Text('a')).refreshable({ refreshing: q.isRefetching, onRefresh: q.refetch }), VirtualList(rows, row).refreshable({ refreshing: q.isRefetching, onRefresh: q.refetch })];\n",
+        "export const x = (q, b, rows, row) => [ScrollView(Text('a')).refreshable(b, 'primary'), ScrollView(Text('a')).refreshable({ refreshing: q.isRefetching, onRefresh: q.refetch }), VirtualList(rows, row).refreshable({ refreshing: q.isRefetching, onRefresh: q.refetch, onPull: q.pulled })];\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled_with(
         names,
-        "export const x = (q) => ScrollView(Text('a')).refreshable({ refreshing: q.isRefetching, onPull: q.refetch });\n",
+        "export const x = (q) => ScrollView(Text('a')).refreshable({ refreshing: q.isRefetching, onPulled: q.refetch });\n",
     );
-    assert_eq!(output.diagnostics[0].message, ".refreshable() has no 'onPull'");
+    assert_eq!(output.diagnostics[0].message, ".refreshable() has no 'onPulled'");
     let output =
         compiled_with(names, "export const x = (b) => ScrollView(Text('a')).refreshable(b, 'teal');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown color token 'teal' for .refreshable()");

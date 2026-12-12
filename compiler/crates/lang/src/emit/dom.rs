@@ -743,6 +743,11 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "stretchItems",
     "itemLayout",
     "refreshable",
+    // SVGIcon's own: the mark as a pull to refresh's indicator (a logo that draws itself), `svg-icon.ts`.
+    "trace",
+    "traceLoop",
+    "traceStroke",
+    "traceAccent",
     "stickyIndices",
     "restorationKey",
     "headerFitsContent",

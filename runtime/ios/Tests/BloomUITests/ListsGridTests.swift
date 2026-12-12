@@ -78,6 +78,34 @@ import Bloom
     #expect(bloomStickySegments(count: 3, sticky: []).lead == 0..<3)
   }
 
+  /// `.refreshable({ …, onPull })`: the overscroll past the top over 64 points is the progress, 0 to 1; `.trace` cuts a mark into its
+  /// outlines at each move; `.traceLoop`'s phase runs 0 to 2 a cycle.
+  @Test func pullIndicatorAndTrace() {
+    #expect(bloomPullProgress(0) == 0)
+    #expect(bloomPullProgress(32) == 0.5)
+    #expect(bloomPullProgress(64) == 1)
+    #expect(bloomPullProgress(200) == 1)
+    #expect(bloomPullProgress(-10) == 0)
+    let parts = bloomSubpaths(SVGPath.parse("M1,1 L2,2 Z m3,0 h1 v1 Z"))
+    #expect(parts.count == 2)
+    #expect(parts[1].first == .move(4, 1))
+    #expect(BloomTrace.frame(.rest, 0) == BloomTraceFrame())
+    #expect(BloomTrace.frame(.pull(0.1), 0).mark == 0.5)
+    #expect(BloomTrace.frame(.pull(0.3), 0).dash?.lowerBound == 0)
+    #expect(BloomTrace.frame(.pull(1), 0).dash == nil)
+    #expect(BloomTrace.frame(.pull(1), 0).scale == 1.25)
+    #expect(BloomTrace.frame(.loop(at: 0, from: 1), 0.25).dash!.lowerBound > BloomTrace.frame(.loop(at: 0, from: 1), 1.25).dash!.lowerBound)
+    #expect(BloomTrace.frame(.done(at: 0), 0.65).halo == 1)
+    #expect(BloomTrace.frame(.done(at: 0), 1.75).halo == 0)
+    #expect(abs(BloomTrace.frame(.pull(1), 0, still: true).mark - 0.28) < 1e-9)
+    let icon = SVGIcon("M0,0 L10,0 L10,10 Z", "0 0 10 10").trace(0.5).traceLoop(false).traceStroke("M0,0 L10,10", 2)
+    #expect(icon.traced == 0.5)
+    #expect(icon.looping == false)
+    #expect(icon.strokeWidth == 2)
+    let options = BloomRefreshOptions.with { o in o.onRefresh = {}; o.onPull = { _ in } }
+    #expect(options.onPull != nil)
+  }
+
   @Test func buttonGroupMetrics() {
     #expect(BloomButtonGroupMetrics.buttonSize(.md) == .regular)
     #expect(BloomButtonGroupMetrics.height(.md) == 44)
