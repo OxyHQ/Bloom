@@ -61,7 +61,7 @@ for entry in "${mirrors[@]}"; do
   dir="${root}/${path}"
   [ -e "${dir}/.git" ] || continue
   upstream="origin/${branch}"
-  if ! git -C "${dir}" fetch -q --prune origin 2>/dev/null; then
+  if ! nice -n 10 git -C "${dir}" fetch -q --prune origin 2>/dev/null; then
     say "${path}: fetch failed (offline?); left as it is."
     continue
   fi
@@ -89,7 +89,7 @@ for entry in "${mirrors[@]}"; do
     say "${path}: would fast-forward ${head:0:9} -> ${target:0:9} (${upstream})."
     continue
   fi
-  if git -C "${dir}" merge --ff-only -q "${target}" 2>/dev/null; then
+  if nice -n 10 git -C "${dir}" merge --ff-only -q "${target}" 2>/dev/null; then
     say "${path}: ${head:0:9} -> ${target:0:9} (${upstream})."
     [[ "${served}" == *" ${path} "* ]] && moved+=("${path}")
   else
@@ -119,7 +119,7 @@ retry=false
 if ! ${dry} && { [ "${#moved[@]}" -gt 0 ] || ${retry}; }; then
   say "rebuilding the shared binary and restarting the dev servers (${moved[*]:-a failed rebuild} moved)."
   mkdir -p "$(dirname "${pending}")"
-  if bash "${bloom}/scripts/rebuild-shared-binary.sh"; then
+  if BLOOM_REBUILD_NICE=10 bash "${bloom}/scripts/rebuild-shared-binary.sh"; then
     rm -f "${pending}"
   else
     touch "${pending}"
