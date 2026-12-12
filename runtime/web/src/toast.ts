@@ -25,7 +25,7 @@ import {
   RiCloseLine,
   RiErrorWarningFill,
   RiInformationFill,
-} from './glyphs.generated';
+} from './glyphs';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';
 import { spinnerGlyph } from './spinner';

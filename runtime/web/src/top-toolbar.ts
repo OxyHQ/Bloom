@@ -3,7 +3,7 @@
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
 import { $env, environmentValues, ownCall } from './environment';
-import { RiArrowLeftLine, RiCloseLine } from './glyphs.generated';
+import { RiArrowLeftLine, RiCloseLine } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
 import * as tokens from './tokens.generated';

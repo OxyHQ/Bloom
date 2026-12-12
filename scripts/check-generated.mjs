@@ -41,9 +41,9 @@ export const GENERATORS = [
     cwd: 'runtime/web',
     command: ['bun', ['scripts/paint-engine/native.ts', '--check']],
     touches:
-      /^(runtime\/web\/(src\/paint-engine\/|scripts\/paint-engine\/)|runtime\/theme-engine\/test\/goldens\/|runtime\/android\/so\/oxy\/bloom\/ui\/BloomTheme\.generated\.kt$|runtime\/ios\/Sources\/BloomTheme\/Generated\/(BloomThemeTokens|Tokens)\.generated\.swift$)/,
+      /^(runtime\/web\/(src\/paint-engine\/|scripts\/paint-engine\/)|runtime\/theme-engine\/test\/goldens\/|runtime\/android\/so\/oxy\/bloom\/ui\/BloomTheme\.generated\.kt$|runtime\/ios\/Sources\/BloomTheme\/Generated\/|runtime\/theme-engine\/Sources\/ColorEngine\/PresetLabels\.generated\.bloom$)/,
     outputs:
-      /^(runtime\/android\/so\/oxy\/bloom\/ui\/BloomTheme\.generated\.kt|runtime\/ios\/Sources\/BloomTheme\/Generated\/BloomThemeTokens\.generated\.swift)$/,
+      /^(runtime\/android\/so\/oxy\/bloom\/ui\/BloomTheme\.generated\.kt|runtime\/ios\/Sources\/BloomTheme\/Generated\/(BloomThemeTokens|Presets|Tokens|Constants|EngineTables)\.generated\.swift|runtime\/theme-engine\/Sources\/ColorEngine\/PresetLabels\.generated\.bloom)$/,
   },
   {
     name: 'Compiler spec tables (compiler generate-spec)',
@@ -52,6 +52,13 @@ export const GENERATORS = [
     touches:
       /^compiler\/(spec\/|scripts\/(generate-spec|token-sets)\.mjs$|crates\/compiler\/src\/.*\.generated\.rs$)/,
     outputs: /^compiler\/crates\/compiler\/src\/spec\.generated\.rs$/,
+  },
+  {
+    name: 'Token parameters the compiler probes (compiler generate-token-params)',
+    cwd: 'compiler',
+    command: ['node', ['scripts/generate-token-params.mjs', '--check']],
+    touches: /^compiler\/(spec\/|scripts\/(generate-token-params|token-sets)\.mjs$)/,
+    outputs: /^compiler\/crates\/compiler\/src\/token_params\.generated\.rs$/,
   },
   {
     name: 'Swift token names (compiler generate-swift-tokens)',

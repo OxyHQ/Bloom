@@ -1,6 +1,6 @@
 // `Markdown(source)` on the DOM (ADR 0004): Bloom's `Markdown` (`src/markdown`) without React. The parsers are the
-// React component's own (`markdown-parser.generated.js`, bundled from `src/markdown/parse-blocks.ts` and
-// `parse-inline.ts`), so a document reads the same on the page, in the React app and on Android; the blocks are
+// React component's own (`markdown-parser/`, recovered from its `src/markdown/parse-blocks.ts` and `parse-inline.ts`),
+// so a document reads the same on the page and on Android; the blocks are
 // drawn as `MarkdownBlocks.tsx` draws them (the ramp of `.size`, a block gap, a list's hanging marker, a quote's
 // edge, a rule, a table, a task list's box), the text in the page's colours.
 //
@@ -9,14 +9,14 @@
 // instead of showing its markers.
 
 import { bind, doc, el } from './core';
-import { RiCheckLine, RiFileCopyLine } from './glyphs.generated';
+import { RiCheckLine, RiFileCopyLine } from './glyphs';
 import {
   type MarkdownBlock as Block,
   type MarkdownInline as Inline,
   type MarkdownSegment as Segment,
   parseInline,
   parseMarkdown,
-} from './markdown-parser.generated.js';
+} from './markdown-parser';
 import type { BloomElement } from './nodes';
 import { m$iconOnly, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';

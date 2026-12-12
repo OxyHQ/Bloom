@@ -57,7 +57,7 @@ async function generate(source, file, stem, shared = []) {
   const dom = (text) =>
     siblings(text)
       .replaceAll('"@oxy.so/bloom-language/dom"', '"./index"')
-      .replaceAll('"@oxy.so/bloom-language/dom/glyphs"', '"./glyphs.generated"');
+      .replaceAll('"@oxy.so/bloom-language/dom/glyphs"', '"./glyphs"');
   for (const [name, from, to] of [
     [file, source, stem],
     ...shared.map((o) => [o.file, o.source, o.stem]),

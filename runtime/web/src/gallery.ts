@@ -21,7 +21,7 @@
 
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
-import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs.generated';
+import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs';
 import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';

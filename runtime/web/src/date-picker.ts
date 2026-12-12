@@ -15,7 +15,7 @@
 import { glass } from './glass';
 import { bind, doc, el } from './core';
 import { type Floating, openFloating } from './floating';
-import { RiCalendarLine } from './glyphs.generated';
+import { RiCalendarLine } from './glyphs';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon, type BloomElement, own } from './nodes';
 import { $v, type Value } from './reactive';
