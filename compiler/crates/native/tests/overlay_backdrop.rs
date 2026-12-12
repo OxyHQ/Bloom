@@ -53,3 +53,59 @@ fn no_overlay_paints_a_scrim_of_its_own() {
     let navigation = runtime().into_iter().find(|(n, _)| n == "Navigation.kt").unwrap().1;
     assert!(navigation.contains(".bloomBackdrop {"), "a navigation sheet's backdrop is Bloom's");
 }
+
+/// Every window Bloom presents (a Compose `Dialog`, the keyboard overlay's `ComponentDialog`) is edge to edge through
+/// `PresentationWindow.kt`, and nothing else sets a window's bars, its cutout or `decorFitsSystemWindows`. A dialog window is
+/// floating: made edge to edge by hand without `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, the media viewer covered the display but the
+/// system painted both bars solid black over its backdrop (Mention, Pixel 8 Pro).
+#[test]
+fn every_presentation_window_is_edge_to_edge_through_one_implementation() {
+    for (name, text) in runtime() {
+        if name == "PresentationWindow.kt" {
+            continue;
+        }
+        let windows = text
+            .lines()
+            .filter(|l| {
+                let l = l.trim_start();
+                l.starts_with("Dialog(") || l.contains("= ComponentDialog(")
+            })
+            .count();
+        let edge_to_edge = text.matches("presentationWindow(lightBars").count()
+            + text.matches("PresentationWindow.edgeToEdge(").count();
+        assert_eq!(
+            windows, edge_to_edge,
+            "{name} opens {windows} window(s) but makes {edge_to_edge} edge to edge (`presentationWindow`, PresentationWindow.kt)"
+        );
+        for (at, line) in text.lines().enumerate() {
+            for own in [
+                "setDecorFitsSystemWindows(",
+                "statusBarColor",
+                "navigationBarColor",
+                "layoutInDisplayCutoutMode",
+                "FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS",
+                "FLAG_LAYOUT_NO_LIMITS",
+            ] {
+                assert!(
+                    !line.contains(own),
+                    "{name}:{}: a window's bars set outside PresentationWindow.kt ({own}): {line}",
+                    at + 1
+                );
+            }
+        }
+    }
+    let shared = runtime().into_iter().find(|(n, _)| n == "PresentationWindow.kt").unwrap().1;
+    for needed in [
+        "FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS",
+        "FLAG_LAYOUT_IN_SCREEN",
+        "LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS",
+        "setFitInsetsTypes(0)",
+        "setDecorFitsSystemWindows(window, false)",
+        "statusBarColor = Color.TRANSPARENT",
+        "navigationBarColor = Color.TRANSPARENT",
+        "isAppearanceLightStatusBars = lightBars",
+        "isAppearanceLightNavigationBars = lightBars",
+    ] {
+        assert!(shared.contains(needed), "PresentationWindow.kt no longer sets {needed}");
+    }
+}

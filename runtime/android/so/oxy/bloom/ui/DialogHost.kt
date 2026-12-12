@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import so.oxy.bloom.std.DialogQueue
 import so.oxy.bloom.std.DialogRequest
 import so.oxy.bloom.std.bloomDialogs
@@ -91,7 +90,8 @@ private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
     // The card's backdrop is every overlay's (`bloomBackdrop`, the scrim, the window's blur and the fade): no platform dim under it.
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    // Edge to edge (`PresentationWindow`): the backdrop covers the whole screen, the bars drawn over it.
+    val window = presentationWindow(lightBars = !LocalDark.current)
     LaunchedEffect(window) { window?.setDimAmount(0f) }
     val fade = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {

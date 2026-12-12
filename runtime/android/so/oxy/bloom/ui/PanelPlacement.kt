@@ -5,7 +5,6 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
-import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 
 /** A placement the language names (`dialogPlacement`): `start` and `end` follow the writing direction, `left` and `right` do not. */
 enum class DialogPlacement { center, left, right, start, end, bottom }
@@ -173,9 +171,9 @@ internal fun PlacedDialogPanel(
       decorFitsSystemWindows = false,
     ),
   ) {
-    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    // Edge to edge (`PresentationWindow`): the backdrop covers the whole screen, the bars drawn over it.
+    val window = presentationWindow(lightBars = !LocalDark.current)
     LaunchedEffect(window) {
-      window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
       window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
       window?.setDimAmount(0f)
       window?.setWindowAnimations(0)

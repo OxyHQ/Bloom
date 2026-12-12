@@ -4,7 +4,6 @@
 package so.oxy.bloom.ui
 
 import android.graphics.drawable.ColorDrawable
-import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -71,8 +70,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import android.os.Build
 import so.oxy.bloom.glassmenu.presentation.GlassMatchedSheetView
 import so.oxy.bloom.std.Binding
@@ -258,36 +255,14 @@ fun BloomSheet(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
   ) {
-    val view = LocalView.current
-    val window = (view.parent as? DialogWindowProvider)?.window
-    val dark = LocalDark.current
+    // Edge to edge (`PresentationWindow`), as React Native's modal: the backdrop's blur and dim cover the whole screen, and the bars
+    // are drawn over it.
+    val window = presentationWindow(lightBars = !LocalDark.current)
     DisposableEffect(window) {
       if (window != null) {
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
         window.setDimAmount(0f)
         window.setWindowAnimations(0)
-        // The window reaches under the status and navigation bars, as React Native's modal does:
-        // the backdrop's blur and dim cover the whole screen, and the bars are drawn over it.
-        window.addFlags(
-          android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
-        )
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-          window.attributes = window.attributes.apply {
-            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-          }
-        }
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        @Suppress("DEPRECATION")
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        @Suppress("DEPRECATION")
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
-        WindowCompat.getInsetsController(window, view).apply {
-          isAppearanceLightStatusBars = !dark
-          isAppearanceLightNavigationBars = !dark
-        }
       }
       onDispose { }
     }
