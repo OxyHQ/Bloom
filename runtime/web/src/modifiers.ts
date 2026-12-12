@@ -2001,6 +2001,12 @@ export const m$barCorner = /* @__PURE__ */ ownModifier('barCorner');
 export const m$fillDuration = /* @__PURE__ */ ownModifier('fillDuration');
 export const m$reveal = /* @__PURE__ */ ownModifier('reveal');
 export const m$revealMotion = /* @__PURE__ */ ownModifier('revealMotion');
+// A collapsible's reveal (`collapsible.ts`).
+export const m$revealsOnAppear = /* @__PURE__ */ ownModifier('revealsOnAppear');
+export const m$keepsMounted = /* @__PURE__ */ ownModifier('keepsMounted');
+// A chip row's room at its ends and for its chips' focus rings (`app-nodes.ts`).
+export const m$contentInset = /* @__PURE__ */ ownModifier('contentInset');
+export const m$ringInset = /* @__PURE__ */ ownModifier('ringInset');
 export const m$filled = /* @__PURE__ */ ownModifier('filled');
 export const m$gridLines = /* @__PURE__ */ ownModifier('gridLines');
 export const m$palette = /* @__PURE__ */ ownModifier('palette');

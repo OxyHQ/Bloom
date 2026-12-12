@@ -892,6 +892,11 @@ const NODES: &[&str] = &[
     "CardFooter",
     "CardTitle",
     "CardDescription",
+    // Chips in a row that scrolls sideways (`Display.kt`), and children shown while a binding says so (`Collapsible.kt`).
+    "ChipRow",
+    "Collapsible",
+    // A bubble of words while a finger holds its trigger, `.help`'s (`Help.kt`).
+    "Tooltip",
     "ListItem",
     "Section",
     "Submenu",
@@ -1124,6 +1129,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("FollowButton", "size") => "FollowButtonSize",
         // A Button's own scale (ADR 0015): compact, regular, large, then the older rungs.
         ("Button", "size" | "controlSize") => "ButtonSize",
+        ("Tooltip", "size") => "TooltipSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Button", "linkTone") => "LinkTone",
@@ -1145,6 +1151,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
         (_, "wordBreak") => "WordBreak",
+        ("ChipRow", "contentInset" | "ringInset") => "Space",
+        ("Tooltip", "side") => "TooltipSide",
         (_, "tracking") => "Tracking",
         ("LinearGradient", "color") => "Colors",
         ("LinearGradient", "anchor") => "Anchor",
@@ -11123,6 +11131,25 @@ impl<'a> Emitter<'a> {
                     children.push(&a.value);
                     continue;
                 }
+                // `Tooltip(trigger, "words")`: the trigger is its content and the words its bubble's (a view as the bubble's
+                // content is the web's alone).
+                ("Tooltip", None) if positional == 0 && matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                ("Tooltip", None) if positional == 1 => {
+                    positional += 1;
+                    if matches!(self.ty_of(&a.value), Some(Ty::View(_))) {
+                        args.push(self.unsupported(
+                            a.value.span,
+                            "a view as a `Tooltip`'s bubble (its words are drawn)",
+                        ));
+                    } else {
+                        args.push(format!("text = {}", self.expr(&a.value)));
+                    }
+                    continue;
+                }
                 // `Card(VStack { … })`: its views are its content.
                 ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     positional += 1;
@@ -11918,7 +11945,12 @@ impl<'a> Emitter<'a> {
                 // Width describes the anchored web popover; the Android select owns its sheet width.
                 ("SettingsSelect", "width", _) => continue,
                 // `.keyboardTaps(.handled)`: a tap reaches the row while the keyboard is up, which on Compose it always does.
-                ("ScrollArea" | "ScrollView", "keyboardTaps", _) => continue,
+                ("ScrollArea" | "ScrollView" | "ChipRow", "keyboardTaps", _) => continue,
+                // `.openDelay(…)`: how long a pointer rests on a tooltip's trigger; a finger's hold waits the platform's long-press time.
+                ("Tooltip", "openDelay", _) => continue,
+                // `.revealMotion(…)` on a collapsible: Android plays the kit's reveal (300 ms ease-in-out); a named motion is the web's (the
+                // standard library's `Motion` is in an app only when it animates).
+                ("Collapsible", "revealMotion", _) => continue,
                 // A button's press is its own on Compose already: a `clickable` inside a pressable row consumes the tap.
                 ("Button", "stopPropagation", _) => continue,
                 // `.tint(.inverse)`: the theme's text colour as the fill and its background as the label, the runtime's `inverted`.

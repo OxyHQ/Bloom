@@ -1,0 +1,31 @@
+// `Collapsible(open)`: its content shown while a binding says so, opening by its height (a motion of Bloom's, from nothing when drawn
+// open, its content gone once shut). `ChipRow`: chips in a row that scrolls sideways, its gap and insets as written. `Tooltip(trigger,
+// words)`: `.help`'s bubble around a trigger, shown by a hold or while `.presented` says so, above it, in the kit's `md` size.
+
+public struct FilterPanel: View {
+  @State var open: Bool = false
+  @State var tip: Bool = false
+  let states: [String]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Button("Filters") { open = !open }
+      Collapsible(open) {
+        ChipRow {
+          for state in states {
+            Chip(Text(state)).id(state)
+          }
+        }
+        .spacing(.md)
+        .contentInset(.lg)
+        .ringInset(.none)
+        .keyboardTaps(.handled)
+        .label("State")
+      }
+      .revealMotion(.present)
+      .revealsOnAppear()
+      .keepsMounted(false)
+      Tooltip(Button("Copy") {}, "Copy the key").presented($tip).side(.top).openDelay(.fast).size(.md)
+    }
+  }
+}

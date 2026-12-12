@@ -3683,7 +3683,7 @@
     },
     "chipRow": {
       "constructors": ["ChipRow"],
-      "modifiers": ["spacing", "contentInset", "disabled", "fade", "ringInset", "keyboardTaps"]
+      "modifiers": ["spacing", "contentInset", "disabled", "ringInset", "keyboardTaps"]
     },
     "cappedChipRow": {
       "constructors": ["CappedChipRow"],
