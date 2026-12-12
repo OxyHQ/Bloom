@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // `.overlay(view, alignment)`: a view over another, in one grid cell with it, placed at its alignment, taking no press of its own.
 
-import { $r, $signal, m$grow, m$onPress, m$overlay, mount, Text, VStack } from '../index';
+import { $r, $signal, m$frame, m$grow, m$onPress, m$overlay, mount, Text, VStack } from '../index';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -61,5 +61,25 @@ test('a press on the view under the overlay still reaches it, and a growing view
   (host.querySelector('.bl-overlaid')!.firstElementChild as HTMLElement).click();
   expect(pressed).toBe(1);
   expect(host.querySelector('.bl-overlaid > [data-grows]')).not.toBeNull();
+  dispose();
+});
+
+test('a view that fills the width or the height keeps filling it with its overlay: the cell takes its room', () => {
+  const { host, dispose } = mounted(() =>
+    VStack(
+      m$overlay(m$frame(VStack(Text('Box')), { width: 'full', height: 164 }), Text('Ring')),
+      m$overlay(m$frame(VStack(Text('Pane')), { height: 'full' }), Text('Edge')),
+      m$overlay(VStack(Text('Hug')), Text('Badge')),
+    ),
+  );
+  const [wide, tall, hug] = [...host.querySelectorAll<HTMLElement>('.bl-overlaid')];
+  // The column stretches a wide child across it (`.bl-v > .bl-wide`) and gives a tall one its room (`.bl-v > .bl-tall`).
+  expect(wide!.classList.contains('bl-wide')).toBe(true);
+  expect(wide!.classList.contains('bl-tall')).toBe(false);
+  expect(tall!.classList.contains('bl-tall')).toBe(true);
+  expect(tall!.classList.contains('bl-wide')).toBe(false);
+  expect(hug!.classList.contains('bl-wide') || hug!.classList.contains('bl-tall')).toBe(false);
+  // The column around a full-width box is as wide as it is offered too.
+  expect(wide!.parentElement!.classList.contains('bl-wide')).toBe(true);
   dispose();
 });
