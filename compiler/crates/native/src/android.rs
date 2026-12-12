@@ -224,6 +224,14 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/std/CharacterKinds.kt"),
     ),
     (
+        "so/oxy/bloom/std/EmojiOnly.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/EmojiOnly.kt"),
+    ),
+    (
+        "so/oxy/bloom/std/EmojiTable.generated.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/EmojiTable.generated.kt"),
+    ),
+    (
         "so/oxy/bloom/std/Platform.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/Platform.kt"),
     ),

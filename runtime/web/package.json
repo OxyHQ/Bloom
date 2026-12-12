@@ -32,6 +32,7 @@
     "typescript": "tsc --noEmit -p .",
     "generate:dom": "bun scripts/dom/generate.ts",
     "generate:graphemes": "node scripts/generate-graphemes.mjs",
+    "generate:emoji": "node scripts/generate-emoji.mjs",
     "vendor:lottie": "bun scripts/vendor/lottie.ts"
   },
   "publishConfig": {

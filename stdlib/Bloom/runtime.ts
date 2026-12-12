@@ -11,6 +11,10 @@
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from './text';
+
+// Whether a text is only emoji, and how many (Core.bloom's `onlyEmojiCount`): the language's text
+// helpers' own, the same rules and table Android and iOS read.
+export { emojiOnlyCount } from './text';
 // Who hears the preferred locale change: the DOM runtime's signal on the web (`locale-signal.web.ts`), no one on Node.
 import { localeChanged, trackLocale } from './locale-signal';
 

@@ -90,6 +90,7 @@ declare module '@oxy.so/bloom-language/text' {
   export function characterOffset(s: string, u: number): number;
   export function utf16Offset(s: string, n: number): number;
   export function characterBoundaries(s: string): readonly number[];
+  export function emojiOnlyCount(s: string, max: number): number;
   export function hashKey(value: unknown): string;
   export class KeyedMap<K, V> extends Map<K, V> {}
   export class KeyedSet<T> extends Set<T> {}
