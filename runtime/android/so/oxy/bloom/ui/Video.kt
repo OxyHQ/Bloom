@@ -568,15 +568,37 @@ internal object VideoPool {
       exo.setMediaItem(mediaItem(url, player.captions, player.nowPlaying), player.resumeMs)
       // The system's media controls (headset and Bluetooth buttons, the Assistant, the media panel): a session over this decoder, made
       // on its thread (media3 asks the player's own looper), named by the decoder.
+      // The TV's player has one whatever it says, with the app's previous and next videos.
       val now = player.nowPlaying
       val context = slot.context
-      if (now != null && context != null) {
+      if ((now != null || slot.remote) && context != null) {
+        val session = if (slot.remote) remotePlayer(exo, slot) else exo
         d.session = runCatching {
-          androidx.media3.session.MediaSession.Builder(context, exo).setId("bloom-video-${System.identityHashCode(d)}").build()
+          androidx.media3.session.MediaSession.Builder(context, session).setId("bloom-video-${System.identityHashCode(d)}").build()
         }.getOrNull()
       }
       exo.trackSelectionParameters = captionParameters(exo.trackSelectionParameters, player.captions, slot.captionChoice)
       exo.prepare()
+    }
+  }
+
+  /** [exo] as the TV player's media session drives it: its previous and next are the app's videos (`.onPreviousVideo`, `.onNextVideo`). */
+  private fun remotePlayer(exo: ExoPlayer, slot: VideoSlot): Player = object : androidx.media3.common.ForwardingPlayer(exo) {
+    override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+      .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, slot.onPrevious != null)
+      .addIf(Player.COMMAND_SEEK_TO_NEXT, slot.onNext != null)
+      .build()
+
+    override fun isCommandAvailable(command: Int): Boolean = availableCommands.contains(command)
+
+    override fun seekToPrevious() {
+      val previous = slot.onPrevious ?: return super.seekToPrevious()
+      main.post(previous)
+    }
+
+    override fun seekToNext() {
+      val next = slot.onNext ?: return super.seekToNext()
+      main.post(next)
     }
   }
 
@@ -758,6 +780,11 @@ internal class VideoSlot(val player: VideoPlayer) {
   var cue by mutableStateOf("")
   var size: VideoSize = VideoSize.UNKNOWN
   var fit: ContentFit = ContentFit.cover
+  /** The TV's player (`docs/tv.mdx` §4): its media session is on whatever it says is playing, and its previous and next videos are the
+   *  session's (the remote's media keys, the Assistant's "next"). Read as a decoder is bound. */
+  var remote = false
+  var onPrevious: (() -> Unit)? = null
+  var onNext: (() -> Unit)? = null
 
   /** Shows caption [index] of the player's captions from now on (-1: off). */
   fun chooseCaption(index: Int) {
@@ -1172,6 +1199,13 @@ fun Video(
     LaunchedEffect(player) { snapshotFlow { player.currentTime }.collect { time?.invoke(it) } }
   }
   val drawn = controls == VideoControls.automatic || nativeControls
+  // In the TV host a video with controls is the TV's player (`docs/tv.mdx` §4): the remote drives it.
+  val remote = LocalTv.current && drawn
+  SideEffect {
+    slot.remote = remote
+    slot.onPrevious = onPreviousVideo
+    slot.onNext = onNextVideo
+  }
   // Where it is in its screen's window, for a top toolbar over media (`TopToolbarTone.onImage`): it reads whether a video is under its row.
   val screen = LocalScreenScroll.current
   val placed = if (screen == null) Modifier else Modifier.onGloballyPositioned { c ->
@@ -1204,7 +1238,7 @@ fun Video(
       VideoControlsLayer(
         player, slot, labels, fullscreen = false, onFullscreen = { fullscreen = it }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
-        endScreen = endScreen, onEndScreen = onEndScreen,
+        endScreen = endScreen, onEndScreen = onEndScreen, remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo,
       )
     } else if (!drawn && slot.failed) {
       VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
