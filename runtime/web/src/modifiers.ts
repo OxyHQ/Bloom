@@ -1751,6 +1751,13 @@ export function m$overlay(
 ): BloomElement {
   const e = element(node);
   const outer: BloomElement = el('div', 'bl-overlaid');
+  // The cell is the view's, so it takes the view's room: as wide as it is offered when the view fills the width (`.frame(width: .full)`), as
+  // tall when it fills the height (`bl-wide`, `bl-tall`, `core.ts`). Without it the cell hugged the view, and a full-width box with its
+  // overlay (FileUpload's upload, its progress round its edge) was as narrow as its content, centred in its column.
+  if (e.classList.contains('bl-fill-w') || e.classList.contains('bl-wide'))
+    outer.classList.add('bl-wide');
+  if (e.classList.contains('bl-fill-h') || e.classList.contains('bl-tall'))
+    outer.classList.add('bl-tall');
   const layer = el('div', 'bl-overlay');
   insert(layer, view);
   bind(alignment, (a) => {
