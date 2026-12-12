@@ -261,7 +261,7 @@ Before the React kit goes, the engine the frames are baked with moved out of it,
 only their imports changed): `runtime/web/src/agent-avatar-engine/` holds the character resolution
 (`character.ts`, `catalog-ids.ts`, `character-preset-defaults.ts`, `character-colors.ts`), the composer (`vector-compose.ts`
 and the modules it uses) and the frame projector (`renderVectorFrame`, `vector-frame.ts`, with `vector-visibility.ts` and
-`vector-contour.ts`); the skin floor and the colour parser come from the runtime's own `paint-engine.generated.js`. The
+`vector-contour.ts`); the skin floor and the colour parser come from the runtime's own paint engine (`src/paint-engine`). The
 extracted vector assets it draws are `runtime/assets/avatar-vectors/` (not published), read through
 `vectorAssetLoaderFromFiles(manifest, read)`, which replaces the kit's bundler import table. `agent-avatar-engine/bake.ts`
 packs BAV1 with no Node API; `runtime/web/scripts/avatars/bake.ts` (`bun ... [--check]`) writes the files.

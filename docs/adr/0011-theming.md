@@ -12,7 +12,7 @@
 
 The original kit's theming is `BloomThemeProvider` (mode, preset, seed, secondary and tertiary seeds, variant, contrast, persistence, the OS accessibility settings,
 the prepaint of the document) plus `BloomColorScope` (a subtree in its own preset, seed, mode or exact tokens, inheriting what it does not name). The DOM runtime
-solved colour with the very engine of the kit (`paint-engine.generated.js`), so the **tokens and the baked paints are byte-identical**: measured on Mention in light and
+solved colour with the very engine of the kit (a bundle of it then, `runtime/web/src/paint-engine` now), so the **tokens and the baked paints are byte-identical**: measured on Mention in light and
 dark, in the default `blue` and on a profile in `amethyst-current`, all 28 canonical tokens agree and the real elements (page, sidebar pill, buttons, tab
 underline, banner, links) are within the rounding of a material (at most 7 of 255 on a glass fill). What differed was how a colour is *given* and *kept*.
 

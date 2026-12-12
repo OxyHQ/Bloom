@@ -22,7 +22,8 @@ derived source file names its origin in its header.
   Component                     License              Used in
   ----------------------------  -------------------  ---------------------------
   Material Color Utilities      Apache-2.0           runtime/web/src/
-                                                     paint-engine.generated.js,
+                                                     paint-engine/theme/
+                                                     color-engine/,
                                                      runtime/theme-engine/
   Remix Icon                    Remix Icon License   runtime/web/src/
                                 1.0                  glyphs.generated.ts,

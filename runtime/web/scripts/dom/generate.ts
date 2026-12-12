@@ -6,7 +6,7 @@
 //   (`ENVIRONMENT_TAKERS`).
 // - `styles.generated.ts`: the stylesheet (`STYLESHEET`, its CSS as a raw template literal, which
 //   the compiler reads for `bloom build`'s `bloom.css`). The theme's variables, light and dark, from
-//   the colour and paint engine (`paint-engine.generated.js`: `buildScopeVars`); the one web material
+//   the colour and paint engine (`src/paint-engine`: `buildScopeVars`); the one web material
 //   and the paints the components compute, baked per surface depth (the page, a card on it, a card
 //   on that…) from the same engine: the surface ladder (`resolveSurfaceLayer`,
 //   `resolveSurfaceMaterial`), the button palettes (`resolveButtonPalette`), the switch's
@@ -15,9 +15,9 @@
 //   it when every name it needs is a string the page's bundle holds (a button style, a tone).
 // - `text-field.generated.ts`, `structure.generated.ts` and the compiler's `preset_pages.generated.rs`.
 //
-// The colour and paint engine (`paint-engine.generated.js`), the Markdown parsers (`markdown-parser.generated.js`) and the glyphs
-// (`glyphs.generated.ts`, `icons.generated.ts`) were bundled from the React kit, which is gone: they are the runtime's own files now,
-// read here and edited in place. So are the few values the kit computed that the engine does not hold (`inputs.json`: the motion
+// The colour and paint engine is the runtime's own source (`src/paint-engine`, recovered from the React kit), read here and where the
+// page runs. The Markdown parsers (`markdown-parser.generated.js`) and the glyphs (`glyphs.generated.ts`, `icons.generated.ts`) were
+// bundled from the React kit, which is gone: they are the runtime's own files now, read here and edited in place. So are the few values the kit computed that the engine does not hold (`inputs.json`: the motion
 // tokens as CSS plays them, the web material's rules, the English words of a text field).
 //
 //   bun run generate:dom [--check]   (in runtime/web)
@@ -43,8 +43,8 @@ const bloom = join(here, '../../../..');
 // The runtime's own files, published at `@oxy.so/bloom-language/dom`.
 const out = join(here, '../../src');
 const spec = JSON.parse(readFileSync(join(bloom, 'compiler/spec/language.json'), 'utf8'));
-// The colour and paint engine: the runtime's own bundle (`theme.ts` solves a preset or a seed with it where the page runs).
-const engine = await import('../../src/paint-engine.generated.js');
+// The colour and paint engine: the runtime's own (`theme.ts` solves a preset or a seed with it where the page runs).
+const engine = await import('../../src/paint-engine');
 const {
   buildScopeVars,
   buildTheme,

@@ -5,7 +5,7 @@
 // what is under it, and a portalled surface takes the wrong one. This holds the runtime to it.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import * as engine from '../paint-engine.generated';
+import * as engine from '../paint-engine';
 
 const SRC = join(__dirname, '..');
 /** The theme engine: what sets the variables (`theme.ts`' scopes, `paint.ts`' page and scope rules, the prepaint before the first frame). */

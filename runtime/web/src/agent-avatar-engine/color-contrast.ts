@@ -1,6 +1,6 @@
 // WCAG relative luminance and contrast ratio, as the kit's `styles/color-contrast.ts` computes them (the eyes' ink
 // is picked to read on the body), over the runtime's own colour parser.
-import { parseRgba } from '../paint-engine.generated';
+import { parseRgba } from '../paint-engine/theme/color-utils';
 
 function channel(value: number): number {
   const c = value / 255;

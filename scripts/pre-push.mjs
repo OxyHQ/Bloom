@@ -25,7 +25,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { relevantGenerators } from './check-generated.mjs';
+import { editedByHand, relevantGenerators } from './check-generated.mjs';
 
 const ZERO = /^0+$/;
 const BIOME_FILES = /\.(m?[jt]sx?|jsonc?|css)$/;
@@ -147,10 +147,11 @@ export function buildChecks(scripts, hasFile = existsSync) {
     });
   }
   if (hasFile('scripts/check-generated.mjs')) {
-    // A source pushed without its regenerated `*.generated.*` output; only the generators the push touches run.
+    // A source pushed without its regenerated `*.generated.*` output (only the generators the push touches run), or a generated file
+    // edited by hand.
     checks.push({
       name: 'Generated files',
-      when: (files) => relevantGenerators(files).length > 0,
+      when: (files) => relevantGenerators(files).length > 0 || editedByHand(files).length > 0,
       command: (files) => ['node', ['scripts/check-generated.mjs', ...files]],
     });
   }
