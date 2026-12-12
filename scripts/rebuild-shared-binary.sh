@@ -3,8 +3,9 @@
 #
 # Agents restarted those servers with old binaries: one built from an outdated tree served an old `floating.ts`. This script, under
 # one machine-wide lock:
-#   1. brings the shared checkout (<root>/Bloom, the main checkout of this repository) up to origin/main with
-#      scripts/sync-shared-checkout.sh, then runs scripts/check-stale-worktree.mjs on it; either failing stops here;
+#   1. checks the shared checkout (<root>/Bloom, the main checkout of this repository) is the read-only mirror of origin/main it
+#      should be: no tracked file edited there (scripts/update-mirrors.sh, the LaunchAgent, fast-forwards it and calls this
+#      script when Bloom or an app moved);
 #   2. refuses to downgrade: when the binary's stamp names a commit the checkout's HEAD does not contain, it stops;
 #   3. builds from THAT checkout (`touch compiler/crates/lang/build.rs`, then
 #      `cargo build -p bloomc -p bloom_native --bins --locked --offline` into $BLOOM_SHARED_TARGET, by default
@@ -14,8 +15,8 @@
 #      <root>/Mention/.worktrees/bloom-migration-next-line/packages/frontend and <root>/Gemies/packages/native, logging to
 #      $BLOOM_DEV_LOG_DIR/dev<port>.log, and waits for each to listen.
 #
-#   scripts/rebuild-shared-binary.sh                 sync, check, build, restart both servers
-#   scripts/rebuild-shared-binary.sh --no-restart    sync, check and build only
+#   scripts/rebuild-shared-binary.sh                 check, build, restart both servers
+#   scripts/rebuild-shared-binary.sh --no-restart    check and build only
 #
 # The lock: $SHARED_BINARY_LOCK (default <root>/.android-build/shared-binary.lock, a mkdir directory holding its holder's pid);
 # a dead holder is reaped, and after $SHARED_BINARY_LOCK_WAIT minutes (default 30) the script fails saying who holds it.
@@ -99,12 +100,12 @@ echo "rebuild-shared-binary from $here" >"$lock/what"
 finished=false
 trap '[[ "$(cat "$lock/pid" 2>/dev/null || true)" != "$$" ]] || rm -rf "$lock"; [[ $finished == true ]] || exit 1' EXIT
 
-# 1. The shared checkout up to origin/main, and nothing stale in it.
+# 1. The shared checkout is a read-only mirror: nothing edited there.
 cd "$shared"
-say "syncing ${shared}…"
-bash scripts/sync-shared-checkout.sh
-runner="$(command -v bun || command -v node)"
-"$runner" scripts/check-stale-worktree.mjs --upstream origin/main .
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  say "FAILED: tracked files are edited in ${shared}, a read-only mirror of origin/main; move that work to a worktree (scripts/update-mirrors.sh names it in MIRRORS-STUCK.txt)."
+  exit 1
+fi
 head="$(git rev-parse HEAD)"
 
 # 2. Never a binary older than the one there.
