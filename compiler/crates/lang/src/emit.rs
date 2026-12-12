@@ -1128,6 +1128,12 @@ impl<'a> Emitter<'a> {
             } else {
                 import.source.clone()
             };
+            // A file written for one platform (`Shortcuts.web.bloom`) is built under its base name (`Shortcuts.bloom`), the module every
+            // import of it names: the platform's own file name is no module of the build (Mention's `KeyboardShortcutsHost`, 2026-12-11).
+            let source = match crate::modules::platform_base(std::path::Path::new(&source)) {
+                Some(base) => format!("{}.bloom", base.to_string_lossy()),
+                None => source,
+            };
             let mut out = Frag::at(import.span, "");
             for spec in specs {
                 out.s(&format!(

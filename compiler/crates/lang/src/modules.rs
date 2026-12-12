@@ -775,6 +775,15 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             kept.push(kept_import);
             continue;
         }
+        // `import lazy { Panel } from "./Panel"` of a file written for this platform only (`Panel.web.bloom`): the platform's file.
+        if import.lazy
+            && let Some(sibling) = own_platform_file(&import, &path, &mut own_files)
+        {
+            let mut kept_import = import.clone();
+            kept_import.source = relative_specifier(&dir, &sibling);
+            kept.push(kept_import);
+            continue;
+        }
         if let Some(sibling) = own_file_import(&import, &path, options)
             && own_files.contains(&sibling)
         {
@@ -1491,6 +1500,24 @@ fn lazy_from_module(
             ..import.clone()
         })
         .collect()
+}
+
+/// `import lazy { Panel } from "./Panel"` where the module has no `Panel.bloom` but this platform's alternative (`Panel.web.bloom`):
+/// that file, when it is one of the module's files as this compile walks them.
+fn own_platform_file(import: &Import, from: &Path, own_files: &mut OwnFiles) -> Option<PathBuf> {
+    let source = import.source.as_str();
+    if !source.starts_with("./") || Path::new(source).extension().is_some() {
+        return None;
+    }
+    let dir = from.parent()?;
+    let stem = source.trim_start_matches("./");
+    if dir.join(format!("{stem}.bloom")).is_file() {
+        return None;
+    }
+    PLATFORMS
+        .iter()
+        .map(|platform| dir.join(format!("{stem}.{platform}.bloom")))
+        .find(|file| own_files.contains(file))
 }
 
 /// Whether tests may be written in the file at `path`: in a `.tests` target, or outside a package.
