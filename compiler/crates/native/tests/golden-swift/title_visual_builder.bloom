@@ -1,0 +1,8 @@
+// A toolbar a function builds from a builder it is handed (BloomUI's conversationToolbar): `.titleVisual { visual() }` draws the
+// handed view (erased: a parameter's `() -> View` is `() -> any View`), and `.titleAction` takes an optional label (none: no press).
+@MainActor
+public func chatToolbar(_ title: String, visual: () -> View, titleLabel: String? = none, onTitle: () -> Void = {}) -> View {
+  return TopToolbar(title)
+    .titleVisual { visual() }
+    .titleAction(titleLabel, { onTitle() })
+}
