@@ -1,0 +1,49 @@
+/// The web's variant of the actions beside a bubble: the same as `ThreadActions.bloom` with the react glyph (Kotlin has no `emotionLine`).
+///
+/// What a chat does with a fine pointer and this cannot say yet: the group is invisible (`opacity` 0, `pointerEvents: 'none'`) until the
+/// row is hovered or holds the keyboard's focus, and each button is washed while hovered. The DOM renderer draws none of `.onHover`,
+/// `.when("hovered")`, `.hoverGroup()` and `.allowsHitTesting` (B0960), and Bloom has no condition for the input device (a fine pointer
+/// against a finger), so the group is drawn always, as under a finger.
+
+struct ThreadActionReveal: View {
+  let touch: Bool
+  let shown: Bool
+  let actions: () -> View
+
+  var body: some View {
+    if touch {
+      actions()
+    } else {
+      // A fine pointer: the group is there while the row is hovered or holds the keyboard's focus (`ThreadHoverFrame`), and lets the
+      // pointer through while it is not.
+      actions().opacity(shown ? .opaque : .transparent).allowsHitTesting(shown)
+    }
+  }
+}
+
+/// A hover action: Bloom's Button, plain, round and compact (28 across, the nearest of its scale to the original's 24; under a finger its 44 target reaches past it), its glyph 16 in the muted ink.
+struct ThreadIconButton: View {
+  let kind: String
+  let label: String
+  let onPress: () -> Void
+
+  var body: some View {
+    Button(Icon(kind == "react" ? .emotionLine : kind == "reply" ? .replyLine : .more).size(.sm).foreground(.muted))
+      .iconOnly()
+      .style(.plain)
+      .shape(.circle)
+      .size(.compact)
+      .label(label)
+      .onPress { onPress() }
+  }
+}
+
+/// The frame a turn's row hovers in: the pointer over it, or the keyboard's focus inside it, is `onHover(true)`.
+struct ThreadHoverFrame: View {
+  let onHover: (Bool) -> Void
+  let inner: View
+
+  var body: some View {
+    inner.onHover({ onHover(true) }, { onHover(false) })
+  }
+}

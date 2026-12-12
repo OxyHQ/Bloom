@@ -1,0 +1,83 @@
+// The long press of a message (docs/conversation.mdx): Bloom's `ContextMenu` over the bubble, with the actions a chat offers where the
+// caller handles each: the quick reactions, Reply, Copy, the app's own rows, Select. One the caller leaves out is not in the menu.
+
+/// The emoji of "Quick reactions", in their order.
+public let CONVERSATION_QUICK_REACTIONS: [String] = ["👍", "❤️", "😂", "😮", "😢", "🙏"]
+
+/// The words of the menu, in the reader's language.
+public struct ConversationMenuWords {
+  public let quick: String
+  public let reply: String
+  public let copy: String
+  public let select: String
+}
+
+/// A message's long-press menu over `content`.
+public struct ConversationTurnMenu: View {
+  let words: ConversationMenuWords
+  let content: () -> View
+  /// Leaves an emoji on the message; none leaves out "Quick reactions".
+  var onReact: ((String) -> Void)? = none
+  /// Quotes the message into the composer; none leaves out Reply.
+  var onReply: (() -> Void)? = none
+  let onCopy: () -> Void
+  /// The app's own rows, after Copy (a reply's feedback); rows of a menu flatten into it.
+  var extra: (() -> View)? = none
+  /// Chooses the message (and opens the choosing of more); none leaves out Select.
+  var onSelect: (() -> Void)? = none
+
+  public var body: some View {
+    ContextMenu(
+      content(),
+      ConversationReactionRows(label: words.quick, onReact: onReact),
+      ConversationActionRow(label: words.reply, icon: .replyLine, action: onReply),
+      Item(words.copy).icon(.fileCopy).onPress { onCopy() },
+      ConversationExtraRows(extra: extra),
+      ConversationActionRow(label: words.select, icon: .checkboxCircleFill, action: onSelect),
+    )
+  }
+}
+
+/// "Quick reactions", where the message takes them.
+public struct ConversationReactionRows: View {
+  let label: String
+  let onReact: ((String) -> Void)?
+
+  public var body: some View {
+    Group {
+      if let react = onReact {
+        Submenu(label) {
+          for emoji in CONVERSATION_QUICK_REACTIONS {
+            Item(emoji).onPress { react(emoji) }
+          }
+        }
+      }
+    }
+  }
+}
+
+/// A row of the menu, where the caller handles it.
+struct ConversationActionRow: View {
+  let label: String
+  let icon: Glyph
+  let action: (() -> Void)?
+
+  var body: some View {
+    Group {
+      if let run = action {
+        Item(label).icon(icon).onPress { run() }
+      }
+    }
+  }
+}
+
+/// The app's own rows.
+struct ConversationExtraRows: View {
+  let extra: (() -> View)?
+
+  var body: some View {
+    Group {
+      if let rows = extra { rows() }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+// A conversation's thread as a list (docs/conversation.mdx): the lines in a `VirtualList` that opens at the newest one and follows it
+// as it grows, so a long conversation draws only what is on screen. The lines are the caller's (a message's bubble, a day label, a
+// divider): this list only places them in the reading column, asks for the earlier pages at its top and keeps a tail after the last
+// line (the reply arriving, the other side typing, why a send failed).
+
+/// The reading column of a conversation: the bubbles' measure and the messaging bar's.
+public let CONVERSATION_COLUMN = 640.0
+/// A line of the thread: at most the column and its 12 a side, centred (the list's `.contentMaxWidth`).
+public let CONVERSATION_LINE_WIDTH = CONVERSATION_COLUMN + 24.0
+/// The widest bubble of the skeleton.
+public let CONVERSATION_SKELETON_WIDTH = 360.0
+/// The portrait over the name in a conversation's toolbar (a stacked title).
+public let CONVERSATION_PORTRAIT = 72.0
+
+/// The earlier pages of a thread: whether there is one above the lines, whether it is on its way, and what asking for it does.
+/// `VirtualList` has no event for reaching its top, so the thread offers the page as a line at its top.
+public struct ConversationHistory {
+  public var more: Bool = false
+  public var loading: Bool = false
+  public var label: String = ""
+  public var onLoad: () -> Void = {}
+}
+
+/// The thread's lines, opening at the newest. It is the screen's root (a list inside another scroller has no height to measure);
+/// the screen's toolbars stand over it.
+public struct ConversationLines: View {
+  /// The lines' ids, in reading order (each unique).
+  let ids: [String]
+  /// One line, by its index in `ids`.
+  let line: (Int) -> View
+  /// What follows the last line; none leaves only the tail's room.
+  var tail: (() -> View)? = none
+  /// Changes whenever the newest line grows in place (a reply streamed into it): the list follows it to the end.
+  var follow: String = ""
+  var history: ConversationHistory = ConversationHistory()
+  /// The id of the line at the top: the list reports it and takes it, so it opens at the newest.
+  @State private var current: String? = none
+  /// The line that was first when an earlier page was asked for: it goes back to the top once the page is in, so the reader keeps
+  /// their place.
+  @State private var anchor: String? = none
+
+  public var body: some View {
+    let pager = ConversationHistory(
+      more: history.more,
+      loading: history.loading,
+      label: history.label,
+      onLoad: {
+        anchor = ids.first
+        history.onLoad()
+      },
+    )
+    let top: [String] = history.more ? ["conversation-earlier"] : []
+    let lines = top + ids + ["conversation-tail"]
+    VirtualList(
+      lines,
+      {
+        row in
+        if row.item == "conversation-earlier" {
+          ConversationEarlier(history: pager)
+        } else if row.item == "conversation-tail" {
+          ConversationTail(tail: tail)
+        } else {
+          line(row.index - top.count)
+        }
+      },
+    )
+    .itemKey { id, _ in id }
+    .contentMaxWidth(CONVERSATION_LINE_WIDTH)
+    .scrollPosition(id: $current)
+    // The lines start under the toolbar in the flow and scroll under it, over the conversation's ambient field.
+    .underlay(AmbientField({ intensity: 1.0 }))
+    // The list fills the screen's width wherever the screen places it (under a notice, in a column that hugs its children): the
+    // reading column is its content's measure, centred in it.
+    .frame(width: .full)
+    .task(id: "\(ids.count)-\(follow)-\(history.loading)") {
+      if history.loading { return }
+      if let held = anchor {
+        anchor = none
+        current = held
+      } else {
+        current = "conversation-tail"
+      }
+    }
+  }
+}
+
+/// The last line: what follows the thread, and the room under it.
+struct ConversationTail: View {
+  let tail: (() -> View)?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      if let follows = tail { follows() }
+    }
+    .frame(width: .full)
+    .padding(.bottom, .md)
+  }
+}
+
+/// The line at the top of a thread that has earlier pages: asks for the next one, and while it is on its way shows the skeleton.
+struct ConversationEarlier: View {
+  let history: ConversationHistory
+
+  var body: some View {
+    if history.loading {
+      ConversationSkeleton()
+    } else {
+      VStack(alignment: .center, spacing: .none) {
+        Button(history.label)
+        .style(.subtle)
+        .tint(.neutral)
+        .size(.compact)
+        .frame(width: .full)
+        .onPress { history.onLoad() }
+      }
+      .frame(width: .full)
+      .padding(.vertical, .md)
+    }
+  }
+}
