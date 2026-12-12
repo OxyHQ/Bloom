@@ -625,3 +625,31 @@ fn a_widget_mistake_is_named_in_bloom_json() {
     assert!(has("`refresh:` is a whole number of minutes, at least 15"), "{messages:?}");
     assert!(has("`Widget` needs `name:`"), "{messages:?}");
 }
+
+#[test]
+fn the_tv_bundle_is_declared_by_its_banner() {
+    let root = package_at(
+        "tv",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "id": "org.mention.app", "tv": { "banner": "assets/tv-banner.png" } } }"#,
+        )],
+    );
+    let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(manifest.app.tv.map(|tv| tv.banner).as_deref(), Some("assets/tv-banner.png"));
+
+    let root = package_at(
+        "tv-mistakes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "tv": { "banner": "assets/tv-banner.jpg", "routes": [] } } }"#,
+        )],
+    );
+    let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
+    let has = |text: &str| messages.iter().any(|m| m.contains(text));
+    assert!(has("`banner:` \"assets/tv-banner.jpg\" is not a .png"), "{messages:?}");
+    assert!(has("`TV` has no argument `routes:`"), "{messages:?}");
+    let root = package_at("tv-banner", &[("bloom.json", r#"{ "name": "Watch", "app": { "tv": {} } }"#)]);
+    let messages: Vec<String> = errors(&root).iter().map(|d| d.message.clone()).collect();
+    assert!(messages.iter().any(|m| m.contains("`TV` needs `banner:`")), "{messages:?}");
+}

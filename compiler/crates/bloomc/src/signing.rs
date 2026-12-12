@@ -174,6 +174,7 @@ pub(crate) fn build_abis(configured: Option<&str>, device: Option<&str>) -> Resu
 pub(crate) fn store_release(
     package: &Package,
     android: &Path,
+    dist: &Path,
     mut build: impl FnMut(&str, &str, &str) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
     let configured = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| STORE_ABIS.into());
@@ -182,17 +183,16 @@ pub(crate) fn store_release(
     let arch = abis.join(",");
     build("bundleRelease", &arch, "-PbloomAbiSplits=false")?;
     build("assembleRelease", &arch, "-PbloomAbiSplits=true")?;
-    let dist = package.dot().join("dist/android");
     let expected = std::env::var("BLOOM_ANDROID_CERT_SHA256").ok();
     let (aab, apks) = publish_release(
         &android.join("app/build/outputs"),
-        &dist,
+        dist,
         &package.manifest.name,
         &abis,
         expected.as_deref(),
         signing_certificate,
     )?;
-    println!("bloom: store release in {} (the AAB and {} APKs)", shown_rel(package, &dist), apks.len());
+    println!("bloom: store release in {} (the AAB and {} APKs)", shown_rel(package, dist), apks.len());
     Ok(aab)
 }
 

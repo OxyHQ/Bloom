@@ -12,4 +12,7 @@ internal fun viewportWide(): Boolean = BloomWindow.widthDp >= 1024
 // A window at least `width` dp wide: the web's `min-width` query for a layout's own threshold (AppShell's capacity collapse).
 internal fun viewportFits(width: Double): Boolean = BloomWindow.widthDp >= width
 
+// A TV (`BloomWindow.tv`): the D-pad drives the app from across the room (docs/tv.mdx).
+internal fun viewportTv(): Boolean = BloomWindow.tv
+
 internal fun observeViewport(onChange: () -> Unit) = BloomWindow.observe(onChange)

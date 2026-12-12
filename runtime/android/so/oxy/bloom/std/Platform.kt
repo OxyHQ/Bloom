@@ -45,6 +45,12 @@ object BloomWindow {
   @Volatile private var given = -1
   private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
+  /** The app runs on a TV (Android TV, Google TV: the UI mode's type is television), for `Viewport.shared.tv`. A device never changes it. */
+  val tv: Boolean by lazy {
+    val mode = BloomPlatform.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+    mode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+  }
+
   /** The window's width in dp. */
   val widthDp: Int
     get() = given.takeIf { it >= 0 } ?: BloomPlatform.context.resources.configuration.screenWidthDp

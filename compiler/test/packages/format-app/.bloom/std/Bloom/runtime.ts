@@ -1411,6 +1411,12 @@ export function observeViewport(onChange: () => void): void {
   match?.(WIDE).addEventListener('change', onChange);
 }
 
+/** A TV: a screen with no pointer at all, which a remote's D-pad drives (a TV's browser). Without media queries (a test's document), not one. */
+export function viewportTv(): boolean {
+  const match = (globalThis as { matchMedia?: Media }).matchMedia;
+  return match ? match('(pointer: none)').matches : false;
+}
+
 /** A window at least `width` CSS pixels wide. Without media queries (a test's document) everything fits. */
 export function viewportFits(width: number): boolean {
   const match = (globalThis as { matchMedia?: Media }).matchMedia;

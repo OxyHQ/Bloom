@@ -31,6 +31,7 @@ pub(crate) fn native_sources(
     package: &Package,
     platform: &str,
     only: Option<&[String]>,
+    tv: bool,
 ) -> Result<(bloom_native::Program, Target, u32, Vec<bloom_native::Emitted>), Vec<String>> {
     let (target, minimum) = package
         .manifest
@@ -45,14 +46,14 @@ pub(crate) fn native_sources(
     // The Compose runtime bridges JSONValue, URL and Duration through the
     // compiled standard library. SwiftUI supplies these in its Swift package.
     let std_modules: &[&str] = if target == Target::KotlinCompose { &["JSON"] } else { &[] };
-    let mut program = bloom_native::load_modules_for_target(&package.root, std_modules, only, target)
-        .map_err(diagnostics)?;
+    let mut program =
+        bloom_native::load_program(&package.root, std_modules, only, target, tv).map_err(diagnostics)?;
     program.islands.clear();
     let files = bloom_native::emit(&program, target).map_err(diagnostics)?;
     Ok((program, target, minimum, files))
 }
 
-fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(), String> {
+fn emit(package: &Package, platform: &str, output: &Path, dev: bool, tv: bool) -> Result<(), String> {
     let apps = app_targets(package);
     if apps.len() != 1 {
         return Err(format!(
@@ -62,7 +63,7 @@ fn emit(package: &Package, platform: &str, output: &Path, dev: bool) -> Result<(
     }
     crate::platform::entry(package)?;
     let (program, target, minimum, files) =
-        native_sources(package, platform, Some(&apps)).map_err(|problems| problems.join("\n"))?;
+        native_sources(package, platform, Some(&apps), tv).map_err(|problems| problems.join("\n"))?;
     let id = application_id(package);
     match target {
         Target::SwiftUI => {
@@ -334,7 +335,7 @@ fn android(package: &Package, dir: &Path, dist: &Path, mode: &Mode) -> Result<Pa
         if status.success() { Ok(()) } else { Err(format!("{program} {} failed ({status})", args.join(" "))) }
     };
     if mode.store {
-        return crate::signing::store_release(package, dir, |task, abis, splits| {
+        return crate::signing::store_release(package, dir, dist, |task, abis, splits| {
             invoke(&[&format!(":app:{task}"), &format!("-PbloomArchitectures={abis}"), splits])
         });
     }
@@ -462,6 +463,11 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
                 .into(),
         );
     }
+    // The TV bundle is built apart from the phone's (its own project, lock and artifacts), so neither build undoes the other's.
+    if mode.tv && package.manifest.app.tv.is_none() {
+        return Err("--tv builds the app's TV bundle: bloom.json declares `app.tv` (`\"tv\": { \"banner\": \"assets/tv-banner.png\" }`, docs/tv.mdx)".into());
+    }
+    let folder = if mode.tv { "android-tv" } else { platform };
     let native = package.dot().join("native");
     fs::create_dir_all(&native).map_err(io)?;
     let guard = fs::OpenOptions::new()
@@ -469,15 +475,15 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
         .write(true)
         .create(true)
         .truncate(false)
-        .open(native.join(format!("{platform}.lock")))
+        .open(native.join(format!("{folder}.lock")))
         .map_err(io)?;
     guard.lock().map_err(io)?;
-    let staging = native.join(format!(".{platform}-sources"));
+    let staging = native.join(format!(".{folder}-sources"));
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(io)?;
     }
-    emit(package, platform, &staging, mode.dev)?;
-    let dir = native.join(platform);
+    emit(package, platform, &staging, mode.dev, mode.tv)?;
+    let dir = native.join(folder);
     sync_generated(&staging, &dir, false)?;
     fs::remove_dir_all(&staging).map_err(io)?;
     if mode.generate {
@@ -491,7 +497,7 @@ fn product(package: &Package, platform: &str, mode: &Mode, run: bool) -> Result<
         println!("bloom: android: the Kotlin of {} compiles", shown_rel(package, &dir));
         return Ok(None);
     }
-    let dist = package.dot().join("dist").join(platform);
+    let dist = package.dot().join("dist").join(folder);
     fs::create_dir_all(&dist).map_err(io)?;
     let built = if platform == "android" {
         android(package, &dir, &dist, mode)?
@@ -743,6 +749,7 @@ pub(crate) fn dev(package: &Package, mode: &Mode) -> Result<bool, String> {
         generate: false,
         check_only: false,
         store: false,
+        tv: false,
         dev: true,
         device: Some(serial.clone()),
         jobs: mode.jobs,

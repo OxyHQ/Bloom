@@ -16,6 +16,8 @@ pub struct Mode {
     pub check_only: bool,
     /// A store release (`--store`): the AAB and one APK per ABI (`signing::store_release`).
     pub store: bool,
+    /// The app's TV bundle (`--tv`, docs/tv.mdx): built apart from the phone's, in `android-tv/`.
+    pub tv: bool,
     /// `bloom dev android`: the debug build also carries the route recorder (`standalone::DEV_FILES`).
     pub dev: bool,
     pub device: Option<String>,
@@ -30,6 +32,7 @@ impl Mode {
             generate: args.generate,
             check_only: args.check_only,
             store: args.store,
+            tv: args.tv,
             dev: false,
             device: args.device.clone(),
             jobs: check.jobs,

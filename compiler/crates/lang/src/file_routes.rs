@@ -6,7 +6,7 @@
 //!   `@[handle].bloom` is `/@:handle`, `[...rest].bloom` is `/*rest`, a group `(tabs)/` adds no segment. `[[tab]]` is a value the address may leave
 //!   off, a file or a folder with only such values under it (`clips/[[postId]]/[[mediaIndex]].bloom` is `/clips`, `/clips/42`, `/clips/42/1`).
 //! - `_layout.bloom` is the view around every screen of its folder (its `let content: View`); `+not-found.bloom` is any address no other
-//!   route names (`/*path`, tried last). `X.web.bloom` and its siblings are the same route on one platform.
+//!   route names (`/*path`, tried last). `X.web.bloom` and its siblings are the same route on one platform (`X.tv.bloom` in the TV bundle).
 //! - `_tabs.bloom` is a layout that stays: its folder's screens are its tabs (each case gets `@tab` with the folder's address), drawn in one
 //!   arm of `RouteScreen` around `TabContent`, so the stack moving between two of them keeps the view and changes only the tab. It may take
 //!   its folder's address values (`let username: String` in `@[username]/`).
@@ -24,7 +24,7 @@ use crate::package::Manifest;
 /// The file the toolchain writes beside the routes folder.
 pub const GENERATED: &str = "Routes.generated.bloom";
 
-const PLATFORMS: [&str; 4] = ["native", "android", "ios", "web"];
+const PLATFORMS: [&str; 5] = ["native", "android", "ios", "web", "tv"];
 
 /// A mistake in a routes folder: its code, the file, what is wrong and what to write.
 #[derive(Debug, Clone, PartialEq)]
@@ -246,7 +246,7 @@ struct Tabs {
     layouts: Vec<String>,
 }
 
-/// A file's alternatives in a folder, by its base stem: the default first, then `native`, `android`, `ios`, `web`.
+/// A file's alternatives in a folder, by its base stem: the default first, then `native`, `android`, `ios`, `web`, `tv`.
 fn alternatives(dir: &Path) -> (BTreeMap<String, Vec<PathBuf>>, Vec<PathBuf>) {
     let mut files: BTreeMap<String, Vec<(usize, PathBuf)>> = BTreeMap::new();
     let mut folders = Vec::new();
