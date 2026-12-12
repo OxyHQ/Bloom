@@ -1,5 +1,6 @@
 //! BloomUI's `FileUpload` (`ui/Sources/FileUpload`) on the DOM: the drop zone in Bloom's `FileDrop`, a press opening Bloom's
-//! `DocumentPicker`, its dashed outline through `.borderStyle`; no B0960, and nothing out of flow.
+//! `DocumentPicker`, its dashed outline through `.borderStyle`, the upload's progress round its outline (`ProgressOutline` over the busy
+//! box); no B0960, and nothing out of flow.
 
 use std::path::{Path, PathBuf};
 
@@ -41,8 +42,15 @@ fn compiled(file: &str) -> bloom_lang::Output {
 fn the_file_upload_is_a_file_drop_around_its_box() {
     let out = compiled("FileUpload.bloom");
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    for part in ["export function FileUpload(", "FileDrop(", "DocumentPicker", "m$borderStyle(", "m$onPress("]
-    {
+    for part in [
+        "export function FileUpload(",
+        "FileDrop(",
+        "DocumentPicker",
+        "m$borderStyle(",
+        "m$onPress(",
+        "ProgressOutline(",
+        "m$overlay(",
+    ] {
         assert!(out.code.contains(part), "{part}: {}", out.code);
     }
     for out_of_flow in ["m$offset", "m$position", "m$zIndex", "m$margin"] {

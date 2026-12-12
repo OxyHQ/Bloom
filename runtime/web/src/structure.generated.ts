@@ -1513,6 +1513,11 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-meter-ring>svg{position:absolute;inset:0;transform:rotate(-90deg);overflow:visible}
 .bl-meter-ring-track{fill:none;stroke:var(--bl-meter-track, var(--popover))}
 .bl-meter-ring-arc{fill:none;stroke:var(--bl-meter-fill, var(--primary));stroke-linecap:round}
+.bl-progress-outline{position:relative;display:flex;flex:1 1 auto;align-self:stretch;min-width:0;min-height:0;pointer-events:none}
+.bl-overlay>.bl-progress-outline{pointer-events:none}
+.bl-progress-outline>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bl-progress-outline-line{fill:none;stroke:var(--bl-progress-outline, var(--primary));stroke-linecap:round;transition:stroke-dasharray 200ms linear}
+@media(prefers-reduced-motion:reduce){.bl-progress-outline-line{transition:none}}
 .bl-meter{align-self:stretch;box-sizing:border-box;height:var(--bl-meter-h, 6px);border-radius:calc(var(--bl-meter-h, 6px) / 2);background:var(--bl-meter-track, var(--popover));overflow:hidden}
 .bl-meter-fill{height:100%;border-radius:inherit;background:var(--bl-meter-fill, var(--primary))}
 .bl-meter-scrub{position:relative;overflow:visible;touch-action:none;cursor:pointer;transform-origin:center bottom;transition:transform 150ms ease}

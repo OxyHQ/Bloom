@@ -1,0 +1,28 @@
+// A task's progress round the outline of the box it covers (FileUpload's upload): the box's own border is the track, the
+// outline over it the share done, from the top centre clockwise.
+let BOX_HEIGHT: Double = 164.0
+
+public struct UploadBox: View {
+  let progress: Double
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      Text("\(Int(progress))%")
+    }
+    .frame(width: .full, height: BOX_HEIGHT)
+    .border(.input, .thick)
+    .corner(.lg)
+    .overlay(ProgressOutline(progress, 100.0).cornerRadius(.lg))
+  }
+}
+
+public struct Outlines: View {
+  public var body: some View {
+    VStack(alignment: .leading, spacing: .md) {
+      UploadBox(progress: 42.0)
+      VStack(alignment: .leading, spacing: .none) { Text("Done") }
+        .frame(width: .full, height: "80")
+        .overlay(ProgressOutline(1.0).tint(.success).thickness(.xxs).cornerRadius(.xl))
+    }
+  }
+}

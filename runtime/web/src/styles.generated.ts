@@ -2245,6 +2245,13 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-meter-ring-arc{fill:none;stroke:var(--bl-meter-fill, var(--primary));stroke-linecap:round}
 /*end*/
 
+/*needs:bl-progress-outline*/.bl-progress-outline{position:relative;display:flex;flex:1 1 auto;align-self:stretch;min-width:0;min-height:0;pointer-events:none}
+.bl-overlay>.bl-progress-outline{pointer-events:none}
+.bl-progress-outline>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.bl-progress-outline-line{fill:none;stroke:var(--bl-progress-outline, var(--primary));stroke-linecap:round;transition:stroke-dasharray 200ms linear}
+@media(prefers-reduced-motion:reduce){.bl-progress-outline-line{transition:none}}
+/*end*/
+
 /*needs:bl-meter*/.bl-meter{align-self:stretch;box-sizing:border-box;height:var(--bl-meter-h, 6px);border-radius:calc(var(--bl-meter-h, 6px) / 2);background:var(--bl-meter-track, var(--popover));overflow:hidden}
 .bl-meter-fill{height:100%;border-radius:inherit;background:var(--bl-meter-fill, var(--primary))}
 /*end*/

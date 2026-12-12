@@ -20,9 +20,12 @@
 //              with the 24 upload glyph (the foreground under a pointer, else the muted ink), 14 above the prompt (body medium, muted,
 //              "select" in the primary's text colour), 8 above the hint ("PDF, JPG, PNG, XLSX (max 8 MB)", body-2, muted); a refused
 //              file's message takes the prompt's place, in the error's text colour
-//   busy       the card's fill and a 2 outline in the input colour; the percentage in a pill (the primary, caption medium, tabular),
-//              then a 40 bordered disc with the file's glyph, 14 above its name (body medium, one line), 4 above "Uploading 2.4 MB..."
-//              or "Uploaded successfully!" (body-2, muted)
+//   busy       the card's fill and a 2 outline in the input colour, the upload's progress a 2 line in the primary over it
+//              (Bloom's ProgressOutline: from the top centre clockwise, 1 in and 15 round in the 16 round box, round capped, easing
+//              over 200 ms, closed at 100); the percentage in a pill (the primary, caption medium, tabular), then a 40 bordered disc
+//              with the file's glyph, 14 above its name (body medium, one line), 4 above "Uploading 2.4 MB..." or "Uploaded
+//              successfully!" (body-2, muted). The kit's pill sits over the box's top edge, half out of it; here it is the busy
+//              column's first row, inside the box: pulling it over the edge needs an offset, which flow layout has no place for.
 //
 // Fully controlled: `file` is `none` for the drop zone; with `progress` below 100 it is uploading, at 100 uploaded (the screen clears
 // `file` when it is done).
@@ -173,6 +176,7 @@ public struct FileUpload: View {
             .background(.card)
             .border(.input, .thick)
             .corner(.lg)
+            .overlay(ProgressOutline(progress, 100.0).cornerRadius(.lg))
         } else {
           VStack(alignment: .center, spacing: .none) { idle() }
             .justify(.center)
