@@ -48,10 +48,9 @@ extension View {
     #endif
   }
 
-  /// `.onFocusChange { focused in … }`: whether the focus is in the view (SwiftUI's own, iOS 17).
-  public func bloomOnFocusChange(_ action: @escaping @MainActor (Bool) -> Void) -> some View {
-    onFocusChange { focused in action(focused) }
-  }
+  /// `.onFocusChange { focused in … }`: whether the focus is in the view. An iPhone has no D-pad to move it, so it hears nothing
+  /// (tvOS, with iOS, draws it from the focus scope).
+  public func bloomOnFocusChange(_ action: @escaping @MainActor (Bool) -> Void) -> some View { self }
 
   /// `.onExitCommand { … }`: the remote's Back (Escape on a Mac) while the focus is in the view.
   @ViewBuilder public func bloomOnExitCommand(_ action: @escaping @MainActor () -> Void) -> some View {
