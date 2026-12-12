@@ -477,7 +477,8 @@ private class ChromePadding(
   private val chrome: ChromeInsets,
   private val units: androidx.compose.ui.unit.Density,
 ) : androidx.compose.foundation.layout.PaddingValues {
-  override fun calculateTopPadding() = top
+  // The toolbar's stacked title and accessory ([ChromeInsets.topReserve]) are read as the list measures: kept clear in its first frame.
+  override fun calculateTopPadding() = top + with(units) { chrome.topReservePx().toDp() }
   override fun calculateBottomPadding() = with(units) { chrome.footPx(units).toDp() }
   override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
   override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
@@ -586,7 +587,7 @@ fun ScrollView(
     androidx.compose.ui.layout.Layout(content = {
       Column(Modifier.fillMaxSize().then(followEnd).verticalScroll(scrolled)) {
         androidx.compose.foundation.layout.Spacer(
-          Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + if (insetEdge == InsetEdge.top) room() else 0 },
+          Modifier.heightFrom { (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() + if (insetEdge == InsetEdge.top) room() else 0 },
         )
         // The screen's large title (`.titleDisplay(.large)`), its first row, when this scroll speaks for the screen.
         LargeTitleRow(LocalScreenScroll.current?.offset === offset)
@@ -607,7 +608,7 @@ fun ScrollView(
           Modifier.layoutId(ScrollInsetSlot)
             .fillMaxWidth()
             .insetPadding(
-              top = { if (insetEdge == InsetEdge.top) (chrome.top - chrome.underlay).roundToPx() else 0 },
+              top = { if (insetEdge == InsetEdge.top) (chrome.top - chrome.underlay).roundToPx() + chrome.topReservePx() else 0 },
               bottom = { if (insetEdge == InsetEdge.bottom) chrome.footPx(this) else 0 },
             )
             .layout { measurable, constraints ->

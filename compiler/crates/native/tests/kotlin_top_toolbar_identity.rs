@@ -34,7 +34,7 @@ fn a_top_toolbar_draws_the_title_visual_stacked_over_a_capsule() {
         "if (down) 0.96f else 1f",
         ".pressedLook { pressed }",
         // The capsule rises over the visual's foot by an eighth of the visual's height, 12 dp at most.
-        "minOf(12.dp,",
+        "minOf(12.dp.roundToPx(), ((if (visualHeight.intValue > 0) visualHeight.intValue.toFloat() else m.control.toPx()) / 8f)",
         // A stacked identity hangs from the row's top and is not held to the row's height.
         "wrapContentHeight(Alignment.Top, unbounded = true)",
     ] {
