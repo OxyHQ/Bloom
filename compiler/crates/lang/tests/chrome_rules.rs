@@ -227,6 +227,50 @@ fn a_box_that_only_holds_room_is_b0527() {
 }
 
 #[test]
+fn a_second_line_under_a_tab_strip_is_b0529() {
+    // Mention's search band: the tabs, the Posts filters and the refreshing bar, ruled at its foot under the strip's own baseline
+    // (two hairlines 3 px apart on the Pixel, docked or not).
+    let band = "VStack(spacing: .none) {\n      Tabs($tab) { TabItem(\"all\", \"All\") }\n      .style(.underline)\n      if posts { FilterChips(chips: chips) }\n      VStack {}.frame(width: .full, height: .xxs)\n    }\n    .border(.border, .thin, .bottom)";
+    assert_eq!(one(&view(band)), ["B0529"]);
+    // The default style is the underline; a strip inside an `if` of the row is the row's too.
+    assert_eq!(
+        one(&view("VStack { Tabs($tab) { TabItem(\"a\", \"A\") } }.border(.border, .thin, .bottom)")),
+        ["B0529"]
+    );
+    assert_eq!(
+        one(&view(
+            "HStack { if tabs.isEmpty { Text(title) } else { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.underline) } }.border(.surfaceFill, .thin, .bottom)"
+        )),
+        ["B0529"]
+    );
+    // The view right under the strip ruling its top.
+    assert_eq!(
+        one(&view(
+            "VStack { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.underline); Text(\"x\").border(.border, \"0.5\", .top) }"
+        )),
+        ["B0529"]
+    );
+    // One line: the strip's alone, a row that rules itself over a bare strip (a card's header), a pill or a filled strip (no
+    // baseline), rows that rule their own foot under the strip, a card's outline.
+    assert!(one(&view("VStack { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.underline); Text(\"x\").border(.border, \"0.5\", .bottom) }")).is_empty());
+    assert!(one(&view("HStack { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.underline).separator(.none) }.border(.border, .thin, .bottom)")).is_empty());
+    assert!(
+        one(&view(
+            "VStack { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.pill) }.border(.border, .thin, .bottom)"
+        ))
+        .is_empty()
+    );
+    assert!(
+        one(&view(
+            "VStack { Tabs($tab) { TabItem(\"a\", \"A\") }.style(.filled) }.border(.border, .thin, .bottom)"
+        ))
+        .is_empty()
+    );
+    assert!(one(&view("VStack { Tabs($tab) { TabItem(\"a\", \"A\") } }.border(.border, .thin)")).is_empty());
+    assert!(one(&view("VStack { Text(\"x\") }.border(.border, .thin, .bottom)")).is_empty());
+}
+
+#[test]
 fn an_allow_keeps_an_exception_while_it_holds() {
     let camera = "// bloom:allow B0520 B0527 the camera's own controls over its viewfinder\n";
     let body = view("VStack { Button(Icon(.arrowLeft)).onPress { back() }; ZStack {}.grow() }");

@@ -405,7 +405,7 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
             emitted.entry(*index).or_default().push((state.path.clone(), output.code));
         }
     }
-    // B0520–B0528: a screen's chrome is Bloom's toolbar (`chrome.rs`), over the package's own files (its tests and a dependency's
+    // B0520–B0529: a screen's chrome is Bloom's toolbar (`chrome.rs`), over the package's own files (its tests and a dependency's
     // aside), all of them every time: whether a screen is pushed is the whole package's.
     errors += chrome(package)?;
     save_cache(&cache_path, &entries)?;
@@ -608,7 +608,7 @@ mod tests {
         assert!(run("token", ".app(\"App\")", named), "an app colour token is a colour by name");
     }
 
-    /// B0520–B0528: a screen's chrome made by hand fails `bloom check`, an app's and a library's alike (an SDK's views are screens
+    /// B0520–B0529: a screen's chrome made by hand fails `bloom check`, an app's and a library's alike (an SDK's views are screens
     /// too), and an allow line that says why keeps the exception.
     #[test]
     fn a_chrome_made_by_hand_fails_the_check() {
