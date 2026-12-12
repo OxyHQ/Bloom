@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Installs the mirror updater (scripts/update-mirrors.sh) as a user LaunchAgent on the owner's Mac: every 60 s, at background
-# priority (nice 10, low-priority I/O), it fast-forwards the shared checkouts to origin and rebuilds the dev servers when Bloom or an
+# Installs the mirror updater (scripts/update-mirrors.sh) as a user LaunchAgent on the owner's Mac: every 60 s it fast-forwards the shared checkouts to origin and rebuilds the dev servers when Bloom or an
 # app moved. Run once, from the Bloom shared checkout:
 #
 #   bash ~/Developer/OxyHQ/Bloom/scripts/install-mirror-updater.sh              install (or reinstall) and start it
@@ -37,9 +36,9 @@ cat >"${plist}" <<PLIST
   </array>
   <key>StartInterval</key><integer>60</integer>
   <key>RunAtLoad</key><true/>
-  <key>ProcessType</key><string>Background</string>
-  <key>Nice</key><integer>10</integer>
-  <key>LowPriorityIO</key><true/>
+  <!-- The dev servers rebuild-shared-binary.sh starts must outlive this run (launchd kills a finished job's process group
+       otherwise), and run at normal priority: the updater lowers its own work instead (nice 10 on git and cargo). -->
+  <key>AbandonProcessGroup</key><true/>
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key><string>${HOME}/.cargo/bin:${HOME}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>

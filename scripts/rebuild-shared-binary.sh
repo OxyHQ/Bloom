@@ -129,7 +129,8 @@ fi
 # 3. The build, from this checkout.
 say "building Bloom ${head:0:9} from ${shared} into ${target}…"
 touch compiler/crates/lang/build.rs
-CARGO_TARGET_DIR="$target" cargo build -p bloomc -p bloom_native --bins --locked --offline
+# The mirror updater asks for a low-priority build (BLOOM_REBUILD_NICE); the servers below start at normal priority.
+CARGO_TARGET_DIR="$target" nice -n "${BLOOM_REBUILD_NICE:-0}" cargo build -p bloomc -p bloom_native --bins --locked --offline
 {
   echo "commit $head"
   echo "subject $(git log -1 --format=%s HEAD | cut -c1-120)"
