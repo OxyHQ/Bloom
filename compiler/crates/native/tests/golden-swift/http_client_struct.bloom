@@ -1,0 +1,17 @@
+// A struct that keeps an `HTTPClient` (the runtime's `Sendable` client) is `Sendable` too: a main-actor caller hands it to an async
+// function without a data-race diagnostic (OxyCore's `HttpAuthTransport`, sent from OxyNativeHost).
+public protocol Transport {
+  func send(_ path: String) async -> Int
+}
+
+public struct ClientTransport: Transport {
+  let client: HTTPClient
+
+  public init(client: HTTPClient) {
+    self.client = client
+  }
+
+  public func send(_ path: String) async -> Int {
+    return 0
+  }
+}
