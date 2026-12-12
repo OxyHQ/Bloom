@@ -415,7 +415,6 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("TableHeader", &[]),
     ("TableRow", &["selected"]),
     ("Tabs", &["style", "fullWidth", "onReorder", "dragTranslation", "pressOpenTab", "separator"]),
-    ("TagField", &["placeholder", "tagSuggestions", "allowsCreate", "max", "onMaxReached", "normalize", "query", "tint", "size", "disabled", "invalid", "labels"]),
     ("TaskList", &[]),
     ("TenancyTimeline", &["density"]),
     ("Text", &["lines", "noWrap", "truncation", "selectable", "textStyle", "link", "textAlign", "italic", "underline", "strikethrough", "textCase", "monospacedDigit", "wordBreak", "textShadow", "contentTransition"]),

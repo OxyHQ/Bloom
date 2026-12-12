@@ -37,8 +37,9 @@ type FocusBinding = readonly [Value<boolean>, (focused: boolean) => unknown];
 /** A caret binding `[get, set]` (`.caret($at)`): the caret's UTF-16 offset. */
 type CaretBinding = readonly [Value<number | null | undefined>, (at: number) => unknown];
 
-/** The keys `.onKeyCommand` is asked about before their default, without a modifier key held. */
-const KEY_COMMANDS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape']);
+/** The keys `.onKeyCommand` is asked about before their default, without a modifier key held (Backspace: a tag field's empty caret
+ * takes its last tag back). */
+const KEY_COMMANDS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape', 'Backspace']);
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -547,8 +548,8 @@ function field(
         });
       });
     },
-    // `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab and Escape, before their default (a list open over the field
-    // moves and chooses with them); `true` keeps the key from the field and from what is around it.
+    // `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab, Escape and Backspace, before their default (a list open over the
+    // field moves and chooses with them); `true` keeps the key from the field and from what is around it.
     onKeyCommand: (handler: ((key: string) => boolean) | null | undefined) => {
       const run = callback(handler);
       e.addEventListener(

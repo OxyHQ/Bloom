@@ -2036,7 +2036,6 @@
     "inset": ["space"],
     "illustration": ["value"],
     "suggestions": ["children"],
-    "tagSuggestions": ["value", "value?"],
     "suggestionsLabel": ["value"],
     "onReorder": ["value"],
     "reorderable": ["value?"],
@@ -2291,9 +2290,6 @@
     "onPressDay": ["value"],
     "openDelay": ["duration"],
     "collapses": [],
-    "allowsCreate": ["value"],
-    "onMaxReached": ["value"],
-    "normalize": ["value"],
     "nativeControls": ["value"],
     "poster": ["value"],
     "videoGravity": ["videoGravity"],
@@ -4518,25 +4514,6 @@
         "colorScale"
       ]
     },
-    "tagField": {
-      "constructors": ["TagField"],
-      "modifiers": [
-        "placeholder",
-        "tagSuggestions",
-        "allowsCreate",
-        "max",
-        "onMaxReached",
-        "normalize",
-        "query",
-        "tint",
-        "size",
-        "disabled",
-        "invalid",
-        "labels"
-      ],
-      "tint": "accentTone",
-      "size": "controlSize"
-    },
     "linearGradient": {
       "constructors": ["LinearGradient"],
       "modifiers": []
@@ -5898,7 +5875,6 @@
     "Breadcrumb": ["...children"],
     "BreadcrumbItem": ["label"],
     "ActivityHeatmap": ["value"],
-    "TagField": ["binding", "string?"],
     "LinearGradient": ["value", "value", "value"],
     "EdgeScrim": ["value"],
     "Video": ["value", "value?"],

@@ -534,7 +534,6 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("TableHeader", "@oxy.so/bloom-language/table"),
     ("TableRow", "@oxy.so/bloom-language/table"),
     ("Tabs", "@oxy.so/bloom-language/containers"),
-    ("TagField", "@oxy.so/bloom-language/tag-field"),
     ("TaskList", "@oxy.so/bloom-language/task-list"),
     ("TenancyTimeline", "@oxy.so/bloom-language/tenancy"),
     ("Text", "@oxy.so/bloom-language/core"),

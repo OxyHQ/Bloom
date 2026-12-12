@@ -441,7 +441,7 @@ fun TextEditor(
   maxLength: Long? = null,
   // `.caret($at)`: the caret's UTF-16 offset, both ways.
   caret: Binding<Long>? = null,
-  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab or Escape before the editor; `true` takes it.
+  // `.onKeyCommand { key in … }`: a hardware ArrowUp, ArrowDown, Enter, Tab, Escape or Backspace before the editor; `true` takes it.
   onKeyCommand: ((String) -> Boolean)? = null,
   // `.floatingLabel()`: the text field's shell, the label in it floating up as a caption while it has focus or text, as `TextField`'s.
   floatingLabel: Boolean = false,

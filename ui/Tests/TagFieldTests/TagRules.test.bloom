@@ -1,0 +1,46 @@
+import TagField
+
+test("a typed string is trimmed into a tag and appended") {
+  #expect(commitTag(["design"], "  research ") == TagCommit(tags: ["design", "research"]))
+  #expect(commitTag([], "https://example.com/callback").tags == ["https://example.com/callback"])
+}
+
+test("an empty string and a duplicate (ignoring case) change nothing, quietly") {
+  #expect(commitTag(["Design"], "   ").rejected == TagRejection.empty)
+  #expect(commitTag(["Design"], "design").rejected == TagRejection.duplicate)
+  #expect(commitTag(["Design"], "design").tags == none)
+}
+
+test("a field at its max refuses, and says it is full") {
+  #expect(commitTag(["a", "b"], "c", max: 2).rejected == TagRejection.full)
+  #expect(commitTag(["a"], "c", max: 2).tags == ["a", "c"])
+}
+
+test("without allowsCreate only a known tag commits") {
+  #expect(commitTag([], "ops", allowsCreate: false, known: ["Design"]).rejected == TagRejection.unknown)
+  #expect(commitTag([], "design", allowsCreate: false, known: ["Design"]).tags == ["design"])
+}
+
+test("a normalisation of the app's runs first and is what is compared") {
+  let upper = { (raw: String) -> String in raw.uppercased() }
+  #expect(commitTag(["A"], "a", normalize: upper).rejected == TagRejection.duplicate)
+  #expect(commitTag([], " b", normalize: upper).tags == [" B"])
+}
+
+test("a comma commits what comes before it, a paste of several included") {
+  #expect(typeTags(["a"], "b") == TagTyping(tags: ["a"], text: "b", full: false))
+  #expect(typeTags(["a"], "b, c,d") == TagTyping(tags: ["a", "b", " c"].map { normalizeTag($0) }, text: "d", full: false))
+  #expect(typeTags([], "x,,x,") == TagTyping(tags: ["x"], text: "", full: false))
+  #expect(typeTags(["a"], "b,c,", max: 2) == TagTyping(tags: ["a", "b"], text: "", full: true))
+}
+
+test("suggestions leave out what is committed and match a substring of the value or the label") {
+  let all = [
+    TagSuggestion(value: "q3-planning", label: "Q3 planning"),
+    TagSuggestion(value: "design"),
+    TagSuggestion(value: "legacy", label: "planning — legacy", meta: "24"),
+  ]
+  #expect(filterTagSuggestions(all, "", ["design"], limit: 6).map { $0.value } == ["q3-planning", "legacy"])
+  #expect(filterTagSuggestions(all, "PLANNING", [], limit: 6).map { $0.value } == ["q3-planning", "legacy"])
+  #expect(filterTagSuggestions(all, "", [], limit: 2).count == 2)
+}
