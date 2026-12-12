@@ -312,6 +312,8 @@ const OWN_ICONS: &[&str] = &[
     "GifAttachment",
     "LiveRoom",
     "LiveRoomFill",
+    "Faircoin",
+    "FaircoinFill",
 ];
 
 /// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).

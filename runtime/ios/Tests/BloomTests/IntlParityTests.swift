@@ -85,6 +85,30 @@ import Testing
     }
   }
 
+  /// Math.bloom's own currencies (FAIR, FairCoin: ⊜, 2 to 8 decimals) as the web writes them over Node's Intl: the locale's currency
+  /// placement and spacing with ⊜ in the currency's place, plain and compact (compiler/crates/native's number-format-conformance.sh
+  /// holds Android's to the same text).
+  @Test func ownCurrenciesAsTheWebWritesThem() {
+    let nbsp = "\u{a0}"
+    #expect(12.5.formatted(currency: "FAIR", locale: "en") == "⊜12.50")
+    #expect(12.5.formatted(currency: "FAIR", locale: "es") == "12,50\(nbsp)⊜")
+    #expect(12.5.formatted(currency: "fair", locale: "fr") == "12,50\(nbsp)⊜")
+    #expect(12.5.formatted(currency: "FAIR", locale: "ja") == "⊜12.50")
+    #expect(12.5.formatted(currency: "FAIR", locale: "nl") == "⊜\(nbsp)12,50")
+    #expect((-0.00012345).formatted(currency: "FAIR", locale: "en") == "-⊜0.00012345")
+    #expect((-0.00012345).formatted(currency: "FAIR", locale: "de") == "-0,00012345\(nbsp)⊜")
+    #expect(5.formatted(currency: "FAIR", locale: "en") == "⊜5.00")
+    #expect(5.0.formatted(digits: 0, currency: "FAIR", locale: "es") == "5\(nbsp)⊜")
+    #expect(1234.compact(currency: "FAIR", locale: "en") == "⊜1.2K")
+    #expect(1234.compact(currency: "FAIR", locale: "es") == "1,2\(nbsp)mil\(nbsp)⊜")
+    #expect(1234.0.compact(currency: "FAIR", locale: "ja") == "⊜1234")
+    #expect((-2_500_000.0).compact(currency: "FAIR", locale: "en") == "-⊜2.5M")
+    #expect((-2_500_000.0).compact(currency: "FAIR", locale: "nl") == "-⊜\(nbsp)2,5\(nbsp)mln.")
+    #expect(9999.compact(currency: "FAIR", rounding: .towardZero, locale: "en") == "⊜9.9K")
+    #expect(1234.compact(currency: "EUR", locale: "en") == "€1.2K")
+    #expect(1234.compact(currency: "EUR", locale: "es") == "1,2\(nbsp)mil\(nbsp)€")
+  }
+
   struct KnownDifferences: Codable {
     let expected: String
     let differences: [Difference]

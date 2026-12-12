@@ -5,6 +5,8 @@
 pub const ICONS: &[&str] = &[
     "BookmarkFillIcon",
     "BookmarkIcon",
+    "FaircoinFillIcon",
+    "FaircoinIcon",
     "GifAttachmentIcon",
     "LikeFillIcon",
     "LikeIcon",
