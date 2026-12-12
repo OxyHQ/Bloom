@@ -23,8 +23,6 @@ public let STORY_REACTIONS = ["😂", "😮", "😍", "😢", "👏", "🔥"]
 let STORY_AUTHOR_AVATAR = 32.0
 /// A sticker's side: 96.
 let STORY_STICKER = 96.0
-/// A story card's width over its height.
-public let STORY_RATIO = 0.5625
 /// A wide window's column, the card over its bar, width over height: a card near 9:16 over the bar at a window's usual heights.
 let STORY_COLUMN_RATIO = 0.52
 /// The shade under the chrome at the card's top: 120.
