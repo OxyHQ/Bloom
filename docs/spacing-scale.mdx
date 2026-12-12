@@ -44,5 +44,6 @@ A box inside another's padding rounds by the outer corner less the padding, neve
 - A number the view computes (a thread's indent times its depth) still goes, and so does a component's own geometry, named once
   with `defineTokens({ space: { footerInset: 64 } })` and used by its name: a value that is the component's shape, not a step.
 - The numeric tokens of `space` (`"44"`, `"320"`) are sizes: a frame's width, a toolbar's height. They are never a padding or a gap.
-- Layout is flow: stacks, `spacing:`, padding, `.sticky`. `.margin`, `.offset`, `.position` and `.zIndex` are B0508, which names
-  what to use instead.
+- Layout is flow: stacks, `spacing:`, padding, `.sticky`. `.margin`, `.position`, `.zIndex` and an `.offset` by a token are
+  errors (B0508) that name what to use instead, in every package `bloom check` checks (the apps, BloomUI, oxy's packages). An offset the view computes (a drag's distance, a
+  rail an animation moves) is motion, not placement: a warning. Nothing in BloomUI or the standard library needs one.
