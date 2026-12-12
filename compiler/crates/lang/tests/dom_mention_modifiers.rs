@@ -372,3 +372,23 @@ fn the_live_room_glyphs_are_bloom_s_own() {
         out.code
     );
 }
+
+/// `Icon(.faircoin)` and `Icon(.faircoinFill)` (FairCoin's ⊜, CIRCLED EQUALS: a ring and two bars, and a disc with the bars cut out) are
+/// glyphs of Bloom's own set, so they theme and size as every icon does; a tab or an action named `.faircoin` selects as the fill.
+#[test]
+fn the_faircoin_glyphs_are_bloom_s_own() {
+    let out = build(
+        "faircoin",
+        &view(
+            "HStack {\n      Icon(.faircoin).size(.lg)\n      Icon(.faircoinFill)\n      ActionBar { Action(.faircoin, \"FAIR\").active(true) }\n    }",
+        ),
+    );
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("Icon(FaircoinIcon)"), "{}", out.code);
+    assert!(out.code.contains("Icon(FaircoinFillIcon)"), "{}", out.code);
+    assert!(
+        out.code.contains("m$activeIcon(Action(FaircoinIcon, \"FAIR\"), FaircoinFillIcon)"),
+        "{}",
+        out.code
+    );
+}

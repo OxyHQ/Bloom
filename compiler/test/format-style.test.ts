@@ -13,6 +13,9 @@ const f = require('./packages/format-app/Sources/App/FormatStyle.bloom') as {
   fixed: (x: number) => string;
   price: (x: number, code: string, locale: string) => string;
   wholePrice: (n: number, code: string, locale: string) => string;
+  tidyPrice: (x: number, code: string, locale: string) => string;
+  compactPrice: (x: number, code: string, locale: string) => string;
+  compactCount: (n: number, code: string, locale: string) => string;
   percent: (x: number, locale: string) => string;
   wholePercent: (x: number, locale: string) => string;
   intPercent: (n: number, locale: string) => string;
@@ -73,6 +76,60 @@ describe('percent', () => {
     expect(f.percent(0.25, 'en')).toBe('25%');
   });
 });
+// A currency ISO 4217 has not (Math.bloom's `ownCurrencies`): FairCoin, FAIR, written ⊜ with 2 to 8 decimals. Its symbol sits where
+// the locale writes a currency's, spaced as CLDR spaces a symbol (never as "XXX 12.50"), plain and compact.
+describe('FAIR, a currency of its own', () => {
+  const nbsp = '\u00a0';
+  it.each([
+    ['en', '⊜12.50', '-⊜0.00012345', '⊜1.2K', '-⊜2.5M'],
+    ['es', `12,50${nbsp}⊜`, `-0,00012345${nbsp}⊜`, `1,2${nbsp}mil${nbsp}⊜`, `-2,5${nbsp}M${nbsp}⊜`],
+    ['fr', `12,50${nbsp}⊜`, `-0,00012345${nbsp}⊜`, `1,2${nbsp}k${nbsp}⊜`, `-2,5${nbsp}M${nbsp}⊜`],
+    ['de', `12,50${nbsp}⊜`, `-0,00012345${nbsp}⊜`, `1234${nbsp}⊜`, `-2,5${nbsp}Mio.${nbsp}⊜`],
+    ['ja', '⊜12.50', '-⊜0.00012345', '⊜1234', '-⊜250万'],
+    ['nl', `⊜${nbsp}12,50`, `⊜${nbsp}-0,00012345`, `⊜${nbsp}1,2K`, `-⊜${nbsp}2,5${nbsp}mln.`],
+    // Swiss German writes the euro "EUR": the dollar's place stands in for ⊜'s.
+    ['de-CH', `⊜${nbsp}12.50`, '⊜-0.00012345', `⊜${nbsp}1234`, `-⊜${nbsp}2.5${nbsp}Mio.`],
+  ])('%s', (locale, price, tiny, compact, negative) => {
+    expect(f.price(12.5, 'FAIR', locale)).toBe(price);
+    expect(f.price(-0.00012345, 'FAIR', locale)).toBe(tiny);
+    expect(f.compactPrice(1234, 'FAIR', locale)).toBe(compact);
+    expect(f.compactPrice(-2500000, 'FAIR', locale)).toBe(negative);
+  });
+
+  it('shows 2 to 8 decimals unless told otherwise, and reads its code in any case', () => {
+    expect(f.wholePrice(5, 'FAIR', 'en')).toBe('⊜5.00');
+    expect(f.price(1.123456789, 'FAIR', 'en')).toBe('⊜1.12345679');
+    expect(f.tidyPrice(5, 'FAIR', 'en')).toBe('⊜5');
+    expect(f.tidyPrice(5.125, 'fair', 'en')).toBe('⊜5.13');
+    expect(f.compactCount(9999, 'FAIR', 'en')).toBe('⊜9.9K');
+  });
+
+  it('places ⊜ where the locale places a currency symbol', () => {
+    for (const locale of ['en', 'es', 'fr', 'de', 'ja', 'nl', 'pt-BR', 'ar', 'hi', 'sv']) {
+      const euro = (12.5).toLocaleString(locale, {
+        style: 'currency',
+        currency: 'EUR',
+        minimumFractionDigits: 2,
+      });
+      expect(f.price(12.5, 'FAIR', locale)).toBe(euro.replace('€', '⊜'));
+    }
+  });
+
+  it('leaves an ISO 4217 currency compact as Intl writes it', () => {
+    for (const locale of LOCALES) {
+      expect(f.compactPrice(1234, 'EUR', locale)).toBe(
+        (1234).toLocaleString(locale, {
+          style: 'currency',
+          currency: 'EUR',
+          notation: 'compact',
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 1,
+        }),
+      );
+    }
+  });
+});
+
 const ms = Date.UTC(2026, 10, 26, 18, 5, 9);
 const date: D = new Date(ms);
 

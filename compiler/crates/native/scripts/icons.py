@@ -29,6 +29,7 @@ root = pathlib.Path(args[0]) if args else here.parents[3]
 out = pathlib.Path(args[1]) if args else root / ("runtime/ios/Sources/BloomUI/Generated/Glyphs.generated.swift" if swift_mode else "runtime/android/so/oxy/bloom/ui/Icons.kt")
 # The checker's OWN_ICONS and ICON_ALIASES (crates/lang/src/bloomui.rs).
 OWN = {"Like", "LikeFill", "Reply", "Repost", "MediaAttachment", "GifAttachment", "LiveRoom", "LiveRoomFill",
+       "Faircoin", "FaircoinFill",
        "Share", "Bookmark", "BookmarkFill", "Menu"}
 ALIASES = {"verified": "verifiedBadge", "verifiedFill": "verifiedBadgeFill",
            # Remix names the vertical three dots `more-2`.

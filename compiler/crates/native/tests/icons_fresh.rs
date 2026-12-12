@@ -335,3 +335,46 @@ fn the_live_room_glyphs_are_in_the_set_and_drawn() {
     assert!(text.contains("Icons.liveRoom,") || text.contains("Icons.liveRoom)"), "{text}");
     assert!(text.contains("Icons.liveRoomFill"), "{text}");
 }
+
+/// FairCoin's ⊜ (`Icon(.faircoin)`, its fill `.faircoinFill`) is on Android under its name, a tab named `faircoin` selects as the fill,
+/// and a program that draws it names it as the set does.
+#[test]
+fn the_faircoin_glyphs_are_in_the_set_and_drawn() {
+    let icons = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"),
+    )
+    .expect("Icons.kt");
+    for name in ["faircoin", "faircoinFill"] {
+        let line = icons
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("val {name} ")))
+            .unwrap_or_else(|| panic!("{name} is not in Icons.kt"));
+        assert!(!line.contains("listOf()"), "{name} has no path in Icons.kt");
+    }
+    assert!(
+        icons.contains("\"faircoin\" -> faircoin to faircoinFill"),
+        "faircoin does not select as its fill"
+    );
+
+    let root = std::env::temp_dir().join(format!("bloom-native-faircoin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let module = root.join("Sources/Coin");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Coin\",\n  platforms: [.android(26)],\n  targets: [.module(\"Coin\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Coin.bloom"),
+        "public struct Glyphs: View {\n  var body: some View {\n    HStack {\n      Icon(.faircoin).size(.lg)\n      Icon(.faircoinFill).size(.lg)\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("Icons.faircoin,") || text.contains("Icons.faircoin)"), "{text}");
+    assert!(text.contains("Icons.faircoinFill"), "{text}");
+}

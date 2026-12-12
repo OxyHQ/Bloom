@@ -165,18 +165,81 @@ export function formatNumber(
   }).format(n);
 }
 
-/** `n` in `currency`; a negative fraction bound is the currency's own. */
+/**
+ * `n` in `currency`; a negative fraction bound is the currency's own. With a `symbol` (a currency ISO 4217 has not, Math.bloom's
+ * `ownCurrencies`), `n` is written as the locale writes a currency, with `symbol` in the currency's place.
+ */
 export function formatCurrency(
   n: number,
   locale: string,
   currency: string,
+  symbol: string,
   minFraction: number,
   maxFraction: number,
 ): string {
   const options: Intl.NumberFormatOptions = { style: 'currency', currency };
   if (minFraction >= 0) options.minimumFractionDigits = minFraction;
   if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
+  if (symbol) return ownCurrencyFormat(n, locale || preferredLocale(), symbol, options);
   return numberFormat(locale || preferredLocale(), options).format(n);
+}
+
+/** `n` compact in `currency` (`€1.2K`, `1,2 mil €`), at most one decimal; with a `symbol`, that symbol in the currency's place. */
+export function formatCompactCurrency(
+  n: number,
+  locale: string,
+  currency: string,
+  symbol: string,
+): string {
+  const options: Intl.NumberFormatOptions = {
+    style: 'currency',
+    currency,
+    notation: 'compact',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  };
+  if (symbol) return ownCurrencyFormat(n, locale || preferredLocale(), symbol, options);
+  return numberFormat(locale || preferredLocale(), options).format(n);
+}
+
+/**
+ * Intl takes no symbol of a currency's own (ICU's formats do: Android's and Apple's runtimes give it theirs). So `n` is written in a
+ * currency whose narrow symbol in `locale` is one symbol character, as an own currency's is (⊜): CLDR places that symbol where it places
+ * every currency's and spaces it as every symbol (`XXX 12.50` has a space only because its symbol ends in a letter), and `symbol` is put
+ * in its place.
+ */
+function ownCurrencyFormat(
+  n: number,
+  locale: string,
+  symbol: string,
+  options: Intl.NumberFormatOptions,
+): string {
+  const format = numberFormat(locale, {
+    ...options,
+    currency: symbolCurrency(locale),
+    currencyDisplay: 'narrowSymbol',
+  });
+  return format
+    .formatToParts(n)
+    .map((part) => (part.type === 'currency' ? symbol : part.value))
+    .join('');
+}
+
+/** Each locale's currency whose narrow symbol is one symbol character: the euro's, else the dollar's (Swiss German writes "EUR"). */
+const symbolCurrencies = new Map<string, string>();
+
+function symbolCurrency(locale: string): string {
+  let found = symbolCurrencies.get(locale);
+  if (!found) {
+    found =
+      ['EUR', 'USD'].find((currency) =>
+        numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+          .formatToParts(1)
+          .some((part) => part.type === 'currency' && /^\p{S}$/u.test(part.value)),
+      ) ?? 'EUR';
+    symbolCurrencies.set(locale, found);
+  }
+  return found;
 }
 
 export function formatCompact(n: number, locale: string): string {
