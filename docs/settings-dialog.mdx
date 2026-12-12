@@ -103,7 +103,28 @@ SettingsTextField(label: "Name", value: account.name, onCommit: { name in save(n
 
 It is the language's `TextField` on every platform, so the web and Android draw it; iOS when it draws the text field.
 
+## SettingsImagePreview
+
+A settings row's picture of the image it sets (a profile's banner, a cover, a wallpaper), at the row's end as a profile photo's
+row wears its `Avatar`: as tall as that avatar (40), as wide as `aspectRatio` makes it, the image cropped to fill it, with a
+hairline edge and corner 8. With no image it draws the muted fill and the image glyph, so the row reads the same set or not.
+The row names it and takes the press; the picture is hidden from assistive technology.
+
+```swift
+import SettingsDialog
+
+GroupedSectionItem("Profile header")
+  .description("Recommended: 1500x500px")
+  .trailing(SettingsImagePreview(image: banner, aspectRatio: 3.0))
+  .onPress { pickBanner() }
+```
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `image` | | The image's address; none or empty draws the glyph. |
+| `aspectRatio` | `1.0` | Its width over its height (3 for a 1500×500 banner). |
+
 ## Tests
 
 `bloom test` in `ui` runs `Tests/SettingsDialogTests` (a page's title, the first page beside the rail, an action row, the search, a
-settings field's commit). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.
+settings field's commit, an image preview's source). The state and the views use the navigation's standard library, which the standalone test runner cannot load yet; the Kotlin they compile to is built by `bloom build android`.
