@@ -34,6 +34,7 @@ pub mod icons;
 pub mod jsonc;
 pub mod layout;
 mod lexer;
+pub mod literal_args;
 mod memo;
 mod model;
 pub mod modules;
@@ -103,6 +104,9 @@ pub struct Options {
     /// The build is the native backend's (`bloom-native`, Kotlin + Compose): a target's
     /// `nativeExclude:` files are not its module's.
     pub native: bool,
+    /// The package also builds for Android or iOS (its manifest lists them): an argument the native backends read as written
+    /// ([`literal_args`]) is an error (B0424) whatever platform is checked, the web's too.
+    pub native_targets: bool,
     /// A `bloomc build --lib` module: the language's runtime pieces it uses that a library
     /// compiles in (`@Observable`'s store, [`LIBRARY_OBSERVABLE`]) are imported from their own
     /// file, which the library writes beside the standard library's, and never from a renderer's
