@@ -233,6 +233,13 @@ internal val LocalTopToolbarContentHeight = staticCompositionLocalOf<androidx.co
  */
 internal val LocalTopToolbarAccessoryHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
 
+/**
+ * Set by the screen's chrome for a top toolbar with a stacked title (`.titleLayout(.stacked)`: a portrait over the name, hanging below the
+ * row) to tell the height the title measured: the screen deepens its band by what it measures past the row ([topToolbarRoom]), so the
+ * content's first row rests under the title, as the web's toolbar foot does, never behind it.
+ */
+internal val LocalTopToolbarTitleHeight = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Dp>?> { null }
+
 /** The placement of the screen's top toolbar, for a top toolbar that has no `.scrollEdge` of its own to choose its default by. */
 internal val LocalTopToolbarPlacement = staticCompositionLocalOf { ChromePlacement.inset }
 
@@ -1044,6 +1051,12 @@ fun TopToolbar(
   // A bar that is the view's own (`.presentation(.content)`): no islands, no title, no veil; its edge is the soft fade or none.
   val free = presentation == TopToolbarPresentation.content
   val stackedVisual = titleVisual != null && titleLayout == TitleLayout.stacked
+  // A stacked title hangs below the row: its height is told to the screen, whose band reaches its foot (none while it is not stacked).
+  val titleRoom = LocalTopToolbarTitleHeight.current
+  androidx.compose.runtime.DisposableEffect(titleRoom, stackedVisual) {
+    if (!stackedVisual) titleRoom?.value = 0.dp
+    onDispose { titleRoom?.value = 0.dp }
+  }
   // A top toolbar over an overlay screen fades the content into the page by default (`soft`); the others keep the veil (`auto`).
   val edge = scrollEdge ?: if (free) ScrollEdge.none else if (LocalTopToolbarPlacement.current == ChromePlacement.overlay) ScrollEdge.soft else ScrollEdge.auto
   val softEdge = LocalSoftEdge.current
@@ -1188,16 +1201,19 @@ fun TopToolbar(
           // A stacked identity hangs below the row: it is not held to the row's height, and its top is the row's.
           val hanging = if (stackedVisual) Modifier.align(Alignment.Top).wrapContentHeight(Alignment.Top, unbounded = true) else Modifier
           val press = if (onTitle != null && !searching) Modifier.titlePress(titleLabel ?: title ?: "", subtitle, onTitle) else Modifier
+          val density = LocalDensity.current
+          // Measured inside the hanging box (after its unbounded wrap): the title's own height, not the row's.
+          val told = if (stackedVisual && titleRoom != null) Modifier.onSizeChanged { size -> titleRoom.value = with(density) { size.height.toDp() } } else Modifier
           if (symmetric) {
             Box(Modifier.weight(1f).padding(start = m.topToolbarStart), contentAlignment = Alignment.CenterStart) { leadingControls() }
-            Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press), contentAlignment = Alignment.Center) { titleBlock() }
+            Box(hanging.keepingSides(m.topToolbarSide).then(reveal).then(press).then(told), contentAlignment = Alignment.Center) { titleBlock() }
             Box(Modifier.weight(1f).padding(end = m.topToolbarEnd), contentAlignment = Alignment.CenterEnd) { trailingControls() }
           } else {
             // A start-aligned title follows the leading controls by the row's gap and its own inset (Bloom's `START_GAP` + `TITLE_PADDING`: 12, at
             // React Native's x on the 8a) and ends a gap before the trailing ones.
             if (hasLeading) leadingControls()
             Box(
-              hanging.weight(1f).then(reveal).then(press)
+              hanging.weight(1f).then(reveal).then(press).then(told)
                 .padding(start = if (hasLeading) m.topToolbarGap + m.titleInset else 0.dp, end = if (hasTrailing) m.topToolbarGap else 0.dp),
               contentAlignment = if (stackedVisual) Alignment.TopStart else Alignment.CenterStart,
             ) { titleBlock() }
@@ -1861,7 +1877,10 @@ private fun ScreenChromeLayers(
   val contentBand = remember { mutableStateOf(0.dp) }
   // A top toolbar's accessory (`.accessory { … }`: a page's tabs) tells the room it measured under the band: the content starts below it too.
   val accessoryBand = remember { mutableStateOf(0.dp) }
-  val top = if (topToolbar != null) outer.top + statusTop + (if (contentBand.value > 0.dp) contentBand.value else band) + accessoryBand.value else outer.top
+  // A stacked title (a conversation's portrait over the name) tells the height it measured: the band reaches its foot ([topToolbarRoom]).
+  val titleBand = remember { mutableStateOf(0.dp) }
+  val rowBand = if (contentBand.value > 0.dp) contentBand.value else band
+  val top = if (topToolbar != null) outer.top + statusTop + topToolbarRoom(rowBand.value, ChromeMetrics.control.value, titleBand.value.value).dp + accessoryBand.value else outer.top
   // All optical chrome samples the same content layer. The content
   // itself never receives this reference, so glass cannot record itself recursively.
   val api = android.os.Build.VERSION.SDK_INT
@@ -1949,7 +1968,7 @@ private fun ScreenChromeLayers(
         ContentGlassHost(backdrop, Modifier.matchParentSize())
       }
     }
-    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand) {
+    CompositionLocalProvider(LocalScreenScroll provides scroll, LocalScreenBackdrop provides backdrop, LocalSoftEdge provides softEdge, LocalTopToolbarPlacement provides topToolbarPlacement, LocalTopToolbarContentHeight provides contentBand, LocalTopToolbarAccessoryHeight provides accessoryBand, LocalTopToolbarTitleHeight provides titleBand) {
       if (drawnTopToolbar != null && (behindStatus || padsSafeArea)) {
         Box(Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top))) { drawnTopToolbar() }
       } else {
