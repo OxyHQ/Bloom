@@ -2211,6 +2211,43 @@
   line-height: 22px;
   color: var(--muted-foreground);
 }
+/* The bar's title comes in as the large one passes under the bar, from 35 % of the large title's height past the bar's foot over the next 55 %: a
+   scroll-driven animation, on the compositor, with nothing in script. The large title is the subject of a view timeline measured against whatever
+   scrolls the screen, its start edge inset to the toolbar's foot (`--bl-chrome-top`, as the dock's mark is), so its `exit` range is its own height
+   passing that foot; the 20 above it (the large row's padding) are taken off the offsets, since the passage counts from the row's top. The scope is
+   the screen (with the dock's name where it docks a row: one `timeline-scope` holds both). Without a timeline (a screen that cannot scroll) the base
+   style holds, the bar's title not there, as it is at rest. A browser without view timelines (Firefox, still) keeps `top-toolbar.ts`'s listener;
+   the condition is `LARGE_TITLE_LINKED`'s. */
+@supports (animation-timeline: view()) and
+  (timeline-scope: --bl-large-title) and
+  (view-timeline-inset: 0px) and
+  (animation-range: exit calc(35% - 20px)) {
+  .bl-top-toolbar-screen:has(> .bl-top-toolbar[data-title-display="large"]) {
+    timeline-scope: --bl-large-title;
+  }
+  .bl-top-toolbar-screen[data-dock]:has(> .bl-top-toolbar[data-title-display="large"]) {
+    timeline-scope: --bl-dock, --bl-large-title;
+  }
+  .bl-top-toolbar-large-title {
+    view-timeline-name: --bl-large-title;
+    view-timeline-axis: block;
+    view-timeline-inset: var(--bl-chrome-top, 0px) 0px;
+  }
+  @keyframes bl-large-title-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  .bl-top-toolbar-screen > .bl-top-toolbar[data-title-display="large"] .bl-top-toolbar-title {
+    opacity: 0;
+    animation: bl-large-title-in linear both;
+    animation-timeline: --bl-large-title;
+    animation-range: exit calc(35% - 20px) exit calc(90% - 20px);
+  }
+}
 .bl-top-toolbar-title {
   flex: 1;
   min-width: 0;
