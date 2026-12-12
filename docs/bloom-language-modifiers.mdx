@@ -3139,12 +3139,12 @@ The heights a bottom sheet rests at (SwiftUI's `.presentationDetents`): a list o
 
 ### `onDismissed`
 
-Once it has finished closing, its exit animation done (Bloom's `onDismissed`): after its binding turned false and it left the screen, the place to unmount what presented it.
+Once it has finished closing, its exit animation done (Bloom's `onDismissed`): after its binding turned false and it left the screen, however it was closed (a button, the backdrop, Escape, Back or a pull, the app setting the binding false), the place to unmount what presented it or to open what comes after it. It runs once; reopened before it has gone, or taken away with the view while up, it never ran. A `Dialog` (`.presented`, `.dialog($open, …)`, wherever `.presentAt` puts it) and a sheet's `BottomSheet` (`.sheet(open) { BottomSheet { … }.onDismissed { … } }`) take it, on the web, Android and SwiftUI.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onDismissed(action: () => void)`
-- Taken by: [dialog](bloom-language-nodes.mdx#dialog)
+- Taken by: [dialog](bloom-language-nodes.mdx#dialog), [bottomSheet](bloom-language-nodes.mdx#bottomsheet)
 
 ### `screenKind`
 

@@ -11,6 +11,9 @@ pub(crate) struct Presentation<'a> {
     pub block: Option<&'a [Stmt]>,
     pub label: Option<&'a Expr>,
     pub on_dismiss: Option<&'a Expr>,
+    /// `BottomSheet { … }.onDismissed { … }`: what runs once the sheet has gone (its exit motion finished), however it was closed. The
+    /// modifier's call, its action an argument or a trailing closure.
+    pub on_dismissed: Option<&'a Call>,
     /// Absent uses the raw sheet's attached layout. An omitted argument to `.detached()` means true.
     pub detached: Option<Option<&'a Expr>>,
     /// `.dragIndicator(.hidden)`: whether the handle shows (`visible` or `hidden`, or a condition choosing).
@@ -236,6 +239,7 @@ impl<'a> Presentation<'a> {
             block,
             label: None,
             on_dismiss: None,
+            on_dismissed: None,
             detached: None,
             drag_indicator: Chosen::Token("visible"),
             corner_radius: None,
@@ -286,6 +290,7 @@ impl<'a> Presentation<'a> {
                     sheet.glass_transition = Some(Chosen::parse(first, &tokens, "a glass sheet transition")?);
                 }
                 "label" => sheet.label = first,
+                "onDismissed" => sheet.on_dismissed = Some(modifier),
                 "detached" => sheet.detached = Some(first),
                 "material" => {
                     let tokens = [("surface", "surface"), ("flat", "flat")];

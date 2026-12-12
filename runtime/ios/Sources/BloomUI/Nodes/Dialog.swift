@@ -82,11 +82,10 @@ public struct Dialog<Content: View>: View {
       .accessibilityHidden(true)
       .bloomDetachedSheet(
         isPresented: sheetBinding, radius: BloomDialogMetrics.radius, maxWidth: widthLimit, material: .surface,
-        showDragIndicator: closes, label: accessibilityName ?? titleText
+        showDragIndicator: closes, label: accessibilityName ?? titleText, onDismissed: dismissed
       ) {
         dialogBody(open)
       }
-      .onChange(of: open.wrappedValue) { _, isOpen in if !isOpen { dismissed?() } }
   }
 
   @ViewBuilder private func dialogBody(_ open: Binding<Bool>) -> some View {
@@ -147,6 +146,7 @@ public struct Dialog<Content: View>: View {
   public func dismissOnBackdrop(_ value: Bool) -> Self { var d = self; d.closesOnBackdrop = value; return d }
   public func scrollable(_ value: Bool = true) -> Self { var d = self; d.scrolls = value; return d }
   public func maxHeightRatio(_ value: Double) -> Self { var d = self; d.heightRatio = value; return d }
+  /// `.onDismissed { … }`: run once the dialog has gone, its sheet's exit finished, however it was closed (`bloomDetachedSheet`'s).
   public func onDismissed(_ action: @escaping @MainActor () -> Void) -> Self { var d = self; d.dismissed = action; return d }
   public func bloomTestID(_ id: String) -> Self { var d = self; d.identifier = id; return d }
   public func id(_ id: String) -> Self { var d = self; d.identifier = id; return d }

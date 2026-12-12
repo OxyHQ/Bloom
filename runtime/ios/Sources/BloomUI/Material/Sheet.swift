@@ -140,6 +140,7 @@ private struct DetachedSheet<Body: View>: ViewModifier {
   let label: String?
   let glassIdentity: BloomSheetGlassIdentity?
   let glassTransition: Tokens.GlassTransition?
+  let onDismissed: (@MainActor () -> Void)?
   let sheet: () -> Body
   @Environment(\.inDetachedSheet) private var nested
   @Namespace private var identity
@@ -171,7 +172,8 @@ private struct DetachedSheet<Body: View>: ViewModifier {
 
   private var presentation: some View {
     SheetLayer(isPresented: $isPresented, radius: radius, maxWidth: maxWidth, material: material, detached: detached,
-      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair, sheet: sheet)
+      showDragIndicator: showDragIndicator, label: label, glassTransition: glassTransition, glassIdentity: pair,
+      onDismissed: onDismissed, sheet: sheet)
   }
 }
 
@@ -185,6 +187,9 @@ private struct SheetLayer<Body: View>: View {
   let label: String?
   let glassTransition: Tokens.GlassTransition?
   let glassIdentity: BloomSheetGlassIdentity?
+  /// `.onDismissed { … }`: run once the sheet has gone, however it was closed ([SheetExit]).
+  let onDismissed: (@MainActor () -> Void)?
+  @State private var exit = SheetExit()
   @Namespace private var movement
   @Environment(\.sheetSourceAnchor) private var sourceAnchor
   @Environment(\.sheetSceneInsets) private var sceneInsets
@@ -206,6 +211,7 @@ private struct SheetLayer<Body: View>: View {
     }
     .allowsHitTesting(isPresented)
     .accessibilityHidden(!isPresented)
+    .onAppear { exit.appeared(presented: isPresented) }
     .transaction { if reduceMotion { $0.animation = nil } }
     .onChange(of: isPresented) { open in
       panEnd.last = SheetPan()
@@ -224,6 +230,8 @@ private struct SheetLayer<Body: View>: View {
             .transition(.opacity)
         }
       }
+      // The backdrop is the last to go (its fade outlasts the card's leave): its leave's end is the sheet's.
+      .transaction { exit.observe(&$0, presented: isPresented, then: onDismissed) }
       .animation(reduceMotion ? nil : BloomMotion.sheetFade, value: isPresented)
       SwiftUI.ZStack(alignment: .bottom) {
         if isPresented {
@@ -318,6 +326,35 @@ private struct SheetLayer<Body: View>: View {
 /// SwiftUI resets GestureState before onEnded in AppKit. Keep the last decision separately
 /// for that callback. This plain reference never publishes drag frames or drives presentation.
 private final class SheetPanEnd { var last = SheetPan() }
+
+/// When a sheet has gone (`.onDismissed`): the transaction that takes its backdrop away (its `presented` turned false, whoever closed it:
+/// the backdrop, a drag, the handle, escape, the owner) carries the fade, and the action runs once that animation is done, the backdrop
+/// and the card both off the screen. With no animation (reduced motion) it runs as soon as they are gone. Reopened before the end, the
+/// sheet never went, and nothing runs. A plain reference: it publishes nothing and drives no drawing.
+@MainActor final class SheetExit {
+  private var presented = false
+  private var closings = 0
+
+  /// Where it starts: a sheet drawn already up (a route's) has a close to wait for too.
+  func appeared(presented now: Bool) { presented = now }
+
+  func observe(_ transaction: inout Transaction, presented now: Bool, then action: (@MainActor () -> Void)?) {
+    defer { presented = now }
+    guard presented, !now else { return }
+    closings += 1
+    guard let action else { return }
+    let closing = closings
+    let fire: @MainActor () -> Void = { [weak self] in
+      guard let self, !self.presented, self.closings == closing else { return }
+      action()
+    }
+    if transaction.animation == nil || transaction.disablesAnimations {
+      Task { @MainActor in fire() }
+    } else {
+      transaction.addAnimationCompletion(criteria: .removed) { MainActor.assumeIsolated { fire() } }
+    }
+  }
+}
 
 /// Ownership is decided once per drag. A child that reaches its top during a swipe keeps that
 /// swipe. GestureState discards the owner and its translation on cancellation or completion.
@@ -492,14 +529,14 @@ extension View {
     material: Tokens.SheetMaterial = .surface, detached: Bool = true,
     showDragIndicator: Bool = true, label: String? = nil,
     glassIdentity: BloomSheetGlassIdentity? = nil, glassTransition: Tokens.GlassTransition? = nil,
-    fullScreen: Bool = false,
+    fullScreen: Bool = false, onDismissed: (@MainActor () -> Void)? = nil,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     BloomSheetChoice(
-      fullScreen: fullScreen, isPresented: isPresented, label: label, content: content,
+      fullScreen: fullScreen, isPresented: isPresented, label: label, onDismissed: onDismissed, content: content,
       detached: modifier(DetachedSheet(isPresented: isPresented, radius: radius, maxWidth: maxWidth, material: material == .flat ? .solid(.background) : .glass(.overlay),
         detached: detached, showDragIndicator: showDragIndicator, label: label,
-        glassIdentity: glassIdentity, glassTransition: glassTransition, sheet: content)),
+        glassIdentity: glassIdentity, glassTransition: glassTransition, onDismissed: onDismissed, sheet: content)),
       base: self
     )
   }
@@ -511,14 +548,19 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
   let fullScreen: Bool
   @Binding var isPresented: Bool
   let label: String?
+  let onDismissed: (@MainActor () -> Void)?
   let content: () -> Content
   let detached: Detached
   let base: Base
 
-  init(fullScreen: Bool, isPresented: Binding<Bool>, label: String?, content: @escaping () -> Content, detached: Detached, base: Base) {
+  init(
+    fullScreen: Bool, isPresented: Binding<Bool>, label: String?, onDismissed: (@MainActor () -> Void)?,
+    content: @escaping () -> Content, detached: Detached, base: Base
+  ) {
     self.fullScreen = fullScreen
     _isPresented = isPresented
     self.label = label
+    self.onDismissed = onDismissed
     self.content = content
     self.detached = detached
     self.base = base
@@ -527,11 +569,12 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
   var body: some View {
     if fullScreen {
       #if os(iOS)
-      base.fullScreenCover(isPresented: $isPresented) {
+      // The cover's own `onDismiss` runs once it has gone.
+      base.fullScreenCover(isPresented: $isPresented, onDismiss: onDismissed) {
         content().ignoresSafeArea().accessibilityLabel(label ?? "")
       }
       #else
-      base.sheet(isPresented: $isPresented) { content().accessibilityLabel(label ?? "") }
+      base.sheet(isPresented: $isPresented, onDismiss: onDismissed) { content().accessibilityLabel(label ?? "") }
       #endif
     } else {
       detached

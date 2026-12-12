@@ -18,6 +18,8 @@ public final class SettingsDialogState {
   public var query: String = ""
   public let route: (String?) -> Routable
   public let home: Routable
+  /// What `close(then:)` runs once the dialog has gone.
+  private var afterClose: [() -> Unit] = []
 
   public init(route: (String?) -> Routable, home: Routable) {
     self.route = route
@@ -35,6 +37,25 @@ public final class SettingsDialogState {
 
   /// Closes the dialog.
   public func close() { isPresented = false }
+
+  /// Closes the dialog, then runs `action` once it has gone, its exit finished (`Dialog`'s `.onDismissed`): an action that opens something over the page (Oxy's
+  /// account center from "Manage your Oxy account") waits for the dialog to leave instead of a guessed delay. With no dialog up (native settings are a screen of
+  /// the stack, which stays under what the action opens) it runs at once.
+  public func close(then action: () -> Unit) {
+    if !isPresented {
+      action()
+      return
+    }
+    afterClose.append(action)
+    isPresented = false
+  }
+
+  /// The dialog has gone (`SettingsDialog` calls it from its `.onDismissed`): what `close(then:)` queued runs, in order, once.
+  public func dismissed() {
+    let queued = afterClose
+    afterClose = []
+    for run in queued { run() }
+  }
 
   /// Goes to a place outside the settings (a sign-in, a page a settings page links to): on the web the dialog closes and the route is pushed under it, on a
   /// native host the route is pushed over the settings screen, whose Back returns to it.

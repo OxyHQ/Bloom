@@ -40,6 +40,7 @@ interface Body {
   interactiveDismissDisabled?: Value<boolean>;
   label?: Value<string | undefined>;
   onDismissAttempt?: () => boolean;
+  onDismissed?: () => unknown;
 }
 const bodies = new WeakMap<BloomElement, Body>();
 
@@ -112,6 +113,10 @@ export function BottomSheet(...children: Child[]): BloomElement {
     onDismissAttempt: (allow: () => boolean) => {
       body.onDismissAttempt = callback(allow);
     },
+    // `.onDismissed { … }`: once the sheet has gone, its exit motion finished, however it was closed (the presenting dialog's own, `nodes.ts`).
+    onDismissed: (fn: () => unknown) => {
+      body.onDismissed = callback(fn);
+    },
   };
   return node;
 }
@@ -176,6 +181,8 @@ export function m$sheet(
   let body: Body | undefined;
   /** The open sheet's detents, when its BottomSheet declares them. */
   let detents: SheetDetents | undefined;
+  /** What the last sheet drawn runs once it has gone (`.onDismissed`): kept past its release, which comes first. */
+  let dismissed: (() => unknown) | undefined;
   const dismiss = () => {
     if (body?.onDismissAttempt?.() !== false) ($v(options)?.onDismiss ?? dismissState)?.();
   };
@@ -218,6 +225,7 @@ export function m$sheet(
           release = mountContent();
           detents?.open();
         });
+      dismissed = descriptor?.onDismissed;
       if (!descriptor) return child;
       bind(descriptor.detached ?? false, (value) =>
         root.classList.toggle('bl-sheet-detached', value),
@@ -379,6 +387,7 @@ export function m$sheet(
     if (show) detents?.open();
     return motion.play(panel, body?.identity, $v(body?.transition), show);
   });
+  ownCall(surface, 'onDismissed', [() => dismissed?.()]);
   // A controlled presentation asks its owner to close. A programmatic close only changes the binding.
   ownCall(surface, 'presented', [[open, dismiss]]);
   return node;
