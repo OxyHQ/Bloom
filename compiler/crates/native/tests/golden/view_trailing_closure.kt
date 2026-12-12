@@ -9,17 +9,17 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun FlowAction(label: String, pending: Boolean, disabled: Boolean = false, noinline action: () -> Unit, modifier: Modifier = Modifier) {
   Button(label, modifier = modifier.bloomDisabled(pending || disabled), onPress = { action() })
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun SubtleLink(label: String, disabled: Boolean = false, noinline action: () -> Unit, modifier: Modifier = Modifier) {
   Button(label, modifier = modifier.bloomDisabled(disabled), onPress = { action() })
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Screen(modifier: Modifier = Modifier) {
   var count by remember { mutableStateOf<Long>(0L) }
   VStack(modifier = modifier) {

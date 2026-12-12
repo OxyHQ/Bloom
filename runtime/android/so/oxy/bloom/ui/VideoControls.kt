@@ -384,7 +384,7 @@ private val SCRIM = MediaTokens.scrim
  * says so, with a retry. Captions (`.captions`) have a button and a settings menu; the volume is the device's own buttons, as on every phone player; Android offers no cast or picture
  * in picture here, so the controls draw none.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun VideoControlsLayer(
   player: VideoPlayer,
   slot: VideoSlot,
@@ -749,7 +749,7 @@ internal fun VideoControlsLayer(
 }
 
 /** The play button over the middle: Bloom's Button (ADR 0015: glass, a circle, `xl`), its glyph turning between play and pause, the replay at the end. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PlayPauseButton(playing: Boolean, ended: Boolean, label: String, onPress: () -> Unit, modifier: Modifier = Modifier) {
   val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause-centre")
   Button(
@@ -781,7 +781,7 @@ private fun PlayPauseButton(playing: Boolean, ended: Boolean, label: String, onP
  * (its poster 16:9, 112 wide, rounded 8, and its title on two lines), the countdown ring round a play button (64, the tint filling it
  * over [UP_NEXT_SECONDS]) and Cancel. At the ring's end, or a press of its play, [go] runs. It takes every tap on the picture.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun UpNextLayer(next: VideoUpNext, words: VideoWords, go: () -> Unit, cancel: () -> Unit, modifier: Modifier = Modifier) {
   val progress = remember(next) { androidx.compose.animation.core.Animatable(0f) }
   val goNow by androidx.compose.runtime.rememberUpdatedState(go)
@@ -845,7 +845,7 @@ internal const val END_SCREEN_REGULAR = 4
  * The end screen (the DOM's `.bl-video-endscreen`): over the whole picture, the media's scrim, a row of the app's suggestions (each its
  * poster 16:9, rounded 8, and its title on two lines, a press that goes there) and the replay under them.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun EndScreenLayer(list: List<VideoUpNext>, words: VideoWords, go: (Long) -> Unit, replay: () -> Unit, modifier: Modifier = Modifier) {
   ColorScope(scope = ColorScopeMode.dark) {
     BoxWithConstraints(modifier.background(MediaTokens.scrim).pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }) {
@@ -896,7 +896,7 @@ private fun EndScreenLayer(list: List<VideoUpNext>, words: VideoWords, go: (Long
 }
 
 /** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of the media's scrim with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
   val t = remember { androidx.compose.animation.core.Animatable(1f) }
   LaunchedEffect(key) {
@@ -924,7 +924,7 @@ private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
 }
 
 /** Play / pause, its own round island of glass: its glyph turns between the two shapes. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PlayPauseIsland(playing: Boolean, busy: Boolean, label: String, onPress: () -> Unit) {
   val t by animateFloatAsState(if (playing) 1f else 0f, tween(160), label = "play-pause")
   val ink = Colors.foreground
@@ -951,7 +951,7 @@ private fun PlayPauseIsland(playing: Boolean, busy: Boolean, label: String, onPr
  * and its played part in the tint, and a 12 knob in the tint at the playhead. A press moves it there and a drag follows the finger;
  * lifting it seeks. A slider to assistive technology, its value "1:23 / 3:45".
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ProgressBar(
   value: Double,
   max: Double,
@@ -1017,7 +1017,7 @@ private fun ProgressBar(
 }
 
 /** An unavailable video (the media's scrim, its words and, under the controls, a retry). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun VideoUnavailable(words: VideoWords, retry: (() -> Unit)?, modifier: Modifier = Modifier) {
   Column(
     modifier.background(MediaTokens.scrim).padding(12.dp),
@@ -1045,7 +1045,7 @@ private tailrec fun Context.activity(): Activity? = when (this) {
  * plays on), black around the picture drawn whole, with the system bars hidden (a swipe shows them for a moment) and a
  * wide video turning the phone on its side; Back or the button leaves it, and the orientation the app had comes back.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun VideoFullScreen(
   player: VideoPlayer,
   slot: VideoSlot,

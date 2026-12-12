@@ -200,7 +200,7 @@ internal fun Modifier.sheetGrabberMark(strip: Dp): Modifier = if (strip <= 0.dp)
  * close (the owner sets [open] to false, and the sheet leaves before it unmounts). [gap] is
  * between the body's children.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomSheet(
   open: Boolean,
   onOpenChange: (Boolean) -> Unit,
@@ -599,7 +599,7 @@ fun BloomSheet(
  * is its body's, [maxWidth] its card's width at most; [scrollable], [maxHeightRatio] and [dismissOnBackdrop] are the sheet's. [buttons]
  * (`.buttons([…])`) stand under the content, one above the other at its full width, 8 apart (the DOM's `bl-dialog-actions-row`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomDialog(
   presented: Binding<Boolean>,
   label: String? = null,
@@ -651,7 +651,7 @@ fun BloomDialog(
 }
 
 /** A dialog's body: its title over the content, its buttons under it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DialogBody(presented: Binding<Boolean>, title: String?, buttons: List<DialogButton>, content: @Composable () -> Unit) {
   if (title != null) {
     Text(title, font = fontOfSize(22.0), leading = leadingOf(30.0), weight = Weight.semibold, modifier = Modifier.padding(bottom = 16.dp))
@@ -701,7 +701,7 @@ class DialogButton(
  * The sheet's toolbar: the grabber's strip, the card's first row above what scrolls (a screen's top toolbar is the row right under it). Pressed, it
  * closes the sheet.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SheetGrabber(onPress: () -> Unit) {
   Box(
     Modifier

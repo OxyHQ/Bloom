@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun CallActions(muted: Boolean, notice: String, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Icon((if (muted) Icons.micOff else Icons.mic), size = IconSize._31)

@@ -49,7 +49,7 @@ fn values_are_data_classes_and_enums() {
 fn views_are_composables_with_state_and_effects() {
     let kt = kotlin();
     assert!(kt.contains(
-        "@Composable\nfun PostRow(post: Post, onLike: (Post) -> Unit, modifier: Modifier = Modifier) {"
+        "@Composable @androidx.compose.ui.UiComposable\nfun PostRow(post: Post, onLike: (Post) -> Unit, modifier: Modifier = Modifier) {"
     ));
     assert!(kt.contains("var prefs by remember { mutableStateOf(Prefs()) }"));
     assert!(kt.contains("val scope = rememberBloomScope()"));

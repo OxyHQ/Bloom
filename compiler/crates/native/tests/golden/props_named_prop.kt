@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Island(name: String, props: String, modifier: Modifier = Modifier) {
   Text(name + props, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Counted(props: Long, modifier: Modifier = Modifier) {
   var taps by remember { mutableStateOf(0L) }
   Button({

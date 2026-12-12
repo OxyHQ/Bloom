@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Picker(options: List<String>, noinline onPick: (List<String>) -> Unit, modifier: Modifier = Modifier) {
   Button({
     Text("Pick")

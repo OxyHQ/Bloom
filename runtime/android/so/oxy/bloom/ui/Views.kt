@@ -177,7 +177,7 @@ internal class WrapJustify(private val justify: Justify, override val spacing: D
  * `.hoverHighlight(active)` on a stack (Bloom's `SubtleHover`): the theme's wash behind its children while `active` is true, cross-faded
  * over 150 ms, so several views light up as one. A pointer's wash (`.hoverHighlight()`, `active` none) is the web's: Android draws none.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Modifier.hoverWash(active: Boolean?): Modifier {
   if (active == null) return this
   val wash by animateColorAsState(if (active) Colors.wash else Color.Transparent, tween(150), label = "hoverWash")
@@ -189,7 +189,7 @@ private fun Modifier.hoverWash(active: Boolean?): Modifier {
  * is the gap between its children (CSS's `rowGap`, over `spacing`); `.horizontalSpacing()` is
  * the gap across, which a single column has none of.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun VStack(
   alignment: HAlign = HAlign.leading,
   spacing: Dp = 0.dp,
@@ -223,7 +223,7 @@ fun VStack(
  * `.verticalSpacing()` the gap between wrapped lines (`rowGap`), each over `spacing`.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun HStack(
   alignment: VAlign = VAlign.center,
   spacing: Dp = 0.dp,
@@ -266,7 +266,7 @@ fun HStack(
  * Bloom's TS renderer (an absolute inset) draw it; a stack of only such children gives each what
  * it is given.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ZStack(
   alignment: Align = Align.center,
   modifier: Modifier = Modifier,
@@ -325,7 +325,7 @@ fun ZStack(
  * as SwiftUI's overlay and the web's (`position: absolute` over the view) draw it: Oxy's terms notice floating over the top of an app's shell.
  * The view keeps the constraints it is given, so a shell that fills the window still does.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomOverlay(
   alignment: Align = Align.center,
   modifier: Modifier = Modifier,
@@ -370,14 +370,14 @@ enum class Align(val alignment: Alignment) {
 }
 
 /** `Spacer()` in a stack: the room left. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
 
 /** `Spacer()` outside a stack (a ZStack's layer, AppShell's scrim): an empty view as large as its frame. In a stack the scoped ones above win. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier)
 
 /**
@@ -386,7 +386,7 @@ fun Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.S
  * `.onAppear` and `.onDisappear` are the view's own effects, emitted beside it.
  */
 @Suppress("UNUSED_PARAMETER")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun EmptyView(modifier: Modifier = Modifier) {}
 
 /** A scroll's direction (`.axis()`). */
@@ -398,7 +398,7 @@ enum class Axis { horizontal, vertical }
  * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
  * with the content).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ScrollArea(
   axis: Axis = Axis.vertical,
   spacing: Dp = 0.dp,
@@ -452,7 +452,7 @@ private class ChromePadding(
 }
 
 /** `ScrollView { … }`: a vertical scroll of a column. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ScrollView(
   modifier: Modifier = Modifier,
   // `.safeAreaInset(.bottom, view, spacing)`: the view pinned at the scroll's `insetEdge`; the content
@@ -622,7 +622,7 @@ private object ScrollInsetSlot
  * again. An id no row has yet waits for the rows to arrive.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> VirtualList(
   items: List<T>,
   modifier: Modifier = Modifier,
@@ -683,7 +683,7 @@ fun <T> VirtualList(
 @androidx.compose.runtime.Immutable
 data class KeyedRow<T>(val value: T, override val id: String) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> IdentifiedVirtualList(
   items: List<T>,
   modifier: Modifier = Modifier,
@@ -726,7 +726,7 @@ private fun <T : Identifiable> IdentifiedVirtualList(
 }
 
 /** A `VirtualList` in a view that scrolls: its header, rows and footer in a column, as long as they are. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> InlineVirtualList(
   items: List<T>,
   headerContent: (@Composable () -> Unit)?,
@@ -751,7 +751,7 @@ private fun <T : Identifiable> InlineVirtualList(
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> LazyVirtualList(
   items: List<T>,
   modifier: Modifier,
@@ -958,7 +958,7 @@ private fun <T : Identifiable> LazyVirtualList(
  * `.onEndReached` runs once the settled page is within `endThreshold` pages of the end, once for
  * each length of the list.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> PagingList(
   items: List<T>,
   modifier: Modifier,
@@ -977,7 +977,7 @@ private fun <T : Identifiable> PagingList(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Identifiable> SizedPagingList(
   items: List<T>,
   position: so.oxy.bloom.std.Binding<String?>?,
@@ -1065,7 +1065,7 @@ fun fontOfSize(points: Double): androidx.compose.ui.text.TextStyle =
 /** `.leading("48px")`: a line height of the spec's scale written as its number, in points. */
 fun leadingOf(points: Double): androidx.compose.ui.unit.TextUnit = points.sp
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
   leading: androidx.compose.ui.unit.TextUnit,
@@ -1120,7 +1120,7 @@ internal fun textStyleOf(
  * Bloom's is: the runtime's own labels (a button's, a tab's, a row's) were drawn in the platform's
  * Roboto, narrower than Inter ("Create account" 324 px against React Native's 347 on the 8a).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun wholePx(text: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle {
   val sans = if (text.fontFamily == null) BloomFonts.sans() else null
   val density = androidx.compose.ui.platform.LocalDensity.current
@@ -1262,7 +1262,7 @@ internal fun Double.trackingSp(): androidx.compose.ui.unit.TextUnit =
  * over it, as the TypeScript runtime's `textStyle` writes them. `.tracking()` (a [Tracking], in em
  * of the text's size) replaces the type's own letter spacing, as React Native's `letterSpacing`.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Text(
   text: String,
   font: androidx.compose.ui.text.TextStyle = LocalLabelType.current?.first ?: Font.body,
@@ -1350,7 +1350,7 @@ private val TextAtOwnHeight = Modifier.layout { measurable, constraints ->
 }
 
 /** A `Text` of runs: one paragraph, wrapped and ellipsized as one, each run styled as it says. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Text(
   runs: List<TextRun>,
   font: androidx.compose.ui.text.TextStyle = Font.body,
@@ -1516,7 +1516,7 @@ open class IconData(val paths: List<String>, val width: Float, val height: Float
 }
 
 /** `Icon(.name).size(sizes.iconSize.mark)`: a glyph at an app's own icon size (a `defineTokens` `iconSize`, in points). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Icon(icon: IconData, size: Dp, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   androidx.compose.runtime.CompositionLocalProvider(LocalIconSize provides size) { Icon(icon, null, foreground, modifier, label) }
 }
@@ -1526,7 +1526,7 @@ fun Icon(icon: IconData, size: Dp, foreground: Color? = null, modifier: Modifier
  * control's glyph size in scope ([LocalIconSize]: a toolbar's control, an icon-only button's rung, `iconButtonGlyph`), else `sm` (16). As on the DOM, where
  * an icon's own `--bl-icon` wins over its button's.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   val color = foreground ?: currentForeground
   @Suppress("NAME_SHADOWING")
@@ -1550,7 +1550,7 @@ fun Icon(icon: IconData, size: IconSize? = null, foreground: Color? = null, modi
  * `SVGIcon("M…", "0 0 24 24")`: a vector mark (a brand, a logo) as path data in a view box, filled with the foreground (`.foreground(…)` tints it), as large as its frame:
  * the box's own shape, so `.frame(height: …)` sets the width. It scales to fit, centred, as the DOM's `<svg>` does.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SVGIcon(
   path: String,
   viewBox: String = "0 0 24 24",
@@ -1575,7 +1575,7 @@ fun SVGIcon(
  * `lg`), the glyph at its icon size. A frame from the caller (`.frame(width:height:)`) sizes the disc
  * instead, as the React style does.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier = Modifier) {
   val side = if (size == IconSize.lg) 52.dp else 64.dp
   Box(modifier.size(side).clip(CircleShape).background(BloomTheme.palette.primarySubtle), contentAlignment = Alignment.Center) {
@@ -1587,7 +1587,7 @@ fun IconCircle(icon: IconData, size: IconSize = IconSize.xl, modifier: Modifier 
  * `GroupedSectionIcon(.settings).tint(.success)`: a grouped row's leading badge (Bloom's `GroupedSectionIcon`): the tone's solid fill on a 28
  * disc, the glyph (16) in that fill mixed 60% toward black (`mixColors(fill, black, 0.6)`). Decorative: the row it leads names it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GroupedSectionIcon(icon: IconData, tint: Color = Colors.primary, modifier: Modifier = Modifier) {
   val ink = Color.Black.copy(alpha = 0.6f).compositeOver(tint)
   Box(modifier.size(28.dp).clip(CircleShape).background(tint).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
@@ -1595,7 +1595,7 @@ fun GroupedSectionIcon(icon: IconData, tint: Color = Colors.primary, modifier: M
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Avatar(
   source: String?,
   size: AvatarSize = AvatarSize.md,
@@ -1608,7 +1608,7 @@ fun Avatar(
 ) = Avatar(source, size.dp, modifier, name, initials, shape, variant)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Avatar(
   source: String?,
   size: Dp,
@@ -1672,7 +1672,7 @@ internal fun avatarTintForName(name: String): String {
  * An initials disc's fill and letter (`resolveAvatarTint`): the host theme's own when it handed
  * them over (`avatarBlue`, `avatarBlueForeground`, …), else the neutral disc.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun avatarTint(tint: String): Pair<Color, Color> {
   val colors = LocalThemeColors.current
   val key = "avatar" + tint.replaceFirstChar { it.uppercase() }
@@ -1701,7 +1701,7 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
  * names it to accessibility (BloomImage reads it as its `accessibilityLabel`); an empty one is
  * decorative. `.onError { message in … }` hears a load that failed.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Image(
   source: String,
   alt: String? = null,
@@ -1725,7 +1725,7 @@ fun Image(
  * colour. In a `ButtonGroup` it is a segment: 10 in from each side, its track 36 by 20 and its knob 16 (the DOM's `.bl-button-group >
  * .bl-switch`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier, thumbIcon: IconData? = null) {
   val on = isOn.get()
   val grouped = LocalButtonGroup.current
@@ -1756,7 +1756,7 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
 }
 
 /** `Button("Save") { … }`: a label's button. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Button(
   label: String,
   onPress: (() -> Unit)? = null,
@@ -1807,7 +1807,7 @@ private fun buttonType(size: ButtonSize) = when (size) {
  * 2 apart (`BUTTON_GEOMETRY`'s gap, src/button/shared.ts), as React Native's button lays its
  * children.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ButtonRow(content: @Composable RowScope.() -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(LocalButtonGap.current), verticalAlignment = Alignment.CenterVertically, content = content)
 }
@@ -1816,7 +1816,7 @@ fun ButtonRow(content: @Composable RowScope.() -> Unit) {
 internal val LocalButtonGap = staticCompositionLocalOf { 2.dp }
 
 /** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Button(
   content: @Composable () -> Unit,
   onPress: (() -> Unit)? = null,
@@ -1999,7 +1999,7 @@ fun Button(
  * control without stealing its touches. The outer material moves the recorded layer with the
  * label. Content invalidations update the recording; this does not capture a bitmap.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun ButtonDecoration(modifier: Modifier, content: @Composable () -> Unit) {
   val paint = androidx.compose.ui.graphics.rememberGraphicsLayer()
   Box(modifier.clearAndSetSemantics {}.drawWithContent {
@@ -2033,7 +2033,7 @@ private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == 
  * surface, the muted wash when plain. A tone: its subtle wash when plain or outlined, else its fill
  * 8% toward black. Over glass the fill is laid on the glass.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
   if (tint == Tone.neutral) return if (style == ButtonStyle.plain) Colors.mutedFill else Colors.popover
   return when (style) {
@@ -2044,7 +2044,7 @@ private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
 }
 
 /** A tone's subtle wash (`resolveAccentColors(…, 'subtle')`'s tint). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun toneSubtle(tint: Tone): Color {
   val p = BloomTheme.palette
   return when (tint) {
@@ -2080,7 +2080,7 @@ enum class GroupedSeparator { space, line, none }
  *   hairline of the border at 30%, 16 in from the start, `none` nothing;
  * - `.caption`: `caption-1-regular` in the tertiary text under the card, 20 from the sides, 6 below.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GroupedSection(
   title: String? = null,
   caption: String? = null,
@@ -2185,7 +2185,7 @@ internal class IntArrayHolder {
  * - `.onPress`: the whole row, at 60% while pressed.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GroupedSectionItem(
   title: String,
   description: String? = null,
@@ -2341,7 +2341,7 @@ private object StackedRowScope : RowScope {
 }
 
 /** `ActionBar { … }.trailing { … }.countFormat(f)`: the actions, the trailing ones at the far edge. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ActionBar(
   trailing: (@Composable RowScope.() -> Unit)? = null,
   countFormat: ((Long) -> String)? = null,
@@ -2403,7 +2403,7 @@ private fun popScale(t: Float): Float = when {
  * value it had at the press to the one the press brought. Neither plays for a change no press made.
  * [loading] draws Bloom's spinner (16, in the resting colour) in the glyph's place and takes no press.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Action(
   icon: IconData,
   label: String,
@@ -2506,7 +2506,7 @@ fun Action(
  * text the press found, to [text], the new value in and the old one out. A change no press made (a
  * refetch, a recycled row) is drawn at once.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun RollingCount(
   text: String,
   value: Long,
@@ -2559,7 +2559,7 @@ private fun RollingCount(
 // ---- effects -------------------------------------------------------------------------
 
 /** `.onChange(of: v) { old, new in … }`: after a composition that changed `value`. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> OnChange(value: T, action: (T, T) -> Unit) {
   val last = remember { arrayOfNulls<Any?>(1).also { it[0] = value } }
   SideEffect {
@@ -2599,7 +2599,7 @@ internal fun gradientStops(colors: List<Color>?, stops: List<GradientStop>?): Li
  * drawn, so it follows its size. It takes the space it is given, as SwiftUI's gradient does, but
  * for a side its frame sets (the frame comes first in [modifier]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun LinearGradient(
   startPoint: Anchor,
   endPoint: Anchor,
@@ -2627,7 +2627,7 @@ fun LinearGradient(
  * The screen's page: the first vertical scroll of a screen ([ScreenChrome]) gives its top toolbar the
  * page's offset and its docking row, while it is composed; a scroll inside it does not.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SpeakForScreen(offset: ScrollOffset, dock: (() -> Float)?) {
   val screen = LocalScreenScroll.current ?: return
   DisposableEffect(screen, offset, dock) {
@@ -2661,7 +2661,7 @@ private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
  * comes first in [modifier]); its height is its frame's. It fades from the surface it is drawn on
  * ([Colors.surfaceFill]) unless `.color(…)` names a colour.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
   val bottom = edge == Edge.bottom
   val stops = remember(color, bottom) {
@@ -2686,7 +2686,7 @@ fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier
  * `pressed` paint. A press writes the binding's opposite; a disabled or loading one takes no
  * press. Its label is the longer word's width, so it does not jump as it toggles.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FollowButton(
   following: Binding<Boolean>,
   label: String = "Follow",

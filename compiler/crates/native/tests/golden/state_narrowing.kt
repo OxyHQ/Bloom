@@ -13,7 +13,7 @@ fun f(s: String): String {
   return s
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Folders(onSubmit: (Double) -> Unit, modifier: Modifier = Modifier) {
   var selected by remember { mutableStateOf<String?>(null) }
   var rating by remember { mutableStateOf<Double?>(null) }

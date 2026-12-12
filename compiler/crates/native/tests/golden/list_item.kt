@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun People(name: String, handle: String, avatar: String, modifier: Modifier = Modifier) {
   var opened by remember { mutableStateOf(0L) }
   VStack(modifier = modifier) {

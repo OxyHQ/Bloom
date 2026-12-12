@@ -112,7 +112,7 @@ internal object MenuGeometry {
  * column), whatever the stack's `.align`, as React Native's trigger does (`TriggerSlot`'s wrapper is
  * `alignSelf: 'flex-start'`); the menu's own `.alignSelf(…)` overrides it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Menu(
   trigger: @Composable () -> Unit,
   menuStyle: MenuStyle = MenuStyle.platform,
@@ -163,7 +163,7 @@ fun Menu(
  * growing out of the press where the device draws it (API 33, animators on), else the anchored panel under the view. A press
  * that is not held is the view's own. The view keeps its place in its stack (the menu is its box, not a trigger at the start).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ContextMenu(
   trigger: @Composable () -> Unit,
   vararg rows: @Composable () -> Unit,
@@ -193,7 +193,7 @@ internal enum class MenuChild { section, divider }
  * separator (Bloom's `setApart`: not at either end, nor beside a `Divider`), drawn here as the
  * menu draws its separators ([MenuSeparator]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun MenuRows(content: @Composable () -> Unit) {
   val border = Colors.border
   val marks = remember { ArrayList<Float>() }
@@ -233,7 +233,7 @@ private fun MenuRows(content: @Composable () -> Unit) {
 }
 
 /** A menu's separator: one pixel of the border, reaching past the panel's 8dp padding, 2dp above and below. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun MenuSeparator(modifier: Modifier = Modifier) {
   val collector = LocalMenuCollector.current
   if (collector != null) {
@@ -260,7 +260,7 @@ fun MenuSeparator(modifier: Modifier = Modifier) {
  * beside it.
  */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val collector = LocalMenuCollector.current
   if (collector != null) {
@@ -287,7 +287,7 @@ fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier
  * `Submenu("Share") { Item(…) … }`: a row that opens its own rows (the lens menu's submenu, in place of the menu on a phone, one
  * level deep). Where the menu is not the lens, its rows are the heading's section: a panel that is not the lens has no second level.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Submenu(
   title: String,
   icon: IconData? = null,
@@ -316,7 +316,7 @@ fun Submenu(
  * quiet ink), and a tick when it is `.checked(…)` or its section's selection. Choosing it runs
  * `onPress` and closes the menu (not with `.keepOpen()`). The lens menu draws the same row from it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Item(
   title: String,
   tag: Any? = null,
@@ -415,7 +415,7 @@ fun Item(
 }
 
 /** A menu row's picture (`Item(…).avatar(…)`), its glyph's 20dp: the skeleton disc while it loads, else Bloom's [Avatar] in its silhouette. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun MenuAvatar(avatar: DestinationAvatar, shape: AvatarShape?) {
   if (avatar.loading) Skeleton("circle", modifier = Modifier.size(MenuGeometry.leading))
   else Avatar(avatar.url, MenuGeometry.leading, name = avatar.name, shape = shape ?: AvatarShape.circle)
@@ -423,7 +423,7 @@ internal fun MenuAvatar(avatar: DestinationAvatar, shape: AvatarShape?) {
 
 /** The editor stays multiline even when its visible viewport is a single line. Compose owns
  * wrapping, selection, composition and vertical scrolling once the visible line limit is reached. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TextEditor(
   text: Binding<String>,
   label: String = "",
@@ -611,7 +611,7 @@ class ErrorBoundaryInfo(val componentStack: String = "")
  * counterpart), so the content is drawn as it is, and a new `resetKey` draws it anew; `onError` and
  * `fallback` are kept for the API.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ErrorBoundary(
   resetKey: Any? = null,
   onError: ((Throwable, ErrorBoundaryInfo) -> Unit)? = null,

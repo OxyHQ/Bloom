@@ -33,7 +33,7 @@ fun total(tags: List<String>): Long {
   return count
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Counter(tags: List<String>, onCount: (Long) -> Unit, modifier: Modifier = Modifier) {
   fun tap() {
     var seen = 0L

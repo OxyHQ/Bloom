@@ -45,7 +45,7 @@ private const val TickPath = "M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.
  * [label]. [selecting] is the list's mode (every avatar shows its mark); [revealOnHover] shows it under a pointer;
  * [onToggle] runs with the new state after [selected] is set. [color], [bodyColor] and [accessory] are the character's, as `AgentAvatar` takes them.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AgentAvatarSelection(
   preset: String,
   selected: Binding<Boolean>,
@@ -63,7 +63,7 @@ fun AgentAvatarSelection(
   preset, selected, label, size?.dp ?: 36.dp, color, bodyColor, accessory, accountColor, selecting, revealOnHover, onToggle, modifier,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AgentAvatarSelection(
   preset: String,
   selected: Binding<Boolean>,

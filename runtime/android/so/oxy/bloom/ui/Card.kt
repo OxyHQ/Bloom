@@ -34,7 +34,7 @@ enum class CardBorder { none, hairline, thin, medium }
  * content to the corner. The content is a column (stretched, as a React Native view's children
  * are) or, with `.axis(.horizontal)`, a row, `spacing` apart. Only the neutral tone is drawn.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Card(
   style: CardStyle = CardStyle.solid,
   radius: Dp = 20.dp,
@@ -78,17 +78,17 @@ fun Card(
  * header 16 from its top and 8 above what follows, the body 8 above and below, the footer 8 under what precedes and 16 from the
  * bottom, its actions a row at the trailing end, 8 apart.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CardHeader(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   VStack(alignment = HAlign.stretch, modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) { content() }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CardBody(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   VStack(alignment = HAlign.stretch, modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { content() }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CardFooter(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   HStack(
     spacing = 8.dp,
@@ -98,13 +98,13 @@ fun CardFooter(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 /** A card's title: 17 on 22, semibold, in the card's ink. `lines` caps it, the last line ellipsized. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CardTitle(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
   Text(text, font = CardTitleType, lines = lines, modifier = modifier)
 }
 
 /** A card's description: 14 on 20 in the muted ink. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CardDescription(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
   Text(text, font = CardDescriptionType, foreground = Colors.muted, lines = lines, modifier = modifier)
 }

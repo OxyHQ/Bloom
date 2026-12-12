@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private inline fun PostErrorFallback(noinline onRetry: () -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("This post could not be displayed.", foreground = Colors.muted)
@@ -19,7 +19,7 @@ private inline fun PostErrorFallback(noinline onRetry: () -> Unit, modifier: Mod
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PostErrorBoundary(children: @Composable () -> Unit, postId: String? = null, onCrash: (String) -> Unit = { _ -> 
 }, modifier: Modifier = Modifier) {
   ErrorBoundary(resetKey = postId, onError = { error, info -> onCrash("[PostErrorBoundary] Post ${postId ?: "unknown"} crashed: ${error.message}") }, fallback = { context ->
@@ -29,7 +29,7 @@ fun PostErrorBoundary(children: @Composable () -> Unit, postId: String? = null, 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Counted(modifier: Modifier = Modifier) {
   var count by remember { mutableStateOf(0L) }
   Button({
@@ -39,21 +39,21 @@ fun Counted(modifier: Modifier = Modifier) {
 }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Loaded(id: String, modifier: Modifier = Modifier) {
   Text(id, modifier = modifier)
   BloomTask({ id }) { bloomCatching {
   } }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Keyed(id: String, modifier: Modifier = Modifier) {
   key(id) {
     Text(id, modifier = modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Chosen(on: Boolean, modifier: Modifier = Modifier) {
   if (on) {
     Text("on", modifier = modifier)
@@ -62,7 +62,7 @@ fun Chosen(on: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Helped(name: String, modifier: Modifier = Modifier) {
   fun shout(): String {
     return name.uppercase()

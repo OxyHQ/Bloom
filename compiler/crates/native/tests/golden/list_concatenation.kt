@@ -32,7 +32,7 @@ suspend fun more(): List<String> {
   return listOf("z")
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tags(modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   var tags by remember { mutableStateOf<List<String>>(listOf<String>()) }

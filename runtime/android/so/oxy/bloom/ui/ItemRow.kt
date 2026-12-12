@@ -60,7 +60,7 @@ private fun itemTitleFont(size: ControlSize) = when (size) {
  * presence, disabled at 0.5, and a disabled row takes no press. Its name is its title. React
  * Native's Android ripple (in the border colour) is not drawn: the runtime has no Material.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ItemRow(
   title: String? = null,
   subtitle: String? = null,

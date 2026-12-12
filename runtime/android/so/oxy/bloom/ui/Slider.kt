@@ -91,7 +91,7 @@ private const val BUBBLE_SPACE = 32
  * drag writes the binding as it moves and [onCommit] gets the value where it came to rest; a tap sets it and commits; TalkBack's
  * adjustment moves it [keyboardStep] (a step) and commits.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Slider(
   value: Binding<Double>,
   title: String = "",
@@ -272,7 +272,7 @@ fun Slider(
 }
 
 /** The value over the thumb: a 28 tall chip (at least 32 wide, 8 in), its arrow a bordered square turned under it, centred in [modifier]'s width. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SliderBubble(text: String, lifted: Boolean, modifier: Modifier) {
   Box(modifier, contentAlignment = Alignment.TopCenter) {
     Box(contentAlignment = Alignment.BottomCenter) {

@@ -898,7 +898,7 @@ internal class VideoSlot(val player: VideoPlayer) {
 }
 
 /** The picture of [slot]'s player on a TextureView (it clips and scrolls with the page), fitted as the slot says. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun VideoPicture(slot: VideoSlot, modifier: Modifier = Modifier) {
   AndroidView(
     factory = { c ->
@@ -943,7 +943,7 @@ private fun Modifier.videoShape(ratio: Float): Modifier = layout { measurable, c
  * no player controls of its own, so `.nativeControls(true)` draws Bloom's too. `.onTimeUpdate` follows the position, `.onEnded`
  * runs when it plays to its end (it pauses there; never while it loops), and a video that fails says so.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Video(
   player: VideoPlayer,
   poster: String? = null,
@@ -1156,7 +1156,7 @@ fun Video(
  * a feed's video does. It acts on those changes only: a video another one took the decoder from
  * stays paused until it comes on screen again.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Video(
   url: String,
   poster: String? = null,

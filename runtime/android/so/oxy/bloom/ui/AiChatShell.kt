@@ -49,7 +49,7 @@ import kotlin.math.abs
 
 /** The chat drawer reveals the navigation behind the same conversation. Only its graphics layer
  * moves during touch or animation; the list, editor and their measured bounds remain in place. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AiChatShell(
   content: @Composable () -> Unit,
   sidebar: @Composable () -> Unit,

@@ -18,7 +18,7 @@ data class Prompt(
   val actionLabel: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Welcome(prompts: List<Prompt>, onChoose: (String) -> Unit, modifier: Modifier = Modifier) {
   var reading by remember { mutableStateOf(false) }
   var folds by remember { mutableStateOf(0L) }

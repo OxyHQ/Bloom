@@ -59,7 +59,7 @@ private val INVERTED_ON_DARK = setOf("apple", "github", "x")
  * [intent]'s phrase. [iconOnly] draws a circle with the mark alone (the label its name), [fullWidth] fills the width, [link] is opened
  * after [onPress] (an OAuth start is a navigation).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SocialButton(
   brand: String,
   title: String? = null,
@@ -151,7 +151,7 @@ fun SocialButton(
 }
 
 /** The provider's mark at [side]: Oxy's two-tone one, the full-colour one on the outlined button, else the one-colour glyph in [ink]. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SocialMark(brand: String, side: Dp, outlined: Boolean, ink: Color, letters: Color) {
   if (brand == "oxy") {
     val parts = remember { listOf(OXY_MARK_OUTER, OXY_MARK_INNER, OXY_MARK_LETTERS).map { PathParser().parsePathString(it).toPath() } }

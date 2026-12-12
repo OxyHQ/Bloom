@@ -43,7 +43,7 @@ fun meta(id: Long): String {
   return "${attributes.id}"
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Preview(title: String, modifier: Modifier = Modifier) {
   val shown = card(title)
   Text(shown.style.label, modifier = modifier)

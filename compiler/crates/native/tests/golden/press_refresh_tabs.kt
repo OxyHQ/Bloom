@@ -15,7 +15,7 @@ data class Row(
   val title: String = "",
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Inbox(rows: List<Row> = listOf<Row>(), refreshing: Boolean = false, tab: String = "all", busy: Boolean = false, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   VirtualList(rows, row = { row ->
     Text(row.item.title, textAlign = TextAlignment.center, modifier = Modifier.bloomOnPress({ onIntent("open") }, onLongPress = { onIntent("menu") }))

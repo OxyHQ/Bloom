@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 private val CollapsibleEasing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 private const val COLLAPSIBLE_MS = 300
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Collapsible(
   open: Boolean,
   revealsOnAppear: Boolean = false,
@@ -56,7 +56,7 @@ fun Collapsible(
 }
 
 /** The system's animator duration scale (0 when animations are off), read once per composition. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun animationsScale(): Float {
   val context = androidx.compose.ui.platform.LocalContext.current
   return remember(context) {

@@ -32,7 +32,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
  * says), kept whole in it. It plays once ([loop]: again and again) at [speed]; [paused] and `autoplay = false` hold it. [fallback] is drawn
  * until the animation is ready, where it cannot be loaded, and with animations off. [decorative] hides it from assistive technology.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Lottie(
   source: String,
   loop: Boolean = false,

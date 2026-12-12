@@ -26,7 +26,7 @@ val BloomAsyncErrors: CoroutineExceptionHandler = CoroutineExceptionHandler { _,
  * composition's effects, so the screen stopped recomposing after the first throwing press (seen on
  * the Pixel 8a). The view leaving still cancels them all.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberBloomScope(): CoroutineScope {
   val owner = rememberCoroutineScope()
   return remember(owner) { BloomScope(owner) }
@@ -59,7 +59,7 @@ inline fun bloomCatching(block: () -> Unit) {
  * reads (the page in front of a pager, `current`) recomposes this effect alone when it changes, not the whole view that declares it.
  * Read in the view's body, as `LaunchedEffect(v)` read it, Clips recomposed its whole screen (7 ms on the Pixel) at every page change.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomTask(id: () -> Any?, block: suspend CoroutineScope.() -> Unit) {
   androidx.compose.runtime.LaunchedEffect(id(), block = block)
 }

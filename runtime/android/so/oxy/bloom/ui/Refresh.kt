@@ -68,7 +68,7 @@ private const val DRAG_RATE = 0.5f
  * The app owns `refreshing`: the disc spins from the release, and stays while `refreshing` is
  * true; if the app never sets it, it goes after a moment (an action that finished at once).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PullToRefresh(
   refreshing: Boolean,
   onRefresh: () -> Unit,
@@ -172,7 +172,7 @@ fun PullToRefresh(
  * The disc's spinner, Bloom's one (`BloomSpinner`): while pulled, its first shape turning with the pull
  * and fading in; refreshing, the spinner itself, morphing and turning.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun RefreshArc(color: Color, progress: Float, spin: Boolean) {
   val side = ARC_RADIUS * 2 + ARC_STROKE
   if (spin) {

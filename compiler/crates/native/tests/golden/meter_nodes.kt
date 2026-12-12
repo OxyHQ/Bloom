@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun MeterNodes(series: List<Double>, links: List<String>, modifier: Modifier = Modifier) {
   var on by remember { mutableStateOf(false) }
   VStack(modifier = modifier) {

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun KeysCard(title: String, description: String, modifier: Modifier = Modifier) {
   Card(style = CardStyle.outline, modifier = modifier) {
     CardHeader() {

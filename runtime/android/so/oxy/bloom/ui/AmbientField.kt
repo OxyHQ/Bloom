@@ -101,7 +101,7 @@ private fun Blob.pose(phase: Float, out: FloatArray) {
  * [paused] stops it (a route pushed over it keeps it composed), as does a screen out of front and the app stopping. [intensity] is the field's opacity. With the system's animations
  * off (`animator_duration_scale` 0) the field is still: at rest, entered, not drifting.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AmbientField(
   entrance: Boolean = false,
   paused: Boolean = false,

@@ -64,7 +64,7 @@ object PresentationWindow {
  * Inside a Compose `Dialog`: its window made edge to edge ([PresentationWindow]), again whenever [lightBars] changes. Returns the
  * window (null outside a dialog) for what the presentation sets itself (its background, dim, animations, blur).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun presentationWindow(lightBars: Boolean): Window? {
   val view = LocalView.current
   val window = (view.parent as? DialogWindowProvider)?.window

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Welcome(busy: Boolean, modifier: Modifier = Modifier) {
   ZStack(modifier = modifier) {
     AmbientField(entrance = true, intensity = 0.9, layout = AmbientLayout.screen, state = AmbientState.idle, paused = busy)
@@ -17,7 +17,7 @@ inline fun Welcome(busy: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Card(modifier: Modifier = Modifier) {
   ZStack(modifier = modifier) {
     AmbientField(layout = AmbientLayout.sheet)

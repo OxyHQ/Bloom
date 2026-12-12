@@ -23,13 +23,13 @@ private tailrec fun Context.hostActivity(): Activity? = when (this) {
  * The title `title` reads, read here, in a scope of its own: a state it reads (the page in front) recomposes this alone, not the view the
  * modifier is on (`.documentTitle(head(current).title)`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomDocumentTitle(title: () -> String?) {
   BloomDocumentTitle(title())
 }
 
 /** The activity's title is `title` while this is composed; `null` claims nothing. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomDocumentTitle(title: String?) {
   val context = LocalContext.current
   DisposableEffect(title) {

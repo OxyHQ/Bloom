@@ -36,14 +36,14 @@ sealed interface Route : Routable {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(modifier: Modifier = Modifier) {
   NavigationLink(Route.Post(id = "42"), modifier = modifier) {
     Text("Open the post")
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Logo(home: Routable, modifier: Modifier = Modifier) {
   NavigationLink(home, modifier = modifier.bloomPadding(Space.md)) {
     HStack(spacing = Space.sm) {

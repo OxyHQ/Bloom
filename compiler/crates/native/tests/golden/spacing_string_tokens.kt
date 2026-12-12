@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Chip(label: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.none, modifier = modifier) {
     Text(label, modifier = Modifier.bloomPadding(Edge.horizontal, Space.sm).bloomPadding(Edge.vertical, Space._2xs))

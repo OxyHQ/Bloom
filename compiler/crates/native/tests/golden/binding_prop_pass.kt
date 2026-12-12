@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun CodeStep(code: Binding<String>, label: Binding<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(label.value)
@@ -18,7 +18,7 @@ inline fun CodeStep(code: Binding<String>, label: Binding<String>, modifier: Mod
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun CodeField(code: Binding<String>, modifier: Modifier = Modifier) {
   InputOtp(code, modifier = modifier)
 }

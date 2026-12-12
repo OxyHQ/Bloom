@@ -85,7 +85,7 @@ fun indexed(xs: List<String>): Long {
   return hits
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Ticks(span: LongRange, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     for (i in span) {

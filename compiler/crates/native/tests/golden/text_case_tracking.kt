@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun SiteRow(site: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier) {
     Text(site, font = Font.xs, leading = leadingOf(16.0), weight = Weight.medium, textCase = TextCase.uppercase, tracking = Tracking.wide)

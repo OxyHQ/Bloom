@@ -5173,8 +5173,12 @@ impl<'a> Emitter<'a> {
             ("", props)
         };
         let (generics, where_clause) = self.view_type_params(v);
+        // A view names its applier (`@UiComposable`, Compose UI's nodes; a widget's are Glance's, left to inference): Compose's
+        // applier inference otherwise walks the whole call graph from each unannotated composable, as deep as an app's, and a
+        // release compile of Mention overflowed the compiler's stack (`StackOverflowError`, 2026-12-11).
+        let target = if self.widget { "" } else { " @androidx.compose.ui.UiComposable" };
         format!(
-            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            "@Composable{target}\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )

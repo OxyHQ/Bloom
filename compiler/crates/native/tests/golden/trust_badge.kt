@@ -15,7 +15,7 @@ data class Author(
   val trustScore: Double,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Byline(author: Author, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   HStack(spacing = Space.xs, modifier = modifier) {
     Text(author.name)

@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PortablePowerSelector(level: Binding<Long>, labels: List<String>, title: String, noinline onCommit: () -> Unit, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.center, spacing = Space._30, modifier = modifier.bloomFrame(width = Length.full).bloomPadding(Edge.horizontal, Space._28)) {
     if (!labels.isEmpty()) {

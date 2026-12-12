@@ -104,7 +104,7 @@ private object SortableTrailing
  * nearest its own, and [onReorder] gets the keys in their new order. [onDragChange] hears a drag begin and end (a parent
  * holds its scroll). [disabled] stops the drag, the keys and the actions.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SortableChipRow(
   onReorder: ((List<String>) -> Unit)? = null,
   onDragChange: ((Boolean) -> Unit)? = null,
@@ -186,7 +186,7 @@ fun SortableChipRow(
  * `SortableChip(key, label) { … }`: one chip of a row. [key] is its identity across moves, [label] what a screen reader says
  * of it when it is moved; [content] is the chip itself, drawn as the app wants it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SortableChip(key: String, label: String, content: @Composable () -> Unit) {
   val row = LocalSortableChipRow.current
   if (row == null) {

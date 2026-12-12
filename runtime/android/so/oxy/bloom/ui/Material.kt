@@ -293,7 +293,7 @@ private fun Modifier.bloomLens(value: GlassValue, corner: Dp): Modifier = compos
     }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun rememberScreenLensPlacement(): ScreenLensPlacement? {
   // The chrome of the screen in scope, in that screen's window (a sheet's screen is its own; a popover's content is not the page's chrome).
@@ -361,7 +361,7 @@ internal interface ContentGlass {
  * the content, draws its glass and then its content: the web's `backdrop-filter` reads the page under an element the same way. Placed
  * after the recorded content and before the screen's toolbars, so a glass in the content passes under them.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun ContentGlassHost(source: ScreenBackdrop?, modifier: Modifier) {
   if (source == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
   androidx.compose.foundation.layout.Spacer(
@@ -481,7 +481,7 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
  * What a floating panel's glass is, as one colour (a sheet's card under the scrim, at the overlay's veil): the backing of what is drawn
  * on it, which its content's glass samples under what the content draws.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun overlayPanelBacking(): Color {
   val dark = LocalDark.current
   val scrim = Color(GlassTokens.ScrimColor).copy(alpha = GlassTokens.ScrimAlpha)
@@ -619,7 +619,7 @@ private class PageLens(private val density: Float, context: android.content.Cont
  * wider), its veil (the theme's background at the scheme's veil, a floating panel's at the overlay's, or a tinted glass's own colour at
  * its opacity, the tinted veil by default), and the upstream base's absorb. There is no clear glass: every glass is veiled and blurred.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): GlassTriggerConfigRecord {
   val tint = value.tint
   val veil = tint ?: Colors.background
@@ -691,7 +691,7 @@ internal val LocalSheetContent = staticCompositionLocalOf { false }
 val LocalLayerVisible = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 /** A floating region: its glass is the window's ([LocalFloatingRegion]). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FloatingRegion(content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalFloatingRegion provides true, content = content)
 }
@@ -1137,7 +1137,7 @@ fun materialShape(corner: Dp): Shape = if (corner == Dp.Infinity) RoundedCornerS
 /** A surface's press: the engine's jelly, run each frame while it moves, and the press's haptic. */
 private class MaterialPress(val modifier: Modifier)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun rememberMaterialPress(): MaterialPress {
   val view = LocalView.current
   val vibrates = LocalHapticsEnabled.current
@@ -1195,7 +1195,7 @@ private fun rememberMaterialPress(): MaterialPress {
  * A long press's vibration, Android's `LONG_PRESS` (what React Native's Pressable gives a long
  * press): here because the material is the runtime's one place that vibrates (`material_gate`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberLongPressTick(): () -> Unit {
   val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
   val vibrates = LocalHapticsEnabled.current
@@ -1211,7 +1211,7 @@ fun rememberLongPressTick(): () -> Unit {
  * as Bloom's tab bar ticks on a tab's press. Here because the material is the one place that
  * vibrates (`material_gate`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberSelectionTick(): () -> Unit {
   val view = LocalView.current
   val vibrates = LocalHapticsEnabled.current
@@ -1226,7 +1226,7 @@ val LocalHapticsEnabled = androidx.compose.runtime.staticCompositionLocalOf { tr
  * included; `.haptics(true)` is the default again, whatever a view above said. The runtime vibrates in
  * this file only (`material_gate`), so this is the one place that can say it may not.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomHaptics(enabled: Boolean, content: @Composable () -> Unit) {
   androidx.compose.runtime.CompositionLocalProvider(LocalHapticsEnabled provides enabled, content = content)
 }
@@ -1257,7 +1257,7 @@ fun Modifier.bloomBackdrop(progress: () -> Float): Modifier = drawBehind {
  * The blur behind an overlay's [window], following [progress] (0 to 1) each frame. A window whose
  * device has no cross-window blur (or Android before 12) keeps the wash alone.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomWindowBlur(window: android.view.Window, progress: () -> Float) {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
   val density = LocalDensity.current.density

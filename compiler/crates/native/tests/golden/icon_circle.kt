@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PackMarks(modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     IconCircle(Icons.rocket2)

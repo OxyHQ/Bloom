@@ -56,7 +56,7 @@ class BloomPopoverAnchor {
   internal var pressedAt = 0L
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberBloomPopoverAnchor(): BloomPopoverAnchor = remember { BloomPopoverAnchor() }
 
 /** The view a popover hangs from: its box in the window, and its presses (seen first, never consumed). */
@@ -92,7 +92,7 @@ private const val ANCHOR_PRESS_MS = 300L
  * keyboard and its typing), a press outside it writes [presented] false, a press on the view leaves it open. Its material is the
  * anchored menu's glass, as the web's popover is the menus' surface.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomPopover(
   anchor: BloomPopoverAnchor,
   presented: Binding<Boolean>,

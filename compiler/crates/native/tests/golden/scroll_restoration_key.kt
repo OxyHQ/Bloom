@@ -15,7 +15,7 @@ data class Row(
   val text: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Keyed(rows: List<Row>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     ScrollArea(restorationKey = "area") {

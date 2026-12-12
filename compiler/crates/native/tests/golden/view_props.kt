@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Header(noinline followButton: (@Composable () -> Unit)? = null, noinline presence: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("name")
@@ -30,7 +30,7 @@ inline fun Header(noinline followButton: (@Composable () -> Unit)? = null, noinl
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Profile(modifier: Modifier = Modifier) {
   Header({
   Text("Follow")

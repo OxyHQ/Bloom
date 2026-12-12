@@ -14,7 +14,7 @@ data class Row(
   override val id: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Inbox(rows: List<Row>, modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Inbox")

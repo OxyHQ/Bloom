@@ -15,7 +15,7 @@ data class Row(
   val amount: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Payments(rows: List<Row>, modifier: Modifier = Modifier) {
   var ascending by remember { mutableStateOf(false) }
   Table({

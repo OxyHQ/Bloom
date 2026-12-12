@@ -9,14 +9,14 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun DismissButton(noinline onPress: () -> Unit, overlay: Boolean = false, modifier: Modifier = Modifier) {
   VStack(modifier = modifier.bloomOnPress(onPress).then(if ((overlay)) Modifier.bloomZIndex(10L).bloomBackground(Colors.background.copy(alpha = 0.8f), corner = Corner.infinite) else Modifier).bloomCorner(Corner.infinite).bloomFrame(height = Space._2xl, width = Space._2xl)) {
     Icon(Icons.close, size = IconSize._14, foreground = Colors.muted)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun NewPostsPill(label: String, noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button(content = { ButtonRow {
     Icon(Icons.arrowUp)
@@ -24,7 +24,7 @@ inline fun NewPostsPill(label: String, noinline onPress: () -> Unit, modifier: M
   } }, size = ButtonSize.sm, tint = Tone.accent, onPress = onPress, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun TipRow(tip: String, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text(tip, modifier = Modifier.weight(1f))

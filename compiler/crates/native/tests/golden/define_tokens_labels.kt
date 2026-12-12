@@ -18,7 +18,7 @@ private object appColors {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SaveIcon(modifier: Modifier = Modifier) {
   Text("x", foreground = appColors.color.white, modifier = modifier.bloomPadding(appColors.space.gap))
 }

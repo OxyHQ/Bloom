@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Draft(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf(Record_title_description_ce7acb(title = "", description = "")) }
   Text(draft.title, modifier = modifier)

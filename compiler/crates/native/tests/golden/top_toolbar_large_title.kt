@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PreferencesScreen(large: Boolean, modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Preferences", titleDisplay = (if (large) TitleDisplay.large else TitleDisplay.inline), backLabel = String__common(CommonString.back))
@@ -22,7 +22,7 @@ inline fun PreferencesScreen(large: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun HelpScreen(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Help", titleDisplay = TitleDisplay.large, backLabel = String__common(CommonString.back))

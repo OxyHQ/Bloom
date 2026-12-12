@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Seen(id: String, noinline onSeen: (String, Boolean) -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("post", modifier = Modifier.bloomOnVisible(action = { visible -> onSeen(id, visible) }))

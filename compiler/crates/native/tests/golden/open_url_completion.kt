@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun LinkButton(target: String, modifier: Modifier = Modifier) {
   val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
   var failed by remember { mutableStateOf(false) }
@@ -25,7 +25,7 @@ fun LinkButton(target: String, modifier: Modifier = Modifier) {
 })
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PlainLink(target: String, modifier: Modifier = Modifier) {
   val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
   Button("Open", modifier = modifier, onPress = { 
@@ -38,7 +38,7 @@ fun PlainLink(target: String, modifier: Modifier = Modifier) {
 })
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun OpensURL(noinline open: (URL) -> Unit, target: String, modifier: Modifier = Modifier) {
   Button("Open", modifier = modifier, onPress = { 
     run {
@@ -50,7 +50,7 @@ inline fun OpensURL(noinline open: (URL) -> Unit, target: String, modifier: Modi
 })
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PassesOpenURL(modifier: Modifier = Modifier) {
   val openURL = BloomOpenURL<URL>(Environment.openUri) { it.absoluteString }
   OpensURL(openURL, "https://mention.org", modifier = modifier)

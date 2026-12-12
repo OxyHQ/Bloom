@@ -11,14 +11,14 @@ import so.oxy.bloom.std.*
 
 val COLUMN = 640.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Chat(modifier: Modifier = Modifier) {
   VirtualList(listOf("a", "b"), row = { row ->
     Text(row.item)
   }, contentMaxWidth = COLUMN + 24.0, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Grid(modifier: Modifier = Modifier) {
   VirtualList(listOf("a", "b"), row = { row ->
     Text(row.item)

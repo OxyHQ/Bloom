@@ -18,7 +18,7 @@ fun chained(c: Boolean, name: String?, other: String?): String? {
   return (if (c) name else other)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Primary(hasName: Boolean, name: String? = null, handle: String? = null, modifier: Modifier = Modifier) {
   val text = (if (hasName) name else (if (handle != null) "@${handle}" else null))
   Text(text ?: "", modifier = modifier)

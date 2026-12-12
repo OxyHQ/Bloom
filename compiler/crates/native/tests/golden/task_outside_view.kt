@@ -15,7 +15,7 @@ fun report(count: Long) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Counter(modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   var count by remember { mutableStateOf(0L) }

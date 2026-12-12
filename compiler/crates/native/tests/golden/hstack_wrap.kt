@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Counts(labels: List<String>, modifier: Modifier = Modifier) {
   HStack(spacing = Space._10, wrap = true, modifier = modifier) {
     for (label in labels) {

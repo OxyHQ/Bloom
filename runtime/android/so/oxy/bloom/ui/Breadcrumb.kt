@@ -110,7 +110,7 @@ internal fun collapsedAncestorCount(widths: List<Int>, available: Int, trigger: 
  * `Breadcrumb(BreadcrumbItem(…)…)`: the trail, the current page last. `size` is every item's that names none; `separatorView` sits
  * between items in place of the chevron; `collapses` folds the earliest ancestors into a menu when the row is too narrow.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Breadcrumb(
   vararg items: @Composable () -> Unit,
   size: ControlSize? = null,
@@ -217,7 +217,7 @@ fun Breadcrumb(
 }
 
 /** The chevron (or the trail's own separator) that leads an item. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun BreadcrumbSeparator(separator: (@Composable () -> Unit)?) {
   val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   Box(Modifier.layoutId(BreadcrumbSlot.separator).widthIn(min = 12.dp), contentAlignment = Alignment.Center) {
@@ -234,7 +234,7 @@ private fun BreadcrumbSeparator(separator: (@Composable () -> Unit)?) {
  * is the current page; `disabled` takes the press away (half its ink); `icon` and `prefix` lead the title; `size` is its own rung;
  * `hoverMenu` the rows a long press opens.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BreadcrumbItem(
   title: @Composable () -> Unit,
   link: String? = null,
@@ -295,7 +295,7 @@ fun BreadcrumbItem(
 /** The title type of the item being drawn, for a string title. */
 private val LocalBreadcrumbType = staticCompositionLocalOf { Font.bodyRegular }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BreadcrumbItem(
   title: String,
   link: String? = null,

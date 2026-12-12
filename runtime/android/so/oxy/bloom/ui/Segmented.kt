@@ -29,7 +29,7 @@ private val LocalSegmented = staticCompositionLocalOf<SegmentedScope?> { null }
  * (`Segmented($x, Option(…), Option(…))`) or its trailing builder's views ([content], `Segmented($x) { Option(…) … }`), in order.
  */
 @Suppress("UNCHECKED_CAST", "UNUSED_PARAMETER")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> Segmented(
   selection: Binding<T>,
   vararg options: @Composable () -> Unit,
@@ -58,7 +58,7 @@ fun <T> Segmented(
  * before the label (the kit's item takes any children: a glyph); [iconOnly] draws it alone, the label then the segment's name for TalkBack.
  * A [disabled] one is faded and chooses nothing. In a `Picker` it is the picker's data (its list's row), not drawn here.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> Option(
   value: T,
   label: String,

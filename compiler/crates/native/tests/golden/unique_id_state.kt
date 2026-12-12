@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun HoverRow(modifier: Modifier = Modifier) {
   var owner by remember { mutableStateOf(UniqueID(bloomUniqueId())) }
   var hovered by remember { mutableStateOf<String?>(null) }

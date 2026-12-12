@@ -25,7 +25,7 @@ fun Clip__encode(value: Clip): JSONValue {
 
 val Clip__self: Codec<Clip> = Codec(decode = ::Clip__decode, encode = ::Clip__encode)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Clips(clips: List<Clip>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     for (clip in clips) {
@@ -39,7 +39,7 @@ inline fun Clips(clips: List<Clip>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Driven(modifier: Modifier = Modifier) {
   var player by remember { mutableStateOf(VideoPlayer(URL__parse("https://example.com/a.mp4")!!.absoluteString)) }
   VStack(modifier = modifier) {
@@ -54,7 +54,7 @@ fun Driven(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Watch(url: URL, modifier: Modifier = Modifier) {
   var seconds by remember { mutableStateOf<Double>(0.0) }
   var ends by remember { mutableStateOf<Long>(0L) }
@@ -75,7 +75,7 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
 }, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Page(player: VideoPlayer, modifier: Modifier = Modifier) {
   var at by remember { mutableStateOf<Double>(0.0) }
   var next by remember { mutableStateOf<Boolean>(true) }

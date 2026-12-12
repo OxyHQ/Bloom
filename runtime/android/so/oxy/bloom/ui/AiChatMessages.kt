@@ -58,7 +58,7 @@ private class RevealSlots(val animate: Boolean) {
 private val LocalReveal = staticCompositionLocalOf { RevealSlots(animate = false) }
 
 /** A container fading in over 400 ms (the turn's own opacity). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun RevealFade(animate: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
   val progress = remember { Animatable(if (animate) 0f else 1f) }
   LaunchedEffect(Unit) { if (animate) progress.animateTo(1f, tween(400, easing = FadeEase)) }
@@ -66,7 +66,7 @@ private fun RevealFade(animate: Boolean, modifier: Modifier, content: @Composabl
 }
 
 /** One block of a turn rising 6 dp into place from its slot's delay, over 500 ms. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun RevealLine(modifier: Modifier, content: @Composable () -> Unit) {
   val reveal = LocalReveal.current
   val slot = remember { reveal.next++ }
@@ -85,7 +85,7 @@ private fun RevealLine(modifier: Modifier, content: @Composable () -> Unit) {
 }
 
 /** `AiChatMessageLine("…")`, `AiChatMessageLine(Image(…))`: a paragraph of the turn, or any view as a block of it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AiChatMessageLine(
   text: String? = null,
   tone: AiChatLineTone = AiChatLineTone.primary,
@@ -111,7 +111,7 @@ fun AiChatMessageLine(
  * are the buttons under it, 8 dp below and at the end, 6 dp apart. With [animate] the turn fades in over
  * 400 ms while its lines rise 180 ms apart.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AiChatUserMessage(
   animate: Boolean = true,
   actions: (@Composable () -> Unit)? = null,
@@ -148,7 +148,7 @@ fun AiChatUserMessage(
  * copy), at the start; it rises as the last block. With [animate] the reply fades in over 400 ms while its
  * blocks rise 180 ms apart.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AiChatAssistantMessage(
   animate: Boolean = true,
   feedback: (@Composable () -> Unit)? = null,

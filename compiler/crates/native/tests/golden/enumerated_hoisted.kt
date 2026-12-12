@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Numbered(titles: List<String>, modifier: Modifier = Modifier) {
   val rows = titles.enumerated().map({ (index, title) -> "${Math.addExact(index, 1L)}. ${title}" })
   Text(rows.joined(separator = ", "), modifier = modifier)

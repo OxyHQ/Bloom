@@ -233,7 +233,7 @@ private const val READY_POLL_MS = 50L
  * Once that page is ready and the list has rested a second more, the page two away the other way
  * is composed too, so a swipe back finds its page ready as well.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T : Identifiable> PagedList(
   items: List<T>,
   state: PagingState,

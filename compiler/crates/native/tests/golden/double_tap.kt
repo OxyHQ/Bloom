@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Reel(liked: Boolean = false, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   VStack(spacing = Space.none, modifier = modifier) {
     Text((if (liked) "liked" else "like"), modifier = Modifier.bloomOnPress({ onIntent("pause") }, onDoubleTap = { onIntent("like") }))

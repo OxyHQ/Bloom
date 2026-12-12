@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PhoneGlyph(modifier: Modifier = Modifier) {
   Icon(Icons.phone, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ProfileActions(modifier: Modifier = Modifier) {
   HStack(spacing = Space.md, modifier = modifier) {
     Button({

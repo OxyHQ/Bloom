@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Prefs(likes: Long, liked: Boolean, onLike: () -> Unit, modifier: Modifier = Modifier) {
   var sync by remember { mutableStateOf<Boolean>(false) }
   var alerts by remember { mutableStateOf<Boolean>(true) }

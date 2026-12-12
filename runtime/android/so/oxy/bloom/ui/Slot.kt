@@ -15,7 +15,7 @@ val LocalSlotContent = staticCompositionLocalOf<(@Composable () -> Unit)?> { nul
  * its own (no stack, no tabs). `VStack { SettingsHeader(); Slot() }` draws its header and, under it,
  * the child route in front. Outside a host it draws nothing.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Slot() {
   LocalSlotContent.current?.invoke()
 }

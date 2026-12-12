@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 import so.oxy.bloom.std.Binding
 
 /** Read the system contrast while these controls are visible and release the listener with them. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun increasedControlContrast(): Boolean {
   if (Build.VERSION.SDK_INT < 34) return false
   val context = LocalContext.current
@@ -62,7 +62,7 @@ internal fun increasedControlContrast(): Boolean {
 }
 
 /** A discrete adjustable range. Its selection, label and feedback change together for every input. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DetentTrack(
   value: Binding<Long>, labels: List<String>, onCommit: (() -> Unit)? = null,
   modifier: Modifier = Modifier, foreground: Color? = null, label: String? = null,

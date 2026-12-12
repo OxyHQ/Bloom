@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Controls(labels: List<String>, modifier: Modifier = Modifier) {
   HStack(spacing = Space.sm, wrap = true, justify = Justify.end, modifier = modifier.bloomFrame(width = Length.full)) {
     for (label in labels) {
