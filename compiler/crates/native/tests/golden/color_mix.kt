@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val VIOLET: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF8B5CF6L)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun TrustBadge(score: Double, tail: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Icon("shield", foreground = bloomColorMix(Colors.muted, androidx.compose.ui.graphics.Color(0xFF0095F6L), (score - 1.0) / 99.0))

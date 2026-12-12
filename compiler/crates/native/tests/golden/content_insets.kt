@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CaptionClearance(modifier: Modifier = Modifier) {
   val contentInsets = Environment.contentInsets.let { EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }
   Text("bottom ${jsNumber((contentInsets.bottom + 8.0).toDouble())} leading ${contentInsets.leading}", modifier = modifier)

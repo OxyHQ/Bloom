@@ -17,7 +17,7 @@ data class Chrome(
   val renderTab: @Composable (String) -> Unit,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Shell(chrome: Chrome, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(chrome.title)

@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(title: String, noinline onOpen: (() -> Unit)? = null, modifier: Modifier = Modifier) {
   Text(title, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun List(titles: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     for (t in titles) {

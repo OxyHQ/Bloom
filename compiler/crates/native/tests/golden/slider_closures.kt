@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun HalfLife(modifier: Modifier = Modifier) {
   var hours by remember { mutableStateOf<Double>(24.0) }
   var committed by remember { mutableStateOf<Double>(0.0) }

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun SearchGlyphs(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Icon(Icons.time)

@@ -20,7 +20,7 @@ enum class Mode {
   on, off
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   VStack(modifier = modifier) {

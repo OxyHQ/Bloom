@@ -241,7 +241,7 @@ fun Modifier.bloomSharedElement(id: String, corner: Dp = 0.dp): Modifier = compo
 }
 
 /** The overlay over a stack's layers where its moving shared views are drawn. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun SharedElementOverlay(elements: SharedElements, modifier: Modifier = Modifier) {
   val origin = remember { arrayOfNulls<LayoutCoordinates>(1) }
   androidx.compose.foundation.layout.Box(

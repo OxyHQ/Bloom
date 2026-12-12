@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Clarity(modifier: Modifier = Modifier) {
   var tab by remember { mutableStateOf<String>("jobs") }
   ScreenChrome(topToolbar = {
@@ -24,7 +24,7 @@ fun Clarity(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Optional(modifier: Modifier = Modifier) {
   var filters by remember { mutableStateOf<Boolean>(false) }
   ScreenChrome(topToolbar = {

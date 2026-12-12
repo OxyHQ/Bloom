@@ -15,7 +15,7 @@ data class Entry(
   val text: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Profile(name: String, entries: List<Entry>, modifier: Modifier = Modifier) {
   VirtualList(entries, row = { row ->
     Text(row.item.text)

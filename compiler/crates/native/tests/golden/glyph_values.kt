@@ -15,7 +15,7 @@ data class NoteTip(
   val text: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun TipRow(tip: NoteTip, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Icon(tip.icon)
@@ -23,7 +23,7 @@ inline fun TipRow(tip: NoteTip, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Tips(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     TipRow(NoteTip(Icons.repost, "Reposted"))

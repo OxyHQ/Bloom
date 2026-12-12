@@ -31,7 +31,7 @@ private object brand {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Dot(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("x", modifier = Modifier.bloomFrame(width = trendSizes.space.dot, height = trendSizes.space.dot))

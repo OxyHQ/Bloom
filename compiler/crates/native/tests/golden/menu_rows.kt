@@ -15,7 +15,7 @@ private val lockGlyph: IconData = Icons.lock
 
 private val editGlyph: IconData = Icons.pencil
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun RowMenu(title: String, modifier: Modifier = Modifier) {
   var hidden by remember { mutableStateOf(false) }
   Menu({

@@ -22,7 +22,7 @@ data class Person(
   val initials: String? = null,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Faces(faces: List<Face>, people: List<Person>, total: Long, modifier: Modifier = Modifier) {
   VStack(spacing = Space.md, modifier = modifier) {
     AvatarGroup(items = faces.map { AvatarFace(id = it.id, uri = it.uri) })
@@ -33,7 +33,7 @@ inline fun Faces(faces: List<Face>, people: List<Person>, total: Long, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Mark(small: Boolean, face: String, maybe: String?, wide: Face, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Avatar(face, shape = AvatarShape("squircle"), size = AvatarSize.lg)

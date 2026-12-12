@@ -15,7 +15,7 @@ data class Entry(
   val text: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Profile(name: String, entries: List<Entry>, modifier: Modifier = Modifier) {
   var top by remember { mutableStateOf<String?>(null) }
   var refreshing by remember { mutableStateOf(false) }

@@ -38,7 +38,7 @@ object FlexColumnScope : ColumnScope {
  * column is as tall as its unrounded bottom rounds to. `.grow()` children share the room left by
  * weight, as Compose's `Column` gives it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FlexColumn(
   spacing: Dp,
   across: Alignment.Horizontal,

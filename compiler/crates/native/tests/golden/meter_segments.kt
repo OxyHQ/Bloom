@@ -15,7 +15,7 @@ data class StorageShare(
   val tint: ColorRole,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun StorageBar(shares: List<StorageShare>, used: Double, limit: Double, modifier: Modifier = Modifier) {
   Meter(used, limit, segments = shares.map({ it.bytes }), segmentTints = shares.map({ it.tint }), trackTint = Colors.border, thickness = androidx.compose.ui.unit.Dp(10.0f), modifier = modifier.bloomLabel("Overview"))
 }

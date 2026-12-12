@@ -15,7 +15,7 @@ val BAND = 170.0
 
 val CARD_BAND = 88.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Cutouts(leading: Double = 16.0, collapse: Double = 0.0, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     LinearGradient(colors = listOf(Colors.primary, Colors.secondary), startPoint = Anchor.bottomLeading, endPoint = Anchor.topTrailing, modifier = Modifier.bloomCutout(diameter = (77.0).toDouble()).bloomCorner(Corner.full).bloomFrame(width = RING, height = RING))

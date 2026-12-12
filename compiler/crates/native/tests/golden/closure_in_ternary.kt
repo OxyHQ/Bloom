@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Chip(noinline onLane: (() -> Unit)? = null, noinline onPick: ((String) -> Unit)? = null, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Lanes(ok: Boolean, go: (String) -> Unit, modifier: Modifier = Modifier) {
   var picked by remember { mutableStateOf("") }
   VStack(modifier = modifier) {

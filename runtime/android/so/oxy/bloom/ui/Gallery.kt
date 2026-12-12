@@ -290,7 +290,7 @@ private class GalleryFlight(
  * it. A tap, a drag or Back flies it out and then writes [open] false. [sources]: the pictures of the view it is presented
  * from, the thumbnails it flies from and to.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GalleryCover(
   open: Binding<Boolean>,
   items: List<GalleryMedia>,
@@ -337,7 +337,7 @@ fun GalleryCover(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun GalleryViewer(
   state: GalleryFlight,
   page: Binding<Long>?,

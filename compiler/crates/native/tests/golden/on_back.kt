@@ -25,7 +25,7 @@ class Steps {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) {
   var confirming by remember { mutableStateOf(false) }
   fun dismiss() {
@@ -50,7 +50,7 @@ fun StepsScreen(steps: Steps, close: () -> Unit, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Sheet(noinline close: () -> Unit, modifier: Modifier = Modifier) {
   OnBack({ close() })
   ScreenChrome(topToolbar = {

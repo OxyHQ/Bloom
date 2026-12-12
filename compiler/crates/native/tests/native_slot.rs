@@ -18,5 +18,7 @@ fn slot_draws_the_hosts_child_route_and_nothing_outside_a_host() {
     assert!(
         s.contains("val LocalSlotContent = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }")
     );
-    assert!(s.contains("@Composable\nfun Slot() {\n  LocalSlotContent.current?.invoke()\n}"));
+    assert!(s.contains(
+        "@Composable @androidx.compose.ui.UiComposable\nfun Slot() {\n  LocalSlotContent.current?.invoke()\n}"
+    ));
 }

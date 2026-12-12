@@ -15,7 +15,7 @@ data class Face(
   val name: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written0(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -25,7 +25,7 @@ fun Written0(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomPadding(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed0(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -35,7 +35,7 @@ fun Passed0(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomPadding(v, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written1(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -45,7 +45,7 @@ fun Written1(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomPadding(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed1(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -55,7 +55,7 @@ fun Passed1(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifie
   Text("x", modifier = modifier.bloomPadding(Edge.all, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written2(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -65,7 +65,7 @@ fun Written2(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: M
   Text("x", modifier = modifier.bloomSafeAreaPadding("all"))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed2(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -75,7 +75,7 @@ fun Passed2(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: Mo
   Text("x", modifier = modifier.bloomSafeAreaPadding((v).token))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written3(v: so.oxy.bloom.tokens.SafeArea, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -85,7 +85,7 @@ fun Written3(v: so.oxy.bloom.tokens.SafeArea, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomSafeAreaPadding("all"))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed3(v: so.oxy.bloom.tokens.SafeArea, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -95,7 +95,7 @@ fun Passed3(v: so.oxy.bloom.tokens.SafeArea, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomSafeAreaPadding("all", (v).token))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -105,7 +105,7 @@ fun Written4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifie
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -115,7 +115,7 @@ fun Passed4(v: so.oxy.bloom.tokens.Shrink, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written5(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -125,7 +125,7 @@ fun Written5(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modi
   Text("x", modifier = modifier.bloomAlignSelf(SelfAlign.start))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed5(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -135,7 +135,7 @@ fun Passed5(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomAlignSelf(when ((v).token) { "start" -> SelfAlign.start; "center" -> SelfAlign.center; "end" -> SelfAlign.end; "stretch" -> SelfAlign.stretch; "baseline" -> SelfAlign.baseline; "start" -> SelfAlign.start; "start" -> SelfAlign.start; "end" -> SelfAlign.end; "end" -> SelfAlign.end; "baseline" -> SelfAlign.baseline; else -> SelfAlign.start }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written6(v: so.oxy.bloom.tokens.StickyEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -145,7 +145,7 @@ fun Written6(v: so.oxy.bloom.tokens.StickyEdge, faces: List<Face>, modifier: Mod
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed6(v: so.oxy.bloom.tokens.StickyEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -155,7 +155,7 @@ fun Passed6(v: so.oxy.bloom.tokens.StickyEdge, faces: List<Face>, modifier: Modi
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written7(v: so.oxy.bloom.tokens.Cursor, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -165,7 +165,7 @@ fun Written7(v: so.oxy.bloom.tokens.Cursor, faces: List<Face>, modifier: Modifie
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed7(v: so.oxy.bloom.tokens.Cursor, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -175,7 +175,7 @@ fun Passed7(v: so.oxy.bloom.tokens.Cursor, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written8(v: so.oxy.bloom.tokens.ZIndex, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -185,7 +185,7 @@ fun Written8(v: so.oxy.bloom.tokens.ZIndex, faces: List<Face>, modifier: Modifie
   Text("x", modifier = modifier.bloomZIndex(0L))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed8(v: so.oxy.bloom.tokens.ZIndex, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -195,7 +195,7 @@ fun Passed8(v: so.oxy.bloom.tokens.ZIndex, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier.bloomZIndex(when ((v).token) { "raised" -> 1L; "floating" -> 10L; "dropdown" -> 40L; "base", "auto" -> 0L; else -> (v).token.toLongOrNull() ?: 0L }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -205,7 +205,7 @@ fun Written9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -215,7 +215,7 @@ fun Passed9(v: Any, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -225,7 +225,7 @@ fun Written10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -235,7 +235,7 @@ fun Passed10(v: so.oxy.bloom.tokens.Flex, faces: List<Face>, modifier: Modifier 
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written11(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -245,7 +245,7 @@ fun Written11(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomMargin(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed11(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -255,7 +255,7 @@ fun Passed11(v: Edge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomMargin(v, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written12(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -265,7 +265,7 @@ fun Written12(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomMargin(Edge.all, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed12(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -275,7 +275,7 @@ fun Passed12(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomMargin(Edge.all, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written13(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -285,7 +285,7 @@ fun Written13(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomScale(Scale.dip))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed13(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -295,7 +295,7 @@ fun Passed13(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomScale(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written14(v: so.oxy.bloom.tokens.HitTesting, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -305,7 +305,7 @@ fun Written14(v: so.oxy.bloom.tokens.HitTesting, faces: List<Face>, modifier: Mo
   Text("x", modifier = modifier.bloomAllowsHitTesting(true))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed14(v: so.oxy.bloom.tokens.HitTesting, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -315,7 +315,7 @@ fun Passed14(v: so.oxy.bloom.tokens.HitTesting, faces: List<Face>, modifier: Mod
   Text("x", modifier = modifier.bloomAllowsHitTesting(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written15(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -325,7 +325,7 @@ fun Written15(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Text("x", modifier = modifier.bloomBackground(Colors.foreground))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed15(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -335,7 +335,7 @@ fun Passed15(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier:
   Text("x", modifier = modifier.bloomBackground(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written16(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -345,7 +345,7 @@ fun Written16(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomBackground(Colors.foreground))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed16(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -355,7 +355,7 @@ fun Passed16(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomBackground(Colors.foreground))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written18(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -365,7 +365,7 @@ fun Written18(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed18(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -375,7 +375,7 @@ fun Passed18(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier:
   Text("x", modifier = modifier.bloomBorder(v, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written19(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -385,7 +385,7 @@ fun Written19(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed19(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -395,7 +395,7 @@ fun Passed19(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, v, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written20(v: BorderEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -405,7 +405,7 @@ fun Written20(v: BorderEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, BorderEdge.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed20(v: BorderEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -415,7 +415,7 @@ fun Passed20(v: BorderEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomBorder(Colors.foreground, BorderWidth.hairline, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written22(v: BorderStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -425,7 +425,7 @@ fun Written22(v: BorderStyle, faces: List<Face>, modifier: Modifier = Modifier) 
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed22(v: BorderStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -435,7 +435,7 @@ fun Passed22(v: BorderStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -445,7 +445,7 @@ fun Written23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -455,7 +455,7 @@ fun Passed23(v: so.oxy.bloom.tokens.Ring, faces: List<Face>, modifier: Modifier 
   Text("x", modifier = modifier.bloomRing(when ((v).token) { "foreground" -> Colors.foreground; "muted" -> Colors.muted; "textTertiary" -> Colors.textTertiary; "primary" -> Colors.primary; "primaryText" -> Colors.primaryText; "onPrimary" -> Colors.onPrimary; "secondary" -> Colors.secondary; "onSecondary" -> Colors.onSecondary; "tertiary" -> Colors.tertiary; "onTertiary" -> Colors.onTertiary; "background" -> Colors.background; "surface" -> Colors.surface; "popover" -> Colors.popover; "border" -> Colors.border; "input" -> Colors.input; "success" -> Colors.success; "successText" -> Colors.successText; "warning" -> Colors.warning; "warningText" -> Colors.warningText; "error" -> Colors.error; "onError" -> Colors.onError; "info" -> Colors.info; "mutedFill" -> Colors.mutedFill; "card" -> Colors.card; "destructive" -> Colors.destructive; "white" -> Colors.white; "black" -> Colors.black; "transparent" -> Colors.transparent; "onSurface" -> Colors.onSurface; "accent" -> Colors.accent; "errorText" -> Colors.errorText; "infoText" -> Colors.infoText; "vivid" -> Colors.vivid; "onVivid" -> Colors.onVivid; "secondaryText" -> Colors.secondaryText; "tertiaryText" -> Colors.tertiaryText; "primarySubtle" -> Colors.primarySubtle; "secondarySubtle" -> Colors.secondarySubtle; "tertiarySubtle" -> Colors.tertiarySubtle; "successSubtle" -> Colors.successSubtle; "warningSubtle" -> Colors.warningSubtle; "errorSubtle" -> Colors.errorSubtle; "infoSubtle" -> Colors.infoSubtle; "page" -> Colors.page; "surfaceFill" -> Colors.surfaceFill; "raisedFill" -> Colors.raisedFill; "mediaScrim" -> Colors.mediaScrim; "wash" -> Colors.wash; "chart1" -> Colors.chart1; "chart2" -> Colors.chart2; "chart3" -> Colors.chart3; "chart4" -> Colors.chart4; "chart5" -> Colors.chart5; "chart6" -> Colors.chart6; "chart7" -> Colors.chart7; "chart8" -> Colors.chart8; "chart9" -> Colors.chart9; "chart1Active" -> Colors.chart1Active; "chart2Active" -> Colors.chart2Active; "chart3Active" -> Colors.chart3Active; "chart4Active" -> Colors.chart4Active; "chart5Active" -> Colors.chart5Active; "chart6Active" -> Colors.chart6Active; "chart7Active" -> Colors.chart7Active; "chart8Active" -> Colors.chart8Active; "chart9Active" -> Colors.chart9Active; else -> Colors.foreground }, BorderWidth.hairline, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -465,7 +465,7 @@ fun Written24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -475,7 +475,7 @@ fun Passed24(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomRing(Colors.foreground, v, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -485,7 +485,7 @@ fun Written25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, Space.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -495,7 +495,7 @@ fun Passed25(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomRing(Colors.foreground, BorderWidth.hairline, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written26(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -505,7 +505,7 @@ fun Written26(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomCorner(Corner.none, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed26(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -515,7 +515,7 @@ fun Passed26(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomCorner(v, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written27(v: CornerSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -525,7 +525,7 @@ fun Written27(v: CornerSide, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomCorner(Corner.none, CornerSide.all))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed27(v: CornerSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -535,7 +535,7 @@ fun Passed27(v: CornerSide, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomCorner(Corner.none, v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written29(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -545,7 +545,7 @@ fun Written29(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomOpacity(0.0))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed29(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -555,7 +555,7 @@ fun Passed29(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomOpacity(when ((v).token) { "5" -> 0.05; "10" -> 0.1; "14" -> 0.14; "20" -> 0.2; "22" -> 0.22; "25" -> 0.25; "26" -> 0.26; "30" -> 0.3; "40" -> 0.4; "45" -> 0.45; "55" -> 0.55; "60" -> 0.6; "70" -> 0.7; "75" -> 0.75; "80" -> 0.8; "85" -> 0.85; "90" -> 0.9; "transparent" -> 0.0; "12.5" -> 0.125; "31.4" -> 0.314; "half" -> 0.5; "opaque" -> 1.0; else -> 1.0 }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written31(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -565,7 +565,7 @@ fun Written31(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier.bloomAliaLight(Corner.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed31(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -575,7 +575,7 @@ fun Passed31(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier.bloomAliaLight(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written32(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -585,7 +585,7 @@ fun Written32(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Text("x", foreground = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed32(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -595,7 +595,7 @@ fun Passed32(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier:
   Text("x", foreground = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written33(v: androidx.compose.ui.text.TextStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -605,7 +605,7 @@ fun Written33(v: androidx.compose.ui.text.TextStyle, faces: List<Face>, modifier
   Text("x", font = Font.largeTitle, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed33(v: androidx.compose.ui.text.TextStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -615,7 +615,7 @@ fun Passed33(v: androidx.compose.ui.text.TextStyle, faces: List<Face>, modifier:
   Text("x", font = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written34(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -625,7 +625,7 @@ fun Written34(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, mo
   Text("x", weight = Weight.light, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed34(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -635,7 +635,7 @@ fun Passed34(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, mod
   Text("x", weight = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written35(v: androidx.compose.ui.unit.TextUnit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -645,7 +645,7 @@ fun Written35(v: androidx.compose.ui.unit.TextUnit, faces: List<Face>, modifier:
   Text("x", leading = Leading.tight, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed35(v: androidx.compose.ui.unit.TextUnit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -655,7 +655,7 @@ fun Passed35(v: androidx.compose.ui.unit.TextUnit, faces: List<Face>, modifier: 
   Text("x", leading = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written36(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -665,7 +665,7 @@ fun Written36(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", tracking = Tracking.tight, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed36(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -675,7 +675,7 @@ fun Passed36(v: Double, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", trackingPoints = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written37(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -686,7 +686,7 @@ fun Written37(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier:
 }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed37(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -697,7 +697,7 @@ fun Passed37(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier: 
 }))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written38(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -707,7 +707,7 @@ fun Written38(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed38(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -717,7 +717,7 @@ fun Passed38(v: so.oxy.bloom.tokens.Opacity, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written39(v: so.oxy.bloom.tokens.Role, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -727,7 +727,7 @@ fun Written39(v: so.oxy.bloom.tokens.Role, faces: List<Face>, modifier: Modifier
   Text("x", modifier = modifier.bloomRole(AccessibilityRole.button))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed39(v: so.oxy.bloom.tokens.Role, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -737,7 +737,7 @@ fun Passed39(v: so.oxy.bloom.tokens.Role, faces: List<Face>, modifier: Modifier 
   Text("x", modifier = modifier.bloomRole(AccessibilityRole.entries.firstOrNull { it.name == (v).token } ?: AccessibilityRole.none))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written40(v: LiveRegion, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -747,7 +747,7 @@ fun Written40(v: LiveRegion, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomLiveRegion())
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed40(v: LiveRegion, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -757,7 +757,7 @@ fun Passed40(v: LiveRegion, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomLiveRegion(v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written41(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -767,7 +767,7 @@ fun Written41(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: 
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed41(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -777,7 +777,7 @@ fun Passed41(v: so.oxy.bloom.tokens.PhysicalEdge, faces: List<Face>, modifier: M
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written42(v: so.oxy.bloom.tokens.HitSlop, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -787,7 +787,7 @@ fun Written42(v: so.oxy.bloom.tokens.HitSlop, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed42(v: so.oxy.bloom.tokens.HitSlop, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -797,7 +797,7 @@ fun Passed42(v: so.oxy.bloom.tokens.HitSlop, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written45(v: Rotation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -807,7 +807,7 @@ fun Written45(v: Rotation, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomRotation(0.0))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed45(v: Rotation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -817,7 +817,7 @@ fun Passed45(v: Rotation, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomRotation((v).degrees.toDouble()))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written46(v: Animation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -827,7 +827,7 @@ fun Written46(v: Animation, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomMotion(animation = Motion.press))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed46(v: Animation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -837,7 +837,7 @@ fun Passed46(v: Animation, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", modifier = modifier.bloomMotion(animation = v))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -849,7 +849,7 @@ fun Written57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -861,7 +861,7 @@ fun Passed57(v: ScreenScroll, faces: List<Face>, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written58(v: ChromePlacement, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -873,7 +873,7 @@ fun Written58(v: ChromePlacement, faces: List<Face>, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed58(v: ChromePlacement, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -885,7 +885,7 @@ fun Passed58(v: ChromePlacement, faces: List<Face>, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written59(v: ScrollEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -897,7 +897,7 @@ fun Written59(v: ScrollEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed59(v: ScrollEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -909,7 +909,7 @@ fun Passed59(v: ScrollEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written63(v: ColorPreset, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -921,7 +921,7 @@ fun Written63(v: ColorPreset, faces: List<Face>, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed63(v: ColorPreset, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -933,7 +933,7 @@ fun Passed63(v: ColorPreset, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written64(v: ColorVariant, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -945,7 +945,7 @@ fun Written64(v: ColorVariant, faces: List<Face>, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed64(v: ColorVariant, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -957,7 +957,7 @@ fun Passed64(v: ColorVariant, faces: List<Face>, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written65(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -969,7 +969,7 @@ fun Written65(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed65(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -981,7 +981,7 @@ fun Passed65(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written69(v: ColorScopeMode, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -993,7 +993,7 @@ fun Written69(v: ColorScopeMode, faces: List<Face>, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed69(v: ColorScopeMode, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1005,7 +1005,7 @@ fun Passed69(v: ColorScopeMode, faces: List<Face>, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written70(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1015,7 +1015,7 @@ fun Written70(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed70(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1025,7 +1025,7 @@ fun Passed70(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Text("x", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written77(v: TextAlignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1035,7 +1035,7 @@ fun Written77(v: TextAlignment, faces: List<Face>, modifier: Modifier = Modifier
   Text("x", textAlign = TextAlignment.start, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed77(v: TextAlignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1045,7 +1045,7 @@ fun Passed77(v: TextAlignment, faces: List<Face>, modifier: Modifier = Modifier)
   Text("x", textAlign = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written78(v: TextCase, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1055,7 +1055,7 @@ fun Written78(v: TextCase, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", textCase = TextCase.uppercase, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed78(v: TextCase, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1065,7 +1065,7 @@ fun Passed78(v: TextCase, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", textCase = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written79(v: WordBreak, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1075,7 +1075,7 @@ fun Written79(v: WordBreak, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", wordBreak = WordBreak.all, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed79(v: WordBreak, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1085,7 +1085,7 @@ fun Passed79(v: WordBreak, faces: List<Face>, modifier: Modifier = Modifier) {
   Text("x", wordBreak = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written80(v: so.oxy.bloom.tokens.TextShadow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1095,7 +1095,7 @@ fun Written80(v: so.oxy.bloom.tokens.TextShadow, faces: List<Face>, modifier: Mo
   Text("x", textShadow = TextShadowSpec(0xCC000000, 0.0f, 1.0f, 2.0f), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed80(v: so.oxy.bloom.tokens.TextShadow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1105,7 +1105,7 @@ fun Passed80(v: so.oxy.bloom.tokens.TextShadow, faces: List<Face>, modifier: Mod
   Text("x", textShadow = when ((v).token) { "0 1px 2px rgb(0 0 0 / 0.8)" -> TextShadowSpec(0xCC000000, 0.0f, 1.0f, 2.0f); "0 1px 3px rgb(0 0 0 / 0.8)" -> TextShadowSpec(0xCC000000, 0.0f, 1.0f, 3.0f); else -> null }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written82(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1117,7 +1117,7 @@ fun Written82(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed82(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1129,7 +1129,7 @@ fun Passed82(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written83(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1141,7 +1141,7 @@ fun Written83(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed83(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1153,7 +1153,7 @@ fun Passed83(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written84(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1165,7 +1165,7 @@ fun Written84(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed84(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1177,7 +1177,7 @@ fun Passed84(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written87(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1189,7 +1189,7 @@ fun Written87(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Mod
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed87(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1201,7 +1201,7 @@ fun Passed87(v: so.oxy.bloom.tokens.Alignment, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written88(v: Justify, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1213,7 +1213,7 @@ fun Written88(v: Justify, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed88(v: Justify, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1225,7 +1225,7 @@ fun Passed88(v: Justify, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written93(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1237,7 +1237,7 @@ fun Written93(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed93(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1249,7 +1249,7 @@ fun Passed93(v: Align, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written95(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1259,7 +1259,7 @@ fun Written95(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Avatar("", name = "A", size = AvatarSize.xs, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed95(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1269,7 +1269,7 @@ fun Passed95(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifi
   Avatar("", name = "A", size = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written97(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1279,7 +1279,7 @@ fun Written97(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Mod
   Avatar("", name = "A", shape = AvatarShape("circle"), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed97(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1289,7 +1289,7 @@ fun Passed97(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Modi
   Avatar("", name = "A", shape = AvatarShape((v).token), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written100(v: so.oxy.bloom.tokens.AvatarLayout, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1299,7 +1299,7 @@ fun Written100(v: so.oxy.bloom.tokens.AvatarLayout, faces: List<Face>, modifier:
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, layout = AvatarGroupLayout.stack, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed100(v: so.oxy.bloom.tokens.AvatarLayout, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1309,7 +1309,7 @@ fun Passed100(v: so.oxy.bloom.tokens.AvatarLayout, faces: List<Face>, modifier: 
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, layout = when ((v).token) { "stack" -> AvatarGroupLayout.stack; "row" -> AvatarGroupLayout.row; "cluster" -> AvatarGroupLayout.cluster; "conversation" -> AvatarGroupLayout.conversation; else -> AvatarGroupLayout.stack }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written101(v: so.oxy.bloom.tokens.AvatarOverflow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1319,7 +1319,7 @@ fun Written101(v: so.oxy.bloom.tokens.AvatarOverflow, faces: List<Face>, modifie
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, overflow = AvatarGroupOverflow.count, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed101(v: so.oxy.bloom.tokens.AvatarOverflow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1329,7 +1329,7 @@ fun Passed101(v: so.oxy.bloom.tokens.AvatarOverflow, faces: List<Face>, modifier
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, overflow = when ((v).token) { "count" -> AvatarGroupOverflow.count; "truncate" -> AvatarGroupOverflow.truncate; else -> AvatarGroupOverflow.count }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written102(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1339,7 +1339,7 @@ fun Written102(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, ringColor = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed102(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1349,7 +1349,7 @@ fun Passed102(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, name = it.name) }, ringColor = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written103(v: BadgeStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1359,7 +1359,7 @@ fun Written103(v: BadgeStyle, faces: List<Face>, modifier: Modifier = Modifier) 
   Badge(style = BadgeStyle.solid, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed103(v: BadgeStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1369,7 +1369,7 @@ fun Passed103(v: BadgeStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   Badge(style = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written106(v: ContentFit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1379,7 +1379,7 @@ fun Written106(v: ContentFit, faces: List<Face>, modifier: Modifier = Modifier) 
   Image("https://example.com/a.png", contentFit = ContentFit.cover, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed106(v: ContentFit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1389,7 +1389,7 @@ fun Passed106(v: ContentFit, faces: List<Face>, modifier: Modifier = Modifier) {
   Image("https://example.com/a.png", contentFit = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written108(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1401,7 +1401,7 @@ fun Written108(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed108(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1413,7 +1413,7 @@ fun Passed108(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written109(v: GridFlow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1425,7 +1425,7 @@ fun Written109(v: GridFlow, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed109(v: GridFlow, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1437,7 +1437,7 @@ fun Passed109(v: GridFlow, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1449,7 +1449,7 @@ fun Written110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1461,7 +1461,7 @@ fun Passed110(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   } }, colors = (v to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1473,7 +1473,7 @@ fun Written111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   } }, colors = (Colors.foreground to Colors.foreground), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1485,7 +1485,7 @@ fun Passed111(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   } }, colors = (Colors.foreground to v), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written112(v: LinkTone, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1497,7 +1497,7 @@ fun Written112(v: LinkTone, faces: List<Face>, modifier: Modifier = Modifier) {
   } }, linkTone = LinkTone.primary, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed112(v: LinkTone, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1509,7 +1509,7 @@ fun Passed112(v: LinkTone, faces: List<Face>, modifier: Modifier = Modifier) {
   } }, linkTone = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written115(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1519,7 +1519,7 @@ fun Written115(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Shape("heart", fill = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed115(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1529,7 +1529,7 @@ fun Passed115(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Shape("heart", fill = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written116(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1539,7 +1539,7 @@ fun Written116(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Shape("heart", strokeWidth = BorderWidth.hairline, stroke = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed116(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1549,7 +1549,7 @@ fun Passed116(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Shape("heart", strokeWidth = BorderWidth.hairline, stroke = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written117(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1559,7 +1559,7 @@ fun Written117(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   Shape("heart", strokeWidth = BorderWidth.hairline, stroke = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed117(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1569,7 +1569,7 @@ fun Passed117(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Shape("heart", strokeWidth = v, stroke = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written119(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1579,7 +1579,7 @@ fun Written119(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Mo
   Item("Payouts", avatar = null, avatarShape = AvatarShape("circle"), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed119(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1589,7 +1589,7 @@ fun Passed119(v: so.oxy.bloom.tokens.ShapeName, faces: List<Face>, modifier: Mod
   Item("Payouts", avatar = null, avatarShape = AvatarShape((v).token), modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written120(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1599,7 +1599,7 @@ fun Written120(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Item("Payouts", iconForeground = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed120(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1609,7 +1609,7 @@ fun Passed120(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Item("Payouts", iconForeground = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written121(v: DividerStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1619,7 +1619,7 @@ fun Written121(v: DividerStyle, faces: List<Face>, modifier: Modifier = Modifier
   Divider(lineStyle = DividerStyle.single, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed121(v: DividerStyle, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1629,7 +1629,7 @@ fun Passed121(v: DividerStyle, faces: List<Face>, modifier: Modifier = Modifier)
   Divider(lineStyle = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written122(v: DividerAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1639,7 +1639,7 @@ fun Written122(v: DividerAlign, faces: List<Face>, modifier: Modifier = Modifier
   Divider(alignment = DividerAlign.start, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed122(v: DividerAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1649,7 +1649,7 @@ fun Passed122(v: DividerAlign, faces: List<Face>, modifier: Modifier = Modifier)
   Divider(alignment = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written123(v: DialogPlacement, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1662,7 +1662,7 @@ fun Written123(v: DialogPlacement, faces: List<Face>, modifier: Modifier = Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed123(v: DialogPlacement, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1675,7 +1675,7 @@ fun Passed123(v: DialogPlacement, faces: List<Face>, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written124(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1688,7 +1688,7 @@ fun Written124(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed124(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1701,7 +1701,7 @@ fun Passed124(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written126(v: so.oxy.bloom.tokens.FloatingSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1715,7 +1715,7 @@ fun Written126(v: so.oxy.bloom.tokens.FloatingSide, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed126(v: so.oxy.bloom.tokens.FloatingSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1729,7 +1729,7 @@ fun Passed126(v: so.oxy.bloom.tokens.FloatingSide, faces: List<Face>, modifier: 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written127(v: so.oxy.bloom.tokens.FloatingAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1743,7 +1743,7 @@ fun Written127(v: so.oxy.bloom.tokens.FloatingAlign, faces: List<Face>, modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed127(v: so.oxy.bloom.tokens.FloatingAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1757,7 +1757,7 @@ fun Passed127(v: so.oxy.bloom.tokens.FloatingAlign, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written128(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1771,7 +1771,7 @@ fun Written128(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed128(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1785,7 +1785,7 @@ fun Passed128(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written129(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1799,7 +1799,7 @@ fun Written129(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed129(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1813,7 +1813,7 @@ fun Passed129(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written130(v: TopToolbarPresentation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1823,7 +1823,7 @@ fun Written130(v: TopToolbarPresentation, faces: List<Face>, modifier: Modifier 
   TopToolbar(backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed130(v: TopToolbarPresentation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1833,7 +1833,7 @@ fun Passed130(v: TopToolbarPresentation, faces: List<Face>, modifier: Modifier =
   TopToolbar(presentation = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written131(v: so.oxy.bloom.tokens.TitleAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1843,7 +1843,7 @@ fun Written131(v: so.oxy.bloom.tokens.TitleAlign, faces: List<Face>, modifier: M
   TopToolbar(titleAlign = TextAlignment.start, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed131(v: so.oxy.bloom.tokens.TitleAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1853,7 +1853,7 @@ fun Passed131(v: so.oxy.bloom.tokens.TitleAlign, faces: List<Face>, modifier: Mo
   TopToolbar(titleAlign = when ((v).token) { "start" -> TextAlignment.start; "center" -> TextAlignment.center; else -> TextAlignment.start }, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written132(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1863,7 +1863,7 @@ fun Written132(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, m
   TopToolbar(titleWeight = Weight.light, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed132(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1873,7 +1873,7 @@ fun Passed132(v: androidx.compose.ui.text.font.FontWeight, faces: List<Face>, mo
   TopToolbar(titleWeight = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written133(v: TitleLayout, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1883,7 +1883,7 @@ fun Written133(v: TitleLayout, faces: List<Face>, modifier: Modifier = Modifier)
   TopToolbar(titleLayout = TitleLayout.inline, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed133(v: TitleLayout, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1893,7 +1893,7 @@ fun Passed133(v: TitleLayout, faces: List<Face>, modifier: Modifier = Modifier) 
   TopToolbar(titleLayout = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written134(v: TitleAppearance, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1903,7 +1903,7 @@ fun Written134(v: TitleAppearance, faces: List<Face>, modifier: Modifier = Modif
   TopToolbar(titleAppearance = TitleAppearance.plain, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed134(v: TitleAppearance, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1913,7 +1913,7 @@ fun Passed134(v: TitleAppearance, faces: List<Face>, modifier: Modifier = Modifi
   TopToolbar(titleAppearance = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written135(v: TopToolbarTone, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1923,7 +1923,7 @@ fun Written135(v: TopToolbarTone, faces: List<Face>, modifier: Modifier = Modifi
   TopToolbar(tone = TopToolbarTone.default, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed135(v: TopToolbarTone, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1933,7 +1933,7 @@ fun Passed135(v: TopToolbarTone, faces: List<Face>, modifier: Modifier = Modifie
   TopToolbar(tone = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written138(v: TitleReveal, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1943,7 +1943,7 @@ fun Written138(v: TitleReveal, faces: List<Face>, modifier: Modifier = Modifier)
   TopToolbar(titleReveal = TitleReveal.auto, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed138(v: TitleReveal, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1953,7 +1953,7 @@ fun Passed138(v: TitleReveal, faces: List<Face>, modifier: Modifier = Modifier) 
   TopToolbar(titleReveal = v, backLabel = String__common(CommonString.back))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written139(v: so.oxy.bloom.tokens.CardRadius, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1965,7 +1965,7 @@ fun Written139(v: so.oxy.bloom.tokens.CardRadius, faces: List<Face>, modifier: M
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed139(v: so.oxy.bloom.tokens.CardRadius, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1977,7 +1977,7 @@ fun Passed139(v: so.oxy.bloom.tokens.CardRadius, faces: List<Face>, modifier: Mo
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written140(v: CardElevation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -1989,7 +1989,7 @@ fun Written140(v: CardElevation, faces: List<Face>, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed140(v: CardElevation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2001,7 +2001,7 @@ fun Passed140(v: CardElevation, faces: List<Face>, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written141(v: CardBorder, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2013,7 +2013,7 @@ fun Written141(v: CardBorder, faces: List<Face>, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed141(v: CardBorder, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2025,7 +2025,7 @@ fun Passed141(v: CardBorder, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written142(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2037,7 +2037,7 @@ fun Written142(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed142(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2049,7 +2049,7 @@ fun Passed142(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written144(v: EmptyStateMedia, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2061,7 +2061,7 @@ fun Written144(v: EmptyStateMedia, faces: List<Face>, modifier: Modifier = Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed144(v: EmptyStateMedia, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2073,7 +2073,7 @@ fun Passed144(v: EmptyStateMedia, faces: List<Face>, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written145(v: PressOpenTab, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2085,7 +2085,7 @@ fun Written145(v: PressOpenTab, faces: List<Face>, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed145(v: PressOpenTab, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2097,7 +2097,7 @@ fun Passed145(v: PressOpenTab, faces: List<Face>, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written146(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2109,7 +2109,7 @@ fun Written146(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed146(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2121,7 +2121,7 @@ fun Passed146(v: GroupedSeparator, faces: List<Face>, modifier: Modifier = Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written147(v: so.oxy.bloom.tokens.LabelFont, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2133,7 +2133,7 @@ fun Written147(v: so.oxy.bloom.tokens.LabelFont, faces: List<Face>, modifier: Mo
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed147(v: so.oxy.bloom.tokens.LabelFont, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2145,7 +2145,7 @@ fun Passed147(v: so.oxy.bloom.tokens.LabelFont, faces: List<Face>, modifier: Mod
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written151(v: Autocapitalize, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2155,7 +2155,7 @@ fun Written151(v: Autocapitalize, faces: List<Face>, modifier: Modifier = Modifi
   TextEditor(Binding({ text }, { text = it }), "Note", autocapitalize = Autocapitalize.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed151(v: Autocapitalize, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2165,7 +2165,7 @@ fun Passed151(v: Autocapitalize, faces: List<Face>, modifier: Modifier = Modifie
   TextEditor(Binding({ text }, { text = it }), "Note", autocapitalize = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written152(v: PageTransition, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2177,7 +2177,7 @@ fun Written152(v: PageTransition, faces: List<Face>, modifier: Modifier = Modifi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed152(v: PageTransition, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2189,7 +2189,7 @@ fun Passed152(v: PageTransition, faces: List<Face>, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written154(v: SubmitLabel, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2199,7 +2199,7 @@ fun Written154(v: SubmitLabel, faces: List<Face>, modifier: Modifier = Modifier)
   Search(Binding({ text }, { text = it }), submitLabel = SubmitLabel.done, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed154(v: SubmitLabel, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2209,7 +2209,7 @@ fun Passed154(v: SubmitLabel, faces: List<Face>, modifier: Modifier = Modifier) 
   Search(Binding({ text }, { text = it }), submitLabel = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written155(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2221,7 +2221,7 @@ fun Written155(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed155(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2233,7 +2233,7 @@ fun Passed155(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written156(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2245,7 +2245,7 @@ fun Written156(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed156(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2257,7 +2257,7 @@ fun Passed156(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2269,7 +2269,7 @@ fun Written157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2281,7 +2281,7 @@ fun Passed157(v: so.oxy.bloom.tokens.KeyboardTaps, faces: List<Face>, modifier: 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written163(v: InsetEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2295,7 +2295,7 @@ fun Written163(v: InsetEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed163(v: InsetEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2309,7 +2309,7 @@ fun Passed163(v: InsetEdge, faces: List<Face>, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written164(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2323,7 +2323,7 @@ fun Written164(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed164(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2337,7 +2337,7 @@ fun Passed164(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written166(v: so.oxy.bloom.tokens.DragIndicator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2352,7 +2352,7 @@ fun Written166(v: so.oxy.bloom.tokens.DragIndicator, faces: List<Face>, modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed166(v: so.oxy.bloom.tokens.DragIndicator, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2367,7 +2367,7 @@ fun Passed166(v: so.oxy.bloom.tokens.DragIndicator, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written167(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2382,7 +2382,7 @@ fun Written167(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed167(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2397,7 +2397,7 @@ fun Passed167(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written168(v: SheetMaterial, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2412,7 +2412,7 @@ fun Written168(v: SheetMaterial, faces: List<Face>, modifier: Modifier = Modifie
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed168(v: SheetMaterial, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2427,7 +2427,7 @@ fun Passed168(v: SheetMaterial, faces: List<Face>, modifier: Modifier = Modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written169(v: so.oxy.bloom.tokens.SheetSizing, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2442,7 +2442,7 @@ fun Written169(v: so.oxy.bloom.tokens.SheetSizing, faces: List<Face>, modifier: 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed169(v: so.oxy.bloom.tokens.SheetSizing, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2457,7 +2457,7 @@ fun Passed169(v: so.oxy.bloom.tokens.SheetSizing, faces: List<Face>, modifier: M
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written170(v: so.oxy.bloom.tokens.SettingsPresentation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2469,7 +2469,7 @@ fun Written170(v: so.oxy.bloom.tokens.SettingsPresentation, faces: List<Face>, m
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed170(v: so.oxy.bloom.tokens.SettingsPresentation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2481,7 +2481,7 @@ fun Passed170(v: so.oxy.bloom.tokens.SettingsPresentation, faces: List<Face>, mo
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written174(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2493,7 +2493,7 @@ fun Written174(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
 }, thickness = Space.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed174(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2505,7 +2505,7 @@ fun Passed174(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
 }, thickness = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written175(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2517,7 +2517,7 @@ fun Written175(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed175(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2529,7 +2529,7 @@ fun Passed175(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written176(v: HourFormat, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2539,7 +2539,7 @@ fun Written176(v: HourFormat, faces: List<Face>, modifier: Modifier = Modifier) 
   TimeField(Binding({ time }, { time = it }), hourFormat = HourFormat._12h, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed176(v: HourFormat, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2549,7 +2549,7 @@ fun Passed176(v: HourFormat, faces: List<Face>, modifier: Modifier = Modifier) {
   TimeField(Binding({ time }, { time = it }), hourFormat = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written182(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2559,7 +2559,7 @@ fun Written182(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Meter(3.0, 5.0, trackTint = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed182(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2569,7 +2569,7 @@ fun Passed182(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Meter(3.0, 5.0, trackTint = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written184(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2579,7 +2579,7 @@ fun Written184(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   Meter(3.0, 5.0, barCorner = Corner.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed184(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2589,7 +2589,7 @@ fun Passed184(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Meter(3.0, 5.0, barCorner = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written186(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2599,7 +2599,7 @@ fun Written186(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   MeterRing(3.0, 5.0, backdrop = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed186(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2609,7 +2609,7 @@ fun Passed186(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   MeterRing(3.0, 5.0, backdrop = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written188(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2629,7 +2629,7 @@ fun Written188(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }, minWidth = Space.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed188(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2649,7 +2649,7 @@ fun Passed188(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }, minWidth = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written189(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2669,7 +2669,7 @@ fun Written189(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed189(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2689,7 +2689,7 @@ fun Passed189(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written190(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2709,7 +2709,7 @@ fun Written190(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed190(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2729,7 +2729,7 @@ fun Passed190(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written191(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2749,7 +2749,7 @@ fun Written191(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) 
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed191(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2769,7 +2769,7 @@ fun Passed191(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written192(v: TableSort, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2790,7 +2790,7 @@ fun Written192(v: TableSort, faces: List<Face>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed192(v: TableSort, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2811,7 +2811,7 @@ fun Passed192(v: TableSort, faces: List<Face>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written193(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2831,7 +2831,7 @@ fun Written193(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed193(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2851,7 +2851,7 @@ fun Passed193(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written194(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2871,7 +2871,7 @@ fun Written194(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed194(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2891,7 +2891,7 @@ fun Passed194(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written195(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2911,7 +2911,7 @@ fun Written195(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) 
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed195(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2931,7 +2931,7 @@ fun Passed195(v: TableAlign, faces: List<Face>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written196(v: so.oxy.bloom.tokens.SupportingLines, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2941,7 +2941,7 @@ fun Written196(v: so.oxy.bloom.tokens.SupportingLines, faces: List<Face>, modifi
   ListItem("All", supportingLines = ListItemLines.adaptive, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed196(v: so.oxy.bloom.tokens.SupportingLines, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2951,7 +2951,7 @@ fun Passed196(v: so.oxy.bloom.tokens.SupportingLines, faces: List<Face>, modifie
   ListItem("All", supportingLines = when ((v).token) { "adaptive" -> ListItemLines.adaptive; else -> ListItemLines.adaptive }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written197(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2961,7 +2961,7 @@ fun Written197(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   ListItem("All", compactPadding = Space.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed197(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2971,7 +2971,7 @@ fun Passed197(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   ListItem("All", compactPadding = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written198(v: so.oxy.bloom.tokens.ScrollTargetBehavior, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2984,7 +2984,7 @@ fun Written198(v: so.oxy.bloom.tokens.ScrollTargetBehavior, faces: List<Face>, m
   }, paging = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed198(v: so.oxy.bloom.tokens.ScrollTargetBehavior, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -2997,7 +2997,7 @@ fun Passed198(v: so.oxy.bloom.tokens.ScrollTargetBehavior, faces: List<Face>, mo
   }, paging = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written199(v: so.oxy.bloom.tokens.KeyboardNavigation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3010,7 +3010,7 @@ fun Written199(v: so.oxy.bloom.tokens.KeyboardNavigation, faces: List<Face>, mod
   }, keyboardNavigation = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed199(v: so.oxy.bloom.tokens.KeyboardNavigation, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3023,7 +3023,7 @@ fun Passed199(v: so.oxy.bloom.tokens.KeyboardNavigation, faces: List<Face>, modi
   }, keyboardNavigation = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written200(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3033,7 +3033,7 @@ fun Written200(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modi
   Slider(Binding({ number }, { number = it }), "Level", thumbSize = Space.none, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed200(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3043,7 +3043,7 @@ fun Passed200(v: androidx.compose.ui.unit.Dp, faces: List<Face>, modifier: Modif
   Slider(Binding({ number }, { number = it }), "Level", thumbSize = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written201(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3053,7 +3053,7 @@ fun Written201(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Slider(Binding({ number }, { number = it }), "Level", fillTint = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed201(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3063,7 +3063,7 @@ fun Passed201(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Slider(Binding({ number }, { number = it }), "Level", fillTint = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written202(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3073,7 +3073,7 @@ fun Written202(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   Slider(Binding({ number }, { number = it }), "Level", thumbTint = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed202(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3083,7 +3083,7 @@ fun Passed202(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   Slider(Binding({ number }, { number = it }), "Level", thumbTint = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written203(v: TooltipSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3095,7 +3095,7 @@ fun Written203(v: TooltipSide, faces: List<Face>, modifier: Modifier = Modifier)
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed203(v: TooltipSide, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3107,7 +3107,7 @@ fun Passed203(v: TooltipSide, faces: List<Face>, modifier: Modifier = Modifier) 
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written204(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3119,7 +3119,7 @@ fun Written204(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed204(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3131,7 +3131,7 @@ fun Passed204(v: so.oxy.bloom.tokens.DurationToken, faces: List<Face>, modifier:
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written206(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3141,7 +3141,7 @@ fun Written206(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifie
   EdgeScrim(edge = Edge.bottom, color = Colors.foreground, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed206(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3151,7 +3151,7 @@ fun Passed206(v: androidx.compose.ui.graphics.Color, faces: List<Face>, modifier
   EdgeScrim(edge = Edge.bottom, color = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written207(v: VideoGravity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3161,7 +3161,7 @@ fun Written207(v: VideoGravity, faces: List<Face>, modifier: Modifier = Modifier
   Video("https://example.com/a.mp4", videoGravity = VideoGravity.fill, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed207(v: VideoGravity, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3171,7 +3171,7 @@ fun Passed207(v: VideoGravity, faces: List<Face>, modifier: Modifier = Modifier)
   Video("https://example.com/a.mp4", videoGravity = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written208(v: VideoControls, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3181,7 +3181,7 @@ fun Written208(v: VideoControls, faces: List<Face>, modifier: Modifier = Modifie
   Video("https://example.com/a.mp4", controls = VideoControls.hidden, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed208(v: VideoControls, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3191,7 +3191,7 @@ fun Passed208(v: VideoControls, faces: List<Face>, modifier: Modifier = Modifier
   Video("https://example.com/a.mp4", controls = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written212(v: SocialIntent, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3201,7 +3201,7 @@ fun Written212(v: SocialIntent, faces: List<Face>, modifier: Modifier = Modifier
   SocialButton("oxy", intent = SocialIntent.`continue`, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed212(v: SocialIntent, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3211,7 +3211,7 @@ fun Passed212(v: SocialIntent, faces: List<Face>, modifier: Modifier = Modifier)
   SocialButton("oxy", intent = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written215(v: so.oxy.bloom.tokens.AgentMood, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3221,7 +3221,7 @@ fun Written215(v: so.oxy.bloom.tokens.AgentMood, faces: List<Face>, modifier: Mo
   AgentAvatar(preset = "blue_beret", mood = AvatarMood.neutral, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed215(v: so.oxy.bloom.tokens.AgentMood, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3231,7 +3231,7 @@ fun Passed215(v: so.oxy.bloom.tokens.AgentMood, faces: List<Face>, modifier: Mod
   AgentAvatar(preset = "blue_beret", mood = when ((v).token) { "neutral" -> AvatarMood.neutral; "sad" -> AvatarMood.sad; else -> AvatarMood.neutral }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written222(v: MessagePosition, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3241,7 +3241,7 @@ fun Written222(v: MessagePosition, faces: List<Face>, modifier: Modifier = Modif
   MessageBubble(direction = MessageTone.incoming, text = "Hi", groupPosition = MessagePosition.single, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed222(v: MessagePosition, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3251,7 +3251,7 @@ fun Passed222(v: MessagePosition, faces: List<Face>, modifier: Modifier = Modifi
   MessageBubble(direction = MessageTone.incoming, text = "Hi", groupPosition = v, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Written223(v: MessageMediaFit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }
@@ -3261,7 +3261,7 @@ fun Written223(v: MessageMediaFit, faces: List<Face>, modifier: Modifier = Modif
   MessageBubble(direction = MessageTone.incoming, text = "Hi", mediaFit = MessageMediaFit.bleed, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Passed223(v: MessageMediaFit, faces: List<Face>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   var text by remember { mutableStateOf("a") }

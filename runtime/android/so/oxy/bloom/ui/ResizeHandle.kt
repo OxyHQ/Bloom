@@ -75,7 +75,7 @@ private const val PILL_DRAG = 0.55f
  * The grip a resize handle shows, which the Deck's separators show too: 15 by 25 ([across] false, a column's edge) or 25 by 15, radius 4, a hairline in the
  * border colour on the page's background, three 13-long lines 2 apart in the muted ink, faded in and out over 150ms.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun SeparatorGrip(vertical: Boolean, shown: Boolean) {
   val opacity by animateFloatAsState(if (shown) 1f else 0f, tween(150), label = "grip")
   val shape = RoundedCornerShape(4.dp)
@@ -94,7 +94,7 @@ internal fun SeparatorGrip(vertical: Boolean, shown: Boolean) {
 }
 
 /** `ResizeHandle(onResize)`: the separator between two panes; [onResize] is told the distance from where the drag started. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ResizeHandle(
   onResize: (Double) -> Unit,
   axis: Axis = Axis.vertical,

@@ -29,7 +29,7 @@ class BloomRef<H : Any> {
  * [handle] should be remembered (an object whose methods call the view's latest functions through
  * `rememberUpdatedState`), so the effect runs once per ref, not on every recomposition.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <H : Any> BindHandle(ref: BloomRef<H>?, handle: H) {
   DisposableEffect(ref, handle) {
     ref?.current = handle

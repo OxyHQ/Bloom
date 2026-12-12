@@ -174,7 +174,7 @@ private fun tracksOf(columns: List<TableTrack>, width: Int, fit: IntArray, gutte
  * `Table(TableHeader(…), TableBody(…))`: `size` is the denser rows (`.sm`), `minWidth` its narrowest width (a token or points; a narrower
  * frame scrolls it sideways, as the kit's horizontal `ScrollArea` did), `style` its look (`TableStyle.inset`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Table(
   vararg children: @Composable () -> Unit,
   size: ControlSize = ControlSize.md,
@@ -301,7 +301,7 @@ private class TableRowPolicy(val model: TableModel?) : MeasurePolicy {
 }
 
 /** `TableHeader(TableColumn(…)…)`: the header row, on the muted fill between two hairlines; its columns are the table's. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableHeader(
   vararg columns: @Composable () -> Unit,
   modifier: Modifier = Modifier,
@@ -345,7 +345,7 @@ private val SORT_PATH = PathParser()
   )
   .toPath()
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SortChevron(sort: TableSort) {
   val ink = Colors.muted
   Canvas(
@@ -359,7 +359,7 @@ private fun SortChevron(sort: TableSort) {
 }
 
 /** The inset every cell keeps: 10 / 12 (md), 6 / 10 (sm). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun cellInset(): Modifier {
   val dense = LocalTable.current?.dense == true
   return if (dense) Modifier.padding(horizontal = 10.dp, vertical = 6.dp) else Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -369,7 +369,7 @@ private fun cellInset(): Modifier {
 private val LocalTableHeaderLoud = staticCompositionLocalOf { false }
 
 /** A string in the table's type: one line in the quiet ink in the header, wrapped in the foreground in a row. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TableText(text: String) {
   val dense = LocalTable.current?.dense == true
   val header = LocalTableHeaderCell.current
@@ -384,7 +384,7 @@ private fun TableText(text: String) {
 }
 
 /** A view in a cell, in the cell's ink. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TableView(content: @Composable () -> Unit) {
   val quiet = LocalTableHeaderCell.current && !LocalTableHeaderLoud.current
   CompositionLocalProvider(LocalForeground provides if (quiet) Colors.muted else Colors.foreground) { content() }
@@ -395,7 +395,7 @@ private fun TableView(content: @Composable () -> Unit) {
  * `sort` with `onSort` makes the label a button with the sort chevron (down when descending, turned up when ascending, kept but unseen
  * for `none`, so the header never shifts), told to TalkBack; `prefix` sits before it, outside the button (a select-all checkbox).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableColumn(
   label: @Composable () -> Unit,
   width: Any? = null,
@@ -437,7 +437,7 @@ fun TableColumn(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableColumn(
   label: String,
   width: Any? = null,
@@ -454,7 +454,7 @@ fun TableColumn(
  * `TableBody { TableRow(…)… }`: the rows, a hairline between each (none under the last: what follows the table owns that edge); while
  * it has none, its `emptyState` (a view, or a string in the quiet ink) fills a 160 band.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableBody(
   vararg rows: @Composable () -> Unit,
   emptyState: (@Composable () -> Unit)? = null,
@@ -518,7 +518,7 @@ private object TableEmpty
  * `TableRow(TableCell(…)…)`: one row on the table's columns. `selected` paints it on the muted fill (and tells TalkBack either way);
  * `onPress` makes it a press that takes the same fill while held (it opens its object).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableRow(
   vararg cells: @Composable () -> Unit,
   selected: Boolean? = null,
@@ -547,7 +547,7 @@ fun TableRow(
 }
 
 /** `TableCell(content)`: a string in the table's body type, or a view; it lines up with its column (its own layout wins). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableCell(
   content: @Composable () -> Unit,
   width: Any? = null,
@@ -561,7 +561,7 @@ fun TableCell(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableCell(
   text: String,
   width: Any? = null,
@@ -571,7 +571,7 @@ fun TableCell(
   modifier: Modifier = Modifier,
 ) = TableCell({ TableText(text) }, width, share, minWidth, alignment, modifier)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TableCell(
   value: Number,
   width: Any? = null,

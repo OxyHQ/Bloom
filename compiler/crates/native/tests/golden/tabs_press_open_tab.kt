@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Explore(modifier: Modifier = Modifier) {
   var tab by remember { mutableStateOf("all") }
   Tabs(Binding({ tab }, { tab = it }), pressOpenTab = PressOpenTab.reselect, style = TabsStyle.underline, modifier = modifier) {

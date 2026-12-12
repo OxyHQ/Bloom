@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Picker(chosen: String, modifier: Modifier = Modifier) {
   @Composable fun <T> pick(values: List<T>, chosen: T) {
     VStack() {

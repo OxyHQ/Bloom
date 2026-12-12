@@ -70,7 +70,7 @@ private val LocalShimmer = staticCompositionLocalOf<State<Float>?> { null }
 private const val SHIMMER_DURATION = 1500
 private const val SHIMMER_MIN = 0.4f
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun rememberShimmer(): State<Float> =
   rememberInfiniteTransition(label = "skeleton").animateFloat(
     initialValue = 1f,
@@ -84,7 +84,7 @@ private fun rememberShimmer(): State<Float> =
  * frame (a `text` line by its font's line: `.font(…)` names the font, `.leading(…)` the line's own height).
  * Decorative: a `SkeletonGroup` announces what loads.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Skeleton(
   shape: String,
   font: androidx.compose.ui.text.TextStyle? = null,
@@ -112,7 +112,7 @@ fun Skeleton(
 }
 
 /** `SkeletonGroup { … }`: the shapes of what is loading, announced once as `label`, pulsing together. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SkeletonGroup(label: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val shimmer = rememberShimmer()
   CompositionLocalProvider(LocalShimmer provides shimmer) {
@@ -123,7 +123,7 @@ fun SkeletonGroup(label: String? = null, modifier: Modifier = Modifier, content:
 // ---- Tones ---------------------------------------------------------------------------------------
 
 /** The ink on a solid [Tone] fill. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Tone.on(): Color = when (this) {
   Tone.neutral -> Colors.background
   Tone.accent, Tone.vivid, Tone.primary -> Colors.onPrimary
@@ -134,7 +134,7 @@ private fun Tone.on(): Color = when (this) {
 }
 
 /** A [Tone]'s own ink on the page: its text colour where the theme has one. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Tone.text(): Color = when (this) {
   Tone.danger, Tone.error -> Colors.errorText
   Tone.success -> Colors.successText
@@ -161,7 +161,7 @@ enum class BadgeSize(val height: Dp, val font: Int, val padding: Dp) {
  * `Badge("3")`, `Badge(count).max(99)`, `Badge().dot()`: a count or a label, a dot with none. A count
  * above [max] reads `{max}+`. [icon] is a glyph before the label.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Badge(
   content: Any? = null,
   style: BadgeStyle = BadgeStyle.solid,
@@ -225,7 +225,7 @@ enum class ChipSize(val button: ButtonSize) { xs(ButtonSize.compact), sm(ButtonS
  * chosen ([selected], or on through [toggle]) it is the solid pill of its tint. [onClose] adds a second Button, a compact circle named
  * [closeLabel]. The chip draws nothing of its own: its sizes, palettes and states are the Button's (`inverted` is an outlined one).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Chip(
   label: String? = null,
   style: ChipStyle = ChipStyle.subtle,
@@ -286,7 +286,7 @@ enum class EmptyStateMedia { glyph, circle }
  * explanation with a glyph, its content between the explanation and the actions. [illustration] is a
  * view above the title in place of the icon, [caption] a view under the actions.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun EmptyState(
   title: String? = null,
   icon: IconData? = null,
@@ -357,7 +357,7 @@ internal fun meterFraction(value: Double, max: Double): Float {
 }
 
 /** The bar itself, Bloom's `Meter`: a capsule [track] with the [fill] over its leading [fraction] (a weight, no measuring). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun MeterTrack(
   fraction: Float,
   thickness: Dp,
@@ -438,7 +438,7 @@ internal fun meterShares(values: List<Double>, total: Double): List<Float> {
  * Compose's minimum touch target) grows it two and a half times in its layer (nothing around it moves) and shows its knob, a drag
  * moves the value under the finger, and on release [onScrub] is given the value where it came to rest. A slider to the semantics.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ScrubbableMeter(
   value: Double,
   total: Double,
@@ -515,7 +515,7 @@ private fun ScrubbableMeter(
  * [decorative] takes the bar out of the semantics, for one inside a control that names itself (a video's progress). [barCorner] is the
  * track's and the fill's corner (`.barCorner`), half the thickness by default.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Meter(
   value: Double,
   total: Double = 1.0,
@@ -558,7 +558,7 @@ fun Meter(
  * scale of the fill drawn in its layer, so nothing recomposes while it runs. [paused] holds it where it is, and [onComplete] runs once
  * it is full. A length of 0 or less keeps it empty, waiting (a video whose length is not known yet). A new bar starts from empty.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ProgressBar(
   value: Double,
   total: Double = 1.0,
@@ -612,7 +612,7 @@ fun ProgressBar(
  * [trackTint]), on [backdrop] when it has one. A progress bar to the semantics, read as a share unless [valueText] says it otherwise;
  * [decorative] takes it out of them.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun MeterRing(
   value: Double,
   total: Double = 1.0,
@@ -656,7 +656,7 @@ fun MeterRing(
 }
 
 /** `ProgressRing(value, total)`: [MeterRing] as a task's progress. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ProgressRing(
   value: Double,
   total: Double = 1.0,
@@ -702,7 +702,7 @@ internal fun progressOutlinePath(size: androidx.compose.ui.geometry.Size, inset:
  * width), from the top centre clockwise, round capped, in [tint] (the primary); at the whole total it closes. Its growth eases over
  * 200 ms, linear. Decorative: the box it outlines says the value in words.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ProgressOutline(
   value: Double,
   total: Double = 1.0,
@@ -746,7 +746,7 @@ private val StatFooterFont = androidx.compose.ui.text.TextStyle(fontSize = 12.sp
 private val StatPercentFont = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 16.8.sp)
 
 /** The two values under a bar's ends: a weight each, the second aligned to the end. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun StatFooter(start: String, end: String) {
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(start, font = StatFooterFont, foreground = Colors.textTertiary, lines = 1, monospacedDigit = true, modifier = Modifier.weight(1f))
@@ -759,7 +759,7 @@ private fun StatFooter(start: String, end: String) {
  * (the accent over a neutral rail by default: [tint] and [trackTint]), [thickness] high. [trailing] sits
  * at the end of the label row (a trophy), [minLabel] and [maxLabel] under the ends of the range.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun StatBar(
   label: String,
   value: Double,
@@ -787,7 +787,7 @@ fun StatBar(
  * `SplitBar("Flow", 62.0, "In 620", "Out 380")`: a capsule split at [percent] (0 to 100): the leading side
  * [tint], the rest [trackTint], the whole percentage bold at the end of the label row, the two values under the ends.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SplitBar(
   label: String,
   percent: Double,
@@ -877,7 +877,7 @@ internal fun sparklineFractions(data: List<Double>): List<Double> {
  * off; a frame only redraws, nothing recomposes. `.activeIndex($index)` makes it scrub (opt in, `plotScrub`): the point a
  * finger is drawn across (a haptic tick on each) or a mouse is over, the arrow keys when it is focused; none when it lifts.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Sparkline(
   data: List<Double>,
   width: Dp = 72.dp,
@@ -1033,7 +1033,7 @@ private class ChipRowScratch {
  * reading. The pass works in arrays kept between passes and writes the hidden count only when it changes: the
  * "+N" pill's label is the one recomposition a change of width costs, and none comes of a frame.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun CappedChipRow(
   lines: Long = 2,
   spacing: Dp = 8.dp,
@@ -1135,7 +1135,7 @@ fun CappedChipRow(
  * it, with `ringInset` of room on every side for a chip's focus ring (4) and `contentInset` more at both ends, inside the scroll. Its ends
  * do not fade here: a phone's scroll shows its own edge, as the kit's native row did.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChipRow(
   spacing: Dp = 8.dp,
   contentInset: Dp = 0.dp,

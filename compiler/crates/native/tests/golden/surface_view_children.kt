@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Card(title: String, noinline children: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(title)
@@ -22,14 +22,14 @@ inline fun Card(title: String, noinline children: (@Composable () -> Unit)? = nu
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Panel(noinline content: @Composable () -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     content()
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Page(signedIn: Boolean, names: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Card("Hi", {

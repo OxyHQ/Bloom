@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val scrimHeight: Double = 96.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun SignInFade(top: Boolean, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     EdgeScrim(edge = Edge.bottom, modifier = Modifier.bloomFrame(height = scrimHeight))

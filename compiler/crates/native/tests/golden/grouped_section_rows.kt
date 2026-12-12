@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Rows(noinline open: () -> Unit, on: Boolean, noinline set: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     GroupedSection(title = "General", caption = "Changes are saved as you make them.") {

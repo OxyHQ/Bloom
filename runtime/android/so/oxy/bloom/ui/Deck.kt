@@ -101,7 +101,7 @@ internal val LocalDeckPanelId = staticCompositionLocalOf<String?> { null }
 internal val LocalDeckGap = staticCompositionLocalOf { 8.dp }
 internal val LocalDeckRadius = staticCompositionLocalOf { 28.dp }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckRow(
   modifier: Modifier = Modifier,
   deckGap: Double = 8.0,
@@ -225,7 +225,7 @@ fun DeckRow(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckPanel(
   modifier: Modifier = Modifier,
   panelId: String? = null,
@@ -262,7 +262,7 @@ fun DeckPanel(
 /** `.deckAppearance(.plain)`: the cards' fill is off. */
 internal val LocalDeckPlain = staticCompositionLocalOf { false }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ColumnScope.DeckPart(
   modifier: Modifier = Modifier,
   panelId: String? = null,
@@ -287,7 +287,7 @@ fun ColumnScope.DeckPart(
   )
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckSeparator(
   modifier: Modifier = Modifier,
   resizeMin: Double = 0.0,
@@ -325,7 +325,7 @@ fun DeckSeparator(
   ) { SeparatorGrip(vertical = true, shown = hovered || focused) }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckPartSeparator(
   modifier: Modifier = Modifier,
   onResizePair: ((Double, Double) -> Unit)? = null,
@@ -364,7 +364,7 @@ fun DeckPartSeparator(
   ) { SeparatorGrip(vertical = false, shown = hovered) }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckHandle(
   modifier: Modifier = Modifier,
   panelId: String? = null,
@@ -455,7 +455,7 @@ private val DeckGrip = IconData(
   24f, 24f, null,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DeckAdd(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val interaction = remember { MutableInteractionSource() }
   val hovered by interaction.collectIsHoveredAsState()

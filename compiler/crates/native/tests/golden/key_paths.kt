@@ -52,7 +52,7 @@ fun identity(c: Counts): String {
   return KeyPath<Counts, String>("id", { it.id }).get(c)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PrivacyToggles(modifier: Modifier = Modifier) {
   var prefs by remember { mutableStateOf(Prefs()) }
   var counts by remember { mutableStateOf(Counts()) }

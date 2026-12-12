@@ -183,7 +183,7 @@ private const val MIN_STACK_SCALE_X = 0.8f
  * beside it (the app's root): bottom-right, which on a phone
  * is the bottom edge, `max(inset + 8, 16)` above it, the row up to 432 wide with 16 at each side.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomToastStack(modifier: Modifier = Modifier) {
   // While it is drawn, it is the app's toaster: every `toast(…)` lands on this stack.
   androidx.compose.runtime.DisposableEffect(Unit) {
@@ -215,7 +215,7 @@ fun BloomToastStack(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ToastRow(entry: ToastEntry, behind: Int) {
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
@@ -274,7 +274,7 @@ private fun ToastRow(entry: ToastEntry, behind: Int) {
  * 1 px outline, 12 above and below, 16 at the sides; a 28 status disc with the 20 glyph; the title
  * in `body-medium`, the description in `body-regular`.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ToastCard(entry: ToastEntry, contentVisible: Boolean) {
   val p = BloomTheme.palette
   val shape = RoundedCornerShape(16.dp)

@@ -63,7 +63,7 @@ private val BubblePadY = 8.dp
  * content first and bled to the edge, the bubble clipping it to its radius, with the text under it in the padding
  * ([MessageMediaFit.bleed]); with [bare] the content has no bubble.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Bubble(
   direction: MessageTone,
   position: MessagePosition,
@@ -120,7 +120,7 @@ private fun Bubble(
  * bubble's padding after the text, [MessageMediaFit.bleed] above the text and to the bubble's edge, [MessageMediaFit.bare]
  * with no bubble when it is all the message says.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun MessageBubble(
   direction: MessageTone,
   text: String? = null,
@@ -135,7 +135,7 @@ fun MessageBubble(
 }
 
 /** `TypingBubble()`: someone is typing, three dots rising one after the other; announced as [label]. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TypingBubble(label: String = "Typing", modifier: Modifier = Modifier) {
   val transition = rememberInfiniteTransition(label = "typing")
   val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
@@ -174,7 +174,7 @@ fun TypingBubble(label: String = "Typing", modifier: Modifier = Modifier) {
  * The notice has no default: a claim about an app's transport is the app's to make. The title
  * defaults to "No messages yet".
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChatEmptyState(
   title: String = "No messages yet",
   description: String? = null,

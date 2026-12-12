@@ -39,7 +39,7 @@ import so.oxy.bloom.ui.LocalThemeColors
  * parent to clip: `Modifier.size` shrank it to the room, which scaled the art down and moved it (a story's drawing, a square as tall as
  * the 9:16 frame, came out at 0.56 of the finger's place).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun illustrationCanvas(art: Illustration, size: Double) {
   val host = LocalThemeColors.current
   val palette = BloomTheme.palette

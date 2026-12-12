@@ -69,7 +69,7 @@ class ComposerSuggestion(
  * kind's glyph, the [title] and a one-line [preview], and a close button named [closeLabel] when
  * [onClose] is given.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerBanner(
   kind: BannerKind,
   title: String,
@@ -101,7 +101,7 @@ fun ComposerBanner(
 }
 
 /** The files waiting to be sent, a tile each (its name and caption, a bar while it uploads) and a remove button. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerAttachments(
   attachments: List<ComposerAttachment>,
   onRemove: ((String) -> Unit)? = null,
@@ -141,7 +141,7 @@ fun ComposerAttachments(
  * `SuggestionList(.mention, people)`: the rows under what is being typed, a section heading where [group]
  * changes, the [activeIndex] row marked, a row's press [onSelect]ing its id. A list with no rows draws nothing.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SuggestionList(
   kind: SuggestionKind,
   suggestions: List<ComposerSuggestion>,
@@ -216,7 +216,7 @@ fun SuggestionList(
 }
 
 /** A `ChatComposer`'s stack: suggestions, a banner, the attachments, then the bar, a space between. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ChatComposerStack(
   suggestions: (@Composable () -> Unit)? = null,
   banner: (@Composable () -> Unit)? = null,

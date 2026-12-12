@@ -45,7 +45,7 @@ private fun ensureFrames() {
 }
 
 /** A number the composition reads, bumped by `subscribe`'s listener while the caller is composed with `keys`. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun useSubscription(vararg keys: Any?, subscribe: (() -> Unit) -> () -> Unit): Int {
   val version = remember { mutableIntStateOf(0) }
   DisposableEffect(*keys) {
@@ -60,7 +60,7 @@ private fun useSubscription(vararg keys: Any?, subscribe: (() -> Unit) -> () -> 
 // with no view read a key alike.
 
 /** One reader per call site, given this composition's options; its effects follow the composition. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun useKeyedObserver(options: KeyedQueryOptions): KeyedQueryObserver {
   ensureFrames()
   val observer = remember { KeyedQueryObserver(options) }
@@ -76,7 +76,7 @@ private fun useKeyedObserver(options: KeyedQueryOptions): KeyedQueryObserver {
   return observer
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T> useKeyedQueryState(
   key: List<Any?>,
   fetch: suspend (TaskSignal) -> T,
@@ -92,7 +92,7 @@ internal fun <T> useKeyedQueryState(
 ): QueryState<T> =
   stateOf(useKeyedObserver(keyedOptions(key, fetch, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious, placeholder)).view())
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <R, T> useSelectedQueryState(
   key: List<Any?>,
   fetch: suspend (TaskSignal) -> R,
@@ -108,7 +108,7 @@ internal fun <R, T> useSelectedQueryState(
 ): QueryState<T> =
   stateOf(useKeyedObserver(selectedOptions(key, fetch, select, enabled, staleMs, gcMs, retry, intervalMs, refetchOnFocus, keepsPrevious)).view())
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T, P> usePagedQueryState(
   key: List<Any?>,
   fetch: suspend (P, TaskSignal) -> T,
@@ -142,7 +142,7 @@ internal fun <T, P> usePagedQueryState(
 private val loadingModels: MutableSet<ModelRecords> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
 
 /** The ids of `list`'s `key` in `store`, recomposing when the list changes. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun useListIds(store: Store, list: EntityList, key: String): List<String> {
   val slot = store.listSlot(list.definition, key, true)!!
   useSubscription(store, slot) { listener -> store.listen(slot, listener) }
@@ -150,7 +150,7 @@ private fun useListIds(store: Store, list: EntityList, key: String): List<String
 }
 
 /** The records `ids` names, recomposing when one of them changes (and only then). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun useRecords(store: Store, entity: Entity, ids: List<String>): List<Any> {
   useSubscription(store, entity, ids) { listener ->
     val stops = ids.map { id -> store.listen(store.slot(entity.definition, id, true)!!, listener) }
@@ -161,7 +161,7 @@ private fun useRecords(store: Store, entity: Entity, ids: List<String>): List<An
 
 /** `@Query`: the model's records, filtered and sorted; the first read of a model reads its durable copy. */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T> useModelQuery(model: Any?, sort: String?, reverse: Boolean, filter: ((T) -> Boolean)?): List<T> {
   ensureFrames()
   val handle = model as ModelRecords
@@ -175,7 +175,7 @@ internal fun <T> useModelQuery(model: Any?, sort: String?, reverse: Boolean, fil
 
 /** `@Query(T.store, id:)`: one record, recomposing when it changes; `null` while none is held. */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T> useModelRecord(model: Any?, id: String?): T? {
   val handle = model as ModelRecords
   val store = currentStore()
@@ -187,7 +187,7 @@ internal fun <T> useModelRecord(model: Any?, id: String?): T? {
 
 /** `@Query(source)`: the source's records in its order, read from the server when due. */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun <T> useSourceQuery(handle: Any?): List<T> {
   ensureFrames()
   val source = handle as SourceRecords

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Breakdown(modifier: Modifier = Modifier) {
   var tab by remember { mutableStateOf("requests") }
   HStack(alignment = VAlign.end, spacing = Space.md, modifier = modifier.bloomBorder(Colors.mutedFill, BorderWidth.thin, BorderEdge.bottom)) {

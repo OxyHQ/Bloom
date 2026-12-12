@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Name(linked: Boolean, verified: Boolean, name: String?, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(buildList<TextRun> { add((if (linked) TextRun("link") else TextRun(name ?: ""))); })

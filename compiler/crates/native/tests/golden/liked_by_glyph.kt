@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun LikedBy(name: String, modifier: Modifier = Modifier) {
   HStack(spacing = Space.xs, modifier = modifier) {
     Icon(Icons.heartFill, size = IconSize.sm, foreground = Colors.muted)

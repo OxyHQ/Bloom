@@ -52,7 +52,7 @@ private const val NEAR_PAGES = 1L
  * below [count], laid out as [Pager]'s are, of which [page] composes only the one in front and the one on each side of it (the page a turn
  * shows is ready); every page is the pager's own box, which holds a far page's room with nothing in it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Pager(
   selection: Binding<Long>,
   count: Long,
@@ -74,7 +74,7 @@ fun Pager(
 }
 
 /** The pages [content] draws (each root it emits is one page), side by side, the one at [selection] in front. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Pager(
   selection: Binding<Long>,
   pageTransition: PageTransition = PageTransition.slide,

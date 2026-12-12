@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FileTypeFilter(modifier: Modifier = Modifier) {
   var mode by remember { mutableStateOf("all") }
   Segmented(Binding({ mode }, { mode = it }), {

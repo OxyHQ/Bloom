@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Badge(modifier: Modifier = Modifier) {
   Text("new", modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Footer(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("Terms")

@@ -405,7 +405,7 @@ internal fun avatarPresetOf(preset: String?, shape: String?, eyes: String?, eyew
  * the computer ([workingCycles] times), of [idleKey] brings it back to rest, of [entranceKey] fades it in; [interactive] makes
  * a tap on it play the reaction (the tap goes on to whatever is under it).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AgentAvatar(
   preset: String? = null,
   size: AvatarSize? = null,
@@ -434,7 +434,7 @@ fun AgentAvatar(
   reactionKey, workingKey, idleKey, entranceKey, workingCycles, halo, shape, eyes, eyewear, eyeSpacing, mood,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AgentAvatar(
   preset: String? = null,
   size: Dp,
@@ -472,7 +472,7 @@ fun AgentAvatar(
 }
 
 /** A packed preset's character, alive ([AgentAvatar]). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PresetAvatar(
   preset: String,
   size: Dp,
@@ -576,7 +576,7 @@ private fun PresetAvatar(
 }
 
 /** Whether the app is in the foreground (its lifecycle at least STARTED): one observer for each lifecycle, whatever draws. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun rememberResumed(): Boolean {
   val owner = LocalLifecycleOwner.current
   return Foreground.of(owner).value

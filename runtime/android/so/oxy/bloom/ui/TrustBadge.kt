@@ -91,7 +91,7 @@ internal fun trustBadgeLabel(score: Int, locale: String): String {
  * It is an image named "Trust level N of 100" (`label` replaces the name); `onPress` makes it a
  * button, whose tap the row around it does not get.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TrustBadge(
   score: Number,
   size: ControlSize = ControlSize.md,

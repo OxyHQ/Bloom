@@ -13,7 +13,7 @@ fun row(action: () -> Unit, label: () -> String): String {
   return label()
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Pane(onTap: suspend () -> Unit, modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   val disabled = Environment.disabled
@@ -34,7 +34,7 @@ enum class Session {
 
 val session = EnvironmentKey("session", default = Session.signedOut)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Account(modifier: Modifier = Modifier) {
   val session = bloom.golden.surfaceclosures.session.current
   when (val s2: Session = session) {
@@ -47,7 +47,7 @@ fun Account(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Section(title: String, noinline rows: @Composable () -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(title)

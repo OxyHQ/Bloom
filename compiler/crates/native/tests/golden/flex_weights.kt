@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Columns(share: Double, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text("main", modifier = Modifier.weight(2f))

@@ -31,7 +31,7 @@ enum class GridFlow { rows, columns }
  * React Native measures the grid first (one column until its width is known); Compose has the
  * width when it lays out, so it draws the measured columns at once.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Grid(
   columns: Long = 2L,
   fixedColumns: Long = 0L,

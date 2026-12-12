@@ -55,7 +55,7 @@ private val LocalAccordionItem = staticCompositionLocalOf<AccordionItemScope?> {
 
 /** `Accordion($open) { … }`: the items in a column, open as [selection] says (a `String` or a `List<String>` of ids). */
 @Suppress("UNCHECKED_CAST")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Accordion(selection: Binding<*>, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val binding = selection as Binding<Any?>
   val scope = AccordionScope(
@@ -78,7 +78,7 @@ fun Accordion(selection: Binding<*>, modifier: Modifier = Modifier, content: @Co
 }
 
 /** `AccordionItem(id) { … }`: one section, a hairline under it, open while the accordion's binding holds [id]. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AccordionItem(id: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val accordion = LocalAccordion.current
   val open = accordion?.isOpen?.invoke(id) ?: false
@@ -93,7 +93,7 @@ fun AccordionItem(id: String, modifier: Modifier = Modifier, content: @Composabl
 }
 
 /** `AccordionTrigger("Shipping")`: the section's heading, a button that opens and closes it, its chevron turning as it does. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AccordionTrigger(label: String, modifier: Modifier = Modifier) {
   val item = LocalAccordionItem.current
   val open = item?.open ?: false
@@ -127,7 +127,7 @@ fun AccordionTrigger(label: String, modifier: Modifier = Modifier) {
 }
 
 /** `AccordionContent { … }`: what the section holds, its height growing from nothing as it opens. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AccordionContent(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val open = LocalAccordionItem.current?.open ?: false
   AnimatedVisibility(

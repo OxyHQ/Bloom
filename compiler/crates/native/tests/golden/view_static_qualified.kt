@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Card(title: String?, modifier: Modifier = Modifier) {
   val fallback = Card__fallback
   Text(title ?: Card__fallback, modifier = modifier)
@@ -21,7 +21,7 @@ fun cardLabel(title: String?): String {
   return title ?: Card__fallback
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Plain(modifier: Modifier = Modifier) {
   val spacing = Plain__spacing
   Text("${spacing}", modifier = modifier)

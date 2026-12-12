@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PhotoThumb(thumb: String, full: String, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf(false) }
   val bloomGallery349 = rememberGallerySources()

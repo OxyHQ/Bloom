@@ -118,7 +118,7 @@ fun formatKeyChord(chord: KeyChord): String {
 fun kbdLabels(text: String): List<String> = parseKeySequence(text)?.map(::formatKeyChord) ?: listOf(text)
 
 /** `Kbd(text)`: a shortcut's hint, a pill for each chord. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Kbd(text: String, size: ControlSize = ControlSize.md, modifier: Modifier = Modifier) {
   val small = size == ControlSize.sm || size == ControlSize.xs
   Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -129,7 +129,7 @@ fun Kbd(text: String, size: ControlSize = ControlSize.md, modifier: Modifier = M
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun KeyPill(label: String, small: Boolean) {
   Box(
     Modifier

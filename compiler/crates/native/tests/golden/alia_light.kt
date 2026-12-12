@@ -9,20 +9,20 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Launcher(modifier: Modifier = Modifier) {
   Button("Ask Alia", onPress = { 
 }, modifier = modifier.bloomAliaLight())
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Card(busy: Boolean, modifier: Modifier = Modifier) {
   VStack(spacing = Space.sm, modifier = modifier.bloomAliaLight(Corner.xl, busy).bloomCorner(Corner.xl).bloomPadding(Space.md)) {
     Text("Ask me")
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Composer(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf<String>("") }
   PortableComposer(draft = Binding({ draft }, { draft = it }), layout = "pill", autoGrow = true, expandOnFocus = true, maxLines = 8L, placeholder = "Message", sendLabel = "Send message", stopLabel = "Stop generating", disabled = false, busy = false, onSubmit = { _ -> 

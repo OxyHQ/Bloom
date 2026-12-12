@@ -82,7 +82,7 @@ internal fun webContentPost(channel: Any?, json: String): Boolean {
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Suppress("UNUSED_PARAMETER")
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun webContentSurface(
   channel: Any?,
   url: String,

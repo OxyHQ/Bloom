@@ -23,7 +23,7 @@ import so.oxy.bloom.std.*
   return null
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Card(title: String, note: String?, modifier: Modifier = Modifier) {
   @Composable fun header(s: String) {
     HStack() {

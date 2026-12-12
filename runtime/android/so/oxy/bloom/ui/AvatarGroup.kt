@@ -165,7 +165,7 @@ internal fun clusterLayout(count: Int): List<ConversationBubble> {
  * most four, with no `+N` unless [overflow] is `count`. The cluster packs up to twenty (its `+N` the last bubble) with a ring of
  * 2% of the side.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AvatarGroup(
   items: List<AvatarFace>,
   size: Dp = 32.dp,
@@ -186,7 +186,7 @@ fun AvatarGroup(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun AvatarGroupBody(
   items: List<AvatarFace>,
   size: Dp,
@@ -275,7 +275,7 @@ private fun AvatarGroupBody(
 }
 
 /** The `+N` of a group: a disc in the muted colour with white digits, or (beside characters, whose silhouettes are not discs) the bare count. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun OverflowDisc(count: Long, size: Dp, cell: Modifier, plain: Boolean, digits: Float) {
   Box(
     (if (plain) Modifier.size(size) else cell.background(Colors.muted)).clearAndSetSemantics { contentDescription = "+$count" },
@@ -296,7 +296,7 @@ private fun OverflowDisc(count: Long, size: Dp, cell: Modifier, plain: Boolean, 
 }
 
 /** The conversation (or [cluster]) layout: the faces in their bubbles inside a `size` square, the first in front. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ConversationGroup(
   shown: List<AvatarFace>,
   count: Long,

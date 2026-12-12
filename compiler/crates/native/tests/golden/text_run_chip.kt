@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ThreadChip(author: String, index: Long, count: Long, modifier: Modifier = Modifier) {
   Text(buildList<TextRun> { add(TextRun(author)); add(TextRun(" ${index}/${count} ", font = fontOfSize(11.0), color = Colors.muted, background = Colors.surface)); }, modifier = modifier)
 }

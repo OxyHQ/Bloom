@@ -20,7 +20,7 @@ fun line(notice: Notice): String {
   return "${notice.type}: ${notice.body}"
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun NoticeRow(type: String, body: String, modifier: Modifier = Modifier) {
   Text("${type} ${body}", modifier = modifier)
 }
@@ -29,7 +29,7 @@ fun make(type: String, body: String): Notice {
   return Notice(type, body)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Composer(from: String, modifier: Modifier = Modifier) {
   var body by remember { mutableStateOf("") }
   val type = "note"

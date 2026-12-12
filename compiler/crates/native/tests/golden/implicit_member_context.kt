@@ -33,7 +33,7 @@ fun lane(mine: Boolean): Lane {
   return (if (mine) Lane.right else Lane.left)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ContactButton(mine: Boolean, chosen: Lane?, held: ButtonTint?, lead: ButtonTint, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Button("Call", style = ButtonStyle.subtle, inverted = (if (mine) ButtonTint.inverse else ButtonTint.accent).inverted, tint = (if (mine) ButtonTint.inverse else ButtonTint.accent).tone)

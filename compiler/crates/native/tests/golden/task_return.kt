@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Loader(modifier: Modifier = Modifier) {
   var items by remember { mutableStateOf<List<String>>(listOf<String>()) }
   var failed by remember { mutableStateOf(false) }

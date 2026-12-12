@@ -22,7 +22,7 @@ private object sk {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Lines(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("x", modifier = Modifier.bloomCorner(sk.corner._5).bloomFrame(width = sk.length._48pct, height = sk.space._13))

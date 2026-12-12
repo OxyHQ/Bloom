@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 typealias RowRenderer = @Composable (String, Double, String?) -> Unit
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Nested(title: String, noinline renderRow: RowRenderer, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     renderRow(title, 1.0, null)

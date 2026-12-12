@@ -152,7 +152,7 @@ object BloomLinks {
  * The app's link opener for everything under it ([LocalUriHandler]): [BloomLinks.open] from the activity, the in-app browser's toolbar
  * in the theme's page colour. The generated activity places it at the root.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomLinkHost(content: @Composable () -> Unit) {
   val context = LocalContext.current
   val toolbar by rememberUpdatedState(Colors.page.toArgb())

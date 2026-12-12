@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 val GOLD: androidx.compose.ui.graphics.Color
   @Composable get() = bloomColorPair(androidx.compose.ui.graphics.Color(0xFF9B6B00L), androidx.compose.ui.graphics.Color(0xFFE5B544L))
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun GoldCheck(tail: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Icon("shield", foreground = bloomColorPair(androidx.compose.ui.graphics.Color(0xFF9B6B00L), androidx.compose.ui.graphics.Color(0xFFE5B544L)))

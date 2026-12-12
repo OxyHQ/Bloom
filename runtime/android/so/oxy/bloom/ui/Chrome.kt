@@ -322,7 +322,7 @@ class ScreenScroll {
  * The large title as the screen's first row (`.titleDisplay(.large)`): what the screen's speaking scroll ([ScrollView], [VirtualList]) draws
  * before its content, when its top toolbar gave one. Nothing for any other scroll.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun LargeTitleRow(speaking: Boolean) {
   if (!speaking) return
   LocalScreenScroll.current?.largeTitle?.invoke()
@@ -332,7 +332,7 @@ internal fun LargeTitleRow(speaking: Boolean) {
  * The large title (the DOM's `.bl-top-toolbar-large`): 20 in from the sides and the bar, 4 above what follows; the title 32 on 38, bold, in the
  * display face, -0.5 tracking, the screen's heading; its second line 16 on 22 in the muted ink, 4 under it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun LargeTitle(title: String, subtitle: String?, scroll: ScreenScroll) {
   Column(
     Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 4.dp),
@@ -477,14 +477,14 @@ class BarItem(
 enum class BottomBarStyle { glass, bare }
 
 /** The bar's room above the window's bottom edge: the gesture area, never less than the edge gap. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun barBottomGap(): Dp {
   val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
   return max(inset, ChromeMetrics.edgeGap)
 }
 
 /** What the bar covers above the window's bottom edge (its gap and its height), and with the bare bar the room its plate keeps from the content over it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun barFootprint(appearance: BottomBarStyle = BottomBarStyle.glass): Dp =
   if (appearance == BottomBarStyle.bare) {
     barBottomGap() + ChromeMetrics.bareBottomGap + ChromeMetrics.bareRailHeight + ChromeMetrics.bareContentGap
@@ -562,7 +562,7 @@ class BarFold(private val density: Float) : androidx.compose.ui.input.nestedscro
  * `folded` ([BarFold], the page scrolled down): the glass capsule folds to its glyphs, 44 high and 68 narrower, standing on its foot, its labels
  * gone, and the action steps aside (it fades, shrinks to 0.85 and gives back its room and the gap), as the DOM's bar does; the bare bar does not fold.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FloatingBottomBar(
   items: List<BarItem>,
   selected: Int,
@@ -623,7 +623,7 @@ fun FloatingBottomBar(
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun TabCapsule(
   items: List<BarItem>,
   selected: Int,
@@ -785,7 +785,7 @@ val TabBadge__dot: TabBadge get() = TabBadge()
 /** `TabBadge.count(3)`. */
 fun TabBadge__count(count: Long): TabBadge = TabBadge(count)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TabBadgeTone.color(): Color = when (this) {
   TabBadgeTone.accent -> Colors.primary
   TabBadgeTone.success -> Colors.success
@@ -803,7 +803,7 @@ internal class BadgeCut(val left: Dp, val top: Dp, val width: Dp, val height: Dp
  * The box keeps the glyph's own size in the tab's layout; the badge hangs from its corner (drawn, not clipped, outside the box). [glyph] is told
  * where to leave the cut. (No layer and no custom layout: either one made the tab's merged semantics lose "selected".)
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TabGlyphBox(badge: TabBadge?, size: Dp, dot: Dp, glyph: @Composable (BadgeCut?) -> Unit) {
   if (badge == null) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) { glyph(null) }
@@ -830,7 +830,7 @@ private fun badgeBox(badge: TabBadge, dot: Dp): Pair<Dp, Dp> {
  * its own; [fill] and [text]: the mark's and its number's colours in place of the tone's (on the accent's fill). One mark for the bottom bar's tabs
  * and `.glyphBadge` (the DOM's `destinationMark`). It adds no semantics node: the destination's description names it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun Modifier.destinationMark(badge: TabBadge?, dot: Dp, ring: Color? = null, ringWidth: Dp = 1.5.dp, fill: Color? = null, text: Color? = null): Modifier {
   if (badge == null) return this
   val tone = fill ?: badge.tone.color()
@@ -876,7 +876,7 @@ fun Modifier.bloomGlyphBadge(badge: TabBadge?, selected: Boolean = false): Modif
  * The bar's floating action, the view `NavigationStack(action:)` and `BottomBar(…).action(…)` take alike: Bloom's Button (ADR 0015), the accent's
  * tinted glass, rounded 17 of the bar's height 62 (at least as wide), its views in a row with their glyphs at 26. It draws nothing of its own.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FAB(
   modifier: Modifier = Modifier,
   label: String? = null,
@@ -901,7 +901,7 @@ fun FAB(
 }
 
 /** A glyph at a size in dp (the icon scale's sizes are tokens; the chrome's are Bloom's numbers). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = null) {
   Canvas(Modifier.size(size)) {
     val s = this.size.width / icon.width
@@ -940,7 +940,7 @@ internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = nu
  * (`top-toolbar.ts`). A leaving item is a picture of its last frame, keeping its room and out of reach until it has gone: it is not composed again
  * with a context it no longer has. The first composition plays nothing, so a screen's toolbar does not play its items in as the screen comes.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ToolbarItemPresence(visible: Boolean, content: @Composable () -> Unit) {
   // A media's items follow the media under them (a story's sound for the item that has one) and change with it, at once.
   if (LocalMediaToolbar.current) {
@@ -1007,7 +1007,7 @@ internal val chromeControl: Dp
  * content, which scrolls under it: the window draws its glass ([FloatingRegion]). `backLabel`: the
  * back button's accessible name (`.backLabel(…)`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TopToolbar(
   title: String? = null,
   titleView: (@Composable () -> Unit)? = null,
@@ -1304,7 +1304,7 @@ fun TopToolbar(
  * what it holds, with no inset (the section pads it), no edge, no Back and no close. The title is the headline in bold (16 on 24) in the text face, one line that
  * ends in an ellipsis, a heading; the items are the Buttons as written (the control scale's sizes, not the floating chrome's islands), 8 apart.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun SectionToolbar(
   title: String?,
   titleView: (@Composable () -> Unit)?,
@@ -1342,7 +1342,7 @@ internal fun SectionToolbar(
  * as the media's own controls are: the glyph alone, plain, white over the picture. It speaks for no screen (no Back, no edge, no status bar),
  * and its items change with the media at once ([LocalMediaToolbar]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun MediaToolbar(
   title: String?,
   titleView: (@Composable () -> Unit)?,
@@ -1376,7 +1376,7 @@ internal fun MediaToolbar(
  * first, each given what the ones after it leave, so the controls at the edge (a bell, a close) keep their size and one before them that
  * grows (Ask Alia reading a suggestion) takes at most the room left and narrows inside it, never over the title or the leading side.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TrailingToolbarItems(gap: Dp, content: @Composable () -> Unit) {
   Layout(content) { measurables, constraints ->
     val space = gap.roundToPx()
@@ -1421,7 +1421,7 @@ private fun Modifier.keepingSides(side: Dp): Modifier = layout { measurable, con
  * around the label; under a centred stacked visual it rises over the visual's foot by an eighth of the visual's
  * height (12 at most), the label held clear of that overlap by the capsule's own padding.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ToolbarIdentity(
   title: String?,
   visual: (@Composable () -> Unit)?,
@@ -1530,7 +1530,7 @@ private fun ToolbarIdentity(
  * with a fade (the draw layer's alpha and the size of a node a line tall), the last text staying in place while it leaves. A view in its place
  * ([view]) is drawn as it is. The line is a polite live region: a screen reader says a change of status without taking the user's place.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TitleSubtitle(text: (() -> String?)?, view: (@Composable () -> Unit)?) {
   if (view != null) {
     view()
@@ -1572,7 +1572,7 @@ internal fun Modifier.pressedLook(pressed: () -> Boolean): Modifier = graphicsLa
  * as a button named by [label] (the title by default). One node, so the status line under the name (a polite live region of its own when the
  * title is not a button) is the button's state: a change of it is said.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Modifier.titlePress(label: String, status: (() -> String?)?, onPress: () -> Unit): Modifier {
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
@@ -1593,11 +1593,11 @@ private fun Modifier.titlePress(label: String, status: (() -> String?)?, onPress
 }
 
 /** A top toolbar's icon control: a 44 circle of glass with its glyph (Bloom's `Button iconOnly`). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TopToolbarIconButton(icon: IconData, label: String, onPress: () -> Unit) =
   TopToolbarIconButton(icon, label, true, onPress)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolean, onPress: () -> Unit) {
   // Bloom's Button (ADR 0015): a round glass icon button (a toolbar's or a group's control: its island, or its segment); a disabled one
   // takes no press.
@@ -1613,7 +1613,7 @@ internal fun TopToolbarIconButton(icon: IconData, label: String, enabled: Boolea
 }
 
 /** The bottom toolbar arranges controls while ScreenChrome owns keyboard and safe-area placement. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BottomToolbar(
   presentation: TopToolbarPresentation = TopToolbarPresentation.bar,
   actions: (@Composable () -> Unit)? = null,
@@ -1634,7 +1634,7 @@ fun BottomToolbar(
  * each button is the [ChromeButton] it is alone, at the control size where the group stands ([chromeControl]), and the island is exactly
  * that high, so a group of one is the button alone.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   Row(
     modifier.height(chromeControl).bloomGlass(GlassValue.regular),
@@ -1647,7 +1647,7 @@ fun ButtonGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 }
 
 /** The group's segments, a hairline between each two (Bloom's `dividers`), 60% of the group's height. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun GroupSegments(content: @Composable () -> Unit) {
   val line = Colors.foreground.copy(alpha = if (LocalDark.current) 0.2f else 0.14f)
   val cuts = remember { mutableListOf<Int>() }
@@ -1683,7 +1683,7 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * A button in a top toolbar or a group: the same button alone or grouped, its own island of glass alone and no body of its own in a group
  * (the island's glass is its body). It is [chromeControl] high: a glyph alone is a square of that side; with a label, 12 in from each side.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)?, modifier: Modifier = Modifier, pressed: Boolean? = null, decoration: (@Composable () -> Unit)? = null, badge: String? = null) {
   val control = chromeControl
   val grouped = LocalButtonGroup.current
@@ -1725,7 +1725,7 @@ internal fun ChromeButton(content: @Composable () -> Unit, onPress: (() -> Unit)
 }
 
 /** A badge on a toolbar control (`.badge("4K")`): the tint's capsule, 14 high, its words 9/700 (the DOM's `.bl-button-badge`). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun ChromeBadge(text: String, modifier: Modifier = Modifier) {
   Box(
     modifier
@@ -1746,7 +1746,7 @@ internal fun ChromeBadge(text: String, modifier: Modifier = Modifier) {
  * A text in a `ButtonGroup`: a pill of words (a time, a count), 12 in from each side, the body's medium weight at 14, figures of one
  * width (the DOM's `.bl-button-group > .bl-text`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GroupText(text: String, modifier: Modifier = Modifier) {
   BasicText(
     text,
@@ -1771,7 +1771,7 @@ internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
  * to the stack's screen ([LocalScreenUnderlay]), which draws it across the whole window under the padding; with none there
  * (the app's root view) the chrome draws it in a box of the whole window around its own padded body.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ScreenChrome(
   topToolbar: (@Composable () -> Unit)?,
   ownScreen: Boolean = false,
@@ -1833,7 +1833,7 @@ fun ScreenChrome(
  * inset; with `replacesBottomBar`, the app's bottom bar steps aside while the screen is in front.
  * `topToolbarPlacement = overlay`: the content's first view starts under the top toolbar ([ChromeInsets.underlay]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ScreenChromeBody(
   topToolbar: (@Composable () -> Unit)?,
   ownScreen: Boolean = false,
@@ -1885,7 +1885,7 @@ internal val LocalBackHidden = staticCompositionLocalOf { false }
 /** Set by a chrome for the screens within it: one with a top toolbar of its own tells it, and the outer chrome's default toolbar is not drawn. */
 internal val LocalInnerTopToolbar = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun ScreenChromeLayers(
   topToolbar: (@Composable () -> Unit)?,
   drawsTopToolbar: Boolean,
@@ -2172,7 +2172,7 @@ private object TopToolbarSlot
 /** The underlay the screen in scope draws behind its padded content (set by the chrome, read by the stack's [Screen]). */
 internal val LocalScreenUnderlay = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableState<(@Composable () -> Unit)?>?> { null }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun BoxScope.ScreenUnderlay(content: @Composable () -> Unit) {
   Box(Modifier.matchParentSize().clearAndSetSemantics { }) { content() }
 }
@@ -2208,12 +2208,12 @@ object AppGlyphs {
 }
 
 /** `Icon("name")`: a glyph by name ([AppGlyphs]). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Icon(name: String, size: IconSize? = null, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) =
   Icon(AppGlyphs.named(name), size, foreground, modifier, label)
 
 /** The agent's likeness, painted (see [agentAvatar]). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun AgentGlyph(size: Dp = 20.dp, modifier: Modifier = Modifier, color: Color = Color(0xFFDA62D8)) {
   Canvas(modifier.size(size)) {
     val w = this.size.width
@@ -2242,7 +2242,7 @@ fun AgentGlyph(size: Dp = 20.dp, modifier: Modifier = Modifier, color: Color = C
  * The status bar's glyphs while a top toolbar is over media ([TopToolbarTone.onImage]): light over the picture, the theme's again once
  * the toolbar has its own look or leaves. The window is edge to edge (`enableEdgeToEdge`), so the picture is under the glyphs.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun StatusBarOverMedia(over: Boolean) {
   val view = androidx.compose.ui.platform.LocalView.current
   val dark = LocalDark.current

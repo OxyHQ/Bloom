@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Gestures(onIntent: (String) -> Unit, onHeart: (Double, Double) -> Unit, modifier: Modifier = Modifier) {
   var offset by remember { mutableStateOf<Double>(0.0) }
   var zoom by remember { mutableStateOf<Double>(1.0) }

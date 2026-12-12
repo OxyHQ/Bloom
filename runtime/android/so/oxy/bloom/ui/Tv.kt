@@ -42,7 +42,7 @@ val LocalTv = staticCompositionLocalOf { false }
  * The TV bundle's page: [Colors.page] to the screen's edges, overscan and all, with the app on it, and no system bars (a TV draws none;
  * a device that has them, a tablet running the TV bundle, shows them while a swipe asks for them).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomTvHost(content: @Composable () -> Unit) {
   val view = androidx.compose.ui.platform.LocalView.current
   androidx.compose.runtime.DisposableEffect(view) {

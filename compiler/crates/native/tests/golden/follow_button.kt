@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun AuthorRow(name: String, following: Boolean, noinline onFollow: (Boolean) -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     Text(name)

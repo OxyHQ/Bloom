@@ -123,7 +123,7 @@ internal val LocalTopToolbarSearch = androidx.compose.runtime.staticCompositionL
  * `.collapsible()` draws the top toolbar's search button until `.presented` (or the button) opens
  * the field, and in a bottom toolbar or a button group the field is the toolbar's own plate.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Search(
   text: Binding<String>,
   label: String? = null,
@@ -355,18 +355,18 @@ internal fun quietText(surface: Color, text: Color, minRatio: Double): Color {
  * `surfaceFillOn`: the next surface up from `parent` (a text field's fill, [Colors.raisedFill]),
  * the theme's text over it at 7% (light) or 10% (dark).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @ReadOnlyComposable
 fun surfaceFillOn(parent: Color): Color =
   mixColors(parent, Colors.foreground, if (LocalDark.current) 0.1f else 0.07f)
 
 /** `surfaceTextOn(…).textTertiary`: the quietest text rung legible on `parent` (AA, 4.5:1). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @ReadOnlyComposable
 internal fun tertiaryTextOn(parent: Color): Color = quietText(parent, Colors.foreground, 4.5)
 
 /** Bloom's sans face (Inter) over a ramp style, with Android's font padding off (`includeFontPadding: false`). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun inputStyle(style: TextStyle, color: Color): TextStyle =
   style.copy(
     color = color,
@@ -376,7 +376,7 @@ internal fun inputStyle(style: TextStyle, color: Color): TextStyle =
   )
 
 /** A glyph at any size (an [Icon] is on the icon scale). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Glyph(icon: IconData, size: Dp, color: Color) {
   androidx.compose.foundation.Canvas(Modifier.size(size)) {
     val s = this.size.width / icon.width
@@ -387,7 +387,7 @@ private fun Glyph(icon: IconData, size: Dp, color: Color) {
 }
 
 /** A ramp style drawn as Bloom's `Text` draws it (its line height, Inter or the display face). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun rampStyle(style: TextStyle, color: Color): TextStyle =
   textStyleOf(style, TextUnit.Unspecified).let { it.copy(color = color, fontFamily = BloomFonts.of(it)) }
 
@@ -427,7 +427,7 @@ internal val FLOAT_FIELD_BOTTOM = 6.dp
  * text, over the kit's fast 150 ms (the system's animation scale applies). An invalid field's label is the error's, a disabled one's the
  * disabled text's. Not in the accessibility tree: the field is named by the label.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun FloatingFieldLabel(label: String, floated: Boolean, invalid: Boolean, disabled: Boolean, palette: FieldPalette, start: Dp) {
   val motion = androidx.compose.animation.core.tween<Float>(150)
   val progress by androidx.compose.animation.core.animateFloatAsState(if (floated) 1f else 0f, motion, label = "floating label")
@@ -477,7 +477,7 @@ internal class FieldPalette(
   val error: Color,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun fieldPalette(): FieldPalette {
   val surface = Colors.surfaceFill
   val background = surfaceFillOn(surface)
@@ -559,7 +559,7 @@ private fun ContentType.autofill(): androidx.compose.ui.autofill.ContentType? = 
  * `.submitLabel(.next)` without `.onSubmit` moves to the next field. `.maxLength(n)` stops the
  * text at `n` UTF-16 units, as React Native's does. `.contentType()` is the platform's autofill.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TextField(
   text: Binding<String>,
   label: String = "",
@@ -680,7 +680,7 @@ internal fun withCaret(base: TextFieldValue, caret: Binding<Long>?): TextFieldVa
  * it while it has text (`clearable`), the search key and no autocorrect or capitals by default,
  * and a press that focuses it selects its text (`selectOnPress`).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun FieldInput(
   text: Binding<String>,
   label: String,
@@ -946,7 +946,7 @@ internal fun FieldInput(
 }
 
 /** `SecureField($text, label)`: a [TextField] whose text is hidden; `.revealable()` lets the reader show it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SecureField(
   text: Binding<String>,
   label: String = "",
@@ -987,7 +987,7 @@ fun SecureField(
  * whose keyboard the person had put away came back up at each recomposition of its field (the keyboard leaving, results arriving, a scroll).
  */
 @OptIn(ExperimentalComposeUiApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun NoSuggestions(enabled: Boolean, content: @Composable () -> Unit) {
   if (!enabled) return content()
   InterceptPlatformTextInput(interceptor = NoSuggestionsInterceptor, content = content)
@@ -1019,7 +1019,7 @@ private val SEARCH_TOUCH_HEIGHT = 44.dp
  * placeholder colour when disabled), a ` *` in the error colour when required, 4 above the control.
  * `.size(.xs)` is `body-2-medium`, `.md` and `.lg` `headline-medium`.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Label(
   text: String,
   size: ControlSize = ControlSize.sm,
@@ -1045,7 +1045,7 @@ fun Label(
  * error (an alert, said when it appears) or the description below, `caption-1-medium`, 4 under
  * it. The control inside takes the field's label as its name, and its invalid and disabled state.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Field(
   label: String? = null,
   description: String? = null,
@@ -1106,7 +1106,7 @@ private fun cleanOtp(raw: String, characters: OtpCharacters, length: Int): Strin
  * the raw characters (digits, or upper-cased letters and digits); `.onComplete` runs when the
  * last box is filled.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun InputOtp(
   code: Binding<String>,
   length: Long = 6,
@@ -1234,7 +1234,7 @@ private fun admonitionGeometry(size: ControlSize) = when (size) {
  * 16 round, a 1 px edge of its solid colour at 30%, then its glyph (information, light bulb,
  * alert, forbid, unhappy face) in the tint's text colour beside the text, 14/22 at `md`.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Admonition(
   text: String? = null,
   style: AdmonitionStyle = AdmonitionStyle.info,
@@ -1289,7 +1289,7 @@ fun Admonition(
  * line, `body-medium` in the secondary text colour, 12 from each side's line (`.align()` drops the
  * line before or after it). `.spacing()` is its margin along the stack.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Divider(
   label: String? = null,
   lineStyle: DividerStyle = DividerStyle.single,
@@ -1307,7 +1307,7 @@ fun Divider(
 }
 
 /** `Divider(view)`: a divider with a view of the app's on its line. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Divider(
   label: @Composable () -> Unit,
   lineStyle: DividerStyle = DividerStyle.single,
@@ -1318,7 +1318,7 @@ fun Divider(
   modifier: Modifier = Modifier,
 ) = DividerDrawn(label, lineStyle, alignment, spacing, tint, axis, modifier)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DividerDrawn(
   label: (@Composable () -> Unit)?,
   lineStyle: DividerStyle,
@@ -1405,7 +1405,7 @@ object BloomMonoFont {
  * composition and comes back (a list's first row scrolled away and back, a toolbar drawn again) does not ask again and the keyboard stays as the
  * person left it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun AutoFocusOnce(autoFocus: Boolean, requester: androidx.compose.ui.focus.FocusRequester) {
   if (!autoFocus) return
   var done by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

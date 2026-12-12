@@ -59,7 +59,7 @@ private val DIVIDER_GAP = 8.dp
 private val DIVIDER_INSET = 6.dp
 
 /** `InputGroup { InputGroupAddon("https://"); TextField($domain, "Domain"); InputGroupAddon(".so") }`: one field's shell around them. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun InputGroup(
   size: ControlSize = ControlSize.md,
   invalid: Boolean = false,
@@ -156,7 +156,7 @@ fun InputGroup(
 }
 
 /** `InputGroupAddon { … }`: what sits beside the group's control (a glyph, words, a Button, a `Kbd`); its words are a quiet label. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun InputGroupAddon(
   divider: Boolean = false,
   flush: Boolean = false,
@@ -178,7 +178,7 @@ fun InputGroupAddon(
 }
 
 /** `InputGroupAddon("https://")`: words beside the control, as a quiet label (one line). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun InputGroupAddon(
   text: String,
   divider: Boolean = false,

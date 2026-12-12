@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun KeyRow(label: String, key: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.sm, modifier = modifier) {
     HStack(alignment = VAlign.start, spacing = Space.md) {

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Cluster(faces: List<Face>, modifier: Modifier = Modifier) {
   AvatarGroup(items = faces.map { AvatarFace(id = it.id, uri = it.uri) }, size = AvatarSize.md.dp, modifier = modifier)
 }
@@ -20,7 +20,7 @@ data class Face(
   val uri: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Group(modifier: Modifier = Modifier) {
   var opened by remember { mutableStateOf(false) }
   val faces = listOf(Face("a", "https://oxy.so/a.png"), Face("b", "https://oxy.so/b.png"))
@@ -35,7 +35,7 @@ fun Group(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Inline(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", titleVisual = {
@@ -46,7 +46,7 @@ inline fun Inline(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Column(columnWidth: Double = 620.0, modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Column", modifier = Modifier.bloomFrame(maxWidth = columnWidth), backLabel = String__common(CommonString.back))

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tally(modifier: Modifier = Modifier) {
   var counts by remember { mutableStateOf<Map<String, Long>>(mapOf<String, Long>()) }
   Button({

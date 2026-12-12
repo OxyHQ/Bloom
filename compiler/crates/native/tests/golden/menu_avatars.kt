@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Workspaces(personal: String?, team: String?, kind: String, modifier: Modifier = Modifier) {
   var current by remember { mutableStateOf("me") }
   Menu({

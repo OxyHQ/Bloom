@@ -4,7 +4,7 @@ package so.oxy.bloom.std
 
 import androidx.compose.runtime.Composable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 @PublishedApi
 internal fun fileDropSurface(@Suppress("UNUSED_PARAMETER") onDrop: (List<String>) -> Unit, content: @Composable () -> Unit) {
   content()

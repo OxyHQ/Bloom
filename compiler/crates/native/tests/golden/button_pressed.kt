@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PokeRow(poked: Boolean, bold: Boolean, noinline onPoke: () -> Unit, noinline onBold: () -> Unit, modifier: Modifier = Modifier) {
   HStack(spacing = Space.sm, modifier = modifier) {
     Button({

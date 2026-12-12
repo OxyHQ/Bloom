@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val BOX_HEIGHT: Double = 164.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun UploadBox(progress: Double, modifier: Modifier = Modifier) {
   BloomOverlay(Align.center, modifier = modifier, overlay = {
     ProgressOutline(progress, 100.0, cornerRadius = Corner.lg)
@@ -22,7 +22,7 @@ inline fun UploadBox(progress: Double, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Outlines(modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.md, modifier = modifier) {
     UploadBox(42.0)
