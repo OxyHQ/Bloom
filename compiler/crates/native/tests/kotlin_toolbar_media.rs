@@ -1,4 +1,5 @@
-//! A top toolbar over media on Kotlin: `.tone(.onImage)` with `.titleReveal(.onScroll)` (a video's page) and alone (a reel).
+//! A top toolbar over media on Kotlin: `.tone(.onImage)` with `.titleReveal(.onScroll)` (a video's page, its title a level below the
+//! page's own heading: `.headingLevel(2)`, nothing to draw on Android) and alone (a reel).
 
 #[test]
 fn a_top_toolbar_over_media_takes_its_tone() {
@@ -16,7 +17,7 @@ fn a_top_toolbar_over_media_takes_its_tone() {
          \x20 var body: some View {\n\
          \x20   Text(\"Player\")\n\
          \x20     .topToolbarPlacement(.overlay)\n\
-         \x20     .topToolbar(TopToolbar(\"Video\").tone(.onImage).titleReveal(.onScroll))\n\
+         \x20     .topToolbar(TopToolbar(\"Video\").tone(.onImage).titleReveal(.onScroll).headingLevel(2))\n\
          \x20 }\n\
          }\n\
          public struct Reel: View {\n\
