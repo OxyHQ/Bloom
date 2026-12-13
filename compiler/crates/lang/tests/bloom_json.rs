@@ -798,3 +798,57 @@ fn the_default_idle_is_the_specs() {
     let idle: u32 = idle[..idle.find(|c: char| !c.is_ascii_digit()).unwrap_or(0)].parse().expect("a number");
     assert_eq!(idle, bloom_lang::package::ScreensaverSettings::DEFAULT_IDLE);
 }
+
+/// A build packs the pictures of the packages it depends on by `path:` beside its own (a sign-in card's photos in the account
+/// package, drawn by every app that shows the card): its own first, then the nearer package's, then the farther one's, and the
+/// first of a name is the one `Image("name")` draws.
+#[test]
+fn a_build_packs_its_dependencies_pictures_after_its_own() {
+    let core = package_at(
+        "pictures_core",
+        &[
+            ("bloom.json", "{ \"name\": \"Core\", \"dependencies\": { \"Bloom\": \"24.5.0\" } }\n"),
+            ("lib/Core/Core.bloom", SESSION),
+            ("assets/badge.png", "core badge"),
+            ("assets/slide.jpg", "core slide"),
+        ],
+    );
+    let account = package_at(
+        "pictures_account",
+        &[
+            (
+                "bloom.json",
+                &format!(
+                    "{{ \"name\": \"Account\", \"dependencies\": {{ \"Bloom\": \"24.5.0\", \"Core\": {{ \"path\": {:?} }} }} }}\n",
+                    core.display().to_string()
+                ),
+            ),
+            ("lib/Account/Account.bloom", SESSION),
+            ("assets/signIn/slide.jpg", "account slide"),
+            ("assets/signIn/pepe.png", "account pepe"),
+        ],
+    );
+    let manifest = MANIFEST.replace(
+        "\"dependencies\": { \"Bloom\": \"24.5.0\" }",
+        &format!(
+            "\"dependencies\": {{ \"Bloom\": \"24.5.0\", \"Account\": {{ \"path\": {:?} }} }}",
+            account.display().to_string()
+        ),
+    );
+    let root = package_at(
+        "pictures_app",
+        &[
+            ("bloom.json", &manifest),
+            ("app/index.bloom", "struct HomeScreen: View {\n  var body: some View { Text(\"x\") }\n}\n"),
+            ("assets/images/pepe.png", "app pepe"),
+        ],
+    );
+    let manifest = read(&root).unwrap();
+    let pictures = bloom_lang::modules::build_pictures(&root, &manifest.app.resources);
+    let read = |p: &PathBuf| std::fs::read_to_string(p).unwrap();
+    assert_eq!(
+        pictures.iter().map(read).collect::<Vec<_>>(),
+        ["app pepe", "account slide", "core badge"],
+        "the app's pepe over the account's, the account's slide over the core's: {pictures:?}"
+    );
+}

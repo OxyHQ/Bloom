@@ -608,7 +608,8 @@ fn page_watch(package: &Package) -> Vec<PathBuf> {
     let mut files = vec![bloom_lang::modules::manifest_path(root)];
     files.extend(bloom_lang::i18n::build_catalog_paths(root));
     let app = &package.manifest.app;
-    files.extend(app.resources.iter().chain(&app.fonts).map(|file| root.join(file)));
+    files.extend(app.fonts.iter().map(|file| root.join(file)));
+    files.extend(bloom_lang::modules::build_pictures(root, &app.resources));
     // The pictures the head and the manifest are made of.
     files.extend(app.icon.iter().chain(&app.social_image).map(|file| root.join(file)));
     files.extend(
@@ -717,14 +718,15 @@ fn publish_files(site: &Site) -> Result<BTreeMap<String, PathBuf>, String> {
     // may draw any node next.
     let css = bloom_lang::dom_runtime::stylesheet();
     let faces = dom::font_faces(&package.root, &app.fonts, css, &dir, None)?;
-    if !app.resources.is_empty() {
+    // The pictures, the app's and its packages' (`build_pictures`).
+    let pictures = bloom_lang::modules::build_pictures(&package.root, &app.resources);
+    if !pictures.is_empty() {
         std::fs::create_dir_all(dir.join("resources")).map_err(|e| e.to_string())?;
     }
-    for file in &app.resources {
-        let from = package.root.join(file);
+    for from in &pictures {
         let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        std::fs::copy(&from, dir.join("resources").join(&name))
-            .map_err(|e| format!("`App(resources:)` names {file}: {e}"))?;
+        std::fs::copy(from, dir.join("resources").join(&name))
+            .map_err(|e| format!("the picture {}: {e}", from.display()))?;
     }
     std::fs::write(dir.join("bloom.css"), format!("{faces}{css}{}", dom::APPLICATION_CSS))
         .map_err(|e| e.to_string())?;

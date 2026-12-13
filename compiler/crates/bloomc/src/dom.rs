@@ -824,13 +824,12 @@ pub(crate) fn page_files(
     // `App(version:, build:)` of Package.bloom, where `Bundle.main` reads it (the defaults the Android
     // manifest has when the package declares none).
     let app = &package.manifest.app;
-    // `App(resources:)`: the pictures the app draws by name (`Image("gemies-welcome")`), each served from `resources/<file name>`
-    // (where the Android build packs it), by its name without the extension.
-    let resources: Vec<String> = app
-        .resources
+    // `App(resources:)`: the pictures the app draws by name (`Image("gemies-welcome")`), its own and its packages' (`build_pictures`),
+    // each served from `resources/<file name>` (where the Android build packs it), by its name without the extension.
+    let resources: Vec<String> = bloom_lang::modules::build_pictures(&package.root, &app.resources)
         .iter()
         .filter_map(|file| {
-            let name = Path::new(file).file_name()?.to_string_lossy().into_owned();
+            let name = file.file_name()?.to_string_lossy().into_owned();
             let stem = Path::new(&name).file_stem()?.to_string_lossy().into_owned();
             Some(format!("{stem:?}: {:?}", format!("resources/{name}")))
         })
@@ -935,14 +934,15 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
     let faces = font_faces(root, &app.fonts, css, &dist, Some(&package.dot().join("cache/fonts")))?;
-    if !app.resources.is_empty() {
+    // The pictures, the app's and its packages' (`build_pictures`).
+    let pictures = bloom_lang::modules::build_pictures(root, &app.resources);
+    if !pictures.is_empty() {
         std::fs::create_dir_all(dist.join("resources")).map_err(|e| e.to_string())?;
     }
-    for file in &app.resources {
-        let from = root.join(file);
+    for from in &pictures {
         let name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        std::fs::copy(&from, dist.join("resources").join(&name))
-            .map_err(|e| format!("`App(resources:)` names {file}: {e}"))?;
+        std::fs::copy(from, dist.join("resources").join(&name))
+            .map_err(|e| format!("the picture {}: {e}", from.display()))?;
     }
     let chrome = APPLICATION_CSS;
     write(&dist.join("bloom.css"), &format!("{faces}{css}{chrome}"))?;
