@@ -1,0 +1,23 @@
+// An options field that takes a view (`terms`, a TS `Child`) given text: the text drawn as one.
+public struct Plans: View {
+  @State private var plan = "pro"
+  let settingsName: String
+
+  public var body: some View {
+    SubscriptionPlans($plan, {
+      productName: "Oxy One",
+      plans: [],
+      terms: "Cancel anytime in \(settingsName).",
+      footer: Text("Thanks"),
+    })
+  }
+}
+
+/// A list of JSON values encoded as one: its type written out is the runtime's `JSONValue`.
+public func locationsBody(_ names: [String]) -> JSONValue {
+  var rows: [JSONValue] = []
+  for name in names {
+    rows.append(jsonObject(["name": String.encode(name)]))
+  }
+  return jsonObject(["locations": Array.encode(rows, { $0 })])
+}

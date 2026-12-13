@@ -118,9 +118,9 @@ impl Emitter<'_> {
     /// A type as the checker writes it, in Swift.
     pub(crate) fn swift_type_text(&self, t: &str) -> String {
         let text = t.strip_prefix("async ").unwrap_or(t);
-        super::LANGUAGE_RENAMES
-            .iter()
-            .fold(text.to_owned(), |out, (from, to)| crate::replace_ident(&out, from, to))
+        // The checker writes `JSONValue` (`typealias JSONValue = Foreign<"unknown">`) as what it aliases: Swift's is the runtime's.
+        let text = text.replace("Foreign(unknown)", "JSONValue");
+        super::LANGUAGE_RENAMES.iter().fold(text, |out, (from, to)| crate::replace_ident(&out, from, to))
     }
 
     pub(crate) fn expr(&mut self, e: &Expr) -> String {
@@ -617,6 +617,8 @@ impl Emitter<'_> {
             return self.unsupported(e.span, "a record literal not typed by a struct");
         }
         self.options_at = None;
+        // The node is this record's, not a record nested in it.
+        let node = self.options_node.take();
         self.options_depth += 1;
         let o = format!("o{}", self.options_depth);
         let mut base = None;
@@ -626,7 +628,10 @@ impl Emitter<'_> {
                 RecordEntry::Spread(v) => base = Some(self.expr(v)),
                 RecordEntry::Field { key, value } => {
                     self.options_at = Some(value.span);
-                    let v = self.options_value(value);
+                    let v = match self.text_slot(node.as_deref(), &key.name, value) {
+                        Some(text) => text,
+                        None => self.options_value(value),
+                    };
                     sets.push(format!("{o}.{} = {v}", kw(&key.name)));
                 }
             }
@@ -640,6 +645,22 @@ impl Emitter<'_> {
             };
         }
         format!(".with{start} {{ {o} in {} }}", sets.join("; "))
+    }
+
+    /// Text given to an options field that holds a view (`SubscriptionPlans`' `terms`, a `Child`: text or a view, as the web and
+    /// Android take it): drawn as a `Text`, which takes the slot's type style as a view of the app's does.
+    fn text_slot(&mut self, node: Option<&str>, key: &str, value: &Expr) -> Option<String> {
+        use bloom_lang::backend::Ty;
+        if !matches!((node, key), (Some("SubscriptionPlans"), "terms")) {
+            return None;
+        }
+        match self.file.checked.types.get(&value.id) {
+            Some(Ty::Str) => Some(format!("AnyView(Text({}))", self.expr(value))),
+            Some(Ty::Option(inner)) if matches!(inner.as_ref(), Ty::Str) => {
+                Some(format!("({}).map {{ AnyView(Text($0)) }}", self.expr(value)))
+            }
+            _ => None,
+        }
     }
 
     /// A field's value in an options record: a view erased to `AnyView`, a closure that returns a view returning one.
