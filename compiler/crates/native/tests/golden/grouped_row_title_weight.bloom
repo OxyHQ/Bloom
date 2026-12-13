@@ -1,0 +1,13 @@
+// A grouped row's title in a weight of Text's `.weight` set (`.titleWeight`): Oxy's own rows at 400 over the row's 500, and a weight
+// the program computes.
+public struct Rows: View {
+  let strong: Bool
+
+  var body: some View {
+    GroupedSection {
+      GroupedSectionItem("Email").titleWeight(.regular).description("you@oxy.so")
+      GroupedSectionItem("Phone").titleWeight(strong ? .semibold : .regular)
+      GroupedSectionItem("Address")
+    }
+  }
+}

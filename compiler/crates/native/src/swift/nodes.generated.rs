@@ -192,7 +192,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("GroupedSectionCollapse", &["testID", "id"]),
     ("GroupedSectionDivider", &["inset", "id"]),
     ("GroupedSectionIcon", &["tint", "testID", "id"]),
-    ("GroupedSectionItem", &["leadingView", "description", "value", "trailing", "chevron", "lines", "wrapControl", "descriptionLines", "destructive", "disabled", "onPress", "label", "hint", "role", "testID", "padding", "frame", "grow", "shrink", "alignSelf", "background", "border", "corner", "opacity", "id"]),
+    ("GroupedSectionItem", &["leadingView", "description", "value", "trailing", "chevron", "lines", "titleWeight", "wrapControl", "descriptionLines", "destructive", "disabled", "onPress", "label", "hint", "role", "testID", "padding", "frame", "grow", "shrink", "alignSelf", "background", "border", "corner", "opacity", "id"]),
     ("GuestPicker", &["size"]),
     ("HStack", &["spacing", "horizontalSpacing", "verticalSpacing", "childSpacing", "align", "justify", "wrap", "axis", "disabled", "hoverHighlight", "listMarker", "avoidsKeyboard", "link"]),
     ("HeatmapChartCard", &["tint", "activeTint", "range", "activeCell"]),

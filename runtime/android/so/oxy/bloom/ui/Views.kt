@@ -2494,8 +2494,8 @@ internal class IntArrayHolder {
  * sides, 12 above and below, at least 52 tall, its parts 12 apart and centred.
  *
  * - `.leadingView(v)`: the row's glyph, in a box at least 28 square;
- * - the title: 15 on a 20 line, medium, the text colour (`.destructive()`: the error colour), on
- *   `.lines` lines (1; 0 for any); `.description` under it, 2 apart, `body-2-regular` in the
+ * - the title: 15 on a 20 line, medium (`.titleWeight(w)`: a weight of Text's set), the text colour (`.destructive()`: the error
+ *   colour), on `.lines` lines (1; 0 for any); `.description` under it, 2 apart, `body-2-regular` in the
  *   secondary text on `.descriptionLines` lines (2);
  * - `.value(v)`: the row's value after the text, `body-2-regular` in the secondary text, one line;
  * - `.trailing(v)`: the row's control; `.wrapControl()`: the control wraps under the text, 8 below,
@@ -2523,6 +2523,8 @@ fun GroupedSectionItem(
   // `.onLongPress { … }`: a hold on the row, one gesture with its press (a hold runs it and not the tap).
   onLongPress: (() -> Unit)? = null,
 ) {
+  // `.titleWeight(.regular)`: the title in a weight of Text's `.weight` set, over its own medium (500).
+  titleWeight: FontWeight? = null,
   val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   // A disabled row fades only when it takes a press (the kit's `Pressable` branch, `DISABLED_OPACITY`); one that does nothing keeps its ink.
@@ -2534,6 +2536,7 @@ fun GroupedSectionItem(
   val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
     .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
   val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+    .let { if (titleWeight != null) it.copy(fontWeight = titleWeight) else it }
     .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
   val text: @Composable (Modifier) -> Unit = { m ->
     Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {

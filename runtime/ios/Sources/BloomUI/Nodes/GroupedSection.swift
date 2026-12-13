@@ -124,6 +124,8 @@ public struct GroupedSectionItem: View {
   var isDisabled = false
   /// `.label(…)`: what VoiceOver reads for the row, over its title.
   var spoken: String?
+  /// `.titleWeight(.regular)`: the title in a weight of Text's `.weight` set, over its own medium (500).
+  var titleWeightToken: Tokens.Weight = .medium
   @Environment(\.bloomPalette) private var palette
 
   public init(_ title: String) { self.title = title }
@@ -156,7 +158,7 @@ public struct GroupedSectionItem: View {
     WrapControlLayout(wraps: wraps) {
       BloomFlexLayout(axis: .vertical, gap: 2) {
         SwiftUI.Text(verbatim: title)
-          .font(.custom(BloomTextStyle.interPostScriptName, size: 15).weight(.medium))
+          .font(.custom(BloomTextStyle.interPostScriptName, size: 15).weight(BloomTextStyle.swiftWeight(titleWeightToken.number)))
           .lineSpacing(20 - 15 * BloomTextStyle.interLineRatio)
           .foregroundStyle(palette.color(isDestructive ? .error : .foreground))
           .lineLimit(titleLines)
@@ -194,6 +196,7 @@ public struct GroupedSectionItem: View {
   public func wrapControl(_ on: Bool = true) -> Self { var s = self; s.wraps = on; return s }
   public func chevron(_ on: Bool = true) -> Self { var s = self; s.showsChevron = on; return s }
   public func destructive(_ on: Bool = true) -> Self { var s = self; s.isDestructive = on; return s }
+  public func titleWeight(_ weight: Tokens.Weight) -> Self { var s = self; s.titleWeightToken = weight; return s }
   public func bloomDisabled(_ on: Bool = true) -> Self { var s = self; s.isDisabled = on; return s }
   public func bloomLabel(_ text: String?) -> Self { var s = self; s.spoken = text; return s }
   public func bloomHint(_ text: String) -> Self { self }

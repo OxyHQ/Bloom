@@ -6516,12 +6516,12 @@ The title after the back button (`start`, the default) or centred on the bar.
 
 ### `titleWeight`
 
-The bar's title in a weight of Text's `.weight` set, over its own (500; a capsule's 600). The large title of `.titleDisplay(.large)` keeps its bold.
+The title in a weight of Text's `.weight` set, over the node's own. A top toolbar's bar title (500; a capsule's 600; the large title of `.titleDisplay(.large)` keeps its bold); a grouped row's title (500: `.titleWeight(.regular)` is the 400 of Oxy's own rows).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [weight](bloom-language-tokens.mdx#weight)
 - Signature: `.titleWeight(_ value: Weight)`
-- Taken by: [topToolbar](bloom-language-nodes.mdx#toptoolbar)
+- Taken by: [groupedSectionItem](bloom-language-nodes.mdx#groupedsectionitem), [topToolbar](bloom-language-nodes.mdx#toptoolbar)
 - `weight` tokens: `'light'`, `'regular'`, `'medium'`, `'semibold'`, `'bold'`, `'extrabold'`
 
 ### `titleLayout`

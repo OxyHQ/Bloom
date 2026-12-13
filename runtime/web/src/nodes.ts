@@ -12,7 +12,7 @@ import { taker } from './environment';
 import { marksAncestors } from './marks';
 import { m$frame } from './modifiers';
 import { GLYPHS } from './icons';
-import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
+import { colors, iconSize, opacity as tokenOpacity, space, weight } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {
   closeLayer,
@@ -710,6 +710,12 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
           updateChevron();
         }),
       lines: (count: Value<number>) => lineLimit('title', count),
+      // `.titleWeight(.regular)`: the title in a weight of Text's `.weight` set, over its own 500.
+      titleWeight: (value: Value<string>) =>
+        bind(value, (w) => {
+          if (w) t.style.fontWeight = String(weight[w] ?? w);
+          else t.style.removeProperty('font-weight');
+        }),
       descriptionLines: (count: Value<number>) => lineLimit('description', count),
       leadingView: (...views: Child[]) => {
         const leading = el('div', 'bl-item-leading');
