@@ -726,6 +726,15 @@ impl Emitter<'_> {
                 }
                 continue;
             }
+            // A field's `.focused($on)` is its own (the text input's focus, the keyboard's), as on Android: the field's
+            // `focused(_:)`, not the universal `bloomFocused` that any other view takes.
+            if is_own
+                && ctor.as_deref().is_some_and(|c| field_owns_focus(c, &name.name))
+                && let [arg] = call.args.as_slice()
+            {
+                own.push(format!("\n{}.focused({})", pad(indent), self.expr(&arg.value)));
+                continue;
+            }
             let text = self.modifier(name, call, *span, indent, is_own);
             if is_own { own.push(text) } else { rest.push(text) }
         }
@@ -1876,6 +1885,12 @@ fn colour_param(modifier: &str) -> Option<(usize, &'static str)> {
 /// (kept out of SwiftUI's overloads of `padding`, `frame`, `font`…), whether or not the node
 /// gives it its own meaning (then it is the node's method of that name: `GroupedSection`'s
 /// `bloomTitle`), and the spec's name for a node's own modifier (its method in BloomUI).
+/// Whether a field takes `.focused` as its own (the binding of its text input's focus, BloomUI's `focused(_:)` on TextField,
+/// TextEditor and Search), as Android's `node_owns` does, rather than as the universal focus of any view (`bloomFocused`).
+fn field_owns_focus(node: &str, name: &str) -> bool {
+    name == "focused" && matches!(node, "TextField" | "TextEditor" | "Search")
+}
+
 fn swift_modifier(name: &str, own: bool) -> String {
     if matches!(name, "id" | "accessibilityHidden") || nodes::is_effect(name) {
         return name.to_string();
