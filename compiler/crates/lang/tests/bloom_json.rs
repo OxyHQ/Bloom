@@ -683,7 +683,12 @@ fn the_screensaver_is_declared_by_its_screen() {
     let manifest = read(&root).unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(
         manifest.app.screensaver,
-        Some(ScreensaverSettings { screen: "screensaver/index.bloom".into(), idle: 120, system: true })
+        Some(ScreensaverSettings {
+            screen: "screensaver/index.bloom".into(),
+            idle: 120,
+            system: true,
+            on: ScreensaverSettings::form_factors().iter().map(|f| f.to_string()).collect(),
+        })
     );
     // A folder like any other: its loose files are a module.
     assert!(manifest.targets.iter().any(|t| t.name == "Screensaver" && t.kind == TargetKind::Module));
@@ -714,6 +719,40 @@ fn the_screensaver_is_declared_by_its_screen() {
     assert!(has("`idle:` is a whole number of seconds, at least 60"), "{messages:?}");
     assert!(has("`system:` is `true` or `false`"), "{messages:?}");
     assert!(has("`Screensaver` has no argument `delay:`"), "{messages:?}");
+    // `on`: the form factors it runs on, each once, in the spec's set; every one by default.
+    assert_eq!(ScreensaverSettings::form_factors(), ["tv", "phone", "tablet", "desktop", "web"]);
+    let root = package_at(
+        "screensaver-on",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": ["tv", "tv", "web"] } } }"#,
+        )],
+    );
+    let settings = read(&root).unwrap_or_else(|e| panic!("{e:?}")).app.screensaver.expect("a screensaver");
+    assert_eq!(settings.on, ["tv", "web"]);
+    assert!(settings.runs_on("tv") && !settings.runs_on("phone"));
+    assert_eq!(settings.on_of(&["phone", "tablet"]), Vec::<&str>::new());
+    let root = package_at(
+        "screensaver-on-mistakes",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": ["tv", "watch"] } } }"#,
+        )],
+    );
+    let found = errors(&root);
+    assert!(
+        found.iter().any(|d| d.code == "B0871" && d.message.contains("names a form factor")),
+        "{found:?}"
+    );
+    let root = package_at(
+        "screensaver-on-empty",
+        &[(
+            "bloom.json",
+            r#"{ "name": "Watch", "app": { "screensaver": { "screen": "s.bloom", "on": [] } } }"#,
+        )],
+    );
+    let found = errors(&root);
+    assert!(found.iter().any(|d| d.code == "B0871" && d.message.contains("`on:` is empty")), "{found:?}");
     let root = package_at(
         "screensaver-screen",
         &[("bloom.json", r#"{ "name": "Watch", "app": { "screensaver": {} } }"#)],

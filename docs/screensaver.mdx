@@ -18,7 +18,7 @@ Bloom owns everything around it (when it shows, how it shows, how it goes away);
 `bloom.json`, in `app`:
 
 ```json
-"screensaver": { "screen": "screensaver/index.bloom", "idle": 300, "system": true }
+"screensaver": { "screen": "screensaver/index.bloom", "idle": 300, "system": true, "on": ["tv"] }
 ```
 
 - `screen` is a `.bloom` file of the package, outside the routes folder (`app/`). It declares `public struct Screensaver: View`, which
@@ -32,10 +32,25 @@ Bloom owns everything around it (when it shows, how it shows, how it goes away);
   is the in-app host's only. A system host (Android's dreams, OxyOS) keeps its own timeout, which the person sets in the system's
   settings.
 - `system: true` also registers the same view as the system's screensaver where the platform has one (Android). By default `false`.
+- `on` is the form factors it runs on: any of `"tv"`, `"phone"`, `"tablet"`, `"desktop"`, `"web"` (the spec's `screensaverFormFactor`),
+  each once, at least one; every one by default. It is one platform-neutral list: a new form factor (OxyOS's) is a new word, never a
+  new key, and `system` follows it too. Each build runs it where it covers a listed form factor:
+
+  | Build | Covers | With `"on": ["tv"]` |
+  | --- | --- | --- |
+  | `bloom build android --tv` | `tv` | the in-app host, and the dream with `system` |
+  | `bloom build android` | `phone`, `tablet` | neither |
+  | `bloom build web` | `web` | no host, and the view is not in the page |
+  | `bloom build ios` | `phone`, `tablet` | no host |
+
+  One Android build (and one iOS build) covers phones and tablets. With one of them listed alone, the device tells them apart at run
+  time with the platform's own signal: on Android the screen's smallest width (600 dp and over is a tablet), which the host reads and
+  which enables the dream through a `values-sw600dp` resource; on iOS the device's idiom (an iPad is a tablet). Mention's TV app sets
+  `"on": ["tv"]`.
 
 `Package.bloom` says the same with `screensaver: Screensaver(screen: "…", idle: 300, system: true)` in `App(…)`.
 
-The toolchain holds it before anything is built: `idle` under 60 is B0811; a file that is not there, one in the routes folder, one that
+The toolchain holds it before anything is built: `idle` under 60 is B0811; an unknown or empty `on` is B0871; a file that is not there, one in the routes folder, one that
 declares no `Screensaver` view, or a `Screensaver` that takes a prop with no default is B0870.
 
 ```swift

@@ -22,3 +22,7 @@ section: Added
 - `ScreensaverSettings.shared` (standard library): `isEnabled`, observable, and `setEnabled(_:)`, the person's choice to turn the app's
   own screensaver off, kept for the app on the device (on by default); off, the in-app host never starts. The system's dream is the
   system's to turn off.
+- `app.screensaver.on`: the form factors the screensaver runs on (`"tv"`, `"phone"`, `"tablet"`, `"desktop"`, `"web"`; every one by
+  default), the in-app host and the dream alike: `"on": ["tv"]` gives the TV bundle both and the phone build, the web and iOS none. One
+  of phone and tablet alone is told apart on the device (Android's smallest width, 600 dp and over a tablet; iOS's idiom). B0871 for an
+  unknown or empty entry.

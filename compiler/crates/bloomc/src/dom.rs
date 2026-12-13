@@ -539,11 +539,13 @@ fn compile_page(
 }
 
 /// The file of the app's screensaver the page compiles (`app.screensaver.screen`, its `.web.bloom` alternative first), where the app has one
-/// and the page is the app's (no `--view`).
+/// that runs on the web (`app.screensaver.on`) and the page is the app's (no `--view`).
 pub(crate) fn screensaver_entry(package: &Package, options: &DomOptions) -> Option<PathBuf> {
     if options.view.is_some() {
         return None;
     }
+    // Only where it runs on the web (`app.screensaver.on`).
+    package.manifest.app.screensaver.as_ref().filter(|s| s.runs_on("web"))?;
     bloom_lang::screensaver::file(&package.root, &package.manifest).map(|file| web_alternative(&file))
 }
 
@@ -1448,6 +1450,53 @@ mod tests {
             std::fs::write(path, text).unwrap();
         }
         Package::load(&root).unwrap()
+    }
+
+    /// The app's screensaver is the page's own entry only where it runs on the web (`app.screensaver.on`): the entry starts its host and
+    /// loads its view when it shows; with `"on": ["tv"]` the page has neither.
+    #[test]
+    fn the_page_starts_the_screensaver_only_where_it_runs_on_the_web() {
+        let entry = |tag: &str, on: &str| {
+            let root =
+                std::env::temp_dir().join(format!("bloom-dom-screensaver-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            for (path, text) in [
+                (
+                    "bloom.json".to_string(),
+                    format!(
+                        "{{ \"name\": \"Watch\", \"platforms\": [\"web\"], \"app\": {{ \"screensaver\": {{ \"screen\": \"screensaver/index.bloom\", \"idle\": 240{on} }} }} }}\n"
+                    ),
+                ),
+                (
+                    "app/index.bloom".into(),
+                    "public struct Home: View {\n  public var body: some View { Text(\"h\") }\n}\n".into(),
+                ),
+                (
+                    "screensaver/index.bloom".into(),
+                    "public struct Screensaver: View {\n  public var body: some View { Text(\"z\") }\n}\n"
+                        .into(),
+                ),
+            ] {
+                let path = root.join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            }
+            let package = Package::load(&root).unwrap();
+            let options = DomOptions { jobs: 1, view: None, dev: true, base: "/".into() };
+            let (file, view) = entry_view(&package, None).unwrap();
+            let files = page_files(&package, &options, &file, &view, None, None).unwrap();
+            let _ = std::fs::remove_dir_all(&root);
+            files.into_iter().find(|(path, _)| path == "entry.ts").unwrap().1
+        };
+        let every = entry("every", "");
+        assert!(
+            every.contains("startScreensaver(() => import(\"./screensaver/index.bloom\").then((m) => m.Screensaver), { idle: 240, system: false, dev: true });"),
+            "{every}"
+        );
+        let web = entry("web", ", \"on\": [\"tv\", \"web\"]");
+        assert!(web.contains("startScreensaver("), "{web}");
+        let tv = entry("tv", ", \"on\": [\"tv\"]");
+        assert!(!tv.contains("startScreensaver") && !tv.contains("screensaver/index.bloom"), "{tv}");
     }
 
     /// The page's modules are compiled, and a module of the package it does not reach is neither

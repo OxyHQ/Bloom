@@ -591,6 +591,9 @@ pub struct ScreensaverSettings {
     pub idle: u32,
     /// `system: true`: the same view is also the platform's screensaver where it has one (an Android `DreamService`).
     pub system: bool,
+    /// `on: ["tv"]`: the form factors it runs on ([`ScreensaverSettings::FORM_FACTORS`], the spec's `screensaverFormFactor`), the
+    /// app's host and `system`'s alike; every one by default.
+    pub on: Vec<String>,
 }
 
 impl ScreensaverSettings {
@@ -600,6 +603,22 @@ impl ScreensaverSettings {
     pub const MIN_IDLE: u32 = 60;
     /// The idle when the app says none (`spec.screensaver.idle`), in seconds.
     pub const DEFAULT_IDLE: u32 = 300;
+
+    /// The form factors a screensaver may run on (the spec's `screensaverFormFactor`).
+    pub fn form_factors() -> &'static [&'static str] {
+        crate::ui::token_set("screensaverFormFactor").unwrap_or(&[])
+    }
+
+    /// Whether it runs on [form_factor] (`"tv"`, `"phone"`, `"tablet"`, `"desktop"`, `"web"`).
+    pub fn runs_on(&self, form_factor: &str) -> bool {
+        self.on.iter().any(|f| f == form_factor)
+    }
+
+    /// Of a build covering [covered] (an Android phone build: `["phone", "tablet"]`), the form factors it runs on there; none, and the
+    /// build has no screensaver.
+    pub fn on_of<'a>(&self, covered: &[&'a str]) -> Vec<&'a str> {
+        covered.iter().copied().filter(|f| self.runs_on(f)).collect()
+    }
 }
 
 /// A file of an Android project's `res/`: copied from the package, scaled from one of its PNGs, or
@@ -2427,7 +2446,7 @@ impl Eval<'_> {
             );
             return None;
         }
-        let mut args = self.labeled(value, "Screensaver", None, &["screen", "idle", "system"])?;
+        let mut args = self.labeled(value, "Screensaver", None, &["screen", "idle", "system", "on"])?;
         let (screen, span) =
             self.required(&mut args, "screen", "Screensaver").and_then(|v| self.string(v, "`screen:`"))?;
         let path = Path::new(&screen);
@@ -2479,7 +2498,53 @@ impl Eval<'_> {
                 false
             }
         };
-        Some(ScreensaverSettings { screen, idle, system })
+        let known = ScreensaverSettings::form_factors();
+        let mut on: Vec<String> = Vec::new();
+        match self.take(&mut args, "on") {
+            None => on = known.iter().map(|f| f.to_string()).collect(),
+            Some(v) => {
+                let span = v.span;
+                if let Some((items, _)) = self.array(v, "`on:`") {
+                    for item in items {
+                        let written = match &item.value {
+                            Value::Str(s) => Some(s.clone()),
+                            Value::Call { name, member: true, args: None } => Some(name.clone()),
+                            _ => None,
+                        };
+                        match written {
+                            Some(f) if known.contains(&f.as_str()) => {
+                                if !on.contains(&f) {
+                                    on.push(f);
+                                }
+                            }
+                            _ => self.error(
+                                Diagnostic::error(
+                                    "B0871",
+                                    item.span,
+                                    "`on:` names a form factor the screensaver runs on",
+                                )
+                                .label(format!("expected one of {}", known.join(", ")))
+                                .help("write `\"on\": [\"tv\"]`, or leave `on` out for every form factor")
+                                .toolchain(SPEC),
+                            ),
+                        }
+                    }
+                    if on.is_empty() {
+                        self.error(
+                            Diagnostic::error(
+                                "B0871",
+                                span,
+                                "`on:` is empty: the screensaver would run nowhere",
+                            )
+                            .label("at least one form factor")
+                            .help("name where it runs, `\"on\": [\"tv\"]`, or remove `screensaver`")
+                            .toolchain(SPEC),
+                        );
+                    }
+                }
+            }
+        }
+        Some(ScreensaverSettings { screen, idle, system, on })
     }
 
     /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.

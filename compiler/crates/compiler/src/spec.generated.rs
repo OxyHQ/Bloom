@@ -207,6 +207,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("scrollAnchor", &["top", "bottom"]),
     ("keyboardNavigation", &["rows"]),
     ("moveCommandDirection", &["up", "down", "left", "right"]),
+    ("screensaverFormFactor", &["tv", "phone", "tablet", "desktop", "web"]),
     ("scrollbarSide", &["end", "start"]),
     ("scrollbarSize", &["sm", "md"]),
     ("scrollSurfaceStyle", &["primary", "secondary", "full"]),

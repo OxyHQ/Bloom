@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 struct Built {
     manifest: String,
+    /// `res/values/bloom_screensaver.xml` and `res/values-sw600dp/…`: whether the dream runs on a phone and on a tablet.
+    dream_enabled: (Option<String>, Option<String>),
     activity: String,
     dream: Option<String>,
     kotlin: String,
@@ -80,6 +82,10 @@ fn build(root: &Path, tv: bool) -> Built {
         .collect();
     Built {
         manifest: std::fs::read_to_string(out.join("app/src/main/AndroidManifest.xml")).expect("manifest"),
+        dream_enabled: (
+            std::fs::read_to_string(out.join("app/src/main/res/values/bloom_screensaver.xml")).ok(),
+            std::fs::read_to_string(out.join("app/src/main/res/values-sw600dp/bloom_screensaver.xml")).ok(),
+        ),
         activity: file("MainActivity.kt").expect("MainActivity.kt"),
         dream: file("ScreensaverDream.kt"),
         std_externs: file("ScreensaverSettingsExterns.kt").is_some(),
@@ -228,4 +234,64 @@ fn what_is_wrong_with_the_screensaver_is_said_before_the_build() {
         ),
     );
     assert!(props.contains("B0870") && props.contains("takes `title`"), "{props}");
+}
+
+#[test]
+fn on_tv_alone_the_tv_bundle_has_the_host_and_the_dream_and_the_phone_build_neither() {
+    let root = package("on-tv", ", \"system\": true, \"on\": [\"tv\"]", Some(SCREENSAVER));
+    let phone = build(&root, false);
+    let tv = build(&root, true);
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(
+        tv.activity.contains("so.oxy.bloom.ui.BloomScreensaverHost(300, screensaver = "),
+        "{}",
+        tv.activity
+    );
+    assert!(
+        tv.manifest
+            .contains("<service android:name=\".ScreensaverDream\" android:exported=\"true\" android:label="),
+        "{}",
+        tv.manifest
+    );
+    assert!(tv.dream.is_some());
+    assert_eq!(tv.dream_enabled, (None, None));
+
+    assert!(
+        !phone.activity.contains("BloomScreensaverHost") && !phone.activity.contains("debugIntent"),
+        "{}",
+        phone.activity
+    );
+    assert!(!phone.manifest.contains("DreamService"), "{}", phone.manifest);
+    assert!(phone.dream.is_none());
+    // Its input still goes through Bloom's one entry.
+    assert!(phone.activity.contains("so.oxy.bloom.ui.BloomInput.key(this, event)"), "{}", phone.activity);
+}
+
+#[test]
+fn on_tablets_alone_the_phone_build_tells_them_apart_by_the_smallest_width() {
+    let root = package("on-tablet", ", \"system\": true, \"on\": [\"tablet\", \"web\"]", Some(SCREENSAVER));
+    let phone = build(&root, false);
+    let tv = build(&root, true);
+    let _ = std::fs::remove_dir_all(&root);
+
+    // The host runs on a tablet only (600 dp and over), and so does the dream (enabled by `values-sw600dp`).
+    assert!(
+        phone.activity.contains("BloomScreensaverHost(300, formFactor = \"tablet\", screensaver = "),
+        "{}",
+        phone.activity
+    );
+    assert!(
+        phone.manifest.contains("android:enabled=\"@bool/bloom_screensaver_dream\""),
+        "{}",
+        phone.manifest
+    );
+    let (phones, tablets) = phone.dream_enabled;
+    assert!(phones.is_some_and(|v| v.contains(">false<")) && tablets.is_some_and(|v| v.contains(">true<")));
+    // Not on a TV.
+    assert!(
+        !tv.activity.contains("BloomScreensaverHost") && !tv.manifest.contains("DreamService"),
+        "{}",
+        tv.activity
+    );
 }

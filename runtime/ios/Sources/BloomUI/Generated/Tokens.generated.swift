@@ -3144,6 +3144,18 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .document }
   }
 
+  /// `screensaverFormFactor`: 5 token(s).
+  public enum ScreensaverFormFactor: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case tv = "tv"
+    case phone = "phone"
+    case tablet = "tablet"
+    case desktop = "desktop"
+    case web = "web"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .tv }
+  }
+
   /// `screenScroll`: 3 token(s).
   public enum ScreenScroll: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case auto = "auto"

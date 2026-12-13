@@ -493,6 +493,13 @@
               "type": "boolean",
               "default": false,
               "description": "Also the system's screensaver where the platform has one (Android's dreams: Android TV's screensaver settings, a phone or tablet while it charges or is docked)."
+            },
+            "on": {
+              "type": "array",
+              "items": { "enum": ["tv", "phone", "tablet", "desktop", "web"] },
+              "uniqueItems": true,
+              "minItems": 1,
+              "description": "The form factors it runs on, the app's host and `system`'s alike; every one by default. One Android build covers phones and tablets: one of them alone is told apart on the device by its smallest width (600 dp and over is a tablet)."
             }
           }
         },

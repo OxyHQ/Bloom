@@ -299,11 +299,20 @@ object BloomInput {
 /**
  * The in-app host (the generated `MainActivity` draws it around the app's root): [content] as it is, and over it, once [idleSeconds] have
  * passed with no input while the app is in front and nothing keeps it awake, [screensaver] in a window of its own, until any input.
- * The person's accessibility timeout (Android's "time to take action") lengthens the idle.
+ * The person's accessibility timeout (Android's "time to take action") lengthens the idle. [formFactor] (`"phone"`, `"tablet"`) is the
+ * one of the build's two it runs on (`app.screensaver.on`), told apart by the screen's smallest width (600 dp and over is a tablet);
+ * null, both.
  */
 @Composable @androidx.compose.ui.UiComposable
-fun BloomScreensaverHost(idleSeconds: Int, screensaver: @Composable () -> Unit, content: @Composable () -> Unit) {
+fun BloomScreensaverHost(
+  idleSeconds: Int,
+  formFactor: String? = null,
+  screensaver: @Composable () -> Unit,
+  content: @Composable () -> Unit,
+) {
   content()
+  val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
+  if (formFactor != null && (formFactor == "tablet") != tablet) return
   DisposableEffect(Unit) {
     BloomScreensaver.hosts++
     onDispose { BloomScreensaver.hosts-- }

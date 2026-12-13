@@ -162,9 +162,21 @@ private struct IdleInputInstaller: UIViewRepresentable {
 
 private struct ScreensaverHost<Saver: View>: ViewModifier {
   let idle: Double
+  /// The one of the build's form factors it runs on (`"phone"`, `"tablet"`, `app.screensaver.on`); nil, both.
+  let formFactor: String?
   let screensaver: () -> Saver
   @ObservedObject private var model = BloomScreensaver.shared
   @Environment(\.scenePhase) private var phase
+
+  /// Whether this device is one it runs on: an iPad is a tablet.
+  private var runsHere: Bool {
+    guard let formFactor else { return true }
+    #if canImport(UIKit)
+    return (UIDevice.current.userInterfaceIdiom == .pad) == (formFactor == "tablet")
+    #else
+    return formFactor == "tablet"
+    #endif
+  }
 
   func body(content: Content) -> some View {
     content
@@ -188,11 +200,11 @@ private struct ScreensaverHost<Saver: View>: ViewModifier {
       }
       .onAppear {
         model.idle = idle
-        model.active = phase == .active
+        model.active = runsHere && phase == .active
         model.input()
       }
       .onChange(of: phase) { _, now in
-        model.active = now == .active
+        model.active = runsHere && now == .active
         if now == .active { model.input() } else { model.schedule() }
       }
   }
@@ -201,8 +213,10 @@ private struct ScreensaverHost<Saver: View>: ViewModifier {
 extension View {
   /// The app's in-app screensaver host (the generated `@main` puts it around the app): [screensaver] over everything after [idle]
   /// seconds without input while the scene is active and nothing keeps it awake.
-  public func bloomScreensaverHost<Saver: View>(idle: Double, @ViewBuilder _ screensaver: @escaping () -> Saver) -> some View {
-    modifier(ScreensaverHost(idle: idle, screensaver: screensaver))
+  public func bloomScreensaverHost<Saver: View>(
+    idle: Double, formFactor: String? = nil, @ViewBuilder _ screensaver: @escaping () -> Saver
+  ) -> some View {
+    modifier(ScreensaverHost(idle: idle, formFactor: formFactor, screensaver: screensaver))
   }
 
   /// `.keepAwake(value)`: while the view is drawn and [value] holds, the screen stays on and the screensaver waits.
