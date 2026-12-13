@@ -369,8 +369,8 @@ internal fun <T : Identifiable> PagedList(
       ),
     prefetchState = prefetch,
   ) { constraints ->
-    val w = constraints.maxWidth
-    val h = constraints.maxHeight
+    val w = constraints.fillWidth()
+    val h = constraints.fillHeight()
     state.pageWidth = w
     state.pageHeight = h
     val count = provider.itemCount

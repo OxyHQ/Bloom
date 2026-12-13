@@ -757,7 +757,8 @@ internal fun TabCapsule(
     if (bare && hovered != null) {
       Box(Modifier.offset(x = m.rowPad + item * hovered).width(item).layout { measurable, constraints ->
         val chip = measurable.measure(constraints.copy(minWidth = 0, maxWidth = maxOf(constraints.maxWidth, 160.dp.roundToPx()), minHeight = 0))
-        layout(constraints.maxWidth, 0) { chip.place((constraints.maxWidth - chip.width) / 2, -chip.height - 8.dp.roundToPx()) }
+        val w = constraints.fillWidth(chip.width)
+        layout(w, 0) { chip.place((w - chip.width) / 2, -chip.height - 8.dp.roundToPx()) }
       }.clearAndSetSemantics {}) {
         BasicText(items[hovered].title, Modifier.background(Colors.foreground, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 5.dp),
           style = Font.caption2.copy(fontFamily = BloomFonts.sans(), color = Colors.background, fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
@@ -1290,7 +1291,7 @@ fun TopToolbar(
               // Written as it is measured (the screen measures its toolbar before its content): its room below the band.
               val room = if (height == 0) 0 else height - above
               if (accessoryRoom != null && accessoryRoom.intValue != room) accessoryRoom.intValue = room
-              layout(constraints.maxWidth, height) { if (height > 0) inner.placeRelative(side, above) }
+              layout(constraints.fillWidth(inner.width + 2 * side), height) { if (height > 0) inner.placeRelative(side, above) }
             },
         ) { accessory() }
       }
@@ -1663,7 +1664,8 @@ private fun GroupSegments(content: @Composable () -> Unit) {
     val placeables = measurables.map { it.measure(loose) }
     val divider = 1.dp.roundToPx()
     val width = placeables.sumOf { it.width } + divider * (placeables.size - 1).coerceAtLeast(0)
-    val h = constraints.maxHeight
+    // The group's height (its Row's `height(chromeControl)`); an intrinsic query has none, and then the tallest segment's.
+    val h = constraints.fillHeight(placeables.maxOfOrNull { it.height } ?: 0)
     cuts.clear()
     layout(width, h) {
       var x = 0

@@ -1132,7 +1132,7 @@ private fun Layer(shown: () -> Boolean, inFront: Boolean, key: Any? = null, cont
     // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
     Modifier.screenFocus(inFront, focus, key).layout { measurable, constraints ->
       if (!shown()) {
-        layout(constraints.maxWidth, constraints.maxHeight) {}
+        layout(constraints.fillWidth(), constraints.fillHeight()) {}
       } else {
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -1445,7 +1445,7 @@ private fun <T : Any> TabPages(
             val placeable = measurable.measure(constraints)
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
           } else {
-            layout(constraints.maxWidth, constraints.maxHeight) {}
+            layout(constraints.fillWidth(), constraints.fillHeight()) {}
           }
         }
         val outer = LocalLayerVisible.current

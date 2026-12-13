@@ -227,7 +227,7 @@ private fun MenuRows(content: @Composable () -> Unit) {
       ys[i] = y
       y += placeables[i].height
     }
-    layout(constraints.maxWidth, y) {
+    layout(constraints.fillWidth(placeables.maxOfOrNull { it.width } ?: 0), y) {
       for (i in placeables.indices) placeables[i].place(0, ys[i])
     }
   }

@@ -424,8 +424,8 @@ private fun MeterTrack(
         content = { shares.forEachIndexed { i, share -> if (share > 0f) Box(Modifier.background(colors[i])) } },
         modifier = Modifier.fillMaxWidth().fillMaxHeight(),
       ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
+        val width = constraints.fillWidth()
+        val height = constraints.fillHeight()
         val drawn = shares.filter { it > 0f }
         var x = 0
         var reached = 0f

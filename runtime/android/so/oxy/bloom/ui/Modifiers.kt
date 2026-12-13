@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
@@ -1162,6 +1163,18 @@ fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
 
 /** `.padding(n)` of an `Int` the view computes as it renders: points. */
 fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)
+
+/**
+ * The width a layout that fills its room lays out at: the parent's bound when it has one, else [content] (what its children need, at
+ * least the parent's minimum). A width is unbounded in a row that scrolls and in every intrinsic query (`IntrinsicSize`, a `FlowRow`,
+ * a parent that asks its children's widths before it measures them), and `layout()` throws for `Constraints.Infinity`: a group of
+ * buttons that laid out at `constraints.maxHeight` closed Mention 2.3.0 on every profile with one. Never pass `constraints.maxWidth`
+ * or `constraints.maxHeight` to `layout()` or `Constraints.fixed()` unchecked; `native_layout_bounds.rs` keeps it so.
+ */
+internal fun Constraints.fillWidth(content: Int = 0): Int = if (hasBoundedWidth) maxWidth else content.coerceAtLeast(minWidth)
+
+/** The height a layout that fills its room lays out at: the bound when there is one, else [content] (see [fillWidth]). */
+internal fun Constraints.fillHeight(content: Int = 0): Int = if (hasBoundedHeight) maxHeight else content.coerceAtLeast(minHeight)
 
 /**
  * The view takes at most [fraction] of the width its parent gives it, plus [extra] (never more than the parent's): a bubble's four fifths,

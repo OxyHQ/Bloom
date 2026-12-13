@@ -137,8 +137,8 @@ fun Pager(
         },
       ),
   ) { measurables, constraints ->
-    val w = constraints.maxWidth
-    val h = constraints.maxHeight
+    val w = constraints.fillWidth()
+    val h = constraints.fillHeight()
     width = w
     count = measurables.size
     val pages = measurables.map { it.measure(Constraints.fixed(w, h)) }
