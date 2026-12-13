@@ -24,7 +24,7 @@ StoriesTray(
   menu: [StoryMenuAction(id: "mute", label: "Mute"), StoryMenuAction(id: "report", label: "Report", destructive: true)],
   onAdd: { openCamera() },          // Android and iOS only (see "Making a story")
   onSeen: { user, item in markSeen(user, item) },
-  onReply: { user, item, words in reply(user, item, words) },
+  onReply: { user, item, words in await reply(user, item, words) },   // whether it went
   onReact: { user, item, emoji in react(user, item, emoji) },
 )
 ```
@@ -47,9 +47,9 @@ The component reads nothing from the network: the app hands it its people and he
 | Callback | Told |
 | --- | --- |
 | `onSeen(user, item)` | each item shown |
-| `onReply(user, item, words)` | a reply sent from the field |
+| `onReply(user, item, words) async -> Bool` | a reply sent from the field, and whether it went: one that did not keeps its words in the field, marked "Not sent" with a retry, so a reply is never lost |
 | `onReact(user, item, emoji)` | a quick reaction |
-| `onLike(user, item)`, `onShare(user, item)` | the heart (filled while the item is `liked`, and at once when pressed: the viewer keeps the press) and send beside the field |
+| `onLike(user, item)`, `onShare(user, item)` | the heart and send beside the field. The heart drawn is the item's `liked` as the app has it now (`storyItemLiked`): the app marks it at once, through a `Mutation`'s optimistic edit, and the `Mutation` puts it back when the server refuses, so the heart never says what the server does not hold. Send is drawn only with an `onShare` |
 | `onMenu(user, item, action)` | an action of the "…" menu |
 | `onViewers(user, item)` | "Seen by" on the reader's own story |
 | `onOverlay(user, item, overlay)` | a link or a mention pressed |
@@ -123,14 +123,19 @@ person in front loads under the current one. Each item shown is reported once th
 backdrop, its glass the ring or cover pressed (`.glassID(front, scope)`, the surface's `@Namespace` handed on as a `Namespace`) and the
 story's card growing out of it (`StoryViewer`'s `.matchedGeometry`). No surface builds a sheet of its own.
 
-The viewer shows the people as they were when it opened (`StoriesTray` and `StoryRingButton` hand it a copy taken at the press): the
-app's seen marks and hearts while it is open change the tray's rings, never the story in front, whose bar keeps its place and whose
-hold is kept. Keep the tray itself in place while the data changes: an app that draws it inside a branch on a value it reads anew
+The viewer shows the people it opened with as the app has them now (`storyLive`): a story deleted leaves it and a reveal unlocked
+shows, while the app's seen marks and hearts change the tray's rings and the heart, never the story in front, whose bar keeps its
+place and whose hold is kept (`storyKept`). Keep the tray itself in place while the data changes: an app that draws it inside a branch on a value it reads anew
 each time (`if let me = reader { tray(me) }`, with the reader built at each read) draws a new tray, and the viewer it holds open goes
 with it; branch on a yes or no and hand the values in as the tray's arguments.
 
 **Accessibility.** The tap zones are buttons ("Previous story", "Next story"), the progress row reads "Story 2 of 5", every control
 is named, the pager answers the screen reader's page actions. Under reduced motion the cube fades.
+
+**A story by its address.** `StoryLinkViewer(content:user:itemId:…)` is the same viewer in the same presentation, opened at one story
+among its person's others (`StoryViewer(startItem:)`, `storyStart(_:userID:itemID:)`), for an app's `/stories/<id>`: it rises over the
+page the app puts under it (`content`) and its close is the app's (`onClose`). It takes the viewer's callbacks; `responses: false`
+draws no reply field (a reader who is signed out).
 
 ## Highlights
 

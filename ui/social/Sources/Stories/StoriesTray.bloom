@@ -5,7 +5,7 @@
 //
 // The viewer turns through the people it opened with, in that order, each as the app has them now (`storyLive`): a story deleted
 // leaves it, a reveal unlocked shows, a person muted is stepped past. Seen marks and hearts made while it is open change nothing it
-// draws (`storyKept`; it keeps its hearts itself); the tray's rings follow `users` at once.
+// draws again (`storyKept`; the heart reads `users` itself); the tray's rings follow `users` at once.
 
 import lazy { StoryViewer } from "./StoryViewer"
 
@@ -41,7 +41,8 @@ public struct StoriesTray: View {
   /// Make a story (`STORY_CREATION`): the reader's own tile pressed with no story yet.
   public var onAdd: (() -> Void)? = none
   public var onSeen: ((String, String) -> Void)? = none
-  public var onReply: ((String, String, String) -> Void)? = none
+  /// A reply sent; whether it went (one that did not keeps its words in the field, with a retry).
+  public var onReply: ((String, String, String) async -> Bool)? = none
   public var onReact: ((String, String, String) -> Void)? = none
   public var onLike: ((String, String) -> Void)? = none
   public var onShare: ((String, String) -> Void)? = none
