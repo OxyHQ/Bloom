@@ -161,6 +161,51 @@ jobs:
           fi
           node scripts/check-docs.mjs --changes HEAD^
 
+  # The apps that build on Bloom, each one's main (Gemies' app on its bloom branch), checked against this
+  # pull request or merge group (scripts/check-apps-against-bloom.sh): the inverse of the apps' own
+  # check-bloom-against-origin. A Bloom change that breaks an app's main never lands (Bloom#2046 changed
+  # the stories viewer's onReply under Mention and broke every Mention build until Mention followed); one
+  # an app must follow keeps the old API beside the new until the app has moved. A pull request that
+  # touches nothing an app compiles (docs, CI, the editor tools) passes at once.
+  apps:
+    name: The apps against this Bloom
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Whether this change reaches the apps
+        id: reach
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          base="${BASE:-HEAD^}"
+          git fetch -q --depth 1 origin "$base" 2>/dev/null || true
+          if git diff --name-only "$base" HEAD | grep -qE '^(ui|stdlib|compiler|runtime|Cargo\.(toml|lock))/?'; then
+            echo "check=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "check=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing the apps compile changed."
+          fi
+      - name: Rust toolchain for the language compiler
+        if: steps.reach.outputs.check == 'true'
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+      - name: Build the compiler's binary
+        if: steps.reach.outputs.check == 'true'
+        run: cd compiler && cargo build -p bloomc --bins --locked
+      - name: Mention, Gemies, Allo and oxy check against this Bloom
+        if: steps.reach.outputs.check == 'true'
+        env:
+          BLOOM: target/debug/bloom
+        run: scripts/check-apps-against-bloom.sh
+
   # Seldon-first routing (OxyHQ/oxy docs/engineering/build-and-deploy.md,
   # "Seldon-first routing"; the router is OxyHQ/oxy-infra runbook 70). The
   # heavy jobs (build, language, android) run on the
@@ -666,6 +711,7 @@ jobs:
         provenance,
         scope,
         docs,
+        apps,
         build,
         build-rescue,
         language,
@@ -737,6 +783,13 @@ jobs:
           case "$EVENT_NAME" in
             pull_request | merge_group) [ "$docs" = success ] || failures+=("the docs guard did not pass: $docs") ;;
             *) [ "$docs" = skipped ] || failures+=("the docs guard ran on $EVENT_NAME: $docs") ;;
+          esac
+
+          # The apps against this Bloom (scripts/check-apps-against-bloom.sh) likewise: a change that breaks an app's main never lands.
+          apps="$(jq -r '.apps.result' <<<"$RESULTS")"
+          case "$EVENT_NAME" in
+            pull_request | merge_group) [ "$apps" = success ] || failures+=("the apps do not check against this Bloom: $apps") ;;
+            *) [ "$apps" = skipped ] || failures+=("the apps check ran on $EVENT_NAME: $apps") ;;
           esac
 
           for job in build language android; do
