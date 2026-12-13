@@ -96,6 +96,9 @@ public struct SecureField: View {
   private var onSubmitAction: (@MainActor () -> Void)?
   private var focusOnAppear = false
   private var limit: Int?
+  /// `.font(…)`, `.textAlign(…)`: the words typed, as `TextField`'s.
+  private var type = BloomInk()
+  private var alignment: Tokens.TextAlign?
   @State private var revealed = false
   @FocusState private var focused: Bool
   @Environment(\.bloomPalette) private var palette
@@ -118,7 +121,8 @@ public struct SecureField: View {
           SwiftUI.SecureField(label, text: bound, prompt: shown)
         }
       }
-      .font(BloomTextStyle.step(.body).font)
+      .font(type.fieldStyle.font)
+      .multilineTextAlignment(alignment?.lines ?? .leading)
       .foregroundStyle(palette.color(.foreground))
       .focused($focused)
       .submitLabel(bloomSubmitLabel(submit))
@@ -140,6 +144,9 @@ public struct SecureField: View {
   }
 
   public func placeholder(_ value: String) -> Self { var f = self; f.prompt = value; return f }
+  public func bloomFont(_ value: Tokens.Font) -> Self { var f = self; f.type.setFont(value); return f }
+  public func bloomFont(_ points: Double) -> Self { var f = self; f.type.pointSize = points; return f }
+  public func textAlign(_ value: Tokens.TextAlign) -> Self { var f = self; f.alignment = value; return f }
   public func shape(_ value: Tokens.FieldShape) -> Self { var f = self; f.fieldShape = value; return f }
   public func floatingLabel(_ value: Bool = true) -> Self { var f = self; f.floating = value; return f }
   public func revealable(_ value: Bool = true) -> Self { var f = self; f.canReveal = value; return f }

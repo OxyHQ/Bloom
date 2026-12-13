@@ -3636,7 +3636,8 @@
         "onKeyCommand",
         "multiline",
         "editable",
-        "shape"
+        "shape",
+        "textAlign"
       ],
       "size": "controlSize",
       "shape": "fieldShape"

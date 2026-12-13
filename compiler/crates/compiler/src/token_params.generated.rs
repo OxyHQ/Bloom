@@ -289,6 +289,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "textField.textContentType(textContentType)", constructor: "TextField", call: "TextField().textContentType(@)", sets: &["textContentType"], tokens: &[], opacity: false },
     TokenParam { label: "textField.submitLabel(submitLabel)", constructor: "TextField", call: "TextField().submitLabel(@)", sets: &["submitLabel"], tokens: &[], opacity: false },
     TokenParam { label: "textField.shape(shape: fieldShape)", constructor: "TextField", call: "TextField().shape(@)", sets: &["fieldShape"], tokens: &[], opacity: false },
+    TokenParam { label: "textField.textAlign(textAlign)", constructor: "TextField", call: "TextField().textAlign(@)", sets: &["textAlign"], tokens: &[], opacity: false },
     TokenParam { label: "textEditor.size(size: controlSize)", constructor: "TextEditor", call: "TextEditor().size(@)", sets: &["controlSize"], tokens: &[], opacity: false },
     TokenParam { label: "textEditor.resize(textareaResize)", constructor: "TextEditor", call: "TextEditor().resize(@)", sets: &["textareaResize"], tokens: &[], opacity: false },
     TokenParam { label: "textEditor.keyboard(keyboard)", constructor: "TextEditor", call: "TextEditor().keyboard(@)", sets: &["keyboard"], tokens: &[], opacity: false },

@@ -1,0 +1,13 @@
+// A code typed into a box of its own (Oxy's device approval): the field's `.font`s (a size and a face) and `.textAlign` set the
+// words typed.
+struct CodeBox: View {
+  @State private var code: String = ""
+  var body: some View {
+    VStack(spacing: .md) {
+      TextField($code, "Code").font("24").font(.mono).textAlign(.center).placeholder("XXXX-XXXX")
+      TextField($code, "Title").font(.title2)
+      SecureField($code, "Pin").font(.mono)
+      TextField($code, "Plain")
+    }
+  }
+}

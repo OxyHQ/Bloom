@@ -36,6 +36,10 @@ public struct TextField: View {
   private var keyCommand: (@MainActor (String) -> Bool)?
   /// `.focused($typing)`: the field's focus, both ways (the app's Bool, SwiftUI's focus state kept equal to it).
   private var focusBinding: Binding<Bool>?
+  /// `.font("24")`, `.font(.title2)`, `.font(.mono)`: the words typed and the prompt in that size or step and face, the body's by default.
+  private var type = BloomInk()
+  /// `.textAlign(.center)`: where the words typed sit in the field.
+  private var alignment: Tokens.TextAlign?
   @FocusState private var focused: Bool
   @Environment(\.bloomPalette) private var palette
 
@@ -60,7 +64,8 @@ public struct TextField: View {
         SwiftUI.TextField(label, text: bound, prompt: shown)
       }
     }
-    .font(BloomTextStyle.step(.body).font)
+    .font(type.fieldStyle.font)
+    .multilineTextAlignment(alignment?.lines ?? .leading)
     .foregroundStyle(palette.color(.foreground))
     .focused($focused)
     .submitLabel(bloomSubmitLabel(submit))
@@ -90,6 +95,9 @@ public struct TextField: View {
     .onChange(of: focusBinding?.wrappedValue ?? false) { _, want in if focused != want { focused = want } }
   }
 
+  public func bloomFont(_ value: Tokens.Font) -> Self { var f = self; f.type.setFont(value); return f }
+  public func bloomFont(_ points: Double) -> Self { var f = self; f.type.pointSize = points; return f }
+  public func textAlign(_ value: Tokens.TextAlign) -> Self { var f = self; f.alignment = value; return f }
   public func placeholder(_ value: String) -> Self { var f = self; f.prompt = value; return f }
   /// `.placeholder(none)`: no hint in the empty field (not even the label's).
   @_disfavoredOverload public func placeholder(_ value: String?) -> Self { var f = self; f.prompt = value ?? ""; return f }
@@ -133,6 +141,21 @@ public struct TextField: View {
   public func trailingIcon(_ value: Glyph?) -> Self { var f = self; f.trailingGlyph = value; return f }
   /// `.size(…)`: the shell keeps the field's 36 (Kotlin's field is one size on a phone).
   public func size(_ value: Tokens.ControlSize) -> Self { self }
+}
+
+extension BloomInk {
+  /// `.font(…)` on a field: a face keeps the size, a size or a step replaces the one before.
+  mutating func setFont(_ value: Tokens.Font) {
+    if value.isFace { face = value } else { font = value; pointSize = nil }
+  }
+
+  /// The words typed in a field and its prompt: its `.font` over the body's (a size, a step, a face that keeps the size), as a
+  /// text's own.
+  var fieldStyle: BloomTextStyle {
+    var style = BloomTextStyle.step(font ?? .body)
+    if let pointSize { style.size = pointSize }
+    return style.inFace(face)
+  }
 }
 
 /// `.keyboard(.emailAddress)`: the system keyboard for the field's text.
