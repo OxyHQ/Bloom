@@ -187,7 +187,7 @@ test('a floating panel is the same glass under the overlay’s veil and blur, mo
   }
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
   expect(css).toContain(
-    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); --glass-body: var(--glass-overlay-body); }',
+    '.bl-glass[data-bl-glass="overlay"] { --glass-veil: var(--glass-overlay-veil); --glass-body: var(--glass-overlay-body); --glass-step: 0%; }',
   );
   // Every floating panel asks for it.
   for (const file of [
@@ -203,4 +203,31 @@ test('a floating panel is the same glass under the overlay’s veil and blur, mo
     expect(
       `${file}: ${readFileSync(join(__dirname, '..', file), 'utf8').includes("'overlay')")}`,
     ).toBe(`${file}: true`);
+});
+
+test('a light glass is veiled one surface step above the page, the step the engine takes off any colour, and a dark one in its background', async () => {
+  const { buildTheme, buildThemeFromSeed, APP_COLOR_NAMES } = await import('../paint-engine/solve');
+  const { surfaceFillOn } = await import('../paint-engine/styles/surface-levels');
+  const { mixColors } = await import('../paint-engine/styles/color-contrast');
+  const sheet = STYLESHEET.replace(/\s+/g, ' ');
+  const step = (scheme: RegExp) => Number(scheme.exec(sheet)?.[1]) / 100;
+  const light = step(/:root\{[^}]*--glass-step:([\d.]+)%/);
+  expect(step(/\[data-bloom-scheme=light\]\{[^}]*--glass-step:([\d.]+)%/)).toBe(light);
+  expect(step(/\[data-bloom-scheme=dark\]\{[^}]*--glass-step:([\d.]+)%/)).toBe(0);
+  // Any colour, a preset or a seed: the veil is the fill the engine puts one step above the page (`surfaceFillOn`), so the glass reads on
+  // the page instead of lifting to white.
+  const themes = [
+    ...APP_COLOR_NAMES.slice(0, 6).map((preset) => buildTheme(preset, 'light')),
+    ...['#1d9bf0', '#ef4444', '#10b981', '#7c3aed', '#808080', '#ffffff'].map((seed) =>
+      buildThemeFromSeed(seed, 'light'),
+    ),
+  ];
+  for (const theme of themes)
+    expect(mixColors(theme.colors.background, theme.colors.text, light)).toBe(
+      surfaceFillOn(theme, theme.colors.background),
+    );
+  const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+  expect(css).toContain(
+    'var( --glass-tint, color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%)) ) calc(var(--glass-veil) * 100%)',
+  );
 });

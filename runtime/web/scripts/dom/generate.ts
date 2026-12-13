@@ -477,6 +477,7 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
     white: number;
     rollOff: number;
     veil: number;
+    step: number;
     rimAlpha: number;
   };
   const n = (x: number) => String(Math.round(x * 10000) / 10000);
@@ -495,6 +496,8 @@ export function glassVars(mode: 'light' | 'dark'): Record<string, string> {
   return {
     '--glass-body': `blur(${sigma(g.blur)}px) saturate(${n(g.saturation / slope)}) ${line(slope, offset)}`,
     '--glass-veil': n(g.veil),
+    // The veil's colour: the background moved toward the foreground by the step (one surface step above the page in light).
+    '--glass-step': `${n(g.step * 100)}%`,
     '--glass-tinted-veil': n(glass.tinted.veil),
     '--glass-overlay-veil': n(glass.overlay[mode].veil),
     // A floating panel's body: the same filter under its own, wider blur (`spec.glass.overlay.blur`), so the text behind it does not read.
@@ -530,11 +533,16 @@ package so.oxy.bloom.glassmenu.render
 object GlassTokens {
   /** The body's blur radius, dp (\`createBlurEffect\`). */
   const val BlurDp = ${f(glass.light.blur)}
-  /** The body: saturation, the levels and the roll-off; its veil is the theme's background at [VeilLight] or [VeilDark]. */
+  /**
+   * The body: saturation, the levels and the roll-off; its veil is the theme's background moved [StepLight] or [StepDark] toward the
+   * foreground, at [VeilLight] or [VeilDark].
+   */
   val Light = ${recipe(glass.light)}
   val Dark = ${recipe(glass.dark)}
   const val VeilLight = ${f(glass.light.veil)}
   const val VeilDark = ${f(glass.dark.veil)}
+  const val StepLight = ${f(glass.light.step)}
+  const val StepDark = ${f(glass.dark.step)}
   /** A tinted glass's veil of its own colour. */
   const val TintedVeil = ${f(glass.tinted.veil)}
   /** A floating panel's glass (a menu, a popover, a hover card, a sheet, a dialog): the same glass, more opaque and more blurred. */
@@ -570,9 +578,12 @@ import SwiftUI
 
 /// Bloom's one glass, the same numbers the web's \`--glass-*\` tokens and Android's \`GlassTokens\` are written from.
 public enum GlassTokens {
-  /// The veil of the theme's background over the body, light and dark; a tinted glass's own.
+  /// The veil over the body, light and dark: the theme's background moved \`stepLight\` or \`stepDark\` toward the foreground; a tinted
+  /// glass's own.
   public static let veilLight: Double = ${d(glass.light.veil)}
   public static let veilDark: Double = ${d(glass.dark.veil)}
+  public static let stepLight: Double = ${d(glass.light.step)}
+  public static let stepDark: Double = ${d(glass.dark.step)}
   public static let tintedVeil: Double = ${d(glass.tinted.veil)}
   /// A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque.
   public static let overlayVeilLight: Double = ${d(glass.overlay.light.veil)}

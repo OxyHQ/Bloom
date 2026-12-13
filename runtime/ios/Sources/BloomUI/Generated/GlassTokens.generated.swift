@@ -4,9 +4,12 @@ import SwiftUI
 
 /// Bloom's one glass, the same numbers the web's `--glass-*` tokens and Android's `GlassTokens` are written from.
 public enum GlassTokens {
-  /// The veil of the theme's background over the body, light and dark; a tinted glass's own.
-  public static let veilLight: Double = 0.2
+  /// The veil over the body, light and dark: the theme's background moved `stepLight` or `stepDark` toward the foreground; a tinted
+  /// glass's own.
+  public static let veilLight: Double = 0.72
   public static let veilDark: Double = 0.12
+  public static let stepLight: Double = 0.07
+  public static let stepDark: Double = 0
   public static let tintedVeil: Double = 0.72
   /// A floating panel's veil (a menu, a popover, a sheet, a dialog): the same glass, more opaque.
   public static let overlayVeilLight: Double = 0.85
