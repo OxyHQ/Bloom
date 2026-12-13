@@ -170,3 +170,59 @@ fn a_button_groups_segments_never_take_an_unbounded_height() {
     let body = body.split("\n}\n").next().unwrap();
     assert!(body.contains("constraints.fillHeight(placeables.maxOfOrNull { it.height } ?: 0)"));
 }
+
+/// The same on Compose: each runtime layout that fills its room, asked its width (`IntrinsicSize`, a `FlowRow`) and in a scroll, lays
+/// out without throwing, and a `ButtonGroup` asked its width keeps its own height. Run with Gradle 9.4.1 on PATH and the Android 37 SDK:
+/// cargo test -p bloom_native --test native_layout_bounds -- --ignored
+#[test]
+#[ignore = "builds a generated Android app and runs Compose on Robolectric (no emulator required)"]
+fn no_layout_throws_where_its_parent_leaves_it_no_bound() {
+    use std::{fs, process::Command};
+    let root = std::env::temp_dir().join(format!("bloom-layout-bounds-{}", std::process::id()));
+    let source = root.join("bounds");
+    fs::create_dir_all(source.join("Sources/Bounds")).unwrap();
+    fs::write(
+        source.join("Package.bloom"),
+        "let package = Package(name: \"Bounds\", platforms: [.android(26)], targets: [.app(\"Bounds\")])\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("Sources/Bounds/App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Bounds\")\n  }\n}\n",
+    )
+    .unwrap();
+    let project = root.join("generated");
+    let generate = Command::new(env!("CARGO_BIN_EXE_bloom-native"))
+        .args(["emit", "--target", "kotlin-compose"])
+        .arg(&source)
+        .args(["--std", "JSON,Core", "--android-project"])
+        .arg(&project)
+        .args(["--app-id", "org.oxy.layoutbounds"])
+        .status()
+        .expect("generate the app");
+    assert!(generate.success());
+    let app = project.join("app");
+    let gradle_file = app.join("build.gradle.kts");
+    let mut gradle = fs::read_to_string(&gradle_file).unwrap();
+    gradle.push_str(
+        r#"
+android { testOptions.unitTests.isIncludeAndroidResources = true }
+dependencies {
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.robolectric:robolectric:4.15.1")
+  testImplementation("androidx.compose.ui:ui-test-junit4:1.12.1")
+}
+"#,
+    );
+    fs::write(gradle_file, gradle).unwrap();
+    let tests = app.join("src/test/kotlin");
+    fs::create_dir_all(&tests).unwrap();
+    fs::write(tests.join("LayoutBoundsTest.kt"), include_str!("android/LayoutBoundsTest.kt")).unwrap();
+    let result = Command::new("gradle")
+        .current_dir(&project)
+        .args(["--console=plain", ":app:testDebugUnitTest"])
+        .status()
+        .expect("Gradle 9.4.1 on PATH");
+    assert!(result.success(), "generated project retained at {}", project.display());
+    fs::remove_dir_all(root).unwrap();
+}

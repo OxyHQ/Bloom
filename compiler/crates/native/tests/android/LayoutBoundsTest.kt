@@ -1,0 +1,132 @@
+package org.oxy.layoutbounds
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import so.oxy.bloom.std.Binding
+import so.oxy.bloom.std.BloomPlatform
+import so.oxy.bloom.ui.BloomThemeProvider
+import so.oxy.bloom.ui.ButtonGroup
+import so.oxy.bloom.ui.GroupedSection
+import so.oxy.bloom.ui.GroupedSectionItem
+import so.oxy.bloom.ui.Icons
+import so.oxy.bloom.ui.Meter
+import so.oxy.bloom.ui.Pager
+import so.oxy.bloom.ui.Table
+import so.oxy.bloom.ui.Text
+import so.oxy.bloom.ui.TopToolbarIconButton
+
+/**
+ * Bloom's layouts where a parent leaves them no bound: asked their width (`IntrinsicSize.Max` and `Min`, a `FlowRow`) and in a scroll's
+ * direction. A layout that lays out at `constraints.maxWidth` or `maxHeight` there throws ("Size(318 x 2147483647) is out of range"):
+ * a profile's `ButtonGroup`, asked its width in its header, closed Mention 2.3.0.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LayoutBoundsTest {
+  @get:Rule val compose = createEmptyComposeRule()
+
+  @Before fun installPlatform() = BloomPlatform.install(RuntimeEnvironment.getApplication())
+
+  private fun show(content: @Composable () -> Unit): ComposeView {
+    val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+    val view = ComposeView(activity)
+    activity.setContentView(view)
+    view.setContent { BloomThemeProvider { content() } }
+    compose.waitForIdle()
+    return view
+  }
+
+  /** Every layout of the runtime that fills its room, each in turn. */
+  private val layouts: List<Pair<String, @Composable () -> Unit>> = listOf(
+    "ButtonGroup" to {
+      ButtonGroup {
+        TopToolbarIconButton(Icons.accessibility, "One") {}
+        TopToolbarIconButton(Icons.accountCircle, "Two") {}
+      }
+    },
+    "Meter" to { Meter(0.4, segments = listOf(0.2, 0.3)) },
+    "GroupedSection" to {
+      GroupedSection(title = "Section") {
+        GroupedSectionItem("First")
+        GroupedSectionItem("Second")
+      }
+    },
+    "Table" to { Table({ Text("A row") }, { Text("Another row") }) },
+    "Pager" to { Pager(Binding({ 0L }, {}), 2L) { index -> Text("Page $index") } },
+  )
+
+  @OptIn(ExperimentalLayoutApi::class)
+  private val parents: List<Pair<String, @Composable (@Composable () -> Unit) -> Unit>> = listOf(
+    "IntrinsicSize.Max" to { child -> Box(Modifier.width(IntrinsicSize.Max)) { child() } },
+    "IntrinsicSize.Min" to { child -> Box(Modifier.width(IntrinsicSize.Min)) { child() } },
+    "a FlowRow" to { child -> FlowRow { child() } },
+    "a column that scrolls" to { child -> Column(Modifier.verticalScroll(rememberScrollState())) { child() } },
+    "a row that scrolls" to { child -> Row(Modifier.horizontalScroll(rememberScrollState())) { child() } },
+    // Asked its width with no height either: a profile's header in its page's scroll (the 2.3.0 crash's shape).
+    "IntrinsicSize.Max in a column that scrolls" to { child ->
+      Column(Modifier.verticalScroll(rememberScrollState())) { Box(Modifier.width(IntrinsicSize.Max)) { child() } }
+    },
+    "a FlowRow in a column that scrolls" to { child ->
+      Column(Modifier.verticalScroll(rememberScrollState())) { Box(Modifier.width(IntrinsicSize.Max)) { FlowRow { child() } } }
+    },
+  )
+
+  @Test fun noLayoutThrowsWhereItsParentLeavesItNoBound() {
+    val failed = mutableListOf<String>()
+    for ((parent, wrap) in parents) {
+      for ((name, layout) in layouts) {
+        val tag = "$name in $parent"
+        try {
+          show { Box(Modifier.testTag(tag)) { wrap(layout) } }
+          compose.onNodeWithTag(tag).fetchSemanticsNode()
+        } catch (e: IllegalStateException) {
+          failed += "$name in $parent: ${e.message}"
+        } catch (e: IllegalArgumentException) {
+          failed += "$name in $parent: ${e.message}"
+        }
+      }
+    }
+    assertTrue(failed.joinToString("\n"), failed.isEmpty())
+  }
+
+  /** The group in a profile's header: its height is its own (the control's), never the unbounded one an intrinsic query passes. */
+  @Test fun aButtonGroupAskedItsWidthKeepsItsHeight() {
+    show {
+      Column(Modifier.verticalScroll(rememberScrollState())) {
+        Box(Modifier.width(IntrinsicSize.Max)) {
+          ButtonGroup(Modifier.testTag("group")) {
+            TopToolbarIconButton(Icons.accessibility, "One") {}
+            TopToolbarIconButton(Icons.accountCircle, "Two") {}
+          }
+        }
+      }
+    }
+    val bounds = compose.onNodeWithTag("group").fetchSemanticsNode().boundsInRoot
+    assertTrue("the group is ${bounds.height} px high", bounds.height > 0f && bounds.height < 200f)
+  }
+}
