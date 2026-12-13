@@ -1,0 +1,69 @@
+import TVShell
+
+test("every page is four rows of seven characters and its action at the end") {
+  for page in [TVKeyboardPage.letters, TVKeyboardPage.digits, TVKeyboardPage.accents] {
+    let rows = tvKeyboardRows(page)
+    #expect(rows.count == 4)
+    for row in rows {
+      #expect(row.count == 8)
+      #expect(row.prefix(7).filter { tvKeyIsAction($0) }.isEmpty)
+      #expect(tvKeyIsAction(row[7]))
+    }
+  }
+}
+
+test("the letters read a to z, then the dot and the at") {
+  let rows = tvKeyboardRows(.letters)
+  #expect(rows[0][0] == TVKey.character("a"))
+  #expect(rows[0][6] == TVKey.character("g"))
+  #expect(rows[1][0] == TVKey.character("h"))
+  #expect(rows[2][6] == TVKey.character("u"))
+  #expect(rows[3][4] == TVKey.character("z"))
+  #expect(rows[3][5] == TVKey.character("."))
+  #expect(rows[3][6] == TVKey.character("@"))
+}
+
+test("the action column is delete, clear and the two other pages, in the same place on every page") {
+  #expect(
+    tvKeyboardRows(.letters).map { $0[7] } ==
+      [TVKey.delete, TVKey.clear, TVKey.page(.digits), TVKey.page(.accents)],
+  )
+  #expect(
+    tvKeyboardRows(.digits).map { $0[7] } ==
+      [TVKey.delete, TVKey.clear, TVKey.page(.letters), TVKey.page(.accents)],
+  )
+  #expect(
+    tvKeyboardRows(.accents).map { $0[7] } ==
+      [TVKey.delete, TVKey.clear, TVKey.page(.digits), TVKey.page(.letters)],
+  )
+}
+
+test("a page's key opens its page, and 123? then abc comes back to the letters") {
+  let digits = tvKeyboardPage(.letters, TVKey.page(.digits))
+  #expect(digits == TVKeyboardPage.digits)
+  #expect(tvKeyboardRows(digits)[0][0] == TVKey.character("1"))
+  #expect(tvKeyboardPage(digits, tvKeyboardRows(digits)[2][7]) == TVKeyboardPage.letters)
+  #expect(tvKeyboardPage(.letters, TVKey.character("a")) == TVKeyboardPage.letters)
+  #expect(tvKeyboardPage(.accents, TVKey.delete) == TVKeyboardPage.accents)
+}
+
+test("a character is typed at the end, and a page's key or Search types nothing") {
+  #expect(tvKeyboardType("", TVKey.character("a")) == "a")
+  #expect(tvKeyboardType("ann", TVKey.character("a")) == "anna")
+  #expect(tvKeyboardType("josé", TVKey.character("ñ")) == "joséñ")
+  #expect(tvKeyboardType("ann", TVKey.page(.digits)) == "ann")
+  #expect(tvKeyboardType("ann", TVKey.search) == "ann")
+}
+
+test("delete takes the last character back, and clear empties the text") {
+  #expect(tvKeyboardType("anna", TVKey.delete) == "ann")
+  #expect(tvKeyboardType("josé", TVKey.delete) == "jos")
+  #expect(tvKeyboardType("", TVKey.delete) == "")
+  #expect(tvKeyboardType("anna bell", TVKey.clear) == "")
+}
+
+test("space goes between words: none at the start, none after another") {
+  #expect(tvKeyboardType("", TVKey.space) == "")
+  #expect(tvKeyboardType("anna", TVKey.space) == "anna ")
+  #expect(tvKeyboardType("anna ", TVKey.space) == "anna ")
+}

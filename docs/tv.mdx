@@ -10,7 +10,7 @@ order: 98
 Watch-only TV app"), with SwiftUI's focus names and one package with a TV-only bundle on Play's Android TV track. Built: §2's focus
 (Android and the web), with the Button's inverted fill and the scrolls' pivot on Android; §1's TV bundle (`app.tv` with its `routes`,
 `bloom build android --tv`, the `.tv.bloom` files, the manifest, the TV host); §3's overscan; §4's player on Android, with the app's
-actions in its bar; BloomUI's TV shell and sign-in screen (§5, §6, the `TVShell` module); and Mention's Watch for TV (§6), released on
+actions in its bar; BloomUI's TV shell, its on-screen keyboard and the sign-in screen (§5, §6, the `TVShell` module); and Mention's Watch for TV (§6), released on
 Play's TV track once the owner sets the track up (§7). Still to come: §7's sixth phase. tvOS waits for iOS, which is paused. Nothing has
 run on a TV yet (the last section).
 
@@ -143,7 +143,7 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 | The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that opens over the page as a drawer with its labels when it has the focus, the page dimmed under it; no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
 | Home (`app/index.tv.bloom`): shelves, each a titled row that scrolls sideways and is a focus section, under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait, opening in the TV's player), one per topic | Watch's reads (`descriptorFeedPage`, `GET /watch/history`, `videos`, `following_videos`, `topic\|…`), `TVShelf` (`components/Watch/TVShelf.tv.bloom`) |
 | The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen, with Replies and the author's channel as the bar's actions; Replies opens as a panel at its side while it plays; down with the bar hidden is the next video like it | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`; `WatchProgress` keeps the position |
-| Search (`app/search/[[query]].tv.bloom`): the field the TV's keyboard and voice search type into, the videos as rows of cards | `searchVideosPage` |
+| Search (`app/search/[[query]].tv.bloom`): the field across the top (the TV's own keyboard and voice search type into it too), BloomUI's `TVKeyboard` under it at the left, the suggestions at its right (the recent searches and the accounts that match, as pills), and the videos under them as a grid of six portrait tiles | `searchVideosPage`, `searchPeople`, the search history, `TVVideoGrid` |
 | Channel (`app/@[username]/(tabs)/_tabs.tv.bloom`, at `/@<handle>/watch`): the head (picture, name, handle, Follow) and the Latest, Popular and Clips shelves | `profileByHandle`, the author's `videos` feed (`sort=popular`), `OxyFollowButton` |
 | Sign-in | §5, in the page when the account is pressed signed out |
 
@@ -169,6 +169,23 @@ reactions as they happen, on Bloom's realtime);
 **the phone as the remote** and **send to TV** from Mention on the phone (a realtime room between the person's two devices, through their
 Oxy session); the avatars of people you follow on a shelf's cards; Stories on the TV (the story in the middle, the next person's peeking dimmed
 beside it, previous and next as round buttons); Clips full screen the same way; several accounts on one TV.
+
+### The keyboard
+
+BloomUI's `TVKeyboard` (`ui/Sources/TVShell/TVKeyboard.bloom`) is a TV app's search keyboard: a grid of Bloom's Buttons (subtle, rounded,
+`TV_KEY` 38 square, the action column `TV_KEY_WIDE` 64), 4 apart, one focus section whose first entry is its first key.
+
+```swift
+@State private var text = ""
+
+TVKeyboard(text: $text, onSearch: { run(text) })
+```
+
+- **Rows:** four rows of seven characters and an action: `a`…`g` delete, `h`…`n` Clear, `o`…`u` `123?`, `v`…`z . @` `àé`; then the
+  space bar (under the first four keys) and Search (under the rest). `123?` opens the numbers and symbols, `àé` the accented letters, `abc` the letters.
+- **Typing:** a character is added at the end, delete takes the last back, Clear empties, space goes between words (none at the start,
+  none after another). The text is the screen's binding, so a field above the keyboard shows it and the TV's own keyboard may type into it.
+- Plain functions (`tvKeyboardRows`, `tvKeyboardType`, `tvKeyboardPage`), held by `ui/Tests/TVShellTests`.
 
 ## 7. Phases
 

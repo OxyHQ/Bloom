@@ -201,6 +201,14 @@ extension Glyph {
     name: "GlyphAttachFileFill", paths: ["M18 15.75q0 2.6-1.825 4.425T11.75 22q-2.6 0-4.425-1.825t-1.825-4.425v-9.25q0-1.875 1.3125-3.1875T10 2q1.875 0 3.1875 1.3125T14.5 6.5v8.75q0 1.15-.8 1.95t-1.95.8q-1.15 0-1.95-.8t-.8-1.95v-9.25h2v9.25q0 .325.2125.5375T11.75 16q.325 0 .5375-.2125T12.5 15.25v-8.75q-.025-1.05-.7375-1.775T10 4q-1.05 0-1.775.725t-.725 1.775v9.25q-.025 1.775 1.225 3.0125T11.75 20q1.75 0 2.975-1.2375T16 15.75v-9.75h2v9.75Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphAttachFile`.
   public static var attachmentLine: Glyph { .attachment }
+  /// `GlyphBackspace`.
+  public static let backspace = Glyph(
+    name: "GlyphBackspace", paths: ["M9 19q-.5 0-.9375-.225T7.35 18.15L3 12l4.35-6.15q.275-.4.7125-.625t.9375-.225h10q.825 0 1.4125.5875T21 7v10q0 .825-.5875 1.4125T19 19H9Zm10-2v-10v10Zm-10 0h10v-10H9L5.45 12l3.55 5Zm2.4-1l2.6-2.6l2.6 2.6l1.4-1.4l-2.6-2.6l2.6-2.6l-1.4-1.4l-2.6 2.6l-2.6-2.6l-1.4 1.4l2.6 2.6l-2.6 2.6l1.4 1.4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphBackspaceFill`.
+  public static let backspaceFill = Glyph(
+    name: "GlyphBackspaceFill", paths: ["M7.95 19L3 12l4.95-7h13.05v14H7.95Zm3.45-3l2.6-2.6l2.6 2.6l1.4-1.4l-2.6-2.6l2.6-2.6l-1.4-1.4l-2.6 2.6l-2.6-2.6l-1.4 1.4l2.6 2.6l-2.6 2.6l1.4 1.4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphBackspace`.
+  public static var backspaceLine: Glyph { .backspace }
   /// `GlyphAccountBalance`.
   public static let bank = Glyph(
     name: "GlyphAccountBalance", paths: ["M5 17v-7h2v7h-2Zm6 0v-7h2v7h-2ZM2 21v-2h20v2H2Zm15-4v-7h2v7h-2ZM2 8v-2l10-5l10 5v2H2Zm4.45-2h11.1h-11.1Zm0 0h11.1L12 3.25L6.45 6Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -2092,6 +2100,14 @@ extension Glyph {
     name: "GlyphAcUnitFill", paths: ["M11 22v-4.15L7.75 21.05l-1.4-1.4l4.65-4.65v-2h-2L4.35 17.65l-1.4-1.4l3.2-3.25H2v-2h4.15L2.95 7.75l1.4-1.4l4.65 4.65h2v-2L6.35 4.35l1.4-1.4l3.25 3.2v-4.15h2v4.15l3.25-3.2l1.4 1.4l-4.65 4.65v2h2l4.65-4.65l1.4 1.4l-3.2 3.25h4.15v2H17.85l3.2 3.25l-1.4 1.4l-4.65-4.65h-2v2l4.65 4.65l-1.4 1.4l-3.25-3.2v4.15h-2Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphAcUnit`.
   public static var snowflakeLine: Glyph { .snowflake }
+  /// `GlyphSpaceBar`.
+  public static let spaceBar = Glyph(
+    name: "GlyphSpaceBar", paths: ["M4 15v-6h2v4h12v-4h2v6H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSpaceBarFill`.
+  public static let spaceBarFill = Glyph(
+    name: "GlyphSpaceBarFill", paths: ["M4 15v-6h2v4h12v-4h2v6H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphSpaceBar`.
+  public static var spaceBarLine: Glyph { .spaceBar }
   /// `GlyphReport`.
   public static let spam = Glyph(
     name: "GlyphReport", paths: ["M12 17q.425 0 .7125-.2875T13 16q0-.425-.2875-.7125T12 15q-.425 0-.7125.2875T11 16q0 .425.2875.7125T12 17Zm-1-4h2v-6h-2v6ZM8.25 21L3 15.75v-7.5l5.25-5.25h7.5l5.25 5.25v7.5L15.75 21H8.25Zm.85-2h5.8l4.1-4.1v-5.8L14.9 5H9.1L5 9.1v5.8l4.1 4.1Zm2.9-7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

@@ -30,6 +30,7 @@ arrowUpCircle        material:arrow_circle_up
 arrowUpS             material:keyboard_arrow_up
 at                   material:alternate_email
 attachment           material:attach_file
+backspace            material:backspace
 bank                 material:account_balance
 bankCard             material:credit_card
 barChart             material:bar_chart
@@ -272,6 +273,7 @@ skipBack             material:skip_previous
 skipForward          material:skip_next
 smartphone           material:smartphone
 snowflake            material:ac_unit
+spaceBar             material:space_bar
 spam                 material:report
 sparkling            material:auto_awesome
 sparkling2           material:auto_awesome
