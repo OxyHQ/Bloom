@@ -1,0 +1,25 @@
+// A node's own modifier in a `.when(…)` variant: the node's argument is the variant's while its condition holds.
+public struct Mark: View {
+  let collapsed: Bool
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      Text("Logo")
+      Text("Name")
+    }
+    .when(collapsed) { v in v.spacing(.none) }
+    .padding(.sm)
+  }
+}
+
+public struct Plain: View {
+  let tight: Bool
+
+  public var body: some View {
+    VStack {
+      Text("A")
+    }
+    .spacing(.lg)
+    .when(tight) { v in v.spacing(.xs).opacity(.half) }
+  }
+}
