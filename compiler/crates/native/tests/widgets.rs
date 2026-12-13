@@ -198,3 +198,29 @@ fn a_widget_outside_the_subset_or_without_its_data_is_a_diagnostic() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A rotation (`rotate:`) costs nothing while nobody sees it: with the screen off a step neither steps nor draws and parks a period away,
+/// and the step appends its successor instead of replacing the chain (which cancelled the running step itself). Mention's following
+/// widget cancelled and re-queued its step every 30 s, the screen off, and kept a Glance session alive with it.
+#[test]
+fn a_rotation_parks_with_the_screen_off_and_never_cancels_itself() {
+    let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../runtime/android/so/oxy/bloom/widget/Widgets.kt");
+    let runtime = std::fs::read_to_string(&path).expect("Widgets.kt");
+    let step = runtime.split("abstract class BloomWidgetAdvanceWorker").nth(1).expect("the advance worker");
+    let step = step.split("\n}\n").next().unwrap();
+    let parked = step.find("isInteractive != true").expect("the step asks whether the screen is on");
+    let parks =
+        step.find("delaySeconds = PARKED_ROTATION_SECONDS").expect("a step with the screen off parks");
+    let draws = step.find("group.redraw(context)").expect("a step draws");
+    assert!(parked < parks && parks < draws, "the screen off returns before the step draws:\n{step}");
+    assert!(
+        runtime.contains("PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS"),
+        "a parked rotation waits WorkManager's least period"
+    );
+    assert!(
+        runtime.contains("if (next) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP"),
+        "the step appends its successor; every other caller keeps the chain"
+    );
+    assert!(!runtime.contains("ExistingWorkPolicy.REPLACE else"), "the step replaces (cancels) itself again");
+}
