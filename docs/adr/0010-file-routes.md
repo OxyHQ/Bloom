@@ -66,6 +66,11 @@ struct PostScreen: View {
 - **Its values are the screen's stored properties without a default**, in order, labelled by name (a property with a default keeps it). Every `[name]` of
   the path is one of them (B0852); the others are the query, an Optional one may be left off, as `@route` already reads it. Their types are what `@route`
   takes (text, numbers, `Bool`, an enum with raw values) and `[String]` for a catch-all.
+- **A query value's name** is its property's, unless `@query("…")` names it (added 2026-12-13): `@query("screen") let startsAt: String?` reads and
+  writes `?screen=`, so any name an address uses is readable, one that is a keyword of the language (`screen`, `type`, `default`, `from`) or no
+  identifier at all (`redirect-uri`) included. Its case's `@route` names it after a `?` (`@route("/login?screen=:startsAt")`, `name=:label` joined by
+  `&`), which a hand-written enum writes the same way. A path value never takes one, two values never read one name (B0852), and a tab's address has no
+  query. The DOM's navigator reads and writes the query under that name; Android's table has only a link's path.
 - **A redirect** is a screen whose body is `Redirect(to: "/")` alone, as in Expo: its case gets `@redirect("/")`, so the DOM leaves no entry for it, and
   Android draws the `Redirect`.
 - **`@reuse struct WatchScreen: View`** gives its case `@reuse`: the screen stays for every address of the route. Another address of it pushed over it (the

@@ -3579,7 +3579,7 @@ impl<'a> Emitter<'a> {
                 rest: false,
             });
         }
-        (bloom_lang::route::Pattern { segments }, false)
+        (bloom_lang::route::Pattern { segments, query: Vec::new() }, false)
     }
 
     /// Whether `ty` (Kotlin, without its `?`) is an enum of the program with raw values: a path segment holds its raw value.

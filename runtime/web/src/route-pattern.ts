@@ -3,7 +3,8 @@
 // its name in kebab-case then its values (`/c/:id`). The cases are tried by how fixed their first segment is (a literal one, then a prefix and
 // a value, then a bare value), fewer values first, then as declared: a static route wins over a dynamic one, and `/@pepe` is never taken for a
 // static route. A last segment `*rest` is a catch-all: the rest of the path (one segment or more) as a `[String]` value, tried after the other
-// patterns of its rank; one that starts the path (`/*path`) is tried after every other.
+// patterns of its rank; one that starts the path (`/*path`) is tried after every other. A value the path does not hold is the query's, under its
+// label's name, or the name the pattern gives it after a `?` (`/login?screen=:startsAt`: any name an address uses, a keyword of the language included).
 
 /** One segment: a literal prefix (all of it, with no value) and the value after it. */
 export interface Slot {
@@ -21,9 +22,10 @@ export type Params = readonly {
   readonly oneOf?: readonly string[];
 }[];
 
-/** `/@:handle/details` as slots. */
+/** `/@:handle/details` as slots (the path alone: what follows a `?` is the query's names, `queryNames`). */
 export function parsePattern(pattern: string): Slot[] {
-  return pattern
+  const at = pattern.indexOf('?');
+  return (at < 0 ? pattern : pattern.slice(0, at))
     .split('/')
     .filter((s) => s !== '')
     .map((part) => {
@@ -31,6 +33,21 @@ export function parsePattern(pattern: string): Slot[] {
       const at = part.indexOf(':');
       return at < 0 ? { prefix: part } : { prefix: part.slice(0, at), param: part.slice(at + 1) };
     });
+}
+
+/**
+ * The query values a pattern names in the address (`/login?screen=:startsAt`): each label's name there (`startsAt` → `screen`). A label it
+ * does not name is its own name (`?error=` for `error`).
+ */
+export function queryNames(pattern: string): Readonly<Record<string, string>> {
+  const at = pattern.indexOf('?');
+  const names: Record<string, string> = {};
+  if (at < 0) return names;
+  for (const pair of pattern.slice(at + 1).split('&')) {
+    const split = pair.indexOf('=:');
+    if (split > 0) names[pair.slice(split + 2)] = pair.slice(0, split);
+  }
+  return names;
 }
 
 /** How fixed the first segment is, the order cases are tried in (lower first). */

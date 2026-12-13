@@ -3362,6 +3362,13 @@ impl<'o> Checker<'o> {
                 "a screen's address is literal segments and values",
             );
         }
+        if !pattern.query.is_empty() {
+            report(
+                self,
+                format!("the tab address `{text}` of `{}` has a query", variant.name.name),
+                "a screen's address is literal segments and values",
+            );
+        }
         let labels: Vec<&str> =
             variant.payload.iter().filter_map(|p| p.name.as_ref().map(|n| n.name.as_str())).collect();
         for param in pattern.params() {

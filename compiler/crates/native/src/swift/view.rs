@@ -103,7 +103,8 @@ impl Emitter<'_> {
             .collect();
         for m in &surface.members {
             let mvis = Self::visibility(m.visibility);
-            let attr = m.modifiers.attrs.first();
+            // `@query("screen")` names a route value in the address's query (`file_routes.rs`): the property is a plain prop here.
+            let attr = m.modifiers.attrs.first().filter(|a| a.name.name != "query");
             match &m.kind {
                 TypeMemberKind::Stored { mutable, name, ty, value, observers } => {
                     if let Some(o) = observers {
