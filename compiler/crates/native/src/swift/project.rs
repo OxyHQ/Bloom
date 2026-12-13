@@ -863,9 +863,9 @@ fn project(
     // The files the app packs (`App(resources:)`), at the bundle's root under their own names: an `Image("name")` finds
     // `name.<ext>` there (BloomUI's ImagePipeline), as Android's runtime finds `resources/name.<ext>` in its assets.
     let _ = std::fs::remove_dir_all(dir.join("App/Resources"));
-    for file in &program.app.resources {
-        let from = program.root.join(file);
-        let bytes = std::fs::read(&from).map_err(|e| format!("`App(resources:)` names {file}: {e}"))?;
+    // The app's own and its packages' (`build_pictures`: a package's photos, which every app that draws its view packs).
+    for from in bloom_lang::modules::build_pictures(&program.root, &program.app.resources) {
+        let bytes = std::fs::read(&from).map_err(|e| format!("the picture {}: {e}", from.display()))?;
         let name = from.file_name().unwrap_or_default().to_string_lossy().into_owned();
         write_bytes(&dir.join("App/Resources").join(&name), &bytes)?;
         files.resources.push(format!("Resources/{name}"));

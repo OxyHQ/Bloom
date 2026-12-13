@@ -2242,7 +2242,12 @@ dependencies {{
     // The files the app packs (`App(fonts:, resources:)`), in its assets: the runtime reads Bloom's faces from
     // `fonts/` by file name, and an `Image("name")` finds `resources/name.<ext>`. Bloom's own faces go first, in every
     // app (`BLOOM_FONTS`): a file the app packs under one of their names is its own face in their place.
-    for (folder, files) in [("fonts", &app.fonts), ("resources", &app.resources)] {
+    // The pictures are the app's and its packages' (`build_pictures`: a package's photos, which every app that draws its view packs).
+    let pictures: Vec<String> = bloom_lang::modules::build_pictures(&program.root, &app.resources)
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
+    for (folder, files) in [("fonts", &app.fonts), ("resources", &pictures)] {
         let target = dir.join("app/src/main/assets").join(folder);
         let _ = std::fs::remove_dir_all(&target);
         if folder == "fonts" {

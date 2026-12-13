@@ -378,6 +378,9 @@ pub struct DependencyPackage {
     pub native: Vec<(String, PathBuf, PathBuf)>,
     /// The platforms it builds for (its manifest's `platforms`, all three when it says none).
     pub platforms: Vec<package::Platform>,
+    /// The pictures it packs (its `assets/` pictures, `App(resources:)`), absolute: an app that depends on it packs them too
+    /// ([`build_pictures`]).
+    pub pictures: Vec<PathBuf>,
 }
 
 /// The packages `graph` depends on by `path:`, transitively and each once by its real directory
@@ -437,10 +440,33 @@ fn collect_dependency_packages(
             modules,
             native,
             platforms: other.manifest.platforms.clone(),
+            pictures: other.manifest.app.resources.iter().map(|file| other.root.join(file)).collect(),
         });
         collect_dependency_packages(other, seen, out)?;
     }
     Ok(())
+}
+
+/// The pictures a build of the package at `root` packs, absolute: its own (`own`, its `App(resources:)` relative to `root`), then
+/// those of every package it depends on by `path:`, nearest first (a sign-in card's photos in the account package, which every app
+/// that shows the card packs). `Image("name")` draws one by its file name without the extension, so the first of a name is the one:
+/// the app's own over a package's, a nearer package's over a farther one's. A manifest that does not evaluate gives the app's own.
+pub fn build_pictures(root: &Path, own: &[String]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = own.iter().map(|file| root.join(file)).collect();
+    let loaded = load(root);
+    let Ok(graph) = loaded.as_ref() else { return out };
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned());
+    let mut names: BTreeSet<String> = out.iter().filter_map(|p| stem(p)).collect();
+    for package in dependency_packages(graph).unwrap_or_default() {
+        for picture in package.pictures {
+            if let Some(name) = stem(&picture)
+                && names.insert(name)
+            {
+                out.push(picture);
+            }
+        }
+    }
+    out
 }
 
 /// Points `file`'s imports of an npm package's Bloom module (`../../node_modules/@oxy.so/core/
