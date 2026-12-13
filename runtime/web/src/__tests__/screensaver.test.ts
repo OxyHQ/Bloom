@@ -7,6 +7,7 @@
 import { element, type Node } from '../core';
 import { $env, environmentValues } from '../environment';
 import { root } from '../reactive';
+import { m$focusable, m$onMoveCommand } from '../focus';
 import { keepAwakeHold, m$burnInDrift, m$keepAwake, startScreensaver } from '../screensaver';
 import { screensaver as spec } from '../tokens.generated';
 
@@ -129,6 +130,52 @@ test('the press that wakes it is swallowed to its click, and the page keeps its 
   press('pointerdown');
   press('click');
   expect(clicks).toEqual(['click']);
+});
+
+test('a left or right key goes to its own screen first: one it takes browses it, any other key wakes it', async () => {
+  const moves: string[] = [];
+  const heard: string[] = [];
+  document.body.addEventListener('keydown', (event) => heard.push(event.key));
+  const field = document.createElement('input');
+  document.body.appendChild(field);
+  field.focus();
+  /** A screensaver that browses its items with left and right. */
+  const Browser = (): Node => {
+    const item = m$focusable(element(document.createElement('div') as unknown as Node));
+    return m$onMoveCommand(item as unknown as Node, (direction) => {
+      if (direction === 'left' || direction === 'right') moves.push(direction);
+    }) as unknown as Node;
+  };
+  stops.push(startScreensaver(() => Promise.resolve(Browser), { idle: IDLE }));
+  await wait(IDLE);
+  expect(layer()).not.toBeNull();
+  // Its focus is inside it.
+  expect(layer()!.contains(document.activeElement)).toBe(true);
+  const at = document.activeElement!;
+  key('keydown', 'ArrowRight', at);
+  key('keyup', 'ArrowRight', at);
+  key('keydown', 'ArrowLeft', at);
+  key('keyup', 'ArrowLeft', at);
+  expect(moves).toEqual(['right', 'left']);
+  expect(layer()).not.toBeNull();
+  // Up is never its: it wakes it, swallowed down and up, and the page's focus is back.
+  key('keydown', 'ArrowUp', at);
+  expect(layer()).toBeNull();
+  key('keyup', 'ArrowUp');
+  expect(document.activeElement).toBe(field);
+  expect(heard).toEqual([]);
+});
+
+test('a left key the screensaver does not take wakes it, swallowed', async () => {
+  const heard: string[] = [];
+  document.body.addEventListener('keyup', (event) => heard.push(event.key));
+  await start();
+  await wait(IDLE);
+  const down = key('keydown', 'ArrowLeft', document.activeElement ?? document.body);
+  expect(down.defaultPrevented).toBe(true);
+  expect(layer()).toBeNull();
+  key('keyup', 'ArrowLeft');
+  expect(heard).toEqual([]);
 });
 
 test('a keep-awake hold pauses the idle, which counts again from its end', async () => {

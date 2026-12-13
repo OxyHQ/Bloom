@@ -17,3 +17,5 @@ section: Added
   host draws the screensaver, `none` outside one.
 - Android: every key, touch, pointer and wheel of the app's windows goes through one entry, `BloomInput`, before the views and the
   shortcuts.
+- While a screensaver shows its focus starts inside it, and a left or right key goes to its own screen first: one an `.onMoveCommand`
+  there takes browses it; every other key (centre, Back, up, down, play/pause, a left or right key nothing takes) wakes it.

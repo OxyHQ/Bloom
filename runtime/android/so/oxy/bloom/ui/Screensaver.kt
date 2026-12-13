@@ -33,6 +33,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -42,10 +43,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -150,6 +154,25 @@ object BloomScreensaver {
     showing = true
   }
 
+  /** The screensaver's own window while it shows: a left or right key is offered to its screen first ([BloomInput]). */
+  internal var window: Window? = null
+
+  /**
+   * A key of [window]: offered to the screensaver's own screen first ([deliver], its window's views) when it is a left or right key while
+   * it shows (an `.onMoveCommand` there browses it), or the rest of one it took. Whether the screen took it; any other key is [input]'s.
+   */
+  internal fun browse(window: Window, event: KeyEvent, deliver: (KeyEvent) -> Boolean): Boolean {
+    if (window !== this.window) return false
+    val kind = if (event.action == KeyEvent.ACTION_UP) IdleInput.keyUp else IdleInput.keyDown
+    val horizontal = event.hasNoModifiers() &&
+      (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+    if (!clock.offers(kind, event.keyCode, horizontal)) return false
+    val taken = deliver(event)
+    // The up of a key it took is its own, whatever its screen does with it.
+    if (taken || kind == IdleInput.keyUp) clock.took(kind, event.keyCode)
+    return taken || kind == IdleInput.keyUp
+  }
+
   /** A development build's intent that shows it now (`--ez bloom.screensaver true`); any other intent is not its. */
   fun debugIntent(intent: android.content.Intent?) {
     if (so.oxy.bloom.std.bloomDevelopment && intent?.getBooleanExtra(DEBUG_EXTRA, false) == true) show()
@@ -211,12 +234,15 @@ object BloomInput {
   fun observe(window: Window) {
     val callback = window.callback ?: return
     if (callback is ObservedWindow) return
-    window.callback = ObservedWindow(callback)
+    window.callback = ObservedWindow(window, callback)
   }
 
-  private class ObservedWindow(private val inner: Window.Callback) : Window.Callback by inner {
+  private class ObservedWindow(private val window: Window, private val inner: Window.Callback) : Window.Callback by inner {
+    // In the screensaver's own window a left or right key goes to its screen first; a key it leaves wakes it.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-      BloomScreensaver.input(event) || inner.dispatchKeyEvent(event)
+      BloomScreensaver.browse(window, event, inner::dispatchKeyEvent) ||
+        BloomScreensaver.input(event) ||
+        inner.dispatchKeyEvent(event)
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean =
       BloomScreensaver.input(event) || inner.dispatchTouchEvent(event)
@@ -284,8 +310,16 @@ private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
       }
       onDispose {}
     }
+    DisposableEffect(window) {
+      BloomScreensaver.window = window
+      onDispose { if (BloomScreensaver.window === window) BloomScreensaver.window = null }
+    }
+    // Its focus starts inside it (its `.defaultFocus()` view, else its first focusable one), so a left or right key reaches an
+    // `.onMoveCommand` there; the app's own focus stays where it was, in the window under it.
+    val start = remember { FocusRequester() }
+    LaunchedEffect(start) { start.requestFocus() }
     CompositionLocalProvider(LocalScreensaver provides "app") {
-      Box(Modifier.fillMaxSize().background(Colors.page)) { screensaver() }
+      Box(Modifier.fillMaxSize().background(Colors.page).focusRequester(start).focusGroup()) { screensaver() }
     }
   }
 }

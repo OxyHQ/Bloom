@@ -26,7 +26,8 @@ Bloom owns everything around it (when it shows, how it shows, how it goes away);
   app shell and navigates nowhere. Its folder (`screensaver/`) is a module like any other, and the file is part of every build of the
   app: the web's page compiles it beside the root view (and loads its chunk when it first shows), a native build has every module, the
   TV bundle's too.
-- `idle` is the seconds without input before the app's own host shows it: 60 at least, 300 by default (`spec.screensaver.idle`). It
+- `idle` is the seconds without input before the app's own host shows it: 60 at least, 300 by default (`spec.screensaver.idle`); an
+  app sets its own (Mention's TV app 240). It
   is the in-app host's only. A system host (Android's dreams, OxyOS) keeps its own timeout, which the person sets in the system's
   settings.
 - `system: true` also registers the same view as the system's screensaver where the platform has one (Android). By default `false`.
@@ -68,18 +69,24 @@ other window of the app, a sheet's and a dialog's included, with the system bars
 overlay at the app's root), in the page's colour. The app's tree stays composed under it: its focus, its scroll, its route and its
 state are untouched, and so is media that plays (a playing video already keeps the idle from starting).
 
-**Waking.** Any key, touch, pointer or wheel takes it away. The input that wakes it is swallowed, with the rest of it (a key's repeats
-and its up, a press's moves, its up and its click), so the first key does nothing and the person lands exactly where they were, the
-focus included. The volume keys are the system's on Android: they change the sound and neither wake it nor count.
+**Keys while it shows.** Its focus starts inside it (its `.defaultFocus()` view, else its first focusable view), and the app's focus
+stays where it was, under it. A left or right key goes to the screensaver's own screen first: one an `.onMoveCommand` there takes (left
+and right to browse its items) is its own, with its repeats and its up, and it stays. Every other key (centre, Back, up, down,
+play/pause, and a left or right key nothing there takes) wakes it.
+
+**Waking.** Any key it does not take, and any touch, pointer or wheel, takes it away. The input that wakes it is swallowed, with the
+rest of it (a key's repeats and its up, a press's moves, its up and its click), so the first key does nothing and the person lands
+exactly where they were, the focus included. The volume keys are the system's on Android: they change the sound and neither wake it
+nor count.
 
 ## The hosts
 
 | Host | Where | Idle and waking |
 | --- | --- | --- |
-| In-app, Android | `BloomScreensaverHost` (`Screensaver.kt`), around the app's root in the generated `MainActivity`: TV, phone and tablet | Every key, touch, pointer and wheel goes to one entry, `BloomInput` (the activity's `dispatchKeyEvent`, `dispatchTouchEvent` and `dispatchGenericMotionEvent`, and every window Bloom presents, through `PresentationWindow`), before the views and the shortcuts. The clock and its input rules are `ScreensaverIdle.kt`, with no Android in it. |
+| In-app, Android | `BloomScreensaverHost` (`Screensaver.kt`), around the app's root in the generated `MainActivity`: TV, phone and tablet | Every key, touch, pointer and wheel goes to one entry, `BloomInput` (the activity's `dispatchKeyEvent`, `dispatchTouchEvent` and `dispatchGenericMotionEvent`, and every window Bloom presents, through `PresentationWindow`), before the views and the shortcuts. In the screensaver's own window a left or right key is offered to its screen first. The clock and its input rules are `ScreensaverIdle.kt`, with no Android in it. |
 | System, Android | `system: true`: the generated `ScreensaverDream`, a `BloomDreamService` drawing the app's `Screensaver` in its theme (and in the TV host on a TV), declared with `android.permission.BIND_DREAM_SERVICE` and the `android.service.dreams.DreamService` filter | The system's: Android TV lists it among its screensavers, a phone or tablet shows it while charging or docked (Settings, Display, Screen saver). The dream is not interactive: any input ends it. |
-| In-app, web | `startScreensaver` (`screensaver.ts`), started by the page's entry | Input listeners on the window in the capture phase, before any view's; the count runs while the page is in front (`visibilitychange`). A keep-awake hold takes the Screen Wake Lock where the browser has one. With `system: true` and the Idle Detection permission already granted, the system's idle shows it too; Bloom never asks for that permission. |
-| In-app, iOS | `.bloomScreensaverHost(idle:)` (`Screensaver.swift`) in the generated `@main` | A gesture recognizer on the window sees every touch and key without taking any; the count runs while the scene is active. The waking touch lands on the screensaver; a hardware key wakes it and is not swallowed. A hold sets `isIdleTimerDisabled`. iOS has no system screensaver an app can be. |
+| In-app, web | `startScreensaver` (`screensaver.ts`), started by the page's entry | Input listeners on the window in the capture phase, before any view's (a left or right key inside the layer goes on to its `.onMoveCommand`, and wakes it from the window's bubble phase when nothing took it); the count runs while the page is in front (`visibilitychange`). A keep-awake hold takes the Screen Wake Lock where the browser has one. With `system: true` and the Idle Detection permission already granted, the system's idle shows it too; Bloom never asks for that permission. |
+| In-app, iOS | `.bloomScreensaverHost(idle:)` (`Screensaver.swift`) in the generated `@main` | A gesture recognizer on the window sees every touch and key without taking any; the count runs while the scene is active. The waking touch lands on the screensaver; a hardware key wakes it and is not swallowed, and no key is offered to its screen. A hold sets `isIdleTimerDisabled`. iOS has no system screensaver an app can be. |
 | System, OxyOS | Later: OxyOS hosts the same `Screensaver` entry system-wide, with `\.screensaver?.host == .system` | The system's. |
 
 ## `\.screensaver`
@@ -99,7 +106,8 @@ presentation) wears it. Bloom's `Video` holds it while it plays, on every platfo
 `.burnInDrift()` moves the view a few points along a slow closed path, so a picture that stays on a screen for hours never marks it: a
 figure eight through the view's own place, its reach across (`spec.screensaver.driftAmplitude`, 8 points), half of it down, one loop
 every `spec.screensaver.driftPeriod` seconds (120). It moves the view's layer only (Android's `graphicsLayer`, the web's `translate` in a
-CSS animation, SwiftUI's `GeometryEffect`): nothing around it moves or lays out again. A screensaver wears it on whatever stays still.
+CSS animation, SwiftUI's `GeometryEffect`): nothing around it moves or lays out again. A screensaver wears it on whatever stays still,
+and any clock or logo it draws drifts too: those are what mark a screen first.
 
 ## Trying it on a device
 

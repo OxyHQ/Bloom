@@ -6,7 +6,8 @@
 // - **Showing:** the app's `Screensaver` view, mounted in a layer of its own over the whole page (the host's overlay, the one fixed layer
 //   Bloom draws), with `\.screensaver` set to `{ host: 'app' }`. The app's tree stays as it is: its focus, its scroll, its route, its state.
 // - **Waking:** the first key, pointer, touch or wheel takes it away and is swallowed (a key's down and up, a press's up and click), so the
-//   page is exactly where it was and the first key does nothing there.
+//   page is exactly where it was and the first key does nothing there. A left or right key goes to the screensaver's own screen first
+//   (its focus starts inside it): one an `.onMoveCommand` there takes browses it; one nothing takes wakes it as any key.
 // - **System:** with `system: true` and the Idle Detection permission already granted, the system's idle shows it too. It never asks.
 
 import { bind, element, mount, type Node } from './core';
@@ -160,6 +161,8 @@ export function startScreensaver(
   let focused: Element | null = null;
   // What the waking input leaves to swallow: the keys whose down woke it (their repeats and their up), the rest of the press.
   const keys = new Set<string>();
+  // The left and right keys offered to the screensaver's own screen while it shows (an `.onMoveCommand` there browses it).
+  const browsing = new Set<string>();
   let pressUntil = 0;
 
   let stopped = false;
@@ -184,12 +187,21 @@ export function startScreensaver(
     const shown = document.createElement('div');
     shown.className = 'bl-screensaver';
     shown.setAttribute('data-bloom-screensaver', '');
+    shown.tabIndex = -1;
     document.body.appendChild(shown);
     layer = shown;
     const given: Context = { env: new Map([['screensaver', { host: 'app' }]]) };
     load().then(
       (view) => {
-        if (layer === shown) unmount = mount(view, shown, {}, given);
+        if (layer !== shown) return;
+        unmount = mount(view, shown, {}, given);
+        // Its focus starts inside it (its `.defaultFocus()` view, else its first focusable one, else the layer), so a left or right key
+        // reaches an `.onMoveCommand` there; the page's focus comes back as it wakes.
+        const start =
+          shown.querySelector<HTMLElement>('[data-default-focus]') ??
+          shown.querySelector<HTMLElement>(FOCUSABLE) ??
+          shown;
+        start.focus({ preventScroll: true });
       },
       (error: unknown) => {
         console.error('[Bloom] the screensaver could not load', error);
@@ -199,6 +211,7 @@ export function startScreensaver(
   };
   const wake = () => {
     if (!layer) return;
+    browsing.clear();
     unmount?.();
     unmount = null;
     layer.remove();
@@ -220,7 +233,15 @@ export function startScreensaver(
     if (type === 'pointermove' && !moved(event as PointerEvent)) return;
     last = performance.now();
     if (layer) {
-      // Any input wakes it; the rest of the gesture that woke it is swallowed too.
+      // A left or right key goes to its own screen first: `onUnhandled` wakes it when nothing there takes it.
+      const key = (event as KeyboardEvent).code || (event as KeyboardEvent).key;
+      if (
+        type === 'keydown' &&
+        (browsing.has(key) || (horizontal(event as KeyboardEvent) && inside(event)))
+      )
+        return void browsing.add(key);
+      if (type === 'keyup' && browsing.delete(key)) return;
+      // Any other input wakes it; the rest of the gesture that woke it is swallowed too.
       if (type === 'keydown')
         keys.add((event as KeyboardEvent).code || (event as KeyboardEvent).key);
       else if (type !== 'keyup' && type !== 'pointermove' && type !== 'wheel')
@@ -248,6 +269,17 @@ export function startScreensaver(
       swallow(event);
     }
   };
+  const inside = (event: Event) =>
+    layer !== null && event.target instanceof Node && layer.contains(event.target);
+  // A left or right key the screensaver's screen left (no `.onMoveCommand` took it): it wakes it, as any key.
+  const onUnhandled = (event: KeyboardEvent) => {
+    const key = event.code || event.key;
+    if (!layer || !browsing.has(key) || event.defaultPrevented) return;
+    browsing.delete(key);
+    keys.add(key);
+    swallow(event);
+    wake();
+  };
   const onVisibility = () => {
     if (document.visibilityState === 'visible') last = performance.now();
     schedule();
@@ -256,6 +288,7 @@ export function startScreensaver(
   for (const type of INPUT)
     window.addEventListener(type, onInput, { capture: true, passive: false });
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('keydown', onUnhandled);
   host = {
     input: () => {
       last = performance.now();
@@ -272,6 +305,7 @@ export function startScreensaver(
   const stopHost = () => {
     for (const type of INPUT) window.removeEventListener(type, onInput, { capture: true });
     document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('keydown', onUnhandled);
     controller.abort();
     stopped = true;
     wake();
@@ -285,6 +319,21 @@ export function startScreensaver(
 }
 
 let stop: (() => void) | null = null;
+
+/** What takes the focus inside the screensaver when it has no `.defaultFocus()` view. */
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+/** A left or right key with no modifier: what the screensaver's own screen may take (`.onMoveCommand`). */
+function horizontal(event: KeyboardEvent): boolean {
+  return (
+    (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  );
+}
 
 /** Whether a pointer's move moved it: a mouse's own move has a distance, a touch's or a pen's always moves. */
 function moved(event: PointerEvent): boolean {

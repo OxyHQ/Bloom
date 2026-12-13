@@ -28,6 +28,8 @@ enum class IdleInput {
  *   A hold counts as input: when the last one goes the idle starts again from then.
  * - **Waking:** any input while it shows takes it away and is swallowed ([input] returns true), and so is the rest of that input: the
  *   key's repeats and its up, the press's moves and its up. The app sees nothing of it, and is where it was.
+ * - **Browsing:** a left or right key while it shows is offered to the screensaver first ([offers]): one its screen takes (an
+ *   `.onMoveCommand` where its focus is) is its own, with its up ([took]), and wakes nothing; one it leaves wakes it as any key.
  */
 class ScreensaverIdle(var idleMs: Long) {
   /** Whether the screensaver shows now. */
@@ -42,6 +44,9 @@ class ScreensaverIdle(var idleMs: Long) {
 
   /** The keys whose down woke it: their repeats and their up are swallowed too. */
   private val wakingKeys = HashSet<Int>()
+
+  /** The keys the screensaver's own screen took: their repeats and their up are its too. */
+  private val browsingKeys = HashSet<Int>()
 
   /** The press that woke it: its moves and its up are swallowed, until the next press starts. */
   private var wakingPress = false
@@ -96,6 +101,21 @@ class ScreensaverIdle(var idleMs: Long) {
     if (left > 0) return left
     showing = true
     return 0
+  }
+
+  /**
+   * Whether a key of [kind] ([code]; [horizontal] for a left or right key) goes to the screensaver's own screen before anything else:
+   * a left or right key going down while it shows, and the repeats and the up of a key its screen took.
+   */
+  fun offers(kind: IdleInput, code: Int, horizontal: Boolean): Boolean = when (kind) {
+    IdleInput.keyDown -> code in browsingKeys || (showing && horizontal)
+    IdleInput.keyUp -> code in browsingKeys
+    else -> false
+  }
+
+  /** The screensaver's screen took a key it was offered: it stays, and the key's repeats and up are its own. */
+  fun took(kind: IdleInput, code: Int) {
+    if (kind == IdleInput.keyUp) browsingKeys.remove(code) else browsingKeys += code
   }
 
   /** Something that counts as input without being one (the last keep-awake hold let go): the idle counts from [now]. Never wakes it. */
