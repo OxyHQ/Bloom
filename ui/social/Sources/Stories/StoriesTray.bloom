@@ -52,6 +52,9 @@ public struct StoriesTray: View {
 
   @Namespace private var scope
   @State private var open: Bool = false
+  /// The person the viewer opened at (its `start`, which never changes while it is open: a viewer handed the person in front as its
+  /// start would read every page again at each turn).
+  @State private var opened: String = ""
   /// The person the viewer shows (where it unfolds from and folds back into).
   @State private var front: String = ""
   /// The people the viewer turns through, as they were when it opened.
@@ -67,6 +70,7 @@ public struct StoriesTray: View {
 
   func show(_ id: String) {
     shown = everyone()
+    opened = id
     front = id
     open = true
   }
@@ -167,7 +171,7 @@ public struct StoriesTray: View {
       viewer: Deferred {
         StoryViewer(
           users: shown,
-          start: front,
+          start: opened,
           menu: menu,
           ownMenu: ownMenu,
           reactions: reactions,

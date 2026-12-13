@@ -394,6 +394,13 @@ public func storyDurationMS(_ item: StoryItem) -> Double {
   return item.kind == .video ? 0.0 : STORY_DEFAULT_SECONDS * 1000.0
 }
 
+/// `now` as the viewer keeps it after `before`: each person the very value they were for as long as they are unchanged, and the new
+/// value of one who changed. A change to one person (a highlight's stories read) leaves the others as they were, so the viewer draws
+/// none of them again (on the web a view is drawn again for a new value, equal or not).
+public func storyKept(_ before: [StoryUser], _ now: [StoryUser]) -> [StoryUser] {
+  now.map { user in before.first(where: { $0.id == user.id && $0 == user }) ?? user }
+}
+
 /// Whether every one of `user`'s items has been seen.
 public func storyAllSeen(_ user: StoryUser) -> Bool {
   for item in user.items { if !item.seen { return false } }
@@ -470,6 +477,33 @@ public func storyNext(_ users: [StoryUser], _ at: StoryPosition, waiting: [Strin
     return StoryPosition(user: at.user, item: at.item + 1)
   }
   return storyNextUser(users, at, waiting: waiting)
+}
+
+/// The story the page of the person at `index` shows: where they were left (`cursor`, by person id), else where the viewer opened
+/// (`opening`) for the person it opened at; else their last for someone before that person (going back reaches the story just before),
+/// and their first unseen for anyone after. A person's page shows it before they are turned to, so a turn shows the face it lands on.
+public func storyShown(_ users: [StoryUser], _ index: Int, cursor: [String: Int], opening: StoryPosition) -> Int {
+  if index < 0 || index >= users.count { return 0 }
+  let user = users[index]
+  let last = max(0, user.items.count - 1)
+  if let at = cursor[user.id] { return min(at, last) }
+  if index == opening.user { return opening.item }
+  return index < opening.user ? last : storyFirstUnseen(user)
+}
+
+/// Where a step to `to` from the person in front (`front`) lands: another item of theirs as `to` says, and another person on the story
+/// their page shows (`storyShown`), whichever way it was reached, so the turn shows the very face it lands on and never draws it anew
+/// as it turns; someone whose stories are still on their way as `to` says. None (past the last person): the viewer closes.
+public func storyLanding(
+  _ users: [StoryUser],
+  _ to: StoryPosition?,
+  front: Int,
+  cursor: [String: Int],
+  opening: StoryPosition,
+) -> StoryPosition? {
+  guard let next = to else { return none }
+  if next.user == front || next.user < 0 || next.user >= users.count || users[next.user].items.isEmpty { return next }
+  return StoryPosition(user: next.user, item: storyShown(users, next.user, cursor: cursor, opening: opening))
 }
 
 /// A tap on the leading side: the person's previous item, else the previous person's last (one whose stories are on their way:

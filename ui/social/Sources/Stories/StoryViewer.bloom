@@ -66,7 +66,11 @@ public struct StoryViewer: View {
   @Environment(\.safeAreaInsets) private var insets
   /// A sheet the app opened over the viewer holds it still (`storyViewerHold`).
   @Environment(\.storyViewerHold) private var outsideHold
-  /// The person in front, by their place in `users` (the pager's selection).
+  /// The people as the viewer draws them: `users`, each person the very value they were for as long as they are unchanged
+  /// (`storyKept`), so a change to one (a highlight's stories read, a seen mark) draws no one else again, the one in front included.
+  @State private var people: [StoryUser] = users
+  /// The person in front, by their place in `people` (the pager's selection). Every way to another person writes it, and the pager
+  /// turns to it as it turns under a swipe: the end of a person's items, a tap past their last, a swipe, the arrows and the keys.
   @State private var page: Int = storyStart(users, userID: start).user
   /// Each person's item in front, by their id (a person turned away from and back keeps theirs).
   @State private var cursor: [String: Int] = [:]
@@ -86,73 +90,78 @@ public struct StoryViewer: View {
   /// The hearts pressed while open, by item id (over each item's own `liked`).
   @State private var hearts: [String: Bool] = [:]
 
-  /// The item in front of the person at `index`: where they were left, else where they open.
+  /// The item the page of the person at `index` shows (`storyShown`): where they were left, else where they open.
   func itemOf(_ index: Int) -> Int {
-    if index < 0 || index >= users.count { return 0 }
-    let user = users[index]
-    if let at = cursor[user.id] { return min(at, max(0, user.items.count - 1)) }
-    let opening = storyStart(users, userID: start)
-    return index == opening.user ? opening.item : storyFirstUnseen(user)
+    storyShown(people, index, cursor: cursor, opening: storyStart(people, userID: start))
   }
+
+  /// The item the person at `index` shows.
+  func shownItem(_ index: Int) -> StoryItem { people[index].items[itemOf(index)] }
 
   func position() -> StoryPosition { StoryPosition(user: page, item: itemOf(page)) }
 
   func paused() -> Bool { held || stopped || typing || reacting || !draft.isEmpty || (outsideHold.held?() ?? false) }
 
+  /// The one way the viewer moves: to another item of the person in front, or to another person, on the story their page already shows
+  /// (`storyLanding`; the pager turns to them, the cube as under a swipe), or, past the last, closed.
   func go(_ to: StoryPosition?) {
-    guard let next = to else {
+    guard let next = storyLanding(people, to, front: page, cursor: cursor, opening: storyStart(people, userID: start)) else {
       onClose()
       return
     }
     if next == position() { restart += 1 }
-    cursor = cursor.setting(users[next.user].id, next.item)
+    cursor = cursor.setting(people[next.user].id, next.item)
     page = next.user
   }
 
-  func forward() { go(storyNext(users, position(), waiting: waiting)) }
+  func forward() { go(storyNext(people, position(), waiting: waiting)) }
 
-  func back() { go(storyPrevious(users, position(), waiting: waiting)) }
+  func back() { go(storyPrevious(people, position(), waiting: waiting)) }
 
   func hold(_ down: Bool) {
     held = down
     if !down { bare = false }
   }
 
-  func send(_ user: StoryUser, _ item: StoryItem) {
+  func send(_ index: Int) {
     let words = draft.trimmed()
     if words.isEmpty { return }
-    onReply?.(user.id, item.id, words)
+    onReply?.(people[index].id, shownItem(index).id, words)
     draft = ""
     typing = false
   }
 
-  func like(_ user: StoryUser, _ item: StoryItem) {
+  func like(_ index: Int) {
+    let item = shownItem(index)
     hearts = hearts.setting(item.id, !storyLiked(item, hearts))
-    onLike?.(user.id, item.id)
+    onLike?.(people[index].id, item.id)
   }
 
-  func react(_ user: StoryUser, _ item: StoryItem, _ emoji: String) {
-    onReact?.(user.id, item.id, emoji)
+  func react(_ index: Int, _ emoji: String) {
+    onReact?.(people[index].id, shownItem(index).id, emoji)
     reacting = false
   }
 
+  /// The page of the person at `index`. All it is handed is read where the page uses it, never here: the pager builds a page once,
+  /// when it comes near, and one that read the person in front (or their item) here would be built again at the start of each turn,
+  /// its face drawn anew, blank, while the cube turned to it.
   func storyPage(_ index: Int) -> View {
-    let user = users[index]
-    let active = index == page
     StoryPage(
-      user: user,
+      people: people,
+      index: index,
       item: itemOf(index),
-      active: active,
-      paused: !active || paused(),
-      bare: active && bare,
+      waiting: waiting.contains(people[index].id),
+      active: index == page,
+      paused: index != page || paused(),
+      bare: index == page && bare,
       muted: audio.isMuted,
-      liked: storyLiked(user.items[itemOf(index)], hearts),
+      hearts: hearts,
       wide: viewport.wide,
       restart: restart,
-      menu: user.isOwn ? ownMenu : menu,
+      menu: people[index].isOwn ? ownMenu : menu,
       reactions: reactions,
       responses: responses,
-      reacting: active && reacting,
+      reacting: index == page && reacting,
       draft: $draft,
       typing: $typing,
       insets: insets,
@@ -161,33 +170,24 @@ public struct StoryViewer: View {
       onHold: { down in hold(down) },
       onBare: { bare = true },
       onClose: { onClose() },
-      onSend: { send(user, user.items[itemOf(index)]) },
+      onSend: { send(index) },
       onReacting: { reacting = !reacting },
-      onReact: { emoji in react(user, user.items[itemOf(index)], emoji) },
-      onLike: { like(user, user.items[itemOf(index)]) },
-      onShare: { onShare?.(user.id, user.items[itemOf(index)].id) },
-      onMenu: { action in onMenu?.(user.id, user.items[itemOf(index)].id, action) },
-      onViewers: { onViewers?.(user.id, user.items[itemOf(index)].id) },
-      onOverlay: { overlay in onOverlay?.(user.id, user.items[itemOf(index)].id, overlay) },
+      onReact: { emoji in react(index, emoji) },
+      onLike: { like(index) },
+      onShare: { onShare?.(people[index].id, shownItem(index).id) },
+      onMenu: { action in onMenu?.(people[index].id, shownItem(index).id, action) },
+      onViewers: { onViewers?.(people[index].id, shownItem(index).id) },
+      onOverlay: { overlay in onOverlay?.(people[index].id, shownItem(index).id, overlay) },
     )
-  }
-
-  /// The page of the person at `index`: their stories, or their skeleton while they are on their way; nothing for one with neither.
-  func person(_ index: Int) -> View? {
-    if !users[index].items.isEmpty {
-      storyPage(index).id(users[index].id)
-    } else if waiting.contains(users[index].id) {
-      StoryWaitingPage(wide: viewport.wide, responses: responses, insets: insets).id(users[index].id)
-    }
   }
 
   public var body: some View {
     let at = position()
-    let seenKey = users.isEmpty ||
-      users[at.user].items.isEmpty ? "" : "\(users[at.user].id):\(users[at.user].items[at.item].id)"
+    let seenKey = people.isEmpty ||
+      people[at.user].items.isEmpty ? "" : "\(people[at.user].id):\(people[at.user].items[at.item].id)"
     // The people side by side, a page each: the pager draws the one in front and its two neighbours (the neighbours' current item
     // loads, so a turn shows it at once) and holds the others' room itself.
-    Pager($page, users.count) { index in person(index) }
+    Pager($page, people.count) { index in storyPage(index) }
     .pageTransition(viewport.wide ? .slide : .cube)
     .frame(width: .full, height: .full)
     .colorScope(.dark)
@@ -196,29 +196,37 @@ public struct StoryViewer: View {
     .keyboardShortcut("Space") { stopped = !stopped }
     .label(String(localized: "stories.viewer", defaultValue: "Stories"))
     .task(id: seenKey) {
-      if !seenKey.isEmpty { onSeen?.(users[at.user].id, users[at.user].items[at.item].id) }
+      if !seenKey.isEmpty { onSeen?.(people[at.user].id, people[at.user].items[at.item].id) }
     }
+    .onChange(of: users) { _, now in people = storyKept(people, now) }
     .onChange(of: page) { _, now in
       draft = ""
       typing = false
       reacting = false
       stopped = false
-      if now >= 0 && now < users.count { onUserChange?.(users[now].id) }
+      if now >= 0 && now < people.count { onUserChange?.(people[now].id) }
     }
   }
 }
 
 /// One person's page: their current item in its card, the chrome over it, and the reply field (under the card on a phone, in it
-/// on a wide window, where the arrows sit at its sides).
+/// on a wide window, where the arrows sit at its sides); their skeleton while their stories are on their way.
+///
+/// The page reads its person and their item in its body, each drawn again only when it changes (`let`s the body keeps): a turn to
+/// another person, another person's stories coming or another item of the people around never draws this page anew.
 struct StoryPage: View {
-  let user: StoryUser
+  /// Everyone the viewer turns through, and this page's person's place among them.
+  let people: [StoryUser]
+  let index: Int
   let item: Int
+  /// The person's stories are on their way (`StoryViewer`'s `waiting`): their skeleton until they come.
+  let waiting: Bool
   let active: Bool
   let paused: Bool
   let bare: Bool
   let muted: Bool
-  /// The item in front is liked (its own mark, or the heart pressed here).
-  let liked: Bool
+  /// The hearts pressed while open, by item id (`storyLiked`).
+  let hearts: [String: Bool]
   let wide: Bool
   let restart: Int
   let menu: [StoryMenuAction]
@@ -265,13 +273,11 @@ struct StoryPage: View {
   @State private var videoMS: Double = 0.0
   @State private var playing: Bool = false
 
-  func current() -> StoryItem { user.items[min(item, user.items.count - 1)] }
-
-  func bottomBar() -> View {
+  func bottomBar(_ user: StoryUser, _ at: Int) -> View {
     StoryBottomBar(
       own: user.isOwn,
-      viewers: storyViewerCount(user, current()),
-      liked: liked,
+      viewers: storyViewerCount(user, user.items[at]),
+      liked: storyLiked(user.items[at], hearts),
       replies: user.replies,
       reactions: reactions,
       reacting: reacting,
@@ -286,13 +292,13 @@ struct StoryPage: View {
     )
   }
 
-  func card() -> View {
-    let shown = current()
+  func card(_ user: StoryUser, _ at: Int) -> View {
+    let shown = user.items[at]
     ZStack {
       StoryMedia(
         item: shown,
         // Only the page in front loads its next item: a neighbour shows its current one, nothing ahead of it.
-        next: active && item + 1 < user.items.count ? user.items[item + 1] : none,
+        next: active && at + 1 < user.items.count ? user.items[at + 1] : none,
         playing: active && !paused,
         muted: muted,
         onEnded: { if active { onForward() } },
@@ -366,7 +372,7 @@ struct StoryPage: View {
       // The chrome over everything the story holds (a shared card or a sticker placed high never hides the author or the bar).
       StoryChrome(
         user: user,
-        item: item,
+        item: at,
         active: active,
         paused: paused || (shown.kind == .video && !playing),
         durationMS: shown.kind == .video ? (storyDurationMS(shown) > 0.0 ? storyDurationMS(
@@ -386,8 +392,8 @@ struct StoryPage: View {
 
   /// The card, as wide as its column and the height the bar under it leaves. It is the view of the person's id the matched sheet
   /// unfolds (`.matchedGeometry`): the card alone grows out of the ring pressed, the rest of the page fading in around it.
-  func placedCard() -> View {
-    card()
+  func placedCard(_ user: StoryUser, _ at: Int) -> View {
+    card(user, at)
     .frame(width: .full)
     .background(.black)
     .corner(.md)
@@ -401,15 +407,19 @@ struct StoryPage: View {
 
   /// The card with the bar under it, on the dark around it (never over the story): the page's width on a phone, under the status
   /// bar; on a wide window a column as tall as the room, as wide as a 9:16 card over the bar is.
-  func column() -> View {
+  func column(_ user: StoryUser, _ at: Int) -> View {
     VStack(spacing: .none) {
-      placedCard().grow()
-      if responses { bottomBar() }
+      placedCard(user, at).grow()
+      if responses { bottomBar(user, at) }
     }
   }
 
   var body: some View {
-    if wide {
+    let user = people[index]
+    let at = min(item, max(0, user.items.count - 1))
+    if user.items.isEmpty {
+      if waiting { StoryWaitingPage(wide: wide, responses: responses, insets: insets) }
+    } else if wide {
       // The card and its bar at the window's height less its margins, the arrows at their sides.
       HStack(alignment: .center, spacing: .lg) {
         Button(Icon(.arrowLeftS))
@@ -419,7 +429,7 @@ struct StoryPage: View {
         .tint(.neutral)
         .label(String(localized: "stories.previous", defaultValue: "Previous story"))
         .onPress { onBack() }
-        column().frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
+        column(user, at).frame(height: .full).aspectRatio(responses ? STORY_COLUMN_RATIO : STORY_RATIO)
         Button(Icon(.arrowRightS))
         .iconOnly()
         .shape(.circle)
@@ -432,7 +442,7 @@ struct StoryPage: View {
       .padding(.vertical, .xl)
       .frame(width: .full, height: .full)
     } else {
-      column()
+      column(user, at)
       .padding(.top, insets.top)
       .padding(.bottom, insets.bottom)
       .frame(width: .full, height: .full)
