@@ -130,6 +130,10 @@ fi
 # bundle (`--tv`, docs/tv.mdx), so its activity is the TV host's (the examples' are the phone's).
 ui_app() {
   local dir=$work/UIBench modules
+  mkdir -p "$dir"
+  # Afresh, as the examples are: a kept folder keeps only its .bloom/. A source another branch's run wrote there (a screen of its bench) is not
+  # this tree's, and was compiled into it until removed (`Screensaver.bloom`, 2026-12-13, failed every other branch's push).
+  find "$dir" -mindepth 1 -maxdepth 1 ! -name .bloom -exec rm -rf {} +
   mkdir -p "$dir/Sources/UIBench"
   modules=$(sed -n 's/.*\.module("\([A-Za-z]*\)".*/\1/p' <(grep -o '\.module("[A-Za-z]*"' "$C/ui/Package.bloom" "$C/ui/social/Package.bloom"))
   cat > "$dir/Package.bloom" <<EOF
