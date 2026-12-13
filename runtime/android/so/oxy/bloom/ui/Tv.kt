@@ -20,6 +20,18 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import so.oxy.bloom.std.preferredLocale
 
 /**
  * The safe area as Bloom reads it (`.safeAreaPadding()`, `@Environment(\.safeAreaInsets)`): the window's (bars, cutout, keyboard) and, in
@@ -65,9 +77,125 @@ fun BloomTvHost(content: @Composable () -> Unit) {
       Modifier.fillMaxSize().background(Colors.page)
         .focusProperties { onEnter = { if (!BloomFocusStart.moved && !BloomFocusStart.taking) cancelFocusChange() } }
         .focusGroup(),
-    ) { content() }
+    ) {
+      // Drawn before the app, so its Back is the last to be asked: everything the app's views take first (a row, a player, a stack).
+      TvBack()
+      content()
+    }
   }
 }
+
+/**
+ * The TV's Back where nothing in the app takes it (`docs/tv.mdx` §2), a TV app's: the focus moves one step towards the screen's leading
+ * edge (from a row's first card, into the rail, which opens); with nowhere to go, the app asks before it closes ([TvExitDialog]). A row's
+ * own Back ([RowBack]), a player's, an `.onBack` and a stack's pushed screen come first.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun TvBack() {
+  val keys = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard
+  val focus = androidx.compose.ui.platform.LocalFocusManager.current
+  val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+  val view = androidx.compose.ui.platform.LocalView.current
+  var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+  androidx.activity.compose.BackHandler(enabled = keys) {
+    val leading = if (rtl) androidx.compose.ui.focus.FocusDirection.Right else androidx.compose.ui.focus.FocusDirection.Left
+    if (!focus.moveFocus(leading)) asking = true
+  }
+  if (asking) TvExitDialog(onStay = { asking = false }, onExit = { view.context.activity()?.finish() })
+}
+
+/** The TV's exit dialog's size, a TV app's (a 1080p TV is 960 × 540): the card's width and its buttons'. */
+internal object TvExitGeometry {
+  val width = 326.dp
+  val button = 221.dp
+  /** How far it rises as it fades in. */
+  val rise = 12.dp
+}
+
+/**
+ * "Exit <app>?" (`docs/tv.mdx` §2): a card on the surface in the middle of the screen over the backdrop, the app's name in its title and
+ * two buttons stacked, **Keep watching** first and focused, then **Exit**. It fades in on the `dismiss` motion (150 ms) rising a little;
+ * Back, like Keep watching, closes it.
+ */
+@Composable @androidx.compose.ui.UiComposable
+internal fun TvExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val app = androidx.compose.runtime.remember(context) { context.applicationInfo.loadLabel(context.packageManager).toString() }
+  val words = tvExitMessages(preferredLocale())
+  Dialog(
+    onDismissRequest = onStay,
+    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+  ) {
+    val window = presentationWindow(lightBars = !LocalDark.current)
+    androidx.compose.runtime.LaunchedEffect(window) { window?.setDimAmount(0f) }
+    val shown = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    val stay = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+      runCatching { stay.requestFocus() }
+      shown.animateTo(1f, TvMotion.dismiss)
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(Modifier.fillMaxSize().bloomBackdrop { shown.value }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+      androidx.compose.foundation.layout.Column(
+        Modifier
+          .graphicsLayer {
+            alpha = shown.value
+            translationY = with(density) { TvExitGeometry.rise.toPx() } * (1f - shown.value)
+          }
+          .width(TvExitGeometry.width)
+          .background(Colors.raisedFill, androidx.compose.foundation.shape.RoundedCornerShape(Corner.lg))
+          .semantics { paneTitle = words.title(app) }
+          .padding(vertical = Space.xl, horizontal = Space.lg),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.sm),
+      ) {
+        androidx.compose.foundation.text.BasicText(
+          words.title(app),
+          style = Font.title3Semibold.copy(
+            color = Colors.foreground, fontFamily = BloomFonts.sans(), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+          ),
+          modifier = Modifier.padding(bottom = Space.md).semantics { heading() },
+        )
+        Button(
+          words.stay, onPress = onStay, size = ButtonSize.lg, style = ButtonStyle.subtle, tint = Tone.neutral,
+          modifier = Modifier.width(TvExitGeometry.button).focusRequester(stay),
+        )
+        Button(
+          words.exit, onPress = onExit, size = ButtonSize.lg, style = ButtonStyle.subtle, tint = Tone.neutral,
+          modifier = Modifier.width(TvExitGeometry.button),
+        )
+      }
+    }
+  }
+}
+
+/** The exit dialog's words in one language: its title (the app's name in it), stay and leave. */
+internal class TvExitMessages(private val titleFormat: String, val stay: String, val exit: String) {
+  fun title(app: String): String = titleFormat.replace("%s", app)
+}
+
+/** Each Bloom language's, by its language subtag (`DialogHost`'s set); English otherwise. */
+private val TV_EXIT_MESSAGES = mapOf(
+  "en" to TvExitMessages("Exit %s?", "Keep watching", "Exit"),
+  "ar" to TvExitMessages("هل تريد الخروج من %s؟", "متابعة المشاهدة", "خروج"),
+  "bn" to TvExitMessages("%s থেকে বের হবেন?", "দেখা চালিয়ে যান", "বের হন"),
+  "ca" to TvExitMessages("Vols sortir de %s?", "Continua mirant", "Surt"),
+  "de" to TvExitMessages("%s beenden?", "Weiterschauen", "Beenden"),
+  "es" to TvExitMessages("¿Salir de %s?", "Seguir viendo", "Salir"),
+  "fr" to TvExitMessages("Quitter %s ?", "Continuer à regarder", "Quitter"),
+  "hi" to TvExitMessages("%s से बाहर निकलें?", "देखना जारी रखें", "बाहर निकलें"),
+  "id" to TvExitMessages("Keluar dari %s?", "Lanjut menonton", "Keluar"),
+  "it" to TvExitMessages("Uscire da %s?", "Continua a guardare", "Esci"),
+  "ja" to TvExitMessages("%sを終了しますか？", "視聴を続ける", "終了"),
+  "pt" to TvExitMessages("Sair do %s?", "Continuar assistindo", "Sair"),
+  "ru" to TvExitMessages("Выйти из %s?", "Продолжить просмотр", "Выйти"),
+  "tr" to TvExitMessages("%s uygulamasından çıkılsın mı?", "İzlemeye devam et", "Çık"),
+  "zh" to TvExitMessages("要退出%s吗？", "继续观看", "退出"),
+)
+
+/** The exit dialog's words for [locale] (a BCP 47 tag): its language's, else English. */
+internal fun tvExitMessages(locale: String): TvExitMessages =
+  TV_EXIT_MESSAGES[locale.substringBefore('-').substringBefore('_').lowercase()] ?: TV_EXIT_MESSAGES.getValue("en")
 
 /** What a key of the remote does to the TV player (`docs/tv.mdx` §4). */
 internal enum class RemoteAction { playPause, play, pause, back, forward, previous, next, captions, show }

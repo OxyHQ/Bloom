@@ -81,3 +81,94 @@ fn a_screen_in_front_always_takes_the_focus() {
     // The TV host lets that request in before the first key, as it lets a starting `.defaultFocus()` in.
     assert!(screen.contains("BloomFocusStart.taking = true"), "{screen}");
 }
+
+fn runtime(file: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/ui")
+            .join(file),
+    )
+    .unwrap_or_else(|e| panic!("{file}: {e}"))
+}
+
+/// Back in a row (`docs/tv.mdx` §2), a TV app's: from a card past the row's first, the focus goes to the first card and the row back to
+/// its start; on the first card the row lets Back by. Every view the D-pad can focus joins the row it is drawn in, and the first is the
+/// one nearest its leading edge, wherever the row has scrolled.
+#[test]
+fn back_in_a_row_returns_to_its_first_card() {
+    let views = runtime("Views.kt");
+    let area = &views[views.find("fun ScrollArea(").expect("ScrollArea")..];
+    let row = &area[..area.find("} else {").expect("the horizontal branch")];
+    assert!(row.contains("RowBack(row, state)"), "{row}");
+    assert!(row.contains("LocalRowFocus provides row"), "{row}");
+    let focus = runtime("Focus.kt");
+    let back = &focus[focus.find("internal fun RowBack(").expect("RowBack")..];
+    assert!(
+        back.contains("BackHandler(enabled = keys && LocalBackInFront.current && focused != null && focused !== row.first(rtl))"),
+        "{back}"
+    );
+    assert!(back.contains("first.requestFocus()"), "{back}");
+    assert!(back.contains("scroll.animateScrollTo(0)"), "{back}");
+    assert!(focus.contains("row = currentValueOf(LocalRowFocus)?.also { it.cards.add(this) }"), "{focus}");
+    assert!(focus.contains("cards.filter { it.isAttached }.minByOrNull { it.leading(rtl) }"), "{focus}");
+    // A vertical scroll inside a row is no part of it.
+    let column = &area[area.find("} else {").expect("the vertical branch")..];
+    assert!(column.contains("LocalRowFocus provides null"), "{column}");
+}
+
+/// The TV host's Back (`docs/tv.mdx` §2) is the last asked: drawn before the app, it moves the focus one step towards the leading edge
+/// (into the rail from a row's first card) and, with nowhere to go, asks before the app closes, Keep watching first and focused.
+#[test]
+fn the_tv_hosts_back_moves_towards_the_rail_then_asks() {
+    let tv = runtime("Tv.kt");
+    assert!(tv.contains("TvBack()\n      content()"), "{tv}");
+    assert!(tv.contains("if (!focus.moveFocus(leading)) asking = true"), "{tv}");
+    assert!(tv.contains("FocusDirection.Right else androidx.compose.ui.focus.FocusDirection.Left"), "{tv}");
+    let dialog = &tv[tv.find("internal fun TvExitDialog(").expect("TvExitDialog")..];
+    let stay = dialog.find("words.stay, onPress = onStay").expect("Keep watching");
+    let exit = dialog.find("words.exit, onPress = onExit").expect("Exit");
+    assert!(stay < exit, "Keep watching comes first: {dialog}");
+    assert!(dialog.contains(".focusRequester(stay)"), "{dialog}");
+    assert!(dialog.contains("onDismissRequest = onStay"), "Back closes it: {dialog}");
+    assert!(dialog.contains("shown.animateTo(1f, TvMotion.dismiss)"), "{dialog}");
+    assert!(tv.contains("val width = 326.dp") && tv.contains("val button = 221.dp"), "{tv}");
+    assert!(tv.contains("\"en\" to TvExitMessages(\"Exit %s?\", \"Keep watching\", \"Exit\")"), "{tv}");
+}
+
+/// On a TV, a section the page's scroll cuts at its top or bottom is dimmed (`spec.tv.partlyShown`) until it shows whole or holds the
+/// focus; the page's vertical scrolls give their box to what they scroll only inside the TV host.
+#[test]
+fn a_section_the_pages_edges_cut_is_dimmed_on_a_tv() {
+    let focus = runtime("Focus.kt");
+    let section = &focus[focus.find("fun Modifier.bloomFocusSection()").expect("bloomFocusSection")..];
+    assert!(section.contains(".then(if (page != null) PartlyShownElement(page) else Modifier)"), "{section}");
+    assert!(focus.contains("val target = if (cut && !holds) TvScreen.partlyShown else 1f"), "{focus}");
+    // Only the page's height: a row's cards past its right edge do not count.
+    assert!(
+        focus.contains(
+            "cut = (bounds.top < 0f && bounds.bottom > 0f) || (bounds.top < height && bounds.bottom > height)"
+        ),
+        "{focus}"
+    );
+    let views = runtime("Views.kt");
+    assert_eq!(
+        views.matches("if (LocalTv.current) remember { PageViewport() } else null").count(),
+        2,
+        "ScrollView and ScrollArea"
+    );
+    assert_eq!(views.matches(".pageViewport(page).verticalScroll(").count(), 2, "{views}");
+    let scale = runtime("Scale.generated.kt");
+    assert!(scale.contains("val partlyShown: Float = 0.6f"), "{scale}");
+}
+
+/// A media card on a TV (BloomUI's `MediaCard`): Centre held opens it as a press does, and its preview plays once the focus has rested on
+/// it; both lower to the runtime's press and focus.
+#[test]
+fn a_media_cards_hold_and_preview_lower() {
+    let (kotlin, problems) = kotlin_of(
+        "public struct Rows: View {\n  let onPress: () -> Void\n  var preview: View? = none\n  @State private var focused = false\n  @State private var previewing = false\n  var body: some View {\n    VStack {\n      if previewing, let preview { preview } else { Text(\"poster\") }\n    }\n    .onPress { onPress() }\n    .onLongPress(Viewport.shared.tv ? onPress : none)\n    .onFocusChange { now in focused = now }\n    .task(id: focused) {\n      if !focused || preview == none { return }\n      try? await sleep(for: .milliseconds(870.0))\n      if focused { previewing = true }\n    }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(kotlin.contains("onLongPress = "), "{kotlin}");
+    assert!(kotlin.contains(".bloomOnFocusChange("), "{kotlin}");
+}

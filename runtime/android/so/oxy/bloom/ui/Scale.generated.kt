@@ -3,6 +3,9 @@
 
 package so.oxy.bloom.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -120,7 +123,20 @@ object FocusLook {
   val pivot: Float = 0.3f
 }
 
-/** A TV's screen (`spec.tv`, `docs/tv.mdx` §3): the share of each side a TV may crop, the TV host's safe area. */
+/**
+ * A TV's screen (`spec.tv`, `docs/tv.mdx` §2 and §3): the share of each side a TV may crop, the TV host's safe area; the opacity of a
+ * section the page's scroll cuts.
+ */
 object TvScreen {
   val overscan: Float = 0.05f
+  val partlyShown: Float = 0.6f
+}
+
+/**
+ * The named motions the TV's own views play (`spec.motion`, `spec.easing`): a dimmed row's fade (`fade`) and the exit dialog's
+ * entrance (`dismiss`), each its duration over its curve.
+ */
+object TvMotion {
+  val fade: TweenSpec<Float> = tween(160, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+  val dismiss: TweenSpec<Float> = tween(150, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
 }
