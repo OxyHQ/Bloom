@@ -113,6 +113,7 @@ fun Modifier.bloomMotion(
   animation: Animation? = null,
   key: Any? = BloomMotionAlways,
   keyframes: List<BloomKeyframes> = emptyList(),
+  turn3D: so.oxy.bloom.ui.Turn3D? = null,
 ): Modifier {
   val scope = rememberCoroutineScope()
   val resize = remember { Resize() }
@@ -165,6 +166,18 @@ fun Modifier.bloomMotion(
           play.playing = false
         }
       }
+    }
+  }
+  // The view's own turn in depth (`.rotation3DEffect` under the timing): drawn in this layer, turned to a new angle as the
+  // opacity fades.
+  val turnX = remember { Animatable((turn3D?.x ?: 0.0).toFloat()) }
+  val turnY = remember { Animatable((turn3D?.y ?: 0.0).toFloat()) }
+  val turnZ = remember { Animatable((turn3D?.z ?: 0.0).toFloat()) }
+  for ((turned, to) in listOf(turnX to turn3D?.x, turnY to turn3D?.y, turnZ to turn3D?.z)) {
+    LaunchedEffect(to) {
+      val target = (to ?: 0.0).toFloat()
+      val t = timing
+      if (t != null && open() && !reduced()) turned.animateTo(target, spec(t)) else turned.snapTo(target)
     }
   }
   val sized =
@@ -247,6 +260,7 @@ fun Modifier.bloomMotion(
     scaleX = s
     scaleY = s
     rotationZ = r
+    if (turn3D != null) so.oxy.bloom.ui.turnInDepth(this, turnX.value, turnY.value, rotationZ + turnZ.value, turn3D)
   }
 }
 

@@ -18,6 +18,7 @@
 //! | `VStack(spacing: .sm) { … }`, `HStack(alignment: .center, spacing: .xs) { … }` | `VStack { … }.spacing(.sm)`, `HStack { … }.align(.center).spacing(.xs)` |
 //! | `.foregroundStyle(x)`, `.lineLimit(n)` | `.foreground(x)`, `.lines(n)` |
 //! | `.rotationEffect(.degrees(a), anchor: .top)`, `.radians(r)` | `.rotation(a).anchor(.top)` (degrees; a token when written out as one) |
+//! | `.rotation3DEffect(.degrees(a), axis: (x: 0, y: 1, z: 0), anchor: .top, perspective: p)` | `.rotation3DEffect(a, (x: 0, y: 1, z: 0), p).anchor(.top)` (degrees) |
 //! | `Toast.show("Saved")` | `toast("Saved")` |
 //! | `.refreshable { await f() }` | `.refreshable(refreshAction($__refreshing0) { await f() })`, with `@State private var __refreshing0 = false` |
 //!
@@ -105,19 +106,11 @@ fn modifier(object: Expr, name: &str, args: Vec<Arg>, trailing: Option<Closure>)
 /// the token, as `.rotation(.quarter)` writes it.
 const ROTATION_TOKENS: &[(f64, &str)] = &[(0.0, "none"), (45.0, "45"), (90.0, "quarter"), (180.0, "half")];
 
-/// `.rotationEffect(angle)` / `.rotationEffect(angle, anchor: a)` rewritten in place as
-/// `.rotation(degrees)`: `Some(anchor)` when it is SwiftUI's form, `None` (left as written, so the
-/// checker names it) when it is not. The angle is `.degrees(x)`, `.radians(x)` or `.zero`, with or
-/// without `Angle.`; degrees written out that are a token are the token (`.degrees(45)` is `"45"`),
-/// and radians are degrees times 180/π.
-fn rotation_effect(c: &mut Call) -> Option<Option<Expr>> {
-    if c.trailing.is_some() || c.args.is_empty() || c.args.len() > 2 || c.args[0].label.is_some() {
-        return None;
-    }
-    if c.args.get(1).is_some_and(|a| !a.label.as_ref().is_some_and(|l| l.name == "anchor")) {
-        return None;
-    }
-    let angle = &c.args[0].value;
+/// An `Angle` as written (`.degrees(x)`, `.radians(x)` or `.zero`, with or without `Angle.`) in
+/// degrees: radians are degrees times 180/π. With `tokens`, degrees written out that are a rotation
+/// token are the token (`.degrees(45)` is `"45"`, `.zero` is `"none"`), as `.rotation` takes them;
+/// without, they stay the number. `None` when it is not one of SwiftUI's angles.
+fn angle_degrees(angle: &Expr, tokens: bool) -> Option<Expr> {
     let span = angle.span;
     let unit = |callee: &Expr| -> Option<String> {
         match &callee.kind {
@@ -128,7 +121,7 @@ fn rotation_effect(c: &mut Call) -> Option<Option<Expr>> {
             _ => None,
         }
     };
-    let degrees = match &angle.kind {
+    Some(match &angle.kind {
         ExprKind::Call(call)
             if call.trailing.is_none()
                 && let [value] = call.args.as_slice()
@@ -143,24 +136,80 @@ fn rotation_effect(c: &mut Call) -> Option<Option<Expr>> {
                 _ => None,
             };
             match (unit.as_str(), written) {
-                ("degrees", Some(d)) => match ROTATION_TOKENS.iter().find(|(at, _)| *at == d) {
+                ("degrees", Some(d)) if tokens => match ROTATION_TOKENS.iter().find(|(at, _)| *at == d) {
                     Some((_, token)) => str_lit(token, span),
                     None => value,
                 },
-                ("degrees", None) => value,
+                ("degrees", _) => value,
                 _ => {
                     let factor = expr(ExprKind::Float(180.0 / std::f64::consts::PI), span);
                     expr(ExprKind::Binary(BinaryOp::Mul, Box::new(value), Box::new(factor)), span)
                 }
             }
         }
-        _ if unit(angle).as_deref() == Some("zero") => str_lit("none", span),
+        _ if unit(angle).as_deref() == Some("zero") => {
+            if tokens {
+                str_lit("none", span)
+            } else {
+                expr(ExprKind::Int(0), span)
+            }
+        }
         _ => return None,
-    };
+    })
+}
+
+/// `.rotationEffect(angle)` / `.rotationEffect(angle, anchor: a)` rewritten in place as
+/// `.rotation(degrees)`: `Some(anchor)` when it is SwiftUI's form, `None` (left as written, so the
+/// checker names it) when it is not. The angle is [`angle_degrees`]'s, a token when it is one.
+fn rotation_effect(c: &mut Call) -> Option<Option<Expr>> {
+    if c.trailing.is_some() || c.args.is_empty() || c.args.len() > 2 || c.args[0].label.is_some() {
+        return None;
+    }
+    if c.args.get(1).is_some_and(|a| !a.label.as_ref().is_some_and(|l| l.name == "anchor")) {
+        return None;
+    }
+    let degrees = angle_degrees(&c.args[0].value, true)?;
     let anchor = (c.args.len() == 2).then(|| c.args.pop().expect("two").value);
     c.args[0].value = degrees;
     if let ExprKind::Field(_, member) = &mut c.callee.kind {
         member.name = "rotation".into();
+    }
+    Some(anchor)
+}
+
+/// `.rotation3DEffect(angle, axis: (x: 0, y: 1, z: 0), anchor: a, perspective: p)` (SwiftUI's, `anchor:` and
+/// `perspective:` each optional, in that order) rewritten in place as the spec's `.rotation3DEffect(degrees, axis,
+/// perspective)`: `Some(anchor)` when it is that form, `None` (left as written, so the checker names it) when it is not.
+/// The angle is [`angle_degrees`]'s, in degrees (no token: a turn in depth has none); the axis is the labelled tuple as
+/// written; the perspective, the eye's distance from the view in points, is left out when it is.
+fn rotation_3d_effect(c: &mut Call) -> Option<Option<Expr>> {
+    let labelled = |a: &Arg, name: &str| a.label.as_ref().is_some_and(|l| l.name == name);
+    if c.trailing.is_some() || c.args.len() < 2 || c.args[0].label.is_some() || !labelled(&c.args[1], "axis")
+    {
+        return None;
+    }
+    let rest = &c.args[2..];
+    let (anchor_at, perspective_at) = match rest {
+        [] => (None, None),
+        [a] if labelled(a, "anchor") => (Some(2), None),
+        [p] if labelled(p, "perspective") => (None, Some(2)),
+        [a, p] if labelled(a, "anchor") && labelled(p, "perspective") => (Some(2), Some(3)),
+        _ => return None,
+    };
+    let axis = &c.args[1].value;
+    if !matches!(&axis.kind, ExprKind::Tuple(values, labels)
+        if values.len() == 3 && labels.iter().map(|l| l.name.as_str()).eq(["x", "y", "z"]))
+    {
+        return None;
+    }
+    let degrees = angle_degrees(&c.args[0].value, false)?;
+    let perspective = perspective_at.map(|at| c.args[at].value.clone());
+    let anchor = anchor_at.map(|at| c.args[at].value.clone());
+    c.args.truncate(2);
+    c.args[0].value = degrees;
+    c.args[1].label = None;
+    if let Some(p) = perspective {
+        c.args.push(arg(p));
     }
     Some(anchor)
 }
@@ -454,6 +503,17 @@ impl Lowering<'_> {
         // the language's `.rotation` in degrees, and the point it turns about its `.anchor`.
         if matches!(&c.callee.kind, ExprKind::Field(_, member) if member.name == "rotationEffect")
             && let Some(anchor) = rotation_effect(c)
+        {
+            if let Some(anchor) = anchor {
+                let turned = std::mem::replace(e, expr(ExprKind::Unit, span));
+                *e = modifier(turned, "anchor", vec![arg(anchor)], None);
+            }
+            return;
+        }
+        // `.rotation3DEffect(.degrees(a), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)` (SwiftUI's): the
+        // spec's `.rotation3DEffect(degrees, axis, perspective)`, and the point it turns about its `.anchor`.
+        if matches!(&c.callee.kind, ExprKind::Field(_, member) if member.name == "rotation3DEffect")
+            && let Some(anchor) = rotation_3d_effect(c)
         {
             if let Some(anchor) = anchor {
                 let turned = std::mem::replace(e, expr(ExprKind::Unit, span));

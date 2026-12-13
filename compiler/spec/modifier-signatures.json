@@ -239,6 +239,10 @@
   "stroke": ["value", "width"],
   "image": ["source: ShapeImageSource", "alt: String"],
   "rotation": ["value"],
+  "rotation3DEffect": {
+    "signature": ".rotation3DEffect(_ angle: Angle, axis: (x: Double, y: Double, z: Double), anchor: Anchor? = none, perspective: Double? = none)",
+    "why": "SwiftUI's form, with labels: the checker reads it lowered to its spec entry (degrees, the axis, the perspective) and an `.anchor()`, as `.rotationEffect` is lowered to `.rotation`."
+  },
   "animation": ["motion", "value: Any"],
   "animatesColors": [],
   "transition": ["value: TransitionValue"],

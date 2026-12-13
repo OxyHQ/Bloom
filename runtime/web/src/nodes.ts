@@ -51,6 +51,8 @@ export interface BloomElement extends HTMLElement {
   $text?: () => void;
   /** Its width as a share of what it is in changed (`m$frame`): the layer it is placed in gives it its column again (`m$layerAlignment`). */
   $shareChanged?: () => void;
+  /** Its `transform`'s parts, written in one order (`m$offset`'s translate, then `m$rotation3DEffect`'s turn in depth). */
+  $transform?: { offset?: string; turn3D?: string };
 }
 
 /** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */

@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -475,6 +476,46 @@ fun Modifier.bloomRotation(degrees: Double, anchor: Anchor = Anchor.center): Mod
     rotationZ = degrees.toFloat()
     transformOrigin = anchor.origin
   }
+
+/**
+ * `.rotation3DEffect(.degrees(48), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)` as the emitter gives it: the
+ * turn in degrees about each axis (one of them, the axis written; a positive turn about y takes the trailing edge away from the
+ * eye, as CSS's `rotateY` and SwiftUI's `rotation3DEffect` do), the eye's distance from the view in points ([perspective], CSS's
+ * `perspective()`; none is a flat turn) and the point it turns about.
+ */
+class Turn3D(
+  val x: Double = 0.0,
+  val y: Double = 0.0,
+  val z: Double = 0.0,
+  val perspective: Double? = null,
+  val anchor: Anchor = Anchor.center,
+)
+
+/**
+ * A layer turned in depth: [x], [y] and [z] degrees about its axes, about [turn]'s anchor, seen from [turn]'s perspective. The
+ * platform places the camera in inches and draws in pixels at 72 an inch, so an eye `perspective` points away is a camera
+ * distance of `perspective × density / 72`; with no perspective the camera is far enough that the turn is flat (CSS's
+ * `rotate3d` with no `perspective()`).
+ */
+fun turnInDepth(layer: GraphicsLayerScope, x: Float, y: Float, z: Float, turn: Turn3D) {
+  layer.rotationX = x
+  layer.rotationY = y
+  layer.rotationZ = z
+  val perspective = turn.perspective
+  layer.cameraDistance =
+    if (perspective != null && perspective > 0.0) (perspective * layer.density / 72.0).toFloat() else FLAT_CAMERA
+  layer.transformOrigin = turn.anchor.origin
+}
+
+/** A camera this many inches away draws a turn in depth flat to the pixel on any screen. */
+private const val FLAT_CAMERA = 1_000_000f
+
+/**
+ * `.rotation3DEffect(…)`: the view turned in depth in its draw layer ([turnInDepth]), its layout the unturned one's, as
+ * SwiftUI's `rotation3DEffect` and the DOM's `rotate3d` keep it. Under an `.animation` the turn is `bloomMotion`'s instead.
+ */
+fun Modifier.bloomRotation3D(turn: Turn3D): Modifier =
+  graphicsLayer { turnInDepth(this, turn.x.toFloat(), turn.y.toFloat(), turn.z.toFloat(), turn) }
 
 /**
  * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite

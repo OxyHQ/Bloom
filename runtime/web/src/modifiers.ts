@@ -1980,6 +1980,19 @@ export function m$navigationBarBackButtonHidden(
   return e;
 }
 
+/**
+ * The view's `transform`, written from its parts in one order: `.offset`'s `translate` first, then `.rotation3DEffect`'s
+ * `perspective()` and `rotate3d()`, so a turn in depth is seen from in front of the view's anchor wherever its offset moves
+ * it, as SwiftUI turns a view inside its `.offset` and Compose draws the turn in the view's own layer. Each part keeps its
+ * functions from one value to the next, so an `.animation()` transitions each of them (CSS interpolates the lists pairwise).
+ */
+function setTransform(e: BloomElement, part: 'offset' | 'turn3D', value: string): void {
+  const parts = e.$transform ?? {};
+  e.$transform = parts;
+  parts[part] = value;
+  e.style.transform = [parts.offset, parts.turn3D].filter(Boolean).join(' ');
+}
+
 /** `.offset(x: "2xs", y: "2xs")`: the view drawn displaced from where it is laid out, its place in the flow kept. */
 export function m$offset(
   node: Node,
@@ -1989,7 +2002,29 @@ export function m$offset(
   bind(by, (o) => {
     const x = o?.x === undefined ? '0px' : space(o.x);
     const y = o?.y === undefined ? '0px' : space(o.y);
-    e.style.transform = `translate(${x}, ${y})`;
+    setTransform(e, 'offset', `translate(${x}, ${y})`);
+  });
+  return e;
+}
+
+/**
+ * `.rotation3DEffect(.degrees(48), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)` (SwiftUI's), lowered to
+ * the degrees, the axis and the perspective: the view turned in depth about its anchor (`.anchor`, the centre by default),
+ * its layout the unturned one's. The perspective is the eye's distance from the view in points (CSS's `perspective()`), the
+ * eye in front of the anchor; with none the turn is flat (no foreshortening). A positive turn about the vertical axis takes
+ * the trailing edge away from the eye. Written into the view's `transform` after its offset (`setTransform`), so it composes
+ * with `.offset`, `.scale` and `.rotation` (CSS's own properties) and plays under `.animation`.
+ */
+export function m$rotation3DEffect(
+  node: Node,
+  degrees: Value<number>,
+  axis: Value<readonly number[]>,
+  perspective?: Value<number | null | undefined>,
+): BloomElement {
+  const e = element(node);
+  bind($rAll(degrees, axis, perspective), ([d, [x = 0, y = 0, z = 0] = [], p]) => {
+    const turn = `rotate3d(${x}, ${y}, ${z}, ${Number.isFinite(d) ? d : 0}deg)`;
+    setTransform(e, 'turn3D', p != null && p > 0 ? `perspective(${p}px) ${turn}` : turn);
   });
   return e;
 }

@@ -1027,8 +1027,9 @@ fn universal(name: &str) -> bool {
         )
         // A screensaver's helpers (`Screensaver.kt`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
         || matches!(name, "keepAwake" | "burnInDrift")
-        // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
-        || name == "rotationEffect"
+        // SwiftUI's `.rotationEffect(_:anchor:)` and `.rotation3DEffect(_:axis:anchor:perspective:)`, as written (the native
+        // tree's form).
+        || matches!(name, "rotationEffect" | "rotation3DEffect")
 }
 
 /// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
@@ -7841,6 +7842,9 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the chain's `.rotation` above.
                 "anchor" if rotates => {}
+                // Under a timing, the turn in depth is the motion's: it transitions as the opacity does (`motion_modifier`).
+                "rotation3DEffect"
+                    if motion.is_some() && chain.mods.iter().any(|(n, _)| *n == "animation") => {}
                 "accessibilityHidden" if call.args.len() <= 1 => {
                     let hidden =
                         call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
@@ -10108,6 +10112,12 @@ impl<'a> Emitter<'a> {
                 None => format!(".bloomRotation({degrees})"),
             };
         }
+        // `.rotation3DEffect(.degrees(a), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 850)` (SwiftUI's, as
+        // written): the turn in depth in the view's draw layer.
+        if name == "rotation3DEffect" {
+            let turn = self.turn_3d(call);
+            return format!(".bloomRotation3D({turn})");
+        }
         // `.rotation(.quarter)`, `.rotation(angle)` (`.rotationEffect(.degrees(angle))`): a turn in
         // degrees, a token as its degrees, about the chain's `.anchor` (its centre by default).
         if name == "rotation"
@@ -10325,6 +10335,62 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `.rotation3DEffect(angle, axis: (x:y:z:), anchor:, perspective:)` as written, as the runtime's `Turn3D`: the angle in
+    /// degrees about the one axis written (Compose's layer turns about x, y and z, not about any axis: an axis with more
+    /// than one of them is not drawn), negative when the axis is; the perspective in points and the anchor, when written.
+    fn turn_3d(&mut self, call: &Call) -> String {
+        let span = call.callee.span;
+        let Some(angle) = call.args.first().filter(|a| a.label.is_none()) else {
+            return self.unsupported(span, "a `.rotation3DEffect` with no angle");
+        };
+        let labelled =
+            |name: &str| call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == name));
+        let written = |e: &Expr| -> Option<f64> {
+            match &e.kind {
+                ExprKind::Int(n) => Some(*n as f64),
+                ExprKind::Float(f) => Some(*f),
+                ExprKind::Unary(UnaryOp::Neg, inner) => match &inner.kind {
+                    ExprKind::Int(n) => Some(-(*n as f64)),
+                    ExprKind::Float(f) => Some(-*f),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        let axis = match labelled("axis").map(|a| &a.value.kind) {
+            Some(ExprKind::Tuple(values, _)) if values.len() == 3 => {
+                values.iter().map(written).collect::<Option<Vec<f64>>>()
+            }
+            _ => None,
+        };
+        let Some(axis) = axis else {
+            return self.unsupported(span, "a `.rotation3DEffect` whose axis is not written out as numbers");
+        };
+        let turned: Vec<(usize, f64)> = axis.iter().copied().enumerate().filter(|(_, v)| *v != 0.0).collect();
+        let [(at, sign)] = turned.as_slice() else {
+            return self.unsupported(span, "a `.rotation3DEffect` about an axis that is not x, y or z alone");
+        };
+        let degrees = self.angle_degrees(&angle.value);
+        let degrees = if *sign < 0.0 { format!("-({degrees})") } else { degrees };
+        let mut fields = vec![format!("{} = {degrees}", ["x", "y", "z"][*at])];
+        if let Some(p) = labelled("perspective") {
+            let p = match written(&p.value) {
+                Some(n) => format!("{n:?}"),
+                None => format!("({}).toDouble()", self.expr(&p.value)),
+            };
+            fields.push(format!("perspective = {p}"));
+        }
+        if let Some(anchor) = labelled("anchor").and_then(|a| {
+            self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                _ => None,
+            })
+        }) {
+            fields.push(format!("anchor = Anchor.{}", token_name(&anchor)));
+        }
+        format!("Turn3D({})", fields.join(", "))
+    }
+
     /// A turn in degrees as a Kotlin Double: a rotation token as its degrees (`spec.scales.rotation`),
     /// through a ternary's branches, or the number computed.
     fn rotation_degrees(&mut self, e: &Expr) -> String {
@@ -10399,6 +10465,13 @@ impl<'a> Emitter<'a> {
                     );
                 }
             }
+        }
+        // `.rotation3DEffect(…)` under a timing: drawn in the motion's one layer and turned to a new angle on the timing.
+        if mods.iter().any(|(name, _)| *name == "animation")
+            && let Some((_, call)) = mods.iter().rev().find(|(name, _)| *name == "rotation3DEffect")
+        {
+            let turn = self.turn_3d(call);
+            args.push(format!("turn3D = {turn}"));
         }
         let tracks: Vec<String> = mods
             .iter()

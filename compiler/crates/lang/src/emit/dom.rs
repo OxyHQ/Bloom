@@ -284,6 +284,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // Motion: a turn (`.rotationEffect`'s lowering), a scale (`.scaleEffect`'s) and the point both are about, and the browser's
     // transitions: a change of the view's box (and, with `.animatesColors()`, its colours) played over a motion.
     "rotation",
+    // A turn in depth (`.rotation3DEffect`'s lowering): the view's `transform`, its perspective and its turn after its offset.
+    "rotation3DEffect",
     "scale",
     "anchor",
     "animation",
