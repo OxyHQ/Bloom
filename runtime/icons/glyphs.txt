@@ -41,6 +41,7 @@ bankCard             material:credit_card
 barChart             material:bar_chart
 barChartBox          material:analytics
 barChartHorizontal   material:align_horizontal_left
+bell                 material:notifications
 bluetooth            material:bluetooth
 bold                 material:format_bold
 book                 material:book
@@ -236,7 +237,7 @@ moreVertical         =more2
 music2               oxy-meta:music,material:music_note
 newsOff              oxy-meta:newsoffpano
 nodeTree             material:account_tree
-notification         oxy-meta:threads_like
+notification         =bell
 notification3        oxy-meta:threads_like
 notificationOff      material:notifications_off
 palette              material:palette
