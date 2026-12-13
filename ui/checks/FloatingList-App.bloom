@@ -1,0 +1,46 @@
+import Bloom
+import AppShell
+
+/// A profile's list: a summary above, its tab strip pinned under the screen's top toolbar (`.stickyIndices([0])`) and an "N new posts" pill floating over the
+/// rows (`.floatingContent`), in a one-panel AppShell whose document scrolls (Mention's profile on the web).
+struct Profile: View {
+  let rows: [String] = ["Tabs"] + (0..<80).map { "Row \($0)" }
+
+  var body: some View {
+    VirtualList(rows, { row in
+      if row.item == "Tabs" {
+        HStack(spacing: .lg) {
+          Text("Posts")
+          Text("Replies")
+          Text("Media")
+        }
+        .padding(.md)
+        .frame(width: .full)
+        .background(.surface)
+      } else {
+        Text(row.item).frame(width: .full, height: .xl)
+      }
+    })
+    .stickyIndices([0])
+    .headerContent(VStack(spacing: .md) {
+      Text("Summary").frame(width: .full, height: .xl).background(.primary)
+      Text("Bio one").frame(width: .full, height: .xl)
+      Text("Bio two").frame(width: .full, height: .xl)
+    })
+    .floatingContent(Text("3 new posts").padding(.sm).background(.primary))
+    .topToolbar(TopToolbar("Profile"))
+  }
+}
+
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      style: .centered,
+      presentation: .framed,
+      sidebar: VStack(spacing: .sm) { Text("Nav one") }.padding(.md),
+      main: Profile(),
+      drawerOpen: $open
+    )
+  }
+}

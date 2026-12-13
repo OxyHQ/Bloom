@@ -499,6 +499,10 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/GridColumns.kt"),
     ),
     (
+        "so/oxy/bloom/ui/FloatingLine.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/FloatingLine.kt"),
+    ),
+    (
         "so/oxy/bloom/ui/ActionsAfterExit.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/ActionsAfterExit.kt"),
     ),

@@ -332,6 +332,8 @@ public struct VirtualList<Item, Row: View>: View {
   @State private var offset = 0.0
   @State private var reachedCount = -1
   @State private var viewport: CGFloat = 0
+  /// The first sticky row's frame on screen (global), while the list has a floating view.
+  @State private var pinnedFrame: CGRect?
   @Namespace private var listSpace
 
   private var legacyOffset: Bool {
@@ -350,8 +352,20 @@ public struct VirtualList<Item, Row: View>: View {
       if paging { pages(entries) } else { list(entries) }
     }
     .modifier(BloomRefreshing(options: refresh))
-    // `.floatingContent(v)`: over the list, at the top of its safe area (under the navigation bar), centred; no room, no fill.
-    .overlay(alignment: .top) { floating }
+    // `.floatingContent(v)`: over the list, at the top of its safe area (under the navigation bar), or at the foot of the list's first
+    // sticky row wherever it is on screen (a profile's tab strip: under it in the flow, under it once it is pinned), never over it
+    // (`bloomFloatingLineTop`, the web's and Android's rule), centred; no room, no fill.
+    .onPreferenceChange(FirstPinnedFrame.self) { frame in pinnedFrame = frame }
+    .overlay(alignment: .top) {
+      if let floating {
+        GeometryReader { box in
+          let line = box.frame(in: .global).minY
+          floating
+            .frame(maxWidth: .infinity)
+            .padding(.top, bloomFloatingLineTop(pinnedOffset: pinnedFrame.map { $0.minY - line }, pinnedSize: pinnedFrame?.height ?? 0))
+        }
+      }
+    }
   }
 
   private func list(_ entries: [Entry]) -> some View {
@@ -373,6 +387,14 @@ public struct VirtualList<Item, Row: View>: View {
               ForEach(entries[part.rows]) { entryRow($0) }
             } header: {
               entryRow(entries[part.head])
+                .background {
+                  // The first sticky row's frame on screen, for the floating view to hang under it.
+                  if floating != nil && part.head == parts.sections.first?.head {
+                    GeometryReader { proxy in
+                      SwiftUI.Color.clear.preference(key: FirstPinnedFrame.self, value: proxy.frame(in: .global))
+                    }
+                  }
+                }
             }
             .listSectionSeparator(.hidden)
           }
@@ -530,6 +552,14 @@ func bloomEndLookahead(threshold: Double, viewport: Double, rowSize: Double?) ->
   return Int((threshold * viewport / size).rounded(.up))
 }
 
+/// How far below the top of the list's safe area (the navigation bar's foot) its floating view hangs: at the foot of the first sticky row
+/// wherever it is on screen (`pinnedOffset`, its top from that line, and `pinnedSize`, its height), never above the line; no sticky row
+/// on screen: at the line. Android's `floatingLineTop` and the web's anchor geometry are the same rule.
+func bloomFloatingLineTop(pinnedOffset: CGFloat?, pinnedSize: CGFloat) -> CGFloat {
+  guard let pinnedOffset else { return 0 }
+  return max(0, pinnedOffset + pinnedSize)
+}
+
 /// A list's rows cut at its sticky rows: the rows before the first (`lead`), then each sticky row (`head`) with the rows up to the
 /// next (`rows`). Indices out of range or repeated are dropped.
 struct BloomStickySegments: Equatable {
@@ -578,5 +608,10 @@ private struct BloomListColumn: ViewModifier {
 private struct FirstVisibleRowTop: PreferenceKey {
   static let defaultValue: CGFloat? = nil
   static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) { value = value ?? nextValue() }
+}
+
+private struct FirstPinnedFrame: PreferenceKey {
+  static let defaultValue: CGRect? = nil
+  static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) { value = value ?? nextValue() }
 }
 #endif

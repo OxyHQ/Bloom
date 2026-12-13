@@ -4993,7 +4993,7 @@ What fills a 160 band with no rows (a string in the muted body type).
 
 ### `floatingContent`
 
-A view over a list's rows, held under the screen's top toolbar whatever the scroll (and under a row the list pins there, a profile's tab strip), centred: an "N new posts" pill. It is no row: it takes no room (it hangs from a line 0 high where the rows start), paints nothing of its own and does not dock the toolbar, so only the view's own surface shows. Where a list pins a strip under the toolbar, that strip is the bar; a view that must float over the rows is this one.
+A view over a list's rows, held under the screen's top toolbar whatever the scroll, centred: an "N new posts" pill. Where the list pins a row (`.stickyIndices`, a profile's tab strip), the view hangs from that row's foot wherever the row is, under it where it sits in the flow and under it once it is stuck, never over it (on the web by CSS anchor positioning, with the toolbar's foot where a browser has none; on Android and iOS from the list's own layout). It is no row: it takes no room (it hangs from a line 0 high), paints nothing of its own and does not dock the toolbar, so only the view's own surface shows. Where a list pins a strip under the toolbar, that strip is the bar; a view that must float over the rows is this one.
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value

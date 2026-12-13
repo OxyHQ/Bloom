@@ -126,6 +126,8 @@ bash "$HERE/scripts/illustration-blend-conformance.sh" || status=1
 bash "$HERE/scripts/markdown-conformance.sh" || status=1
 # A grid's column count (ResponsiveGrid's rule).
 bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
+# Where a list's floating view hangs (under its first pinned row), against the web's anchor geometry.
+bash "$HERE/scripts/floating-line-conformance.sh" || status=1
 # A plot's motion and scrub (plot-motion.ts's values, runtime/plot-parity.generated.json).
 bash "$HERE/scripts/plot-motion-conformance.sh" || status=1
 # A dialog's buttons: a closing one's action runs once the dialog has gone, after onDismissed (the web's).

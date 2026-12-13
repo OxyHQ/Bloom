@@ -78,6 +78,21 @@ import Bloom
     #expect(bloomStickySegments(count: 3, sticky: []).lead == 0..<3)
   }
 
+  /// `.floatingContent(v)`: the view hangs from the foot of the first sticky row wherever it is (a profile's strip under its summary,
+  /// or pinned under the navigation bar), never over it and never above the bar's foot; the cases Android's FloatingLineConformance holds.
+  @Test func floatingLineHangsUnderThePinnedRow() {
+    #expect(bloomFloatingLineTop(pinnedOffset: nil, pinnedSize: 0) == 0)
+    #expect(bloomFloatingLineTop(pinnedOffset: 0, pinnedSize: 48) == 48)
+    #expect(bloomFloatingLineTop(pinnedOffset: 320, pinnedSize: 48) == 368)
+    #expect(bloomFloatingLineTop(pinnedOffset: -20, pinnedSize: 48) == 28)
+    #expect(bloomFloatingLineTop(pinnedOffset: -80, pinnedSize: 48) == 0)
+    for offset in stride(from: -100.0, through: 400.0, by: 7.0) {
+      let top = bloomFloatingLineTop(pinnedOffset: offset, pinnedSize: 48)
+      #expect(top >= 0)
+      #expect(offset + 48 <= 0 || top >= offset + 48)
+    }
+  }
+
   /// `.refreshable({ …, onPull })`: the overscroll past the top over 64 points is the progress, 0 to 1; `.trace` cuts a mark into its
   /// outlines at each move; `.traceLoop`'s phase runs 0 to 2 a cycle.
   @Test func pullIndicatorAndTrace() {

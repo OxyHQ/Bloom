@@ -1980,8 +1980,12 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-vlist[data-anchor=bottom]{justify-content:flex-end}
 .bl-vlist[data-anchor=bottom][data-at-end]>.bl-vlist-body>*{overflow-anchor:none}
 .bl-vlist[data-anchor=bottom]>.bl-vlist-end{overflow-anchor:auto;scroll-snap-align:end;scroll-initial-target:nearest}
-.bl-vlist-floating{position:sticky;top:calc(var(--bl-chrome-top, var(--bl-frame-top, 0px)) + var(--bl-vlist-held, 0px));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
+.bl-vlist-floating{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));z-index:2;flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible}
 .bl-vlist-floating>*{flex:none}
+.bl-vlist{anchor-scope:--bl-vlist-pin}
+.bl-vlist-body>.bl-vlist-row[data-pinned]>[data-sticky]{anchor-name:--bl-vlist-pin}
+.bl-vlist-body>.bl-vlist-row[data-pinned]~.bl-vlist-row>[data-sticky]{anchor-name:none}
+@supports (position-anchor: --bl-vlist-pin) and (anchor-scope: --bl-vlist-pin){.bl-vlist[data-pins]>.bl-vlist-floating{position:absolute;position-anchor:--bl-vlist-pin;top:anchor(bottom);left:anchor(left);right:anchor(right)}}
 .bl-vlist-refresh{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));flex:none;height:0;min-width:0;display:flex;flex-direction:column;align-items:center;overflow:visible;pointer-events:none}
 .bl-refresh-disc{flex:none;width:40px;height:40px;box-sizing:border-box;border-radius:50%;border:1px solid var(--surface-hairline, var(--border));background:var(--card, var(--background));color:var(--primary);display:flex;align-items:center;justify-content:center;pointer-events:none;will-change:transform,opacity}
 .bl-vlist-body>*,.bl-vlist-body>.bl-vlist-row>*,.bl-vlist-body>.bl-vlist-row>.bl-context-menu>*{width:100%;max-width:var(--bl-vlist-column, none);margin-inline:auto;box-sizing:border-box}
