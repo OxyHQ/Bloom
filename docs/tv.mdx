@@ -115,10 +115,12 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 - **Where a page holds its focused row:** `.focusScrollAnchor(…)` on a vertical `ScrollView` or `ScrollArea` changes that scroll's place
   for the focus: `.third` (the default above), `.center` (its middle), or `.bottom`, the focused view's foot at the scroll's foot with
   the overscan's share (`spec.tv.overscan`, 5 %) of its length left below it (clear of a TV's overscan and of the focus look's growth),
-  so the page's head scrolls away with the grid as the focus goes down and comes back as it goes up (Instagram TV's profile). A view taller than what is left shows from its top;
+  when the view would go out at the foot, so the page's head scrolls away with the grid as the focus goes down; going up the scroll
+  moves only when the view would go out at the top (to the same room below the top), and a view in view never moves it: the least
+  scroll, Instagram TV's profile. A view taller than what is left shows from its top;
   near either end the scroll stops at its edge; the rows and scrolls inside it keep theirs (`focusAnchorSpec` in `Focus.kt`, the
   scroll's own `BringIntoViewSpec`). Off the keys (touch) it does nothing. The web scrolls a view a key's focus is on
-  (`:focus-visible`) to the same edge (`scrollIntoView`, `m$focusScrollAnchor` in `focus.ts`), its room from the edge in CSS
+  (`:focus-visible`) the same way (`scrollIntoView`, `nearest` for `.bottom`, `m$focusScrollAnchor` in `focus.ts`), its room from the edge in CSS
   (`scroll-margin-block`, shares of the screen's height: the same on a page that fills it), with no read of the layout; iOS and tvOS
   take the system's focus scrolling, and the modifier is a no-op there.
 - `.keyboardNavigation(.rows)` (`KeyboardRows.kt`) stays for phone lists with a hardware keyboard; on TV a list's rows are sections.

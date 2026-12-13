@@ -106,7 +106,8 @@ export type FocusScrollAnchor = 'third' | 'center' | 'bottom';
 const FOCUS_SCROLL_BLOCK: Readonly<Record<FocusScrollAnchor, ScrollLogicalPosition>> = {
   third: 'start',
   center: 'center',
-  bottom: 'end',
+  // The least scroll: the view going out at the foot is aligned to it, at the top to that, in view not at all (Android's `.bottom`).
+  bottom: 'nearest',
 };
 
 /**
@@ -114,8 +115,8 @@ const FOCUS_SCROLL_BLOCK: Readonly<Record<FocusScrollAnchor, ScrollLogicalPositi
  * the anchor, after the browser's own scroll to it, in whatever scrolls it (the region, or the document around a screen's content).
  * Nothing here reads the layout: the browser aligns the view (`scrollIntoView`) and the CSS keeps its room from the edge
  * (`nodes.css`, `scroll-margin-block` from `--bl-focus-anchor-start` and `-end`): `third` its top `spec.tv.focusPivot` of the screen's
- * height down, `bottom` its foot `spec.tv.overscan` of it up (Android's are shares of the scroll's own length, the same on a page that
- * fills the screen). A pointer's focus moves nothing.
+ * height down, `bottom` the least scroll (`nearest`) with `spec.tv.overscan` of it as room at either edge (Android's are shares of the
+ * scroll's own length, the same on a page that fills the screen). A pointer's focus moves nothing.
  */
 export function m$focusScrollAnchor(node: Node, anchor: Value<FocusScrollAnchor>): BloomElement {
   const e = element(node);
@@ -123,7 +124,11 @@ export function m$focusScrollAnchor(node: Node, anchor: Value<FocusScrollAnchor>
     e.dataset.focusScrollAnchor = String(at);
     e.style.setProperty(
       '--bl-focus-anchor-start',
-      at === 'third' ? `${tv.focusPivot * 100}vh` : '0px',
+      at === 'third'
+        ? `${tv.focusPivot * 100}vh`
+        : at === 'bottom'
+          ? `${tv.overscan * 100}vh`
+          : '0px',
     );
     e.style.setProperty(
       '--bl-focus-anchor-end',

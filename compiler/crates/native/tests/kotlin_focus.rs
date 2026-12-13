@@ -298,11 +298,10 @@ fn focus_scroll_anchor_sets_the_scrolls_spec() {
         "{distance}"
     );
     assert!(distance.contains("val room = TvScreen.overscan * containerSize"), "{distance}");
-    assert!(
-        distance
-            .contains("if (size > containerSize - room) offset else offset + size - (containerSize - room)"),
-        "{distance}"
-    );
+    // `bottom` is the least scroll: out at the foot, up to the foot's room; out at the top, down to the top's room; in view, no move.
+    assert!(distance.contains("offset + size > foot -> offset + size - foot"), "{distance}");
+    assert!(distance.contains("offset < room -> offset - room"), "{distance}");
+    assert!(distance.contains("else -> 0f"), "{distance}");
     // Only while keys drive the app: the page's spec is then the pivot; under touch the scroll keeps the platform's.
     let spec = &focus[focus.find("internal fun focusAnchorSpec(").expect("focusAnchorSpec")..];
     assert!(spec.contains("outer !== FocusPivot -> outer"), "{spec}");
