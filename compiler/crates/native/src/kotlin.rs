@@ -1031,6 +1031,43 @@ fn universal(name: &str) -> bool {
         || name == "rotationEffect"
 }
 
+/// Whether `.name(…)` applies to a `Group`, which has no box: an effect beside its views (`.task`, `.onAppear`, `.onChange`), what
+/// it presents after them, a scope around them (a colour, an environment value, haptics, an identity), the document's title, a key
+/// shortcut that runs its own action, or what Android draws nothing for. Anything else needs a box, and is reported on a group.
+fn group_applies(name: &str) -> bool {
+    matches!(
+        name,
+        "task"
+            | "onAppear"
+            | "onChange"
+            | "sheet"
+            | "dialog"
+            | "fullScreenCover"
+            | "environment"
+            | "haptics"
+            | "colorPreset"
+            | "seed"
+            | "colorScope"
+            | "secondarySeed"
+            | "tertiarySeed"
+            | "colorVariant"
+            | "contrast"
+            | "imageSeed"
+            | "colorPalette"
+            | "id"
+            | "keyboardShortcut"
+            | "documentTitle"
+            | "documentMeta"
+            | "documentLink"
+            | "documentLanguage"
+            | "documentStructuredData"
+            | "cursor"
+            | "sticky"
+            | "panelGap"
+            | "matchedGeometry"
+    )
+}
+
 /// Whether `node`'s runtime takes `.label(…)` as its own parameter (the text it draws or announces
 /// itself) rather than as the view's content description. A `FAB`'s is the floating action's own
 /// content description (`FAB(label:)`). `Toggle`'s is the switch's own
@@ -7535,35 +7572,39 @@ impl<'a> Emitter<'a> {
         {
             return Some(self.dialog_node(&chain, indent));
         }
-        // `Group { … }`: no view of its own (React's `Fragment`, render.tsx's `group`): its views,
-        // where it is, as if they were there, so a modifier on it has no box to go on. Its screen
-        // chrome (`.title`, `.toolbar`) is the screen's, as on any view.
-        if chain.name == "Group" && !self.decls.views.contains_key("Group") && !self.is_local_view_fn("Group")
-        {
-            for (name, call) in &chain.mods {
-                if category(name) == "screen" && !self.island_target {
+        // `Group { … }`: no view of its own (React's `Fragment`, the DOM's `display: contents`): its views, where it is, as if they were
+        // there. What needs no box applies to it as to any view (below, with the group's views drawn in place of a node): its effects
+        // (`.task`, `.onAppear`, `.onChange`, BACK), what it presents (a sheet, a dialog), the scopes around its views (a colour, an
+        // environment value, haptics) and its identity. They were dropped, and a gate's `.task` never loaded what its screen waited for
+        // (Mention's supervision: search, lists and feeds on a skeleton forever). What needs a box (a padding, a press, a label) has none
+        // to go on: reported, so `bloom check` says so. Its screen chrome (`.title`, `.toolbar`) is reported outside an island, until the
+        // native host (ADR 0004), with its title's `.headingLevel`.
+        let group = chain.name == "Group"
+            && !self.decls.views.contains_key("Group")
+            && !self.is_local_view_fn("Group");
+        let chain = if group {
+            let mut mods = Vec::new();
+            for (name, call) in chain.mods {
+                if group_applies(name) {
+                    mods.push((name, call));
+                } else if category(name) == "screen" || name == "headingLevel" {
+                    if !self.island_target {
+                        self.unsupported(
+                            call.callee.span,
+                            format!("`.{name}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
+                        );
+                    }
+                } else {
                     self.unsupported(
                         call.callee.span,
-                        format!("`.{name}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
+                        format!("`.{name}` on a `Group`, which has no box of its own (put it on a stack, or on each of its views)"),
                     );
                 }
             }
-            let mut out = String::new();
-            for a in &chain.call.args {
-                out.push_str(&self.view_stmt(&a.value, indent, None));
-            }
-            if let Some(c) = chain.call.trailing.as_deref() {
-                out.push_str(&self.view_block(&c.body, indent, None));
-            }
-            // A sheet the group presents (`Group { button; Dialog(…) }.sheet(open, …)`, Oxy's account button) needs no box: it is
-            // drawn after the group's views, as after any view's. It was dropped, and the account button of Mention's drawer opened nothing.
-            for (name, call) in &chain.mods {
-                if *name == "sheet" {
-                    out.push_str(&self.sheet_presentation(call, indent));
-                }
-            }
-            return Some(out);
-        }
+            Chain { mods, ..chain }
+        } else {
+            chain
+        };
         // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
         if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
             && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
@@ -8403,8 +8444,18 @@ impl<'a> Emitter<'a> {
             (None, true) => None,
             (None, false) => Some(format!("Modifier{}", layout.concat())),
         };
+        // A group's views, where it is (`group_applies` let through nothing that would need its box).
+        let drawn = if group {
+            let mut views = String::new();
+            for a in &chain.call.args {
+                views.push_str(&self.view_stmt(&a.value, indent, None));
+            }
+            if let Some(c) = chain.call.trailing.as_deref() {
+                views.push_str(&self.view_block(&c.body, indent, None));
+            }
+            views
         // A view the program declares under a node's name (its own `Section`) is the program's.
-        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+        } else if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
             self.node_variants = node_variants;
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
