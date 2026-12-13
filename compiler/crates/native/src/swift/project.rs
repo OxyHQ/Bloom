@@ -328,6 +328,17 @@ fn usage_descriptions(program: &Program, display: &str) -> String {
             format!("{display} opens your photos when you choose one to share."),
         );
     }
+    if uses(&["Geolocation.", "Permission.location", ".location)"]) {
+        key(
+            "NSLocationWhenInUseUsageDescription",
+            format!("{display} uses your location when you add it to what you share."),
+        );
+        // An app that asks only for the approximate location (`permissions: [.approximateLocation]`) is given reduced accuracy:
+        // iOS offers no precise fix, as Android's ACCESS_COARSE_LOCATION alone.
+        if program.app.approximate_location_only() {
+            out.push_str("\t<key>NSLocationDefaultAccuracyReduced</key>\n\t<true/>\n");
+        }
+    }
     out
 }
 

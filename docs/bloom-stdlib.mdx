@@ -2944,7 +2944,9 @@ device has no fix to give (no provider on, no signal) and `.timeout` when none c
 for the precise fix (GPS) instead of the coarse one (the network's), which is slower and costs more battery; a fix of the last
 minute is reused rather than waited for.
 
-The build declares ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION in the manifest of an Android app that uses this module, and
+The build declares ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION in the manifest of an Android app that uses this module (only
+ACCESS_COARSE_LOCATION when the app asks for `permissions: [.approximateLocation]`, and iOS's reduced accuracy,
+`NSLocationDefaultAccuracyReduced`: the position is then a neighbourhood's, never a precise fix), and
 asks through the activity's permission request; the position is LocationManager's (`getCurrentLocation` from Android 11, a single
 update before), with no Play services. On the web it is `navigator.geolocation.getCurrentPosition` (the browser asks the person
 itself, and only on a secure origin). On iOS it is CoreLocation's `requestLocation` behind `requestWhenInUseAuthorization`

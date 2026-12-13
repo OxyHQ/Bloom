@@ -16,13 +16,20 @@ struct Project {
 }
 
 fn project(tag: &str, view: &str, std: &[&str]) -> Project {
+    project_asking(tag, view, std, "")
+}
+
+/// [project] of an app whose `App(…)` also says `asks` (`, permissions: [.approximateLocation]`).
+fn project_asking(tag: &str, view: &str, std: &[&str], asks: &str) -> Project {
     let root: PathBuf = std::env::temp_dir().join(format!("bloom-native-std-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let module = root.join("Sources/Gemies");
     std::fs::create_dir_all(&module).expect("package");
     std::fs::write(
         root.join("Package.bloom"),
-        "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: App(id: \"ai.gemies.app\"),\n  targets: [.app(\"Gemies\")]\n)\n",
+        format!(
+            "let package = Package(\n  name: \"Gemies\",\n  platforms: [.android(26)],\n  app: App(id: \"ai.gemies.app\"{asks}),\n  targets: [.app(\"Gemies\")]\n)\n"
+        ),
     )
     .expect("manifest");
     std::fs::write(module.join("App.bloom"), view).expect("source");
@@ -128,6 +135,26 @@ fn an_app_that_records_declares_the_microphone_and_links_it_only_then() {
     // An app that does not record does not carry the permission.
     let other = project("no-audio", PERMISSIONS, &["Permissions"]);
     assert!(!other.manifest.contains("RECORD_AUDIO"), "{}", other.manifest);
+}
+
+#[test]
+fn an_app_that_asks_only_for_the_approximate_location_declares_the_coarse_permission_alone() {
+    let p = project_asking(
+        "approximate-location",
+        LOCATION,
+        &["Geolocation"],
+        ", permissions: [.approximateLocation]",
+    );
+    assert_eq!(p.manifest.matches("android.permission.ACCESS_COARSE_LOCATION").count(), 1, "{}", p.manifest);
+    assert!(!p.manifest.contains("ACCESS_FINE_LOCATION"), "{}", p.manifest);
+    // Asked with the precise one too, `.location` wins: both are declared.
+    let both = project_asking(
+        "both-locations",
+        LOCATION,
+        &["Geolocation"],
+        ", permissions: [.approximateLocation, .location]",
+    );
+    assert!(both.manifest.contains("ACCESS_FINE_LOCATION"), "{}", both.manifest);
 }
 
 #[test]
