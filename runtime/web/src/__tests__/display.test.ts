@@ -18,6 +18,7 @@ import {
   Image,
   InlineMarkdown,
   m$axis,
+  m$label,
   m$dot,
   m$frame,
   m$groupPosition,
@@ -254,6 +255,13 @@ describe('Card and Image', () => {
   it('draws an image named for assistive technology only when it has an alt', () => {
     expect(drawn(() => Image('data:image/png;base64,AAAA', 'Mark'))).toMatchSnapshot();
     expect(drawn(() => Image('data:image/png;base64,AAAA', ''))).not.toContain('role="img"');
+  });
+
+  it('names an image by `.label` as by its alt: an image role on its box, the label its name', () => {
+    const labelled = drawn(() => m$label(Image('data:image/png;base64,AAAA'), 'Mark'));
+    expect(labelled).toContain('role="img"');
+    expect(labelled).toContain('aria-label="Mark"');
+    expect(labelled).toContain('alt="Mark"');
   });
 
   describe('onLoad', () => {

@@ -690,14 +690,19 @@ export function Image(source: Value<string>, alt?: Value<string | null | undefin
       void loaded?.({ width: img.naturalWidth, height: img.naturalHeight });
     }
   });
-  bind(alt as Value<string | null | undefined>, (a) => {
+  // Its name: the `<img>`'s alt, and the box an image role with that label, so a screen reader reads the picture once by its name.
+  const name = (a: string | null | undefined) => {
     img.alt = a ?? '';
     if (a) e.setAttribute('role', 'img');
     else e.removeAttribute('role');
     if (a) e.setAttribute('aria-label', a);
     else e.removeAttribute('aria-label');
-  });
+  };
+  bind(alt as Value<string | null | undefined>, name);
   return own(e, {
+    // `.label(text)` names it as `alt` does: an aria-label on its box alone, with no role, is not read (a generic element takes no
+    // name), and its `<img>` stayed `alt=""`, decorative — a film's title logo, the page's heading, was a heading with no name.
+    label: (v: Value<string | null | undefined>) => bind(v, name),
     contentFit: (v: Value<string>) =>
       bind(v, (fit) => {
         img.style.objectFit = fit === 'scaleDown' ? 'scale-down' : (fit ?? 'cover');
