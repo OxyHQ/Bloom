@@ -59,6 +59,13 @@
 .bl-h {
   flex-direction: row;
 }
+/* A column's child is never wider than the column, as Compose's constraints never let one past its parent: under a start, centre or end
+   alignment a child is as wide as its content, and a line that does not wrap (`.lines(1)`, a row holding one) made it as wide as that line,
+   past the column's edge (Watch's and Clips' suggestion rows beside the video). Held to the column, the line ends in its ellipsis. No
+   specificity (`:where`), so a component's own `max-width` wins; an action bar bleeds past its column on purpose. */
+:where(.bl-v, .bl-z, .bl-card) > :where(:not(.bl-actionbar)) {
+  max-width: 100%;
+}
 /* Concentric geometry (Apple's): a shape publishes its corner (`--bl-shape-radius`) and the room between its edge and what it holds (`--bl-shape-inset`:
    its padding and border); a part inside it rounds by the difference, so nested shapes keep one curve. ONE rule for every component's inner part (a
    segmented control's tab, a switch's thumb, a menu's item) and for a view's own `.corner(.concentric)`, which takes the same shapes (`concentric.ts`). */
