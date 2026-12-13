@@ -1,0 +1,11 @@
+import ActionTiles
+
+test("a person's tile is named by the name, then its detail") {
+  #expect(tileName("Jess", "") == "Jess")
+  #expect(tileName("Maddie, David", "3 People") == "Maddie, David, 3 People")
+}
+
+test("a tile is wide enough for its 52 control and a short caption") {
+  #expect(ACTION_TILE_WIDTH >= 52.0)
+  #expect(ACTION_TILE_LINES == 2)
+}

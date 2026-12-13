@@ -1,0 +1,116 @@
+// Actions and people as tiles: a round control with its name under it, in a row. A share sheet's actions (Copy, Add to favourites)
+// and the people it shares with, a home's actions under its balance (Add money, Move, Details, More). The control is Bloom's one
+// Button on the toolbar's glass, told apart by its tint; a person is their picture. Every tile is the same width so a row of them
+// reads as a grid, and a row either scrolls sideways (more tiles than room) or shares its width evenly (a few).
+
+/// A tile's width: room for a 52 control and a two-line caption of a short word or two.
+public let ACTION_TILE_WIDTH: Double = 72.0
+
+/// The caption's lines under a tile.
+public let ACTION_TILE_LINES = 2
+
+/// An action as a round Button with its name under it. The Button is the tile's one press target, named by `label`; the caption
+/// repeats the name for the eye, centred, up to two lines, and says nothing more to assistive technology.
+public struct ActionTile: View {
+  let icon: Glyph
+  let label: String
+  let onPress: () -> Void
+  /// The Button's tint: `neutral` (the default), or a tone for the one action the row leads with.
+  var tint: Tone = .neutral
+  var disabled: Bool = false
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      Button(Icon(icon))
+      .iconOnly()
+      .shape(.circle)
+      .size(.large)
+      .style(.glass)
+      .tint(tint)
+      .label(label)
+      .disabled(disabled)
+      .onPress { onPress() }
+      TileCaption(text: label, detail: "")
+    }
+    .frame(width: ACTION_TILE_WIDTH)
+  }
+}
+
+/// A person (or a group) as a tile: their picture (an `Avatar`, a cluster `AvatarGroup`, a `BadgedAvatar`) over their name and an
+/// optional second line ("3 People"). The whole tile is one press target, named by the name and the detail.
+public struct PersonTile: View {
+  let name: String
+  let picture: () -> View
+  let onPress: () -> Void
+  /// A second line under the name: a group's count, a handle.
+  var detail: String = ""
+
+  var body: some View {
+    // A plain card: the press target and its states (hover, focus ring, press) with no surface of its own.
+    Card {
+      VStack(alignment: .center, spacing: .xs) {
+        picture()
+        TileCaption(text: name, detail: detail)
+      }
+    }
+    .style(.plain)
+    .frame(width: ACTION_TILE_WIDTH)
+    .label(tileName(name, detail))
+    .onPress { onPress() }
+  }
+}
+
+/// What assistive technology reads of a person's tile: the name, then the detail when there is one.
+public func tileName(_ name: String, _ detail: String) -> String {
+  detail.isEmpty ? name : "\(name), \(detail)"
+}
+
+/// A tile's caption: its name in the caption face, centred, and its detail in the muted text under it.
+struct TileCaption: View {
+  let text: String
+  let detail: String
+
+  var body: some View {
+    VStack(alignment: .center, spacing: .none) {
+      Text(text)
+      .font("caption-1")
+      .foreground(.foreground)
+      .lines(detail.isEmpty ? ACTION_TILE_LINES : 1)
+      .textAlign(.center)
+      if !detail.isEmpty {
+        Text(detail).font("caption-2").foreground(.muted).lines(1).textAlign(.center)
+      }
+    }
+    .frame(width: .full)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A row of tiles. `scrolls` (the default) keeps each tile its width and scrolls the row sideways inside the page, `inset` from its
+/// ends; otherwise the tiles share the row's width evenly (a home's four actions).
+public struct TileRow: View {
+  /// The row's name for assistive technology ("Share with", "Actions").
+  let label: String
+  var scrolls: Bool = true
+  /// The room before the first tile and after the last.
+  var inset: Space = .md
+  /// The room between two tiles in a row that scrolls.
+  var gap: Space = .sm
+  let content: View
+
+  var body: some View {
+    if scrolls {
+      ScrollArea { HStack(alignment: .top, spacing: gap) { content }.padding(.horizontal, inset) }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .alignSelf(.stretch)
+      .label(label)
+    } else {
+      HStack(alignment: .top, spacing: .none) { content }
+      .justify(.between)
+      .padding(.horizontal, inset)
+      .frame(width: .full)
+      .label(label)
+    }
+  }
+}

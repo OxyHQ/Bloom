@@ -1,0 +1,36 @@
+---
+title: ActionTiles
+description: BloomUI's tiles — a round Button with its name under it, a person's picture with their name, and the row that holds them, scrolling sideways or sharing its width — on the web, Android and iOS from one source.
+order: 99
+---
+
+# ActionTiles
+
+`ActionTiles` (`ui/Sources/ActionTiles`, `import ActionTiles`) draws actions and people as tiles: a round control with its name under it, in a row. A share sheet's actions and the people it shares with, a home's actions under its balance. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import ActionTiles
+
+TileRow(label: "Actions", scrolls: false) {
+  ActionTile(icon: .add, label: "Add money", onPress: { addMoney() })
+  ActionTile(icon: .arrowLeftRight, label: "Move", onPress: { move() })
+  ActionTile(icon: .bankCard, label: "Details", onPress: { details() })
+  ActionTile(icon: .more, label: "More", onPress: { more() })
+}
+
+TileRow(label: "Share with") {
+  for person in people {
+    PersonTile(name: person.name, picture: { Avatar(person.picture, { name: person.name }).size(56) }, onPress: { send(person) })
+      .id(person.id)
+  }
+  PersonTile(name: group.names, picture: { AvatarGroup(group.members).layout(.cluster).size(56) }, onPress: { send(group) }, detail: "3 People")
+}
+```
+
+| View | What it is |
+| --- | --- |
+| `ActionTile(icon:label:onPress:tint:disabled:)` | Bloom's one Button, round, `large`, on the toolbar's glass, told apart by its `tint` (`neutral` by default); its name under it in the caption face, centred, up to two lines. The Button is the one press target and is named by `label`; the caption is for the eye. |
+| `PersonTile(name:picture:onPress:detail:)` | A person or a group: their picture (an `Avatar`, a cluster `AvatarGroup`, AvatarParts' `BadgedAvatar`) over their name and an optional muted second line ("3 People"). The whole tile is one press target (a plain `Card`), named "name, detail". |
+| `TileRow(label:scrolls:inset:gap:) { tiles }` | The row, named for assistive technology. `scrolls` (the default) keeps each tile its width and scrolls sideways inside the page, `inset` from its ends and `gap` apart; `scrolls: false` shares the width evenly among a few tiles. |
+
+Every tile is `ACTION_TILE_WIDTH` (72) wide, so a row of them reads as a grid. No tile draws a surface, a glass or a shadow of its own: the Button's glass is the toolbar's, and a person's tile has none.
