@@ -8,7 +8,9 @@ package so.oxy.bloom.ui
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -56,7 +58,14 @@ fun BloomTvHost(content: @Composable () -> Unit) {
     onDispose {}
   }
   CompositionLocalProvider(LocalTv provides true) {
-    Box(Modifier.fillMaxSize().background(Colors.page)) { content() }
+    // The focus a window starts with is the system's pick of the first view drawn (the rail, while the page's rows are still read): on a
+    // TV it waits for the app's start instead (a `.defaultFocus()` that starts every section, `BloomFocusStart`), or the first key, so no
+    // section remembers a place the person never chose.
+    Box(
+      Modifier.fillMaxSize().background(Colors.page)
+        .focusProperties { onEnter = { if (!BloomFocusStart.moved && !BloomFocusStart.taking) cancelFocusChange() } }
+        .focusGroup(),
+    ) { content() }
   }
 }
 

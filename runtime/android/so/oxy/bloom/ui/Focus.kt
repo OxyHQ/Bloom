@@ -100,7 +100,12 @@ fun Modifier.bloomDefaultFocus(enabled: Boolean = true): Modifier = if (!enabled
       val free = !BloomFocusStart.moved || (screen != null && screen.inFront && !screen.holds)
       if (!free) return@LaunchedEffect
     }
-    if (runCatching { requester.requestFocus() }.getOrDefault(false)) taken = true
+    BloomFocusStart.taking = link.inSection
+    try {
+      if (runCatching { requester.requestFocus() }.getOrDefault(false)) taken = true
+    } finally {
+      BloomFocusStart.taking = false
+    }
   }
   this.focusRequester(requester).then(DefaultFocusElement(link))
 }
@@ -229,6 +234,9 @@ internal class DefaultFocusLink(val requester: FocusRequester) {
 object BloomFocusStart {
   var moved = false
     private set
+
+  /** A `.defaultFocus()` is taking the focus as the app's start (the TV host lets that one in, [BloomTvHost]). */
+  internal var taking = false
 
   private val KEYS = setOf(
     android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
@@ -369,8 +377,17 @@ internal object FocusPivot : androidx.compose.foundation.gestures.BringIntoViewS
 }
 
 /**
+ * How a row (`ScrollArea(…).axis(.horizontal)`) brings the focused card into view while keys drive the app: the platform's least
+ * scroll (the card stays where it is until it would leave the row, then shows at its edge), as a TV app's rows move; none while touch
+ * drives it. A page's column keeps [FocusPivot].
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal val LocalRowBringIntoView =
+  androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.gestures.BringIntoViewSpec?> { null }
+
+/**
  * The app's root host for the D-pad (the generated `MainActivity` draws it): while keys drive the app, every scroll holds the focused view
- * at [FocusPivot]. The tree under it is the same either way, so a touch or a key changes no composition but this value.
+ * at [FocusPivot] (a row, [LocalRowBringIntoView]). The tree under it is the same either way, so a touch or a key changes no composition but this value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
@@ -379,5 +396,6 @@ fun BloomFocusHost(content: @androidx.compose.runtime.Composable () -> Unit) {
   val touch = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
   androidx.compose.runtime.CompositionLocalProvider(
     androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (keys) FocusPivot else touch,
+    LocalRowBringIntoView provides if (keys) touch else null,
   ) { content() }
 }
