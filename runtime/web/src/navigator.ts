@@ -971,7 +971,9 @@ type Given<T> = T | (() => T);
  * changes. A screen pushed over another gets Back in its top toolbar (its `.title` made one) unless it
  * has its own (`.onBack`). With `tabs`, the stack's first screen is a tab's page, with the tab bar
  * (and `action`, the bar's primary action: the app's view, Bloom's FAB) under it; a pushed screen covers the bar, as it does on Android.
- * `sheets` are pushed like any route: the DOM has no sheet presentation of a route yet.
+ * `sheets` are screens of the stack on the web, in place of the one under it (kept, out of sight), at their address, with Back: as Expo Router's
+ * web stack draws a `presentation: 'modal'` screen (its web `NativeStackView` shows the screen in front only; a transparent modal alone keeps
+ * the one under it in sight). Android and iOS present them as their sheet.
  *
  * `tabs` and `action` are read where they are drawn (the standard library hands functions that read them): a badge, a title, a picture or a
  * tab's route that changes (an unread count, the reader's language) changes that tab of the bar alone, and the stack, its screens and what
