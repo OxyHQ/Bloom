@@ -14,6 +14,37 @@ public struct MediaShelfAction {
   public let onPress: () -> Void
 }
 
+/// A media section's heading row: a glyph and the title (18 on 28 bold in the text face, a level-2 heading) and an action at the far end,
+/// `inset` in from the sides. `MediaShelf` draws it over its cards; a section that is no shelf (a grid of videos, a page's list) draws it
+/// alone, so every section of a media page heads the same way, on the same grid.
+public struct MediaShelfHeader: View {
+  public let title: String
+  public var icon: Glyph? = none
+  /// The action at the far end; none: no action.
+  public var action: MediaShelfAction? = none
+  /// The room at the sides.
+  public var inset: Double = 16.0
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .md) {
+      HStack(alignment: .center, spacing: .sm) {
+        if let glyph = icon { Icon(glyph).size(.lg).foregroundStyle(.primary) }
+        Text(title).font("18").leading("28px").weight(.bold).foregroundStyle(.foreground).lineLimit(1)
+      }
+      // The row is the level-2 heading, its title in the text face (Mention's Clips shelf, a React Native `Text` header in Inter):
+      // a `Text` that is itself a heading takes Bloom's display face.
+      .headingLevel(2)
+      .grow()
+      .shrink(.normal)
+      if let act = action {
+        Button(act.label).size(.sm).style(.subtle).onPress { act.onPress() }
+      }
+    }
+    .frame(width: .full)
+    .padding(.horizontal, inset)
+  }
+}
+
 /// A shelf: the heading row, then the cards scrolling sideways.
 public struct MediaShelf: View {
   public let title: String
@@ -30,22 +61,7 @@ public struct MediaShelf: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: .sm) {
-      HStack(alignment: .center, spacing: .md) {
-        HStack(alignment: .center, spacing: .sm) {
-          if let glyph = icon { Icon(glyph).size(.lg).foregroundStyle(.primary) }
-          Text(title).font("18").leading("28px").weight(.bold).foregroundStyle(.foreground).lineLimit(1)
-        }
-        // The row is the level-2 heading, its title in the text face (Mention's Clips shelf, a React Native `Text` header in Inter):
-        // a `Text` that is itself a heading takes Bloom's display face.
-        .headingLevel(2)
-        .grow()
-        .shrink(.normal)
-        if let act = action {
-          Button(act.label).size(.sm).style(.subtle).onPress { act.onPress() }
-        }
-      }
-      .frame(width: .full)
-      .padding(.horizontal, inset)
+      MediaShelfHeader(title: title, icon: icon, action: action, inset: inset)
       ScrollArea {
         HStack(alignment: .top, spacing: gap) { content }
           .padding(.horizontal, cardInset ?? inset)

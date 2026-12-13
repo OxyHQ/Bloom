@@ -287,6 +287,10 @@ function createWorker(config) {
         if (keep) {
           await cache.put(key, stored(found, keep));
           found.cache = 'miss';
+        } else {
+          // The origin no longer lets the edge keep this page (`no-cache`, `private`, a status kept for none): the copy kept
+          // before goes, or the next readers would be served it stale until its lifetime ran out, the origin's answer unseen.
+          await cache.delete(key);
         }
       }
       return found;

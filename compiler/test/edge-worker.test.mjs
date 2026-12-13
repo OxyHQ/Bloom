@@ -289,6 +289,9 @@ test("an origin that refuses the page (a limiter's 429, a 401, a challenge) is a
       async put(request, response) {
         store.set(request.url, response);
       },
+      async delete(request) {
+        return store.delete(request.url);
+      },
     },
   };
   const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
@@ -342,6 +345,9 @@ test('a kept page outlives its lifetime within stale-if-error, served only while
       },
       async put(request, response) {
         store.set(request.url, response);
+      },
+      async delete(request) {
+        return store.delete(request.url);
       },
     },
   };
@@ -489,6 +495,9 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
       async put(request, response) {
         store.set(request.url, response);
       },
+      async delete(request) {
+        return store.delete(request.url);
+      },
     },
   };
   let served = 0;
@@ -536,6 +545,51 @@ test('a page the origin lets the edge keep is answered from the edge, stale whil
   const purged = await worker.fetch(get('/p/1'), assets(), ctx);
   assert.match(await purged.text(), /<title[^>]*>v4</);
   assert.equal(purged.headers.get('x-bloom-edge-cache'), 'miss');
+});
+
+test('a kept page the origin no longer lets the edge keep is dropped once it is asked again', async () => {
+  const store = new Map();
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        const hit = store.get(request.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(request, response) {
+        store.set(request.url, response);
+      },
+      async delete(request) {
+        return store.delete(request.url);
+      },
+    },
+  };
+  let served = 0;
+  origin(() => {
+    served += 1;
+    // The first answer may be kept; the release after it answers the same address `no-cache`.
+    const control = served === 1 ? 'public, s-maxage=300, stale-while-revalidate=3600' : 'no-cache';
+    return parts(
+      { document: 'page', head: `<title>v${served}</title>` },
+      { headers: { 'cache-control': control } },
+    );
+  });
+  const worker = createWorker({ documents: DOCUMENTS, routes: ROUTES });
+  const waited = [];
+  const ctx = { waitUntil: (promise) => waited.push(promise) };
+  await worker.fetch(get('/watch/films'), assets(), ctx);
+  const kept = store.get('https://mention.org/watch/films');
+  const headers = new Headers(kept.headers);
+  headers.set('x-bloom-stored-at', String(Date.now() - 400_000));
+  store.set('https://mention.org/watch/films', new Response(await kept.text(), { headers }));
+  // Stale: the kept page once more, while the origin is asked again behind it.
+  const stale = await worker.fetch(get('/watch/films'), assets(), ctx);
+  assert.match(await stale.text(), /<title[^>]*>v1</);
+  await Promise.all(waited);
+  // The new answer may not be kept, so the old copy is gone and the next reader gets the origin's page.
+  assert.equal(store.has('https://mention.org/watch/films'), false);
+  const fresh = await worker.fetch(get('/watch/films'), assets(), ctx);
+  assert.match(await fresh.text(), /<title[^>]*>v3</);
+  assert.equal(fresh.headers.get('x-bloom-edge-cache'), 'bypass');
 });
 
 test('with the edge key the origin is told who is asking; a reader cannot say it for themselves', async () => {
@@ -603,6 +657,9 @@ function edgeCache() {
       },
       async put(request, response) {
         store.set(request.url, response);
+      },
+      async delete(request) {
+        return store.delete(request.url);
       },
     },
   };
