@@ -1,0 +1,44 @@
+// A carousel (a TV screensaver's photos, a slideshow): the item in front in the middle, the one before and the ones after peeking in at the
+// sides, dimmed; when the one in front changes, every item slides to its new place on the `restack` motion (600 ms) with its opacity. It
+// goes round: after the last comes the first. What moves it (a timer, the D-pad's `.onMoveCommand`) is the app's; the carousel only draws
+// `index`. Its items are layered (a `ZStack`), each shifted by its place: the one pattern for every app, which writes no offsets itself.
+
+/// How dim an item beside the one in front is drawn.
+let CAROUSEL_DIM: Opacity = "30"
+
+/// Where the item at `i` of `count` sits from the one in front (`index`): -1 the one before, 0 the one in front, 1 and 2 the ones after;
+/// none for the rest, which are not drawn. It goes round.
+public func carouselSlot(_ i: Int, index: Int, count: Int) -> Int? {
+  if count <= 0 { return none }
+  let d = ((i - index) % count + count) % count
+  if d <= 2 && d < count { return d }
+  if d == count - 1 { return -1 }
+  return none
+}
+
+public struct Carousel: View {
+  /// The items' ids, in order (each unique): what keeps an item the same view as it slides.
+  let ids: [String]
+  /// The item in front.
+  let index: Int
+  /// How far apart two items' middles are, in points: the widest item and the room between two.
+  let step: Double
+  /// One item, by its index in `ids`.
+  let item: (Int) -> View
+
+  public var body: some View {
+    ZStack {
+      for (i, id) in ids.enumerated() {
+        if let at = carouselSlot(i, index: index, count: ids.count) {
+          item(i)
+            .offset(x: Double(at) * step)
+            .opacity(at == 0 ? .opaque : CAROUSEL_DIM)
+            .animation(.restack, index)
+            .id(id)
+        }
+      }
+    }
+    .frame(width: .full)
+    .clipped()
+  }
+}
