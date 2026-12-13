@@ -5164,6 +5164,25 @@ html.bl-root-chat > body {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+/* The title's own controls take their press too: a view in the title's place that holds pressables (a reel's "For You" and "Following" tabs, a
+   button, a link, a field) gives the pointer back to each of them, as the row's sides do, or a tap on one goes to the content under the strip (the
+   reel's video) and the control never hears it. The title's text, and the title's box around its controls, still let the pointer through. */
+.bl-top-toolbar-title
+  :is(
+    .bl-pressable,
+    button,
+    a[href],
+    input,
+    select,
+    textarea,
+    label,
+    summary,
+    [role="button"],
+    [role="link"],
+    [role="tab"]
+  ) {
+  pointer-events: auto;
+}
 /* The title's visual and its layout (`.titleVisual`, `.titleLayout(.stacked)`, `.titleAppearance(.capsule)`): a capsule is the visual
    and the title on one pill. */
 .bl-top-toolbar-title {

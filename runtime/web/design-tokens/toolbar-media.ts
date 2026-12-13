@@ -25,7 +25,9 @@ export function toolbarMediaRules(): string {
     // Over the picture the controls keep their glass and the theme's ink (there is no clear material, ADR 0015); only the edge goes, and a
     // title that waits for the scroll.
     `${OVER}::before,${OVER}::after{opacity:0}`,
+    // The title's controls with it: they take the pointer back from the strip (`nodes.css`), and a title that is not there is pressed by nobody.
     `${OVER}[data-title-reveal="onScroll"] .bl-top-toolbar-title{opacity:0;pointer-events:none}`,
+    `${OVER}[data-title-reveal="onScroll"] .bl-top-toolbar-title *{pointer-events:none}`,
     `@media (prefers-reduced-motion:no-preference){${MEDIA} .bl-top-toolbar-title,${MEDIA}::before,${MEDIA}::after{transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out}}`,
     // A title that waits for the scroll, on a toolbar that is not over media.
     `@supports (animation-timeline: scroll()) and (animation-range: 0px ${TOP_EDGE_SCROLL}px){`,

@@ -93,6 +93,10 @@ test('the rules: over media the controls keep their glass and ink, the edge goes
   expect(rules).not.toContain('.bl-glass');
   expect(rules).not.toContain('shadow');
   expect(rules).toContain(`${over}[data-title-reveal="onScroll"] .bl-top-toolbar-title{opacity:0;`);
+  // Its controls, which take the pointer back from the strip, go with it: a title that is not there is pressed by nobody.
+  expect(rules).toContain(
+    `${over}[data-title-reveal="onScroll"] .bl-top-toolbar-title *{pointer-events:none}`,
+  );
   expect(rules).toContain(`transition:opacity ${TOOLBAR_MEDIA_DURATION}ms ease-out`);
   // Not over media, `.titleReveal(.onScroll)` brings the title over the scroll's first 20 px.
   expect(rules).toContain(
