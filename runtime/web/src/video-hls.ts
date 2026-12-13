@@ -92,19 +92,21 @@ export const HLS_BUFFER_AHEAD = 10;
 /**
  * Plays the playlist `url` on `element` through hls.js from `start` seconds, once it is loaded. Where Media Source Extensions are missing,
  * hls.js cannot load, the manifest fails or the media fails twice (one recovery is tried), `hooks.fail` runs: the player falls back to
- * the original file when it has one (`Video(…).fallback`).
+ * the original file when it has one (`Video(…).fallback`). `lightest` (a card's preview, `.hoverPreview`) loads and keeps the playlist's
+ * lightest rendition (hls.js lists them by bitrate, the lowest first) instead of choosing by the bandwidth.
  */
 export function attachHls(
   element: HTMLVideoElement,
   url: string,
   start: number,
   hooks: HlsHooks,
+  lightest = false,
 ): HlsSession {
   let hls: InstanceType<HlsClass> | null = null;
   let gone = false;
   let failed = false;
   let recovered = false;
-  let chosen = -1;
+  let chosen = lightest ? 0 : -1;
   let attach: () => void = () => {};
   const attached = new Promise<void>((resolve) => {
     attach = resolve;
@@ -126,6 +128,8 @@ export function attachHls(
       maxMaxBufferLength: HLS_BUFFER_AHEAD * 3,
       startPosition: start > 0 ? start : -1,
       capLevelToPlayerSize: true,
+      // The lightest from the first segment on; any other starts where the bandwidth says.
+      ...(lightest ? { startLevel: 0 } : {}),
     });
     hls = session;
     session.on(Hls.Events.MANIFEST_PARSED, () => {

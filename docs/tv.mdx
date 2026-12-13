@@ -103,9 +103,9 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   top or its bottom is drawn at `spec.tv.partlyShown` (60 %, `TvScreen.partlyShown`) until it shows whole or holds the focus, on the
   `fade` motion (`PartlyShownNode`, which `.focusSection()` adds inside a TV's vertical scroll, `LocalPageViewport`). A row's cards
   running past the right edge are not cut.
-- **A card's preview and its long press:** BloomUI's `MediaCard` plays its `preview` (the video, muted) in its picture's place once the
-  focus has rested on it for `MEDIA_CARD_PREVIEW_DELAY` (870 ms), a hard cut, until the focus leaves; the remote's Centre held opens it,
-  as a press does.
+- **A card's preview and its long press:** BloomUI's `MediaCard` plays its `preview` (the video's address, muted) over its picture once the
+  focus has rested on it for `MEDIA_CARD_PREVIEW_DELAY` (870 ms), from its `previewPoster`, a hard cut, until the focus leaves; the
+  remote's Centre held opens it, as a press does. The web previews the same card under a resting pointer ([MediaParts](./media-parts.mdx)).
 - **The remote's keys are the focus's:** a D-pad's arrows and centre (`InputDevice.SOURCE_DPAD`) are never a `.keyboardShortcut`; a
   keyboard's arrows still are (`BloomShortcuts.isDpadNavigation`).
 - **Scrolling to the focus:** while keys drive the app, a page's scroll holds the focused row at `spec.tv.focusPivot` (0.3) of its length
