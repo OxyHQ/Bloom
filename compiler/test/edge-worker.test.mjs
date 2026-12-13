@@ -911,6 +911,97 @@ test('web.security routes: the most specific route that matches an address chang
   assert.equal(files.asked.filter((path) => path === '/').length, 1 + 8);
 });
 
+test('web.security routes: a sensitive route takes only its own sources, base-uri none with no <base>, and no-transform', async () => {
+  const shell = SHELL.replace('<meta charset="utf-8">', '<meta charset="utf-8"><base href="/">');
+  const worker = createWorker({
+    routes: ['/', '/login', '/authorize', '/embed/:id', '/settings'],
+    security: {
+      sensitive: false,
+      sources: [
+        [
+          'connect-src',
+          ['https://api.oxy.so', 'https://cloudflareinsights.com', 'https://gemies.ai'],
+        ],
+        ['script-src', ['https://static.cloudflareinsights.com']],
+      ],
+      routes: [
+        // What the build writes for `{ "sensitive": true, "connect": ["https://api.oxy.so"] }`: a sensitive route of an app that is not
+        // takes none of the app's sources.
+        [
+          '/login',
+          {
+            appSources: false,
+            sensitive: true,
+            sources: [['connect-src', ['https://api.oxy.so']]],
+          },
+        ],
+        // `"appSources": true`: a sensitive route that keeps them.
+        ['/authorize', { appSources: true, sensitive: true, sources: [] }],
+        // `"appSources": false` on a route that is not sensitive: exactly its sources.
+        ['/embed/[id]', { appSources: false, sources: [['img-src', ['https://cdn.example.com']]] }],
+      ],
+    },
+  });
+  const files = assets({ '/': [shell, 'text/html'] });
+  const at = async (path) => {
+    const page = await worker.fetch(get(path), files);
+    return { page, csp: page.headers.get('content-security-policy'), html: await page.text() };
+  };
+
+  const login = await at('/login');
+  assert.ok(login.csp.includes("connect-src 'self' https://api.oxy.so;"), login.csp);
+  assert.ok(login.csp.includes("script-src 'self' 'sha256-"), login.csp);
+  assert.doesNotMatch(login.csp, /cloudflareinsights|gemies\.ai/);
+  // `base-uri 'none'`, and the page is served without the build's `<base>` (which the policy would refuse); its scripts' hashes are the build's.
+  assert.ok(login.csp.includes("base-uri 'none'"), login.csp);
+  assert.doesNotMatch(login.html, /<base\b/);
+  assert.ok(
+    login.csp.includes(await scriptHash('document.querySelectorAll("meta[name=theme-color]")')),
+    login.csp,
+  );
+  assert.equal(login.page.headers.get('cache-control'), 'no-cache, no-transform');
+
+  const authorize = await at('/authorize');
+  assert.ok(
+    authorize.csp.includes(
+      "connect-src 'self' https://api.oxy.so https://cloudflareinsights.com https://gemies.ai;",
+    ),
+    authorize.csp,
+  );
+  assert.ok(authorize.csp.includes("base-uri 'none'"), authorize.csp);
+
+  const embed = await at('/embed/1');
+  assert.ok(embed.csp.includes("connect-src 'self';"), embed.csp);
+  assert.ok(embed.csp.includes("img-src 'self' data: https://cdn.example.com;"), embed.csp);
+  assert.doesNotMatch(embed.csp, /cloudflareinsights/);
+  // Not sensitive: its `<base>`, `base-uri 'self'`, the cache as it was.
+  assert.ok(embed.csp.includes("base-uri 'self'"), embed.csp);
+  assert.match(embed.html, /<base href="\/">/);
+  assert.equal(embed.page.headers.get('cache-control'), 'no-cache');
+
+  // Every other address: the app's sources.
+  const settings = await at('/settings');
+  // Compared source by source, never as a substring of the policy.
+  const sources = (csp, name) =>
+    csp
+      .split('; ')
+      .find((directive) => directive.startsWith(`${name} `))
+      ?.split(' ')
+      .slice(1) ?? [];
+  assert.deepEqual(sources(settings.csp, 'connect-src'), [
+    "'self'",
+    'https://api.oxy.so',
+    'https://cloudflareinsights.com',
+    'https://gemies.ai',
+  ]);
+  assert.deepEqual(
+    sources(settings.csp, 'script-src').filter((source) => !source.startsWith("'sha256-")),
+    ["'self'", 'https://static.cloudflareinsights.com'],
+  );
+  assert.ok(settings.csp.includes("base-uri 'self'"), settings.csp);
+  assert.match(settings.html, /<base href="\/">/);
+});
+
 const BRIDGE =
   '<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="robots" content="noindex"><title>Oxy</title>' +
   '<script>window.__bridge = 1;</script>' +
@@ -939,7 +1030,8 @@ test('web.pages: an address answered by a page of its own, never the app, under 
   assert.equal(page.status, 200);
   assert.equal(await page.text(), BRIDGE);
   assert.match(page.headers.get('content-type'), /^text\/html/);
-  assert.equal(page.headers.get('cache-control'), 'no-cache');
+  // A sensitive page: no edge or proxy rewrites it.
+  assert.equal(page.headers.get('cache-control'), 'no-cache, no-transform');
   // Its own inline script is allowed, the app's page's are not, and its module is a file of the build ('self').
   const csp = page.headers.get('content-security-policy');
   assert.ok(csp.includes(`script-src 'self' ${await scriptHash('window.__bridge = 1;')};`), csp);

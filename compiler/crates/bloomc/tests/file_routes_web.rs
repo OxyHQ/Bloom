@@ -156,7 +156,7 @@ fn each_route_s_page_asks_for_its_chunks_and_every_chunk_runs_alone() {
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .find(|name| name.starts_with("route-chunks.") && name.ends_with(".json"))
         .expect("the routes' chunks are a file of the build");
-    assert!(page.contains(&format!("<meta name=\"bloom-route-chunks\" content=\"{manifest}\">")), "{page}");
+    assert!(page.contains(&format!("<meta name=\"bloom-route-chunks\" content=\"/{manifest}\">")), "{page}");
     assert!(fs::read_to_string(dist.join(&manifest)).unwrap().contains("\"p\":[\"chunk-"));
     // Every chunk, alone.
     let modules = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../node_modules");

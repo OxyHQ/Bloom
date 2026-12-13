@@ -4,6 +4,7 @@
 // are one design from one `.bloom`. Their rules are `nodes.css`'s (`/*needs:bl-…*/`, kept by a page that
 // draws the node).
 
+import { appAddress } from './app-address';
 import { followMediaFailure, setMediaFailed } from './media-failure';
 import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
@@ -636,10 +637,11 @@ const CARD_RADII: Readonly<Record<string, number>> = {
  */
 function pictureURL(src: string | null | undefined): string {
   if (!src) return '';
-  if (/[/:.]/.test(src)) return src;
+  if (/[/:.]/.test(src)) return appAddress(src);
   const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp
     ?.resources;
-  return packed?.[src] ?? src;
+  const file = packed?.[src];
+  return file === undefined ? src : appAddress(file);
 }
 
 /**
