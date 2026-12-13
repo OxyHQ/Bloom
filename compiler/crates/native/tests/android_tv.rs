@@ -130,7 +130,9 @@ fn the_tv_bundle_is_a_tv_launchers_app_with_the_tv_host() {
     // One package on two Play tracks: the TV's code is the phone's plus the offset.
     assert!(tv.gradle.contains("versionCode = 1000000042"), "{}", tv.gradle);
     assert!(tv.gradle.contains("applicationId = \"org.mention.app\""), "{}", tv.gradle);
-    // The TV host: the overscan as the safe area before the first frame, the dark scheme, the page's colour to the edges.
+    // The TV bundle says it is a TV's wherever it is installed (`Viewport.shared.tv`).
+    assert!(tv.activity.contains("so.oxy.bloom.std.BloomWindow.tvBundle = true"), "{}", tv.activity);
+    // The TV host: the dark scheme and the page's colour to the edges (the overscan is the host's safe area, `bloomSafeDrawing`).
     assert!(
         tv.activity.contains("BloomThemeProvider(dark = true) { so.oxy.bloom.ui.BloomTvHost { "),
         "{}",
@@ -152,6 +154,7 @@ fn the_tv_bundle_is_a_tv_launchers_app_with_the_tv_host() {
     assert!(phone.gradle.contains("versionCode = 42\n"), "{}", phone.gradle);
     assert!(
         !phone.activity.contains("BloomTv")
+            && !phone.activity.contains("tvBundle")
             && phone.activity.contains("BloomThemeProvider { so.oxy.bloom.ui.BloomLinkHost")
     );
     assert!(!phone.banner);
