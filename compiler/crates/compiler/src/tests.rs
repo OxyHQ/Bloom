@@ -2,7 +2,7 @@ use crate::compile;
 
 const IMPORTS: &str =
     "import { HStack, Icon, Image, Text, VStack, view, defineTokens, regular, TopToolbar, Menu, Item } from '@oxy.so/bloom-language';
-import { RiMoreFill } from '@oxy.so/bloom/icons/RiMoreFill';
+import { GlyphMoreHorizFill } from '@oxy.so/bloom/icons/GlyphMoreHorizFill';
 ";
 
 fn compiled(body: &str) -> crate::Output {
@@ -51,10 +51,10 @@ fn module_scope_chains_already_run_once_and_are_left_alone() {
 #[test]
 fn a_dynamic_chain_keeps_its_runtime_parts_and_hoists_its_static_ones() {
     let output = compiled(
-        "export function Row(label) {\n  return VStack(Text(label), Icon(RiMoreFill).size('md')).spacing('sm');\n}\n",
+        "export function Row(label) {\n  return VStack(Text(label), Icon(GlyphMoreHorizFill).size('md')).spacing('sm');\n}\n",
     );
     let code = output.code;
-    assert!(code.contains("const _bloomStatic0 = Icon(RiMoreFill).size(\"md\");"), "{code}");
+    assert!(code.contains("const _bloomStatic0 = Icon(GlyphMoreHorizFill).size(\"md\");"), "{code}");
     assert!(code.contains("return VStack(Text(label), _bloomStatic0).spacing(\"sm\");"), "{code}");
 }
 
@@ -69,10 +69,11 @@ fn a_static_prefix_of_a_dynamic_chain_is_hoisted() {
 
 #[test]
 fn a_frozen_token_table_is_static_and_the_hoist_follows_its_declaration() {
-    let source = "export function Menu() {\n  return Icon(RiMoreFill).size(row.iconSize.menu);\n}\nconst row = defineTokens({ iconSize: { menu: 18 } });\n";
+    let source = "export function Menu() {\n  return Icon(GlyphMoreHorizFill).size(row.iconSize.menu);\n}\nconst row = defineTokens({ iconSize: { menu: 18 } });\n";
     let code = compiled(source).code;
     let table = code.find("const row = defineTokens").unwrap();
-    let hoist = code.find("const _bloomStatic0 = Icon(RiMoreFill).size(row.iconSize.menu);").expect(&code);
+    let hoist =
+        code.find("const _bloomStatic0 = Icon(GlyphMoreHorizFill).size(row.iconSize.menu);").expect(&code);
     assert!(hoist > table, "declared after the table it reads:\n{code}");
 }
 
@@ -183,7 +184,7 @@ fn a_modifier_from_another_node_is_rejected() {
 
 #[test]
 fn per_node_scales_and_glass_are_checked() {
-    let output = compiled("export const x = () => Icon(RiMoreFill).size('huge');\n");
+    let output = compiled("export const x = () => Icon(GlyphMoreHorizFill).size('huge');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown iconSize token 'huge' for .size()");
     let output = compiled("export const x = () => HStack().glass(regular.tint('primary', 'loud'));\n");
     assert_eq!(output.diagnostics[0].message, "Unknown glassOpacity token 'loud' for .tint()");
@@ -213,7 +214,7 @@ fn an_avatar_takes_a_diameter_past_its_rungs() {
     let output = compiled_with(names, "export const x = (f) => Avatar(f).size('xxl');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown avatarSize token 'xxl' for .size()");
     // Another node's size written out is still its token.
-    let output = compiled("export const x = () => Icon(RiMoreFill).size(64);\n");
+    let output = compiled("export const x = () => Icon(GlyphMoreHorizFill).size(64);\n");
     assert_eq!(output.diagnostics[0].message, ".size() takes iconSize tokens, not the number 64");
 }
 
@@ -448,11 +449,11 @@ fn the_platform_components_are_checked_against_the_spec() {
     assert_eq!(header.diagnostics[0].message, "Unknown titleDisplay token 'huge' for .titleDisplay()");
     // A menu row is not a view: it takes no box modifier.
     let row = compiled(
-        "export const M = (copy) => Menu(Icon(RiMoreFill), Item('Copy').padding('md').onPress(copy));\n",
+        "export const M = (copy) => Menu(Icon(GlyphMoreHorizFill), Item('Copy').padding('md').onPress(copy));\n",
     );
     assert_eq!(row.diagnostics[0].message, "Item has no modifier .padding()");
     let fine = compiled(
-        "export const M = (copy) => Menu(Icon(RiMoreFill), Item('Copy').icon(RiMoreFill).onPress(copy)).label('More');\n",
+        "export const M = (copy) => Menu(Icon(GlyphMoreHorizFill), Item('Copy').icon(GlyphMoreHorizFill).onPress(copy)).label('More');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", fine.diagnostics.first().map(|d| &d.message));
 }
@@ -3168,7 +3169,7 @@ fn values_inside_blooms_own_data_are_bindings() {
 }
 
 const GLASS_IMPORTS: &str = "import { Button, FAB, GlassGroup, HStack, Icon, ScrollView, Text, VStack, regular, identity, useNamespace } from '@oxy.so/bloom-language';
-import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
+import { GlyphIosShare } from '@oxy.so/bloom/icons/GlyphIosShare';
 ";
 
 fn glass(body: &str) -> crate::Output {
@@ -3188,7 +3189,7 @@ fn glass_on_glass_is_an_error() {
     let fine = glass("export const x = () => VStack(HStack(Text('a')).glass()).glass(identity);\n");
     assert!(fine.diagnostics.is_empty());
     // A FAB is always on glass.
-    let fab = glass("export const x = () => HStack(FAB(Icon(RiShareLine)).label('Share')).glass();\n");
+    let fab = glass("export const x = () => HStack(FAB(Icon(GlyphIosShare)).label('Share')).glass();\n");
     assert_eq!(messages(&fab.diagnostics), ["glass on glass: this glass is inside another glass"]);
 }
 
@@ -3221,13 +3222,13 @@ fn glass_side_by_side_belongs_in_a_glass_group() {
 
 #[test]
 fn an_icon_only_control_needs_a_label() {
-    let output = glass("export const x = () => Button(Icon(RiShareLine)).style('subtle');\n");
+    let output = glass("export const x = () => Button(Icon(GlyphIosShare)).style('subtle');\n");
     assert_eq!(messages(&output.diagnostics), ["an icon-only Button has no .label()"]);
-    let fab = glass("export const x = () => FAB(Icon(RiShareLine));\n");
+    let fab = glass("export const x = () => FAB(Icon(GlyphIosShare));\n");
     assert_eq!(messages(&fab.diagnostics), ["an icon-only FAB has no .label()"]);
-    let labelled = glass("export const x = () => Button(Icon(RiShareLine)).label('Share');\n");
+    let labelled = glass("export const x = () => Button(Icon(GlyphIosShare)).label('Share');\n");
     assert!(labelled.diagnostics.is_empty());
-    let worded = glass("export const x = () => Button(Icon(RiShareLine), Text('Share'));\n");
+    let worded = glass("export const x = () => Button(Icon(GlyphIosShare), Text('Share'));\n");
     assert!(worded.diagnostics.is_empty());
 }
 
@@ -3326,7 +3327,7 @@ fn a_chain_that_applies_a_custom_modifier_hoists_like_the_chain_it_stands_for() 
 
 const TOOLBAR_IMPORTS: &str =
     "import { Button, TopToolbar, Icon, Text, ToolbarGroup, ToolbarSpacer } from '@oxy.so/bloom-language';
-import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
+import { GlyphIosShare } from '@oxy.so/bloom/icons/GlyphIosShare';
 ";
 
 fn toolbar(body: &str) -> crate::Output {
@@ -3336,21 +3337,21 @@ fn toolbar(body: &str) -> crate::Output {
 #[test]
 fn toolbar_groups_follow_apples_limits() {
     let fine = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S, S), ToolbarSpacer('fixed'), ToolbarGroup(S), ToolbarSpacer(), Button(Text('Done')).style('glassProminent'));\n",
+        "const S = Button(Icon(GlyphIosShare)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S, S), ToolbarSpacer('fixed'), ToolbarGroup(S), ToolbarSpacer(), Button(Text('Done')).style('glassProminent'));\n",
     );
     assert!(fine.diagnostics.is_empty() && fine.warnings.is_empty(), "{:?}", messages(&fine.warnings));
     let many = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
+        "const S = Button(Icon(GlyphIosShare)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
     );
     assert_eq!(messages(&many.warnings), ["4 toolbar groups: a toolbar has at most three"]);
     let mixed = toolbar(
-        "export const x = () => ToolbarGroup(Button(Icon(RiShareLine)).label('Share'), Button(Text('Done')));\n",
+        "export const x = () => ToolbarGroup(Button(Icon(GlyphIosShare)).label('Share'), Button(Text('Done')));\n",
     );
     assert_eq!(messages(&mixed.warnings), ["a toolbar group mixes text and icon buttons"]);
 }
 
 const PHASE_IMPORTS: &str = "import { HStack, Icon, Text, defineKeyframes } from '@oxy.so/bloom-language';
-import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
+import { GlyphIosShare } from '@oxy.so/bloom/icons/GlyphIosShare';
 ";
 
 fn phases(body: &str) -> crate::Output {
@@ -3360,7 +3361,7 @@ fn phases(body: &str) -> crate::Output {
 #[test]
 fn a_phase_sets_geometry_and_opacity_only() {
     let fine = phases(
-        "export const x = (n) => Icon(RiShareLine).phases(['rest', 'lift'], n, (v, p) => v.offset({ y: p === 'lift' ? '-sm' : 'none' }).scale('swell'), (p) => (p === 'lift' ? 'pop' : 'select'));\n",
+        "export const x = (n) => Icon(GlyphIosShare).phases(['rest', 'lift'], n, (v, p) => v.offset({ y: p === 'lift' ? '-sm' : 'none' }).scale('swell'), (p) => (p === 'lift' ? 'pop' : 'select'));\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", messages(&fine.diagnostics));
     let padded = phases("export const x = (n) => Text('a').phases(['a', 'b'], n, (v) => v.padding('md'));\n");
@@ -3549,7 +3550,7 @@ fn liquid_glass_problems_link_the_rules() {
         links(&loose.warnings[0]),
         ["bloom-language-tour.mdx#glass-groups", "bloom-language-nodes.mdx#glassgroup"]
     );
-    let label = glass("export const x = () => Button(Icon(RiShareLine));\n");
+    let label = glass("export const x = () => Button(Icon(GlyphIosShare));\n");
     assert_eq!(
         links(&label.diagnostics[0]),
         ["bloom-language-tour.mdx#accessibility", "bloom-language-modifiers.mdx#label"]
@@ -3559,7 +3560,7 @@ fn liquid_glass_problems_link_the_rules() {
 #[test]
 fn toolbar_layout_environment_and_motion_problems_link_their_tour_section() {
     let many = toolbar(
-        "const S = Button(Icon(RiShareLine)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
+        "const S = Button(Icon(GlyphIosShare)).label('Share');\nexport const x = () => TopToolbar('Edit').toolbar(ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S), ToolbarGroup(S));\n",
     );
     assert_eq!(links(&many.warnings[0])[0], "bloom-language-tour.mdx#navigation");
     let fits = compile(
@@ -3819,7 +3820,7 @@ fn a_dialog_hears_it_has_finished_closing() {
 #[test]
 fn a_menu_row_sizes_and_inks_its_own_glyph() {
     let ok = compiled(
-        "export const x = () => Menu(Text('More'), Item('Copy').icon(RiMoreFill).iconSize('22').iconForeground('primary'));\n",
+        "export const x = () => Menu(Text('More'), Item('Copy').icon(GlyphMoreHorizFill).iconSize('22').iconForeground('primary'));\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled("export const x = () => Item('Copy').iconSize('23');\n");
@@ -3832,7 +3833,7 @@ fn a_menu_row_sizes_and_inks_its_own_glyph() {
 fn compiled_with(names: &str, body: &str) -> crate::Output {
     compile(
         &format!(
-            "import {{ {names} }} from '@oxy.so/bloom-language';\nimport {{ RiShareLine }} from '@oxy.so/bloom/icons/RiShareLine';\n{body}"
+            "import {{ {names} }} from '@oxy.so/bloom-language';\nimport {{ GlyphIosShare }} from '@oxy.so/bloom/icons/GlyphIosShare';\n{body}"
         ),
         "row.tsx",
     )
@@ -3843,7 +3844,7 @@ fn a_submenu_sizes_and_inks_its_own_glyph() {
     let names = "Menu, Submenu, Item, Text";
     let ok = compiled_with(
         names,
-        "export const x = () => Menu(Text('More'), Submenu('Share', Item('Email')).icon(RiShareLine).iconSize('22').iconForeground('primary'));\n",
+        "export const x = () => Menu(Text('More'), Submenu('Share', Item('Email')).icon(GlyphIosShare).iconSize('22').iconForeground('primary'));\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled_with(names, "export const x = () => Submenu('Share').iconSize('23');\n");
@@ -3865,7 +3866,7 @@ fn a_search_takes_a_most_characters() {
 fn views_are_content_where_a_component_draws_them() {
     let ok = compiled_with(
         "TopToolbar, Text, Button, Loading, Group, Icon, TextField",
-        "export const x = (t) => [TopToolbar(Text('Home')).subtitle(Text('3 new')), Button(Loading().style('inline')).label('Ana'), Button(Group(Icon(RiShareLine).size('22'))).label('Share'), TextField(t, 'Name').placeholder(null)];\n",
+        "export const x = (t) => [TopToolbar(Text('Home')).subtitle(Text('3 new')), Button(Loading().style('inline')).label('Ana'), Button(Group(Icon(GlyphIosShare).size('22'))).label('Share'), TextField(t, 'Name').placeholder(null)];\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
 }
@@ -3943,7 +3944,7 @@ fn the_component_props_mention_writes_are_checked() {
     let names = "Button, Card, Chip, Field, Icon, Text, Toggle, Badge";
     let ok = compiled_with(
         names,
-        "export const x = (t, f) => [Button(Icon(RiShareLine)).shape('circle').iconSize('xl').stopPropagation().label('Share').onPress(f), Card(Text('a'), Text('b')).axis('horizontal').align('center').justify('between').spacing('md'), Chip(Icon(RiShareLine).size('sm').foreground('primary'), Text('Share'), Badge(1)).size('xl').style('subtle'), Field('Type', Toggle(t), Toggle(t)).multiple()];\n",
+        "export const x = (t, f) => [Button(Icon(GlyphIosShare)).shape('circle').iconSize('xl').stopPropagation().label('Share').onPress(f), Card(Text('a'), Text('b')).axis('horizontal').align('center').justify('between').spacing('md'), Chip(Icon(GlyphIosShare).size('sm').foreground('primary'), Text('Share'), Badge(1)).size('xl').style('subtle'), Field('Type', Toggle(t), Toggle(t)).multiple()];\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled_with(names, "export const x = () => Button(Text('a')).iconSize('28');\n");
@@ -3957,7 +3958,7 @@ fn a_buttons_inks_spinner_and_a_fields_lines_are_checked() {
     let names = "Button, Icon, Text, Badge, TextField";
     let ok = compiled_with(
         names,
-        "export const x = (t, busy) => [Button(Icon(RiShareLine)).shape('circle').label('Share').foreground('error').hoverForeground('error').loading(busy).loadingIndicator(null), Button(Badge(1), Text('Ask')), TextField(t, 'Bio').multiline().editable(false)];\n",
+        "export const x = (t, busy) => [Button(Icon(GlyphIosShare)).shape('circle').label('Share').foreground('error').hoverForeground('error').loading(busy).loadingIndicator(null), Button(Badge(1), Text('Ask')), TextField(t, 'Bio').multiline().editable(false)];\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled_with(names, "export const x = () => Button(Text('a')).hoverForeground('#f00');\n");

@@ -17,7 +17,7 @@
 
 import { bind, type Child, doc, el, insert } from './core';
 import { GLYPHS } from './icons';
-import { RiMoreLine } from './glyphs';
+import { GlyphMoreHoriz } from './glyphs';
 import { type Listbox, openListbox } from './listbox';
 import { type MenuPanel, menuPanel } from './menu';
 import { m$iconOnly, m$size, m$style } from './modifiers';
@@ -320,7 +320,7 @@ export function Breadcrumb(...items: Child[]): BloomElement {
   const overflow = el('li', 'bl-breadcrumb-overflow');
   overflow.hidden = true;
   // Bloom's Button (ADR 0015): icon-only, plain, compact.
-  const more = m$iconOnly(m$size(m$style(Button(Icon(RiMoreLine)), 'plain'), 'compact'));
+  const more = m$iconOnly(m$size(m$style(Button(Icon(GlyphMoreHoriz)), 'plain'), 'compact'));
   more.classList.add('bl-breadcrumb-more');
   more.setAttribute('aria-haspopup', 'listbox');
   more.setAttribute('aria-expanded', 'false');

@@ -28,6 +28,7 @@ mod emit;
 mod extensions;
 mod externs;
 pub mod file_routes;
+pub mod glyph_rules;
 pub mod i18n;
 #[path = "icons.generated.rs"]
 pub mod icons;

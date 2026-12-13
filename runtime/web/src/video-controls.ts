@@ -33,19 +33,19 @@ import { el } from './core';
 import { innerControl } from './inner-press';
 import { BottomToolbar } from './bottom-toolbar';
 import {
-  RiArrowRightSLine,
-  RiClosedCaptioningFill,
-  RiClosedCaptioningLine,
-  RiCollapseDiagonalLine,
-  RiExpandDiagonalSLine,
-  RiPictureInPictureExitLine,
-  RiPictureInPictureLine,
-  RiPlayFill,
-  RiRefreshLine,
-  RiSettings3Line,
-  RiVolumeDownLine,
-  RiVolumeMuteLine,
-  RiVolumeUpLine,
+  GlyphChevronRight,
+  GlyphClosedCaptionFill,
+  GlyphClosedCaption,
+  GlyphCloseFullscreen,
+  GlyphOpenInFull,
+  GlyphPipExit,
+  GlyphPictureInPicture,
+  GlyphPlayArrowFill,
+  GlyphRefresh,
+  GlyphSettings,
+  GlyphVolumeDown,
+  GlyphVolumeOff,
+  GlyphVolumeUp,
 } from './glyphs';
 import { Item, Menu, Section, Submenu } from './menu';
 import { m$colorScope } from './modifiers';
@@ -546,9 +546,9 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   const [captionList, setCaptionList] = $signal<readonly TextTrack[]>([]);
   const [chapterIndex, setChapterIndex] = $signal(-1);
   const [autoplay, setAutoplay] = $signal<AutoplayBinding | null>(null);
-  const [soundGlyph, setSoundGlyph] = $signal<string>(RiVolumeUpLine);
-  const [pipGlyph, setPipGlyph] = $signal<string>(RiPictureInPictureLine);
-  const [fullGlyph, setFullGlyph] = $signal<string>(RiExpandDiagonalSLine);
+  const [soundGlyph, setSoundGlyph] = $signal<string>(GlyphVolumeUp);
+  const [pipGlyph, setPipGlyph] = $signal<string>(GlyphPictureInPicture);
+  const [fullGlyph, setFullGlyph] = $signal<string>(GlyphOpenInFull);
   let lastDuration = -1;
 
   const chrome = el('div', 'bl-video-chrome');
@@ -659,7 +659,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
 
   // the chapter pill and its menu
   const chapterTitle = el('span', 'bl-video-chapter-title');
-  const chapterButton = Button(chapterTitle, Icon(RiArrowRightSLine));
+  const chapterButton = Button(chapterTitle, Icon(GlyphChevronRight));
   chapterButton.classList.add('bl-video-chapter');
   call(chapterButton, 'style', 'glass');
   const chapterRows = Section();
@@ -686,15 +686,15 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     },
   ]);
   autoSwitch.classList.add('bl-video-autoplay');
-  call(autoSwitch, 'thumbIcon', RiPlayFill);
+  call(autoSwitch, 'thumbIcon', GlyphPlayArrowFill);
   call(autoSwitch, 'tint', 'neutral');
 
   const captions = glyphButton(
-    $r(() => (captionIndex() >= 0 ? RiClosedCaptioningFill : RiClosedCaptioningLine)),
+    $r(() => (captionIndex() >= 0 ? GlyphClosedCaptionFill : GlyphClosedCaption)),
     'bl-video-captions',
   );
 
-  const settingsButton = glyphButton(RiSettings3Line, 'bl-video-settings');
+  const settingsButton = glyphButton(GlyphSettings, 'bl-video-settings');
   call(settingsButton, 'badge', badge);
   const autoRow = Item($r(() => words().autoplay));
   call(
@@ -711,7 +711,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     if (b) void b[1](!$v(b[0]));
   });
   const pipRow = Item($r(() => words().pictureInPicture));
-  call(pipRow, 'icon', RiPictureInPictureLine);
+  call(pipRow, 'icon', GlyphPictureInPicture);
   call(pipRow, 'onPress', () => togglePip());
   // Loop: the video starts again at its end (no up next then), the player's own setting.
   const [looping, setLooping] = $signal(false);
@@ -843,7 +843,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   // The centre: the replay button once it has played to its end; never at rest. Bloom's Button (ADR 0015): glass, a circle, `xl`.
   const center = el('div', 'bl-video-center');
   const { box: bigShape, path: bigPath } = playGlyph();
-  const replayIcon = Icon(RiRefreshLine);
+  const replayIcon = Icon(GlyphRefresh);
   replayIcon.classList.add('bl-video-replay-glyph');
   const bigPlay = Button(bigShape, replayIcon);
   bigPlay.classList.add('bl-video-center-play');
@@ -912,7 +912,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   arc.setAttribute('pathLength', '100');
   ring.append(ringTrack, arc);
   // The play button inside the countdown ring: Bloom's Button (glass, a circle, `xl`), the ring its decoration.
-  const upNextRing = Button(Icon(RiPlayFill));
+  const upNextRing = Button(Icon(GlyphPlayArrowFill));
   upNextRing.classList.add('bl-video-upnext-play');
   call(upNextRing, 'style', 'glass');
   call(upNextRing, 'shape', 'circle');
@@ -956,7 +956,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   m$colorScope(endLayer, 'dark');
   const endCards = el('div', 'bl-video-endscreen-cards');
   const endReplay = Button(
-    Icon(RiRefreshLine),
+    Icon(GlyphRefresh),
     $r(() => words().replay),
   ) as HTMLElement;
   call(endReplay, 'style', 'glass');
@@ -1347,7 +1347,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   root.addEventListener('keydown', onKey);
   const onFullscreen = () => {
     const on = isFullscreen();
-    setFullGlyph(on ? RiCollapseDiagonalLine : RiExpandDiagonalSLine);
+    setFullGlyph(on ? GlyphCloseFullscreen : GlyphOpenInFull);
     named(full, on ? words().exitFullscreen : words().fullscreen, VIDEO_KEYS.fullscreen);
     if (!on) (screen.orientation as ScreenOrientation & { unlock?: () => void })?.unlock?.();
   };
@@ -1397,7 +1397,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   function drawSound() {
     const muted = host.isMuted();
     setSoundGlyph(
-      muted || volume <= 0 ? RiVolumeMuteLine : volume < 0.5 ? RiVolumeDownLine : RiVolumeUpLine,
+      muted || volume <= 0 ? GlyphVolumeOff : volume < 0.5 ? GlyphVolumeDown : GlyphVolumeUp,
     );
     named(mute, muted ? words().unmute : words().mute, VIDEO_KEYS.mute);
     unmuteHint.textContent = words().unmute;
@@ -1434,7 +1434,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   }
   const drawPip = () => {
     const on = canPip() && document.pictureInPictureElement === element;
-    setPipGlyph(on ? RiPictureInPictureExitLine : RiPictureInPictureLine);
+    setPipGlyph(on ? GlyphPipExit : GlyphPictureInPicture);
     named(
       pip,
       on ? words().exitPictureInPicture : words().pictureInPicture,

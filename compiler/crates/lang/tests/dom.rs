@@ -426,7 +426,7 @@ fn mention_batch_ones_controls_draw() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // A glyph is the DOM's own table's path, never Bloom's React component, written in the module that draws it (the glyphs the file
     // draws and the one it imports itself alike): the bundler keeps it with the views that draw it, never in the chunk every page loads.
-    assert!(out.code.lines().any(|l| l.starts_with("const RiArrowRightLine = \"M")), "{}", out.code);
+    assert!(out.code.lines().any(|l| l.starts_with("const GlyphArrowForward = \"M")), "{}", out.code);
     assert!(!out.code.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{}", out.code);
     for node in [
         "SettingsSection(",
@@ -434,7 +434,7 @@ fn mention_batch_ones_controls_draw() {
         "Admonition(",
         "Checkbox(",
         "m$liveRegion(",
-        "Icon(RiArrowRightLine)",
+        "Icon(GlyphArrowForward)",
     ] {
         assert!(out.code.contains(node), "{node}: {}", out.code);
     }
@@ -993,7 +993,7 @@ fn a_menu_draws_its_rows() {
     assert!(js.contains("\"Sort by\"), [sort, setSort] as const)"), "{js}");
     assert!(js.contains("m$keepOpen(Item(\"Keep open\"))"), "{js}");
     // A `Glyph` value in a DOM module is the DOM's glyph (its path, written in the module), not Bloom's React icon.
-    assert!(js.lines().any(|l| l.starts_with("const Ri") && l.contains(" = \"M")), "{js}");
+    assert!(js.lines().any(|l| l.starts_with("const Glyph") && l.contains(" = \"M")), "{js}");
     assert!(!js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{js}");
     assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
 
@@ -1078,7 +1078,7 @@ public struct Fixed: View {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
     assert!(js.contains("$switch((wide) ? 0 : 1, [() => Text(\"wide\"), () => Text(\"narrow\")])"), "{js}");
-    assert!(js.contains("Icon($r(() => on() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{js}");
+    assert!(js.contains("Icon($r(() => on() ? GlyphVolumeOff : GlyphVolumeUp))"), "{js}");
     // Where Bloom's TS types resolve, a glyph component is typed as a view; a ternary of two is
     // still no branch (its arms name components).
     let glyph = |name: &str| {
@@ -1086,7 +1086,7 @@ public struct Fixed: View {
             "export declare const {name}: import(\"react\").ForwardRefExoticComponent<{{ size?: number }}>;\n"
         )
     };
-    let (mute, up) = (glyph("RiVolumeMuteLine"), glyph("RiVolumeUpLine"));
+    let (mute, up) = (glyph("GlyphVolumeOff"), glyph("GlyphVolumeUp"));
     let bloom =
         r#"{ "name": "@oxy.so/bloom", "exports": { "./icons/Ri*": { "types": "./icons/Ri*.d.ts" } } }"#;
     let root = package(
@@ -1095,14 +1095,14 @@ public struct Fixed: View {
             ("Package.bloom", MANIFEST),
             ("Sources/Settings/Fixed.bloom", source),
             ("node_modules/@oxy.so/bloom/package.json", bloom),
-            ("node_modules/@oxy.so/bloom/icons/RiVolumeMuteLine.d.ts", mute.as_str()),
-            ("node_modules/@oxy.so/bloom/icons/RiVolumeUpLine.d.ts", up.as_str()),
+            ("node_modules/@oxy.so/bloom/icons/GlyphVolumeOff.d.ts", mute.as_str()),
+            ("node_modules/@oxy.so/bloom/icons/GlyphVolumeUp.d.ts", up.as_str()),
         ],
     );
     let out = build(&root, "Sources/Settings/Fixed.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // The ternary stays Icon's (reactive) value: it is not turned into a `$switch` branch of views.
-    assert!(out.code.contains("on() ? RiVolumeMuteLine : RiVolumeUpLine"), "{}", out.code);
+    assert!(out.code.contains("on() ? GlyphVolumeOff : GlyphVolumeUp"), "{}", out.code);
     assert!(!out.code.contains("$switch((on"), "{}", out.code);
 }
 
@@ -1148,7 +1148,7 @@ public struct Mute: View {
             "export declare const {name}: import(\"react\").ForwardRefExoticComponent<{{ size?: number }} & import(\"react\").RefAttributes<unknown>>;\n"
         )
     };
-    let (mute, up) = (glyph("RiVolumeMuteLine"), glyph("RiVolumeUpLine"));
+    let (mute, up) = (glyph("GlyphVolumeOff"), glyph("GlyphVolumeUp"));
     let bloom =
         r#"{ "name": "@oxy.so/bloom", "exports": { "./icons/Ri*": { "types": "./icons/Ri*.d.ts" } } }"#;
     for (name, typed) in [("icon-glyph-bare", false), ("icon-glyph-typed", true)] {
@@ -1156,17 +1156,17 @@ public struct Mute: View {
         if typed {
             files.extend([
                 ("node_modules/@oxy.so/bloom/package.json", bloom),
-                ("node_modules/@oxy.so/bloom/icons/RiVolumeMuteLine.d.ts", mute.as_str()),
-                ("node_modules/@oxy.so/bloom/icons/RiVolumeUpLine.d.ts", up.as_str()),
+                ("node_modules/@oxy.so/bloom/icons/GlyphVolumeOff.d.ts", mute.as_str()),
+                ("node_modules/@oxy.so/bloom/icons/GlyphVolumeUp.d.ts", up.as_str()),
             ]);
         }
         let root = package(name, &files);
         let out = build(&root, "Sources/Settings/Mute.bloom", &dom());
         assert!(out.diagnostics.is_empty(), "{name}: {:#?}", out.diagnostics);
         let js = out.code;
-        assert!(js.contains("Icon($r(() => muted() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{name}: {js}");
-        assert!(js.contains("Icon(RiVolumeUpLine)"), "{name}: {js}");
-        assert!(js.contains("const RiVolumeUpLine = \"M"), "{name}: {js}");
+        assert!(js.contains("Icon($r(() => muted() ? GlyphVolumeOff : GlyphVolumeUp))"), "{name}: {js}");
+        assert!(js.contains("Icon(GlyphVolumeUp)"), "{name}: {js}");
+        assert!(js.contains("const GlyphVolumeUp = \"M"), "{name}: {js}");
         assert!(!js.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{name}: {js}");
     }
 }
@@ -1760,8 +1760,32 @@ fn a_hover_wash_plays_over_a_motion() {
 /// A glyph's path is written in the module that draws it, once, and a name the table does not hold is still imported (never dropped).
 #[test]
 fn glyph_paths_travel_with_their_module() {
-    assert!(bloom_lang::dom_runtime::glyph_path("RiEditLine").is_some_and(|p| p.starts_with("\"M")));
-    assert!(bloom_lang::dom_runtime::glyph_path("RiNoSuchGlyph").is_none());
+    assert!(bloom_lang::dom_runtime::glyph_path("GlyphEdit").is_some_and(|p| p.starts_with("\"M")));
+    assert!(bloom_lang::dom_runtime::glyph_path("GlyphNoSuchGlyph").is_none());
+}
+
+/// The web ships only the glyphs a page draws: a module writes the paths of the glyphs it names (an outline and, for an action that is
+/// on, its fill) and no other glyph of the set, and never imports the whole table.
+#[test]
+fn a_module_carries_only_the_glyphs_it_draws() {
+    let source = "public struct Row: View {\n  public var body: some View {\n    HStack {\n      Icon(.heart)\n      Icon(.verifiedFill).label(\"Verified\")\n    }\n  }\n}\n";
+    let root =
+        package("glyphs_shaken", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // A glyph a module draws is written in it once, as `const GlyphFavorite = "M…";`.
+    let written = |glyph: &str| out.code.lines().any(|l| l.starts_with(&format!("const {glyph} = \"M")));
+    for drawn in ["GlyphFavorite", "GlyphVerifiedFill"] {
+        assert!(written(drawn), "{drawn} is not written in the module: {}", out.code);
+    }
+    for other in ["GlyphFavoriteFill", "GlyphIosShare", "GlyphVerified"] {
+        assert!(!written(other), "{other} travels with a module that does not draw it: {}", out.code);
+    }
+    assert!(
+        !out.code.contains(bloom_lang::dom_runtime::GLYPHS),
+        "the module imports the glyph table: {}",
+        out.code
+    );
 }
 
 /// `GroupedSectionCollapse(open) { rows }`: a grouped section's rows revealed and hidden in place, a DOM node (no B0960), as accounts'

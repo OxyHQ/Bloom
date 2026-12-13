@@ -42,7 +42,7 @@ fn an_icon_button_is_the_button_configured() {
         assert!(js.contains(token), "{token}: {js}");
     }
     assert!(
-        js.contains("RiCloseLine") && js.contains("RiMoreLine"),
+        js.contains("GlyphClose") && js.contains("GlyphMoreHoriz"),
         "the glyphs are lowered as a written Icon's: {js}"
     );
 }

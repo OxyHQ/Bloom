@@ -13,10 +13,10 @@ import {
   HStack,
 } from '../index';
 import { STYLESHEET } from '../styles.generated';
-import { RiPhoneLine } from '../glyphs';
+import { GlyphCall } from '../glyphs';
 
 const circle = (size: string) =>
-  m$label(m$size(m$shape(m$style(Button(Icon(RiPhoneLine)), 'glass'), 'circle'), size), 'Call');
+  m$label(m$size(m$shape(m$style(Button(Icon(GlyphCall)), 'glass'), 'circle'), size), 'Call');
 
 test('a glass button keeps the size it asks for, regular when it asks none', () => {
   const xl = circle('xl');
@@ -26,11 +26,11 @@ test('a glass button keeps the size it asks for, regular when it asks none', () 
   expect(circle('lg').classList.contains('bl-button-lg')).toBe(true);
   expect(circle('sm').classList.contains('bl-button-sm')).toBe(true);
   expect(circle('compact').classList.contains('bl-button-compact')).toBe(true);
-  expect(m$style(Button(Icon(RiPhoneLine)), 'glass').classList.contains('bl-button-regular')).toBe(
+  expect(m$style(Button(Icon(GlyphCall)), 'glass').classList.contains('bl-button-regular')).toBe(
     true,
   );
   // The size can change after the style: still xl.
-  const later = m$size(m$style(Button(Icon(RiPhoneLine)), 'glass'), 'xl');
+  const later = m$size(m$style(Button(Icon(GlyphCall)), 'glass'), 'xl');
   expect(later.classList.contains('bl-button-xl')).toBe(true);
 });
 
@@ -73,13 +73,13 @@ test('the glyph of an icon-only button follows the size table, and an icon that 
     );
   }
   // The icon's own `.size(.xl)` is inline on it (`--bl-icon`), which the stylesheet's rule does not beat.
-  const own = m$size(Icon(RiPhoneLine), 'xl');
+  const own = m$size(Icon(GlyphCall), 'xl');
   expect(own.style.getPropertyValue('--bl-icon')).toBe('28px');
 });
 
 test('`.iconOnly()` marks a button whose glyph is drawn by something other than a bare icon, and the table reaches that icon', () => {
   // A view of the program that holds an icon in a wrapper: not `:only-child` of the label, so the button says it.
-  const wrapped = () => Button(HStack(Icon(RiPhoneLine)));
+  const wrapped = () => Button(HStack(Icon(GlyphCall)));
   expect(wrapped().classList.contains('bl-button-icon-only')).toBe(false);
   const only = m$iconOnly(wrapped());
   expect(only.classList.contains('bl-button-icon-only')).toBe(true);

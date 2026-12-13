@@ -9,7 +9,7 @@
 // instead of showing its markers.
 
 import { bind, doc, el } from './core';
-import { RiCheckLine, RiFileCopyLine } from './glyphs';
+import { GlyphCheck, GlyphContentCopy } from './glyphs';
 import {
   type MarkdownBlock as Block,
   type MarkdownInline as Inline,
@@ -32,7 +32,7 @@ const COPIED_MS = 1500;
 /** A code block's copy button: the block's code to the clipboard, then the check for a moment. */
 function copyButton(code: string): HTMLElement {
   // Bloom's Button (ADR 0015): icon-only, plain, compact.
-  const button = m$iconOnly(m$size(m$style(Button(Icon(RiFileCopyLine)), 'plain'), 'compact'));
+  const button = m$iconOnly(m$size(m$style(Button(Icon(GlyphContentCopy)), 'plain'), 'compact'));
   button.classList.add('bl-md-copy');
   button.setAttribute('aria-label', COMMON_WORDS.copy);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -178,7 +178,7 @@ function draw(
           const box = el('span', item.checked ? 'bl-md-task bl-md-task-on' : 'bl-md-task');
           box.setAttribute('role', 'img');
           box.setAttribute('aria-label', item.checked ? 'Done' : 'To do');
-          if (item.checked) box.appendChild(Icon(RiCheckLine));
+          if (item.checked) box.appendChild(Icon(GlyphCheck));
           marker.appendChild(box);
         } else {
           const ordered = block.ordered === true;

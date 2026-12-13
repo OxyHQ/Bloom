@@ -1,6 +1,6 @@
-// `Icon`: a glyph of Bloom's set (src/icons: Remix and Bloom's own), drawn from its SVG path
-// data as react-native-svg draws it today: even-odd, filled, or only stroked when the glyph is
-// a stroke (`LikeIcon`, `ReplyIcon`). Size md (20 pt) and the subtree's ink by default.
+// `Icon`: a glyph of Bloom's set (runtime/icons: Material Symbols and Oxy's own drawings), drawn from
+// its SVG path data on the 24-unit grid, filled by the nonzero rule as the web and Android fill it.
+// Size md (20 pt) and the subtree's ink by default.
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
@@ -259,7 +259,7 @@ public struct Icon: View {
       if let stroke = glyph.strokeWidth {
         shape.stroke(color, style: StrokeStyle(lineWidth: CGFloat(stroke) * side / CGFloat(glyph.width), lineCap: glyph.cap.swift, lineJoin: glyph.join.swift))
       } else {
-        shape.fill(color, style: FillStyle(eoFill: true))
+        shape.fill(color, style: FillStyle(eoFill: false))
       }
     }
     .frame(width: side, height: side)

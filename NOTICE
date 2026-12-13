@@ -25,12 +25,12 @@ derived source file names its origin in its header.
                                                      paint-engine/theme/
                                                      color-engine/,
                                                      runtime/theme-engine/
-  Remix Icon                    Remix Icon License   runtime/web/src/
-                                1.0                  glyphs.ts,
-                                                     runtime/android/so/oxy/
-                                                     bloom/ui/Icons.kt
+  Material Symbols              Apache-2.0           runtime/icons/material/
+                                (full text:          and the glyph set written
+                                runtime/icons/       from it (runtime/web/src/
+                                material/LICENSE)    glyphs.ts, Icons.kt,
+                                                     Glyphs.generated.swift)
   Simple Icons                  CC0 1.0              runtime/web/src/
-                                                     glyphs.ts,
                                                      social-brands.ts,
                                                      runtime/android/so/oxy/
                                                      bloom/ui/SocialBrands.kt

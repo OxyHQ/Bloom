@@ -20,13 +20,13 @@ import {
   TopToolbar,
   VStack,
 } from '../index';
-import { RiMore2Line } from '../glyphs';
+import { GlyphMoreVert } from '../glyphs';
 import { m$sheet } from '../sheet';
 import { STYLESHEET } from '../styles.generated';
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-const more = () => m$label(m$style(m$iconOnly(Button(Icon(RiMore2Line))), 'plain'), 'More');
+const more = () => m$label(m$style(m$iconOnly(Button(Icon(GlyphMoreVert))), 'plain'), 'More');
 const head = () =>
   m$toolbar(m$presentation(TopToolbar(HStack(Text('Lena'), Text('5h'))), 'media'), more());
 

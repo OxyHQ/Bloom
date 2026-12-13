@@ -2145,7 +2145,7 @@ impl Emitter<'_> {
         }
     }
 
-    /// Whether `expr` names a TS component as a value (`RiHeartLine`), not a view drawn.
+    /// Whether `expr` names a TS component as a value (`GlyphFavorite`), not a view drawn.
     fn dom_component_ref(&self, expr: &Expr) -> bool {
         match &expr.kind {
             ExprKind::Paren(inner) => self.dom_component_ref(inner),
@@ -2674,7 +2674,7 @@ impl Emitter<'_> {
                         let name = self.dom_import("barTab");
                         let mut tab = Frag::at(span, format!("{name}("));
                         tab.f(self.dom_placed(title)).s(", ").f(self.dom_placed(route)).s(", ").s(&glyph);
-                        let filled = crate::bloomui::selected_tab_glyph(&glyph);
+                        let filled = crate::bloomui::filled_glyph(&glyph);
                         if let Some(filled) = &filled {
                             self.import_name(crate::dom_runtime::GLYPHS, filled);
                         }
@@ -2772,7 +2772,7 @@ impl Emitter<'_> {
                 if ctor == "Action"
                     && let Some(first) = call.args.first().filter(|a| a.label.is_none())
                     && let ExprKind::Name(component) = &first.value.kind
-                    && let Some(active) = crate::bloomui::active_glyph(component)
+                    && let Some(active) = crate::bloomui::filled_glyph(component)
                 {
                     self.import_name(crate::dom_runtime::GLYPHS, &active);
                     let wrap = self.dom_import("m$activeIcon");

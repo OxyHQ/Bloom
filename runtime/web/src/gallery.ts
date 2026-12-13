@@ -21,7 +21,7 @@
 
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
-import { RiArrowLeftLine, RiArrowRightLine, RiUpload2Line } from './glyphs';
+import { GlyphArrowBack, GlyphArrowForward, GlyphPublish } from './glyphs';
 import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
@@ -448,8 +448,8 @@ function present(
   caption.appendChild(captionText);
 
   const arrows = el('div', 'bl-gallery-arrows');
-  const previous = chromeButton(RiArrowLeftLine, labels.previous, 'bl-gallery-arrow');
-  const next = chromeButton(RiArrowRightLine, labels.next, 'bl-gallery-arrow');
+  const previous = chromeButton(GlyphArrowBack, labels.previous, 'bl-gallery-arrow');
+  const next = chromeButton(GlyphArrowForward, labels.next, 'bl-gallery-arrow');
   previous.addEventListener('click', () => pageTo(active - 1));
   next.addEventListener('click', () => pageTo(active + 1));
   arrows.append(previous, next);
@@ -458,7 +458,7 @@ function present(
   // Share, where the browser has a share sheet (`navigator.share`).
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const shareCorner = el('div', 'bl-gallery-share');
-  const share = chromeButton(RiUpload2Line, labels.share, 'bl-gallery-share-button');
+  const share = chromeButton(GlyphPublish, labels.share, 'bl-gallery-share-button');
   share.addEventListener('click', () => {
     const url = shareUri(items[active]);
     if (!url || !canShare) return;

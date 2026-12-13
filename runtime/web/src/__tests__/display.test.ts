@@ -43,7 +43,7 @@ import {
   VStack,
 } from '../index';
 import { avatarInitial, avatarTintForName } from '../display';
-import { RiChat3Line } from '../glyphs';
+import { GlyphChatBubble } from '../glyphs';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
 function drawn(build: () => unknown): string {
@@ -132,7 +132,10 @@ describe('EmptyState', () => {
   it('draws the glyph, title, description, content and actions in order', () => {
     expect(
       drawn(() =>
-        m$icon(m$icon(EmptyState('No messages', Text('Between')), RiChat3Line), RiChat3Line),
+        m$icon(
+          m$icon(EmptyState('No messages', Text('Between')), GlyphChatBubble),
+          GlyphChatBubble,
+        ),
       ),
     ).toMatchSnapshot();
   });

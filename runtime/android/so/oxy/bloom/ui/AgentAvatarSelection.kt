@@ -24,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,9 +35,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import so.oxy.bloom.std.Binding
-
-/** Remix's `RiCheckLine`, on its 24 x 24 grid: the mark of a selected avatar. */
-private const val TickPath = "M10 15.172l9.192-9.193 1.415 1.414L10 18l-6.364-6.364 1.414-1.414z"
 
 /**
  * `AgentAvatarSelection`: [preset]'s character in a [size] box (36 by default) that is a checkbox over [selected], named
@@ -138,4 +134,5 @@ fun AgentAvatarSelection(
   }
 }
 
-private val tickPath by lazy { PathParser().parsePathString(TickPath).toPath() }
+/** The mark of a selected avatar: the set's check (`Icons.check`), on its 24 x 24 grid. */
+private val tickPath by lazy { Icons.check.parsed.first() }

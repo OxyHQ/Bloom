@@ -241,8 +241,11 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
-    assert!(entry.contains("import { RiHomeFill, RiHomeLine, RiSearchFill, RiSearchLine }"), "{entry}");
-    assert!(entry.contains("\"home\": [RiHomeLine, RiHomeFill]") && !entry.contains("\"add\": ["), "{entry}");
+    assert!(entry.contains("import { GlyphHome, GlyphHomeFill, GlyphSearch, GlyphSearchFill }"), "{entry}");
+    assert!(
+        entry.contains("\"home\": [GlyphHome, GlyphHomeFill]") && !entry.contains("\"add\": ["),
+        "{entry}"
+    );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();
     assert!(js.contains("bl-bottom-bar") && js.contains("bl-navigation-tabs"), "the tab bar was not bundled");
     fs::remove_dir_all(dir).unwrap();
@@ -272,7 +275,7 @@ fn the_dom_build_draws_a_bottom_bar_from_a_list_of_tabs() {
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
     assert!(
-        entry.contains("\"notification3\": [RiNotification3Line, RiNotification3Fill]"),
+        entry.contains("\"notification3\": [GlyphNotifications, GlyphNotificationsFill]"),
         "the glyph of a tab written outside the stack was not imported: {entry}"
     );
     let module = fs::read_dir(app.join(".bloom/build-dom"))

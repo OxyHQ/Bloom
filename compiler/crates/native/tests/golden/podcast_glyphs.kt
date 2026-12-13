@@ -12,9 +12,6 @@ import so.oxy.bloom.std.*
 @Composable @androidx.compose.ui.UiComposable
 inline fun ListenOn(modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
-    Icon(Icons.spotifyFill, size = IconSize.sm)
-    Icon(Icons.appleFill, size = IconSize.sm)
-    Icon(Icons.youtubeFill, size = IconSize.sm)
     Icon(Icons.radio, size = IconSize.sm, foreground = Colors.muted)
     Icon(Icons.mic2, size = IconSize.sm, foreground = Colors.muted)
   }

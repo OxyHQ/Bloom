@@ -41,7 +41,7 @@ pub struct UiForm {
     /// `Text`, `ProgressView`, `Toast`), a modifier (`.lineLimit`, `.foregroundStyle`,
     /// `.refreshable`), or `icon` for an icon member (`.heart`).
     pub written: String,
-    /// An icon's glyph component (`RiHeartLine`), a renamed modifier's name (`lines`), a
+    /// An icon's glyph component (`GlyphFavorite`), a renamed modifier's name (`lines`), a
     /// `.refreshable`'s added state (`__refreshing0`, a state no source declares).
     pub detail: Option<String>,
 }
@@ -298,28 +298,6 @@ fn icon_and_text(text: Expr, icon: Expr) -> Vec<Stmt> {
     vec![stmt(node("Icon", vec![arg(icon)], None, span)), stmt(node("Text", vec![arg(text)], None, span))]
 }
 
-/// Mention's own glyphs in Bloom's icon set; every other name is a Remix icon.
-const OWN_ICONS: &[&str] = &[
-    "Like",
-    "LikeFill",
-    "Reply",
-    "Repost",
-    "Share",
-    "Bookmark",
-    "BookmarkFill",
-    "Menu",
-    "MediaAttachment",
-    "GifAttachment",
-    "LiveRoom",
-    "LiveRoomFill",
-    "Faircoin",
-    "FaircoinFill",
-];
-
-/// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).
-const ICON_ALIASES: &[(&str, &str)] =
-    &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill"), ("moreVertical", "more2")];
-
 /// The nodes whose first parameter is an icon component, which take a glyph by name.
 pub const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectionIcon"];
 
@@ -327,60 +305,30 @@ pub const ICON_NODES: &[&str] = &["Icon", "IconCircle", "Action", "GroupedSectio
 /// glyph by name, as the nodes of `ICON_NODES` take it.
 pub const ICON_MODIFIERS: &[&str] = &["icon", "activeIcon", "trailingIcon", "primaryAction"];
 
-/// Whether `component` (`RiHeartLine`) is a glyph of Bloom's icon set.
+/// Whether `component` (`GlyphFavorite`) is a glyph of Bloom's icon set (`runtime/icons`).
 pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
 }
 
-/// The selected glyph of a navigation tab, when its outline has a filled counterpart.
-pub fn selected_tab_glyph(icon: &str) -> Option<String> {
-    icon.strip_suffix("Line").map(|base| format!("{base}Fill")).filter(|glyph| icon_exists(glyph))
+/// A glyph's filled form (`GlyphFavorite` → `GlyphFavoriteFill`), when the set has one: what a selected tab and an action that is
+/// on draw.
+pub fn filled_glyph(component: &str) -> Option<String> {
+    (!component.ends_with("Fill")).then(|| format!("{component}Fill")).filter(|glyph| icon_exists(glyph))
 }
 
-/// The filled glyph an action draws while it is active: a line glyph's fill (`RiHeartLine` → `RiHeartFill`), or an own icon's
-/// (`LikeIcon` → `LikeFillIcon`), when the set has it.
-pub fn active_glyph(component: &str) -> Option<String> {
-    if component.ends_with("Line") {
-        return selected_tab_glyph(component);
-    }
-    let base = component.strip_suffix("Icon")?;
-    (!base.ends_with("Fill") && OWN_ICONS.contains(&format!("{base}Fill").as_str()))
-        .then(|| format!("{base}FillIcon"))
-}
-
-/// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →
-/// `RiHand` (a glyph with no Line/Fill pair is its bare name): the
-/// glyph component of Bloom's icon set (`@oxy.so/bloom/icons/<Name>`). Whether it is in
-/// the set is `icon_exists`.
+/// The glyph a name gives, from the set's own table (`runtime/icons/glyphs.txt`): `.heart` → `GlyphFavorite`, `.heartFill` →
+/// `GlyphFavoriteFill`, `.like` → `GlyphFavorite` too. A name the set does not have is `Glyph<Name>`, which `icon_exists` refuses.
 pub fn icon_component(name: &str) -> String {
-    let name = ICON_ALIASES.iter().find(|(from, _)| *from == name).map_or(name, |(_, to)| to);
-    let mut pascal = String::new();
-    let mut upper = true;
-    for ch in name.chars() {
-        if ch == '-' || ch == '_' {
-            upper = true;
-            continue;
-        }
-        if upper {
-            pascal.extend(ch.to_uppercase());
-            upper = false;
-        } else {
-            pascal.push(ch);
+    match crate::icons::NAMES.binary_search_by(|(known, _)| (*known).cmp(name)) {
+        Ok(at) => crate::icons::NAMES[at].1.to_string(),
+        Err(_) => {
+            let mut pascal = name.to_string();
+            if let Some(first) = pascal.get_mut(0..1) {
+                first.make_ascii_uppercase();
+            }
+            format!("Glyph{pascal}")
         }
     }
-    if OWN_ICONS.contains(&pascal.as_str()) {
-        return format!("{pascal}Icon");
-    }
-    if pascal.ends_with("Fill") || pascal.ends_with("Line") {
-        return format!("Ri{pascal}");
-    }
-    // A Remix glyph with no Line/Fill pair (`RiHand`, `RiLink`) is the bare name.
-    let line = format!("Ri{pascal}Line");
-    let bare = format!("Ri{pascal}");
-    if !icon_exists(&line) && icon_exists(&bare) {
-        return bare;
-    }
-    line
 }
 
 /// A closure value as a modifier's trailing closure, else its argument.
@@ -428,7 +376,7 @@ impl Lowering<'_> {
                     self.diagnostics.push(Diagnostic::error(
                         "B0502",
                         name.span,
-                        format!("`.{}` is not an icon of Bloom's set (no `{component}`)", name.name),
+                        format!("`.{}` is not an icon of Bloom's set (runtime/icons/glyphs.txt)", name.name),
                     ));
                     return None;
                 }
@@ -987,8 +935,8 @@ pub fn lower(
         }
     }
     for icon in &lowering.icons {
-        // A glyph the file already imports from the icon set (`import { RiCloseLine } from
-        // "@oxy.so/bloom/icons/RiCloseLine"` beside `Icon(.close)`) is that import.
+        // A glyph the file already imports from the icon set (`import { GlyphClose } from
+        // "@oxy.so/bloom/icons/GlyphClose"` beside `Icon(.close)`) is that import.
         let source = format!("@oxy.so/bloom/icons/{icon}");
         let written = file.imports.iter().any(|i| {
             i.source == source

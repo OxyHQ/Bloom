@@ -20,7 +20,7 @@
 // - **`.countStyle(.reviews)`** draws `· 128 reviews` for `(128)`; `.showsValue(false)` hides the number, which the name keeps.
 
 import { bind, el, variant } from './core';
-import { RiStarFill } from './glyphs';
+import { GlyphStarFill } from './glyphs';
 import { color, space } from './modifiers';
 import { type BloomElement, Icon, own } from './nodes';
 import { $v, type Value } from './reactive';
@@ -83,7 +83,7 @@ export function Rating(value: Value<number | string | null | undefined>): BloomE
   const e: BloomElement = el('span', 'bl-rating');
   e.setAttribute('role', 'img');
   const stars = el('span', 'bl-rating-stars');
-  const star = Icon(RiStarFill);
+  const star = Icon(GlyphStarFill);
   star.classList.add('bl-rating-star-one');
   const shown = el('span', 'bl-rating-value');
   const counted = el('span', 'bl-rating-count');

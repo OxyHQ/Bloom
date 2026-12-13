@@ -168,9 +168,9 @@ fn private_where(source: &str, filename: &str, wanted: impl Fn(&str) -> bool) ->
     apply(source, edits)
 }
 
-/// `Icon(RiCloseLine)` with the glyph imported from `@oxy.so/bloom/icons/…` as `Icon(.close)`,
-/// Bloom's icon set by name (checked at compile time); the import goes once nothing else
-/// reads it. The inverse of `bloom_lang::bloomui::icon_component`.
+/// `Icon(RiCloseLine)` with the glyph imported from the old kit's `@oxy.so/bloom/icons/…` as `Icon(.close)`,
+/// Bloom's icon set by name (checked at compile time), when the set has that name; the import goes once nothing else
+/// reads it.
 pub fn icons(source: &str, filename: &str) -> Option<String> {
     let (file, _, diagnostics) = bloom_lang::parse(source, filename);
     if !diagnostics.is_empty() {
@@ -201,7 +201,7 @@ pub fn icons(source: &str, filename: &str) -> Option<String> {
             return;
         }
         let Some(name) = icon_name(glyph) else { return };
-        if bloom_lang::bloomui::icon_component(&name) != *glyph {
+        if !bloom_lang::bloomui::icon_exists(&bloom_lang::bloomui::icon_component(&name)) {
             return;
         }
         let span = only.value.span;
@@ -230,7 +230,8 @@ pub fn icons(source: &str, filename: &str) -> Option<String> {
     Some(kept.concat())
 }
 
-/// `RiCloseLine` → `close`, `RiHeartFill` → `heartFill`, `LikeIcon` → `like`.
+/// The old kit's glyph components by the names Bloom's set gives them: `RiCloseLine` → `close`, `RiHeartFill` → `heartFill`,
+/// `LikeIcon` → `like`.
 fn icon_name(component: &str) -> Option<String> {
     let base = if let Some(own) = component.strip_suffix("Icon") {
         own.to_string()

@@ -433,7 +433,7 @@ pub struct CheckResult {
     /// each compiles to (`"2xl"`, `"caption-1"`, `"primary/10"`).
     pub swift_tokens: HashMap<ExprId, String>,
     /// `.teamLine` where a `Glyph` (an icon component) is expected (`NoteTip(icon: .teamLine)`):
-    /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
+    /// the glyph component of Bloom's icon set it names (`GlyphGroups`), imported from
     /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
     pub glyphs: HashMap<ExprId, String>,
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
@@ -10271,7 +10271,10 @@ impl<'o> Checker<'o> {
                         Diagnostic::error(
                             "B0502",
                             name.span,
-                            format!("`.{}` is not an icon of Bloom's set (no `{component}`)", name.name),
+                            format!(
+                                "`.{}` is not an icon of Bloom's set (runtime/icons/glyphs.txt)",
+                                name.name
+                            ),
                         )
                         .label("not a glyph")
                         .help("name a glyph of Bloom's icon set (docs/icons), or pass the component itself")
@@ -11187,8 +11190,8 @@ impl<'o> Checker<'o> {
         if matches!(expr.kind, ExprKind::None) {
             return;
         }
-        // A component named, not called (`icon: RiLinkM` where TS takes a `ComponentType`): the
-        // component itself, never an element of it; so is a choice of them (`live ? RiA : RiB`).
+        // A component named, not called (`icon: GlyphLink` where TS takes a `ComponentType`): the
+        // component itself, never an element of it; so is a choice of them (`live ? GlyphA : GlyphB`).
         if self.names_component(expr) {
             return;
         }

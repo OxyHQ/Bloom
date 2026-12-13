@@ -15,7 +15,7 @@
 import { glass } from './glass';
 import { bind, doc, el } from './core';
 import { type Floating, openFloating } from './floating';
-import { RiCalendarLine } from './glyphs';
+import { GlyphCalendarToday } from './glyphs';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon, type BloomElement, own } from './nodes';
 import { $v, type Value } from './reactive';
@@ -327,7 +327,7 @@ function textButton(label: string, appearance: 'subtle' | 'solid'): BloomElement
  */
 export function DatePicker(selection: DateBinding): BloomElement {
   const text = el('span', 'bl-date-picker-text');
-  const trigger = Button(Icon(RiCalendarLine), text);
+  const trigger = Button(Icon(GlyphCalendarToday), text);
   call(trigger, 'style', 'outline');
   call(trigger, 'tint', 'neutral');
   trigger.classList.add('bl-date-picker');

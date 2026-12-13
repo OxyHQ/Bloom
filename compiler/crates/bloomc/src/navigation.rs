@@ -433,7 +433,7 @@ fn read(package: &Package, strict: bool) -> Result<Option<Table>, String> {
             let glyph = bloom_lang::bloomui::icon_component(&icon);
             if !bloom_lang::bloomui::icon_exists(&glyph) {
                 return Err(format!(
-                    "{at}: the tab icon \"{icon}\" is not an icon of Bloom's set (no `{glyph}`)"
+                    "{at}: the tab icon \"{icon}\" is not an icon of Bloom's set (runtime/icons/glyphs.txt)"
                 ));
             }
         }

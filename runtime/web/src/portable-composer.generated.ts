@@ -1,6 +1,6 @@
 // Generated from ui/Sources/ChatComposer/PortableComposer.bloom by generate-portable-composer.mjs.
-const RiArrowUpLine = "M13.0001 7.82843V20H11.0001V7.82843L5.63614 13.1924L4.22192 11.7782L12.0001 4L19.7783 11.7782L18.3641 13.1924L13.0001 7.82843Z";
-const RiMicLine = "M11.9998 3C10.3429 3 8.99976 4.34315 8.99976 6V10C8.99976 11.6569 10.3429 13 11.9998 13C13.6566 13 14.9998 11.6569 14.9998 10V6C14.9998 4.34315 13.6566 3 11.9998 3ZM11.9998 1C14.7612 1 16.9998 3.23858 16.9998 6V10C16.9998 12.7614 14.7612 15 11.9998 15C9.23833 15 6.99976 12.7614 6.99976 10V6C6.99976 3.23858 9.23833 1 11.9998 1ZM3.05469 11H5.07065C5.55588 14.3923 8.47329 17 11.9998 17C15.5262 17 18.4436 14.3923 18.9289 11H20.9448C20.4837 15.1716 17.1714 18.4839 12.9998 18.9451V23H10.9998V18.9451C6.82814 18.4839 3.51584 15.1716 3.05469 11Z";
+const GlyphArrowUpward = "M11 20v-12.175L5.4 13.425l-1.4-1.425l8-8l8 8l-1.4 1.425l-5.6-5.6v12.175h-2Z";
+const GlyphMic = "M12 14q-1.25 0-2.125-.875t-.875-2.125v-6q0-1.25.875-2.125t2.125-.875q1.25 0 2.125.875t.875 2.125v6q0 1.25-.875 2.125t-2.125.875Zm0-6Zm-1 13v-3.075q-2.6-.35-4.3-2.325t-1.7-4.6h2q0 2.075 1.4625 3.5375T12 16q2.075 0 3.5375-1.4625T17 11h2q0 2.625-1.7 4.6t-4.3 2.325v3.075h-2Zm1-9q.425 0 .7125-.2875T13 11v-6q0-.425-.2875-.7125T12 4q-.425 0-.7125.2875T11 5v6q0 .425.2875.7125T12 12Z";
 import { $derive, $nodes, $r, $switch, $unwrapped, $v, Button, ComposerFocusLayout, HStack, Icon, Spacer, TextEditor, VStack, m$aliaLight, m$align, m$autoResize, m$background, m$corner, m$disabled, m$frame, m$glass, m$grow, m$label, m$onPress, m$padding, m$placeholder, m$rows, m$shape, m$shrink, m$spacing, m$style } from "./index";
 import type { Node } from "./index";
 import { controlEdge, pillInset, compactInputHeight, islandEdge } from "./composer-bar.generated";
@@ -20,7 +20,7 @@ export interface PortableMicrophoneProps {
 	readonly onPress: () => void;
 }
 export function PortableMicrophone(props: PortableMicrophoneProps): Node {
-	const $view = m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(RiMicLine)), "glass"), "circle"), $r(() => props.label)), $r(() => props.disabled)), $r(() => ({
+	const $view = m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(GlyphMic)), "glass"), "circle"), $r(() => props.label)), $r(() => props.disabled)), $r(() => ({
 		width: props.edge,
 		height: props.edge
 	}))), () => props.onPress());
@@ -89,7 +89,7 @@ export function PortableMessageAction(props: PortableMessageActionProps): Node {
 				return $t3$();
 			}
 		}),
-		() => m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(RiArrowUpLine)), "glass"), "circle"), $r(() => props.sendLabel)), $r(() => props.disabled || props.busy || props.message.length === 0 && !props.hasAttachments)), $r(() => ({
+		() => m$onPress(m$frame(m$disabled(m$label(m$shape(m$style(Button(Icon(GlyphArrowUpward)), "glass"), "circle"), $r(() => props.sendLabel)), $r(() => props.disabled || props.busy || props.message.length === 0 && !props.hasAttachments)), $r(() => ({
 			width: props.edge,
 			height: props.edge
 		}))), () => $t4$()(props.message))

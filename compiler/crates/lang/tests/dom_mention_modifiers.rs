@@ -120,7 +120,11 @@ fn the_post_rows_pieces_are_drawn() {
     assert!(out.code.contains("Text($nodes($r(() => runs().map("), "{}", out.code);
     assert!(out.code.contains("Text(...tags.map("), "{}", out.code);
     assert!(out.code.contains("m$link(Text(\"terms\"), \"https://oxy.so\")"), "{}", out.code);
-    assert!(out.code.contains("m$activeIcon(Action(LikeIcon, \"Like\"), LikeFillIcon)"), "{}", out.code);
+    assert!(
+        out.code.contains("m$activeIcon(Action(GlyphFavorite, \"Like\"), GlyphFavoriteFill)"),
+        "{}",
+        out.code
+    );
     assert!(out.code.contains("m$countFormat(m$trailing(ActionBar("), "{}", out.code);
 }
 
@@ -164,15 +168,15 @@ fn a_view_that_follows_the_scroll_is_drawn() {
 
 /// A glyph named by token (`.link`) and the same glyph the file imports itself (`Icon(.link)`) are one declaration: a module that
 /// declares a name twice is a SyntaxError for `bloom dev web`'s ES modules, which a bundler forgives. It is the glyph's path, written
-/// in the module (`const RiLink = "…"`), never an import of the table: the bundler keeps it with the views that draw it.
+/// in the module (`const GlyphLink = "…"`), never an import of the table: the bundler keeps it with the views that draw it.
 #[test]
 fn a_glyph_is_imported_once() {
     let source = "public struct Sample: View {\n  public var body: some View {\n    let g: Glyph = .link\n    VStack { Icon(.link); Icon(g) }\n  }\n}\n";
     let out = build("glyph-once", source);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    let declared = out.code.lines().filter(|l| l.starts_with("const RiLink = \"M")).count();
+    let declared = out.code.lines().filter(|l| l.starts_with("const GlyphLink = \"M")).count();
     assert_eq!(declared, 1, "{}", out.code);
-    assert!(!out.code.lines().any(|l| l.starts_with("import") && l.contains("RiLink")), "{}", out.code);
+    assert!(!out.code.lines().any(|l| l.starts_with("import") && l.contains("GlyphLink")), "{}", out.code);
 }
 
 /// `Video(url:poster:)` with `.muted()`, `.loops()` and `.autoplay()` (Mention's feed) is the runtime's `Video` and its own modifiers.
@@ -366,10 +370,10 @@ fn the_live_room_glyphs_are_bloom_s_own() {
         ),
     );
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("Icon(LiveRoomIcon)"), "{}", out.code);
-    assert!(out.code.contains("Icon(LiveRoomFillIcon)"), "{}", out.code);
+    assert!(out.code.contains("Icon(GlyphLiveRoom)"), "{}", out.code);
+    assert!(out.code.contains("Icon(GlyphLiveRoomFill)"), "{}", out.code);
     assert!(
-        out.code.contains("m$activeIcon(Action(LiveRoomIcon, \"Rooms\"), LiveRoomFillIcon)"),
+        out.code.contains("m$activeIcon(Action(GlyphLiveRoom, \"Rooms\"), GlyphLiveRoomFill)"),
         "{}",
         out.code
     );
@@ -386,10 +390,10 @@ fn the_faircoin_glyphs_are_bloom_s_own() {
         ),
     );
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("Icon(FaircoinIcon)"), "{}", out.code);
-    assert!(out.code.contains("Icon(FaircoinFillIcon)"), "{}", out.code);
+    assert!(out.code.contains("Icon(GlyphFaircoin)"), "{}", out.code);
+    assert!(out.code.contains("Icon(GlyphFaircoinFill)"), "{}", out.code);
     assert!(
-        out.code.contains("m$activeIcon(Action(FaircoinIcon, \"FAIR\"), FaircoinFillIcon)"),
+        out.code.contains("m$activeIcon(Action(GlyphFaircoin, \"FAIR\"), GlyphFaircoinFill)"),
         "{}",
         out.code
     );
