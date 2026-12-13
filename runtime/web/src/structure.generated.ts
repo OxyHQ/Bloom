@@ -1050,6 +1050,8 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-badge-icon .bl-icon{--bl-icon: 12px}
 .bl-chip{display:inline-flex;flex:none;align-items:center;align-self:flex-start;gap:2px;max-width:100%;min-width:0}
 .bl-chip>.bl-button{min-width:0}
+.bl-chip-sm>.bl-button{font-weight:500}
+.bl-chip-sm>.bl-button>.bl-button-label .bl-icon{--bl-icon: 14px}
 .bl-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;box-sizing:border-box;text-align:center;padding:48px 0;gap:16px}
 .bl-empty-compact{padding:24px 0;gap:12px}
 .bl-empty>[hidden],.bl-empty-text>[hidden]{display:none}

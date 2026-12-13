@@ -2235,7 +2235,8 @@ fun Button(
     ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
     ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), corner)
     ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), corner)
-    ButtonStyle.outline -> Modifier.bloomMaterial(outline, fill = null).border(1.dp, Colors.border, outline)
+    // An outline button: no fill and the theme's border, one pixel, no shadow (the web's and iOS's); on, the tone's wash under its label.
+    ButtonStyle.outline -> (if (on) Modifier.background(bg, outline) else Modifier).border(1.dp, Colors.border, outline)
     else -> Modifier.bloomMaterial(outline, bg)
   }
   // The D-pad's focus on it (a key's, not a touch's): the fill inverts, the theme's text colour under its background as the label

@@ -719,7 +719,7 @@ Token sets:
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ButtonStyle)`: Bloom's appearance, or a glass style: `glass` (the button on glass, its ink the neutral tone's) and `glassProminent` (on glass tinted with its tone's fill, the accent by default: one per bar, for the key action).
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ButtonStyle)`: Bloom's appearance, or a glass style: `glass` (the button on glass, its ink the neutral tone's) and `glassProminent` (on glass tinted with its tone's fill, the accent by default: one per bar, for the key action). `outline` is no fill and the theme's `border`, one pixel, no shadow, on every platform; a hover or a press lays the tone's subtle wash under it.
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ButtonShape)`
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone)`
@@ -1347,9 +1347,9 @@ Token sets:
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChipStyle)`: Its look: an appearance, or `inverted`.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChipStyle)`: Its look: an appearance, or `inverted`. `outline` and `inverted` at rest are the outline Button: no fill and the theme's `border`, one pixel.
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone | undefined)`: Its tone; `undefined` is no tone of its own (Bloom's neutral), so a tone chosen at render (`.tint(sensitive ? 'danger' : undefined)`) paints only while it holds.
-- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ChipSize)`
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ChipSize)`: Its rung, the Button's: `sm` the small chip (the Button's `xs`, 24 tall, its label 12 on a 16 line at medium and a glyph at 14), `2xl` a regular Button, the others a compact one.
 - [`.hue()`](bloom-language-modifiers.mdx#hue) `(value: ChipHue)`
 - [`.toggle()`](bloom-language-modifiers.mdx#toggle) `(value: Binding<boolean>)`: A filter chip: on or off, through its binding.
 - [`.selected()`](bloom-language-modifiers.mdx#selected) `(value?: boolean)`: Drawn chosen, its state owned elsewhere.
