@@ -202,8 +202,6 @@ internal const val SKIP_SECONDS = 10.0
 internal const val TV_SEEK_SECONDS = 5.0
 /** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
 internal const val BUSY_DELAY_MS = 400L
-/** How long the middle's play or pause glyph pulses after a tap. */
-internal const val PULSE_MS = 450L
 /** How long a TV player's next or previous video takes to slide in (the vertical pager, `docs/tv.mdx` §4): a screen's push. */
 internal const val VIDEO_PAGE_MS = 300
 
@@ -452,9 +450,9 @@ private val SCRIM = MediaTokens.scrim
  * each its own round island, the time ("0:07 / 6:14", a group holding a text), the chapter pill when the media has chapters, and one
  * group with the autoplay switch (`.autoplayNext`), settings (the speed, and what a phone's toolbar left out; a "4K" / "HD" badge from
  * the picture's height) and full screen. A player under 600 dp (a phone) draws fewer ([playerItems]). The controls show while it is
- * paused, hide 3 s after it plays or after the last touch of them, and a tap on the picture shows or hides them; a double tap on its
- * left or right third skips ten seconds. In the middle nothing stays but Bloom's spinner while it waits for data (after 400 ms, so a
- * quick load never flashes it): a tap pulses the glyph of what it did for a moment, and at the end the kit's round button is the replay. A video that fails
+ * paused, hide 3 s after it plays or after the last touch of them, and a tap on the picture shows or hides them (it never plays or
+ * pauses: the play island does); a double tap on its left or right third skips ten seconds. In the middle nothing stays but Bloom's
+ * spinner while it waits for data (after 400 ms, so a quick load never flashes it), and at the end the kit's round button is the replay. A video that fails
  * says so, with a retry. Captions (`.captions`) have a button and a settings menu; the volume is the device's own buttons, as on every phone player; Android offers no cast or picture
  * in picture here, so the controls draw none.
  */
@@ -543,13 +541,6 @@ internal fun VideoControlsLayer(
     if (next != open()) menus = (menus + if (next) 1 else -1).coerceAtLeast(0)
     set(next)
     touch()
-  }
-  // A tap on the picture pulses the glyph of what it did in the middle for a moment (YouTube's): the count of pulses, and the glyph.
-  var pulses by remember { mutableIntStateOf(0) }
-  var pulsePlay by remember { mutableStateOf(true) }
-  val pulse = {
-    pulsePlay = player.isPlaying
-    pulses++
   }
   val waitingNow = slot.waiting && playing
   var busy by remember { mutableStateOf(false) }
@@ -757,8 +748,8 @@ internal fun VideoControlsLayer(
     }
     .focusable()
   Box(
-    // A tap on the picture plays or pauses it and shows the controls; a double tap on a side third skips ten seconds. A tap there waits the
-    // double tap's moment before it plays or pauses; a tap in the middle never waits (the DOM's rule).
+    // A tap on the picture shows the controls, or hides them when they show (every phone player's: the play island pauses, never the
+    // picture); a double tap on a side third skips ten seconds. A tap there waits the double tap's moment; a tap in the middle never waits.
     modifier.then(keys).onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height }.pointerInput(duration, upNextShown) {
       if (upNextShown) return@pointerInput
       awaitEachGesture {
@@ -771,20 +762,17 @@ internal fun VideoControlsLayer(
           else -> 0
         }
         if (side == 0) {
-          togglePlay()
-          pulse()
-          shown = true
+          shown = !shown
           return@awaitEachGesture
         }
         val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
         if (second != null) {
           waitForUpOrCancellation()
           seekTo(player.currentTime + side * SKIP_SECONDS)
+          shown = true
         } else {
-          togglePlay()
-          pulse()
+          shown = !shown
         }
-        shown = true
       }
     },
   ) {
@@ -792,7 +780,6 @@ internal fun VideoControlsLayer(
     if (busy) {
       BloomSpinner(44.dp, MediaTokens.ink, Modifier.align(Alignment.Center))
     }
-    if (pulses > 0) PulseGlyph(pulses, pulsePlay, Modifier.align(Alignment.Center))
     if (upNextShown && upNext != null) {
       UpNextLayer(upNext, words, go = { onAutoplayNext?.invoke() }, cancel = { cancelled = true }, modifier = Modifier.fillMaxSize())
       return@Box
@@ -1524,7 +1511,7 @@ private val TV_CAPTION_STEP = Space._48
 private val TV_PROGRESS_HEIGHT = Space._3
 private val TV_PROGRESS_FOCUSED = Space.xsPlus
 private val TV_SCRUBBER_KNOB = Space.mdPlus
-/** The paused glyph's disc and its glyph (the pulse's). */
+/** The paused glyph's disc and its glyph. */
 private val TV_PAUSED_DISC = 64.dp
 private val TV_PAUSED_GLYPH = 32.dp
 /** Where the TV chrome's scrim starts, a share of the picture's height from its top: playing, and paused (the chrome risen over the shelf). */
@@ -1676,34 +1663,6 @@ private fun EndScreenLayer(list: List<VideoUpNext>, words: VideoWords, go: (Long
           label = words.replay,
         )
       }
-    }
-  }
-}
-
-/** The pulse (the DOM's `.bl-video-pulse`): a 64 disc of the media's scrim with the 32 glyph of what a tap did, scaling from 0.85 to 1.25 as it fades over [PULSE_MS], on the layer only. */
-@Composable @androidx.compose.ui.UiComposable
-private fun PulseGlyph(key: Int, play: Boolean, modifier: Modifier = Modifier) {
-  val t = remember { androidx.compose.animation.core.Animatable(1f) }
-  LaunchedEffect(key) {
-    t.snapTo(0f)
-    t.animateTo(1f, tween(PULSE_MS.toInt(), easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)))
-  }
-  val path = remember { Path() }
-  Box(
-    modifier
-      .size(64.dp)
-      .graphicsLayer {
-        alpha = 1f - t.value
-        val s = 0.85f + 0.4f * t.value
-        scaleX = s
-        scaleY = s
-      }
-      .background(MediaTokens.scrim, CircleShape),
-    contentAlignment = Alignment.Center,
-  ) {
-    Canvas(Modifier.size(32.dp)) {
-      val k = size.width / 24f
-      scale(k, k, pivot = Offset.Zero) { drawPath(playPausePath(if (play) 0f else 1f, path), MediaTokens.ink) }
     }
   }
 }
