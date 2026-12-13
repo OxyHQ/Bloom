@@ -628,6 +628,16 @@ export function GroupedSection(...children: Child[]): BloomElement {
       });
       e.insertBefore(h, group);
     },
+    // `.footerAction("See all", open)`: the card's last row, set apart as a row is: Bloom's one Button, plain and neutral, centred across it.
+    footerAction: (label: Value<string>, given: () => unknown) => {
+      const run = callback(given) ?? (() => undefined);
+      const button = Button(Text(label));
+      button.$own?.style?.('plain' as never);
+      button.$own?.tint?.('neutral' as never);
+      button.classList.add('bl-section-footer-action');
+      button.addEventListener('click', () => void run());
+      group.appendChild(button);
+    },
     // `.caption("…")`: the note under the rows (a list's footer), as Android draws it: caption-1 in the secondary text, under the card.
     caption: (text: Value<string | null | undefined>) => {
       const p = el('p', 'bl-section-caption');

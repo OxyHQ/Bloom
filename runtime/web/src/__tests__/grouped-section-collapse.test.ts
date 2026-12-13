@@ -5,7 +5,7 @@
 import { type Sheet, parseSheet, resolve } from './cascade';
 import { GroupedSectionCollapse } from '../collapsible';
 import { mount } from '../core';
-import { Group, GroupedSection, GroupedSectionItem, Text } from '../index';
+import { Group, GroupedSection, GroupedSectionItem, Text, m$footerAction } from '../index';
 import { $r, $signal } from '../reactive';
 import { STYLESHEET } from '../styles.generated';
 
@@ -93,4 +93,24 @@ test('shut it is inert and hidden; opened it plays the kit’s 320 ms reveal, th
   expect(collapse.hasAttribute('data-settled')).toBe(false);
   jest.advanceTimersByTime(20);
   expect(collapse.hasAttribute('data-settled')).toBe(true);
+});
+
+test('.footerAction is the card’s last row, set apart as a row is: the one Button, plain and neutral, running its action', () => {
+  const open = jest.fn();
+  const group = draw(() =>
+    m$footerAction(
+      GroupedSection(GroupedSectionItem('Coffee'), GroupedSectionItem('Rent')),
+      'See all',
+      open,
+    ),
+  );
+  const last = group.lastElementChild as HTMLButtonElement;
+  expect(last.classList.contains('bl-section-footer-action')).toBe(true);
+  expect(last.textContent).toBe('See all');
+  expect([...last.classList]).toEqual(
+    expect.arrayContaining(['bl-button-plain', 'bl-tone-neutral']),
+  );
+  expect(separated(last)).toBe(true);
+  last.click();
+  expect(open).toHaveBeenCalledTimes(1);
 });

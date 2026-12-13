@@ -188,7 +188,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("Group", &["id", "testID", "title", "titleDisplay", "subtitle", "topToolbar", "toolbar", "toolbarLeading", "onBack", "navigationBarBackButtonHidden", "backLabel", "headingLevel", "bottomToolbar", "sheet", "onReselect", "screenKind", "screenScroll", "documentScroll", "documentTitle", "documentLanguage", "documentMeta", "documentLink", "documentStructuredData", "topToolbarPlacement", "scrollEdge", "underlay", "floatingAction", "contentClearance", "navigationScope", "tabBarStyle", "colorPreset", "seed", "secondarySeed", "tertiarySeed", "colorVariant", "contrast", "colorPalette", "imageSeed", "screenActive", "replacesBottomBar", "screenBackground", "expandedPanel", "reselectTop", "initialTopToolbarHeight", "initialBottomToolbarHeight", "colorScope", "haptics", "keyboardAvoiding", "provider", "ownScreen"]),
     ("GroupCallGrid", &["style", "columns", "spacing", "aspectRatio"]),
     ("GroupedProjectBoard", &[]),
-    ("GroupedSection", &["title", "caption", "style", "separator", "radius", "density"]),
+    ("GroupedSection", &["title", "caption", "footerAction", "style", "separator", "radius", "density"]),
     ("GroupedSectionCollapse", &["testID", "id"]),
     ("GroupedSectionDivider", &["inset", "id"]),
     ("GroupedSectionIcon", &["tint", "testID", "id"]),
