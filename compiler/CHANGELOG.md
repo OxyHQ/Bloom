@@ -1,5 +1,375 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- Android draws `Text(…).contentTransition(.numeric, value)` and `.contentTransition(.roll)` (the Compose backend reported them
+  unsupported): each character that changed rolls out and its successor in, aligned from the end as a number's places are (or the
+  whole text with `.roll`), up when `value` rose and down when it fell, over `roll`; the first text and every text with the
+  system's animations off are set at once, and TalkBack reads the whole text once (`RollingText`).
+- Android draws `ChartPlot`'s `.tint(tone)` (the first series in a sparkline's tone: a price up or down), `.referenceLine(f)` (a
+  previous close, dashed), `.bars([f])` (volume bars from the floor) and `.labels([text])` (the hovered category's words over the
+  cursor, TalkBack's value), and moves its plots as the web does (`PlotMotion.kt` over the plain `PlotGeometry.kt`): a plot's and a
+  `Sparkline`'s first data is drawn in from the leading edge over `restack`, new data morphs from the line shown over `roll` (each
+  series read on the union of both lines' points, so neither end jumps and a live update hands over from where the line is), and
+  neither plays with the system's animations off; each frame only redraws. Scrubbing a `ChartPlot` (with a hovered binding) or a
+  `Sparkline` (with `.activeIndex`) is one shared modifier: a mouse as it passes, a finger drawn sideways (up and down still
+  scrolls) with a haptic tick on each category, the arrow, Home, End and Page keys when focused, Escape or losing focus to clear,
+  and a slider to TalkBack. `compiler/crates/native/scripts/plot-motion-conformance.sh` holds the geometry, the morph, the scrub's
+  hit-testing and keys and the motion's clock to the web's values (`runtime/plot-parity.generated.json`).
+- `AvatarGroup(…).ringColor(.transparent)`: a stack with no ring, its faces the whole size and overlapping by a third with no gap
+  between them (the old kit's `ringWidth={0}`), for a facepile over a picture where no surface colour is behind it (Mention's Clips
+  "Following" tab). The DOM, Compose and SwiftUI draw it alike; every other ring colour keeps the 1 point ring.
+- `ChartPlot` moves and scrubs, on one implementation it shares with `Sparkline` (the web's `plot-motion.ts`, Android's
+  `PlotMotion.kt`, SwiftUI's): its first data is drawn in from its leading edge (`restack`), new data morphs from the line it shows
+  (`roll`; each line read at every point either has, so neither end jumps, whatever their counts, and a live price slides its last
+  point), neither under reduced motion; each frame sets its paths and nothing is built again. With a `hovered` binding it scrubs: the
+  pointer or a finger drawn across it, the arrow, Home, End and Page keys when it is focused (Escape clears), haptic ticks on Android,
+  and to assistive tech it is a slider whose value is the hovered category's label; it returns to none (the latest value) on release.
+- `ChartPlot(…).tint(.positive | .negative | .neutral | .accent)` (the first series in a sparkline's tone: a price up or down),
+  `.referenceLine(fraction)` (a short-dashed line across: a previous close), `.bars([fractions])` (a bar per category from the floor:
+  a volume) and `.labels([text])` (the hovered category's words over the plot, on its cursor and inside it).
+- `Sparkline` draws in and morphs as `ChartPlot` does; its scrub stays opt in (`.activeIndex($index)`) and takes the same keys.
+- `.colorPalette(_:)`: the palette of a view's colour as a server solved it where the colour was saved (a profile's, an account's
+  theme), so the view is drawn in it on its first frame with no solving on the page: a profile with its own colour no longer waits
+  for the engine the first time it is opened. A palette names its colour and its engine (`PALETTE_ENGINE`); one of another engine
+  is not drawn. Android and iOS take it as nothing (they solve on the device).
+- `Text(…).contentTransition(.numeric | .roll, value)` on the web (`content-transition.ts`; the DOM reported it unsupported), as SwiftUI plays it: a change rolls each character
+  that changed (aligned from the end, as a number's places are; `.roll` the whole text), up when `value` rose and down when it fell,
+  over the view's `.animation` timing or `roll`; the first text and reduced motion set it at once, and assistive tech reads the whole
+  text once.
+- `.corner` by side on every runtime: a view's several `.corner`s are one shape, each setting the corners its side names over what an
+  earlier one gave them (`.corner(.xl).corner(.xsPlus, .trailing)`: round outside, tight on one side). Android draws them as one
+  `CornerRadii` (its clip, background, border, ring and focus look), iOS as one `UnevenRoundedRectangle` (`bloomCorners`); two clips
+  had cut each corner by the larger radius. The web writes each corner's longhand (`corner-sides.test.ts`), where a side's `.corner`
+  had rounded every corner.
+- `VirtualList(…).defaultScrollAnchor(.bottom)` (SwiftUI's) and `.onAwayFromBottom { away in … }`: a list that starts from its end, as a
+  conversation does. Its rows rest at the foot of their room, it opens at its newest row in its first frame, and a row arriving while the
+  reader is at the end keeps the end in view; away from it nothing moves under them, and `.onAwayFromBottom` says so. The web does it in
+  CSS (`scroll-initial-target`, `overflow-anchor` while the end is in view, `vlist-bottom-anchor.test.ts`) and places a screen drawn after
+  the page loaded at its end with its scroll restoration; Android lays out a reversed `LazyColumn` (`FirstFrameLayoutTest`: the last row
+  at the foot from the first frame); iOS takes SwiftUI's `defaultScrollAnchor`.
+- `GroupedSectionCollapse(open) { rows }` is drawn by the web, Android and SwiftUI (the spec had it; no runtime drew it): a grouped
+  section's rows shown while `open`, revealed and hidden in place over the kit's row reveal (320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`).
+  Its rows are the section's: the first set apart from the row above the collapse, the others from each other, by the section's
+  separator; shut it is no row (no separator, no room). In a `Group` beside a row it holds that row's details (accounts' activity).
+  The web draws it as `Collapsible` with the section's separators (`nodes.css`, `.bl-grouped-collapse`); Android as `Collapsible` over
+  the section's rows layout (`Views.kt`'s `GroupedRows`, where a row that takes no room now takes no separator either); SwiftUI as the
+  rows in the section's flex layout, faded in and out.
+- `bloom check` refuses an icon made by hand: `SVGIcon("M…")` on an icon's grid (no view box, or a square one of 16, 20, 24, 48 or
+  960 units) is B0530, and an `.svg` under the package's `assets/` on an icon's grid or in an `icons` folder is B0531. Both point to
+  `Icon(.name)` and to adding the missing mark to Bloom's set. The checker resolves `Icon(.name)` from the set's own table
+  (`icons::NAMES`), and a tab's selected glyph and an active action's are the glyph's `Fill` form.
+- `.imageSeed(url)` is a colour modifier like `.seed`: the DOM's `m$imageSeed`, Android's `ColorScope(imageSeed = …)` and iOS's
+  `.bloomColorScope(imageSeed: …)`, with the rest of the recipe and the scheme.
+- iOS: `AccountScope`, `AccountScoped`, `AccountRetention`, `accountStore`, `AccountLeft`, `HTTPClient.scoped()` and `PerAccount` in the Swift runtime, with the standard library's rules (AccountScope.bloom and AccountViews.bloom, which the web and Android compile): a store per account, kept or made anew, `limit` accounts at most, the account last in front during a cold boot, `forget`, `forgetAll` and `keep(only:)`, and a scoped client that sends nothing once its account left and throws `AccountLeft`, a cancellation. Gemies' and Mention's per-account stores and screens compile for iOS.
+- SwiftUI draws `ChartPlot(series, $hovered)` (it did not): `.style`, `.shape`, `.gridLines`, `.palette`, `.tint`, `.referenceLine`,
+  `.bars` and `.labels`, with the web's and Android's geometry and colours. A finger drawn across it sideways or the pointer over it sets
+  the hovered category (a selection tick on each), none once it lifts or leaves; VoiceOver adjusts it, its value the category's label.
+- The SwiftUI plots move as the web's do (`PlotMotion.swift`, held to `runtime/plot-parity.generated.json`): a plot's first data is
+  drawn in from its leading edge over `restack`, new data morphs from where the lines are over `roll`, neither under Reduce Motion; the
+  canvas is redrawn each frame only while something plays. `Sparkline` moves the same way and takes `.activeIndex($index)` (a drag
+  scrub, the hairline and the dot, adjustable for VoiceOver).
+- BloomUI's `Text` takes `.contentTransition(.numeric | .roll, value)`: SwiftUI's numeric text, or the whole text moved in from below
+  when the value rose (from above when it fell).
+- iOS: `QueryCache` (`get`, `set`, `update`, `update(where:)`, `remove`, `pending`) and Data.bloom's `Mutation` in the Swift runtime, with the web's and Android's rules: `optimistic:` edits the cache at once and is undone when the call throws, `reconcile:` puts the server's answer in its place, `rollback:` decides what a failure leaves, `isPending` and `error` follow each call, `success:` and `failure:` are toasts, and `Mutation.make` keeps the `@Model` stores' layer. The keyed readers (`@Query` of a key, paged queries, invalidation) stay the web's and Android's for now.
+- BloomUI: `MediaCard(label:onPress:) { poster }` (MediaParts), the one way to build a media tile: a plain Card in the radius scale's
+  `sm` corner, pressed whole, with the D-pad's focus look on the picture alone and its label for screen readers. A press on a painted
+  view now names it beside Bloom's Button.
+- `Meter(value, total).segments(values, tints)` (and `ProgressBar`'s): a bar of several shares, drawn by the web, Android and SwiftUI.
+  The fill is each value's share of `total`, one after another from the leading end, each in its tint (the fill's without one),
+  square, the track's corner rounding the bar's ends; past `total` a share is cut and an empty or negative one draws nothing; it stays
+  one progressbar of `value` of `total`. The web draws a row of boxes as wide as their shares (`.bl-meter-segmented`), Android and
+  SwiftUI a layout that places each share at its width (no spacer). Accounts' storage bar (each category's bytes of the quota in its
+  colour) is the first app to draw it. `SplitBar` is a labelled bar split in two with its values under the ends, not this.
+- BloomUI's `UsageCard` draws its usage bar as one `Meter` with `.segments` (`usageBarShares`) instead of a `ZStack` of one `Meter`
+  per bucket laid over each other; `usageBarLayers` and `UsageBarLayer` are gone (nothing else used them).
+- `OpenerPage` (standard library, `Browser`): the other end of a `PopupWindow`, beside `EmbeddingPage`. A page opened as a popup
+  knows whether it has an opener (`OpenerPage.hasOpener`), answers it once with a JSON message at exactly one origin
+  (`OpenerPage.answer(_:to:)`: never `*`, never an opaque `null` origin; a second answer is refused) and closes its own window
+  (`OpenerPage.close()`): an identity provider's `response_mode=web_message` and its approved screen closing itself. No opener off
+  the web: Android and iOS answer false and close nothing.
+- `Pager($page, count) { index in … }` (Compose's `HorizontalPager(pageCount) { page -> … }`): a page for each index below `count`, of
+  which the closure draws only the one in front and the one on each side of it (the page a turn shows is ready); every page is the
+  pager's own box, which holds a far page's room with nothing in it, so a story viewer of fifty people draws three and writes no empty
+  page of its own. The closure takes the index and draws a view or nothing (`View?`). The DOM's `PagerPages` builds each page under its
+  own root as it comes near and lets it go when far (`pager.ts`), Compose's `Pager(selection, count) { index -> … }` composes only the
+  near ones, SwiftUI's `Pager($page, count) { index in … }` a `ForEach` of boxes. The children form (`Pager($page) { … }`) is unchanged.
+- A pull to refresh drawn by the app's own view: `.refreshable({ refreshing, onRefresh, onPull: { progress in … } })` tells the app the pull's progress as it changes (0 to 1 at the threshold, held at 1 from a release past it until the app says it is refreshing, 0 then and after, never at the first frame) and the list draws no indicator of its own, so a screen makes its toolbar's logo the indicator, as Threads does. The list's own gesture is the pull and the rows never move for it. Android ticks a haptic as the threshold is crossed (the gesture's own on Android 14+) and, with animations off, fades its standard disc in with the pull instead of turning it; iOS reads the scroll's own geometry and phase from iOS 18 (the system's spinner before it).
+- A screen's top toolbar stretches with a pull drawn by the toolbar's own view: a rubber band towards 48 points, its row's items centred in the taller bar, back in 0.3 s once let go, the content staying where it is (Android and the web; not under reduced motion).
+- `SVGIcon(…)` as a pull to refresh's indicator, as Threads' logo draws itself: `.trace(progress)` gives the mark way to its light track and runs a dash along its stroke as far as the pull is to its threshold, leaving it at the threshold, the mark growing with the pull; `.traceLoop(on)` runs the dash back and on while refreshing and, turned off, draws the stroke in whole and brings the mark back with a halo; `.traceStroke(path, width)` is the stroke they follow (a letter's centre line), `.traceAccent(colour)` the halo's colour. Under reduced motion it fades instead. One frame function on the web, Android and iOS.
+- A route reads a query value under any name its address uses, a keyword of the language (`screen`, `type`, `default`) or no identifier
+  (`redirect-uri`) included: `@query("screen") let startsAt: String?` on a file route's screen, and `@route("/login?screen=:startsAt")` (the
+  names after a `?`, `name=:label` joined by `&`) on a hand-written `Routable` case. The DOM's navigator reads and writes the query under that
+  name; `bloom check` names a query value that is no value of the case or is the path's, a name read twice, and a tab address with a query
+  (ADR 0010).
+- The app's screensaver ([Screensaver](docs/screensaver.mdx)): `"screensaver": { "screen": "screensaver/index.bloom", "idle": 300,
+  "system": true }` in bloom.json's `app` (`Screensaver(screen:idle:system:)` in `App(…)`), a file declaring
+  `public struct Screensaver: View`. The app's own host draws it full screen after `idle` seconds (60 at least, 300 by default) with
+  no input while the app is in front and nothing keeps it awake, on Android (TV, phone and tablet), the web and iOS; any input wakes
+  it and is swallowed with the rest of its key or press, and the app is where it was, its focus included. With `system: true` the same
+  view is an Android dream (Android TV's screensavers, a phone or tablet while it charges or is docked). The setting's mistakes are
+  B0811, the screen's B0870. A development build shows it on
+  `adb shell am start -n <id>.dev/<id>.MainActivity --ez bloom.screensaver true` (Android) or `__bloomScreensaver.show()` (the web).
+- `.keepAwake()`: while the view is drawn the screen stays on and the screensaver waits. `.burnInDrift()`: the view moves a few points
+  along a slow figure eight (`spec.screensaver`). `@Environment(\.screensaver)`: the standard library's `ScreensaverContext?`, which
+  host draws the screensaver, `none` outside one.
+- Android: every key, touch, pointer and wheel of the app's windows goes through one entry, `BloomInput`, before the views and the
+  shortcuts.
+- While a screensaver shows its focus starts inside it, and a directional key (up, down, left, right) goes to its own screen first: one
+  an `.onMoveCommand` there takes is its own; every other key (centre, Back, play/pause, a directional key nothing takes) wakes it.
+- `ScreensaverSettings.shared` (standard library): `isEnabled`, observable, and `setEnabled(_:)`, the person's choice to turn the app's
+  own screensaver off, kept for the app on the device (on by default); off, the in-app host never starts. The system's dream is the
+  system's to turn off.
+- `app.screensaver.on`: the form factors the screensaver runs on (`"tv"`, `"phone"`, `"tablet"`, `"desktop"`, `"web"`; every one by
+  default), the in-app host and the dream alike: `"on": ["tv"]` gives the TV bundle both and the phone build, the web and iOS none. One
+  of phone and tablet alone is told apart on the device (Android's smallest width, 600 dp and over a tablet; iOS's idiom). B0871 for an
+  unknown or empty entry.
+- The spacing scale has a step at 48, `4xlPlus` (`.xxxxlPlus` in Swift-style code), the 8-point rung between `4xl` (40) and `5xl`
+  (60): a page's foot (Oxy Accounts' signed-out page ends 48 above the window's bottom). A padding, a gap or an inset written as
+  `"48"` is B0511 with `.xxxxlPlus` as its fix; the web's `space` table, Android's `Space._4xlPlus` and iOS's `Tokens` carry it.
+- BloomSocial's `StoriesTray` takes live rooms (`rooms: [StoryRoom]`, `roomColors`, `onRoom`), drawn after the reader's own tile and
+  before the people as Twitter's Spaces sat in its fleets row: `StoryRoomTile`, a capsule in the live colour with the room's first two
+  people's faces overlapping (`StoryRoomFaces`, on `AvatarGroup`), "+N" for the others, the room glyph on a disc cut into its corner
+  and the room's name under it (`storyRoomName`: the title, else "Alex", "Alex + Sara", "Alex +3"); `storyRoomLabel` reads
+  "<name>, live with N people".
+- SwiftUI: a `BottomSheet`'s `.presentationDetents([.medium, .large, .fraction(0.3), .height(240)], selection: $detent)` is drawn: the sheet is SwiftUI's own, resting at those heights (`.presentationDetents`, its selection both ways), on Bloom's fill, corner and grabber, its content able to present Bloom's sheets in turn. A `PresentationDetent` value in the list, or the whole list a value, is drawn too. It was reported (`bloom check --platform ios` failed) since the previous release. The standard library's `PresentationDetent` is `BloomPresentationDetent` in Swift (`Renames.swift`: SwiftUI's own is opaque).
+- A `TextField` and a `SecureField` take `.textAlign(…)` and their `.font(…)`s (a size or a ramp step, and a face that keeps the size:
+  `.font("24").font(.mono)`) set the words typed and the placeholder, as a `TextEditor`'s do: on the web (the input reads the field's
+  size, face and alignment, centred words between equal insets), on Android (`TextField(font =, textAlign =)`) and on iOS (the
+  field's own `bloomFont` and `textAlign`; a `TextEditor`'s `.font` too). On iOS a text's `.font(.mono)`, `.font(.display)` and
+  `.font(.systemMono)` are a face that keeps the size, as on the web and Android, instead of resetting it to the default.
+- `TopToolbar(view).presentation(.media)`: the toolbar of a piece of media, drawn over it where it is written (a story's author, time,
+  sound and menu over its picture), in the flow as a section's toolbar is. It speaks for no screen (no Back, no edge, no grabber, not the
+  sheet's header), its title is the app's view as it is, its items keep their own look and change with the media at once, and it ends with
+  the close of the sheet or dialog the media is shown in, drawn as the media's own controls are: the glyph alone, plain, white over the
+  picture (toolbar contract §6). The DOM's `bl-media-toolbar`, Kotlin's `MediaToolbar` (the sheet's `LocalSheetDismiss`) and SwiftUI's
+  `MediaToolbar`, whose sheets now hand what closes them to what they draw (`bloomSheetDismiss`); a `TopToolbar` of another presentation
+  drawn where a view goes is still nothing on iOS.
+- The TV bundle ([TV](docs/tv.mdx) §1): `app.tv` (`"tv": { "banner": "assets/tv-banner.png" }`, `TV(banner:)`) and
+  `bloom build android --tv` (and `run android --tv`) build the app for Android TV and Google TV from the same sources, in
+  `.bloom/native/android-tv`. Of a file's platform alternatives the TV bundle compiles `X.tv.bloom` first, then `X.android.bloom`,
+  `X.native.bloom` and `X.bloom`; a `.tv.bloom` file enters no other build. Its manifest is a TV launcher's (`LEANBACK_LAUNCHER`, the
+  320 × 180 banner, Leanback required, no touch screen or GPS required), its `versionCode` is `build:` plus 1 000 000 000 (one package
+  on Play's phone and TV tracks), and its activity draws the TV host: the overscan (`spec.tv.overscan`, 5 % of each side) as the
+  window's safe area, the dark scheme unless the app sets one, and the page's colour to the screen's edges.
+- `Viewport.shared.tv`: the app runs on a TV (Android's UI mode; on the web a screen with no pointer), for a shared view that chooses
+  a TV structure.
+- Android TV: the exit dialog has **Screensaver** between Keep watching and Exit where the app has a screensaver for this device
+  (`app.screensaver.on`): it closes the dialog and shows the screensaver now, Instagram TV's Gallery ([TV](docs/tv.mdx) §2).
+- Android, the D-pad ([TV](docs/tv.mdx) §2): a `Button` the focus is on inverts its fill (the foreground colour as its fill, the
+  background as its label, in its own shape; no ring, no shadow), and while keys drive the app every scroll holds the focused view at
+  `spec.tv.focusPivot` (0.3) of its length from its leading edge, so a row's focused card stays put while the row moves under it
+  (`BloomFocusHost`, at the app's root). Touch shows and scrolls as before.
+- The D-pad's focus ([TV](docs/tv.mdx) §2), SwiftUI's names: `.focusSection()` (a row, a rail, a control bar the focus enters as one
+  and comes back into where it left), `.defaultFocus()` (where the focus starts: a section's first entry, a screen's first stop),
+  `.onMoveCommand { direction in … }` (`MoveCommandDirection`: `.up`, `.down`, `.left`, `.right`), `.onPlayPauseCommand { … }` and
+  `.onExitCommand { … }` (the remote's Back), and `.focusable()` drawn on Android and the web. Every view the D-pad can focus (a press,
+  a focusable) wears Bloom's focus look while a key's focus is on it: it grows by the new `focused` scale (1.05) and rings in the
+  foreground colour, concentric with its corner, with no shadow; touch never shows it. On Android a screen of a navigation stack is a
+  focus section, so Back gives the focus back to the view that pushed the screen. A token written as a case compares with a value of
+  its set (`direction == .left`). SwiftUI draws the ones the platform has (tvOS and macOS); an iPhone has no D-pad.
+- `.focused($on)` on any view (SwiftUI's `.focused`), not only a field: whether the D-pad's or the keyboard's focus is on the view or
+  inside it, both ways; setting it true moves the focus there (a TV page's Back to its first card, the card a person came from), on
+  Android (`bloomFocused`) and the web.
+- A `Menu` on a TV is the anchored panel under its control, never the engine's glass menu: opened from the D-pad its first row has the
+  focus, its rows wear the focus look and Back closes it.
+- BloomUI's `TVTabs` (the `TVShell` module): a TV page's tabs as pills, the one in front filled, chosen as the D-pad's focus moves onto
+  them; one focus section, entered at the tab in front.
+- Android TV: Back walks back before it leaves, a TV app's chain ([TV](docs/tv.mdx) §2): in a row (`ScrollArea` along `.horizontal`),
+  from a card past its first, the focus goes to the row's first card and the row back to its start; anywhere else the focus moves one
+  step towards the screen's leading edge (from a row's first card into `TVShell`'s rail, which opens); with nowhere left to go the TV
+  host asks "Exit <app>?" with Keep watching (focused) and Exit.
+- Android TV: a section of a page the scroll's top or bottom edge cuts (a shelf: its title and its cards) is dimmed to
+  `spec.tv.partlyShown` (60 %) until it shows whole or holds the focus.
+- BloomUI: `MediaCard(preview:)` plays the preview (a video, muted) in the picture's place once a TV's focus has rested on the card for
+  `MEDIA_CARD_PREVIEW_DELAY` (870 ms); on a TV the remote's Centre held opens the card as a press does.
+- BloomUI: `TVShell`'s rail is 66 points wide closed (`TV_RAIL_BAR`; `TV_RAIL_INSET` is gone, the rail's content set in by the scale's
+  `sm`), opens and closes on the `slide` motion (200 ms), and the page under the open drawer is nearly hidden (a 90 % scrim).
+- BloomUI's `TVKeyboard` ([TV](docs/tv.mdx) §6): the TV's on-screen keyboard, a TV app's search keyboard as a grid of Bloom's Buttons
+  the D-pad moves over, one focus section. `TVKeyboard(text: $text, onSearch: { … })` types into the screen's text: four rows of seven
+  characters and an action (delete, clear, the numbers' page `123?`, the accented letters' page `àé`; `abc` back to the letters), then
+  the space bar and Search. What a key does is plain functions (`tvKeyboardRows`, `tvKeyboardType`, `tvKeyboardPage`), held by
+  `bloom test`.
+- Icons: `backspace` and `spaceBar` (Material's `backspace` and `space_bar`).
+- Android TV: the TV player's chrome offers a video's captions (`.captions([…])`) with a Captions button at the end of its bar, naming
+  the track on, whose menu is Off and each track, moved through with the D-pad; down from the picture reaches it when the app gives no
+  actions.
+- The TV player ([TV](docs/tv.mdx) §4): in the TV bundle a `Video` with controls is driven by the remote. Its picture takes the
+  focus; the centre plays or pauses, left and right seek ten seconds, down goes into the control bar (up comes back), and with the
+  controls hidden up and down are `.onPreviousVideo` and `.onNextVideo`. The media keys (play, pause, fast forward, rewind, next,
+  previous, captions) work wherever the player's focus is, Back hides the controls before it leaves, and its media session is always
+  on (the Assistant's "pause" and "next"), its previous and next the app's. No full-screen button: the TV's player is the screen.
+- `app.tv.routes` ([TV](docs/tv.mdx) §1): the routes the TV bundle carries, as their files' places in `app/` (`"watch/**"`). The
+  toolchain writes the TV's `RouteScreen` (`RouteScreen.tv.bloom`), which draws only those, and the TV build leaves out every other route
+  file, the layouts of folders with none of them, and the modules only they import. The `Route` enum stays the app's.
+- `.playerActions([VideoAction(label:icon:)])` and `.onPlayerAction { index in … }`: an app's actions as buttons beside play in a video's
+  control bar (Android, the web; kept on iOS), one press of right from play on a TV (Mention's Replies and channel).
+- `.onFocusChange { focused in … }` (SwiftUI's): whether the keyboard's or the D-pad's focus is in the view, on it or inside it, each
+  time that changes, on Android (`hasFocus`), the web (`focusin`, `focusout`) and SwiftUI.
+- BloomUI's `TVShell` ([TV](docs/tv.mdx) §5, §6): `TVShell`, the TV's page with a narrow rail at its leading edge (the account at the top,
+  then the destinations as the sidebar's `SidebarNavItem`s, Bloom's Buttons, and the app's own at its foot) that opens over the page as
+  a drawer with their names while the D-pad's focus is in it, the page dimmed under it; the rail and the page each a focus section.
+- `web.pages` in `bloom.json` (ADR 0013, "Pages of their own"): an address answered by an HTML file of the package instead of the
+  app, as a sign-in bridge a popup opens, which must not load the app (`{ "/bridge": "web/bridge.html" }`). `bloom build web`
+  bundles the file's module scripts (with what they import) and stylesheets into hashed files of the build; the Worker holds the
+  page's HTML and answers its address with it, `200`, under the security settings of that address (`web.security.routes`), its
+  policy hashing the page's own inline scripts. A page at an address a route of the app has fails the build; `bloom check` names a
+  mistake in `web.pages` (B0811).
+- `web.security.routes[…].appSources` (ADR 0013): whether the app's sources apply to a route's pages as well as its own. `false` makes the
+  route's sources its pages' only ones (a route states exactly what it reaches); unwritten it is `true`, except for a route that makes its pages
+  sensitive in an app that is not, which takes none of the app's (a sign-in page never reaches the app's analytics beacon or a third party)
+  unless it says `"appSources": true`. `bloom check` names a value that is not a boolean.
+- A sensitive page is `base-uri 'none'`, served without the build's `<base>`, and `Cache-Control: … no-transform` (no edge feature or proxy
+  rewrites it, so nothing is injected, the zone's analytics beacon included).
+- `web.security.routes` in `bloom.json` (ADR 0013): a policy per route in the Worker `bloom build web` writes. An address in file-route
+  syntax (`/login`, `/devices/[id]`, `/docs/[...rest]`) to what its pages change of the app's `web.security`: `sensitive`, `webAssembly`
+  and `trustedTypes` replace the app's, its sources (`connect`, `images`, …) are added to the app's. The most specific route that
+  matches an address decides its page's Content Security Policy and headers; every other address keeps the app's. An identity
+  provider's sign-in pages (`{ "/login": { "sensitive": true } }`) live in an app with a normal policy. `bloom check` names a mistake
+  in a route (B0811).
+
+### Changed
+
+- `bloom check`: a left arrow with its right arrow beside it (a button of the same stack whose glyph is that arrow turned right) is a step
+  through a sequence, Previous beside Next (a story viewer's arrows at the card's sides, a table's pages), not a Back made by hand (B0520):
+  Back has no Next. A left arrow alone, or one whose right arrow is in another stack, is still B0520. BloomUI's pagination drops the
+  exception it kept for its Previous.
+- BloomSocial: `storyCardLead` is gone. Nothing draws the room before a shared post's card any more (`.layerAlignment(x: storyCardAcross(shared), …)` places it since #1937).
+- Every committed `*.generated.*` file has its generator again, and the guard that fails a hand edit has no exception left:
+  the Markdown parsers are typed source (`runtime/web/src/markdown-parser`, recovered from the React kit they were bundled from,
+  answering as the bundle did) instead of `markdown-parser.generated.js`; iOS's theme data (Presets, Tokens, Constants,
+  EngineTables) and the Bloom engine's preset labels are written from the paint engine (`scripts/paint-engine/native.ts`); the
+  compiler's token-parameter table from the spec (`compiler/scripts/generate-token-params.mjs`, which adds the parameters the
+  spec gained since it was last written). The glyph set (`glyphs.ts`), the runtime's named glyphs (`icons.ts`), the compiler's
+  table of the language's entries (`entries.rs`) and the codemod's tables (`classnames.json`, `entries.json`), whose generators'
+  sources are gone, are plain source.
+- Android TV: Back in a `Grid` returns to its top row's first cell, as in a row ([TV](docs/tv.mdx) §2), then to the rail and the exit
+  dialog, Instagram TV's chain.
+- Android TV: a rail's destination is the stack's foot, not a screen over the root: Back walks its panes (Settings' detail back to the list,
+  the list to the rail) and never returns to Home, and the destination takes the focus as it comes in.
+- Android TV: the exit dialog hides the system bars, as the app's window does.
+- Android TV: the overscan is part of Bloom's safe area inside the TV host (`bloomSafeDrawing`, from the window's size), which every
+  `.safeAreaPadding()`, `@Environment(\.safeAreaInsets)` and the player read; the page's colour and a row's scroll reach the screen's
+  edges. The TV page is the background colour, the focused scale is Android TV's 1.1, and the host hides the system bars.
+- Android TV: the player's chrome is the TV's (the author and caption at the leading side, the app's actions at the trailing side, a
+  thin progress line between the times), not the phone's bar.
+- BloomUI: `TVShell` keeps its rail composed and hides it on a full-screen page (`rail: false`); the rail's glyphs are larger and plain.
+- Android TV: a row keeps its focused card where it is until it would leave the row, then shows it at the edge (the least scroll); a
+  page's column keeps the row at the pivot. The focused scale is 1.05.
+- Android TV: the window's first focus waits for the app's start (a `.defaultFocus()` that starts every section) or the first key, so
+  no section remembers a place the person never chose.
+- BloomUI: `TVShell`'s rail opens over the page as a drawer (the page dimmed and left where it is) with an optional `footer`, its rows
+  sized to their glyph and name; the page's section starts past the closed rail.
+
+### Performance
+
+- A page starts without the colour engine's solving (about 47 KB, 13 KB compressed): `bloom build web` solves the app's own
+  preset (`App(colorPreset:)`) into the page, and the page keeps the palette of its own colour for its next load, so the solver
+  (`paint-engine/solve.ts`) is loaded only when a view names another colour, or once the first screen has settled. Nothing is
+  drawn in a colour it does not have: the first frame waits for the solver when the colour the page saved needs it (with the
+  catalog and the stylesheet), and a view whose colour is being solved is not shown until it is. Gemies' and Mention's first
+  load is 34 KB smaller (9.5 KB compressed).
+- Android and SwiftUI: the toast stack sizes the rows behind to the front one in the same layout pass (a Compose `Layout`, a SwiftUI
+  `Layout`) instead of measuring the front one and handing its height to the next frame, and narrows them against their own width as
+  they are drawn (`graphicsLayer`, `visualEffect`). The rows behind no longer come in at their own height (on iOS, the whole stack's)
+  for a frame.
+- Android: `Slider` reads its track's width from its gesture's own box instead of keeping it in state, and the media viewer no longer
+  subcomposes its screen (`BoxWithConstraints`) only to read the height a drag-to-dismiss compares with.
+- SwiftUI: a top toolbar whose title comes with the scroll keeps the scroll offset only within the title's 20-point reveal, so a scroll
+  past it does not render the toolbar again at each frame.
+
+### Fixed
+
+- Android's `Text(…).contentTransition(…)` rolls over the view's `.animation` timing, its length and its curve, as the web does
+  (`.animation(.fade, value)`, `Animation.timingCurve(…)`), and over `roll` only when the view has none; it rolled over a fixed
+  400 ms `roll` whatever the chain said. `RollTiming.kt` reads it, held on the JVM by `roll-timing-conformance.sh`.
+- Android draws a stack's `.axis` and a multiline `TextField`, which it reported as not drawn: `VStack` and `HStack` take `axis`, set or turned by a breakpoint's variant (`.when(.lg) { v in v.axis(.horizontal) }`), the same children laid along the other axis with their weights and alignment (the DOM's flex direction); `TextField(…).multiline()` wraps its text over several lines, the field growing from its single-line height with its first line where a single line sits, and Return is a new line unless `.submitLabel` says otherwise. Peable's two-column page and its form fields were the eleven problems its Android check failed on.
+- Android: a top toolbar with a stacked title (`.titleLayout(.stacked)`: a portrait over the name, BloomUI's `conversationToolbar`) keeps
+  the content clear of the title. The title hangs below the toolbar's row and the screen's band ignored it, so in a short conversation
+  the first day label rested behind the name's capsule. The title now tells the screen its height and the band reaches its foot
+  (`topToolbarRoom`, held by `tests/jvm/TopToolbarRoomConformance.kt`), as the web's toolbar foot already did.
+- Android: a text field (`TextField`, `SecureField`, `Search`, `TextEditor`) whose binding holds another text than the one shown (a
+  change from code, a binding that changed what was typed) keeps the caret and selection in place in the text around the change
+  (`keptSelection`), as the web does; it put the caret at the end.
+- Android: what a top toolbar measures below its band (a stacked title, a page's tabs in `.accessory { … }`) is the content's room in the
+  frame it first appears in. The room was told after layout (`onSizeChanged`) and reached the content a frame later, so a conversation's
+  first line and a page under its tabs moved once after their first frame. The screen now measures its toolbar before its content, the
+  toolbar writes the room as it is measured, and lists and scrolls read it as they are laid out (`ChromeInsets.topReserve`), as the
+  bottom toolbar's room already was. Held by `native_first_frame_layout.rs` and the Robolectric `FirstFrameLayoutTest`.
+- Android: every view a Bloom app compiles, and every composable of the Android runtime, names its applier
+  (`@Composable @UiComposable`; a home-screen widget's views, drawn by Glance, are left to inference). Compose's applier
+  inference otherwise walked the whole composable call graph from each unannotated function, and a release compile of a
+  whole app (Mention) overflowed the Kotlin compiler's stack (`StackOverflowError` in `compileReleaseKotlin`) on Linux's
+  1 MB default; with the targets named it compiles in a third of that. `ui_composable_targets.rs` fails on a
+  runtime or emitted composable that names no applier.
+- A web build's page and runtime never read the document's `<base>`: the head names the routes' chunk file under the app's base and resolves the
+  strings' catalogs against it, and the runtime resolves a route's chunks, a picture the app packs (`App(resources:)`) and a relative
+  `Image("assets/logo.png")` against the app's base (`--base`). A page served without `<base>` (a sensitive one, `base-uri 'none'`) loads
+  everything at every address, `/mcp/link` included.
+- `bloom test` registers the package's string catalogs (its own, its `path:` dependencies' and Bloom's words) before its tests
+  run, as the web page does: `String(localized:)` of a key the catalogs hold is its text in a test too, not the key (oxy's
+  account screens, whose web build takes English from the catalog, failed five tests on `legal.termsOfService.title` and the like).
+- Android: `Deferred`'s modifiers (`.frame`, `.padding` and every universal one) go on a box around what it draws, as the DOM's wrapper
+  carries them; they were reported, and Oxy's sign-in panel kept every app that reads it from compiling for Android.
+- `bloom dev web`: a save that compiles to what the page already runs (the file written again as it was, or written in two steps and seen between them) tells the page nothing; it sent a second `update`, and the page evaluated its modules again for nothing. A save after problems is still news, so the page clears them.
+- `bloom dev web --port 0` listens on a port the system picks and names it in the line that says where the page is. A port picked by its caller and let go could be taken by another process while the first build ran.
+- Android and SwiftUI: a dialog button's `onPress` runs once the dialog has gone, after `.onDismissed`, in the order the buttons were pressed, as on the web; it ran at once, under the closing dialog. A button with `shouldCloseOnPress: false` still runs at once and leaves the dialog up. One contract, documented on `.buttons` and held by the web's test, Android's (`ActionsAfterExit.kt`, run on the JVM by `dialog-actions-conformance.sh`) and SwiftUI's (`DialogActionsTests`).
+- Android: an `Avatar` with no `.size` is 40 (`xl`), as on the web and SwiftUI and as the docs say; it was 32 (`md`). The default is the spec's (`nodes.avatar.defaults.size`), which `generate:dom` writes for every runtime (`tokens.avatarDefaultSize`, Kotlin's and Swift's `avatarDefaultSize`), and the spec's generator checks it is a token of the node's set.
+- iOS: `MediaRender`'s `compose`, `join` and `transcode` hear `onProgress` on their caller's actor, as the runtime's other progress does (`HTTPClient.putRange`, `Documents.fetch`): an app function that is no actor's hands its own progress on with nothing sent (oxy's `encodedForUpload` stopped Gemies' iOS build).
+- iOS: the runtime compiles again: `.onFocusChange` reads the view's own focus state (`@FocusState` and `.focused`) and tells each change. It called an `onFocusChange` SwiftUI does not have ("cannot find 'onFocusChange' in scope"), which stopped every iOS build, a new app's included.
+- iOS: `HTTP.putFileRange` and `HTTP.upload` report the bytes a finished upload sent. URLSession
+  samples its progress, so a small body could be sent and answered with no progress callback, and
+  the last count the app heard was 0.
+- Web: a view placed in a `ZStack` by `.layerAlignment(x:y:)` with a width that is a share of what it is in (`.frame(width: "45%")`, a
+  story's shared post card) takes that share of the stack, as Compose and SwiftUI measure it. The share was taken of the `auto` column the
+  layer's grid gives the view, which is the view's own width: the card drew at a share of itself. The layer's column is now the share
+  (`x fr 45% (1 − x) fr`) and the view fills it; a share that changes places it again.
+- `String(localized: key, locale: …)` in a view's body is shown in the locale the call gives. The view's own locale was added beside
+  it, and the call failed as "this parameter is given twice" (B0207); a call without `locale:` still takes the view's.
+- A native build chooses each file's platform alternative before it works out the modules the program needs: a module only another
+  platform's file imports (an `X.web.bloom`'s) is no longer compiled into the Android app.
+- BloomSocial checks clean with no exception, so `bloom test` runs its tests (53, the live-room tray's among them), and it draws as
+  before. The four places `bloom check` took for hand-made chrome are now Bloom's structure: the story's head is its toolbar over the
+  media (`TopToolbar(author).presentation(.media)`), which ends with the close of the viewer's sheet that Bloom draws; the pager holds
+  the room of a person far from the one in front itself (`Pager($page, users.count) { index in … }`); a shared post's card is a layer of
+  the story at the fractions of its place (`.layerAlignment(x:y:)`, its width a share of the frame); and the Previous story arrow beside
+  Next story is a step through the reel, which `bloom check` no longer takes for Back.
+- iOS: a type's codec handed to a container's (`Array.encode(languages, String.encode)`) compiles with Xcode 26: the Swift backend writes the array's type out (`[String].encode(…)`) and the codec with its type (`String.encode as (String) -> JSONValue`), so Swift infers nothing there ("generic parameter 'Element' could not be inferred", OxyCore's sign-up, which stopped Gemies' iOS build).
+- iOS: a toolbar built from a view handed to a function (BloomUI's `conversationToolbar`) compiles: `.titleVisual { visual() }` is a view builder, so the handed `() -> any View` is drawn erased, and `.titleAction(label, action)` takes an optional label (none: no press), as on the web ("no exact matches in call to instance method 'titleVisual'", "value of optional type 'String?' must be unwrapped", which stopped Gemies' iOS build).
+- iOS: a struct that keeps an `HTTPClient` is `Sendable`, as the runtime's client is, so a main-actor caller hands it to an async function without "sending … risks causing data races" (OxyCore's `HttpAuthTransport` from OxyNativeHost's sign-in, which stopped Gemies' iOS build).
+- iOS: an `Int` handed to a `Double` parameter is converted (`Double(n)`), as the language widens it (spec 4.2) and Kotlin already does: `.fit(maxSide: encoding.photoMaxSide)` in oxy's upload quality stopped Gemies' iOS build.
+- iOS: an optional view prop, unwrapped and handed to another view's builder slot (`if let actions { Reveal(actions: actions) }`), compiles: the Swift backend erases it for the slot (`{ AnyView(actions()) }`), as `() -> any View` fits no slot's type parameter ("type 'any View' cannot conform to 'View'", BloomUI's ThreadBubble, which stopped Gemies' iOS build). A view's own builder props are still handed on as they are.
+- iOS: a public async function that is the main actor's says `@MainActor`, so a module that calls it with a closure compiles on Xcode 26 (Swift 6.3 does not see another module's default isolation when it checks what a call sends; Gemies' chat turn stopped its iOS build).
+- iOS: `SubscriptionPlans`' `terms` given text is drawn as a `Text` (the web and Android take text or a view), and `Array.encode` of a `[JSONValue]` writes the runtime's `[JSONValue]` instead of the checker's `Foreign(unknown)`: oxy's Plus screen and profile fields stopped Gemies' iOS build.
+- iOS: `.toolbarLeading { … }` written as a builder (its controls chosen by an `if`) compiles: TopToolbar takes it as `.toolbar { … }` already did, and the Swift backend hands it a view builder. It was a plain closure SwiftUI could not take as a view ("type '() -> ()' cannot conform to 'View'", Gemies' exchange, which stopped Gemies' iOS build).
+- Web: a control in a top toolbar's title (a view with `.onPress`, a tab, a Button, a link or a field in the title's place) takes its
+  own press. The toolbar's strip lets the pointer through to the content (`pointer-events: none`) and only its sides, its search,
+  its accessory and a `.titleAction` took it back, so a tap on a title's control reached the content under it: Mention's Clips
+  "For You" and "Following" tabs played or paused the reel instead of switching the feed. The title's text and its box still let
+  the pointer through, and a title hidden over media (`.titleReveal(.onScroll)`) is pressed by nobody.
+- The TV bundle requires no hardware a TV may lack whatever its permissions imply: the location (and its GPS and network) and Bluetooth
+  (which LiveKit's SDK merges in) are `required="false"`, so Play offers it to every Android TV.
+- Android TV: the app starts with the focus on the page's first card, not on the first view the system finds (a TV's rail, the
+  account's sign-in): a `.defaultFocus()` that is every section's start takes the focus while it is not the person's yet, and a screen
+  pushed in front (a channel) starts at its own.
+- Android TV: left from a row reaches the rail; the rail keeps one Button per destination as it opens, so the focus stays on it.
+- Android: a remote's arrows and centre are never a `.keyboardShortcut`; a keyboard's still are.
+- Android: a stack places a child by its box when its grid root does not see all of it (a `.safeAreaPadding()` outside it): the next
+  child starts where it ends, never over it.
+- Android: `@Environment(\.pathname)` in a root layout around a `NavigationStack` is where the stack is (it was always `/`).
+- Android TV: down from the player's picture goes into its chrome's actions (Replies).
+- Android TV: a screen in front always has the focus (its `.defaultFocus()`, else its first view, as soon as a focusable view joins it:
+  no timer), so a page with the rail hidden (a player, a channel) never leaves the D-pad with nothing to move.
+- Android TV: Back never shows the player's controls: the first Back hides them when they are shown, the next leaves the player.
+- BloomUI: `TVShell`'s rail marks the destination in front with a short accent bar while closed, its rows run across the open drawer,
+  and the drawer opens and closes on the `expand` motion.
+- BloomUI: `TVShell`'s rail runs its surface to the screen's edge with its content at a 24-point keyline (`TV_RAIL_INSET`), and grows
+  into the drawer as one rail (its width on the `expand` motion, the names it reveals clipped to it).
+- A playing `Video` keeps the screen on, on every platform: on Android the screen went off in the middle of a video, which never held
+  it on. It holds the screen while it plays in front (`.keepAwake()`'s hold), and lets go when it pauses, ends or leaves.
+
 ## 2.1.0
 
 ### Breaking
