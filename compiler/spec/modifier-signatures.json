@@ -398,6 +398,7 @@
   "onAwayFromTop": ["action: ((Bool) -> Void)?"],
   "onAwayFromBottom": ["action: ((Bool) -> Void)?"],
   "defaultScrollAnchor": ["value"],
+  "focusScrollAnchor": ["value"],
   "floatingContent": ["value: View"],
   "scrollIndicators": ["value", "axis"],
   "scrollDismissesKeyboard": ["value"],

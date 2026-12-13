@@ -590,6 +590,57 @@ internal object FocusPivot : androidx.compose.foundation.gestures.BringIntoViewS
 }
 
 /**
+ * `.focusScrollAnchor(…)` on a vertical `ScrollView` or `ScrollArea`: where that scroll holds the view the D-pad's focus is on while keys
+ * drive the app. [third] is [FocusPivot], every page's; [center] its middle; [bottom] the view's foot `spec.tv.overscan` of the scroll's
+ * length above the scroll's foot (clear of a TV's overscan and of the focus look's growth), so what is above it (a profile's head)
+ * scrolls away as the focus goes down (Instagram TV's profile grid).
+ */
+enum class FocusScrollAnchor { third, center, bottom }
+
+/** [FocusScrollAnchor.center] and [FocusScrollAnchor.bottom] as Compose's spec; a view longer than the scroll shows from its start. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal class FocusAnchorSpec(private val anchor: FocusScrollAnchor) : androidx.compose.foundation.gestures.BringIntoViewSpec {
+  override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+    focusScrollDistance(anchor, offset, size, containerSize)
+
+  companion object {
+    val center = FocusAnchorSpec(FocusScrollAnchor.center)
+    val bottom = FocusAnchorSpec(FocusScrollAnchor.bottom)
+  }
+}
+
+/**
+ * How far a scroll moves to hold a view at [anchor]: the view's leading edge [offset] from the scroll's, its length [size], the scroll's
+ * [containerSize]. Near either end the scroll stops at its edge (Compose clamps the distance).
+ */
+internal fun focusScrollDistance(anchor: FocusScrollAnchor, offset: Float, size: Float, containerSize: Float): Float = when {
+  anchor == FocusScrollAnchor.third -> FocusPivot.calculateScrollDistance(offset, size, containerSize)
+  size > containerSize -> offset
+  anchor == FocusScrollAnchor.center -> offset + size / 2f - containerSize / 2f
+  else -> {
+    // A view longer than what the foot's room leaves shows from its start.
+    val room = TvScreen.overscan * containerSize
+    if (size > containerSize - room) offset else offset + size - (containerSize - room)
+  }
+}
+
+/**
+ * The spec a vertical scroll with `.focusScrollAnchor(anchor)` uses: the anchor's while keys drive the app (the page's spec is then
+ * [FocusPivot], [BloomFocusHost]'s), else [outer] unchanged (touch, or no anchor).
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun focusAnchorSpec(
+  anchor: FocusScrollAnchor?,
+  outer: androidx.compose.foundation.gestures.BringIntoViewSpec,
+): androidx.compose.foundation.gestures.BringIntoViewSpec =
+  when {
+    outer !== FocusPivot -> outer
+    anchor == FocusScrollAnchor.center -> FocusAnchorSpec.center
+    anchor == FocusScrollAnchor.bottom -> FocusAnchorSpec.bottom
+    else -> outer
+  }
+
+/**
  * How a row (`ScrollArea(…).axis(.horizontal)`) brings the focused card into view while keys drive the app: the platform's least
  * scroll (the card stays where it is until it would leave the row, then shows at its edge), as a TV app's rows move; none while touch
  * drives it. A page's column keeps [FocusPivot].
@@ -600,7 +651,7 @@ internal val LocalRowBringIntoView =
 
 /**
  * The app's root host for the D-pad (the generated `MainActivity` draws it): while keys drive the app, every scroll holds the focused view
- * at [FocusPivot] (a row, [LocalRowBringIntoView]). The tree under it is the same either way, so a touch or a key changes no composition but this value.
+ * at [FocusPivot] (a row, [LocalRowBringIntoView]; a vertical scroll with `.focusScrollAnchor`, its anchor, [focusAnchorSpec]). The tree under it is the same either way, so a touch or a key changes no composition but this value.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable

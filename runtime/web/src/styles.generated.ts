@@ -1665,8 +1665,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @property --bl-voice-dark{syntax: "<color>"; inherits: false; initial-value: black;}
 :where(.bl-alia-voiced){position:relative;isolation:isolate}
 .bl-alia-voiced.bl-alia-voiced:not(#bl-alia-unlit)::after{content:"";position:absolute;inset:auto;left:50%;top:50%;z-index:-1;box-sizing:border-box;width:var(--bl-voice-w, 0px);height:var(--bl-voice-h, 0px);aspect-ratio:auto;margin:0;padding:0;border:0 solid transparent;border-radius:0;pointer-events:none;translate:-50% -50%;transform:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:none;mask:none;border-image-source:var(--bl-voice-image, none);border-image-slice:0 fill;border-image-width:0;border-image-outset:var(--bl-voice-pad, 0px);border-image-repeat:stretch}
-/*needs:bl-skeleton*/@keyframes bl-skeleton-pulse{from{opacity:1}to{opacity:0.4}}
-.bl-skeleton{display:block;flex:none;box-sizing:border-box;background:var(--muted);border-radius:8px;animation:bl-skeleton-pulse 750ms linear infinite alternate}
+/*needs:bl-skeleton*/@keyframes bl-skeleton-in{from{background-color:transparent}}
+@keyframes bl-skeleton-pulse{from{opacity:1}to{opacity:0.4}}
+.bl-skeleton{display:block;flex:none;box-sizing:border-box;background:var(--muted);border-radius:8px;animation:bl-skeleton-in 160ms cubic-bezier(0.455,0.03,0.515,0.955),bl-skeleton-pulse 750ms linear infinite alternate}
 .bl-skeleton-circle{border-radius:9999px}
 .bl-skeleton-pill{border-radius:9999px}
 .bl-skeleton-text{border-radius:4px;height:1lh}
@@ -2072,6 +2073,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-z[data-alignment=top-trailing],.bl-z[data-alignment=topTrailing]{place-items:start end}
 .bl-z[data-alignment=bottom-leading],.bl-z[data-alignment=bottomLeading]{place-items:end start}
 .bl-z[data-alignment=bottom-trailing],.bl-z[data-alignment=bottomTrailing]{place-items:end end}
+[data-focus-scroll-anchor] :focus-visible{scroll-margin-block:var(--bl-focus-anchor-start, 0px) var(--bl-focus-anchor-end, 0px)}
 .bl-scroll-area{gap:0;box-sizing:border-box;min-height:0;height:auto;flex:1 1 auto}
 .bl-scroll-area>*{flex-shrink:0}
 .bl-scroll-area-horizontal{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;align-items:center;max-width:100%}

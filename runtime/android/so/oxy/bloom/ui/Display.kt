@@ -70,6 +70,19 @@ private val LocalShimmer = staticCompositionLocalOf<State<Float>?> { null }
 private const val SHIMMER_DURATION = 1500
 private const val SHIMMER_MIN = 0.4f
 
+/**
+ * A skeleton's entrance: 0 to 1 on [SkeletonMotion.appear] (the `fade` motion) as it first appears, read in its layer (its layout is whole
+ * from its first frame, only its opacity moves); 1 at once with the system's animations off.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun rememberSkeletonEntrance(): State<Float> {
+  val shown = androidx.compose.runtime.remember {
+    androidx.compose.animation.core.Animatable(if (android.animation.ValueAnimator.areAnimatorsEnabled()) 0f else 1f)
+  }
+  androidx.compose.runtime.LaunchedEffect(Unit) { shown.animateTo(1f, SkeletonMotion.appear) }
+  return shown.asState()
+}
+
 @Composable @androidx.compose.ui.UiComposable
 private fun rememberShimmer(): State<Float> =
   rememberInfiniteTransition(label = "skeleton").animateFloat(
@@ -82,7 +95,7 @@ private fun rememberShimmer(): State<Float> =
 /**
  * `Skeleton("circle")`: a shape of what is loading, `text`, `circle`, `pill` or `box`, sized by its
  * frame (a `text` line by its font's line: `.font(…)` names the font, `.leading(…)` the line's own height).
- * Decorative: a `SkeletonGroup` announces what loads.
+ * Decorative: a `SkeletonGroup` announces what loads. It fades in as it first appears (`fade`, [rememberSkeletonEntrance]).
  */
 @Composable @androidx.compose.ui.UiComposable
 fun Skeleton(
@@ -93,6 +106,8 @@ fun Skeleton(
 ) {
   // The shimmer's opacity is read in the layer (draw), not here: it changes every frame, and a skeleton must not recompose for that.
   val shimmer = LocalShimmer.current ?: rememberShimmer()
+  // In a group the group fades in as one; alone, the shape does.
+  val entrance = if (LocalShimmer.current == null) rememberSkeletonEntrance() else null
   val form = when (shape) {
     "circle" -> CircleShape
     "pill" -> RoundedCornerShape(percent = 50)
@@ -108,15 +123,24 @@ fun Skeleton(
     else -> Font.body.lineHeight.value
   }
   val line = if (shape == "text") Modifier.height(lineHeight.dp) else Modifier
-  Box(modifier.then(line).graphicsLayer { alpha = shimmer.value }.clip(form).background(Colors.mutedFill).clearAndSetSemantics { })
+  Box(
+    modifier.then(line)
+      .graphicsLayer { alpha = shimmer.value * (entrance?.value ?: 1f) }
+      .clip(form)
+      .background(Colors.mutedFill)
+      .clearAndSetSemantics { },
+  )
 }
 
-/** `SkeletonGroup { … }`: the shapes of what is loading, announced once as `label`, pulsing together. */
+/** `SkeletonGroup { … }`: the shapes of what is loading, announced once as `label`, pulsing together and fading in as one. */
 @Composable @androidx.compose.ui.UiComposable
 fun SkeletonGroup(label: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
   val shimmer = rememberShimmer()
+  val entrance = rememberSkeletonEntrance()
   CompositionLocalProvider(LocalShimmer provides shimmer) {
-    Column(modifier.semantics(mergeDescendants = true) { contentDescription = label ?: "Loading" }) { content() }
+    Column(
+      modifier.graphicsLayer { alpha = entrance.value }.semantics(mergeDescendants = true) { contentDescription = label ?: "Loading" },
+    ) { content() }
   }
 }
 

@@ -266,3 +266,68 @@ fn focused_binds_a_view_value_s_focus() {
     assert!(problems.is_empty(), "{problems:?}");
     assert!(kotlin.contains(".bloomFocused(Binding({ first }, { first = it }))"), "{kotlin}");
 }
+
+/// `.focusScrollAnchor(…)` (`docs/tv.mdx` §2): a vertical scroll's own place for the focused view while keys drive the app, Compose's
+/// `BringIntoViewSpec` set on that scroll alone. `third` is the page's pivot, `center` the middle, `bottom` the view's foot at the
+/// scroll's foot past a TV's overscan (Instagram TV's profile grid); touch, and the scrolls inside it, keep theirs.
+#[test]
+fn focus_scroll_anchor_sets_the_scrolls_spec() {
+    let (kotlin, problems) = kotlin_of(
+        "public struct Rows: View {\n  var body: some View {\n    VStack {\n      ScrollView { Text(\"page\") }.focusScrollAnchor(.bottom)\n      ScrollArea { Text(\"area\") }.focusScrollAnchor(.center)\n      ScrollArea { Text(\"plain\") }\n    }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(kotlin.contains("focusScrollAnchor = FocusScrollAnchor.bottom"), "{kotlin}");
+    assert!(kotlin.contains("focusScrollAnchor = FocusScrollAnchor.center"), "{kotlin}");
+    assert_eq!(kotlin.matches("focusScrollAnchor =").count(), 2, "{kotlin}");
+
+    let focus = runtime("Focus.kt");
+    assert!(focus.contains("enum class FocusScrollAnchor { third, center, bottom }"), "{focus}");
+    let distance = &focus[focus.find("internal fun focusScrollDistance(").expect("focusScrollDistance")..];
+    let distance = &distance[..distance.find("\n}\n").expect("its end")];
+    // `third` is the page's pivot; a view longer than the scroll shows from its start; `center` the middle; `bottom` the foot past the
+    // overscan's share of the scroll.
+    assert!(
+        distance.contains(
+            "anchor == FocusScrollAnchor.third -> FocusPivot.calculateScrollDistance(offset, size, containerSize)"
+        ),
+        "{distance}"
+    );
+    assert!(distance.contains("size > containerSize -> offset"), "{distance}");
+    assert!(
+        distance.contains("anchor == FocusScrollAnchor.center -> offset + size / 2f - containerSize / 2f"),
+        "{distance}"
+    );
+    assert!(distance.contains("val room = TvScreen.overscan * containerSize"), "{distance}");
+    assert!(
+        distance
+            .contains("if (size > containerSize - room) offset else offset + size - (containerSize - room)"),
+        "{distance}"
+    );
+    // Only while keys drive the app: the page's spec is then the pivot; under touch the scroll keeps the platform's.
+    let spec = &focus[focus.find("internal fun focusAnchorSpec(").expect("focusAnchorSpec")..];
+    assert!(spec.contains("outer !== FocusPivot -> outer"), "{spec}");
+
+    // Both vertical scrolls set it on their own scroll and give their content the page's again.
+    let views = runtime("Views.kt");
+    assert_eq!(
+        views.matches("LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, ").count(),
+        2,
+        "ScrollView and ScrollArea: {views}"
+    );
+    let area = &views[views.find("fun ScrollArea(").expect("ScrollArea")..];
+    let column = &area[area.find("} else {").expect("the vertical branch")..];
+    let column = &column[..column.find("\n}\n").expect("its end")];
+    assert!(column.contains("LocalBringIntoViewSpec provides outer,"), "{column}");
+    let scroll = &views[views.find("fun ScrollView(").expect("ScrollView")..];
+    let scroll = &scroll[..scroll.find("\n}\n").expect("its end")];
+    assert_eq!(
+        scroll.matches("LocalBringIntoViewSpec provides outerFocusSpec").count(),
+        2,
+        "content and inset: {scroll}"
+    );
+    assert_eq!(
+        scroll.matches("focusScrollAnchor = focusScrollAnchor").count(),
+        2,
+        "the refreshing scrolls: {scroll}"
+    );
+}

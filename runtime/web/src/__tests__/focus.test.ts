@@ -7,12 +7,15 @@ import {
   focusedBinding,
   m$defaultFocus,
   m$focusable,
+  m$focusScrollAnchor,
   m$focusSection,
   m$onExitCommand,
   m$onFocusChange,
   m$onMoveCommand,
   m$onPlayPauseCommand,
 } from '../focus';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { $signal, root } from '../reactive';
 
 const drawn: (() => void)[] = [];
@@ -160,4 +163,58 @@ test('.focused($on) on any view: the focus writes it, and setting it focuses the
   await new Promise((done) => setTimeout(done, 20));
   expect(document.activeElement).toBe(first);
   expect(other()).toBe(false);
+});
+
+describe('.focusScrollAnchor()', () => {
+  function region(anchor: 'third' | 'center' | 'bottom') {
+    const scroll = draw(() => {
+      const e = document.createElement('div');
+      e.append(button('row'));
+      document.body.append(e);
+      return m$focusScrollAnchor(e, anchor);
+    });
+    const row = scroll.firstElementChild as HTMLButtonElement;
+    const calls: ScrollIntoViewOptions[] = [];
+    row.scrollIntoView = ((options: ScrollIntoViewOptions) => calls.push(options)) as never;
+    return { scroll, row, calls };
+  }
+
+  /** `row`'s focus, from a key or from a pointer (`:focus-visible`). */
+  function focusFrom(row: HTMLElement, key: boolean) {
+    const matches = row.matches.bind(row);
+    row.matches = (selector: string) => (selector === ':focus-visible' ? key : matches(selector));
+    row.focus();
+  }
+
+  test("a key's focus aligns the view to the anchor's edge, its room the CSS's from the spec's tv", () => {
+    const bottom = region('bottom');
+    expect(bottom.scroll.dataset.focusScrollAnchor).toBe('bottom');
+    // The foot: 5 % of the screen above it; a third: its top 30 % down.
+    expect(bottom.scroll.style.getPropertyValue('--bl-focus-anchor-end')).toBe('5vh');
+    expect(bottom.scroll.style.getPropertyValue('--bl-focus-anchor-start')).toBe('0px');
+    focusFrom(bottom.row, true);
+    expect(bottom.calls).toEqual([{ block: 'end', inline: 'nearest' }]);
+
+    const center = region('center');
+    focusFrom(center.row, true);
+    expect(center.calls).toEqual([{ block: 'center', inline: 'nearest' }]);
+
+    const third = region('third');
+    expect(third.scroll.style.getPropertyValue('--bl-focus-anchor-start')).toBe('30vh');
+    focusFrom(third.row, true);
+    expect(third.calls).toEqual([{ block: 'start', inline: 'nearest' }]);
+  });
+
+  test("a pointer's focus moves nothing", () => {
+    const { row, calls } = region('bottom');
+    focusFrom(row, false);
+    expect(calls).toEqual([]);
+  });
+
+  test('the CSS keeps the room on a focused view inside an anchored scroll', () => {
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain(
+      '[data-focus-scroll-anchor] :focus-visible { scroll-margin-block: var(--bl-focus-anchor-start, 0px) var(--bl-focus-anchor-end, 0px); }',
+    );
+  });
 });

@@ -1822,6 +1822,16 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .top }
   }
 
+  /// `focusScrollAnchor`: 3 token(s).
+  public enum FocusScrollAnchor: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
+    case third = "third"
+    case center = "center"
+    case bottom = "bottom"
+
+    /// A token written as its string (`.spacing("xs")`), which the checker has validated.
+    public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .third }
+  }
+
   /// `followButtonSize`: 3 token(s).
   public enum FollowButtonSize: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case sm = "sm"

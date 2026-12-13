@@ -67,6 +67,9 @@ public struct ScrollView<Content: View>: View {
   /// `.keyboardTaps(.handled)`: React Native's `keyboardShouldPersistTaps`. A UIKit scroll view always hands a tap to what is under
   /// it while the keyboard is up, so every value draws the same.
   public func keyboardTaps(_ value: Tokens.KeyboardTaps) -> Self { self }
+  /// `.focusScrollAnchor(.bottom)`: where Android and the web hold the view a key's focus is on (`docs/tv.mdx` §2); iOS and tvOS take
+  /// the system's focus scrolling.
+  public func focusScrollAnchor(_ value: Tokens.FocusScrollAnchor) -> Self { self }
 }
 
 /// The content's frame in the scroll's space (nil: nobody listens), for `.onEndReached`.
@@ -231,6 +234,8 @@ public struct ScrollArea<Content: View>: View {
   public func scrollDismissesKeyboard(_ value: Tokens.KeyboardDismiss) -> Self { var s = self; s.dismissal = value; return s }
   /// `.restorationKey(id)`: the web's scroll restored by key; a SwiftUI scroll keeps its offset while its view lives.
   public func restorationKey(_ key: String) -> Self { self }
+  /// `.focusScrollAnchor(.bottom)`: where Android and the web hold the view a key's focus is on; iOS and tvOS take the system's.
+  public func focusScrollAnchor(_ value: Tokens.FocusScrollAnchor) -> Self { self }
   /// `.scrollbarSide(…)`, `.size(…)`: a desktop scrollbar's; the system's indicator is drawn.
   public func scrollbarSide(_ side: Tokens.ScrollbarSide) -> Self { self }
   public func size(_ size: Tokens.ScrollbarSize) -> Self { self }

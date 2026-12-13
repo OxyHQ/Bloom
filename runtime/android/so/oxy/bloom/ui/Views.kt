@@ -441,6 +441,9 @@ fun ScrollArea(
   // `.restorationKey("feed")`: the offset is kept under this key (saved with the screen's state, so it comes back with the screen
   // and across a restart of the process), not under the call's place in the tree.
   restorationKey: String? = null,
+  // `.focusScrollAnchor(.bottom)`: where this scroll, vertical, holds the view the D-pad's focus is on while keys drive the app
+  // ([FocusScrollAnchor]); a third of its length from its top when none is named, as every page's.
+  focusScrollAnchor: FocusScrollAnchor? = null,
   content: @Composable () -> Unit,
 ) {
   val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
@@ -466,8 +469,18 @@ fun ScrollArea(
   } else {
     // On a TV, the sections it scrolls read its box to dim the ones its edges cut ([PageViewport]).
     val page = if (LocalTv.current) remember { PageViewport() } else null
-    Column(modifier.pageViewport(page).verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
-      androidx.compose.runtime.CompositionLocalProvider(LocalPageViewport provides page, LocalRowFocus provides null) { content() }
+    // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
+    val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    androidx.compose.runtime.CompositionLocalProvider(
+      androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outer),
+    ) {
+      Column(modifier.pageViewport(page).verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer,
+          LocalPageViewport provides page,
+          LocalRowFocus provides null,
+        ) { content() }
+      }
     }
   }
 }
@@ -504,6 +517,7 @@ private class ChromePadding(
 }
 
 /** `ScrollView { … }`: a vertical scroll of a column. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable @androidx.compose.ui.UiComposable
 fun ScrollView(
   modifier: Modifier = Modifier,
@@ -533,11 +547,13 @@ fun ScrollView(
   onRefresh: (() -> Unit)? = null,
   // `onPull`: the app's own indicator, told the pull's progress ([PullToRefresh]); the scroll draws no disc then.
   onPull: ((Double) -> Unit)? = null,
+  // `.focusScrollAnchor(.bottom)`: where it holds the view the D-pad's focus is on while keys drive the app, as for [ScrollArea].
+  focusScrollAnchor: FocusScrollAnchor? = null,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier = modifier, onPull = onPull) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, content = content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, refreshable, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, content = content)
     }
     return
   }
@@ -551,7 +567,7 @@ fun ScrollView(
         try { action() } finally { refreshing = false }
       }
     }, modifier) {
-      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, content = content)
+      ScrollView(Modifier, insetEdge, inset, insetSpacing, contentModifier, contentSpacing, contentAlignment, contentGrows, restorationKey, null, onEndReached, endThreshold, focusScrollAnchor = focusScrollAnchor, content = content)
     }
     return
   }
@@ -602,6 +618,11 @@ fun ScrollView(
   val density = androidx.compose.ui.platform.LocalDensity.current
   val insetSpacingPx = with(density) { insetSpacing.roundToPx() }
   val room: () -> Int = { if (inset == null) 0 else insetHeight.intValue + insetSpacingPx }
+  // Its own anchor for the focus ([focusAnchorSpec]); its content reads the page's again.
+  val outerFocusSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+  androidx.compose.runtime.CompositionLocalProvider(
+    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides focusAnchorSpec(focusScrollAnchor, outerFocusSpec),
+  ) {
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
     // A Box's layout that measures the pinned view first: its height is written as it is measured, so the content's ends keep clear of it in the
     // same pass, from the first frame (a height told after layout reached them a frame late).
@@ -614,7 +635,11 @@ fun ScrollView(
         LargeTitleRow(LocalScreenScroll.current?.offset === offset)
         // The box's height is the floor of the content's: the constraint says it, nothing is measured after the fact.
         // On a TV, the sections it scrolls read its box ([PageViewport]); a row around the scroll is not theirs.
-        androidx.compose.runtime.CompositionLocalProvider(LocalPageViewport provides page, LocalRowFocus provides null) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerFocusSpec,
+          LocalPageViewport provides page,
+          LocalRowFocus provides null,
+        ) {
           Column(
             Modifier.fillMaxWidth().then(if (contentGrows) Modifier.weight(1f, fill = true) else Modifier).then(contentModifier),
             verticalArrangement = Arrangement.spacedBy(contentSpacing),
@@ -641,7 +666,9 @@ fun ScrollView(
               layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             },
         ) {
-          inset()
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outerFocusSpec,
+          ) { inset() }
         }
       }
     }, modifier = modifier.fillMaxSize()) { measurables, constraints ->
@@ -657,6 +684,7 @@ fun ScrollView(
         }
       }
     }
+  }
   }
 }
 
