@@ -33,8 +33,9 @@ derived source file names its origin in its header.
                                 NOTICE)              request.
   Remix Icon 4.5.0              Apache-2.0           runtime/icons/remix/ (search,
                                 (full text:          send, the fediverse, the
-                                runtime/icons/       quill) and the glyph set
-                                remix/LICENSE)       written from it
+                                runtime/icons/       quill, more, verified) and
+                                remix/LICENSE)       the glyph set written
+                                                     from it
   Material Symbols              Apache-2.0           runtime/icons/material/
                                 (full text:          and the glyph set written
                                 runtime/icons/       from it (runtime/web/src/

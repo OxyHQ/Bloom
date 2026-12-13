@@ -1,6 +1,6 @@
 Meta icons in Bloom (runtime/icons/oxy-meta)
 
-Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart and the reply bubble)
+Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart, the reply bubble and the media icon)
 from Threads, and are credited to Meta.
 
 Oxy uses them with Meta's express permission, under Oxy's collaboration with Meta, as Oxy's owner stated on 2026-12-13:
@@ -19,7 +19,8 @@ strokes and even-odd fills baked into one path filled by the nonzero rule, on th
 
 Threads' like heart (outline and filled) and reply bubble are Bloom's former LikeIcon, LikeFillIcon and ReplyIcon (18-unit
 paths, the outline and the bubble stroked 1.8 and 1.5 wide), baked by the same code into one nonzero path each at their own size:
-threads_like.svg, threads_like.fill.svg, threads_reply.svg.
+threads_like.svg, threads_like.fill.svg, threads_reply.svg. Threads' media icon (threads_media.svg) is the composer's attach glyph
+Mention's own app drew since 2025-01 (assets/icons/media-icon.tsx), baked the same way.
 
 Stored file                       Original file
 -------------------------------   ------------------------------------------
@@ -49,8 +50,8 @@ devicephonepano.svg               devicephonepano_outline_24.svg
 directpano.svg                    directpano_outline_24.svg
 directprism.fill.svg              directprism_filled_24.svg
 directprism.svg                   directprism_outline_24.svg
-directreels.fill.svg              directreels_filled_24.svg
-directreels.svg                   directreels_outline_24.svg
+direct_clip.fill.svg              directreels_filled_24.svg
+direct_clip.svg                   directreels_outline_24.svg
 documentpano.svg                  documentpano_outline_24.svg
 editprism.svg                     editprism_outline_24.svg
 error.fill.svg                    error_filled_24.svg
@@ -99,12 +100,12 @@ play.fill.svg                     play_filled_24.svg
 playpano.svg                      playpano_outline_24.svg
 questionspano.svg                 questionspano_outline_24.svg
 reactionaddpano.svg               reactionaddpano_outline_24.svg
-reelsfeatures.fill.svg            reelsfeatures_filled_24.svg
-reelsgallery.svg                  reelsgallery_outline_24.svg
-reelsseriestall.fill.svg          reelsseriestall_filled_24.svg
-reelsseriestall.svg               reelsseriestall_outline_24.svg
-reelstall.fill.svg                reelstall_filled_24.svg
-reelstall.svg                     reelstall_outline_24.svg
+clip_features.fill.svg            reelsfeatures_filled_24.svg
+clip_gallery.svg                  reelsgallery_outline_24.svg
+clip_series_tall.fill.svg         reelsseriestall_filled_24.svg
+clip_series_tall.svg              reelsseriestall_outline_24.svg
+clip_tall.fill.svg                reelstall_filled_24.svg
+clip_tall.svg                     reelstall_outline_24.svg
 reportprism.svg                   reportprism_outline_24.svg
 resharecheckpano.svg              resharecheckpano_outline_24.svg
 resharepano.fill.svg              resharepano_filled_24.svg

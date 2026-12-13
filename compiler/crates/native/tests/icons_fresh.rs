@@ -98,7 +98,7 @@ fn the_chat_toolbar_glyphs_are_in_the_set() {
         ("phone", "GlyphCall"),
         ("moreVertical", "GlyphMoreVert"),
         ("phoneFill", "GlyphCallFill"),
-        ("more", "GlyphMetaMorehorizontalpano"),
+        ("more", "GlyphRemixMore"),
     ] {
         let line = icons
             .lines()
