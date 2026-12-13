@@ -1,0 +1,19 @@
+---
+package: '@oxy.so/bloom-language-compiler'
+bump: minor
+section: Added
+---
+
+- The app's screensaver ([Screensaver](docs/screensaver.mdx)): `"screensaver": { "screen": "screensaver/index.bloom", "idle": 300,
+  "system": true }` in bloom.json's `app` (`Screensaver(screen:idle:system:)` in `App(…)`), a file declaring
+  `public struct Screensaver: View`. The app's own host draws it full screen after `idle` seconds (60 at least, 300 by default) with
+  no input while the app is in front and nothing keeps it awake, on Android (TV, phone and tablet), the web and iOS; any input wakes
+  it and is swallowed with the rest of its key or press, and the app is where it was, its focus included. With `system: true` the same
+  view is an Android dream (Android TV's screensavers, a phone or tablet while it charges or is docked). The setting's mistakes are
+  B0811, the screen's B0870. A development build shows it on `adb shell am start -n <id>/.MainActivity --ez bloom.screensaver true`
+  (Android) or `__bloomScreensaver.show()` (the web).
+- `.keepAwake()`: while the view is drawn the screen stays on and the screensaver waits. `.burnInDrift()`: the view moves a few points
+  along a slow figure eight (`spec.screensaver`). `@Environment(\.screensaver)`: the standard library's `ScreensaverContext?`, which
+  host draws the screensaver, `none` outside one.
+- Android: every key, touch, pointer and wheel of the app's windows goes through one entry, `BloomInput`, before the views and the
+  shortcuts.

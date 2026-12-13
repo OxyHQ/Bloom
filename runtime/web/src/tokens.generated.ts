@@ -35,3 +35,5 @@ export const scrim: { readonly color: string; readonly alpha: number; readonly b
 export const concentric = (outer: number, inset: number): number => (outer >= 9999 ? outer : Math.max(0, outer - inset));
 /** An Avatar's diameter with no `.size` (`spec.nodes.avatar.defaults.size`, `xl`): Android's and iOS's `avatarDefaultSize` are the same rung. */
 export const avatarDefaultSize = 40;
+/** A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it when the app says none, and `.burnInDrift()`'s path (its reach in points, one loop in seconds). Android's `ScreensaverSpec` and iOS's are the same. */
+export const screensaver = { idle: 300, driftAmplitude: 8, driftPeriod: 120 } as const;

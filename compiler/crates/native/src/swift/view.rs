@@ -188,7 +188,7 @@ impl Emitter<'_> {
                                     && let [only] = path.as_mut_slice()
                                     && matches!(
                                         only.name.as_str(),
-                                        "disabled" | "controlSize" | "buttonStyle" | "locale"
+                                        "disabled" | "controlSize" | "buttonStyle" | "locale" | "screensaver"
                                     )
                                 {
                                     only.name = format!("bloom{}", crate::upper_first(&only.name));

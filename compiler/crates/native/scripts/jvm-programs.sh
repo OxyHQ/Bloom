@@ -132,6 +132,8 @@ bash "$HERE/scripts/plot-motion-conformance.sh" || status=1
 bash "$HERE/scripts/dialog-actions-conformance.sh" || status=1
 # A text's roll timing (content-transition.ts's reading of a view's `.animation`).
 bash "$HERE/scripts/roll-timing-conformance.sh" || status=1
+# The in-app screensaver's clock and input rules, and `.burnInDrift()`'s path (docs/screensaver.mdx, the web's screensaver.test.ts).
+bash "$HERE/scripts/screensaver-idle-conformance.sh" || status=1
 # The runtime's character kinds (isLetter, isWhitespace, … on code points) against their regexes.
 bash "$HERE/scripts/character-kinds-conformance.sh" || status=1
 # Whether a text is only emoji, and how many (String.onlyEmojiCount), against the corpus every platform reads.

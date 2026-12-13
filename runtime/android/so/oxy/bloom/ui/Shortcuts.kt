@@ -7,7 +7,7 @@
 //
 // The compiler emits `BloomShortcut(key, command =, control =, option =, shift =, global =, textFields =) { press }` beside the
 // view. It registers while the view is composed and lets go when it leaves, so nothing is removed by hand. The generated
-// `MainActivity` hands every key to [BloomShortcuts.dispatch] before the views see it:
+// `MainActivity` hands every key to `BloomInput.key` (`Screensaver.kt`), and so to [BloomShortcuts.dispatch], before the views see it:
 //
 // - **The key.** A character (`"k"`, `","`, `"/"`) is the key's own, whatever the layout's shift state: it is read as the character
 //   the key types with no modifier held; a named key is `"escape"`, `"enter"`, `"up"`, `"down"`, `"left"`, `"right"`, `"tab"`,
@@ -113,7 +113,6 @@ object BloomShortcuts {
    * Only a key going down, never a repeat.
    */
   fun dispatch(activity: Activity, event: KeyEvent): Boolean {
-    BloomFocusStart.saw(event)
     if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0 || entries.isEmpty()) return false
     if (isDpadNavigation(event)) return false
     val key = keyOf(event) ?: return false

@@ -43,6 +43,8 @@ object PresentationWindow {
 
   /** Makes [window] edge to edge, its bars transparent and their glyphs light over a light backdrop ([lightBars]) or dark ones. */
   fun edgeToEdge(window: Window, view: View, lightBars: Boolean) {
+    // Its input counts for the app's screensaver, which also takes what wakes it (`Screensaver.kt`).
+    BloomInput.observe(window)
     window.attributes = window.attributes.also(::layout)
     WindowCompat.setDecorFitsSystemWindows(window, false)
     @Suppress("DEPRECATION")

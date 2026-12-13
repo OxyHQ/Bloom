@@ -35,6 +35,7 @@ import { type Frame, length, m$aspectRatio, m$frame } from './modifiers';
 import type { BloomElement } from './nodes';
 import { Observable } from './observable';
 import { $derive, $r, $v, isGetter, onCleanup, untrack, type Value } from './reactive';
+import { keepAwakeHold } from './screensaver';
 import { inSharedMove } from './shared-element';
 import {
   claimSession,
@@ -803,6 +804,9 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   // The player drawn now: replaced when the source gives another one.
   let model: VideoModel = new OwnedPlayer('');
   let element: HTMLVideoElement | null = null;
+  // While it plays the screen stays on and the app's screensaver waits (`screensaver.ts`): a video is watched, not idle.
+  const awake = keepAwakeHold();
+  onCleanup(awake.release);
   let nativeControls = false;
   let pip = true;
   // `.startsPictureInPictureAutomatically`: Chromium's `autopictureinpicture`, floating on its own as the reader leaves while it plays.
@@ -981,6 +985,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     [VIDEO_PAINTED]: frame,
     playing: () => {
       setWaiting(false);
+      awake.set(true);
       frame();
     },
     canplay: () => {
@@ -988,9 +993,13 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       frame();
     },
     seeked: () => setWaiting(false),
-    pause: () => setWaiting(false),
+    pause: () => {
+      setWaiting(false);
+      awake.set(false);
+    },
     ended: () => {
       setWaiting(false);
+      awake.set(false);
       ended = true;
       chrome?.sync();
       void onEnd?.();
@@ -1035,6 +1044,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       if (element.readyState >= 1) events.loadedmetadata?.(new Event('loadedmetadata'));
       frame();
     }
+    // The view that shows the player holds the screen while it plays.
+    awake.set(!!element && !element.paused && !element.ended);
     showPoster();
     chrome?.attach(element);
   };

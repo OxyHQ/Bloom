@@ -140,7 +140,10 @@ let package = Package(
     .package("BloomUI", path: "$C/ui"),
     .package("BloomSocial", path: "$C/ui/social"),
   ],
-  app: App(id: "so.bloom.uibench", version: "0.1.0", build: 1, displayName: "UIBench", tv: TV(banner: "tv-banner.png")),
+  app: App(
+    id: "so.bloom.uibench", version: "0.1.0", build: 1, displayName: "UIBench", tv: TV(banner: "tv-banner.png"),
+    screensaver: Screensaver(screen: "Sources/UIBench/Screensaver.bloom", idle: 300, system: true)
+  ),
   targets: [.app("UIBench", path: "Sources/UIBench", dependencies: ["BloomUI", "BloomSocial"])]
 )
 EOF
@@ -179,6 +182,18 @@ EOF
     printf '        }\n      }\n'
     printf '    }\n  }\n}\n'
   } > "$dir/Sources/UIBench/App.bloom"
+  # A screensaver drawn by the app's host and as the system's (docs/screensaver.mdx): the activity's host and the dream compile here.
+  cat > "$dir/Sources/UIBench/Screensaver.bloom" <<'SCREENSAVER'
+public struct Screensaver: View {
+  @Environment(\.screensaver) private var screensaver
+  public var body: some View {
+    VStack {
+      Text(screensaver?.host == .system ? "system" : "app").burnInDrift()
+    }
+    .keepAwake()
+  }
+}
+SCREENSAVER
   echo "$dir"
 }
 

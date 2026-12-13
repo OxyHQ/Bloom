@@ -10122,3 +10122,55 @@ button.bl-heatmap-cell:focus-visible {
   color: var(--muted-foreground);
 }
 /*end*/
+/* The app's screensaver (`screensaver.ts`, docs/screensaver.mdx): its layer over the whole page, the host's own overlay (the one fixed
+   layer Bloom draws), in the page's colour, its view laid out in flow inside it. */
+/*needs:bl-screensaver*/
+.bl-screensaver {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bloom-page, var(--background));
+  color: var(--foreground);
+}
+.bl-screensaver > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/*end*/
+/* `.burnInDrift()`: a slow figure eight through the view's own place (x the reach, y half of it), one loop a period, so a still picture
+   never marks a screen. `translate`, so the view's own transform stays its own. */
+/*needs:bl-burn-in-drift*/
+.bl-burn-in-drift {
+  animation: bl-burn-in-drift var(--bl-drift-period, 120s) linear infinite;
+}
+@keyframes bl-burn-in-drift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  12.5% {
+    translate: calc(var(--bl-drift) * 0.7071) calc(var(--bl-drift) * 0.5);
+  }
+  25% {
+    translate: var(--bl-drift) 0;
+  }
+  37.5% {
+    translate: calc(var(--bl-drift) * 0.7071) calc(var(--bl-drift) * -0.5);
+  }
+  50% {
+    translate: 0 0;
+  }
+  62.5% {
+    translate: calc(var(--bl-drift) * -0.7071) calc(var(--bl-drift) * 0.5);
+  }
+  75% {
+    translate: calc(var(--bl-drift) * -1) 0;
+  }
+  87.5% {
+    translate: calc(var(--bl-drift) * -0.7071) calc(var(--bl-drift) * -0.5);
+  }
+}
+/*end*/
