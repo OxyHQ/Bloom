@@ -54,7 +54,6 @@ const context = await b.newContext({
 const p = await context.newPage();
 const logs = [];
 p.on('pageerror', (e) => logs.push(e.message));
-const cdp = await context.newCDPSession(p);
 await p.goto(`http://localhost:${port}/`);
 
 /** Starts watching a turn: the page in front, the pager's scroll each frame, and the node each page draws now. */
@@ -129,16 +128,11 @@ await watch();
 await tap(40, 300);
 await p.waitForTimeout(1500);
 await judge("a tap back from a person's first story", -1);
-// A swipe: Mo to Inés.
+// A swipe: Mo to Inés. Headless Chromium turns no synthetic touch gesture into a scroll; the pager's own scroll, as a trackpad's
+// sideways wheel moves it, is the same snap and the same settle.
 await watch();
-await cdp.send('Input.synthesizeScrollGesture', {
-  x: 300,
-  y: 400,
-  xDistance: -250,
-  yDistance: 0,
-  gestureSourceType: 'touch',
-  speed: 1500,
-});
+await p.mouse.move(300, 400);
+await p.mouse.wheel(260, 0);
 await p.waitForTimeout(1500);
 await judge('a swipe', 1);
 // The arrow key through Inés's stories, then past her last: Inés to Theo.
