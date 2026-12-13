@@ -288,7 +288,8 @@ export function startScreensaver(
       const key = (event as KeyboardEvent).code || (event as KeyboardEvent).key;
       if (
         type === 'keydown' &&
-        (browsing.has(key) || (directional(event as KeyboardEvent) && inside(event)))
+        ((browsing.has(key) && (event as KeyboardEvent).repeat) ||
+          (directional(event as KeyboardEvent) && inside(event)))
       )
         return void browsing.add(key);
       if (type === 'keyup' && browsing.delete(key)) return;
@@ -303,10 +304,11 @@ export function startScreensaver(
     }
     if (type === 'keydown' || type === 'keyup') {
       const key = (event as KeyboardEvent).code || (event as KeyboardEvent).key;
-      if (keys.has(key)) {
-        if (type === 'keyup') keys.delete(key);
-        swallow(event);
-      }
+      if (!keys.has(key)) return;
+      // The waking key's repeats and its up are swallowed; a new press of it is the page's, though its up never came.
+      if (type === 'keydown' && !(event as KeyboardEvent).repeat) return void keys.delete(key);
+      if (type === 'keyup') keys.delete(key);
+      swallow(event);
       return;
     }
     if (type === 'pointerdown' || type === 'mousedown' || type === 'touchstart') {

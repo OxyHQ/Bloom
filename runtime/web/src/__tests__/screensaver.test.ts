@@ -52,8 +52,15 @@ function key(
   type: 'keydown' | 'keyup',
   code: string,
   target: EventTarget = document.body,
+  repeat = false,
 ): KeyboardEvent {
-  const event = new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true });
+  const event = new KeyboardEvent(type, {
+    code,
+    key: code,
+    repeat,
+    bubbles: true,
+    cancelable: true,
+  });
   target.dispatchEvent(event);
   return event;
 }
@@ -109,12 +116,24 @@ test('the key that wakes it is swallowed, down and up, and the next reaches the 
   expect(down.defaultPrevented).toBe(true);
   expect(layer()).toBeNull();
   // Held: its repeats are the waking key's too.
-  key('keydown', 'Enter');
+  key('keydown', 'Enter', document.body, true);
   key('keyup', 'Enter');
   expect(heard).toEqual([]);
   key('keydown', 'Enter');
   key('keyup', 'Enter');
   expect(heard).toEqual(['keydown:Enter', 'keyup:Enter']);
+});
+
+test("a new press of the waking key is the page's, though its up never came", async () => {
+  const heard: string[] = [];
+  document.body.addEventListener('keydown', (event) => heard.push(event.key));
+  await start();
+  await wait(IDLE);
+  key('keydown', 'Enter');
+  expect(layer()).toBeNull();
+  // No up: the next press of Enter reaches the page.
+  key('keydown', 'Enter');
+  expect(heard).toEqual(['Enter']);
 });
 
 test('the press that wakes it is swallowed to its click, and the page keeps its focus', async () => {

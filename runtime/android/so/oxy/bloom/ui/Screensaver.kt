@@ -148,7 +148,7 @@ object BloomScreensaver {
   fun input(event: KeyEvent): Boolean {
     // The volume keys are the system's (the sound, the TV's own): they neither wake it nor count.
     if (event.keyCode in SYSTEM_KEYS) return false
-    val kind = if (event.action == KeyEvent.ACTION_UP) IdleInput.keyUp else IdleInput.keyDown
+    val kind = keyKind(event)
     return input(kind, event.keyCode)
   }
 
@@ -207,7 +207,7 @@ object BloomScreensaver {
    */
   internal fun browse(window: Window, event: KeyEvent, deliver: (KeyEvent) -> Boolean): Boolean {
     if (window !== this.window) return false
-    val kind = if (event.action == KeyEvent.ACTION_UP) IdleInput.keyUp else IdleInput.keyDown
+    val kind = keyKind(event)
     val directional = event.hasNoModifiers() && event.keyCode in DIRECTIONS
     if (!clock.offers(kind, event.keyCode, directional)) return false
     val taken = deliver(event)
@@ -255,6 +255,13 @@ object BloomScreensaver {
     } finally {
       clock.leave()
     }
+  }
+
+  /** A key as the clock reads it: down (a new press), a repeat of one held, or up. */
+  private fun keyKind(event: KeyEvent): IdleInput = when {
+    event.action == KeyEvent.ACTION_UP -> IdleInput.keyUp
+    event.repeatCount > 0 -> IdleInput.keyRepeat
+    else -> IdleInput.keyDown
   }
 
   private const val DEBUG_EXTRA = "bloom.screensaver"

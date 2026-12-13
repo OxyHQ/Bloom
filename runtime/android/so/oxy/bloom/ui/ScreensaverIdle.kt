@@ -5,8 +5,11 @@ package so.oxy.bloom.ui
 
 /** One input the app's windows saw, as the screensaver reads it. */
 enum class IdleInput {
-  /** A key went down (or repeats while held). */
+  /** A key went down: a new press of it, never the rest of one before. */
   keyDown,
+
+  /** A key held down repeats. */
+  keyRepeat,
 
   /** A key came up. */
   keyUp,
@@ -68,14 +71,19 @@ class ScreensaverIdle(var idleMs: Long) {
     if (showing) {
       showing = false
       when (kind) {
-        IdleInput.keyDown -> wakingKeys += code
+        IdleInput.keyDown, IdleInput.keyRepeat -> wakingKeys += code
         IdleInput.pressDown, IdleInput.press -> wakingPress = true
         IdleInput.keyUp, IdleInput.hover -> {}
       }
       return true
     }
     return when (kind) {
-      IdleInput.keyDown -> code in wakingKeys
+      // A new press is the app's, though the waking key's up never came (its window went away with it, and the up with the window).
+      IdleInput.keyDown -> {
+        wakingKeys.remove(code)
+        false
+      }
+      IdleInput.keyRepeat -> code in wakingKeys
       IdleInput.keyUp -> wakingKeys.remove(code)
       IdleInput.pressDown -> {
         wakingPress = false
@@ -105,10 +113,14 @@ class ScreensaverIdle(var idleMs: Long) {
 
   /**
    * Whether a key of [kind] ([code]; [directional] for an up, down, left or right key) goes to the screensaver's own screen before anything else:
-   * a directional key going down while it shows, and the repeats and the up of a key its screen took.
+   * a directional key going down while it shows, and the repeats and the up of a key its screen took (a new press of it is new).
    */
   fun offers(kind: IdleInput, code: Int, directional: Boolean): Boolean = when (kind) {
-    IdleInput.keyDown -> code in browsingKeys || (showing && directional)
+    IdleInput.keyDown -> {
+      browsingKeys.remove(code)
+      showing && directional
+    }
+    IdleInput.keyRepeat -> code in browsingKeys
     IdleInput.keyUp -> code in browsingKeys
     else -> false
   }
