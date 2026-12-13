@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 describe('FollowButton', () => {
-  it('is a subtle support switch at sm whose press writes the opposite and never reaches the row', async () => {
+  it('is a subtle accent switch at sm whose press writes the opposite and never reaches the row', async () => {
     const [following, setFollowing] = $signal(false);
     let rowPresses = 0;
     const button = draw(() =>
@@ -38,7 +38,7 @@ describe('FollowButton', () => {
     expect(button.getAttribute('role')).toBe('switch');
     expect(button.getAttribute('aria-checked')).toBe('false');
     expect(button.classList.contains('bl-button-subtle')).toBe(true);
-    expect(button.classList.contains('bl-tone-support')).toBe(true);
+    expect(button.classList.contains('bl-tone-accent')).toBe(true);
     expect(button.classList.contains('bl-button-sm')).toBe(true);
     expect([...button.querySelectorAll('.bl-follow-label')].map((l) => l.textContent)).toEqual([
       'Follow',
@@ -50,7 +50,17 @@ describe('FollowButton', () => {
     expect(following()).toBe(true);
     expect(rowPresses).toBe(0);
     expect(button.getAttribute('aria-checked')).toBe('true');
-    expect(button.classList.contains('bl-pressed')).toBe(true);
+    // Following is the neutral glass, the base every Button stands on; Follow the glass in its tint.
+    expect(button.classList.contains('bl-glass')).toBe(true);
+    expect(button.classList.contains('bl-button-glass')).toBe(true);
+    expect(button.classList.contains('bl-tone-neutral')).toBe(true);
+    expect(button.classList.contains('bl-pressed')).toBe(false);
+    setFollowing(false);
+    await settle();
+    expect(button.classList.contains('bl-button-subtle')).toBe(true);
+    expect(button.classList.contains('bl-tone-accent')).toBe(true);
+    setFollowing(true);
+    await settle();
     expect(button.getAttribute('aria-label')).toBe('Following');
     const [idle, active] = [...button.querySelectorAll<HTMLElement>('.bl-follow-label')];
     expect(idle.style.opacity).toBe('0');

@@ -327,7 +327,7 @@ export function ScrollView(...children: Child[]): BloomElement {
  * styles are the button on glass: a surface of its own, the neutral tone unless it names one.
  */
 export function Button(...content: Child[]): BloomElement {
-  return buttonNode(el('button', 'bl-button bl-material'), content);
+  return buttonNode(el('button', 'bl-button'), content);
 }
 
 /**
@@ -337,7 +337,7 @@ export function Button(...content: Child[]): BloomElement {
  * assistive technology and the keyboard. The compiler builds it in place of `Button` when the chain holds a `.link`.
  */
 export function LinkButton(...content: Child[]): BloomElement {
-  return buttonNode(el('a', 'bl-button bl-material'), content);
+  return buttonNode(el('a', 'bl-button'), content);
 }
 
 function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
@@ -393,12 +393,12 @@ function buttonNode(e: BloomElement, content: readonly Child[]): BloomElement {
   const setStyle = (v: string) => {
     style = v;
     setStyleClass(v);
-    glass = v === 'glass' || v === 'glassProminent';
-    // A glass button is Bloom's glass (`glass.ts`): its rim bends what is behind it; a press only scales it a little.
+    // One base (ADR 0015, the owner's rule of 2026-12-13): every Button but a plain one is Bloom's glass (`glass.ts`), the toolbar's, its
+    // light rim the hairline; its style and tint only choose the glass's tint and the label's ink (`nodes.css`). A plain one has no base:
+    // its glyph or label sits on what is under it (a group's island, a line of text).
+    glass = v !== 'plain';
     makeGlass(e, glass);
     e.classList.toggle('bl-surface', glass);
-    // Any other draws the flat material, but a plain one, whose glyph or label sits on what is under it.
-    e.classList.toggle('bl-material', !glass && v !== 'plain');
     if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
     else needPaint?.(style, tone);
     settleLink();

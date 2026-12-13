@@ -340,35 +340,6 @@ export function resolveCanonicalButtonPalette(
       ring: tone === 'support' ? c.secondary : tone === 'action' ? c.tertiary : c.primary,
     };
   }
-  // Outline: no fill and the theme's border, one pixel, at rest (the solid material's hairline, as Android and iOS draw it); a press or a
-  // hover lays the tone's subtle wash under its label. No shadow.
-  if (appearance === 'outline' && !colors) {
-    const wash = resolveBloomColors(c, tone, 'subtle').background;
-    const ink = tone === 'neutral' ? c.text : pair.foreground;
-    const state = (background: string): ButtonStatePaint => ({
-      background,
-      foreground: ink,
-      border: c.border,
-      gradient: null,
-      surface: false,
-    });
-    return {
-      rest: state('transparent'),
-      hover: state(wash),
-      active: state(wash),
-      disabled: {
-        background: 'transparent',
-        foreground: c.textTertiary,
-        border: c.border,
-        gradient: null,
-        surface: false,
-      },
-      disabledOpacity: 1,
-      borderWidth: 1,
-      shadow: false,
-      ring: tone === 'support' ? c.secondary : tone === 'action' ? c.tertiary : c.primary,
-    };
-  }
   const surface = appearance !== 'plain';
   const neutral = tone === 'neutral' && !colors;
   const tint =

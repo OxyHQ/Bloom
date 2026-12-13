@@ -62,9 +62,14 @@ test('no code of the glass before the new one is left in the web runtime', () =>
 
 test('every glass is one class from one function, with the theme’s tokens', () => {
   const glassButton = m$style(Button(Icon('')), 'glass');
-  const plain = m$style(Button(Text('Save')), 'solid');
+  // Every Button but a plain one is the one glass base, whatever its style (ADR 0015's one Button).
+  const styled = ['solid', 'subtle', 'outline', 'glassProminent'].map((style) =>
+    m$style(Button(Text('Save')), style),
+  );
+  const plain = m$style(Button(Text('Save')), 'plain');
   for (const e of [
     glassButton,
+    ...styled,
     ButtonGroup(Button(Text('a'))),
     m$glass(Text('g')),
     m$blur(Text('b')),
@@ -73,7 +78,7 @@ test('every glass is one class from one function, with the theme’s tokens', ()
     expect(e.classList.contains('bl-material')).toBe(false);
   }
   expect(plain.classList.contains('bl-glass')).toBe(false);
-  expect(plain.classList.contains('bl-material')).toBe(true);
+  expect(plain.classList.contains('bl-material')).toBe(false);
   const css = STYLESHEET.replace(/\s+/g, ' ');
   expect(css).toContain('--glass-body:');
   expect(css).toMatch(/\.bl-glass::before\{[^}]*backdrop-filter:var\(--glass-body\)/);

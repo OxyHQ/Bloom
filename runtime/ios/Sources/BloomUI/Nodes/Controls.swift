@@ -165,8 +165,8 @@ public struct Button<Label: View>: View {
     }
   }
 
-  /// The tone's colour role: what a solid button is painted in, a subtle one's subtle colour, a prominent glass's tint (ADR 0015:
-  /// solid, subtle and outline are the solid material, as on Android and the web; only `glass` and `glassProminent` are glass).
+  /// The tone's colour role: a prominent Button's tint, a subtle one's soft tint (ADR 0015's one Button, the owner's rule of 2026-12-13:
+  /// every style but plain is the toolbar's glass, as on Android and the web; the style and tint choose only its tint and the label's ink).
   var fillRole: Tokens.Color? {
     switch tone ?? .accent {
     case .neutral: nil
@@ -180,18 +180,21 @@ public struct Button<Label: View>: View {
     }
   }
 
+  /// The one glass base: neutral (`glass`, `outline`, the neutral tone), tinted with the tone's colour (`solid`, `glassProminent`), with its
+  /// soft colour (`subtle`), or with `.colors`' and `.inverted()`'s fill; a plain Button has none.
   var material: BloomMaterial {
+    if appearance == .plain { return .flat }
+    if let fillOverride { return .tinted(fillOverride) }
+    guard let role = fillRole else { return .glass(.regular, interactive: true) }
     switch appearance {
-    case .solid: fillRole.map(BloomMaterial.solid) ?? .solid(.card)
-    case .subtle: fillRole.map { BloomMaterial.fill(themeKey: $0.rawValue + "Subtle") } ?? .solid(.mutedFill)
-    case .outline, .plain: .flat
-    case .glassProminent: fillRole.map(BloomMaterial.glassProminent) ?? .glass(.regular, interactive: true)
-    case .glass: .glass(.regular, interactive: true)
+    case .solid, .glassProminent: return .glassProminent(role)
+    case .subtle: return .tinted(BloomColor(Tokens.Color(rawValue: role.rawValue + "Subtle") ?? role))
+    case .glass, .outline, .plain: return .glass(.regular, interactive: true)
     }
   }
 
   var inkKey: String {
-    guard let fillRole, appearance != .glass else { return "text" }
+    guard let fillRole else { return "text" }
     let prefix = fillRole.rawValue
     return prefix + ((appearance == .solid || appearance == .glassProminent) ? "Foreground" : "SubtleForeground")
   }
@@ -228,17 +231,14 @@ public struct Button<Label: View>: View {
       .frame(width: fixedWidth ?? iconWidth, height: fixedHeight ?? (iconWidth == nil ? nil : m.height))
       .frame(maxWidth: spansWidth ? .infinity : nil)
       .background {
-        if let fillOverride { shape.fill(palette.color(fillOverride)) }
-        // Chosen (`.selected`), a plain or glass Button sits on the theme's wash (ADR 0015's `.wash`).
-        else if isPressed && (appearance == .plain || appearance == .glass) { shape.fill(palette.color(BloomColor(.wash))) }
+        // Chosen (`.selected`), a Button lays the theme's wash on its glass (ADR 0015's `.wash`).
+        if isPressed { shape.fill(palette.color(BloomColor(.wash))) }
       }
       .background {
         if let decorationView, bloomSourceDecorationVisible {
           decorationView.allowsHitTesting(false).accessibilityHidden(true)
         }
       }
-      // An outline button is no fill and the theme's border (the solid material's hairline).
-      .overlay { if appearance == .outline { shape.strokeBorder(palette.color(BloomColor(.border)), lineWidth: 1) } }
       .overlay(alignment: .topTrailing) { if let badgeMark { ButtonBadge(badge: badgeMark) } }
       .bloomPress(material, in: shape, pressedFill: appearance == .plain ? "primarySubtle" : nil) {
         if let action { action() } else if let href, let url = URL(string: href) { openURL(url) }

@@ -3209,13 +3209,14 @@ fn glass_in_scrolling_content_is_a_warning_unless_it_says_so() {
 
 #[test]
 fn glass_side_by_side_belongs_in_a_glass_group() {
+    // Views of glass, not Buttons: a Button stands on the one glass base and takes no `.glass` of its own (B0500).
     let loose = glass(
-        "export const x = () => HStack(Button(Text('a')).glass(), Button(Text('b')).glass(regular.interactive(false)));\n",
+        "export const x = () => HStack(VStack(Text('a')).glass(), VStack(Text('b')).glass(regular.interactive(false)));\n",
     );
     assert!(loose.diagnostics.is_empty());
     assert_eq!(messages(&loose.warnings), ["2 glasses side by side outside a GlassGroup"]);
     let grouped = glass(
-        "export function X() {\n  const ns = useNamespace();\n  return GlassGroup(HStack(Button(Text('a')).glass().glassID('a', ns), Button(Text('b')).glass().glassID('b', ns))).blend('xl');\n}\n",
+        "export function X() {\n  const ns = useNamespace();\n  return GlassGroup(HStack(VStack(Text('a')).glass().glassID('a', ns), VStack(Text('b')).glass().glassID('b', ns))).blend('xl');\n}\n",
     );
     assert!(grouped.diagnostics.is_empty(), "{:?}", messages(&grouped.diagnostics));
     assert!(grouped.warnings.is_empty(), "{:?}", messages(&grouped.warnings));

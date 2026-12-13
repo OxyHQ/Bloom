@@ -719,7 +719,7 @@ Token sets:
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ButtonStyle)`: Bloom's appearance, or a glass style: `glass` (the button on glass, its ink the neutral tone's) and `glassProminent` (on glass tinted with its tone's fill, the accent by default: one per bar, for the key action). `outline` is no fill and the theme's `border`, one pixel, no shadow, on every platform; a hover or a press lays the tone's subtle wash under it.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ButtonStyle)`: Which tint the one base takes. Every Button but a `plain` one stands on the same base on every platform: the glass of the toolbar's buttons and of `ButtonGroup`, its light rim the hairline, no shadow (ADR 0015's one Button). `glass` and `outline` are that glass neutral, its ink the tone's; `subtle` the glass in the tone's soft colour; `solid` and `glassProminent` the glass in the tone's colour (one per bar, for the key action); `plain` has no base (its label on what is under it). Neutral (Edit Profile, Following): `.tint(.neutral)`; prominent (Follow, Save): `.style(.solid).tint(.accent)`; destructive: `.tint(.danger)`. A Button with a base of its own (`.background`, `.border`, `.ring`, `.glass`, `.blur`) is an error of `bloom check` (B0500).
 - [`.shape()`](bloom-language-modifiers.mdx#shape) `(value: ButtonShape)`
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: BloomSize)`
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone)`
@@ -728,7 +728,7 @@ Modifiers:
 - [`.link()`](bloom-language-modifiers.mdx#link) `(href: string)`: A link: a real anchor on the web, the address opened on native (unless `.onPress` is set).
 - [`.lines()`](bloom-language-modifiers.mdx#lines) `(value: number)`: Truncates the label to `n` lines instead of wrapping it.
 - [`.underline()`](bloom-language-modifiers.mdx#underline) `()`: The label carries its underline at rest (a `plain` action inside running copy).
-- [`.colors()`](bloom-language-modifiers.mdx#colors) `(background: ColorToken, foreground: ColorToken)`: A paired fill and label from two colour roles (Bloom's `colors`), for a brand action; the geometry stays the button's.
+- [`.colors()`](bloom-language-modifiers.mdx#colors) `(background: ColorToken, foreground: ColorToken)`: A paired tint and label from two colour roles (Bloom's `colors`), for a brand action: the glass base tinted with the first; the geometry stays the button's.
 - [`.linkTone()`](bloom-language-modifiers.mdx#linktone) `(value: ButtonLinkTone)`: A `plain` link's ink: the accent (`primary`), the secondary text, or the reading colour (`text`).
 - [`.inverted()`](bloom-language-modifiers.mdx#inverted) `(value?: boolean)`: The theme's background and foreground swapped: a high-contrast action.
 - [`.density()`](bloom-language-modifiers.mdx#density) `(value: Density<'button'>)`: The control's geometry over the nearest Bloom scope's: `default` or `compact`.
@@ -1347,7 +1347,7 @@ Token sets:
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChipStyle)`: Its look: an appearance, or `inverted`. `outline` and `inverted` at rest are the outline Button: no fill and the theme's `border`, one pixel.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: ChipStyle)`: Its look: an appearance, or `inverted`, the Button's on its one glass base. `outline` and `inverted` at rest are the outline Button, the neutral glass; chosen, a chip is the `solid` Button, the glass in its tone.
 - [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone | undefined)`: Its tone; `undefined` is no tone of its own (Bloom's neutral), so a tone chosen at render (`.tint(sensitive ? 'danger' : undefined)`) paints only while it holds.
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: ChipSize)`: Its rung, the Button's: `sm` the small chip (the Button's `xs`, 24 tall, its label 12 on a 16 line at medium and a glyph at 14), `2xl` a regular Button, the others a compact one.
 - [`.hue()`](bloom-language-modifiers.mdx#hue) `(value: ChipHue)`
@@ -4977,8 +4977,8 @@ Token sets:
 
 Modifiers:
 
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: BloomAppearance)`
-- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone)`
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: BloomAppearance)`: Follow's style, the Button's (`subtle` by default: the glass in its tone's soft colour). Following is always the neutral glass, as Edit Profile is.
+- [`.tint()`](bloom-language-modifiers.mdx#tint) `(value: BloomTone)`: Follow's tint (`accent` by default, the theme's colour).
 - [`.size()`](bloom-language-modifiers.mdx#size) `(value: FollowButtonSize)`: `sm`, `md` (default) or `lg`.
 - [`.loading()`](bloom-language-modifiers.mdx#loading) `(value?: boolean)`
 - [`.material()`](bloom-language-modifiers.mdx#material) `(value: ButtonMaterial)`: The shared Button's material: its `surface` (default), `flat`, the `shared` island's or the `lens`.

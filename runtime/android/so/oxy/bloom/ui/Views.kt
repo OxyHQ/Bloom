@@ -2160,16 +2160,17 @@ fun Button(
   }
   val labelled = if (label == null) modifier else modifier.semantics { contentDescription = label }
   val named = if (link == null) labelled else labelled.bloomRole(AccessibilityRole.link)
-  // In a floating top toolbar or a button group: Bloom's floating control (its island of glass, or
-  // its segment of the group's).
-  if (LocalTopToolbarControls.current || LocalButtonGroup.current) {
+  // In a button group: Bloom's floating control, its segment of the group's island. In a floating top toolbar a quiet Button is one
+  // of its neutral glass islands; a prominent one (solid, glassProminent, `.colors`, `.inverted()`) keeps its tint, as on the web.
+  val prominent = ((style == ButtonStyle.solid || style == ButtonStyle.glassProminent) && tint != Tone.neutral) || colors != null || inverted
+  if (LocalButtonGroup.current || (LocalTopToolbarControls.current && !prominent)) {
     ChromeButton(content, press, named, pressed = pressed, decoration = decoration)
     return
   }
   val isLink = style == ButtonStyle.plain && (link != null || linkTone != null)
   val linkInk = if (style == ButtonStyle.plain) linkTone else null
-  // The neutral tone on a surface (every style but plain) is the card in the text colour
-  // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
+  // The neutral tone is the text colour on the neutral glass (plain: the secondary text); a tone's prominent styles (`solid`,
+  // `glassProminent`) its fill under its own ink, its quiet ones (`subtle`, `glass`, `outline`) its text colour, as the web's palettes.
   val neutral = tint == Tone.neutral
   val (rest, restFg) = when {
     colors != null -> colors
@@ -2178,11 +2179,11 @@ fun Button(
     linkInk == LinkTone.secondary -> Colors.transparent to Colors.muted
     linkInk == LinkTone.text -> Colors.transparent to Colors.foreground
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
-    neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
+    neutral -> Colors.card to Colors.foreground
     else -> when (style) {
-      ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
-      ButtonStyle.subtle, ButtonStyle.glass -> Colors.mutedFill to Colors.foreground
-      ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
+      ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to tint.on()
+      ButtonStyle.subtle, ButtonStyle.glass, ButtonStyle.outline -> toneSubtle(tint) to tint.text()
+      ButtonStyle.plain -> Colors.transparent to tint.color
     }
   }
   val on = pressed == true
@@ -2211,10 +2212,11 @@ fun Button(
     ButtonSize.xl -> 56.dp to 20.dp
   }
   val h = height ?: rung
-  // Every style but plain paints through the material, as Button's SurfacePaint does: the body and the native edge; the glass styles are
-  // glass (regular, or tinted by the button's tone). The radius follows the box the button is given (a capsule: half the smaller side), not
-  // the rung's height: a `.frame(width: 56, height: 56)` on a 44 dp circle is a circle still. A squircle is Bloom's superellipse when the
-  // button is square, a rounded box of 30 % otherwise, as is `rounded`; glass, which rounds a box, takes 30 % of the height for both.
+  // One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every style but plain is the toolbar's glass, its light rim the
+  // hairline; the style and tint choose only the glass's tint and the label's ink (the web's `.bl-button.bl-glass`, iOS's `bloomButtonBase`).
+  // The radius follows the box the button is given (a capsule: half the smaller side), not the rung's height: a `.frame(width: 56, height:
+  // 56)` on a 44 dp circle is a circle still. A squircle is Bloom's superellipse when the button is square, a rounded box of 30 % otherwise,
+  // as is `rounded`; glass, which rounds a box, takes 30 % of the height for both.
   val square = iconOnly || shape == ButtonShape.circle
   val outline = when {
     shape == ButtonShape.squircle && square -> BloomShapes.of("squircle")
@@ -2231,14 +2233,23 @@ fun Button(
     shape == ButtonShape.fit -> Modifier.height(h).widthIn(min = h)
     else -> Modifier.height(h)
   }
-  val material = if (colors != null) Modifier.bloomMaterial(outline, bg) else when (style) {
-    // A plain button has no surface: on, its fill is the tone's wash alone.
-    ButtonStyle.plain -> if (on) Modifier.background(bg, outline) else Modifier
-    ButtonStyle.glass -> Modifier.bloomGlass(GlassValue.regular.interactive(), corner)
-    ButtonStyle.glassProminent -> Modifier.bloomGlass(GlassValue.regular.tint(tint.color).interactive(), corner)
-    // An outline button: no fill and the theme's border, one pixel, no shadow (the web's and iOS's); on, the tone's wash under its label.
-    ButtonStyle.outline -> (if (on) Modifier.background(bg, outline) else Modifier).border(1.dp, Colors.border, outline)
-    else -> Modifier.bloomMaterial(outline, bg)
+  // The glass's tint: none for the neutral glass (`glass`, `outline`, the neutral tone), the tone's fill for `solid` and `glassProminent`, its
+  // soft fill (the subtle wash over the card, opaque, as the web's `resolveSurfaceFill`) for `subtle`; `.inverted()` and `.colors` tint it
+  // with their fill; chosen (`.selected`), the palette's pressed fill.
+  val base = style != ButtonStyle.plain
+  val glassTint: Color? = when {
+    !base -> null
+    on && linkInk == null -> bg
+    colors != null || inverted -> rest
+    neutral -> null
+    style == ButtonStyle.solid || style == ButtonStyle.glassProminent -> tint.color
+    style == ButtonStyle.subtle -> toneSubtle(tint).compositeOver(Colors.card)
+    else -> null
+  }
+  val material = when {
+    // A plain button has no base: on, its fill is the tone's wash alone.
+    !base -> if (on) Modifier.background(bg, outline) else Modifier
+    else -> Modifier.bloomGlass((glassTint?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular).interactive(), corner)
   }
   // The D-pad's focus on it (a key's, not a touch's): the fill inverts, the theme's text colour under its background as the label
   // (`docs/tv.mdx` §2), in its own shape; no ring, no shadow.
@@ -2253,7 +2264,7 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    named.then(geometry).then(material).then(if (on && glassy(style)) Modifier.background(bg, outline) else Modifier)
+    named.then(geometry).then(material)
       .then(if (keyFocus) Modifier.background(Colors.foreground, outline) else Modifier)
       .then(Modifier.onFocusChanged { focusedState.value = it.isFocused })
       .then(
@@ -2315,20 +2326,19 @@ private fun iconButtonGlyph(size: ButtonSize) = when (size) {
 /** A rounded Button's corner, a share of its height: 17 of 62 (Mention's compose button), the web's `--bl-btn-rounded`. */
 private const val ROUNDED_PERCENT = 27.4f
 
-private fun glassy(style: ButtonStyle) = style == ButtonStyle.glass || style == ButtonStyle.glassProminent
-
 /**
  * A pressed button's fill: Bloom's `selected` paint, the palette's `active` state
  * (`resolveCanonicalButtonPalette`'s `paint(2)`). Neutral: the tertiary background (popover) on a
  * surface, the muted wash when plain. A tone: its subtle wash when plain or outlined, else its fill
- * 8% toward black. Over glass the fill is laid on the glass.
+ * 8% toward black. On the glass base it is the glass's tint.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun pressedFill(style: ButtonStyle, tint: Tone, rest: Color): Color {
   if (tint == Tone.neutral) return if (style == ButtonStyle.plain) Colors.mutedFill else Colors.popover
   return when (style) {
-    ButtonStyle.plain, ButtonStyle.outline -> toneSubtle(tint)
-    ButtonStyle.glass -> Colors.popover
+    ButtonStyle.plain -> toneSubtle(tint)
+    // The glass's tint is opaque (its veil sets the alpha): the subtle wash over the card, as the web's `resolveSurfaceFill`.
+    ButtonStyle.subtle, ButtonStyle.glass, ButtonStyle.outline -> androidx.compose.ui.graphics.lerp(toneSubtle(tint).compositeOver(Colors.card), Colors.black, 0.08f)
     else -> androidx.compose.ui.graphics.lerp(rest, Colors.black, 0.08f)
   }
 }
@@ -3002,10 +3012,10 @@ fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier
 /**
  * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
  * Bloom's one [Button] as a toggle whose label slides from [label] to [followingLabel], 8 points
- * and a fade over 180 ms. It is `subtle` and `support` by default, at `sm`, its label semibold
- * (the Button's own `.weight`, the old kit's `FollowLabel`); every size, shape, paint and the
- * label's type are the Button's, and while [following] it takes the Button's
- * `pressed` paint. A press writes the binding's opposite; a disabled or loading one takes no
+ * and a fade over 180 ms. It is `subtle` and `accent` by default (the glass base in the theme's
+ * soft tint), at `sm`, its label semibold (the Button's own `.weight`, the old kit's
+ * `FollowLabel`); every size, shape, base and the label's type are the Button's, and while
+ * [following] it is the neutral glass. A press writes the binding's opposite; a disabled or loading one takes no
  * press. Its label is the longer word's width, so it does not jump as it toggles.
  */
 @Composable @androidx.compose.ui.UiComposable
@@ -3017,7 +3027,7 @@ fun FollowButton(
   accessibilityHint: String? = null,
   disabled: Boolean = false,
   style: ButtonStyle = ButtonStyle.subtle,
-  tint: Tone = Tone.support,
+  tint: Tone = Tone.accent,
   size: FollowButtonSize = FollowButtonSize.sm,
   loading: Boolean = false,
   modifier: Modifier = Modifier,
@@ -3037,8 +3047,9 @@ fun FollowButton(
   }
   val inert = disabled || loading
   val describe = accessibilityLabel ?: label
-  // The one Button (ADR 0015): its height, padding, shape, paint (the `.pressed` paint while following), spinner and press are
-  // the Button's; the toggle only lays its two words in the label, the button's own type and ink.
+  // The one Button (ADR 0015): its height, padding, shape, glass base, spinner and press are the Button's; Follow is the style and tint
+  // it is given (the glass in the theme's soft tint by default), Following the neutral glass, as Edit Profile is. The toggle only lays its
+  // two words in the label, the button's own type and ink.
   Button(
     content = {
       val (font, rungWeight) = buttonType(rung)
@@ -3067,10 +3078,9 @@ fun FollowButton(
     },
     onPress = { if (!inert) following.set(!on) },
     size = rung,
-    style = style,
-    tint = tint,
+    style = if (on) ButtonStyle.glass else style,
+    tint = if (on) Tone.neutral else tint,
     loading = loading,
-    pressed = on && !loading,
     weight = weight,
     modifier = modifier
       .bloomDisabled(disabled)

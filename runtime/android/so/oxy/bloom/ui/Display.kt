@@ -148,7 +148,7 @@ fun SkeletonGroup(label: String? = null, modifier: Modifier = Modifier, content:
 
 /** The ink on a solid [Tone] fill. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Tone.on(): Color = when (this) {
+internal fun Tone.on(): Color = when (this) {
   Tone.neutral -> Colors.background
   Tone.accent, Tone.vivid, Tone.primary -> Colors.onPrimary
   Tone.support, Tone.secondary -> Colors.onSecondary
@@ -159,7 +159,7 @@ private fun Tone.on(): Color = when (this) {
 
 /** A [Tone]'s own ink on the page: its text colour where the theme has one. */
 @Composable @androidx.compose.ui.UiComposable
-private fun Tone.text(): Color = when (this) {
+internal fun Tone.text(): Color = when (this) {
   Tone.danger, Tone.error -> Colors.errorText
   Tone.success -> Colors.successText
   Tone.warning -> Colors.warningText

@@ -401,7 +401,7 @@ test("a title's second line is the kit's body-2 in the secondary text (TopToolba
   expect(line).toContain('color: var(--muted-foreground)');
 });
 
-test('a quiet Button standing alone in a floating toolbar is one of its glass islands, as Back is; a filled one and a bar’s keep their style', async () => {
+test('a quiet Button standing alone in a floating toolbar is one of its neutral glass islands, as Back is; a prominent one and a bar’s keep their style', async () => {
   const subtle = m$tint(m$style(m$shape(Button(Icon('search')), 'circle'), 'subtle'), 'neutral');
   const solid = m$style(Button(Text('Upload')), 'solid');
   const floating = m$toolbar(TopToolbar('Explore'), subtle, solid);
@@ -410,11 +410,15 @@ test('a quiet Button standing alone in a floating toolbar is one of its glass is
   await Promise.resolve();
   expect(subtle.classList.contains('bl-glass')).toBe(true);
   expect(subtle.classList.contains('bl-button-glass')).toBe(true);
-  expect(solid.classList.contains('bl-glass')).toBe(false);
+  // A prominent one keeps its style and tint: the same glass base, veiled in its tone.
+  expect(solid.classList.contains('bl-button-solid')).toBe(true);
+  expect(solid.classList.contains('bl-glass')).toBe(true);
   const quiet = m$style(Button(Icon('gear')), 'subtle');
   const bar = m$toolbar(m$presentation(TopToolbar('Settings'), 'bar'), quiet);
   document.body.append(bar);
   await Promise.resolve();
   await Promise.resolve();
-  expect(quiet.classList.contains('bl-glass')).toBe(false);
+  // A bar's Button is not turned into an island: it keeps its own style (on the same glass base as every Button).
+  expect(quiet.classList.contains('bl-button-subtle')).toBe(true);
+  expect(quiet.classList.contains('bl-button-glass')).toBe(false);
 });

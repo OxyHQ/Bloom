@@ -235,9 +235,10 @@ export function TopToolbar(title?: Child): BloomElement {
   };
   presence(leading, items);
   presence(trailing, items);
-  // A floating toolbar's islands are glass (toolbar contract §7, Kotlin's `ChromeButton`): a quiet Button standing alone in its row (subtle,
-  // outline or plain, a menu's button too) is drawn as one, as Back is; a filled one (solid, a tinted glass) keeps its fill. A group is one
-  // island already, its Buttons none of their own.
+  // A floating toolbar's islands are the neutral glass (toolbar contract §7, Kotlin's `ChromeButton`): a quiet Button standing alone in its
+  // row (subtle, outline, plain or a neutral one, a menu's button too) is drawn as one, as Back is; a prominent one (solid, glassProminent
+  // in a tone) keeps its tint.
+  // A group is one island already, its Buttons none of their own.
   const ISLAND =
     ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button, :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-menu-trigger > .bl-button';
   const islands = () => {
@@ -251,7 +252,11 @@ export function TopToolbar(title?: Child): BloomElement {
     )
       return;
     for (const button of row.querySelectorAll<BloomElement>(ISLAND))
-      if (button.matches('.bl-button-subtle, .bl-button-outline, .bl-button-plain'))
+      if (
+        button.matches(
+          '.bl-button-subtle, .bl-button-outline, .bl-button-plain, :is(.bl-button-solid, .bl-button-glassProminent).bl-tone-neutral:not(.bl-inverted, .bl-colors)',
+        )
+      )
         ownCall(button, 'style', ['glass']);
   };
   // A toolbar with nothing in it (no control, no title, no visual: a docked sidebar's screen has no menu button) draws no veil, blur or fade:
