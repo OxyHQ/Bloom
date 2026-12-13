@@ -188,15 +188,15 @@ public struct FollowButtonOptions: BloomOptions {
 ///
 /// - labels: both laid out in one cell, so it is the longer one's width and never jumps as it toggles; the one shown slides in
 ///   8 and fades over 180 ms (ease-out), the other slides out; no motion under reduced motion. `body` semibold at every size.
-/// - paint: the one Button base: Follow the style and tint given (`subtle` and `accent` at `sm` by default, the glass in the theme's soft
-///   tint), Following the neutral glass (`glass`, `neutral`), as Edit Profile is.
+/// - paint: the one Button base: Follow the style and tint given (`solid` and `action` at `sm` by default, the glass in the theme's
+///   tertiary, its label the tertiary's own ink), Following the neutral glass (`glass`, `neutral`), as Edit Profile is.
 /// - press: writes the binding's opposite; a disabled or loading one takes none (loading draws the Button's spinner).
 /// - VoiceOver: a toggle, selected while following, named by `accessibilityLabel` (else the label shown), with its hint.
 public struct FollowButton: View {
   @Binding var following: Bool
   var options: FollowButtonOptions
-  var appearance: Tokens.Appearance = .subtle
-  var tone: Tokens.Tone = .accent
+  var appearance: Tokens.Appearance = .solid
+  var tone: Tokens.Tone = .action
   var side: Tokens.FollowButtonSize = .sm
   var isLoading = false
   var buttonMaterial: Tokens.ButtonMaterial = .surface
@@ -209,10 +209,10 @@ public struct FollowButton: View {
 
   /// The Button's style, tint and size for the follow button's.
   static func buttonStyle(_ appearance: Tokens.Appearance) -> Tokens.ButtonStyle {
-    Tokens.ButtonStyle(rawValue: appearance.rawValue) ?? .subtle
+    Tokens.ButtonStyle(rawValue: appearance.rawValue) ?? .solid
   }
   static func buttonTint(_ tone: Tokens.Tone) -> Tokens.ButtonTint {
-    Tokens.ButtonTint(rawValue: tone.rawValue) ?? .accent
+    Tokens.ButtonTint(rawValue: tone.rawValue) ?? .action
   }
   static func buttonSize(_ size: Tokens.FollowButtonSize) -> Tokens.ButtonSize {
     switch size {

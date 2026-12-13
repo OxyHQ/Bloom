@@ -69,7 +69,8 @@ a FAB); `.colors(…)` and `.inverted()` tint it with their fill; `.tint(.danger
 palette's pressed tint; disabled, the neutral glass under the disabled ink. `plain` has no base. The web draws it with `.bl-button.bl-glass`
 and `--glass-tint`, Android with `bloomGlass(GlassValue.regular.tint(…))`, iOS with `BloomMaterial.glass`, `.glassProminent` and `.tinted`.
 This supersedes #2016's outline (a one-pixel border, no fill) and the solid material under solid and subtle Buttons. `FollowButton` is
-`subtle` in the `accent` tone by default and Following the neutral glass; `SocialButton` stands on the same base.
+`solid` in the `action` tone by default (the theme's tertiary, its label the tertiary's own ink; the owner's call, 2026-12-14) and
+Following the neutral glass; `SocialButton` stands on the same base.
 
 What each former button-like piece is now (none draws a size, a fill, a state or a shadow of its own):
 

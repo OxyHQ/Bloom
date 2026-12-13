@@ -64,13 +64,15 @@ final class AccountNodesTests: XCTestCase {
   }
 
   func testFollowIsTintedAndFollowingTheNeutralGlass() {
-    // ADR 0015's one Button: Follow is the glass in the theme's soft tint by default, Following the neutral glass, as Edit Profile is.
+    // ADR 0015's one Button: Follow is the glass in the theme's tertiary by default (its label the tertiary's ink), Following the
+    // neutral glass, as Edit Profile is.
     var following = false
     let binding = Binding(get: { following }, set: { following = $0 })
     let idle = FollowButton(binding)
-    XCTAssertEqual(idle.tone, .accent)
-    XCTAssertEqual(idle.appearance, .subtle)
-    XCTAssertEqual(Button(Text("Follow")).style(.subtle).tint(.accent).material, .tinted(BloomColor(.primarySubtle)))
+    XCTAssertEqual(idle.tone, .action)
+    XCTAssertEqual(idle.appearance, .solid)
+    XCTAssertEqual(Button(Text("Follow")).style(.solid).tint(.action).material, .glassProminent(.tertiary))
+    XCTAssertEqual(Button(Text("Follow")).style(.solid).tint(.action).inkKey, "tertiaryForeground")
     XCTAssertEqual(Button(Text("Following")).style(.glass).tint(.neutral).material, .glass(.regular, interactive: true))
   }
 

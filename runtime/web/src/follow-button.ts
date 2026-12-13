@@ -6,9 +6,9 @@
 //             slides in 8 and fades over 180 ms (`ease-out`), the other slides out; no motion under reduced motion. They are the
 //             button's own label: its type, its padding and its ink at each size, nothing of their own (ADR 0015's one Button),
 //             semibold by default through the Button's `.weight`.
-//   paint     the one glass base of every Button (ADR 0015): Follow is the style and tint it is given (`subtle` and `accent`
-//             at `sm` by default: the glass in the theme's soft tint), Following the neutral glass (`glass`, `neutral`), as Edit Profile
-//             is. `.size` and `.shape` are the Button's own.
+//   paint     the one glass base of every Button (ADR 0015): Follow is the style and tint it is given (`solid` and `action`
+//             at `sm` by default: the glass in the theme's tertiary, its label the tertiary's own ink, as Follow always was in
+//             Oxy's apps), Following the neutral glass (`glass`, `neutral`), as Edit Profile is. `.size` and `.shape` are the Button's own.
 //   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: a pressable
 //             around it (a row's `.onPress`) leaves a click on a control to the control (`inner-press.ts`).
 //   a11y      a switch, checked while following, named by `accessibilityLabel` (else the label shown) and described by its hint.
@@ -78,8 +78,8 @@ export function FollowButton(
   const base = { ...e.$own };
   base.size?.('sm' as never);
   // Follow's look, the app's to choose; Following is always the neutral glass.
-  let style = 'subtle';
-  let tint = 'accent';
+  let style = 'solid';
+  let tint = 'action';
   // Semibold by default, as the old kit's `FollowLabel`: the Button's own `.weight` (the universal text trait), which an app's
   // `.weight(…)` on the toggle replaces.
   m$weight(e, 'semibold');

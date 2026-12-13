@@ -39,7 +39,8 @@ fn an_android_button_stands_on_the_glass_whatever_its_style() {
 fn android_following_is_the_neutral_glass_and_social_buttons_stand_on_the_same_base() {
     let views = runtime("android/so/oxy/bloom/ui/Views.kt");
     let follow = kotlin_fn(&views, "fun FollowButton(");
-    assert!(follow.contains("tint: Tone = Tone.accent,"), "{follow}");
+    assert!(follow.contains("style: ButtonStyle = ButtonStyle.solid,"), "{follow}");
+    assert!(follow.contains("tint: Tone = Tone.action,"), "{follow}");
     assert!(follow.contains("style = if (on) ButtonStyle.glass else style,"), "{follow}");
     assert!(follow.contains("tint = if (on) Tone.neutral else tint,"), "{follow}");
     assert!(!follow.contains("pressed = on"), "Following darkens a fill of its own:\n{follow}");
