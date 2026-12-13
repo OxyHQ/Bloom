@@ -477,6 +477,12 @@ pub fn android_uses_permissions(base: &[&str], asked: &[Permission]) -> String {
 }
 
 impl AppSettings {
+    /// Whether the app asks only for the approximate location: `.approximateLocation` and not `.location`.
+    pub fn approximate_location_only(&self) -> bool {
+        self.permissions.contains(&Permission::ApproximateLocation)
+            && !self.permissions.contains(&Permission::Location)
+    }
+
     /// The manifest's `<permission>` lines: what the app declares, signature-level.
     pub fn android_declared_permissions(&self) -> String {
         self.declared_permissions
@@ -802,6 +808,9 @@ pub enum Permission {
     Camera,
     Microphone,
     Location,
+    /// The approximate location only (`.approximateLocation`): Android's `ACCESS_COARSE_LOCATION` alone, iOS's reduced accuracy
+    /// (`NSLocationDefaultAccuracyReduced`). Enough to name a neighbourhood or a city; the precise fix is never asked for.
+    ApproximateLocation,
     Notifications,
     Contacts,
     Photos,
@@ -811,8 +820,17 @@ pub enum Permission {
 }
 
 /// The leading-dot permissions, by name.
-pub const PERMISSIONS: &[&str] =
-    &["camera", "microphone", "location", "notifications", "contacts", "photos", "biometrics", "vibrate"];
+pub const PERMISSIONS: &[&str] = &[
+    "camera",
+    "microphone",
+    "location",
+    "approximateLocation",
+    "notifications",
+    "contacts",
+    "photos",
+    "biometrics",
+    "vibrate",
+];
 
 impl Permission {
     /// The Android permissions it is.
@@ -821,6 +839,7 @@ impl Permission {
             Permission::Camera => &["CAMERA"],
             Permission::Microphone => &["RECORD_AUDIO"],
             Permission::Location => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+            Permission::ApproximateLocation => &["ACCESS_COARSE_LOCATION"],
             Permission::Notifications => &["POST_NOTIFICATIONS"],
             Permission::Contacts => &["READ_CONTACTS"],
             // Android 13's media permissions, and the storage one before them ([Self::android_max_sdk]).
@@ -2086,6 +2105,7 @@ impl Eval<'_> {
                     "camera" => Permission::Camera,
                     "microphone" => Permission::Microphone,
                     "location" => Permission::Location,
+                    "approximateLocation" => Permission::ApproximateLocation,
                     "notifications" => Permission::Notifications,
                     "contacts" => Permission::Contacts,
                     "photos" => Permission::Photos,
@@ -3389,6 +3409,22 @@ let package = Package(
 
     /// The permissions an Oxy app shares with its siblings: asked by name, declared with the
     /// signature protection, and the packages and providers it queries.
+    #[test]
+    fn reads_the_approximate_location_as_the_coarse_permission_alone() {
+        let m = parse(
+            "let package = Package(\n  name: \"Mention\",\n  app: App(id: \"org.mention.app\", permissions: [.approximateLocation]),\n  targets: [.app(\"Mention\")]\n)",
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.permissions, [Permission::ApproximateLocation]);
+        assert_eq!(Permission::ApproximateLocation.android(), ["android.permission.ACCESS_COARSE_LOCATION"]);
+        assert!(m.app.approximate_location_only());
+        assert_eq!(
+            android_uses_permissions(&[], &m.app.permissions),
+            "  <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
+        );
+    }
+
     #[test]
     fn reads_the_declared_permissions_and_queries() {
         let m = parse(

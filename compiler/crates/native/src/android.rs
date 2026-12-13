@@ -1958,10 +1958,13 @@ dependencies {{
         base.push("android.permission.MODIFY_AUDIO_SETTINGS");
     }
     // An app that reads the device's location declares both of its permissions: the precise one is asked with the
-    // approximate one, and a person may grant either.
+    // approximate one, and a person may grant either. One that asks only for the approximate location
+    // (`permissions: [.approximateLocation]`) declares the approximate one alone, so the precise fix is never offered.
     if compiles_std(program, "Geolocation") {
         base.push("android.permission.ACCESS_COARSE_LOCATION");
-        base.push("android.permission.ACCESS_FINE_LOCATION");
+        if !app.approximate_location_only() {
+            base.push("android.permission.ACCESS_FINE_LOCATION");
+        }
     }
     // An app that shows notifications asks for them (Android 13+; `Permissions.request(.notifications)`).
     if notifications {

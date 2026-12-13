@@ -746,6 +746,10 @@ Native's own Gradle plugin (ADR 0002, section 7):
   ```
 
   - `permissions:` are `<uses-permission>`: a leading-dot name, or any string as Android names it.
+    `.location` is the precise and the approximate location (`ACCESS_FINE_LOCATION` and `ACCESS_COARSE_LOCATION`);
+    `.approximateLocation` (`"approximateLocation"` in `bloom.json`) is the approximate one alone: Android's
+    `ACCESS_COARSE_LOCATION`, iOS's reduced accuracy (`NSLocationDefaultAccuracyReduced`). An app that names a place a person
+    is in (a post's location) needs no more, and the stores ask nothing of it about precise location.
   - `declaredPermissions:` are `<permission android:protectionLevel="signature">`: what the app
     defines for the apps signed with its own key. Another app that declares the same name under
     another key cannot be installed beside it, so the key is the ecosystem's (see

@@ -21,10 +21,21 @@ private fun androidNames(name: String): List<String> = when (name) {
   "photos" ->
     if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.READ_MEDIA_IMAGES)
     else listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-  "location" -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+  // Only what the manifest declares: an app that asks for the approximate location alone (`.approximateLocation`) declares
+  // ACCESS_COARSE_LOCATION only, and Android refuses, unasked, a permission the manifest does not name.
+  "location" -> declared(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
   "contacts" -> listOf(Manifest.permission.READ_CONTACTS)
   "notifications" -> if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
   else -> emptyList()
+}
+
+/** Of `names`, those the app's manifest declares (`<uses-permission>`). */
+private fun declared(names: List<String>): List<String> {
+  val context = BloomPlatform.context
+  val requested = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+  }.getOrNull()?.toSet() ?: return names
+  return names.filter { it in requested }
 }
 
 private val asked

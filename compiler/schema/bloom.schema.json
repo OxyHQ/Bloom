@@ -447,6 +447,7 @@
                   "camera",
                   "microphone",
                   "location",
+                  "approximateLocation",
                   "notifications",
                   "contacts",
                   "photos",
