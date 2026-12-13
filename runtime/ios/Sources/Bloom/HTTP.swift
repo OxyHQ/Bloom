@@ -224,15 +224,18 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
   public var timeoutSeconds: Double = 30.0
   /// What authorizes each request, when something does.
   public var authorization: HTTPAuthorization? = nil
+  /// The account the requests belong to (`scoped()`, AccountScope.swift), when they belong to one.
+  public var owner: HTTPOwner? = nil
 
   public init(
     baseURL: BloomURL, headers: OrderedDictionary<String, String> = [:], timeoutSeconds: Double = 30.0,
-    authorization: HTTPAuthorization? = nil
+    authorization: HTTPAuthorization? = nil, owner: HTTPOwner? = nil
   ) {
     self.baseURL = baseURL
     self.headers = headers
     self.timeoutSeconds = timeoutSeconds
     self.authorization = authorization
+    self.owner = owner
   }
 
   private static let installed = Locked<any HTTPTransport>(URLSessionTransport())
@@ -245,12 +248,14 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
 
   /// The client with one more header on every request.
   public func adding(header name: String, value: String) -> HTTPClient {
-    HTTPClient(baseURL: baseURL, headers: headers.setting(name, value), timeoutSeconds: timeoutSeconds, authorization: authorization)
+    HTTPClient(
+      baseURL: baseURL, headers: headers.setting(name, value), timeoutSeconds: timeoutSeconds, authorization: authorization,
+      owner: owner)
   }
 
   /// The client with this timeout per request.
   public func timeout(_ duration: Duration) -> HTTPClient {
-    HTTPClient(baseURL: baseURL, headers: headers, timeoutSeconds: duration.seconds, authorization: authorization)
+    HTTPClient(baseURL: baseURL, headers: headers, timeoutSeconds: duration.seconds, authorization: authorization, owner: owner)
   }
 
   /// The client whose every request asks `authorizer` for its `Authorization` value (a session's current access token):
@@ -258,7 +263,7 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
   public func authorizing(_ authorizer: @escaping @Sendable (HTTPRequestInfo) async -> String?) -> HTTPClient {
     HTTPClient(
       baseURL: baseURL, headers: headers, timeoutSeconds: timeoutSeconds,
-      authorization: HTTPAuthorization(authorizer: authorizer, onUnauthorized: authorization?.onUnauthorized))
+      authorization: HTTPAuthorization(authorizer: authorizer, onUnauthorized: authorization?.onUnauthorized), owner: owner)
   }
 
   /// The client that, on a 401, asks `refresh` once (a session refreshing its token) and, when it answers `true`, sends the
@@ -266,7 +271,7 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
   public func whenUnauthorized(_ refresh: @escaping @Sendable () async -> Bool) -> HTTPClient {
     HTTPClient(
       baseURL: baseURL, headers: headers, timeoutSeconds: timeoutSeconds,
-      authorization: HTTPAuthorization(authorizer: authorization?.authorizer, onUnauthorized: refresh))
+      authorization: HTTPAuthorization(authorizer: authorization?.authorizer, onUnauthorized: refresh), owner: owner)
   }
 
   /// The refresh generation a request is sent in (see `HTTPAuthorization.singleFlight`).
@@ -278,10 +283,24 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
     return await authorization.singleFlight(seen)
   }
 
-  /// `request` with the authorizer's `Authorization` over the client's (any spelling of the name replaced).
-  func authorized(_ request: HTTPRequest) async -> HTTPRequest {
+  /// The account the requests belong to (`scoped()`), none for whoever is in front.
+  public var account: String? { owner?.account }
+
+  /// Whether a request may go now: always, unless the client belongs to an account that is no longer in front (`AccountLeft`).
+  func admit() async throws {
+    guard let owner else { return }
+    if await owner.front() != owner.account { throw AccountLeft.error(owner.account) }
+  }
+
+  /// `request` with the authorizer's `Authorization` over the client's (any spelling of the name replaced). Asked right before
+  /// each request goes (a retry too), so it is where a scoped client refuses one (`admit`), before the authorizer and again after
+  /// it, which may have waited for the session.
+  func authorized(_ request: HTTPRequest) async throws -> HTTPRequest {
+    try await admit()
     guard let authorize = authorization?.authorizer, let target = BloomURL.parse(request.url) else { return request }
-    guard let value = await authorize(HTTPRequestInfo(method: request.method, url: target)) else { return request }
+    let answer = await authorize(HTTPRequestInfo(method: request.method, url: target))
+    try await admit()
+    guard let value = answer else { return request }
     let kept = request.headers.filter { name, _ in name.lowercased() != "authorization" }
     return HTTPRequest(
       method: request.method, url: request.url, headers: kept.setting("authorization", value), body: request.body,
@@ -321,9 +340,9 @@ public struct HTTPClient: Equatable, Hashable, Sendable {
   ) async throws -> HTTPResponse {
     let request = self.request(method, path, query: query, json: body, text: plain)
     let seen = refreshGeneration()
-    var reply = try await HTTPClient.transport.send(await authorized(request), cancellation: cancellation)
+    var reply = try await HTTPClient.transport.send(try await authorized(request), cancellation: cancellation)
     if reply.status == 401, await refreshed(seen) {
-      reply = try await HTTPClient.transport.send(await authorized(request), cancellation: cancellation)
+      reply = try await HTTPClient.transport.send(try await authorized(request), cancellation: cancellation)
     }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
@@ -683,10 +702,10 @@ extension HTTPClient {
     let request = self.request(method, path, query: query, json: body)
     let seen = refreshGeneration()
     var reply = try await HTTPClient.transport.stream(
-      await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
+      try await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
     if reply.status == 401, await refreshed(seen) {
       reply = try await HTTPClient.transport.stream(
-        await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
+        try await authorized(request), cancellation: cancellation, onChunk: onChunk, isolation: isolation)
     }
     let response = HTTPResponse(status: reply.status, headers: reply.headers, text: reply.text)
     if !response.isSuccess {
@@ -742,7 +761,7 @@ extension HTTPClient {
     let boundary = "----bloom" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
     let headers = self.headers.filter { name, _ in name.lowercased() != "content-type" }
       .setting("content-type", "multipart/form-data; boundary=\(boundary)")
-    let request = await authorized(
+    let request = try await authorized(
       HTTPRequest(method: method.rawValue, url: target.absoluteString, headers: headers, body: nil, timeoutSeconds: timeoutSeconds))
     let form = FileManager.default.temporaryDirectory.appendingPathComponent("bloom-form-\(UUID().uuidString.lowercased())")
     defer { try? FileManager.default.removeItem(at: form) }
@@ -773,7 +792,8 @@ extension HTTPClient {
   public func beacon(
     _ path: String, method: HTTPMethod = .post, query: OrderedDictionary<String, String> = [:], json body: JSONValue? = nil
   ) async {
-    let request = await authorized(self.request(method, path, query: query, json: body))
+    // A scoped client's account that left sends nothing, as its other requests.
+    guard let request = try? await authorized(self.request(method, path, query: query, json: body)) else { return }
     let sent = HTTPRequest(method: request.method, url: request.url, headers: request.headers, body: request.body, timeoutSeconds: 30)
     Task.detached { _ = try? await HTTPClient.transport.send(sent, cancellation: nil) }
   }
