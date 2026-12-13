@@ -282,13 +282,14 @@ class Navigator internal constructor(
 
   /**
    * Whether `route` is shown by the screen in front, which stays: another tab of it (`@tab`), or another address of its case when the case reuses its screen
-   * (`@reuse`, the screen pushed over the foot).
+   * (`@reuse`, the screen pushed over the foot). With [step] the route it showed is a step Back returns to (a push); without, it is gone (a replace:
+   * a tab chosen in place, which Back never walks through).
    */
-  private fun showInPlace(route: Any): Boolean {
+  private fun showInPlace(route: Any, step: Boolean = true): Boolean {
     val top = top()
     if (top != null && !top.sheet && (route as? Routable)?.routeReuses == true && sameCase(top.route, route)) {
       if (top.route != route) {
-        top.routesBefore.add(top.route)
+        if (step) top.routesBefore.add(top.route)
         top.route = route
       }
       return true
@@ -297,7 +298,7 @@ class Navigator internal constructor(
     if (top != null) {
       if (top.sheet || tabScreenOf(top.route) != screen) return false
       if (top.route != route) {
-        top.routesBefore.add(top.route)
+        if (step) top.routesBefore.add(top.route)
         top.route = route
       }
       return true
@@ -305,7 +306,7 @@ class Navigator internal constructor(
     val now = shown(foot)
     if (tabScreenOf(now) != screen) return false
     if (now != route) {
-      footTabsBefore.add(now)
+      if (step) footTabsBefore.add(now)
       if (route == foot) footTabs.remove(foot) else footTabs[foot] = route
     }
     return true
@@ -502,6 +503,13 @@ class Navigator internal constructor(
   }
 
   fun replace(route: Any) {
+    // Another tab of the screen in front (`@tab`): shown there, the screen staying, and no step of the history (Back leaves the screen, never
+    // walking back through the tabs chosen on it). It drew a new screen in place of the one in front.
+    if (showInPlace(route, step = false)) {
+      ahead.clear()
+      changed()
+      return
+    }
     val top = top()
     if (top == null) {
       ahead.clear()
