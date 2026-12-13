@@ -222,8 +222,9 @@ pub(crate) const NODES: &[&str] = &[
     "AccordionItem",
     "AccordionTrigger",
     "AccordionContent",
-    // Children shown while a binding says so, opening by their height (`collapsible.ts`).
+    // Children shown while a binding says so, opening by their height (`collapsible.ts`); a grouped section's rows the same way.
     "Collapsible",
+    "GroupedSectionCollapse",
 ];
 
 /// The modifiers of the spec's variant list (`variants.modifiers`) the DOM's recorder does not record, as the DOM

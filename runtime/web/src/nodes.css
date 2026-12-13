@@ -374,12 +374,38 @@
   overflow-clip-margin: 1px;
 }
 /* Every row after the first, whatever view it is (`renderRows`: the 2 of the parent's fill before each row but the first, a custom view's
-   as an item's); a Group's rows are the section's own rows. */
-.bl-grouped > :not(.bl-group-contents):not(:first-child),
-.bl-grouped > .bl-group-contents:not(:first-child) > :first-child,
-.bl-grouped > .bl-group-contents > * + * {
+   as an item's); a Group's rows are the section's own rows. A `GroupedSectionCollapse` is no row itself (shut, it draws nothing, not even a
+   separator): its rows are the section's, the first set apart from what is above the collapse, the others from each other (the kit's
+   `renderRows` through its `RowsContext`). */
+.bl-grouped > :not(.bl-group-contents):not(.bl-grouped-collapse):not(:first-child),
+.bl-grouped > .bl-group-contents:not(:first-child) > :first-child:not(.bl-grouped-collapse),
+.bl-grouped > .bl-group-contents > * + :not(.bl-grouped-collapse),
+.bl-grouped
+  > .bl-grouped-collapse:not(:first-child)
+  > .bl-collapsible-clip
+  > .bl-collapsible-body
+  > :first-child,
+.bl-grouped
+  > .bl-group-contents:not(:first-child)
+  > .bl-grouped-collapse:first-child
+  > .bl-collapsible-clip
+  > .bl-collapsible-body
+  > :first-child,
+.bl-grouped
+  > .bl-group-contents
+  > *
+  + .bl-grouped-collapse
+  > .bl-collapsible-clip
+  > .bl-collapsible-body
+  > :first-child,
+.bl-grouped .bl-grouped-collapse > .bl-collapsible-clip > .bl-collapsible-body > * + * {
   --bl-item-separator: var(--bl-grouped-gap);
   border-top: var(--bl-item-separator) solid var(--bl-under);
+}
+/* The kit's row reveal (`REVEAL_TRANSITION`): 320 ms on its ease-out; `collapsible.ts` settles it after the same 320. */
+.bl-grouped-collapse {
+  --bl-collapsible-duration: 320ms;
+  --bl-collapsible-easing: cubic-bezier(0.22, 1, 0.36, 1);
 }
 .bl-grouped[data-bl-separator="none"],
 .bl-grouped[data-bl-separator="line"] {
@@ -391,6 +417,23 @@
 .bl-grouped[data-bl-separator="line"] > * + * {
   position: relative;
 }
+.bl-grouped[data-bl-separator="line"] > .bl-grouped-collapse:not([data-open])::before {
+  content: none;
+}
+.bl-grouped[data-bl-separator="line"]
+  .bl-grouped-collapse
+  > .bl-collapsible-clip
+  > .bl-collapsible-body
+  > *
+  + * {
+  position: relative;
+}
+.bl-grouped[data-bl-separator="line"]
+  .bl-grouped-collapse
+  > .bl-collapsible-clip
+  > .bl-collapsible-body
+  > *
+  + *::before,
 .bl-grouped[data-bl-separator="line"] > * + *::before {
   content: "";
   position: absolute;

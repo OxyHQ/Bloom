@@ -892,9 +892,11 @@ const NODES: &[&str] = &[
     "CardFooter",
     "CardTitle",
     "CardDescription",
-    // Chips in a row that scrolls sideways (`Display.kt`), and children shown while a binding says so (`Collapsible.kt`).
+    // Chips in a row that scrolls sideways (`Display.kt`), and children shown while a binding says so (`Collapsible.kt`); a grouped
+    // section's rows the same way (`Views.kt`'s `GroupedSectionCollapse`).
     "ChipRow",
     "Collapsible",
+    "GroupedSectionCollapse",
     // A bubble of words while a finger holds its trigger, `.help`'s (`Help.kt`).
     "Tooltip",
     "ListItem",

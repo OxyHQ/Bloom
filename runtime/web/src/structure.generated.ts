@@ -620,11 +620,14 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-section-title{margin:0;padding:4px 20px 6px;font-size:11px;line-height:15px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:var(--muted-foreground)}
 .bl-section-caption{margin:0;padding:6px 20px 0;font-size:12px;line-height:16px;color:var(--muted-foreground)}
 .bl-grouped{--bl-grouped-gap: 2px;display:flex;flex-direction:column;border-radius:28px;overflow:clip;overflow-clip-margin:1px}
-.bl-grouped>:not(.bl-group-contents):not(:first-child),.bl-grouped>.bl-group-contents:not(:first-child)>:first-child,.bl-grouped>.bl-group-contents>*+*{--bl-item-separator: var(--bl-grouped-gap);border-top:var(--bl-item-separator) solid var(--bl-under)}
+.bl-grouped>:not(.bl-group-contents):not(.bl-grouped-collapse):not(:first-child),.bl-grouped>.bl-group-contents:not(:first-child)>:first-child:not(.bl-grouped-collapse),.bl-grouped>.bl-group-contents>*+:not(.bl-grouped-collapse),.bl-grouped>.bl-grouped-collapse:not(:first-child)>.bl-collapsible-clip>.bl-collapsible-body>:first-child,.bl-grouped>.bl-group-contents:not(:first-child)>.bl-grouped-collapse:first-child>.bl-collapsible-clip>.bl-collapsible-body>:first-child,.bl-grouped>.bl-group-contents>*+.bl-grouped-collapse>.bl-collapsible-clip>.bl-collapsible-body>:first-child,.bl-grouped .bl-grouped-collapse>.bl-collapsible-clip>.bl-collapsible-body>*+*{--bl-item-separator: var(--bl-grouped-gap);border-top:var(--bl-item-separator) solid var(--bl-under)}
+.bl-grouped-collapse{--bl-collapsible-duration: 320ms;--bl-collapsible-easing: cubic-bezier(0.22, 1, 0.36, 1)}
 .bl-grouped[data-bl-separator=none],.bl-grouped[data-bl-separator=line]{--bl-grouped-gap: 0px}
 .bl-grouped[data-bl-separator=line]{row-gap:1px}
 .bl-grouped[data-bl-separator=line]>*+*{position:relative}
-.bl-grouped[data-bl-separator=line]>*+*::before{content:"";position:absolute;inset-block-start:-1px;inset-inline:16px 0;height:1px;background:var(--input);opacity:0.3;pointer-events:none}
+.bl-grouped[data-bl-separator=line]>.bl-grouped-collapse:not([data-open])::before{content:none}
+.bl-grouped[data-bl-separator=line] .bl-grouped-collapse>.bl-collapsible-clip>.bl-collapsible-body>*+*{position:relative}
+.bl-grouped[data-bl-separator=line] .bl-grouped-collapse>.bl-collapsible-clip>.bl-collapsible-body>*+*::before,.bl-grouped[data-bl-separator=line]>*+*::before{content:"";position:absolute;inset-block-start:-1px;inset-inline:16px 0;height:1px;background:var(--input);opacity:0.3;pointer-events:none}
 .bl-item{--bl-item-separator: 0px;display:flex;align-items:center;gap:8px 12px;padding:12px 16px;min-height:calc(52px + var(--bl-item-separator));box-sizing:border-box}
 .bl-item-wraps{flex-wrap:wrap}
 .bl-item-wraps>.bl-item-text{min-width:140px}

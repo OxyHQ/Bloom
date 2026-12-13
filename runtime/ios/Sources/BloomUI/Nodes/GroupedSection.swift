@@ -39,6 +39,10 @@ public struct GroupedSection<Content: View>: View {
   }
 
   @ViewBuilder private var rows: some View {
+    sectionRows.environment(\.bloomGroupedSeparator, divider)
+  }
+
+  @ViewBuilder private var sectionRows: some View {
     switch divider {
     case .line:
       // The one-point strip is visible only between rows. Painting the backing also
@@ -68,6 +72,40 @@ public struct GroupedSection<Content: View>: View {
   public func style(_ value: Tokens.GroupedSectionStyle) -> Self { self }
   public func radius(_ value: Double) -> Self { self }
   public func density(_ value: ListItemDensity) -> Self { self }
+}
+
+private struct BloomGroupedSeparatorKey: EnvironmentKey { static let defaultValue: Tokens.GroupedSeparator = .space }
+
+extension EnvironmentValues {
+  /// The separator of the `GroupedSection` around: a `GroupedSectionCollapse` sets its rows apart with it.
+  var bloomGroupedSeparator: Tokens.GroupedSeparator {
+    get { self[BloomGroupedSeparatorKey.self] }
+    set { self[BloomGroupedSeparatorKey.self] = newValue }
+  }
+}
+
+/// `GroupedSectionCollapse(open) { rows }`: rows of the section around shown while `open`, revealed and hidden in place over the kit's row
+/// reveal (320 ms on `cubic-bezier(0.22, 1, 0.36, 1)`), as the DOM's and Android's. Shut it is nothing (the section's layout sets no gap
+/// for it); open, its rows are set apart from each other by the section's separator, and the section sets it apart from the row above.
+public struct GroupedSectionCollapse<Content: View>: View {
+  let open: Bool
+  let content: Content
+  @Environment(\.bloomGroupedSeparator) private var divider
+
+  public init(_ open: Bool, @ViewBuilder content: () -> Content) {
+    self.open = open
+    self.content = content()
+  }
+
+  public var body: some View {
+    Group {
+      if open {
+        BloomFlexLayout(axis: .vertical, gap: divider == .space ? 2 : divider == .line ? 1 : 0) { content }
+          .transition(.opacity)
+      }
+    }
+    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.32), value: open)
+  }
 }
 
 public struct GroupedSectionItem: View {

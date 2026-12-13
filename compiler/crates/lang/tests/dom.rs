@@ -1763,3 +1763,31 @@ fn glyph_paths_travel_with_their_module() {
     assert!(bloom_lang::dom_runtime::glyph_path("RiEditLine").is_some_and(|p| p.starts_with("\"M")));
     assert!(bloom_lang::dom_runtime::glyph_path("RiNoSuchGlyph").is_none());
 }
+
+/// `GroupedSectionCollapse(open) { rows }`: a grouped section's rows revealed and hidden in place, a DOM node (no B0960), as accounts'
+/// activity opens an event's details under its row.
+#[test]
+fn a_grouped_section_collapse_is_drawn() {
+    let source = r#"public struct Activity: View {
+      @State var open: Bool = false
+      var body: some View {
+        GroupedSection {
+          Group {
+            GroupedSectionItem("Sign in").onPress { open = !open }
+            GroupedSectionCollapse(open) {
+              Text("Type")
+              Text("Severity")
+            }
+            .id("details")
+          }
+        }
+      }
+    }"#;
+    let root = package(
+        "grouped-collapse",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Activity.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Activity.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("GroupedSectionCollapse("), "{}", out.code);
+}
