@@ -592,8 +592,9 @@ internal object FocusPivot : androidx.compose.foundation.gestures.BringIntoViewS
 /**
  * `.focusScrollAnchor(…)` on a vertical `ScrollView` or `ScrollArea`: where that scroll holds the view the D-pad's focus is on while keys
  * drive the app. [third] is [FocusPivot], every page's; [center] its middle; [bottom] the view's foot `spec.tv.overscan` of the scroll's
- * length above the scroll's foot (clear of a TV's overscan and of the focus look's growth), so what is above it (a profile's head)
- * scrolls away as the focus goes down (Instagram TV's profile grid).
+ * length above the scroll's foot (clear of a TV's overscan and of the focus look's growth) when the view would go out at the foot, so
+ * what is above it (a profile's head) scrolls away as the focus goes down; going up the scroll moves only when the view would go out at
+ * the top, and a view in view never moves it (Instagram TV's profile grid, the least scroll).
  */
 enum class FocusScrollAnchor { third, center, bottom }
 
@@ -618,9 +619,18 @@ internal fun focusScrollDistance(anchor: FocusScrollAnchor, offset: Float, size:
   size > containerSize -> offset
   anchor == FocusScrollAnchor.center -> offset + size / 2f - containerSize / 2f
   else -> {
-    // A view longer than what the foot's room leaves shows from its start.
+    // The least scroll, as Instagram TV's profile grid: a view going out at the foot comes up until its foot is the room above the
+    // scroll's (the focus going down leaves each row at the bottom and the head scrolls away); one going out at the top comes down until
+    // its top is the room below the scroll's (going up, nothing moves while the row is in view); one in view stays. A view longer than
+    // what the rooms leave shows from its start.
     val room = TvScreen.overscan * containerSize
-    if (size > containerSize - room) offset else offset + size - (containerSize - room)
+    val foot = containerSize - room
+    when {
+      size > foot - room -> offset - room
+      offset + size > foot -> offset + size - foot
+      offset < room -> offset - room
+      else -> 0f
+    }
   }
 }
 

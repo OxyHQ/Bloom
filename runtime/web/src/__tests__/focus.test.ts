@@ -189,11 +189,11 @@ describe('.focusScrollAnchor()', () => {
   test("a key's focus aligns the view to the anchor's edge, its room the CSS's from the spec's tv", () => {
     const bottom = region('bottom');
     expect(bottom.scroll.dataset.focusScrollAnchor).toBe('bottom');
-    // The foot: 5 % of the screen above it; a third: its top 30 % down.
+    // The least scroll with 5 % of the screen as room at either edge; a third: its top 30 % down.
     expect(bottom.scroll.style.getPropertyValue('--bl-focus-anchor-end')).toBe('5vh');
-    expect(bottom.scroll.style.getPropertyValue('--bl-focus-anchor-start')).toBe('0px');
+    expect(bottom.scroll.style.getPropertyValue('--bl-focus-anchor-start')).toBe('5vh');
     focusFrom(bottom.row, true);
-    expect(bottom.calls).toEqual([{ block: 'end', inline: 'nearest' }]);
+    expect(bottom.calls).toEqual([{ block: 'nearest', inline: 'nearest' }]);
 
     const center = region('center');
     focusFrom(center.row, true);
