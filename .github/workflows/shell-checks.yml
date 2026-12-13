@@ -1,6 +1,7 @@
 name: Shell browser checks
 
-# The browser-level assertions of BloomUI's AppShell and Deck (`ui/checks`: geometry, scroll, the footer over a panel, the Deck's columns), run in
+# The browser-level assertions of BloomUI's AppShell and Deck (`ui/checks`: geometry, scroll, the footer over a panel, the Deck's columns) and of
+# BloomSocial's stories viewer (its turn from one person to the next), run in
 # Chromium on the runner (never on a person's machine). Builds the check apps with the language compiler and runs each check against its build.
 on:
   pull_request:

@@ -239,6 +239,63 @@ test('a pager of a count draws only the pages near the one in front, and holds t
   }
 });
 
+test('a page written to the binding is turned to as a swipe turns: smoothly, the pages near it kept as they were drawn', async () => {
+  // jsdom lays nothing out and has no ResizeObserver: the pager is given a width and its pages their places, and its size is told once.
+  const told: Array<() => void> = [];
+  const win = window as unknown as { ResizeObserver?: unknown };
+  const before = win.ResizeObserver;
+  win.ResizeObserver = class {
+    constructor(callback: () => void) {
+      told.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  };
+  const [page, setPage] = $signal(0);
+  const built: number[] = [];
+  const app = document.body.appendChild(document.createElement('div'));
+  const dispose = mount(
+    () =>
+      PagerPages([page, setPage] as const, 4, (index) => {
+        built.push(index);
+        return Text(`Person ${index}`);
+      }),
+    app,
+  );
+  try {
+    const pager = app.querySelector<HTMLElement>('.bl-pager')!;
+    const pages = () => [...pager.querySelectorAll<HTMLElement>(':scope > .bl-pager-page')];
+    Object.defineProperty(pager, 'clientWidth', { configurable: true, value: 400 });
+    pages().forEach((box, index) =>
+      Object.defineProperty(box, 'offsetLeft', { configurable: true, value: index * 400 }),
+    );
+    const scrolls: ScrollToOptions[] = [];
+    pager.scrollTo = ((options: ScrollToOptions) => {
+      scrolls.push(options);
+      pager.scrollLeft = options.left ?? 0;
+    }) as typeof pager.scrollTo;
+    for (const tell of told) tell();
+    await flush();
+    const next = pages()[1]!.firstElementChild;
+    built.length = 0;
+    // The end of a person's stories (or a tap past their last, or a key) writes the next person: the pager scrolls to them smoothly,
+    // so the cube turns as under a finger, and the page turned to is the one already drawn, never built again blank as it turns.
+    setPage(1);
+    await flush();
+    expect(scrolls.at(-1)).toEqual({ left: 400, behavior: 'smooth' });
+    expect(pages()[1]!.firstElementChild).toBe(next);
+    expect(built).toEqual([2]);
+    // The scroll it started settling is not a swipe: the binding stays as written.
+    pager.dispatchEvent(new Event('scrollend'));
+    await flush();
+    expect(page()).toBe(1);
+  } finally {
+    dispose();
+    app.remove();
+    win.ResizeObserver = before;
+  }
+});
+
 test('the pager snaps to its rail, not to its turned pages, and a cube fades under reduced motion', () => {
   expect(css).toContain('.bl-pager { display: flex; flex-direction: row;');
   expect(css).toContain('scroll-snap-type: x mandatory;');

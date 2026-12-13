@@ -35,6 +35,12 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
 
   fun setEndpoints(source: View, destination: View) {
     if (sourceView === source && destinationView === destination) return
+    // The same sheet, presented from another source (a story viewer's person in front, whose ring it folds back into): the sheet
+    // stays as it is, never unfolding again, and the close folds into the new one (`prepareFrame` measures and records it then).
+    if (captured && destinationView === destination && backPreview == BackPreview.Idle) {
+      handOver(source)
+      return
+    }
     releasePresentation()
     sourceView = source
     destinationView = destination
@@ -361,6 +367,19 @@ class GlassMatchedSheetView(context: Context) : View(context), Choreographer.Fra
     }
     sourceNode.discardDisplayList()
     targetNode.discardDisplayList()
+  }
+
+  /** [next] is the source from now on: the one shown again where it was, the new one hidden as the presented source is. */
+  private fun handOver(next: View) {
+    sourceView?.removeOnAttachStateChangeListener(endpointListener)
+    source?.transitionAlpha = sourceTransitionAlpha
+    sourceView = next
+    next.addOnAttachStateChangeListener(endpointListener)
+    sourceTransitionAlpha = next.transitionAlpha
+    if (source != null) {
+      source = next
+      next.transitionAlpha = 0f
+    }
   }
 
   private fun releasePresentation() {

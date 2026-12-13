@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shell's and SettingsDialog's browser-level checks, for CI (a GitHub runner with Playwright's browser installed; never run on a person's machine): builds each check app with the compiler
+# The shell's, SettingsDialog's and BloomSocial's stories viewer's browser-level checks, for CI (a GitHub runner with Playwright's browser installed; never run on a person's machine): builds each check app with the compiler
 # and runs its check against the build. Usage, from the repository's root, with `bloom` built (BLOOM=path/to/bloom) and `playwright-core` installed under $BLOOM_CHECK_REQUIRE's folder:
 #   BLOOM=compiler/target/debug/bloom BLOOM_CHECK_REQUIRE=/tmp/pw/package.json ui/checks/run-ci.sh
 set -euo pipefail
@@ -30,4 +30,22 @@ PACKAGE
   mkdir -p "$work/shots"
   node "$root/ui/checks/$script" "$dir/.bloom/dist/web" "$work/shots" || fail=1
 done
+# BloomSocial's stories viewer, on the Stories example's sample people.
+dir="$work/Stories"
+mkdir -p "$dir/Sources/StoriesDemo"
+cp "$root/examples/Stories/Sources/StoriesDemo/App.bloom" "$dir/Sources/StoriesDemo/App.bloom"
+cat >"$dir/Package.bloom" <<PACKAGE
+let package = Package(
+  name: "StoriesDemo",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "3.0.0"),
+    .package("BloomSocial", path: "$root/ui/social"),
+  ],
+  app: App(id: "so.bloom.storiescheck", version: "0.1.0", build: 1, displayName: "Stories", schemes: ["stories"]),
+  targets: [.app("StoriesDemo", path: "Sources/StoriesDemo", dependencies: ["BloomSocial"])]
+)
+PACKAGE
+(cd "$dir" && "$bloom" build web --renderer dom --view "StoriesDemo/App")
+node "$root/ui/checks/stories-turn.mjs" "$dir/.bloom/dist/web" "$work/shots/stories" || fail=1
 exit $fail

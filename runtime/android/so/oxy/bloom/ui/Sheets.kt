@@ -277,13 +277,19 @@ fun BloomSheet(
       }
       onDispose { }
     }
-    // Resolve the pair once per presentation. A newly mounted source must never hijack an open dialog.
-    val source = remember(sourceID, namespace, transition) {
+    // Whether it unfolds from a source is settled once per presentation, when it opens: the card is composed in one place for as long
+    // as it is up (a newly mounted source never hijacks an open dialog, and one gone never drops the card's content). The source it
+    // folds back into follows `sourceID` (a story viewer's person in front), keeping the last one found while the id names none; the
+    // overlay hands it over without unfolding again (`GlassMatchedSheetView.setEndpoints`).
+    val named = remember(sourceID, namespace, transition) {
       if (sourceID != null && transition == GlassTransition.matchedGeometry && supportsGlassPresentation())
         namespace?.sources?.get(sourceID)?.takeIf { it.isAttachedToWindow }
       else null
     }
-    var failed by remember(source) { mutableStateOf(false) }
+    val opened = remember { named }
+    val folding = remember { arrayOf(opened) }
+    val source = if (opened == null) null else (named ?: folding[0]).also { folding[0] = it }
+    var failed by remember { mutableStateOf(false) }
     var destination by remember { mutableStateOf<android.view.View?>(null) }
     var coordinator by remember { mutableStateOf<GlassMatchedSheetView?>(null) }
     val matched = source != null && !failed
