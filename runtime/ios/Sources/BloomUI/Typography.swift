@@ -95,6 +95,23 @@ public struct BloomTextStyle: Sendable, Equatable {
     return weight > 500 ? "BlomusModernus-Bold" : "BlomusModernus-Regular"
   }
 
+  /// Bloom's monospaced face (JetBrains Mono, one variable file whose weight is the axis), and the system's.
+  static let monoFamily = "JetBrainsMono-Regular"
+  static let systemMonoFamily = "system-mono"
+
+  /// The style in `face` (`.font(.mono)` and the like keep the size): Bloom's monospaced face, the system's, or the display face
+  /// at the style's weight; the style as it is for no face.
+  public func inFace(_ face: Tokens.Font?) -> BloomTextStyle {
+    var style = self
+    switch face {
+    case .mono?: style.family = Self.monoFamily
+    case .systemMono?: style.family = Self.systemMonoFamily
+    case .display?: style.family = Self.face("display", weight: weight)
+    default: break
+    }
+    return style
+  }
+
   /// The native file advertises this PostScript name. The "Inter" alias belongs to
   /// the React Native font registry and Core Text otherwise falls back to Helvetica.
   public static let interPostScriptName = "InterVariable"
@@ -108,8 +125,11 @@ public struct BloomTextStyle: Sendable, Equatable {
 
   /// SwiftUI's font for the style. Inter is one variable file: its weight is the axis.
   public var font: SwiftUI.Font {
+    if family == Self.systemMonoFamily {
+      return SwiftUI.Font.system(size: size, weight: Self.swiftWeight(weight), design: .monospaced)
+    }
     let base = SwiftUI.Font.custom(postScriptName, size: size)
-    return family == "Inter" ? base.weight(Self.swiftWeight(weight)) : base
+    return family == "Inter" || family == Self.monoFamily ? base.weight(Self.swiftWeight(weight)) : base
   }
 
   static func swiftWeight(_ w: Int) -> SwiftUI.Font.Weight {
@@ -138,5 +158,10 @@ public struct BloomTextStyle: Sendable, Equatable {
     let extra = max(0, lineHeight - natural)
     return (extra, extra / 2)
   }
+}
+
+extension Tokens.Font {
+  /// A face rather than a size or a step (the spec's `fontFamily`: `mono`, `display`, `system-mono`): it keeps the size it is set in.
+  var isFace: Bool { self == .mono || self == .display || self == .systemMono }
 }
 #endif

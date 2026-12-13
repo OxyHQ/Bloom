@@ -23,6 +23,8 @@ public struct TextEditor: View {
   private var correction: Bool?
   /// `.textAlign(.center)`: the lines in the editor (a story's words).
   private var alignment: Tokens.TextAlign = .start
+  /// `.font(.lg)`, `.font(.mono)`: the words typed, as `TextField`'s (the body's by default).
+  private var type = BloomInk()
   /// `.caret($at)`: where the caret stands, in UTF-16 units (the web's `selectionStart`): the draft's end after each edit, as
   /// SwiftUI's vertical field before iOS 18 reports no selection.
   private var caretBinding: Binding<Int>?
@@ -73,7 +75,7 @@ public struct TextEditor: View {
     let bound = Binding(get: { draft }, set: { text in draft = cap.map { max in String(text.prefix(max)) } ?? text })
     SwiftUI.TextField(label, text: bound, prompt: floating ? nil : hint.map { SwiftUI.Text(verbatim: $0) }, axis: .vertical)
       .textFieldStyle(.plain)
-      .font(BloomTextStyle.step(.body).font)
+      .font(type.fieldStyle.font)
       .foregroundStyle(palette.color(.foreground))
       .lineLimit(minimumRows...max(minimumRows, limit))
       .multilineTextAlignment(alignment.lines)
@@ -108,6 +110,8 @@ extension TextEditor {
   public func autocapitalize(_ value: Tokens.Autocapitalize) -> Self { var copy = self; copy.capitalization = value; return copy }
   public func autocorrect(_ value: Bool) -> Self { var copy = self; copy.correction = value; return copy }
   public func textAlign(_ value: Tokens.TextAlign) -> Self { var copy = self; copy.alignment = value; return copy }
+  public func bloomFont(_ value: Tokens.Font) -> Self { var copy = self; copy.type.setFont(value); return copy }
+  public func bloomFont(_ points: Double) -> Self { var copy = self; copy.type.pointSize = points; return copy }
   public func caret(_ value: Binding<Int>) -> Self { var copy = self; copy.caretBinding = value; return copy }
   public func onKeyCommand(_ handler: @escaping @MainActor (String) -> Bool) -> Self { var copy = self; copy.keyCommand = handler; return copy }
   /// What the system's text view decides itself here (its size, a resize handle, a counter), kept so a chain compiles.
