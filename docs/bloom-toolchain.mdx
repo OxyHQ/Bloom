@@ -325,7 +325,9 @@ Sources/Shop/
 
 - A route file declares one view that is not `private`: its screen. The screen names the case (its name without `Screen`, first letter
   lowercased), and its stored properties without a default are the case's values: every `[name]` of the path is one of them, the others
-  are the address's query.
+  are the address's query, each under its own name, or under the name `@query("…")` gives it: `@query("screen") let startsAt: String?`
+  reads `?screen=` (a name that is a keyword of the language, `screen`, `type`, `default`, or no identifier, `redirect-uri`; the case's
+  `@route("/login?screen=:startsAt")`).
 - A screen that only draws `Redirect(to: "/")` is a redirect (`@redirect("/")` on its case).
 - The toolchain writes `Routes.generated.bloom` beside the folder whenever it reads the package (`bloom check`, `build`, `dev`, the native
   build, the language server), only when it changed. It is ordinary Bloom: `push(Route.p(id: "1"))`, `href`, deep links and the DOM's and

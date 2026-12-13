@@ -10,6 +10,11 @@
 //! `/feeds/view?descriptor=trending` (the shape Mention's Deck feeds have). An Optional one may be left off; any other is required, so the
 //! address that lacks it names no case. The DOM's navigator reads and writes the query; a Kotlin table has only a link's path (`kotlin.rs`).
 //!
+//! A query value's name in the address is its label, unless the pattern names it: `?name=:label` after the path, several joined by `&`
+//! (`@route("/login?screen=:startsAt")` over `case login(startsAt: String?)` is `/login?screen=signup`). So any name an address uses is
+//! readable, one that is a keyword of the language (`screen`, `type`, `default`) or no identifier at all (`redirect-uri`) included; a file
+//! route's screen names it with `@query("screen")` on the property (`file_routes.rs`).
+//!
 //! A path names the case that matches it. Cases are tried by how fixed their first segment is: a literal one (`settings`, `c/:id`) before a
 //! prefix and a parameter (`@:handle`) before a bare parameter (`:slug`), each group in declaration order, so a static route wins over a
 //! dynamic one and `/@pepe` can never be taken for a static route (a kebab-case name has no `@`).
@@ -32,6 +37,8 @@ pub struct Segment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
     pub segments: Vec<Segment>,
+    /// `?screen=:startsAt`: the query values whose name in the address is not their label, as (name, label), in the order written.
+    pub query: Vec<(String, String)>,
 }
 
 /// How fixed a pattern's first segment is, the order cases are tried in (lower first): a catch-all first segment is last.
@@ -44,8 +51,17 @@ pub fn rank(pattern: &Pattern) -> u8 {
     }
 }
 
-/// Parses `/@:handle/details`: leading `/`, no empty segment, a `:name` only at the end of a segment.
+/// Parses `/@:handle/details`: leading `/`, no empty segment, a `:name` only at the end of a segment; then, after `?`, the query
+/// values named in the address (`?screen=:startsAt&type=:kind`).
 pub fn parse(text: &str) -> Result<Pattern, String> {
+    let (text, query) = match text.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (text, None),
+    };
+    let query = match query {
+        Some(query) => parse_query(query)?,
+        None => Vec::new(),
+    };
     let Some(rest) = text.strip_prefix('/') else {
         return Err("a route starts with `/`".into());
     };
@@ -86,7 +102,34 @@ pub fn parse(text: &str) -> Result<Pattern, String> {
         }
         segments.push(segment);
     }
-    Ok(Pattern { segments })
+    Ok(Pattern { segments, query })
+}
+
+/// `screen=:startsAt&type=:kind`: each a name as the address writes it (any text but `=`, `&`, `#`, `%`, `?` and a space) and the label
+/// that holds its value, each name and each label once.
+fn parse_query(text: &str) -> Result<Vec<(String, String)>, String> {
+    let mut query: Vec<(String, String)> = Vec::new();
+    for pair in text.split('&') {
+        let Some((name, label)) = pair.split_once("=:") else {
+            return Err(format!("`{pair}`: a query value is `name=:label`"));
+        };
+        if name.is_empty() || name.contains(['=', '#', '%', '?', ' ', '/']) {
+            return Err(format!(
+                "`{pair}`: a query value's name is its text in the address, with no `=`, `#`, `%`, `?`, `/` or space"
+            ));
+        }
+        if !is_name(label) {
+            return Err(format!("`{pair}`: a query value is `name=:label`, its label a case's value"));
+        }
+        if query.iter().any(|(n, _)| n == name) {
+            return Err(format!("`{name}` is in the query twice"));
+        }
+        if query.iter().any(|(_, l)| l == label) {
+            return Err(format!("`:{label}` is in the query twice"));
+        }
+        query.push((name.to_string(), label.to_string()));
+    }
+    Ok(query)
 }
 
 fn is_name(name: &str) -> bool {
@@ -111,7 +154,17 @@ impl Pattern {
                 (None, _) => s.prefix.clone(),
             })
             .collect();
-        format!("/{}", parts.join("/"))
+        let query: Vec<String> = self.query.iter().map(|(name, label)| format!("{name}=:{label}")).collect();
+        if query.is_empty() {
+            format!("/{}", parts.join("/"))
+        } else {
+            format!("/{}?{}", parts.join("/"), query.join("&"))
+        }
+    }
+
+    /// The name in the address of the query value `label` holds: the one the pattern gives it (`?screen=:startsAt`), else the label.
+    pub fn query_name<'a>(&'a self, label: &'a str) -> &'a str {
+        self.query.iter().find(|(_, l)| l == label).map_or(label, |(name, _)| name.as_str())
     }
 
     /// The parameters' names, in the order the path holds them.
@@ -129,6 +182,14 @@ impl Pattern {
             }
             if params[..i].contains(name) {
                 return Err(format!("`:{name}` is in the path twice"));
+            }
+        }
+        for (name, label) in &self.query {
+            if !labels.iter().any(|(l, _)| l == label) {
+                return Err(format!("`{name}=:{label}`: `{label}` is no associated value of this case"));
+            }
+            if params.contains(&label.as_str()) {
+                return Err(format!("`{name}=:{label}`: `{label}` is in the path, so it is not the query's"));
             }
         }
         // The Optional values at the end may be left off, the last first; one left off takes its whole segment with it: a literal prefix would be
@@ -184,6 +245,32 @@ mod tests {
         assert!(parse("/@:").is_err());
         assert!(parse("/:a:b").is_err());
         assert!(parse("/a?b").is_err());
+        assert!(parse("/a?b=c").is_err());
+        assert!(parse("/a?=:b").is_err());
+        assert!(parse("/a?x=:1b").is_err());
+        assert!(parse("/a?x=:b&x=:c").is_err());
+        assert!(parse("/a?x=:b&y=:b").is_err());
+        assert!(parse("/a?x y=:b").is_err());
+    }
+
+    #[test]
+    fn a_query_value_may_be_named_in_the_address() {
+        let p = parse("/login?screen=:startsAt&redirect-uri=:redirect").unwrap();
+        assert_eq!(p.segments, parse("/login").unwrap().segments);
+        assert_eq!(
+            p.query,
+            vec![("screen".into(), "startsAt".into()), ("redirect-uri".into(), "redirect".into())]
+        );
+        assert_eq!(p.text(), "/login?screen=:startsAt&redirect-uri=:redirect");
+        assert_eq!(p.query_name("startsAt"), "screen");
+        assert_eq!(p.query_name("error"), "error");
+        let labels = [("startsAt".into(), true), ("redirect".into(), true), ("error".into(), true)];
+        assert!(p.check(&labels).is_ok());
+        assert!(
+            p.check(&[("redirect".into(), true)]).unwrap_err().contains("`startsAt` is no associated value")
+        );
+        let pathed = parse("/p/:id?key=:id").unwrap();
+        assert!(pathed.check(&[("id".into(), false)]).unwrap_err().contains("is in the path"));
     }
 
     #[test]

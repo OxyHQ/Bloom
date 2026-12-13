@@ -42,6 +42,7 @@ import {
   parameter,
   parsePattern,
   pathOf,
+  queryNames,
   rank,
   type Slot,
   valueCount,
@@ -200,6 +201,12 @@ export function routePath(route: Route): string {
   return base === '/' || route.kind === NOT_FOUND ? path : `${base.slice(0, -1)}${path}`;
 }
 
+/** The name in the address of the query value `label` of the case `kind` holds: the one its address gives it (`?screen=:startsAt`), else the label. */
+function queryName(kind: string, label: string): string {
+  const own = installed().paths?.[kind];
+  return (own === undefined ? undefined : queryNames(own)[label]) ?? label;
+}
+
 /** A case's slots: its own address, else its name and its values (`/c/:id`). */
 function slotsOf(kind: string): Slot[] {
   const own = installed().paths?.[kind];
@@ -227,7 +234,7 @@ function routePathInApp(route: Route): string {
     const value = route[label];
     if (slots.some((slot) => slot.param === label) || value === undefined || value === null)
       continue;
-    query.append(label, String(value));
+    query.append(queryName(route.kind, label), String(value));
   }
   const rest = query.toString();
   return rest ? `${path}?${rest}` : path;
@@ -258,7 +265,7 @@ export function routeOfPath(address: string): Route | undefined {
     let complete = true;
     for (const { label, type } of params) {
       if (slots.some((slot) => slot.param === label)) continue;
-      const text = query.get(label);
+      const text = query.get(queryName(kind, label));
       if (text === null) {
         if (!type.endsWith('?')) complete = false;
         continue;

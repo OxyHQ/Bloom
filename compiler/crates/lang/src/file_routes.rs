@@ -13,7 +13,8 @@
 //! - A route file declares one non-`private` view, its screen. The case is the screen's name without `Screen`, first letter lowercased; its
 //!   values are the screen's stored properties without a default, in order. A screen that only draws `Redirect(to: "/")` is a redirect.
 //!   `@reuse struct WatchScreen: View` gives its case `@reuse`: the screen stays for every address of the route (another one pushed is a new
-//!   entry drawn by the same screen, whose values change in place).
+//!   entry drawn by the same screen, whose values change in place). A value the path does not hold is the address's query, under its own name
+//!   or the one `@query("screen")` gives it (its case's `@route("/login?screen=:startsAt")`): any name an address uses, a keyword included.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -84,6 +85,11 @@ impl Seg {
     }
 }
 
+/// A query value's name as an address writes it (`screen`, `redirect-uri`): any text but `=`, `&`, `#`, `%`, `?`, `/` and a space.
+pub fn is_query_name(text: &str) -> bool {
+    !text.is_empty() && !text.contains(['=', '&', '#', '%', '?', '/', ' '])
+}
+
 fn is_name(text: &str) -> bool {
     text.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
@@ -145,6 +151,8 @@ struct Declared {
     redirect: Option<String>,
     /// `@reuse struct WatchScreen: View`: its screen stays for every address of the route (the case's `@reuse`).
     reuse: bool,
+    /// `@query("screen") let startsAt: String?`: the values whose name in the address's query is not their own, as (name, label).
+    query: Vec<(String, String)>,
 }
 
 fn declared(file: &Path) -> Result<Declared, Problem> {
@@ -218,7 +226,62 @@ fn declared(file: &Path) -> Result<Declared, Problem> {
         _ => None,
     };
     let reuse = item.modifiers.attrs.iter().any(|a| a.name.name == "reuse");
-    Ok(Declared { name: view.name.name.clone(), values, content, redirect, reuse })
+    // `@query("screen")`: the name the address's query gives a value (the parser checked the name).
+    let mut query: Vec<(String, String)> = Vec::new();
+    for member in view.surface.iter().flat_map(|body| body.members.iter()) {
+        let (crate::ast::TypeMemberKind::Stored { name: prop, .. }, Some(attr)) =
+            (&member.kind, member.modifiers.attrs.first().filter(|a| a.name.name == "query"))
+        else {
+            continue;
+        };
+        let Some(name) = attr.args.first().and_then(|a| match &a.value.kind {
+            ExprKind::Str { parts, .. } => parts
+                .iter()
+                .map(|p| if let StrPart::Text(t) = p { Some(t.as_str()) } else { None })
+                .collect::<Option<String>>(),
+            _ => None,
+        }) else {
+            continue;
+        };
+        if !is_query_name(&name) {
+            return Err(problem(
+                "B0852",
+                file,
+                format!(
+                    "`@query(\"{name}\")` on `{}`: a query value's name is its text in the address",
+                    prop.name
+                ),
+                "write a name with no `=`, `&`, `#`, `%`, `?`, `/` or space: `@query(\"screen\")`",
+            ));
+        }
+        if !values.iter().any(|(label, _)| *label == prop.name) {
+            return Err(problem(
+                "B0852",
+                file,
+                format!(
+                    "`@query(\"{name}\")` is on `{}`, which is no value of `{}`'s address",
+                    prop.name, view.name.name
+                ),
+                "a screen's values are its stored properties without a default: give it none, or remove `@query`",
+            ));
+        }
+        query.push((name, prop.name.clone()));
+    }
+    // Each value reads a name of the query of its own: its label, or the name `@query` gives it.
+    let mut read: Vec<&str> = Vec::new();
+    for (label, _) in &values {
+        let name = query.iter().find(|(_, l)| l == label).map_or(label.as_str(), |(n, _)| n.as_str());
+        if read.contains(&name) {
+            return Err(problem(
+                "B0852",
+                file,
+                format!("two values of `{}` read the query's `{name}`", view.name.name),
+                "each value reads a name of the address's query of its own: change one `@query(\"…\")`",
+            ));
+        }
+        read.push(name);
+    }
+    Ok(Declared { name: view.name.name.clone(), values, content, redirect, reuse, query })
 }
 
 /// One route file (with its platform alternatives).
@@ -653,6 +716,15 @@ fn ordered_routes(dir: &Path, shown: &str, app_root: bool) -> Result<(Vec<Route>
             if route.not_found && named(name).is_none() {
                 continue;
             }
+            if let Some((query, _)) = route.screen.query.iter().find(|(_, label)| label == name) {
+                problems.push(problem(
+                    "B0852",
+                    &route.file,
+                    format!("`{name}` is the address's path value, never its query's `{query}`"),
+                    format!("remove `@query(\"{query}\")` from `{name}`"),
+                ));
+                continue;
+            }
             match (seg, named(name)) {
                 (_, None) => problems.push(problem(
                     "B0852",
@@ -815,7 +887,11 @@ fn emit(
         }
         if i > 0 {
             let pattern: Vec<String> = route.segments.iter().map(Seg::pattern).collect();
-            cases.push_str(&format!("  @route(\"/{}\")\n", pattern.join("/")));
+            // The query values the screen names (`@query("screen")`): `?screen=:startsAt`.
+            let query: Vec<String> =
+                route.screen.query.iter().map(|(name, label)| format!("{name}=:{label}")).collect();
+            let query = if query.is_empty() { String::new() } else { format!("?{}", query.join("&")) };
+            cases.push_str(&format!("  @route(\"/{}{query}\")\n", pattern.join("/")));
         }
         if let Some(to) = &route.screen.redirect {
             cases.push_str(&format!("  @redirect(\"{to}\")\n"));

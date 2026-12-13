@@ -715,7 +715,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "discriminator" | "rest" | "reuse")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper" | "unknownCase" | "discriminator" | "rest" | "reuse" | "query")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -1693,6 +1693,48 @@ impl<'s, 'i> Parser<'s, 'i> {
                             span: member.span,
                             is_async: false,
                         }));
+                    }
+                    // `@query("screen") let startsAt: String?`: a route screen's value whose name in the address's query is not its own
+                    // (a keyword of the language, or no identifier: `file_routes.rs`); a prop like any other.
+                    (Some("query"), default) => {
+                        let attr = attr.expect("an attribute");
+                        let named = match attr.args.as_slice() {
+                            [arg] if arg.label.is_none() => match &arg.value.kind {
+                                ExprKind::Str { parts, .. } => parts
+                                    .iter()
+                                    .map(|p| if let StrPart::Text(t) = p { Some(t.as_str()) } else { None })
+                                    .collect::<Option<String>>(),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        if !named.as_deref().is_some_and(crate::file_routes::is_query_name) {
+                            self.error(
+                                Diagnostic::error(
+                                    "B0101",
+                                    attr.span,
+                                    format!("`@query` names the address's query value `{}` holds", prop.name),
+                                )
+                                .label("expected `(\"name\")`: its name in the address, a string with no `=`, `&`, `#`, `%`, `?`, `/` or space")
+                                .help(format!("write `@query(\"screen\") let {}: String?`", prop.name))
+                                .spec("71-a-view"),
+                            );
+                        }
+                        let Some(ty) = ty.clone() else {
+                            self.missing_prop_type(prop);
+                            continue;
+                        };
+                        params.push(Param {
+                            label: None,
+                            name: prop.clone(),
+                            rest: false,
+                            spread: false,
+                            whole: None,
+                            inout: false,
+                            ty,
+                            default: default.clone(),
+                            span: member.span,
+                        });
                     }
                     (Some(other), _) => {
                         let attr = attr.expect("an attribute");

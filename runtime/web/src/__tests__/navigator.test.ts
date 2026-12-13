@@ -101,6 +101,41 @@ describe('routes and paths', () => {
     expect(routePath({ kind: 'page', n: 3 })).toBe('/page/3');
   });
 
+  it('reads and writes a query value under the name its address gives it, a keyword or no identifier included', () => {
+    installRoutes(
+      {
+        root: 'home',
+        paths: { login: '/login?screen=:startsAt&redirect-uri=:redirect' },
+        routes: {
+          home: [],
+          login: [
+            { label: 'error', type: 'String?' },
+            { label: 'startsAt', type: 'String?' },
+            { label: 'redirect', type: 'String?' },
+          ],
+        },
+        tabs: [],
+      } as never,
+      glyphs,
+    );
+    expect(
+      routePath({
+        kind: 'login',
+        error: 'x',
+        startsAt: 'signup',
+        redirect: 'https://a.example/cb',
+      }),
+    ).toBe('/login?error=x&screen=signup&redirect-uri=https%3A%2F%2Fa.example%2Fcb');
+    expect(routeOfPath('/login?screen=signup&redirect-uri=https%3A%2F%2Fa.example%2Fcb')).toEqual({
+      kind: 'login',
+      startsAt: 'signup',
+      redirect: 'https://a.example/cb',
+    });
+    // The label is no name in the address: `?startsAt=` is not read.
+    expect(routeOfPath('/login?startsAt=signup')).toEqual({ kind: 'login' });
+    expect(routePath({ kind: 'login' })).toBe('/login');
+  });
+
   it('writes a case as its path and reads the path back', () => {
     expect(routePath({ kind: 'home' })).toBe('/');
     expect(routePath({ kind: 'c', id: 'a b' })).toBe('/c/a%20b');

@@ -367,3 +367,61 @@ fn an_optional_folder_is_one_route_and_a_screen_can_reuse_itself() {
     assert!(!text.contains("@reuse\n  case clip"), "{text}");
     let _ = fs::remove_dir_all(root);
 }
+
+/// `@query("screen")`: a screen's value whose name in the address's query is not its own (a keyword of the language, `screen`, or no identifier,
+/// `redirect-uri`) is read and written under that name: its case's `@route` names it after a `?`. A mistake in one is named.
+#[test]
+fn a_query_value_is_read_under_the_name_the_screen_gives_it() {
+    let (root, problems) = routes(
+        "query-names",
+        &[
+            HOME,
+            (
+                "login.bloom",
+                "struct LoginScreen: View {\n  let error: String?\n  @query(\"screen\") let startsAt: String?\n  @query(\"redirect-uri\") let redirect: String?\n  var body: some View { Text(\"x\") }\n}\n",
+            ),
+        ],
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    let text = fs::read_to_string(root.join("Sources/App/Routes.generated.bloom")).unwrap();
+    assert!(
+        text.contains(
+            "@route(\"/login?screen=:startsAt&redirect-uri=:redirect\")\n  case login(error: String?, startsAt: String?, redirect: String?)"
+        ),
+        "{text}"
+    );
+    let _ = fs::remove_dir_all(root);
+    let said = |name: &str, screen: &str| {
+        let (root, problems) = routes(name, &[HOME, ("p/[id].bloom", screen)]);
+        let _ = fs::remove_dir_all(root);
+        problems.iter().map(|p| p.message.clone()).collect::<Vec<_>>().join("\n")
+    };
+    assert!(
+        said(
+            "query-path",
+            "struct PScreen: View {\n  @query(\"post\") let id: String\n  var body: some View { Text(id) }\n}\n"
+        )
+        .contains("the address's path value, never its query's `post`")
+    );
+    assert!(
+        said(
+            "query-twice",
+            "struct PScreen: View {\n  let id: String\n  let tab: String?\n  @query(\"tab\") let other: String?\n  var body: some View { Text(id) }\n}\n"
+        )
+        .contains("read the query's `tab`")
+    );
+    assert!(
+        said(
+            "query-default",
+            "struct PScreen: View {\n  let id: String\n  @query(\"tab\") var tab: String = \"a\"\n  var body: some View { Text(id) }\n}\n"
+        )
+        .contains("no value of `PScreen`'s address")
+    );
+    assert!(
+        said(
+            "query-name",
+            "struct PScreen: View {\n  let id: String\n  @query(\"a b\") let tab: String?\n  var body: some View { Text(id) }\n}\n"
+        )
+        .contains("a query value's name is its text in the address")
+    );
+}

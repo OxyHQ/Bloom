@@ -32,6 +32,8 @@ fn a_route_that_names_the_cases_values_is_accepted() {
         // A catch-all: the rest of the path.
         "@route(\"/docs/*rest\")\n  case docs(rest: [String])",
         "@route(\"/*path\")\n  case notFound(path: [String])",
+        // A query value named in the address: any name, a keyword of the language or no identifier included.
+        "@route(\"/login?screen=:startsAt&redirect-uri=:redirect\")\n  case login(error: String?, startsAt: String?, redirect: String?)",
     ] {
         assert_eq!(codes(&enum_with(case)), vec![], "{case}");
     }
@@ -51,6 +53,13 @@ fn a_route_that_does_not_fit_its_case_says_why() {
         ("@route(\"/a\")\n  case x(n: [String], m: String)", "no value a path segment holds"),
         ("@route(\"/docs/*rest\")\n  case docs(rest: String)", "is a catch-all, so it is `[String]`"),
         ("@route(\"/*rest/more\")\n  case docs(rest: [String])", "a catch-all is the last segment"),
+        (
+            "@route(\"/login?screen=:other\")\n  case login(startsAt: String?)",
+            "`other` is no associated value",
+        ),
+        ("@route(\"/p/:id?key=:id\")\n  case p(id: String)", "is in the path, so it is not the query's"),
+        ("@route(\"/login?screen\")\n  case login(startsAt: String?)", "a query value is `name=:label`"),
+        ("@route(\"/x\")\n  @tab(\"/x?a=:b\")\n  case x(b: String?)", "has a query"),
     ];
     for (case, why) in cases {
         let found = codes(&enum_with(case));

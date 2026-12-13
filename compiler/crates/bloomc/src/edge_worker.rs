@@ -142,8 +142,9 @@ fn case_patterns(root: &Path) -> Option<Vec<(String, String)>> {
             .into_iter()
             .filter(|r| !r.pattern.starts_with("/*"))
             .map(|r| {
-                let pattern = r
-                    .pattern
+                // The path alone: the query values a pattern names (`/login?screen=:startsAt`) are no part of the address it answers.
+                let path = r.pattern.split_once('?').map_or(r.pattern.as_str(), |(path, _)| path);
+                let pattern = path
                     .split('/')
                     .map(|segment| {
                         let optional = segment.strip_prefix(':').is_some_and(|label| {
