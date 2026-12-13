@@ -598,10 +598,12 @@ impl Lowering<'_> {
                 }
             }
         };
+        // A `locale:` the call gives is the one it is shown in (an app's own language setting): the view's is not added beside it.
+        let gives_locale = rest.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "locale"));
         let mut args = vec![Arg { label: None, spread: false, span: key_span, value: key }];
         args.extend(rest);
         // In a view, the locale its hook read: a switch re-draws the view (a memo dependency).
-        if self.in_view {
+        if self.in_view && !gives_locale {
             self.view_used = true;
             let locale = Expr {
                 id: ExprId(NEXT_ID.fetch_add(1, Ordering::Relaxed)),
