@@ -363,6 +363,7 @@ public struct VideoLabels: Sendable, Equatable {
   public var endOfVideo = "End of video"
   public var previous = "Previous"
   public var next = "Next"
+  public var audio = "Audio"
   public init() {}
 }
 
@@ -798,7 +799,7 @@ public struct Video: View {
     chapters: String? = nil, autoplay: String? = nil, cast: String? = nil, upNext: String? = nil, cancel: String? = nil,
     replay: String? = nil, playNext: String? = nil, quality: String? = nil, qualityAuto: String? = nil,
     loop: String? = nil, sleepTimer: String? = nil, sleepTimerOff: String? = nil, endOfVideo: String? = nil,
-    previous: String? = nil, next: String? = nil
+    previous: String? = nil, next: String? = nil, audio: String? = nil
   ) -> Video {
     var v = self
     var w = VideoLabels()
@@ -834,6 +835,7 @@ public struct Video: View {
     w.sleepTimerOff = sleepTimerOff ?? w.sleepTimerOff
     w.endOfVideo = endOfVideo ?? w.endOfVideo
     w.previous = previous ?? w.previous
+    w.audio = audio ?? w.audio
     w.next = next ?? w.next
     v.words = w
     return v

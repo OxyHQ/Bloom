@@ -16716,6 +16716,7 @@ const VIDEO_LABEL_KEYS: &[&str] = &[
     "endOfVideo",
     "previous",
     "next",
+    "audio",
 ];
 
 /// Whether the type `ty` is one the checker left unsolved (an inference variable, or unknown): Kotlin's `Any?` for it.

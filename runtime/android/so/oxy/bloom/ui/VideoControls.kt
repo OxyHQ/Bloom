@@ -144,6 +144,7 @@ data class VideoLabels(
   val endOfVideo: String? = null,
   val previous: String? = null,
   val next: String? = null,
+  val audio: String? = null,
 )
 
 /** The words drawn and announced: the app's, else Bloom's. */
@@ -175,6 +176,7 @@ internal class VideoWords(labels: VideoLabels?) {
   val endOfVideo = labels?.endOfVideo ?: "End of video"
   val previous = labels?.previous ?: "Previous"
   val next = labels?.next ?: "Next"
+  val audio = labels?.audio ?: "Audio"
 }
 
 internal fun videoWords(labels: VideoLabels?) = VideoWords(labels)
@@ -602,6 +604,7 @@ internal fun VideoControlsLayer(
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
   var captionsOpen by remember { mutableStateOf(false) }
+  var audioOpen by remember { mutableStateOf(false) }
   // The TV's remote (`docs/tv.mdx` §4, [remoteAction]), a TV app's player: the picture takes the focus as the player is drawn and
   // whenever the chrome hides, and any key shows the chrome; focused, it is the scrubber (left and right seek). Playing, up and down page
   // through the app's queue; paused, the chrome rises over the app's shelf, up goes to its actions (the first focused; left and right move
@@ -700,7 +703,7 @@ internal fun VideoControlsLayer(
         if (down && !focusManager.moveFocus(FocusDirection.Up)) runCatching { picture.requestFocus() }
         return@onKeyEvent true
       }
-      val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty()
+      val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty() || slot.audios.size > 1
       // On Skip its Button takes the centre (a press); every other key is the picture's, the focus staying on Skip.
       val action = remoteAction(code, onPicture || onSkip, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)
       if (!down) return@onKeyEvent action != null
@@ -827,6 +830,13 @@ internal fun VideoControlsLayer(
               authorFocus = authorFocus,
               onInfoFocus = { inInfo = it },
               onOpenCard = if (authorCard != null) ({ cardOpen = true }) else null,
+              audios = slot.audios,
+              audioChoice = slot.audioChoice,
+              onAudio = { index ->
+                slot.chooseAudio(index)
+                touch()
+              },
+              audioOpen = menuBinding({ audioOpen }) { audioOpen = it },
               modifier = Modifier.fillMaxSize(),
               onTop = { chromeTop = it },
             )
@@ -1106,7 +1116,8 @@ private fun SkipRangeButton(label: String, onPress: () -> Unit, modifier: Modifi
  * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`: Bloom's Buttons, each its
  * glyph and its count, selected while it is on, and a key's focus inverts it in its pill) at the trailing side, then Captions when the
  * video has tracks (`.captions`): a Button naming the track on, whose menu (on a TV the anchored panel the D-pad moves through) is Off and
- * each track; and under them the scrubber, a thin line between the two times that thickens and shows its knob while the picture holds the
+ * each track; then Audio when the stream has two or more audio tracks (its languages, read from media3), the same kind of Button
+ * and menu; and under them the scrubber, a thin line between the two times that thickens and shows its knob while the picture holds the
  * focus. Paused, the scrim reaches higher and the app's shelf (`.playerShelf`) comes in under the scrubber, so the chrome rises over it.
  * The caption, focused, opens into a box that scrolls its whole text and age; the author, with a card ([onOpenCard]), is a stop of its
  * own, a capsule of the media's scrim while focused. The caption, the author and the actions' row (Captions its last stop) are one focus
@@ -1144,6 +1155,11 @@ private fun TvPlayerChrome(
   onInfoFocus: (Boolean) -> Unit,
   /** Opens the author's card (`.playerAuthorCard`); none: the author is no stop of the focus. */
   onOpenCard: (() -> Unit)?,
+  /** The stream's audio tracks (its languages), the one chosen (-1: the stream's own) and choosing one; a menu only with two or more. */
+  audios: List<VideoAudio>,
+  audioChoice: Int,
+  onAudio: (Int) -> Unit,
+  audioOpen: so.oxy.bloom.std.Binding<Boolean>,
   modifier: Modifier = Modifier,
   /** Where its content starts, in the window: the skip stands over it. */
   onTop: (Float) -> Unit = {},
@@ -1246,6 +1262,33 @@ private fun TvPlayerChrome(
                 Item(words.captionsOff, tag = -1)
                 captions.forEachIndexed { i, c -> Item(c.label ?: c.lang, tag = i) }
               }
+            }
+          }
+        }
+        // Audio: the stream's languages when it has two or more, in the same kind of menu; the first stop when nothing is before it.
+        if (audios.size > 1) {
+          val playing = audios.getOrNull(audioChoice) ?: audios.first()
+          Menu(
+            trigger = {
+              Button(
+                content = {
+                  ButtonRow {
+                    Icon(Icons.volumeUp, IconSize.md)
+                    BasicText(playing.label, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+                  }
+                },
+                onPress = null,
+                size = ButtonSize.compact,
+                style = ButtonStyle.plain,
+                foreground = ink,
+                modifier = (if (actions.isEmpty() && captions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.audio },
+              )
+            },
+            presented = audioOpen,
+            label = words.audio,
+          ) {
+            Section(selection = MenuSelection({ audioChoice.coerceAtLeast(0) }, { next: Int -> onAudio(next) })) {
+              audios.forEachIndexed { i, a -> Item(a.label, tag = i) }
             }
           }
         }

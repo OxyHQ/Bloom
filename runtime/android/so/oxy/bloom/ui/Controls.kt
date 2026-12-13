@@ -133,13 +133,18 @@ fun Menu(
   var own by remember { mutableStateOf(false) }
   val open = presented?.get() ?: own
   val setOpen: (Boolean) -> Unit = { next -> if (presented != null) presented.set(next) else own = next }
-  // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins.
+  // Innermost, so a parent-data modifier the caller passes (`.alignSelf`) is applied after it and wins. On a TV the control is the
+  // trigger's Button itself (it opens the menu, `LocalTriggerPress`): the one focus stop, wearing the Button's focus look, where a
+  // pressable box around it would be a second, unmarked stop the D-pad lands on first.
+  val anchor = modifier.bloomAlignSelf(SelfAlign.start)
   Box(
-    modifier.bloomAlignSelf(SelfAlign.start).clickable(
-      interactionSource = remember { MutableInteractionSource() },
-      indication = null,
-      role = Role.Button,
-    ) { setOpen(true) }.semantics { if (label != null) contentDescription = label },
+    (
+      if (LocalTv.current) anchor else anchor.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        role = Role.Button,
+      ) { setOpen(true) }
+    ).semantics { if (label != null) contentDescription = label },
   ) {
     CompositionLocalProvider(LocalTriggerPress provides { setOpen(true) }) { trigger() }
     // Anchored to the control: a glass panel grown out of it, as the web's menu is, closed by Back, a press outside
