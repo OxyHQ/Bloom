@@ -7,7 +7,9 @@
 //! its own check's):
 //!
 //! - B0520, a Back made by hand: a button whose glyph is a left arrow, a `.onBack` that only does what the router does
-//!   (`dismiss()`, `back()`) or hands on a callback, and a view that takes `onBack` from its caller to hand to its toolbar.
+//!   (`dismiss()`, `back()`) or hands on a callback, and a view that takes `onBack` from its caller to hand to its toolbar. A left
+//!   arrow with its right arrow beside it (a button of the same stack whose glyph is the same arrow turned right) is a step through
+//!   a sequence, Previous beside Next (a reel's stories, a table's pages), not Back: Back has no Next.
 //! - B0521, a second menu button: the menu glyph (`Icon(.menuLine)`) on a button in more than one view. The app's menu button is one
 //!   view, which every toolbar that leads with it uses.
 //! - B0522, the menu button on a screen pushed over another: Back and the menu together are two ways out. The menu belongs to the
@@ -267,6 +269,48 @@ fn is_back_glyph(name: &str) -> bool {
     name.starts_with("arrowLeft") && !["Right", "Up", "Down"].iter().any(|w| name.contains(w))
 }
 
+/// Every glyph a button draws among its views (`Button(Icon(.arrowLeft), Text("Previous"))`, `Button(Text("Next"), Icon(.arrowRight))`).
+fn button_icons(e: &Expr) -> Vec<&Ident> {
+    let Some(("Button", call, _)) = base_call(e) else { return Vec::new() };
+    let mut out = Vec::new();
+    for view in contents(call) {
+        if let Some(("Icon", icon, _)) = base_call(view) {
+            out.extend(icon.args.first().map(|a| members(&a.value)).unwrap_or_default());
+        }
+    }
+    out
+}
+
+/// The buttons that step back through a sequence: each one whose glyph is a left arrow with a button beside it, in the same stack,
+/// whose glyph is that arrow turned right (Previous and Next). Their spans.
+fn previous_beside_next(file: &File) -> HashSet<(u32, u32)> {
+    let mut out = HashSet::new();
+    for item in &file.items {
+        each_expr(item, &mut |e| {
+            let ExprKind::Call(call) = &e.kind else { return };
+            let views = contents(call);
+            let rights: Vec<String> = views
+                .iter()
+                .flat_map(|v| button_icons(v))
+                .map(|g| g.name.clone())
+                .filter(|g| g.starts_with("arrowRight"))
+                .collect();
+            if rights.is_empty() {
+                return;
+            }
+            for view in views {
+                let pairs = button_icons(view).iter().any(|g| {
+                    is_back_glyph(&g.name) && rights.contains(&g.name.replacen("arrowLeft", "arrowRight", 1))
+                });
+                if pairs {
+                    out.insert((view.span.start, view.span.end));
+                }
+            }
+        });
+    }
+    out
+}
+
 fn is_menu_glyph(name: &str) -> bool {
     matches!(name, "menuLine" | "menuFill")
 }
@@ -466,6 +510,7 @@ fn second_line(span: Span, label: &str) -> Diagnostic {
 fn file_rules(file: &File) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let toolbars = toolbar_spans(file);
+    let steps = previous_beside_next(file);
     let mut seen: HashSet<*const Expr> = HashSet::new();
     let mut bars: Vec<Span> = Vec::new();
     for item in &file.items {
@@ -520,7 +565,7 @@ fn file_rules(file: &File) -> Vec<Diagnostic> {
             match base_name {
                 Some("Button") => {
                     for glyph in button_glyphs(e) {
-                        if is_back_glyph(&glyph.name) {
+                        if is_back_glyph(&glyph.name) && !steps.contains(&(e.span.start, e.span.end)) {
                             out.push(
                                 Diagnostic::error("B0520", glyph.span, "a Back made by hand")
                                     .label("a left arrow on a button is Back")

@@ -3297,6 +3297,44 @@ impl Checker<'_> {
         let row = ctor == "VirtualList"
             && call.args.len() == 1
             && call.trailing.as_ref().is_some_and(|t| t.has_in && !t.params.is_empty());
+        // `Pager($page, count) { index in … }` (Compose's `HorizontalPager(pageCount) { page -> … }`): a page for each index below `count`,
+        // which the closure draws only while it is in front or beside the page in front; the pager holds the others' room itself.
+        if ctor == "Pager"
+            && call.args.len() == 2
+            && call.args.iter().all(|a| a.label.is_none())
+            && let Some(pages) = call.trailing.as_ref().filter(|t| t.has_in && t.params.len() == 1)
+        {
+            self.node_arg(&call.args[0].value, "binding");
+            let count = self.expr(&call.args[1].value, Some(&Ty::Int));
+            if !self.coerce(&count, &Ty::Int) {
+                self.mismatch(call.args[1].value.span, &count, &Ty::Int);
+            }
+            let expected = Ty::Fn(Rc::new(FnTy {
+                params: vec![ParamTy {
+                    labelled: false,
+                    positional: true,
+                    name: None,
+                    ty: Ty::Int,
+                    optional: false,
+                    rest: false,
+                    inout: false,
+                    null: false,
+                }],
+                // A page may draw nothing (a person with no stories): the pager's box is there all the same.
+                ret: Ty::Option(Box::new(Ty::View(None))),
+                is_async: false,
+                generics: 0,
+                ts: false,
+                options: false,
+                throws: false,
+                bounds: Vec::new(),
+                shapes: Vec::new(),
+                ret_null: false,
+            }));
+            self.closure(pages, Some(&expected), false);
+            self.out.pager_pages.insert(pages.span);
+            return Ty::View(Some(kind));
+        }
         // A shell's builder is checked for its one page below (B0507).
         if !row && !(ctor == "AppLayout" && call.trailing.is_some()) {
             self.node_arity(call, ctor, kind, params);

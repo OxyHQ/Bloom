@@ -7316,6 +7316,7 @@ And every universal modifier.
 ### `pager`
 
 - `Pager(page: Binding<number>, ...pages: Child[])`: its pages side by side, each as wide as the pager, one in front, swiped one at a time; the binding is the page in front, both ways.
+- `Pager(page: Binding<number>, count: number, page: (index: number) => View?)`: a page for each index below `count`, laid out the same way, of which the closure draws only the one in front and the one on each side of it (Compose's `HorizontalPager(pageCount)`); every page is the pager's own box, which holds a far page's room with nothing in it.
 
 Token sets:
 

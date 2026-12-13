@@ -34,6 +34,9 @@ public struct StoriesPrimitives: View {
         Text("Two")
       }
       .pageTransition(.cube)
+      Pager($page, 50) { index in
+        Text("Person \(index)")
+      }
       ZStack {
         Text("Hold")
         .bloomOnPressingChanged { down in

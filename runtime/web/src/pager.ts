@@ -18,7 +18,17 @@
 
 import { bind, type Child, el, insert } from './core';
 import { type BloomElement, own } from './nodes';
-import { $v, onCleanup, type Value } from './reactive';
+import {
+  $r,
+  $v,
+  catcherAround,
+  context,
+  effect,
+  onCleanup,
+  root,
+  untrack,
+  type Value,
+} from './reactive';
 
 type Selection = readonly [Value<number>, (page: number) => unknown];
 
@@ -129,4 +139,73 @@ export function Pager(selection: Selection, ...children: Child[]): BloomElement 
     },
     'pager',
   );
+}
+
+/** The pages on each side of the one in front that `PagerPages` draws: the one a turn shows next. */
+const NEAR = 1;
+
+/**
+ * `Pager($page, count) { index in … }` (Compose's `HorizontalPager(pageCount) { page -> … }`): a page for each index below `count`, side by
+ * side as `Pager`'s are, of which the closure draws only the one in front and the one on each side of it (the page a turn shows is ready), each
+ * built under its own root when it comes near and let go when it is far again. Every page is the pager's own box (`.bl-pager-page`), which
+ * holds a far page's room with nothing in it: a story viewer of fifty people draws three.
+ */
+export function PagerPages(
+  selection: Selection,
+  count: Value<number>,
+  page: (index: number) => Child,
+): BloomElement {
+  const pager = Pager(selection);
+  const rail = pager.querySelector(':scope > .bl-pager-rail');
+  // The pages are built where the pager is: under its environment and its catcher.
+  const given = context();
+  const catcher = catcherAround() ?? undefined;
+  const slots: HTMLElement[] = [];
+  const drawn = new Map<number, () => void>();
+  const release = (index: number) => {
+    drawn.get(index)?.();
+    drawn.delete(index);
+    slots[index]?.replaceChildren();
+  };
+  const draw = (index: number) => {
+    const slot = slots[index];
+    if (!slot || drawn.has(index)) return;
+    root(
+      (dispose) => {
+        // Read where it is drawn, as a view a builder calls is (`$nodes($r(…))`): a page that changes what it draws (a person whose stories
+        // came, who was a skeleton) is drawn again.
+        insert(
+          slot,
+          $r(() => page(index)),
+        );
+        drawn.set(index, dispose);
+      },
+      true,
+      given,
+      catcher,
+    );
+  };
+  effect(() => {
+    const total = Math.max(0, Math.floor($v(count) ?? 0));
+    const [front] = selection;
+    const at = Math.max(0, Math.floor($v(front) ?? 0));
+    while (slots.length > total) {
+      release(slots.length - 1);
+      slots.pop()?.remove();
+    }
+    while (slots.length < total) {
+      const slot = el('div', 'bl-pager-page');
+      pager.insertBefore(slot, rail);
+      slots.push(slot);
+    }
+    untrack(() => {
+      for (const index of [...drawn.keys()]) if (Math.abs(index - at) > NEAR) release(index);
+      for (let index = Math.max(0, at - NEAR); index <= Math.min(total - 1, at + NEAR); index++)
+        draw(index);
+    });
+  });
+  onCleanup(() => {
+    for (const index of [...drawn.keys()]) release(index);
+  });
+  return pager;
 }

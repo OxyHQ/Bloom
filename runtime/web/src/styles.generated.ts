@@ -1581,6 +1581,11 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-section-toolbar .bl-top-toolbar-title-text{align-items:flex-start}
 .bl-section-toolbar :is(.bl-top-toolbar-title,.bl-top-toolbar-title-text,.bl-top-toolbar-title-name):has(>*){white-space:normal}
 .bl-section-toolbar :is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing):empty,.bl-section-toolbar[data-empty]{display:none}
+.bl-media-toolbar{display:flex;flex-direction:column;align-self:stretch;min-width:0}
+.bl-media-toolbar>.bl-top-toolbar-row{min-height:0;padding-inline:0}
+.bl-media-toolbar .bl-top-toolbar-title{display:block;overflow:visible;font:inherit;white-space:normal;text-overflow:clip}
+.bl-media-toolbar :is(.bl-top-toolbar-title-text,.bl-top-toolbar-title-name){display:contents}
+.bl-media-toolbar .bl-top-toolbar-title-subtitle:not([data-open]),.bl-media-toolbar :is(.bl-top-toolbar-leading,.bl-top-toolbar-trailing):empty{display:none}
 .bl-top-toolbar:not([data-presentation=bar],[data-presentation=navigation],[data-scroll-edge=none],[data-scroll-edge=softToolbar])::before,.bl-top-toolbar[data-scroll-edge=softToolbar]:not([data-presentation=content])::before,.bl-bottom-toolbar-screen[data-bottom-toolbar-placement=overlay]:not([data-bottom-toolbar-scroll-edge=none])>.bl-screen-bottom-toolbar::before{content:"";position:absolute;pointer-events:none;inset:0 0 calc(-1 * var(--bl-reading-transition));background-image:var(--bl-edge-fade)}
 .bl-bottom-toolbar-screen[data-bottom-toolbar-placement=overlay]>.bl-screen-bottom-toolbar{isolation:isolate}
 .bl-bottom-toolbar-screen:not([data-bottom-toolbar-placement=overlay],[data-bottom-toolbar-role=bar])>.bl-screen-bottom-toolbar{background-color:var(--bloom-surface, var(--background))}
@@ -2728,6 +2733,8 @@ button.bl-heatmap-cell:focus-visible{outline:2px solid var(--ring);outline-offse
 .bl-pager::-webkit-scrollbar{display:none}
 .bl-pager{position:relative}
 .bl-pager>*{flex:0 0 100%;width:100%;min-width:0}
+.bl-pager-page{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);min-height:0}
+.bl-pager-page>*{grid-area:1 / 1;min-width:0;min-height:0}
 .bl-pager>.bl-pager-rail{position:absolute;inset-block-start:0;inset-inline-start:0;height:1px;display:flex;pointer-events:none;visibility:hidden}
 .bl-pager-mark{flex:1 1 0;scroll-snap-align:start;scroll-snap-stop:always}
 @supports (animation-timeline: view()){.bl-pager[data-transition=cube]{perspective:1200px}.bl-pager[data-transition=cube]>:not(.bl-pager-rail){backface-visibility:hidden;animation:bl-pager-cube linear both;animation-timeline:view(inline)}.bl-pager[data-transition=fade]>:not(.bl-pager-rail){animation:bl-pager-fade linear both;animation-timeline:view(inline)}@media(prefers-reduced-motion:reduce){.bl-pager[data-transition=cube]>:not(.bl-pager-rail){animation-name:bl-pager-fade}}}
@@ -2739,6 +2746,7 @@ button.bl-heatmap-cell:focus-visible{outline:2px solid var(--ring);outline-offse
 .bl-layer-at>*{grid-area:2 / 2;pointer-events:auto}
 .bl-layer-at:has(>:is(.bl-fill-w,.bl-wide)){grid-template-columns:0 minmax(0,1fr) 0!important}
 .bl-layer-at:has(>:is(.bl-fill-h,.bl-tall)){grid-template-rows:0 minmax(0,1fr) 0!important}
+.bl-layer-at>.bl-share-w{width:100%!important}
 /*end*/
 
 /*needs:bl-pressing*/.bl-pressing{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

@@ -116,7 +116,7 @@ export { Table, TableBody, TableCell, TableColumn, TableHeader, TableRow } from 
 export { Breadcrumb, BreadcrumbItem } from './breadcrumb';
 export { Fill } from './fill';
 export { Slider } from './slider';
-export { Pager } from './pager';
+export { Pager, PagerPages } from './pager';
 export {
   type DragValue,
   m$drag,

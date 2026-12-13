@@ -10816,6 +10816,9 @@ impl<'a> Emitter<'a> {
         // The constructor's own arguments.
         let mut positional = 0;
         let mut children: Vec<&Expr> = Vec::new();
+        // `Pager($page, count) { index in … }`: the pages' count, and the closure the pager calls for the pages near the one in front (`Pager.kt`).
+        let pages = node == "Pager"
+            && call.trailing.as_deref().is_some_and(|t| self.file.checked.pager_pages.contains(&t.span));
         // `Button(Icon(.link), Text(site))`: a button given more than one view lays them side by side, as its trailing
         // builder's (one content, in a `ButtonRow`), not one composable lambda each.
         // An admonition's views (`Admonition(Text(title).weight(.medium), Text(text))`) are its content too, one under the other.
@@ -10898,6 +10901,7 @@ impl<'a> Emitter<'a> {
                 ("Icon" | "IconCircle" | "Action" | "GroupedSectionIcon", None) if positional == 0 => {
                     self.token_or_expr(node, "icon", &a.value)
                 }
+                ("Pager", None) if pages && positional == 1 => format!("count = {}", self.expr(&a.value)),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
@@ -12964,6 +12968,15 @@ impl<'a> Emitter<'a> {
                 self.scopes.pop();
                 args.insert(1.min(args.len()), format!("row = {{ row__ ->\n{bind}{body}{p}}}"));
                 format!("{p}VirtualList({})\n", args.join(", "))
+            }
+            // `Pager($page, count) { index in … }`: the closure is the page at each index, which the pager composes only while it is
+            // in front or beside the page in front.
+            ("Pager", Some(c)) if pages && c.params.len() == 1 => {
+                let index = kw(&c.params[0].name.name);
+                self.scopes.push("other");
+                let body = self.view_block(&c.body, indent + 1, None);
+                self.scopes.pop();
+                format!("{p}Pager({}) {{ {index} ->\n{body}{p}}}\n", args.join(", "))
             }
             (_, Some(c)) => {
                 // A column in a row whose child fills its width (`.frame(width: .full)`: a tab's

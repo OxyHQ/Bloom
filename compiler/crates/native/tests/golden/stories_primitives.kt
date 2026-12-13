@@ -20,6 +20,9 @@ fun StoriesPrimitives(length: Double = 5000.0, modifier: Modifier = Modifier) {
       Text("One")
       Text("Two")
     }
+    Pager(Binding({ page }, { page = it }), count = 50L) { index ->
+      Text("Person ${index}")
+    }
     ZStack() {
       Text("Hold", modifier = Modifier.bloomOnPressingChanged({ down -> 
     held = down

@@ -54,6 +54,38 @@ fn a_back_glyph_of_its_own_is_b0520() {
 }
 
 #[test]
+fn a_left_arrow_beside_its_right_arrow_steps_a_sequence_and_is_no_back() {
+    // A story viewer's arrows at the card's sides on a wide window: the story before and the story after.
+    assert!(
+        one(&view(
+            r#"HStack { Button(Icon(.arrowLeftS)).iconOnly().label("Previous story").onPress { back() }; Card(); Button(Icon(.arrowRightS)).iconOnly().label("Next story").onPress { forward() } }"#
+        ))
+        .is_empty()
+    );
+    // A table's pages: the glyph beside the word, on either side of it.
+    assert!(
+        one(&view(
+            r#"HStack { Button(Icon(.arrowLeft), Text("Previous")).onPress { before() }; Pages(); Button(Text("Next"), Icon(.arrowRight)).onPress { after() } }"#
+        ))
+        .is_empty()
+    );
+    // A left arrow alone is Back, and so is one whose right arrow is another arrow's, or in another stack.
+    assert_eq!(one(&view(r#"HStack { Button(Icon(.arrowLeftS)).label("Back"); Text("Title") }"#)), ["B0520"]);
+    assert_eq!(
+        one(&view(
+            r#"HStack { Button(Icon(.arrowLeftLine)).label("Back"); Button(Icon(.arrowRightS)).label("On") }"#
+        )),
+        ["B0520"]
+    );
+    assert_eq!(
+        one(&view(
+            r#"VStack { HStack { Button(Icon(.arrowLeftS)).label("Back") }; HStack { Button(Icon(.arrowRightS)).label("On") } }"#
+        )),
+        ["B0520"]
+    );
+}
+
+#[test]
 fn the_menu_glyph_on_buttons_of_two_views_is_b0521() {
     let menu = "public struct MenuButton: View {\n  var body: some View { Button(Icon(.menuLine)).label(\"Menu\").onPress { open() } }\n}\n";
     let web = "public struct MenuButton: View {\n  var body: some View { if wide { ZStack {} } else { Button(Icon(.menuLine)).onPress { open() } } }\n}\n";

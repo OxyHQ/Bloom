@@ -2329,6 +2329,34 @@
 .bl-section-toolbar[data-empty] {
   display: none;
 }
+/* A media's toolbar (`.presentation(.media)`, `top-toolbar.ts`): the head of a piece of media drawn over it where it is written (a story's
+   author, time, sound and menu over its picture), in the flow as a section's toolbar is: as wide as what holds it and as tall as what it holds,
+   no inset, no safe area, no row height, no edge. Its title is the app's view as it is (its own type and lines, across the title's room, as a
+   content toolbar's), its items keep their own look, and the close it ends with is drawn as they are; 8 between each, the row's gap. */
+.bl-media-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+}
+.bl-media-toolbar > .bl-top-toolbar-row {
+  min-height: 0;
+  padding-inline: 0;
+}
+.bl-media-toolbar .bl-top-toolbar-title {
+  display: block;
+  overflow: visible;
+  font: inherit;
+  white-space: normal;
+  text-overflow: clip;
+}
+.bl-media-toolbar :is(.bl-top-toolbar-title-text, .bl-top-toolbar-title-name) {
+  display: contents;
+}
+.bl-media-toolbar .bl-top-toolbar-title-subtitle:not([data-open]),
+.bl-media-toolbar :is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing):empty {
+  display: none;
+}
 /* The edge is the bar's own layer, fixed to the bar: a plain gradient of the surface it sits on (`--bl-edge-fade`, `design-tokens/progressive-edge.ts`),
    whole at the covered edge, gone at the reading edge. No blur. A soft edge (`softToolbar`) is the same layer on any top toolbar but a content one's. */
 .bl-top-toolbar:not(
@@ -9306,6 +9334,18 @@ button.bl-heatmap-cell:focus-visible {
   width: 100%;
   min-width: 0;
 }
+/* A page of `Pager($page, count) { index in … }` (`PagerPages`, `pager.ts`): the pager's own box, which the page drawn in it fills, as a
+   ZStack's layer fills the stack; a page far from the one in front holds its room with nothing in it. */
+.bl-pager-page {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+}
+.bl-pager-page > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
 /* The snap points: a rail of marks a page wide each along the track (the pages turn, and a turned box is not where it rests). It takes no
    room and no press; it is the runtime's, not the app's. */
 .bl-pager > .bl-pager-rail {
@@ -9400,6 +9440,11 @@ button.bl-heatmap-cell:focus-visible {
 }
 .bl-layer-at:has(> :is(.bl-fill-h, .bl-tall)) {
   grid-template-rows: 0 minmax(0, 1fr) 0 !important;
+}
+/* A view whose width is a share of what it is in (`.frame(width: "45%")`, `bl-share-w`, `modifiers.ts`): its column is that share of the layer,
+   which is the stack's width (`gestures.ts`), and the view fills its column. */
+.bl-layer-at > .bl-share-w {
+  width: 100% !important;
 }
 /*end*/
 
