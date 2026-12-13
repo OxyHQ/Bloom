@@ -14,12 +14,14 @@ fun ActivityRows(events: List<String>, modifier: Modifier = Modifier) {
   var open by remember { mutableStateOf<Boolean>(false) }
   GroupedSection(modifier = modifier) {
     for (event in events) {
-      GroupedSectionItem(event, onPress = { 
-    open = !open
-})
-      GroupedSectionCollapse(open) {
-        Text("Type")
-        Text("Severity")
+      key(event) {
+        GroupedSectionItem(event, onPress = { 
+      open = !open
+  })
+        GroupedSectionCollapse(open) {
+          Text("Type")
+          Text("Severity")
+        }
       }
     }
   }
