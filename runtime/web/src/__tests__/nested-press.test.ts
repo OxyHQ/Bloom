@@ -5,6 +5,8 @@
 
 import {
   $signal,
+  Action,
+  ActionBar,
   Button,
   FollowButton,
   HStack,
@@ -12,6 +14,8 @@ import {
   ListItem,
   Menu,
   m$link,
+  m$active,
+  m$count,
   m$onDoubleTap,
   m$onPress,
   m$role,
@@ -212,5 +216,117 @@ describe('a control inside a pressable row', () => {
     expect(row).not.toHaveBeenCalled();
     mouse(view.querySelector('.bl-li') ?? view.firstElementChild!);
     expect(row).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * A post's row as Mention draws it (`PostItem`'s Pressable over `PostActionRow`): its body, its ⋯, and the action bar, whose like is
+ * written at once (the optimistic like: the heart turns on and its count goes up the moment the press lands).
+ */
+function postRow(row: () => void) {
+  const [liked, setLiked] = $signal(false);
+  const pressed: string[] = [];
+  const action = (glyph: string, label: string) =>
+    m$onPress(Action(glyph, label), () => pressed.push(label));
+  const view = draw(() =>
+    m$onPress(
+      VStack(
+        HStack(Text('Nate'), Menu(m$role(VStack(Text('⋯')), 'button'), Item('Mute'))),
+        Text('A post'),
+        ActionBar(
+          m$onPress(
+            m$count(m$active(Action('M1 1', 'Like'), liked), () => (liked() ? 1 : 0)),
+            () => {
+              pressed.push('Like');
+              setLiked(!liked());
+            },
+          ),
+          action('M2 2', 'Reply'),
+          action('M3 3', 'Repost'),
+          action('M4 4', 'Share'),
+        ),
+      ),
+      row,
+    ),
+  );
+  const named = (label: string) =>
+    view.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  const glyph = (label: string) => named(label).querySelector('.bl-icon path, .bl-icon svg')!;
+  const trigger = view.querySelector<HTMLElement>('.bl-menu-trigger > [role="button"]')!;
+  return { view, named, glyph, trigger, pressed, liked };
+}
+
+/**
+ * A person's click on `target` that redraws the control it pressed. The browser calls each listener as a callback of its own and runs
+ * the microtasks after each one, so the redraw the control's press queued (Bloom's flush: the heart drawn on, the bar drawn again) has
+ * happened by the time the row hears the same click. jsdom drains no microtasks inside `dispatchEvent`, so `redraw` is that flush,
+ * run right after the control's own listener.
+ */
+function pressRedrawing(target: Element, control: Element, redraw: () => void, press = mouse) {
+  control.addEventListener('click', redraw, { once: true });
+  press(target);
+}
+
+describe("a post row's actions", () => {
+  it('like, reply, repost, share and ⋯ each run alone, by pointer, finger and keyboard, and never open the post', () => {
+    const row = jest.fn();
+    const { named, glyph, trigger, pressed } = postRow(row);
+    for (const press of [mouse, touch]) {
+      for (const label of ['Like', 'Reply', 'Repost', 'Share']) press(glyph(label));
+      for (const label of ['Like', 'Reply', 'Repost', 'Share']) press(named(label));
+    }
+    for (const label of ['Like', 'Reply', 'Repost', 'Share']) key(named(label), 'Enter');
+    mouse(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(pressed.filter((p) => p === 'Share')).toHaveLength(5);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it("a like redraws its heart under the press: the glyph the click landed on is gone once the press's flush runs", async () => {
+    const { glyph, liked } = postRow(jest.fn());
+    const heart = glyph('Like');
+    mouse(heart);
+    await Promise.resolve();
+    expect(liked()).toBe(true);
+    expect(heart.isConnected).toBe(false);
+  });
+
+  it('the optimistic like never opens the post when its heart is redrawn before the row hears the click', () => {
+    const row = jest.fn();
+    const { named, glyph, pressed } = postRow(row);
+    for (const press of [mouse, touch]) {
+      const heart = glyph('Like');
+      const icon = heart.closest('.bl-icon')!;
+      pressRedrawing(
+        heart,
+        named('Like'),
+        () => icon.replaceChildren(heart.cloneNode(true)),
+        press,
+      );
+    }
+    expect(pressed).toEqual(['Like', 'Like']);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it('an action the row draws again under the press (the whole button replaced) never opens the post', () => {
+    const row = jest.fn();
+    const { named, glyph, pressed } = postRow(row);
+    for (const label of ['Like', 'Reply', 'Repost', 'Share']) {
+      const button = named(label);
+      pressRedrawing(glyph(label), button, () => button.replaceWith(button.cloneNode(true)));
+    }
+    expect(pressed).toEqual(['Like', 'Reply', 'Repost', 'Share']);
+    expect(row).not.toHaveBeenCalled();
+  });
+
+  it("the post's own body still opens it", () => {
+    const row = jest.fn();
+    const { view } = postRow(row);
+    const body = [...view.querySelectorAll<HTMLElement>('*')].find(
+      (n) => n.textContent === 'A post',
+    )!;
+    mouse(body);
+    touch(body);
+    expect(row).toHaveBeenCalledTimes(2);
   });
 });

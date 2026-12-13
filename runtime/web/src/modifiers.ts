@@ -6,7 +6,7 @@
 // section) is that element's `$own` handler.
 
 import { glass } from './glass';
-import { innerControl } from './inner-press';
+import { innerControl, innerLink } from './inner-press';
 import { attachTopToolbar, TopToolbar, measureReadingEdge } from './top-toolbar';
 import { registerGlassSource, registerMatchedGeometry } from './glass-presentation';
 import { registerSharedElement } from './shared-element';
@@ -1410,8 +1410,7 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     const inner = innerControl(event, e);
     if (inner) {
       // A link inside the view opens; any other control keeps the view's own link shut.
-      const anchor = inner.closest('a[href]');
-      if (link && !(anchor && anchor !== e && e.contains(anchor))) event.preventDefault();
+      if (link && !innerLink(event, e)) event.preventDefault();
       return;
     }
     if (link) {
@@ -1565,8 +1564,7 @@ export function m$link(node: Node, href: Value<string | null | undefined>): Bloo
     // A control in the linked view (a row's ⋯ menu, its Follow button) takes the click: the link does not open (`inner-press.ts`).
     const inner = event.target === a ? null : innerControl(event, e);
     if (inner) {
-      const anchor = inner.closest('a[href]');
-      if (!(anchor && anchor !== a && a.contains(anchor))) event.preventDefault();
+      if (!innerLink(event, e)) event.preventDefault();
       return;
     }
     // The keyboard follows a link with a click on the anchor itself: the view's press runs in place of the opening.
