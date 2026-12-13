@@ -93,8 +93,10 @@ Deck mode (Mention's columns, one per panel) is the `main` slot being several co
 ### The slots (the extension point, no fork)
 
 `sidebar` (a `Sidebar`, Gemies' `DrawerChrome`, a page tree), `main` (the routed screen), `context`, `bar`,
-`topBar` (a toolbar across the window above the sidebar and the panels from `md`, the page's first row in flow: Accounts' mark,
-Ask Alia and account control; not drawn below `md`, where the screens' toolbars hold them) and `drawerOpen` (the compact drawer's
+`topBar` (a toolbar across the window above the sidebar and the panels from `md`: Accounts' mark, Ask Alia and account control; the
+first row of a column as tall as the window, the shell bounded in the room under it, so the toolbar never moves, the sidebar fills that room
+and no more, and each panel scrolls its own screen while the page does not: pure flow, nothing sticky or measured; not drawn below `md`,
+where the screens' toolbars hold them and the page is the document) and `drawerOpen` (the compact drawer's
 binding). A case a style does not cover is a slot's content or a new
 `ShellStyle` case, never a second shell.
 

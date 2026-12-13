@@ -57,8 +57,8 @@ fn the_app_shell_draws_on_the_dom() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // The side columns (bounded, sticky, the framed context card bounded and in the document, and the document's context column beside framed
     // panels, with its protected zone, and beside flat ones) are hidden, and shown again from `lg`; the bar is hidden from it. The Deck is not
-    // hidden by a variant: below `lg` it is never made. The top toolbar is the seventh, shown from `md`.
-    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 7, "{}", out.code);
+    // hidden by a variant: below `lg` it is never made, and neither is the top toolbar below `md`.
+    assert_eq!(out.code.matches("(v) => v.hidden(false))").count(), 6, "{}", out.code);
     assert!(out.code.contains("\"app-shell-context-frame\""), "{}", out.code);
     assert!(out.code.contains("\"lg\", (v) => v.hidden())"), "{}", out.code);
     // One shell, two presentations: the style only changes the columns' widths and where they sit.
@@ -95,31 +95,62 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
             out.code
         );
     }
-    // the app's binding is the shell's state; the compact page is the document, so only the bounded shell of a split or a Deck carries the id the page's rules read
+    // the app's binding is the shell's state; the compact page is the document, so only the bounded shell of a split or a Deck, and the layout under a
+    // top toolbar (its compact and its standard form), carry the id the page's rules read
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);
-    // (written out in the body twice, with and without a top toolbar, never through a function: a function is a region on the DOM)
-    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 2, "{}", out.code);
+    // (each written out in the body, never through a function: a function is a region on the DOM)
+    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 3, "{}", out.code);
     // the compact window is chosen by one condition, and the overlay drawer is a different value of the same option, not another reveal
     assert!(!out.code.contains("app-shell-reveal"), "{}", out.code);
 }
 
-/// `topBar` (Accounts' toolbar across the window): the page's first row above the shell's layout, as wide as the window, hidden below `md` and
-/// shown from it by a variant (a media query, nothing measured), in flow: never sticky, pinned or stacked over the columns. Without one the shell
-/// is its layout alone.
+/// `topBar` (Accounts' toolbar across the window): from `md` (the window's width, read when the page starts, nothing measured) the first row of a
+/// column as tall as the window (`app-shell-top-bar-frame`), the shell bounded under it (`app-shell-bounded`, in both its forms): the toolbar never
+/// moves because nothing scrolls the page, the sidebar is the room under it. Pure flow: never sticky or stacked. Below `md` it is never made and
+/// the shell is its layout alone.
 #[test]
-fn the_top_bar_is_the_pages_first_row_from_md() {
+fn the_top_bar_heads_a_window_high_column_from_md() {
     let root = package("top-bar");
     let path = root.join("Sources/Shell/AppShell.bloom");
     let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = compiled(path, options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     assert_eq!(out.code.matches("\"app-shell-top-bar\"").count(), 1, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-top-bar-frame\"").count(), 1, "{}", out.code);
     let at = out.code.find("\"app-shell-top-bar\"").unwrap();
-    let around = &out.code[at.saturating_sub(400)..(at + 400).min(out.code.len())];
-    assert!(around.contains("m$hidden("), "the top bar is not hidden below md: {around}");
-    assert!(around.contains("\"md\""), "the top bar is not shown from md: {around}");
+    let frame = out.code.find("\"app-shell-top-bar-frame\"").unwrap();
+    let column = &out.code[at..frame];
+    assert_eq!(
+        column.matches("\"app-shell-bounded\"").count(),
+        2,
+        "the layout under the bar is not bounded: {column}"
+    );
+    // Drawn only from md: the body's branch asks `topBarShown()`, which reads the window's width (a media query on the web).
+    let branch = out
+        .code
+        .find("(topBarShown()))")
+        .unwrap_or_else(|| panic!("the top bar is not drawn from md: {}", out.code));
+    assert!(out.code.contains("fits(viewport$observed(), 768"), "{}", out.code);
+    let around = &out.code[branch..frame];
+    assert!(!around.contains("m$hidden("), "the top bar is drawn and hidden: {around}");
     assert!(!around.contains("m$sticky("), "the top bar is pinned: {around}");
     assert!(!around.contains("m$zIndex("), "the top bar is stacked: {around}");
+    // The page's rules: the column is the window's height, and the bounded shell in it the room under the bar, never the window's height again.
+    let css = include_str!("../../../../runtime/web/src/nodes.css");
+    let rule = css
+        .split("/*needs:app-shell-top-bar-frame*/")
+        .nth(1)
+        .and_then(|r| r.split("/*end*/").next())
+        .unwrap_or_default();
+    assert!(rule.contains("height: 100dvh;") && rule.contains("max-height: 100dvh;"), "{rule}");
+    assert!(
+        rule.contains("> [data-bl-id=\"app-shell-bounded\"]")
+            && rule.contains("flex: 1 1 0;")
+            && rule.contains("max-height: none;"),
+        "{rule}"
+    );
+    // Flow only: no position (sticky, absolute) and no stacking.
+    assert!(!rule.contains("position:") && !rule.contains("z-index:"), "{rule}");
 }
 
 /// BloomUI's `Deck` (ADR 0009): the row, a card for each panel at its width, the divider and the grip, with the panel's own history and toolbar controls.

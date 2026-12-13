@@ -1139,6 +1139,8 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-lottie-still>*,.bl-lottie-player>svg{width:100%;height:100%}
 .bl-svg-icon{display:block;flex:none;height:1em;width:auto;overflow:visible;color:inherit}
 [data-bl-id=app-shell-bounded]{height:100vh;height:100dvh;max-height:100dvh}
+[data-bl-id=app-shell-top-bar-frame]{height:100vh;height:100dvh;max-height:100dvh}
+[data-bl-id=app-shell-top-bar-frame]>[data-bl-id=app-shell-bounded]{height:auto;max-height:none;flex:1 1 0;min-height:0}
 [data-bl-id=app-shell-column]{min-height:0}
 [data-bl-id=app-shell-deck]{min-width:min-content}
 [data-bl-id=app-shell-deck-column]{flex:1 0 0;min-width:min-content}

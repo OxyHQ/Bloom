@@ -26,8 +26,10 @@
 //   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens. `topBar` (the kit's `topBar`): a toolbar across the window above the sidebar and the panels from
-//   `md` (768), the app's mark and its account control (Accounts' toolbar); the page's first row, in flow, so the page scrolls it away
-//   with the rest, and not drawn in a window narrower than `md`, where the screens' own toolbars hold what it holds.
+//   `md` (768), the app's mark and its account control (Accounts' toolbar): the first row of a column as tall as the window, the shell's layout
+//   bounded in the room under it, so the toolbar never moves, the sidebar fills that room and no more, and each panel scrolls its screen (not the
+//   page). Pure flow: no sticky, no measuring. Not drawn in a window narrower than `md`, where the screens' own toolbars hold what it holds and the
+//   page is the document again.
 // - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
 //   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
 //   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
@@ -142,9 +144,10 @@ public struct AppShell: View {
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
   /// A toolbar across the window above the sidebar and the panels, from `md` (768) (the kit's `topBar`; Accounts' toolbar with its mark,
-  /// Ask Alia and the account control): the page's first row, as wide as the window, in flow (the page scrolls it away with the rest;
-  /// nothing is pinned over the columns). Narrower than `md` it is not drawn: the screens' toolbars hold what it holds. Its height, padding
-  /// and the line under it are the view's own. `none` for none: the shell is drawn exactly as without it.
+  /// Ask Alia and the account control): the first row of a column as tall as the window, as wide as it, the shell bounded under it (the sidebar
+  /// fills the room that is left, each panel scrolls its own screen, the page never scrolls, so the toolbar stays where it is with nothing
+  /// pinned or stacked). Narrower than `md` it is not drawn and the shell is the document: the screens' toolbars hold what it holds. Its height,
+  /// padding and the line under it are the view's own. `none` for none: the shell is drawn exactly as without it.
   public var topBar: View? = none
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
   /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
@@ -202,10 +205,14 @@ public struct AppShell: View {
   /// The sidebar column's width from `lg`: the rail's while folded, else `navWidth`.
   func sideWidth() -> Double { folded() ? railWidth : navWidth }
 
-  /// Whether the panels are bounded viewports: when asked for (a split) and with a Deck (from `lg`). The compact window's reveal drawer is not: its page is the document,
-  /// as Gemies' is (the chat shell's own document mode), so the browser scrolls it and its address bar folds away.
+  /// Whether the top toolbar is drawn: the shell has one and the window is `md` (768) wide or more. Narrower, the screens' toolbars hold what it holds.
+  func topBarShown() -> Bool { topBar != none && viewport.fits(768.0) }
+
+  /// Whether the panels are bounded viewports: when asked for (a split), with a Deck (from `lg`) and under a top toolbar (from `md`). The compact
+  /// window's reveal drawer is not: its page is the document, as Gemies' is (the chat shell's own document mode), so the browser scrolls it and its
+  /// address bar folds away.
   func bounded() -> Bool {
-    if decked() { true } else if let scroll { scroll == .bounded } else { false }
+    if decked() || topBarShown() { true } else if let scroll { scroll == .bounded } else { false }
   }
 
   /// A side column: out of the compact window, in flow from `lg`. Bounded, a cell the height of the window holding a screen;
@@ -469,23 +476,23 @@ public struct AppShell: View {
     // Each layout is written out in its branch, never through a helper function: a function that returns a view is a region on the DOM, and the
     // page's rules read the shell's own box (`app-shell-bounded`) where it is.
     let screen = kept
-    if let topBar {
-      // The top toolbar is the page's first row, the shell's layout under it; below `md` only the layout is drawn.
+    if let topBar, topBarShown() {
+      // From `md`: a column as tall as the window (`app-shell-top-bar-frame`), the toolbar its first row and the shell's layout the room
+      // under it, bounded (`app-shell-bounded`: each panel scrolls its own screen). Nothing scrolls the page, so the toolbar never moves and the
+      // sidebar is as tall as that room and no taller.
       VStack(spacing: .none) {
         VStack(spacing: .none) { topBar }
           .frame(width: .full)
+          .shrink(.never)
           .id("app-shell-top-bar")
-          .hidden()
-          .when(.md) { v in v.hidden(false) }
         if revealed() {
-          compactShell(screen)
-        } else if bounded() {
-          shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
+          compactShell(screen).id("app-shell-bounded")
         } else {
-          shell(screen)
+          shell(screen).id("app-shell-bounded")
         }
       }
       .frame(width: .full)
+      .id("app-shell-top-bar-frame")
     } else if revealed() {
       compactShell(screen)
     } else if bounded() {

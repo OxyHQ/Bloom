@@ -19,7 +19,7 @@ Una pieza, `AppShell` (BloomUI, escrita en `.bloom`), con tres partes:
   comportamiento. `.docked`: sidebar pegada al borde. `.centered`: columnas agrupadas en el centro.
   `.workspace`: sidebar ancha con árbol de páginas, redimensionable (diseñado).
 - **Presentación** (`presentation: .flat | .framed`): `.framed` dibuja cada panel como una **tarjeta** (fondo, radio 24, 12 px al borde de la ventana, la sidebar fuera de las tarjetas), la misma que la de Gemies (comparten los tokens `--bl-panel-*`). En el documento el marco queda quieto detrás del contenido; acotado, es una caja que recorta su scroller.
-- **Huecos** (slots): `sidebar`, `main`, `context`, `bar` y `topBar` (una barra de herramientas a lo ancho de la ventana sobre la sidebar y los paneles desde `md`, la primera fila de la página, en flujo; la de Accounts). Un caso nuevo es contenido de un hueco, no otro shell.
+- **Huecos** (slots): `sidebar`, `main`, `context`, `bar` y `topBar` (una barra de herramientas a lo ancho de la ventana sobre la sidebar y los paneles desde `md`, la de Accounts: la primera fila de una columna tan alta como la ventana, con el shell acotado en el espacio que queda, así la barra no se mueve, la sidebar llena ese espacio y nada más y cada panel desplaza su pantalla, no la página; flujo puro; bajo `md` no se dibuja y la página vuelve a ser el documento). Un caso nuevo es contenido de un hueco, no otro shell.
 
 Las condiciones de ancho son `.when(.lg) { v in … }`: en la web son CSS (media query por punto de corte, sin
 JS); en Android, el ancho de la ventana. Nada se mide en tiempo de ejecución.

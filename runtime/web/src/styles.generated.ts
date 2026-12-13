@@ -1822,6 +1822,10 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 /*needs:app-shell-bounded*/[data-bl-id=app-shell-bounded]{height:100vh;height:100dvh;max-height:100dvh}
 /*end*/
 
+/*needs:app-shell-top-bar-frame*/[data-bl-id=app-shell-top-bar-frame]{height:100vh;height:100dvh;max-height:100dvh}
+[data-bl-id=app-shell-top-bar-frame]>[data-bl-id=app-shell-bounded]{height:auto;max-height:none;flex:1 1 0;min-height:0}
+/*end*/
+
 /*needs:app-shell-column*/[data-bl-id=app-shell-column]{min-height:0}
 /*end*/
 

@@ -3830,6 +3830,23 @@ html.bl-root-chat > body {
   max-height: 100dvh;
 }
 /*end*/
+/*needs:app-shell-top-bar-frame*/
+/* A shell with a top toolbar, from md (AppShell's `topBar`): a column as tall as the window, the toolbar its first row and the bounded shell
+   (`app-shell-bounded`) the room under it, never the window's height: so the toolbar never moves, the sidebar is as tall as that room and no
+   taller, and each panel scrolls its own screen while the page does not scroll at all. Pure flow: nothing is sticky, measured or stacked. */
+[data-bl-id="app-shell-top-bar-frame"] {
+  height: 100vh;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: 100vh is the fallback where dvh is unknown */
+  height: 100dvh;
+  max-height: 100dvh;
+}
+[data-bl-id="app-shell-top-bar-frame"] > [data-bl-id="app-shell-bounded"] {
+  height: auto;
+  max-height: none;
+  flex: 1 1 0;
+  min-height: 0;
+}
+/*end*/
 /*needs:app-shell-column*/
 /* A side column of the bounded shell is a cell as tall as the row, never a scroller of its own: what it holds scrolls in its own scroller (a screen's list, the sidebar's
    room of destinations, as the kit's `SidebarScrollArea`), and the wheel over the column reaches it. `min-height: 0` lets the cell be shorter than what it holds. */

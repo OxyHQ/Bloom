@@ -71,11 +71,12 @@ fn the_app_shell_emits_for_android() {
     let shell = shell.unwrap_or_else(|| panic!("no AppShell among {} files", files.len()));
     assert!(shell.contains("Environment.windowWidthDp >= 1024"), "{shell}");
     assert!(shell.contains(".bloomHidden("), "{shell}");
-    // The top toolbar (`topBar`) is the shell's first row from `md`: a variant of the window's width, as the columns' are.
+    // The top toolbar (`topBar`) heads the shell from `md`: drawn only in a window that wide (`Viewport.fits`), the shell bounded under it.
     assert!(
-        shell.contains("\"app-shell-top-bar\"") && shell.contains("Environment.windowWidthDp >= 768"),
+        shell.contains("\"app-shell-top-bar\"") && shell.contains("\"app-shell-top-bar-frame\""),
         "{shell}"
     );
+    assert!(shell.contains("fits(768"), "{shell}");
 }
 
 #[test]

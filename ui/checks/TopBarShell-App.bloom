@@ -1,0 +1,37 @@
+import Bloom
+import AppShell
+
+/// A docked shell with a toolbar across the window from md (Accounts' frame): the sidebar (its rail from 768, the reveal drawer below), one main panel taller
+/// than the window and a footer at its foot.
+public struct App: View {
+  @State private var open = false
+  public var body: some View {
+    AppShell(
+      style: .docked,
+      presentation: .flat,
+      sidebar: VStack(spacing: .none) {
+        VStack(spacing: .sm) { Text("Nav one"); Text("Nav two") }
+        Text("Nav foot")
+      }.justify(.between).padding(.md).frame(height: .full),
+      main: ScrollView {
+        VStack(alignment: .leading, spacing: .none) {
+          for i in 0..<80 {
+            Text("Row \(i)").frame(width: .full, height: .xl).background(.primary)
+          }
+        }
+      }
+      .topToolbar(TopToolbar("Main")),
+      footer: HStack(spacing: .none) { Text("Action footer") }.padding(.md).background(.surface),
+      footerBar: false,
+      topBar: HStack(spacing: .sm) { Text("Top mark"); Text("Top account") }
+        .justify(.between).padding(.horizontal, .lg).frame(width: .full, height: "64"),
+      mobileSidebar: VStack(spacing: .sm) { Text("Drawer one") }.padding(.md),
+      rail: VStack(spacing: .none) {
+        Text("Rail one")
+        Text("Rail foot")
+      }.justify(.between).padding(.vertical, .md).frame(height: .full),
+      drawer: .reveal,
+      drawerOpen: $open
+    )
+  }
+}
