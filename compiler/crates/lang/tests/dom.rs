@@ -1775,10 +1775,10 @@ fn a_module_carries_only_the_glyphs_it_draws() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // A glyph a module draws is written in it once, as `const GlyphMetaHeartpano = "M…";`.
     let written = |glyph: &str| out.code.lines().any(|l| l.starts_with(&format!("const {glyph} = \"M")));
-    for drawn in ["GlyphMetaHeartpano", "GlyphMetaVerified"] {
+    for drawn in ["GlyphMetaHeartpano", "GlyphRemixVerifiedBadgeFill"] {
         assert!(written(drawn), "{drawn} is not written in the module: {}", out.code);
     }
-    for other in ["GlyphMetaHeartpanoFill", "GlyphIosShare", "GlyphVerified"] {
+    for other in ["GlyphMetaHeartpanoFill", "GlyphIosShare", "GlyphRemixVerifiedBadge"] {
         assert!(!written(other), "{other} travels with a module that does not draw it: {}", out.code);
     }
     assert!(
