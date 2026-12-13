@@ -13,6 +13,7 @@ alarmWarning         material:e911_emergency
 album                material:album
 alert                material:warning
 anchor               material:anchor
+apps                 material:apps
 archive              material:archive
 arrowDown            material:arrow_downward
 arrowDownCircle      material:arrow_circle_down
@@ -75,6 +76,7 @@ collapseDiagonal     material:close_fullscreen
 community            material:location_city
 compass3             material:explore
 computer             material:desktop_windows
+contacts             material:contacts
 cookie               material:cookie
 cornerDownRight      material:subdirectory_arrow_right
 cpu                  material:memory
@@ -84,6 +86,7 @@ customerService      material:support_agent
 dashboard            material:dashboard
 database2            material:database
 deleteBin            material:delete
+devices              material:devices
 disc                 material:album
 doubleQuotesL        material:format_quote
 download             material:download
@@ -152,6 +155,7 @@ history              material:history
 home                 material:home
 home4                material:house
 home5                material:home
+idCard               material:id_card
 image                material:image
 imageAdd             material:add_photo_alternate
 indeterminateCircle  material:do_not_disturb_on
@@ -162,6 +166,7 @@ italic               material:format_italic
 key2                 material:key
 keyboard             material:keyboard
 landscape            material:landscape
+laptop               material:computer
 layoutGrid           material:grid_view
 leaf                 material:eco
 lightbulb            material:lightbulb
@@ -176,11 +181,14 @@ listUnordered        material:format_list_bulleted
 live                 material:live_tv
 liveRoom             oxy:live_room
 lock                 material:lock
+lockPerson           material:lock_person
 loginBox             material:login
 logoutBoxR           material:logout
 logoutCircle         material:exit_to_app
 magic                material:auto_fix_high
 mail                 material:mail
+mailLock             material:mail_lock
+manageAccounts       material:manage_accounts
 mapPin               material:location_on
 mapPin2              material:pin_drop
 markPen              material:ink_highlighter
@@ -202,10 +210,12 @@ notification         material:notifications
 notification3        material:notifications
 notificationOff      material:notifications_off
 palette              material:palette
+password             material:password
 pause                material:pause
 pencil               material:stylus
 penNib               material:stylus_fountain_pen
 phone                material:call
+phoneLock            material:phonelink_lock
 pictureInPicture     material:picture_in_picture
 pictureInPictureExit material:pip_exit
 plane                material:flight
@@ -215,6 +225,7 @@ playCircle           material:play_circle
 playList             material:playlist_play
 plug                 material:power
 priceTag3            material:sell
+printer              material:print
 pulse                material:vital_signs
 pushpin              material:push_pin
 qrCode               material:qr_code
@@ -250,6 +261,7 @@ shareForward         material:forward
 shareLine            material:share
 shield               material:shield
 shieldCheck          material:verified_user
+shieldLock           material:shield_lock
 shieldUser           material:shield_person
 shoppingBag3         material:shopping_bag
 shoppingCart         material:shopping_cart
@@ -274,6 +286,7 @@ store2               material:storefront
 subtract             material:remove
 sun                  material:light_mode
 sunFoggy             material:wb_twilight
+supervisorAccount    material:supervisor_account
 table                material:table
 tablet               material:tablet
 team                 material:groups
@@ -285,6 +298,7 @@ ticket               material:confirmation_number
 time                 material:schedule
 timer                material:timer
 timerFlash           material:timer
+toggle               material:toggle_on
 tools                material:build
 translate2           material:translate
 tree                 material:park
@@ -297,7 +311,10 @@ uploadCloud2         material:cloud_upload
 user                 material:person
 userAdd              material:person_add
 userCommunity        material:diversity_3
+userEdit             material:person_edit
 userFollow           material:how_to_reg
+userHeart            material:person_heart
+userOff              material:person_off
 userSearch           material:person_search
 userSmile            material:face
 userUnfollow         material:person_remove
