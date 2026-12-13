@@ -116,6 +116,7 @@ public struct Text: View, TextRunConvertible {
     var m = base
     if let f = top.font { m.font = f; m.pointSize = nil }
     if let size = top.pointSize { m.pointSize = size; m.font = nil }
+    if let face = top.face { m.face = face }
     if let leading = top.leading { m.leading = leading }
     if let tracking = top.tracking { m.tracking = tracking }
     if let textCase = top.textCase { m.textCase = textCase }
@@ -139,7 +140,7 @@ public struct Text: View, TextRunConvertible {
     if let weight = ink.weight { resolved.weight = weight.number }
     if let leading = ink.leading { resolved.lineHeight = leading.resolved(for: resolved.size) }
     if let tracking = ink.tracking { resolved.tracking = tracking.resolved(for: resolved.size) }
-    return resolved
+    return resolved.inFace(ink.face)
   }
 
   public var body: some View {
@@ -265,7 +266,11 @@ public struct Text: View, TextRunConvertible {
   public func bloomTracking(_ points: Double) -> Text { bloomTracking(.points(points)) }
   public func bloomTracking(_ amount: BloomTracking) -> Text { var t = self; t.own.tracking = amount; return t }
 
-  public func bloomFont(_ font: Tokens.Font) -> Text { var t = self; t.own.font = font; t.own.pointSize = nil; return t }
+  public func bloomFont(_ font: Tokens.Font) -> Text {
+    var t = self
+    if font.isFace { t.own.face = font } else { t.own.font = font; t.own.pointSize = nil }
+    return t
+  }
 
   public func bloomFont(_ points: Double) -> Text { var t = self; t.own.font = nil; t.own.pointSize = points; return t }
 

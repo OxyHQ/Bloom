@@ -974,6 +974,7 @@ const FONT_FACES: Record<string, string> = {
  */
 export function m$font(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  const field = e.classList.contains('bl-tf');
   bindStyle(e, v, (f) => {
     // A face (the spec's `fontFamily`: `.font(.mono)`): the text's face, its size and its step left as they are.
     const face = typeof f === 'string' ? FONT_FACES[f] : undefined;
@@ -985,6 +986,18 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
     if (typeof f === 'string' && tokens.fontRoles.has(f)) e.dataset.blFont = f;
     else delete e.dataset.blFont;
     const size = t === undefined ? undefined : px(t);
+    // A text field's words typed take the size over its own (the size rules read `--bl-tf-text-size`, paint.ts): a size on the
+    // font's natural line, a ramp step at its own size and line.
+    if (field) {
+      const role = typeof f === 'string' && tokens.fontRoles.has(f);
+      return {
+        'font-size': size,
+        '--bl-text-size': size,
+        '--bl-tf-text-size': size ?? (role ? 'var(--bl-ramp-size)' : undefined),
+        '--bl-tf-text-leading':
+          size !== undefined ? 'normal' : role ? 'var(--bl-ramp-leading)' : undefined,
+      };
+    }
     return { 'font-size': size, '--bl-text-size': size };
   });
   return e;
@@ -1038,11 +1051,15 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
 /** Alignment is logical for start/end so it follows the writing direction. */
 export function m$textAlign(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
-  // A text editor lines up the words typed in it (`--bl-tf-align`, which its textarea reads over the form control's own start).
+  // A text field or editor lines up the words typed in it (`--bl-tf-align`, which its input reads over the form control's own
+  // start); centred or at the end, they sit between equal insets (`data-bl-tf-align`, nodes.css).
   const field = e.classList.contains('bl-tf');
-  bindStyle(e, v, (align) =>
-    field ? { 'text-align': align, '--bl-tf-align': align } : { 'text-align': align },
-  );
+  bindStyle(e, v, (align) => {
+    if (!field) return { 'text-align': align };
+    if (align) e.dataset.blTfAlign = align;
+    else delete e.dataset.blTfAlign;
+    return { 'text-align': align, '--bl-tf-align': align };
+  });
   return e;
 }
 

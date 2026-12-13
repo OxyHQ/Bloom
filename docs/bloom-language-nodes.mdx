@@ -1640,8 +1640,10 @@ Modifiers:
 - [`.focused()`](bloom-language-modifiers.mdx#focused) `(value: Binding<boolean>)`: Whether it holds the keyboard's focus: focusing or leaving it writes the binding, and setting the binding focuses or blurs it.
 - [`.multiline()`](bloom-language-modifiers.mdx#multiline) `(value?: boolean)`: Text over several lines, the field growing with it (React Native's `multiline`).
 - [`.editable()`](bloom-language-modifiers.mdx#editable) `(value: boolean)`: `false`: the text is shown and selectable but takes no typing (React Native's `editable`).
+- [`.textAlign()`](bloom-language-modifiers.mdx#textalign) `(value: TextAlign)`: Where the words typed (and the placeholder) sit in the field: `center` for a code typed into a box of its own.
 
-And every universal modifier.
+And every universal modifier. `.font()` sets the words typed (and the placeholder) as it sets a text: a size or a ramp step
+(`.font("24")`, `.font(.title2)`) and a face (`.font(.mono)`), in place of the field's own 14, on the web, Android and iOS.
 
 ### `textEditor`
 

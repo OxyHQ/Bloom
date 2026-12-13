@@ -1184,9 +1184,17 @@
   z-index: 20;
   flex: 1 1 0%;
   min-width: 0;
-  font-family: inherit;
+  /* The words typed are drawn as a text is: the face `.font(.mono)` names and `.textAlign` (modifiers.ts); the size the field's
+     `.font` gives is the size rules' (`--bl-tf-text-size`, paint.ts). */
+  font-family: var(--bl-text-face, inherit);
+  text-align: var(--bl-tf-align, start);
   color: var(--bl-tf-text);
   outline: none;
+}
+/* Words centred or set at the end sit between equal insets: the inset after them as before them. */
+.bl-tf:is([data-bl-tf-align="center"], [data-bl-tf-align="end"], [data-bl-tf-align="right"])
+  > input.bl-tf-input {
+  padding-inline-end: var(--bl-tf-inset);
 }
 /* The textarea owns caret, composition, selection and scrolling even when only one line is visible. */
 .bl-tf.bl-editor {

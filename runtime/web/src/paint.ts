@@ -735,14 +735,15 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
     return vars;
   };
   // Each size's geometry (`TEXT_FIELD_GEOMETRY`, `textFieldText`) and its reveal button's box and
-  // glyph (`revealGeometry`: 4 inside the shell's height, the icon size less where it crowds).
+  // glyph (`revealGeometry`: 4 inside the shell's height, the icon size less where it crowds). The words typed take the field's
+  // `.font` size where it has one (`--bl-tf-text-size`, `--bl-tf-text-leading`: modifiers.ts `m$font`), the size's own else.
   const textFieldSizes = TEXT_FIELD_SIZES.map((size) => {
     const { height, paddingHorizontal } = textField.TEXT_FIELD_GEOMETRY[size];
     const type = textField.textFieldText(size);
     const box = height - 8;
     const glyph = Math.min(textField.TEXT_FIELD_ICON_SIZE, box - 6);
     const inset = (box - glyph) / 2;
-    return `.bl-tf-${size}{padding:0 ${paddingHorizontal}px;--bl-tf-ph:var(--bl-tf-ph-${size})}.bl-tf-${size}>.bl-tf-input{height:${height}px;font-size:${type.fontSize}px;line-height:${type.lineHeight}px;font-weight:${type.fontWeight}}.bl-tf-${size}>.bl-tf-reveal{margin-inline:${textField.TEXT_FIELD_TRAILING_GAP - inset}px ${-inset}px}.bl-tf-${size}>.bl-tf-reveal>.bl-tf-action{width:${box}px;height:${box}px;--bl-tf-glyph:${glyph}px}`;
+    return `.bl-tf-${size}{padding:0 ${paddingHorizontal}px;--bl-tf-ph:var(--bl-tf-ph-${size})}.bl-tf-${size}>.bl-tf-input{height:${height}px;font-size:var(--bl-tf-text-size,${type.fontSize}px);line-height:var(--bl-tf-text-leading,${type.lineHeight}px);font-weight:${type.fontWeight}}.bl-tf-${size}>.bl-tf-reveal{margin-inline:${textField.TEXT_FIELD_TRAILING_GAP - inset}px ${-inset}px}.bl-tf-${size}>.bl-tf-reveal>.bl-tf-action{width:${box}px;height:${box}px;--bl-tf-glyph:${glyph}px}`;
   });
   needs(
     ['bl-tf'],
@@ -752,7 +753,7 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       ),
       `${ROOT}{--bl-tf-radius:${textField.TEXT_FIELD_RADIUS}px;--bl-tf-ring-w:${textField.TEXT_FIELD_RING_WIDTH}px;--bl-tf-rest-w:${textField.TEXT_FIELD_REST_BORDER_WIDTH}px;--bl-tf-inset:${textField.TEXT_FIELD_INPUT_INSET}px;--bl-tf-lead:${textField.TEXT_FIELD_LEADING_GAP}px;--bl-tf-trail:${textField.TEXT_FIELD_TRAILING_GAP}px;--bl-tf-icon-size:${textField.TEXT_FIELD_ICON_SIZE}px;--bl-tf-ms:${textField.TEXT_FIELD_TRANSITION_MS}ms}`,
       ...textFieldSizes,
-      `.bl-tf>textarea.bl-tf-input{height:auto;min-height:${textField.TEXT_FIELD_MULTILINE_MIN_HEIGHT}px;padding-block:${textField.TEXT_FIELD_MULTILINE_PADDING}px;font-size:${textField.TEXT_FIELD_TEXT.fontSize}px;font-weight:${textField.TEXT_FIELD_TEXT.fontWeight};line-height:${textField.TEXT_FIELD_TEXT.lineHeight}px}`,
+      `.bl-tf>textarea.bl-tf-input{height:auto;min-height:${textField.TEXT_FIELD_MULTILINE_MIN_HEIGHT}px;padding-block:${textField.TEXT_FIELD_MULTILINE_PADDING}px;font-size:var(--bl-tf-text-size,${textField.TEXT_FIELD_TEXT.fontSize}px);font-weight:${textField.TEXT_FIELD_TEXT.fontWeight};line-height:var(--bl-tf-text-leading,${textField.TEXT_FIELD_TEXT.lineHeight}px)}`,
     ].join('\n'),
   );
   needs(
