@@ -574,6 +574,12 @@ impl Emitter<'_> {
         if let Some(spliced) = self.spliced_view_let(e) {
             return self.view_expr(&spliced, indent);
         }
+        // A node's own modifier in a `.when(flag)` variant (`HStack(spacing: .sm) { … }.when(collapsed) { v in v.spacing(.none) }`):
+        // the node's own modifier, its value the variant's while the flag holds and the one before it otherwise, as Android takes it
+        // (`spacing = if (collapsed) … else …`). The variant keeps its other modifiers.
+        if let Some(lifted) = self.lifted_variant_own(e) {
+            return self.view_expr(&lifted, indent);
+        }
         let chain = self.view_chain(e);
         // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
         // view whatever it is (`any View` does not conform to `View`), then its modifiers.
@@ -789,6 +795,137 @@ impl Emitter<'_> {
             out
         }
         Some(replace(e, chain.base.id, held))
+    }
+
+    /// `e` with each node's own modifier of a `.when(flag)` variant written on the node, its value `flag ? variant's : before`, where
+    /// before is the same modifier earlier in the chain or the node's argument of that name.
+    fn lifted_variant_own(&self, e: &Expr) -> Option<Expr> {
+        use bloom_lang::backend::Ty;
+        // The chain's links, innermost first: the base, then each modifier's call expression.
+        let mut links: Vec<&Expr> = Vec::new();
+        let mut at = e;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(inner, _) = &call.callee.kind
+            && !matches!(inner.kind, ExprKind::Name(ref n) if n.chars().next().is_some_and(char::is_uppercase))
+            && !self.is_value(inner)
+        {
+            links.push(at);
+            at = inner;
+        }
+        links.reverse();
+        let base = at;
+        let ctor = constructor(base)?;
+        if !nodes::is_node(ctor) || self.decls.views.contains_key(ctor) {
+            return None;
+        }
+        // A variant's chain on its parameter: its modifiers' calls, outermost last.
+        fn variant(call: &Call) -> Option<(&Expr, &Closure)> {
+            let flag = &call.args.first()?.value;
+            let closure = call.trailing.as_deref().or_else(|| match &call.args.get(1)?.value.kind {
+                ExprKind::Closure(c) => Some(c),
+                _ => None,
+            })?;
+            Some((flag, closure))
+        }
+        let link_call = |x: &Expr| match &x.kind {
+            ExprKind::Call(c) => Some(c.clone()),
+            _ => None,
+        };
+        let name_of = |c: &Call| match &c.callee.kind {
+            ExprKind::Field(_, n) => n.name.clone(),
+            _ => String::new(),
+        };
+        let mut changed = false;
+        let mut out = base.clone();
+        let mut written: Vec<Call> = Vec::new();
+        let wrap = |inner: Expr, mut call: Call, like: &Expr| -> Expr {
+            if let ExprKind::Field(slot, _) = &mut call.callee.kind {
+                **slot = inner;
+            }
+            Expr { kind: ExprKind::Call(call), ..like.clone() }
+        };
+        for link in links {
+            let call = link_call(link)?;
+            let name = name_of(&call);
+            let flag_is_bool = name == "when"
+                && variant(&call)
+                    .is_some_and(|(flag, _)| matches!(self.file.checked.types.get(&flag.id), Some(Ty::Bool)));
+            if !flag_is_bool {
+                written.push(call.clone());
+                out = wrap(out, call, link);
+                continue;
+            }
+            let (flag, closure) = variant(&call)?;
+            let [Stmt { kind: StmtKind::Expr(body), .. }] = closure.body.as_slice() else {
+                written.push(call.clone());
+                out = wrap(out, call, link);
+                continue;
+            };
+            // The variant's modifiers, innermost first, down to its parameter.
+            let mut inner_links: Vec<&Expr> = Vec::new();
+            let mut v = body;
+            while let ExprKind::Call(c) = &v.kind
+                && let ExprKind::Field(inner, _) = &c.callee.kind
+            {
+                inner_links.push(v);
+                v = inner;
+            }
+            inner_links.reverse();
+            let mut kept: Vec<&Expr> = Vec::new();
+            for m in inner_links {
+                let mc = link_call(m)?;
+                let mname = name_of(&mc);
+                let before = written
+                    .iter()
+                    .rev()
+                    .find(|w| name_of(w) == mname && w.args.len() == 1)
+                    .map(|w| w.args[0].value.clone())
+                    .or_else(|| match &base.kind {
+                        ExprKind::Call(bc) => bc
+                            .args
+                            .iter()
+                            .find(|a| a.label.as_ref().is_some_and(|l| l.name == mname))
+                            .map(|a| a.value.clone()),
+                        _ => None,
+                    });
+                match (nodes::is_own(ctor, &mname), mc.args.as_slice(), before) {
+                    (true, [arg], Some(before)) => {
+                        let mut own = mc.clone();
+                        own.args[0].value = Expr {
+                            kind: ExprKind::Ternary(
+                                Box::new(flag.clone()),
+                                Box::new(arg.value.clone()),
+                                Box::new(before),
+                            ),
+                            ..arg.value.clone()
+                        };
+                        written.push(own.clone());
+                        out = wrap(out, own, m);
+                        changed = true;
+                    }
+                    _ => kept.push(m),
+                }
+            }
+            if kept.is_empty() {
+                continue;
+            }
+            // The variant with the modifiers it keeps, on its parameter.
+            let mut body = v.clone();
+            for m in kept {
+                body = wrap(body, link_call(m)?, m);
+            }
+            let mut closure = closure.clone();
+            closure.body = vec![Stmt { kind: StmtKind::Expr(body), ..closure.body[0].clone() }];
+            let mut call = call.clone();
+            if call.trailing.is_some() {
+                call.trailing = Some(Box::new(closure));
+            } else if let Some(a) = call.args.get_mut(1) {
+                a.value = Expr { kind: ExprKind::Closure(closure), ..a.value.clone() };
+            }
+            written.push(call.clone());
+            out = wrap(out, call, link);
+        }
+        changed.then_some(out)
     }
 
     /// Whether the checker typed `e` as something other than a view (a struct, a list, a string…).
