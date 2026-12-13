@@ -662,7 +662,17 @@ jobs:
     name: CI complete
     if: always()
     needs:
-      [provenance, scope, docs, build, build-rescue, language, language-rescue, android, android-rescue]
+      [
+        provenance,
+        scope,
+        docs,
+        build,
+        build-rescue,
+        language,
+        language-rescue,
+        android,
+        android-rescue,
+      ]
     # A jq script over `needs`, on a light Seldon VM while SELDON_CI_LIGHT_ROUTE
     # reads seldon-ci-light: the light class's own health, whatever the heavy
     # pool's load (oxy-infra runbook 70, "The light route"), so the gate does not
