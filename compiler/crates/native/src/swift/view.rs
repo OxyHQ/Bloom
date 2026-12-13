@@ -1573,7 +1573,10 @@ impl Emitter<'_> {
                     ExprKind::Name(_) | ExprKind::Ternary(..) if self.fn_valued(&a.value) => self.arg_value(&a.value),
                     _ => {
                         self.options_at = Some(a.value.span);
-                        self.view_arg(&a.value, indent)
+                        self.options_node = Some(name.to_string());
+                        let value = self.view_arg(&a.value, indent);
+                        self.options_node = None;
+                        value
                     }
                 };
                 match &a.label {

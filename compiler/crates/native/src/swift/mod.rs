@@ -315,6 +315,8 @@ pub(crate) struct Emitter<'a> {
     pub(crate) island: Option<&'a str>,
     /// How deep the options records being emitted nest (their builders' parameter names, `o1`, `o2`…).
     pub(crate) options_depth: usize,
+    /// The BloomUI node whose options record is being written (`SubscriptionPlans`): what its fields take.
+    pub(crate) options_node: Option<String>,
     /// The span of the call argument (or options field) being emitted: the one place a record literal of no declared struct is an
     /// options value, typed by the parameter it is passed to.
     pub(crate) options_at: Option<Span>,
@@ -353,6 +355,7 @@ impl<'a> Emitter<'a> {
             in_task: false,
             island: None,
             options_depth: 0,
+            options_node: None,
             options_at: None,
             main_actor_type: false,
             returns_optional_view: false,
