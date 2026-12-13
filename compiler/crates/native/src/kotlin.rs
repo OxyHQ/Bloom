@@ -12432,7 +12432,9 @@ impl<'a> Emitter<'a> {
                 ("Search", "collapsible", None) => "true".to_string(),
                 ("GroupedSectionItem", "wrapControl" | "chevron", None) => "true".to_string(),
                 // `.titleWeight(.regular)`: the row's title in a weight of Text's `.weight` set (`Weight.regular`, a `FontWeight`).
-                ("GroupedSectionItem", "titleWeight", Some(a)) => self.token_or_expr(node, "weight", &a.value),
+                ("GroupedSectionItem", "titleWeight", Some(a)) => {
+                    self.token_or_expr(node, "weight", &a.value)
+                }
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
                 // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
