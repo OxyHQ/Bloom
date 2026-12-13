@@ -118,13 +118,17 @@
               "items": { "type": "string", "pattern": "^/." }
             },
             "routes": {
-              "description": "Per-route settings, by address written as the file routes are (`/login`, `/devices/[id]`, `/docs/[...rest]`): the pages at an address take the most specific route that matches it (the most fixed segments, then the most one-segment values) over the app's settings here, a flag it writes replacing the app's and its sources added to the app's; every other address keeps the app's. An identity provider's sign-in pages in an app with a normal policy: `{ \"/login\": { \"sensitive\": true } }`.",
+              "description": "Per-route settings, by address written as the file routes are (`/login`, `/devices/[id]`, `/docs/[...rest]`): the pages at an address take the most specific route that matches it (the most fixed segments, then the most one-segment values) over the app's settings here, a flag it writes replacing the app's and its sources added to the app's, or its pages' only ones when it does not take the app's (`appSources`); every other address keeps the app's. An identity provider's sign-in pages in an app with a normal policy: `{ \"/login\": { \"sensitive\": true } }`.",
               "type": "object",
               "propertyNames": { "pattern": "^/" },
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "appSources": {
+                    "description": "Whether the app's sources apply to this route's pages as well as its own (`true`), or only its own and the page's (`false`: exactly the sources it lists). Unwritten: true, but false for a route that makes its pages `sensitive` in an app that is not (a sign-in page never reaches the app's analytics beacon or a third party it does not name).",
+                    "type": "boolean"
+                  },
                   "sensitive": {
                     "description": "This route's pages hold a sign-in, or not (replaces the app's `sensitive`).",
                     "type": "boolean"
@@ -183,7 +187,7 @@
               }
             },
             "sensitive": {
-              "description": "An origin that holds a sign-in (an identity provider): `Referrer-Policy: no-referrer`, `form-action 'none'`, every powerful feature off (`Permissions-Policy`, WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.",
+              "description": "An origin that holds a sign-in (an identity provider): `Referrer-Policy: no-referrer`, `form-action 'none'`, every powerful feature off (`Permissions-Policy`, WebAuthn included), `Cross-Origin-Resource-Policy: same-origin`, `base-uri 'none'` and `Cache-Control: no-transform`.",
               "type": "boolean"
             },
             "connect": {

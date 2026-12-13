@@ -77,10 +77,14 @@
 // `window.opener`, which that header severs. `webAssembly` adds `'wasm-unsafe-eval'` to `script-src` (WebAssembly compiles,
 // JavaScript's `eval` still never runs); `trustedTypes` requires Trusted Types for scripts and lets only the runtime's own
 // policy be made (`bloom-structured-data`, JSON-LD); an address of `embeds` (file-route syntax, `/embed/[id]`) is a page other
-// sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable. `routes` (file-route syntax,
+// sites may frame: `frame-ancestors *` and no `X-Frame-Options`, every other page unframable. A sensitive page is also
+// `base-uri 'none'` (served without the build's `<base>`, which nothing of the build needs) and `Cache-Control: no-transform`
+// (no edge or proxy rewrites it: nothing is injected, the zone's analytics beacon included). `routes` (file-route syntax,
 // `/login`, `/devices/[id]`) changes all this at some addresses: the most specific route that matches the address (the most
 // fixed segments, then the most one-segment values) over the app's settings, a flag it writes replacing the app's and its
-// sources added to the app's; its pages' policy and headers are that, every other address the app's. A page of its own
+// sources added to the app's, or its pages' only ones beside their own when it does not take the app's (`appSources`: a route
+// that makes its pages sensitive in an app that is not takes none of the app's unless it says so); its pages' policy and
+// headers are that, every other address the app's. A page of its own
 // (`web.pages`) takes the settings of its address too, its scripts hashed from its own HTML, never the app's page's.
 
 const PARTS = 'application/vnd.bloom.document+json';
@@ -157,6 +161,11 @@ function createWorker(config) {
     return pages.find((page) => page.matches(pathname) !== null) ?? null;
   }
 
+  /** The page `html` as it is served at `pathname`: a sensitive one without its `<base>` (its policy's `base-uri 'none'`). */
+  function pageAt(html, pathname) {
+    return security && securityAt(pathname).sensitive ? baseless(html) : html;
+  }
+
   /** The security settings of the page at `pathname`: the most specific route of `web.security.routes` that matches it, else the app's. */
   function securityAt(pathname) {
     return securityRoutes.find((route) => route.matches(pathname) !== null)?.security ?? security;
@@ -183,7 +192,7 @@ function createWorker(config) {
     }
     // It names this release's files, which the next deploy removes: revalidated every time, as the build's own page is.
     const own = ownPageAt(url.pathname);
-    if (own) return htmlPage(own.html, 200, { 'cache-control': 'no-cache' });
+    if (own) return htmlPage(pageAt(own.html, url.pathname), 200, { 'cache-control': 'no-cache' });
 
     if (!url.pathname.startsWith('/@')) {
       const asset = await env.ASSETS.fetch(request);
@@ -224,8 +233,11 @@ function createWorker(config) {
   }
 
   async function page(request, env, ctx, url) {
-    const shell = withRouteChunks(
-      await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text(),
+    const shell = pageAt(
+      withRouteChunks(
+        await (await env.ASSETS.fetch(new Request(new URL('/', url)))).text(),
+        url.pathname,
+      ),
       url.pathname,
     );
     const status = routed(url.pathname) ? 200 : 404;
@@ -679,10 +691,13 @@ function moved(location) {
 
 /**
  * The settings of a route of `web.security.routes` over the app's `security`: a flag it writes replaces the app's, its sources are
- * added to the app's directive by directive.
+ * added to the app's directive by directive, or are the only ones beside the page's own when it does not take the app's (`appSources`).
  */
 function routeSecurity(security, route) {
-  const sources = new Map((security.sources ?? []).map(([directive, list]) => [directive, list]));
+  // `appSources` (decided by the build: false for a route that makes its pages sensitive in an app that is not, unless it says so):
+  // the app's sources apply here too, or only the route's own and the page's.
+  const inherited = route.appSources === false ? [] : (security.sources ?? []);
+  const sources = new Map(inherited.map(([directive, list]) => [directive, list]));
   for (const [directive, list] of route.sources ?? []) {
     sources.set(directive, [...new Set([...(sources.get(directive) ?? []), ...list])]);
   }
@@ -709,8 +724,8 @@ function specificity(address) {
 function contentSecurityPolicy(security, hashes) {
   const directives = {
     'default-src': ["'self'"],
-    // The build's page names its own `<base>`.
-    'base-uri': ["'self'"],
+    // The build's page names its own `<base>`; a sensitive page is served without it (`baseless`), and nothing of the build's needs it.
+    'base-uri': [security.sensitive ? "'none'" : "'self'"],
     'form-action': [security.sensitive ? "'none'" : "'self'"],
     'frame-ancestors': ["'none'"],
     'object-src': ["'none'"],
@@ -778,8 +793,21 @@ function secured(response, security, csp, embeddable = false) {
   if (security.sensitive) {
     headers.set('permissions-policy', SENSITIVE_PERMISSIONS);
     headers.set('cross-origin-resource-policy', 'same-origin');
+    // No proxy or edge feature rewrites a sensitive page (`no-transform`): nothing is injected into it, the zone's analytics beacon
+    // included, which its policy would refuse anyway.
+    if (isHtml(served)) {
+      const control = headers.get('cache-control');
+      if (!control) headers.set('cache-control', 'no-transform');
+      else if (!/\bno-transform\b/i.test(control))
+        headers.set('cache-control', `${control}, no-transform`);
+    }
   }
   return served;
+}
+
+/** `html` without its `<base>` element: a sensitive page's policy is `base-uri 'none'`, which would refuse it (and say so in the console). */
+function baseless(html) {
+  return html.replace(/<base\b[^>]*>/i, '');
 }
 
 function isHtml(response) {

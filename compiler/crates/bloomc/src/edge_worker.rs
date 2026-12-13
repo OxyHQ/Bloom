@@ -30,8 +30,9 @@ pub fn source(config: &Value) -> String {
 /// addresses a route draws that are no page, `routes` the addresses the app answers (null: an app with no route table, one
 /// page that answers every address), and `routeChunks` the chunks a page at each route's address asks for with its entry, as
 /// `[pattern, [href…]]` pairs. `pages` are `web.pages` as `[address, html]` pairs, the HTML their bundle wrote. `security`
-/// (or null) is `web.security`, its `routes` as `[address, { sensitive, webAssembly, trustedTypes, sources }]` pairs, a flag a
-/// route does not write null.
+/// (or null) is `web.security`, its `routes` as `[address, { appSources, sensitive, webAssembly, trustedTypes, sources }]` pairs,
+/// a flag a route does not write null and `appSources` decided (whether the app's sources apply there too:
+/// `RouteSecurity::takes_app_sources`).
 pub fn config(
     settings: &WebSettings,
     routes: Option<Vec<String>>,
@@ -69,6 +70,7 @@ pub fn config(
                             Value::Array(vec![
                                 address.as_str().into(),
                                 object([
+                                    ("appSources", Value::Bool(route.takes_app_sources(s.sensitive))),
                                     ("sensitive", flag(route.sensitive)),
                                     ("webAssembly", flag(route.web_assembly)),
                                     ("trustedTypes", flag(route.trusted_types)),
@@ -255,7 +257,7 @@ mod tests {
         };
         let worker = source(&config(&settings, None, &[], &[]));
         assert!(worker.contains(
-            "\"security\":{\"embeds\":[\"/embed/[id]\"],\"routes\":[[\"/authorize\",{\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://auth.example.com\"]]],\"trustedTypes\":null,\"webAssembly\":null}]],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
+            "\"security\":{\"embeds\":[\"/embed/[id]\"],\"routes\":[[\"/authorize\",{\"appSources\":true,\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://auth.example.com\"]]],\"trustedTypes\":null,\"webAssembly\":null}]],\"sensitive\":true,\"sources\":[[\"connect-src\",[\"https://api.oxy.so\"]]],\"trustedTypes\":true,\"webAssembly\":true}"
         ), "{}", &worker[worker.len().saturating_sub(500)..]);
     }
 

@@ -236,6 +236,7 @@ pub(crate) fn index_html_for(
             CATALOG_BOOT
                 .replace("/*SOURCES*/{}", &catalog_sources(assets.catalogs))
                 .replace("/*PARTS*/null", &string_parts(assets.string_parts))
+                .replace("/*BASE*/'/'", &format!("{:?}", site.base))
         )
     };
     let base = &site.base;
@@ -248,7 +249,7 @@ pub(crate) fn index_html_for(
         modules.push_str(&format!("<link rel=\"modulepreload\" href=\"{base}{chunk}\" data-bloom-route>"));
     }
     if let Some(url) = assets.route_chunks {
-        modules.push_str(&format!("<meta name=\"bloom-route-chunks\" content=\"{}\">", escape(url)));
+        modules.push_str(&format!("<meta name=\"bloom-route-chunks\" content=\"{base}{}\">", escape(url)));
     }
     let entry = format!(
         "<script type=\"module\" src=\"{base}entry.js\"></script>{modules}{boot}{}",
@@ -291,8 +292,9 @@ fn string_parts(parts: Option<&(String, Vec<String>)>) -> String {
 /// registers before it draws): the locale the app last preferred (`bloom.locale`, the runtime's `setPreferredLocale`), else
 /// the device's, its language's file, else `en`'s. It says where each locale's are (`__bloomCatalogSources`) and where the chunks'
 /// own are (`__bloomStringParts`), and asks for the parts of the route's chunks (`data-bloom-route`, the Worker's per address) at once:
-/// a route's chunk waits for them before it runs (`loadStrings`), and they come with the page, not after its code.
-const CATALOG_BOOT: &str = "(function(){try{var s=/*SOURCES*/{},t=/*PARTS*/null,w=[];window.__bloomCatalogSources=s;try{w.push(localStorage.getItem('bloom.locale'))}catch(e){}try{w.push(Intl.DateTimeFormat().resolvedOptions().locale)}catch(e){}w.push('en');var p;for(var i=0;i<w.length&&!p;i++){var l=w[i];if(!l)continue;if(s[l])p=l;else if(s[l.split('-')[0]])p=l.split('-')[0]}p=p||Object.keys(s)[0];var b=document.baseURI;window.__bloomCatalog=fetch(new URL(s[p],b)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(c){return[p,c]});window.__bloomCatalog.catch(function(){});if(t){var f={},r=document.querySelectorAll('link[data-bloom-route]');for(var j=0;j<r.length;j++){var m=/chunk-([a-z0-9]+)\\.js$/.exec(r[j].getAttribute('href')||'');if(m&&t.c.indexOf(m[1])>=0){var q=fetch(new URL(t.d+'/'+p+'/'+m[1]+'.json',b)).then(function(x){if(!x.ok)throw new Error(x.status);return x.json()});q.catch(function(){});f[m[1]]=q}}t.l=p;t.f=f;window.__bloomStringParts=t}}catch(e){}})();";
+/// a route's chunk waits for them before it runs (`loadStrings`), and they come with the page, not after its code. Each file is
+/// under the app's base (`/*BASE*/`, `--base`), never the document's `<base>`: a sensitive page is served without it (`base-uri 'none'`).
+const CATALOG_BOOT: &str = "(function(){try{var s=/*SOURCES*/{},t=/*PARTS*/null,w=[];window.__bloomCatalogSources=s;try{w.push(localStorage.getItem('bloom.locale'))}catch(e){}try{w.push(Intl.DateTimeFormat().resolvedOptions().locale)}catch(e){}w.push('en');var p;for(var i=0;i<w.length&&!p;i++){var l=w[i];if(!l)continue;if(s[l])p=l;else if(s[l.split('-')[0]])p=l.split('-')[0]}p=p||Object.keys(s)[0];var b=location.origin+/*BASE*/'/';window.__bloomCatalog=fetch(new URL(s[p],b)).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(c){return[p,c]});window.__bloomCatalog.catch(function(){});if(t){var f={},r=document.querySelectorAll('link[data-bloom-route]');for(var j=0;j<r.length;j++){var m=/chunk-([a-z0-9]+)\\.js$/.exec(r[j].getAttribute('href')||'');if(m&&t.c.indexOf(m[1])>=0){var q=fetch(new URL(t.d+'/'+p+'/'+m[1]+'.json',b)).then(function(x){if(!x.ok)throw new Error(x.status);return x.json()});q.catch(function(){});f[m[1]]=q}}t.l=p;t.f=f;window.__bloomStringParts=t}}catch(e){}})();";
 
 /// [`index_html`] with `scripts` where the entry's `<script>` is (`bloom dev web`'s, which loads the
 /// page's modules one by one), and its stylesheet holding the first paint.
@@ -1476,9 +1478,15 @@ mod tests {
         };
         let page = index_html_for(&Site::plain("Gemies", "app"), "", &assets, None);
         assert!(
-            page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\"><link rel=\"modulepreload\" href=\"/app/chunk-ee11ff22.js\" data-bloom-route><meta name=\"bloom-route-chunks\" content=\"route-chunks.0a0b0c0d.json\">"),
+            page.contains("<script type=\"module\" src=\"/app/entry.js\"></script><link rel=\"modulepreload\" href=\"/app/chunk-ab12cd34.js\"><link rel=\"modulepreload\" href=\"/app/chunk-ee11ff22.js\" data-bloom-route><meta name=\"bloom-route-chunks\" content=\"/app/route-chunks.0a0b0c0d.json\">"),
             "{page}"
         );
+        // Every file the head names is under the base, never the document's `<base>` (a sensitive page is served without it): the strings'
+        // catalogs are resolved against the app's base too.
+        let catalogs = [("en".to_string(), "locales/en.0a0b0c0d.json".to_string())];
+        let strings = PageAssets { catalogs: &catalogs, ..Default::default() };
+        let page = index_html_for(&Site::plain("Gemies", "app"), "", &strings, None);
+        assert!(page.contains("var b=location.origin+\"/app/\";") && !page.contains("baseURI"), "{page}");
         assert!(super::is_chunk_name("chunk-ab12cd34.js"));
         assert!(!super::is_chunk_name("chunk-\"><script>.js") && !super::is_chunk_name("entry.js"));
         let dir = std::env::temp_dir().join(format!("bloom-preload-{}", std::process::id()));
