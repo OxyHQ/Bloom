@@ -3286,6 +3286,14 @@ html.bl-root-chat > body {
 .bl-chip > .bl-button {
   min-width: 0;
 }
+/* The small chip (`.size(.sm)`): the Button's `xs` (24 tall, 12 on a 16 line) with its label at medium, the kit's `caption-1-medium`,
+   and a glyph beside it at 14. */
+.bl-chip-sm > .bl-button {
+  font-weight: 500;
+}
+.bl-chip-sm > .bl-button > .bl-button-label .bl-icon {
+  --bl-icon: 14px;
+}
 /*end*/
 /*needs:bl-empty*/
 /* The legacy kit's `EmptyState` (`EMPTY_STATE_GEOMETRY`): comfortable 48 above and below, 16 between the parts, the title

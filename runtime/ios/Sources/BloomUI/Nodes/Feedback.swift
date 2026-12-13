@@ -276,8 +276,15 @@ public struct Badge: View {
 // ---- Chip ------------------------------------------------------------------------------------
 
 extension Tokens.ChipSize {
-  /// A chip's rung as a Button's: `xs` to `xl` compact, `2xl` regular (ADR 0015).
-  var buttonSize: Tokens.ButtonSize { self == .xxl ? .regular : .compact }
+  /// A chip's rung as a Button's (ADR 0015): `sm` the small chip, the Button's `xs` (24 tall, 12 on a 16 line) with its label at
+  /// medium (`caption-1-medium`); `xs`, `md` to `xl` compact; `2xl` regular.
+  var buttonSize: Tokens.ButtonSize {
+    switch self {
+    case .sm: .xs
+    case .xxl: .regular
+    default: .compact
+    }
+  }
 }
 
 /// `Chip(Text("Swift"))`, `Chip("Swift").toggle($on)`: Bloom's Button as a chip (ADR 0015), a compact pill, `subtle` unless it says;
@@ -328,8 +335,8 @@ public struct Chip: View {
   private var mainButton: Button<AnyView> {
     var button = Button(label: {
       AnyView(SwiftUI.HStack(spacing: 2) {
-        if let title { Text(title).lines(1) }
-        if let content { content }
+        if let title { side == .sm ? Text(title).lines(1).bloomWeight(.medium) : Text(title).lines(1) }
+        if let content { side == .sm ? AnyView(content.bloomWeight(.medium)) : content }
       })
     })
     .size(side.buttonSize)

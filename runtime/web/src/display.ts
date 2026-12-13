@@ -154,8 +154,10 @@ export function Chip(...children: Child[]): BloomElement {
     else main.removeAttribute('aria-pressed');
   };
   paint();
-  // The kit's rungs are the Button's: xs to xl a compact chip, 2xl a regular one.
-  const sizeOf = (size: string | null | undefined) => (size === '2xl' ? 'regular' : 'compact');
+  // The kit's rungs are the Button's: `sm` the small chip, the Button's `xs` (24 tall, 12 on a 16 line) with its label at medium
+  // (`bl-chip-sm`, `nodes.css`); xs, md to xl a compact chip; 2xl a regular one.
+  const sizeOf = (size: string | null | undefined) =>
+    size === '2xl' ? 'regular' : size === 'sm' ? 'xs' : 'compact';
   return own(e, {
     style: (v: Value<string | null | undefined>) =>
       bind(v, (value) => {
@@ -164,7 +166,11 @@ export function Chip(...children: Child[]): BloomElement {
         paint();
       }),
     tint: (v: Value<string>) => m$tint(main, v),
-    size: (v: Value<string | null | undefined>) => bind(v, (value) => m$size(main, sizeOf(value))),
+    size: (v: Value<string | null | undefined>) =>
+      bind(v, (value) => {
+        m$size(main, sizeOf(value));
+        e.classList.toggle('bl-chip-sm', value === 'sm');
+      }),
     // A chip's own hue is a host's palette; the DOM's tones are the page's.
     hue: () => {},
     selected: (v: Value<boolean> = true) =>
