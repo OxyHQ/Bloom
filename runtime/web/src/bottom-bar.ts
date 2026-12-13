@@ -349,13 +349,17 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
       mark = Icon($r(() => (current() ? tab.active : tab.glyph)));
     }
     // The tab's name under its glyph (the glass capsule's label; the bare bar draws none). The button's own name is its `aria-label`.
+    // The glyph's cell, there from the first frame, badge or not: the glyph, and the badge as a layer of it at its top end (`.bl-glyph-badge`,
+    // the same seat as `.glyphBadge`'s), in flow; it hangs into the tab's own room, which clips nothing of it.
+    const cell = el('span', 'bl-glyph-badged');
+    cell.appendChild(mark);
     const label = el('span', 'bl-bottom-tab-label');
     label.setAttribute('aria-hidden', 'true');
     bind(tab.title, (name) => {
       label.textContent = name;
     });
     // The tab is Bloom's Button (ADR 0015): plain, a pill, its glyph over its name; the tab in front stands on the capsule's pill (`.wash`).
-    const button = m$shape(m$style(Button(mark, label), 'plain'), 'pill');
+    const button = m$shape(m$style(Button(cell, label), 'plain'), 'pill');
     button.classList.add('bl-bottom-tab');
     button.setAttribute('role', 'tab');
     // The tab's name, and what its badge says while it has one: a badge written from state (an unread count) comes and goes with it.
@@ -366,7 +370,7 @@ export function BottomBar(...tabs: Destination[]): BloomElement {
     });
     // The dot (or the number) hangs from the glyph's top end, over a cut in the glyph (a ring of the tab's own background); it is there while
     // the badge is, and follows its count.
-    destinationMark(button, tab.badge, 'bl-bottom-tab-badge');
+    destinationMark(cell, tab.badge, 'bl-glyph-badge bl-bottom-tab-badge');
     effect(() => {
       const selected = current();
       button.setAttribute('aria-selected', String(selected));

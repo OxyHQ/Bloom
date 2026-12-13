@@ -165,7 +165,7 @@ public struct TabBadge: Equatable, Hashable, Sendable {
     self.tone = tone
   }
 
-  /// A dot, 7 points across, at the top end of the tab's glyph.
+  /// A dot, 6.5 points across, at the top end of the tab's glyph.
   public static var dot: TabBadge { TabBadge(count: 0, tone: .accent) }
   /// A number.
   public static func count(_ count: Int) -> TabBadge { TabBadge(count: count, tone: .accent) }

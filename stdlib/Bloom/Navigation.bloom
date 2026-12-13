@@ -132,7 +132,7 @@ public struct TabBadge: Equatable {
   public let count: Int
   public let tone: TabBadgeTone
 
-  /// A dot, 7 points across, at the top end of the tab's glyph.
+  /// A dot, 6.5 points across, at the top end of the tab's glyph.
   public static var dot: TabBadge { TabBadge(count: 0, tone: .accent) }
   /// A number (a count above 99 reads `99+`; 0 or less is no badge, a dot).
   public static func count(_ count: Int) -> TabBadge { TabBadge(count: count, tone: .accent) }

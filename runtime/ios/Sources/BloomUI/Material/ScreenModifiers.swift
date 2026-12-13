@@ -190,11 +190,11 @@ extension View {
     modifier(RingPaint(color: color, width: width.value ?? 1, space: space?.value ?? 2))
   }
 
-  /// `.glyphBadge(badge, selected)`: a tab's mark (a dot or a count) at the glyph's top end.
+  /// `.glyphBadge(badge, selected)`: a tab's mark (a dot or a count) at the glyph's top end, where a tab's sits (`GlyphBadgePlacement`), with a
+  /// ring of the page round it; `selected`: the glyph sits on the accent's fill, so the mark takes the colour on that fill and a ring of it.
   public func bloomGlyphBadge(_ badge: TabBadge?, _ selected: Bool = false) -> some View {
-    overlay(alignment: .topTrailing) {
-      if let badge { ButtonBadge(badge: badge) }
-    }
+    bloomBadgeMark(badge, ring: selected ? BloomColor(.primary) : BloomColor(.background),
+      fill: selected ? BloomColor(.onPrimary) : nil, ink: selected ? BloomColor(.primary) : nil)
   }
 }
 

@@ -2282,7 +2282,9 @@ fun Button(
   ) {
     if (decoration != null) ButtonDecoration(Modifier.matchParentSize(), decoration)
     val color = if (keyFocus) Colors.background else foreground ?: fg
-    Box(Modifier.clip(outline).padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
+    // The label's box clips nothing, as the DOM's `.bl-button-label`: what hangs past it (a tab's badge from its glyph's corner) is drawn in the
+    // button's own room. (It clipped to the button's outline at the label's own height, a pill 36 high in a 62 tab, and cut off the badge.)
+    Box(Modifier.padding(horizontal = if (square) 0.dp else padX), contentAlignment = Alignment.Center) {
       Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
         if (iconOnly) {
           CompositionLocalProvider(LocalForeground provides color, LocalIconSize provides iconButtonGlyph(size)) { content() }
