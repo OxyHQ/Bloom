@@ -235,6 +235,11 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/std/Platform.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/Platform.kt"),
     ),
+    // Whether the app is in front: `AppLifecycle`'s and the media's (`MediaLifecycle`).
+    (
+        "so/oxy/bloom/std/AppForeground.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/std/AppForeground.kt"),
+    ),
     ("so/oxy/bloom/std/Files.kt", include_str!("../../../../runtime/android/so/oxy/bloom/std/Files.kt")),
     (
         "so/oxy/bloom/std/TimeExterns.kt",
@@ -516,6 +521,11 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/RefreshPlacement.kt"),
     ),
     ("so/oxy/bloom/ui/Video.kt", include_str!("../../../../runtime/android/so/oxy/bloom/ui/Video.kt")),
+    // Every player's rule as the app leaves the front and comes back (what plays pauses; nothing plays again with its sound).
+    (
+        "so/oxy/bloom/ui/MediaLifecycle.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MediaLifecycle.kt"),
+    ),
     // Picture in picture: the playing video floating as the reader leaves the app (the activity's leaving and mode changes, its host).
     (
         "so/oxy/bloom/ui/PictureInPicture.kt",
@@ -863,7 +873,7 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/ColorPresetExterns.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/std/ColorPresetExterns.kt"),
     ),
-    // AppLifecycle.bloom's: the app is in front while one of its activities is started.
+    // AppLifecycle.bloom's: the app is in front while one of its activities is started (`AppForeground`, every app's).
     (
         "AppLifecycle",
         "so/oxy/bloom/std/AppLifecycleExterns.kt",

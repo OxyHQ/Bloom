@@ -207,6 +207,94 @@ test('`.autoplay` plays while the video is on screen and pauses off it', async (
   (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
 });
 
+describe('the page hidden (another tab, the app switched away, the screen off)', () => {
+  let state: DocumentVisibilityState = 'visible';
+  beforeAll(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  });
+  afterAll(() => {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+  const show = (next: DocumentVisibilityState) => {
+    state = next;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  test('pauses every video playing, and none plays again with its sound when the page shows again', () => {
+    setVideoDecoders(2);
+    const film = new Model('https://x/film.mp4');
+    const dock = new Model('https://x/dock.mp4');
+    // One source sounds at a time: the dock plays a silent loop beside the film.
+    dock.isMuted = true;
+    videoAttach(film);
+    videoAttach(dock);
+    videoKeep(dock, true);
+    videoPlay(film);
+    videoPlay(dock);
+    expect(film.isPlaying && dock.isPlaying).toBe(true);
+    show('hidden');
+    expect(film.isPlaying).toBe(false);
+    expect(dock.isPlaying).toBe(false);
+    show('visible');
+    expect(film.isPlaying).toBe(false);
+    expect(dock.isPlaying).toBe(false);
+    videoKeep(dock, false);
+  });
+
+  test('a video floating in picture in picture, or set to float as the page hides, plays on', () => {
+    setVideoDecoders(2);
+    const floating = new Model('https://x/float.mp4');
+    const reel = new Model('https://x/reel.mp4');
+    reel.isMuted = true;
+    const one = mounted(() => Video(floating));
+    const two = mounted(() => Video(reel));
+    videoPlay(floating);
+    videoPlay(reel);
+    Object.defineProperty(document, 'pictureInPictureElement', {
+      configurable: true,
+      value: one.host.querySelector('video'),
+    });
+    two.host.querySelector('video')?.setAttribute('autopictureinpicture', '');
+    show('hidden');
+    expect(floating.isPlaying).toBe(true);
+    expect(reel.isPlaying).toBe(true);
+    show('visible');
+    delete (document as { pictureInPictureElement?: unknown }).pictureInPictureElement;
+    one.dispose();
+    two.dispose();
+    videoPause(floating);
+    videoPause(reel);
+  });
+
+  test('a silent preview autoplaying on screen plays again as the page shows; one with its sound stays paused', async () => {
+    const callbacks: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+    const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: (e: { isIntersecting: boolean }[]) => void) {
+        callbacks.push(callback);
+      }
+      observe() {}
+      disconnect() {}
+    };
+    const preview = new Model('https://x/preview.mp4');
+    const { dispose } = mounted(() => m$muted(m$autoplay(Video(preview)), true));
+    callbacks[0]?.([{ isIntersecting: true }]);
+    await afterFirstLoad();
+    expect(preview.isPlaying).toBe(true);
+    show('hidden');
+    expect(preview.isPlaying).toBe(false);
+    show('visible');
+    expect(preview.isPlaying).toBe(true);
+    // With its sound, it waits for the reader.
+    preview.$set('isMuted', false);
+    show('hidden');
+    show('visible');
+    expect(preview.isPlaying).toBe(false);
+    dispose();
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+  });
+});
+
 test('a poster is a modifier too', () => {
   const { host, dispose } = mounted(() => m$poster(Video('https://x/a.mp4'), 'https://x/q.jpg'));
   expect(host.querySelector('.bl-video-poster')?.getAttribute('src')).toBe('https://x/q.jpg');
