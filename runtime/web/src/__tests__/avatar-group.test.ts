@@ -192,6 +192,34 @@ describe('stack and row', () => {
     expect(cells[0]!.style.border).toContain('1px solid');
   });
 
+  it('draws no ring in a stack whose ring is `.transparent`: 18 faces overlapping by 6, as a facepile over a picture', async () => {
+    const el = host(() =>
+      m$ringColor(
+        m$max(
+          m$size(
+            AvatarGroup([
+              { id: 'a', uri: 'a.jpg' },
+              { id: 'b', uri: 'b.jpg' },
+              { id: 'c', uri: 'c.jpg' },
+            ]),
+            18,
+          ),
+          3,
+        ),
+        'transparent',
+      ),
+    );
+    await settle();
+    const cells = [...el.querySelectorAll('.bl-ag-cell')] as HTMLElement[];
+    // The face is the whole cell, with no border round it; round(18 / 3) = 6 under the next, no ring to absorb.
+    expect(cells.map((c) => c.style.width)).toEqual(['18px', '18px', '18px']);
+    expect(cells.map((c) => c.style.border)).toEqual(['', '', '']);
+    expect(el.querySelector<HTMLElement>('.bl-avatar-group')!.style.gridTemplateColumns).toBe(
+      'repeat(2, 12px) 18px',
+    );
+    expect(cells.map((c) => c.style.zIndex)).toEqual(['3', '2', '1']);
+  });
+
   it('puts a row’s faces a third of their size apart, or `.spacing`, with no ring', async () => {
     const people = [{ id: 'a' }, { id: 'b' }];
     const a = host(() => m$layout(m$size(AvatarGroup(people), 32), 'row'));

@@ -223,7 +223,8 @@ private fun AvatarGroupBody(
     ConversationGroup(shown, count, size, cluster, ringFill, ringColor, initials, anyCharacter, motion, cut.then(modifier))
     return
   }
-  val ring = if (row) 0.dp else 1.dp
+  // A ring in `.transparent` is none: the faces overlap with no gap between them (the DOM's, over a picture).
+  val ring = if (row || ringColor?.alpha == 0f) 0.dp else 1.dp
   val third = (size.value / 3f).roundToInt().dp
   // Each member after the first moves by this: the stack's overlap with both rings absorbed, or
   // the row's gap.
