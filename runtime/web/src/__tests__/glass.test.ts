@@ -228,6 +228,6 @@ test('a light glass is veiled one surface step above the page, the step the engi
     );
   const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
   expect(css).toContain(
-    'var(--glass-tint, color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%))) calc(var(--glass-veil) * 100%)',
+    'var( --glass-tint, color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%)) ) calc(var(--glass-veil) * 100%)',
   );
 });

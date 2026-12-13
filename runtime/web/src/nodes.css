@@ -252,7 +252,10 @@
   z-index: -2;
   background-color: color-mix(
     in srgb,
-    var(--glass-tint, color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%)))
+    var(
+        --glass-tint,
+        color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%))
+      )
       calc(var(--glass-veil) * 100%),
     transparent
   );
