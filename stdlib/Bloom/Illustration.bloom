@@ -36,6 +36,8 @@ public enum IllustrationRole {
   case vivid
   /// The theme's `secondary`.
   case secondary
+  /// The theme's `primary` (a brand's mark drawn in the theme's own colour).
+  case primary
 }
 
 /// A colour of an illustration: `hex` (`"#rrggbb"`), blended `strength` percent (0 to 100)
