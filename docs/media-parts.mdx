@@ -64,6 +64,7 @@ and names `MediaCard(label:onPress:) { poster }` as its fix.
 | Piece | What it draws |
 | --- | --- |
 | `MediaShelf(title:icon:action:inset:cardInset:gap:) { cards }` | A shelf (YouTube's "Continue watching", Mention's Clips): its heading (a glyph and the title, a level-2 heading) with `MediaShelfAction(label:onPress:)` at the far end ("View all"), then its cards in one row that scrolls sideways inside the page, never widening it. The caller gives each card its width and its `id`. |
+| `mediaCardWidth(_:)`, `MediaCardWidth` | The width of a card on a shelf by what it shows (`clip` 138/164, `video` 240/280, `poster` 140/200, `title` 240/300): a phone's, then a roomier window's (`Viewport`'s `regular` or `wide`), one table for every app. |
 | `MediaShelfHeader(title:icon:action:inset:)` | A shelf's heading row on its own, for a media section that is no shelf (a grid of videos under a page's shelves): the same glyph, title, level-2 heading and action, on the same inset, so every section of the page heads alike. |
 | `PosterBadge(text:)` | A few words on a poster (an age rating such as `18+`, `Live`): white on a dark scrim, rounded `xs`, its ink the picture's. `DurationBadge` is one. |
 | `DurationBadge(seconds:)`, `mediaDuration(_:)` | A video's length on its poster: `m:ss`, or `h:mm:ss` from an hour, white on a dark scrim, rounded `xs`. Its ink is the picture's, never the theme's. |
