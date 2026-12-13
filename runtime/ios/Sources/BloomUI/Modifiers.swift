@@ -21,6 +21,8 @@ enum BloomForeground: Sendable, Equatable {
 public struct BloomInk: Sendable, Equatable {
   public var font: Tokens.Font? = nil
   var pointSize: Double? = nil
+  /// `.font(.mono)`, `.font(.display)`, `.font(.systemMono)`: the face, which keeps the size (the spec's `fontFamily`).
+  var face: Tokens.Font? = nil
   var leading: BloomLeading? = nil
   var tracking: BloomTracking? = nil
   var textCase: Tokens.TextCase? = nil
@@ -68,7 +70,9 @@ extension Tokens.Weight {
 
 extension View {
   public func bloomFont(_ font: Tokens.Font) -> some View {
-    transformEnvironment(\.bloomInk) { $0.font = font; $0.pointSize = nil }
+    transformEnvironment(\.bloomInk) { ink in
+      if font.isFace { ink.face = font } else { ink.font = font; ink.pointSize = nil }
+    }
   }
 
   public func bloomFont(_ points: Double) -> some View {

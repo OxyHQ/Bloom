@@ -596,12 +596,16 @@ fun TextField(
   prefix: String? = null,
   // `.multiline()`: the text over several lines, the field growing with it (the DOM's textarea); Return is a new line.
   multiline: Boolean = false,
+  // `.font("24")`, `.font(.mono)`: the words typed and the placeholder in that size and face (a code typed into a box of its own),
+  // the size's own 14 by default; `.textAlign(.center)`: where they sit in the field.
+  font: androidx.compose.ui.text.TextStyle? = null,
+  textAlign: TextAlignment? = null,
 ) = FieldInput(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, submitLabel, onSubmit, autoFocus, maxLength, focused,
   editable, revealable, secure, shape = if (shape == FieldShape.pill) CircleShape else RoundedCornerShape(FIELD_RADIUS),
   modifier = modifier, bare = bare, caret = caret, onKeyCommand = onKeyCommand, floatingLabel = floatingLabel, prefix = prefix,
-  multiline = multiline && !secure,
+  multiline = multiline && !secure, font = font, textAlign = textAlign,
 )
 
 /** The keys `.onKeyCommand` is asked about, by the name the DOM gives them (`KeyboardEvent.key`); none for the rest. */
@@ -717,6 +721,8 @@ internal fun FieldInput(
   floatingLabel: Boolean = false,
   prefix: String? = null,
   multiline: Boolean = false,
+  font: androidx.compose.ui.text.TextStyle? = null,
+  textAlign: TextAlignment? = null,
 ) {
   val field = LocalFieldControl.current
   // In an `InputGroup` the group paints the one shell (`InputGroup.kt`): the field draws bare, at the group's size, and takes its
@@ -786,9 +792,13 @@ internal fun FieldInput(
     else -> palette.icon
   }
   val inPlate = bare && LocalBottomToolbarSearchControls.current
-  val valueStyle = if (inPlate) {
+  val ownStyle = if (inPlate) {
     textStyleOf(Font.body, TextUnit.Unspecified).copy(color = textColor, fontFamily = BloomFonts.sans())
   } else inputStyle(if (size == ControlSize.xs) Font.caption1Regular else Font.bodyRegular, textColor)
+  // The field's `.font`: its size (or ramp step) over the size's own, in the face it names (Bloom's display face, the monospace one),
+  // on the font's natural line as the DOM's input draws it; `.textAlign` lines the words up.
+  val valueStyle = (if (font == null) ownStyle else ownStyle.merge(font).copy(fontFamily = BloomFonts.of(font), lineHeight = TextUnit.Unspecified))
+    .let { if (textAlign != null) it.copy(textAlign = textAlign.compose) else it }
   val name = field?.label ?: label
   val autofill = contentType?.autofill()
     ?: if (secure && contentType == null) androidx.compose.ui.autofill.ContentType.Password else null
@@ -838,7 +848,11 @@ internal fun FieldInput(
         // 6 in from the shell's edge: the row's padding and the text's 4 put the text at 12.
         FloatingFieldLabel(name, floated = hasFocus || value.isNotEmpty(), invalid = isInvalid, disabled = isDisabled, palette = palette, start = 6.dp - fieldPadding(size) - 4.dp)
       } else if (value.isEmpty() && placeholder != null) {
-        BasicText(placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1)
+        // Lined up as the words typed are: across the field's width when they are aligned.
+        BasicText(
+          placeholder, style = valueStyle.copy(color = placeholderColor), maxLines = 1,
+          modifier = if (textAlign != null) Modifier.fillMaxWidth() else Modifier,
+        )
       }
       NoSuggestions(!correct) {
         BasicTextField(
@@ -972,10 +986,13 @@ fun SecureField(
   shape: FieldShape = FieldShape.rounded,
   floatingLabel: Boolean = false,
   modifier: Modifier = Modifier,
+  font: androidx.compose.ui.text.TextStyle? = null,
+  textAlign: TextAlignment? = null,
 ) = TextField(
   text, label, placeholder, size, disabled, invalid, icon, trailingIcon, keyboard, inputMode,
   autocapitalize, autocorrect, contentType, textContentType, submitLabel, onSubmit, autoFocus,
   maxLength, focused, editable, revealable, secure = true, shape = shape, floatingLabel = floatingLabel, modifier = modifier,
+  font = font, textAlign = textAlign,
 )
 
 /**
