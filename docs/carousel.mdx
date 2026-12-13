@@ -1,0 +1,43 @@
+---
+title: Carousel
+description: BloomUI's Carousel — the item in front in the middle, its neighbours peeking in dimmed at the sides, every item sliding to its new place when the one in front changes; on the web, Android and iOS from one source.
+order: 99
+---
+
+# Carousel
+
+`Carousel` (`ui/Sources/Carousel`, `import Carousel`) draws a set of items one at a time: the item in front in the middle, the one before
+it and the ones after it peeking in at the sides, dimmed (a TV screensaver's photos, a slideshow, a sign-in panel's steps). When the item
+in front changes, every item slides to its new place on the `restack` motion (600 ms) with its opacity. It goes round: after the last comes
+the first. It is the one pattern for this: an app never writes the offsets itself (`.offset` is out of the flow and `bloom check` warns on
+it in an app), it hands `Carousel` the items and which one is in front.
+
+```swift
+import Carousel
+
+@State private var front = 0
+
+Carousel(
+  ids: photos.map { $0.id },
+  index: front,
+  step: 632.0,
+  item: { i in Image(photos[i].url).frame(width: 600.0, height: 400.0).corner(.lg).clipped() },
+)
+.onMoveCommand { direction in
+  if direction == .left { front = (front - 1 + photos.count) % photos.count }
+  if direction == .right { front = (front + 1) % photos.count }
+}
+```
+
+- `ids`: the items' ids, in order, each unique; they keep an item the same view as it slides.
+- `index`: the item in front. What moves it (a timer, the D-pad, a swipe) is the app's.
+- `step`: how far apart two items' middles are, in points: the widest item and the room between two.
+- `item`: one item, by its index in `ids`.
+
+Drawn: the item in front, the one before it and the two after it (`carouselSlot(_:index:count:)`, a plain function: -1, 0, 1, 2, none
+for the rest). The neighbours are at `CAROUSEL_DIM` (30 %). The carousel is as wide as its parent and clips what reaches past it.
+
+On Android the slide is `bloomMotion`'s: an `.offset` under an `.animation(timing, value)` moves to its new place on the timing, with
+the view's opacity, in its one layer; the DOM transitions its `translate`, SwiftUI animates its offset.
+
+Held by `ui/Tests/CarouselTests` (the slots, going round, a short carousel) and the native golden `offset_motion`.
