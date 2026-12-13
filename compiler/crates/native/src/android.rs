@@ -530,6 +530,11 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/MediaLifecycle.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/MediaLifecycle.kt"),
     ),
+    // Who has the sound among the videos: the dock (a kept player) keeps it beside a feed's autoplaying preview.
+    (
+        "so/oxy/bloom/ui/MediaSound.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/MediaSound.kt"),
+    ),
     // A video view's first frame: the poster until it, the surface for good after it (pure Kotlin, held on the JVM).
     (
         "so/oxy/bloom/ui/VideoFirstFrame.kt",

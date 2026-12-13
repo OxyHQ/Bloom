@@ -117,6 +117,25 @@ class VideoPlayer(val url: String) {
   /** Whether it plays without sound: it says so (`.muted()`, a GIF, a preview), or the app's audio session is muted ([BloomAudio]). */
   val isSilent: Boolean get() = isMuted || BloomAudio.muted
 
+  /** Started by `.autoplay()` as its view came on screen (a feed's preview), not by the reader or the app ([MediaSound]). */
+  internal var preview by mutableStateOf(false)
+    private set
+
+  /** It as the sound sees it ([MediaSound]): the reader's playback (kept) has the sound, a preview beside it plays silent. */
+  internal val sound = object : SoundMedia {
+    override val kept: Boolean get() = this@VideoPlayer.kept
+    override val playing: Boolean get() = isPlaying
+    override val muted: Boolean get() = isSilent
+    override val preview: Boolean get() = this@VideoPlayer.preview
+
+    override fun superseded() {
+      this@VideoPlayer.superseded?.invoke()
+    }
+  }
+
+  /** Whether its decoder plays it silent: of its own ([isSilent]), or as a preview beside a kept player playing with its sound. */
+  internal val silentNow: Boolean get() = MediaSound.silent(sound)
+
   /**
    * It as the app's media ([MediaLifecycle]): the app leaving the front pauses it at once, its decoder too (no frame is drawn behind the
    * app, so nothing waits for one); back in front, only a silent preview autoplaying on screen plays again, as autoplay starts it.
@@ -128,16 +147,28 @@ class VideoPlayer(val url: String) {
     }
 
     override fun resumeInFront() {
-      if (!held && isSilent && views.lastOrNull()?.autoplayOnScreen == true) play()
+      if (!held && isSilent && views.lastOrNull()?.autoplayOnScreen == true) autoplay()
     }
   }
 
+  /** Starts or resumes it: the reader's or the app's playback, which takes the sound (the dock goes when it starts with its sound). */
   fun play() {
+    preview = false
+    start()
+  }
+
+  /** `.autoplay()` starts it as its view comes on screen: a preview, silent beside a kept player playing with its sound ([MediaSound]). */
+  internal fun autoplay() {
+    if (!isPlaying) preview = true
+    start()
+  }
+
+  private fun start() {
     // Nothing starts behind the app: it waits, and is told when the app is back.
     VideoPool.followForeground()
     if (!MediaLifecycle.starting(media)) return
-    // Another video with its sound supersedes the kept ones playing (a silent one, a feed's muted preview, does not): one source at a time.
-    if (!kept && !isSilent) VideoPool.supersede()
+    // Another video with its sound supersedes the kept ones playing (a silent one, a feed's preview beside the dock, does not).
+    MediaSound.starting(sound)
     isPlaying = true
   }
 
@@ -152,7 +183,9 @@ class VideoPlayer(val url: String) {
   fun keepAlive(on: Boolean, onSuperseded: () -> Unit = {}) {
     kept = on
     superseded = if (on) onSuperseded else null
-    VideoPool.keep(this, on)
+    // Kept, it is the reader's playback, whatever started it.
+    if (on) preview = false
+    MediaSound.keep(sound, on)
   }
 
   fun seek(to: Double) {
@@ -273,8 +306,6 @@ internal object VideoPool {
   /** Views that would hold a decoder and have none yet, first come first. */
   private val waiting = LinkedHashSet<VideoSlot>()
 
-  /** The kept players ([VideoPlayer.kept]). */
-  private val keptPlayers = LinkedHashSet<VideoPlayer>()
 
   /**
    * A kept player's decoder its view let go of (a screen covered, a view gone), still playing, for [PARK_MS]: the next view of the same
@@ -329,21 +360,12 @@ internal object VideoPool {
     while (free.isNotEmpty() && counted() + free.size > limit()) free.removeLast().destroy()
   }
 
-  fun keep(player: VideoPlayer, on: Boolean) {
-    if (on) keptPlayers.add(player) else keptPlayers.remove(player)
-  }
-
-  /** Another player started with its sound: the kept players playing are told. */
-  fun supersede() {
-    for (p in keptPlayers.toList()) if (p.isPlaying) p.superseded?.invoke()
-  }
-
   /** Whether a video plays now (a view's decoder asked to play): what the volume keys act on ([BloomAudio.volumeKey]). */
-  fun playing(): Boolean = lent.keys.any { it.play } || keptPlayers.any { it.isPlaying }
+  fun playing(): Boolean = lent.keys.any { it.play } || MediaSound.keptPlaying()
 
   /** The app's sound turned on ([BloomAudio.setMuted]): a video playing now holds it, and a kept one playing beside it yields. */
   fun soundOn() {
-    if (lent.keys.any { it.play && !it.player.kept && !it.player.isMuted }) supersede()
+    MediaSound.soundOn(lent.keys.filter { it.play }.map { it.player.sound })
   }
 
   /** Media's audio, a movie's: what the system's focus, ducking and routing read. */
@@ -1204,7 +1226,7 @@ fun Video(
   // on screen again, one the reader paused with the controls ([VideoPlayer.held]) stays paused, and a kept player (the shell's dock) plays on.
   val view = LocalView.current
   val shown = remember(player) { booleanArrayOf(false) }
-  if (autoplay) LaunchedEffect(player) { if (shown[0] && !player.held) player.play() }
+  if (autoplay) LaunchedEffect(player) { if (shown[0] && !player.held) player.autoplay() }
   val watch = if (!autoplay) {
     Modifier
   } else {
@@ -1220,7 +1242,7 @@ fun Video(
         // Another (newer) view shows the player now (a page opened from this one, the shell's dock): this one's place says nothing.
         if (player.shownElsewhere(slot)) {
         } else if (onScreen) {
-          if (!player.held) player.play()
+          if (!player.held) player.autoplay()
         } else if (!player.kept) {
           player.pause()
         }
@@ -1279,7 +1301,8 @@ fun Video(
   // Warm (prepared, paused, beside the page in front) unless the person saves data.
   val warm = LocalVideoWarm.current && inFront && !VideoPool.savesData
   // Silent when it says so or when the app's audio session is muted (read here, so a change of the session draws it again).
-  val muted = player.isSilent
+  // A preview beside a kept player playing with its sound (the dock) is silent too: it takes nothing from it ([MediaSound]).
+  val muted = player.silentNow
   val loops = player.loops
   SideEffect {
     slot.context = context.applicationContext

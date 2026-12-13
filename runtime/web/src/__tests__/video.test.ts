@@ -1257,3 +1257,53 @@ describe('the first frame: the poster until it, never after it', () => {
     after.dispose();
   });
 });
+
+test('the dock keeps playing as a feed video autoplays into view: the preview plays muted beside it and only a video the reader starts supersedes it', async () => {
+  const seen: ((e: { isIntersecting: boolean }[]) => void)[] = [];
+  const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+    constructor(callback: (e: { isIntersecting: boolean }[]) => void) {
+      seen.push(callback);
+    }
+    observe() {}
+    disconnect() {}
+  };
+  try {
+    // The reader watched a video with its sound and went elsewhere: the dock keeps it, playing.
+    const docked = new Model('https://x/watched.mp4');
+    const superseded = jest.fn();
+    const dock = mounted(() => Video(docked));
+    videoKeep(docked, true, superseded);
+    videoPlay(docked);
+    await Promise.resolve();
+    const dockElement = dock.host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    expect(audioMuted()).toBe(false);
+    // A feed video with its sound comes into view and autoplays.
+    const preview = new Model('https://x/feed.mp4');
+    const feed = mounted(() => m$autoplay(Video(preview, 'https://x/feed.jpg')));
+    seen[seen.length - 1]?.([{ isIntersecting: true }]);
+    await afterFirstLoad();
+    await Promise.resolve();
+    expect(preview.isPlaying).toBe(true);
+    const feedElement = feed.host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    // The preview plays on its own element, muted; the dock plays on with its sound, its element where it was, never superseded.
+    expect(feedElement).not.toBeNull();
+    expect(feedElement).not.toBe(dockElement);
+    expect(feedElement?.muted).toBe(true);
+    expect(docked.isPlaying).toBe(true);
+    expect(dockElement?.muted).toBe(false);
+    expect(dock.host.querySelector('video.bl-video-el')).toBe(dockElement);
+    expect(superseded).not.toHaveBeenCalled();
+    // The reader taps the feed video (its controls' play): that one is theirs now, with its sound, and the dock is told.
+    videoPlay(preview);
+    expect(feedElement?.muted).toBe(false);
+    expect(superseded).toHaveBeenCalledTimes(1);
+    videoPause(preview);
+    videoPause(docked);
+    videoKeep(docked, false);
+    feed.dispose();
+    dock.dispose();
+  } finally {
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+  }
+});
