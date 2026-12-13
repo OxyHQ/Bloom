@@ -48,7 +48,7 @@ object ListItemLines {
  * half and takes no press. Its name is `title` (or `label`), read as a button when it has a press. `onLongPress` is a hold on the
  * row (a chat's row opens its menu), one gesture with the press: a hold runs it and not the tap.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ListItem(
   title: String = "",
   subtitle: String? = null,

@@ -45,7 +45,7 @@ class ComposerTile(val id: String, val name: String, val kind: String = "file", 
  * button in its top corner (25 across, the page's ink on a dark veil); a file is its glyph and name on a chip. The row scrolls
  * sideways. A press on a tile's remove calls [onRemove] with its id.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerTiles(
   tiles: List<ComposerTile>,
   onRemove: ((String) -> Unit)? = null,
@@ -92,7 +92,7 @@ fun ComposerTiles(
  * The suggestions over the card: no panel, a row of 50 each, its emoji (or glyph) in a column of 27 and its text in the muted
  * ink from 63 in, 18 high. A press calls [onSelect] with the row's id.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerSuggestionRows(
   suggestions: List<ComposerSuggestion>,
   onSelect: ((String) -> Unit)? = null,
@@ -121,7 +121,7 @@ fun ComposerSuggestionRows(
  * disc of 34) and the send (34, the accent's). The wave is the recent [levels], 0 to 1, the newest last, one mark each 6 apart
  * from the right: no voice (a level of 0) is a dot of 3.5, a voice a bar 2 wide, 4 high and up to 30 with the level.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerRecordingRow(
   levels: List<Double>,
   onCancel: (() -> Unit)? = null,

@@ -24,7 +24,7 @@ data class Upload(
   val caption: String?,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Conversation(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf("") }
   val people = listOf(Person("a", "Ada", "@ada", "https://example.com/ada.png"))

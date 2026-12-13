@@ -58,7 +58,7 @@ import so.oxy.bloom.std.Binding
  * the rows, which are 8 apart. `.trailing { … }` is an action at the top toolbar's end, bottom-aligned
  * with the heading, 12 from it. An empty label or description draws nothing, as React's falsy one.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SettingsSection(
   label: String? = null,
   description: String? = null,
@@ -109,7 +109,7 @@ fun SettingsSection(
  * [placeholder] is what the pill says (in the quiet ink) while no choice holds the value, [itemDisabled] a choice that is faded and
  * chooses nothing, [presented] whether the list is open, both ways.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T, V> SettingsSelect(
   label: String,
   selection: Binding<V>,
@@ -214,7 +214,7 @@ fun <T, V> SettingsSelect(
 }
 
 /** One choice of a select: its label, a check when it is the current one. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T, V> SelectRow(
   item: T,
   itemValue: (T) -> V,
@@ -254,7 +254,7 @@ private enum class SelectGeometry(
 }
 
 /** The select family's rounded 16-unit chevron. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SelectChevron(diameter: Dp, color: Color) {
   Canvas(Modifier.size(diameter)) {
     val unit = size.width / 16f
@@ -274,7 +274,7 @@ private fun SelectChevron(diameter: Dp, color: Color) {
  * start, in the foreground or, `muted` (a value not set yet), the secondary text; `icon` a 20 glyph before it in the secondary text.
  * The row it trails owns the press.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SettingsValue(
   text: String,
   icon: IconData? = null,

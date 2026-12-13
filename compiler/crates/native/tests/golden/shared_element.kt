@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun FeedVideo(address: String, player: VideoPlayer, modifier: Modifier = Modifier) {
   Video(player = player, modifier = modifier.bloomSharedElement(address, Corner.lg).bloomClipped().bloomCorner(Corner.lg).bloomAspectRatio(16.0 / 9.0).bloomFrame(width = Length.full))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PagePlayer(address: String, player: VideoPlayer, modifier: Modifier = Modifier) {
   Video(player = player, modifier = modifier.bloomSharedElement(address).bloomFrame(width = Length.full, height = Length.full))
 }

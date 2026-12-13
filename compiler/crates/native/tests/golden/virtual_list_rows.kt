@@ -15,7 +15,7 @@ data class Person(
   val name: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun People(people: List<Person>, modifier: Modifier = Modifier) {
   val renderItem: @Composable (Person) -> Unit = { item ->
     Text(item.name)
@@ -23,7 +23,7 @@ fun People(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row__ -> renderItem(row__.item) }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Numbered(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row__ ->
     val person = row__.item

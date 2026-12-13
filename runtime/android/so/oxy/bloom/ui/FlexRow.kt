@@ -96,7 +96,7 @@ internal fun gridLength(unrounded: Float?, measured: Int): Float =
  * to nothing and its text ellipsized; the growing children then share the room left by weight.
  * A row with neither is laid out as Compose's `Row` lays it out.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FlexRow(
   spacing: Dp,
   across: Alignment.Vertical,

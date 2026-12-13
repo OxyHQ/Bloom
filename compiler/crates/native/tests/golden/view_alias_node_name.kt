@@ -11,7 +11,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun EmptyStateView(title: String? = null, modifier: Modifier = Modifier) {
   if (title != null) {
     EmptyStateView(title!!, modifier = modifier)

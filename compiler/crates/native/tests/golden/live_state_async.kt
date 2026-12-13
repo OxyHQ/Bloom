@@ -22,7 +22,7 @@ suspend fun fetchPosts(id: String): List<String> {
   return listOf(id)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ProfileScreen(modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   var user by remember { mutableStateOf<Account?>(null) }

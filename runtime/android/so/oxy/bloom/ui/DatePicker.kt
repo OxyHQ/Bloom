@@ -223,7 +223,7 @@ private class CalendarPalette(
   val chipBorderFocused: Color,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun calendarPalette(): CalendarPalette {
   val p = BloomTheme.palette
   return CalendarPalette(
@@ -270,7 +270,7 @@ private class OpenSession {
  * starts again from the bound day. `.bounds(min, max)` and `.unavailable { … }` decide which days
  * can be chosen; `.presented($open)` is the popup's open state, both ways.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DatePicker(
   selection: Binding<Date?>,
   minDate: Date? = null,
@@ -365,7 +365,7 @@ fun DatePicker(
 }
 
 /** A body-medium line in Bloom's sans face (`TYPE_SCALE['body-medium']`). */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun bodyMedium(color: Color) = rampStyle(Font.bodyMedium, color)
 
 /**
@@ -373,7 +373,7 @@ private fun bodyMedium(color: Color) = rampStyle(Font.bodyMedium, color)
  * is the card's full pill (the material), a 20 calendar glyph, 2 between, the label 4 in from it,
  * 8 at either end. Disabled, it takes the hover fill and the tertiary text, not a dimming.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PickerTrigger(text: String, name: String, disabled: Boolean, onPress: () -> Unit, modifier: Modifier) {
   val p = BloomTheme.palette
   val shape = RoundedCornerShape(50)
@@ -416,7 +416,7 @@ private fun PickerTrigger(text: String, name: String, disabled: Boolean, onPress
  * the material). Cancel is the neutral subtle button (the card, the text colour); Apply the solid
  * accent one, which, disabled, takes the neutral hover fill and the tertiary text.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun FooterButton(label: String, accent: Boolean, enabled: Boolean, onPress: () -> Unit) {
   val p = BloomTheme.palette
   val shape = RoundedCornerShape(50)
@@ -455,7 +455,7 @@ private fun FooterButton(label: String, accent: Boolean, enabled: Boolean, onPre
  * a day outside the bounds or unavailable takes the tertiary text and no press. A chevron disables
  * when the month beyond lies wholly outside the bounds.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun CalendarMonthPanel(
   initial: LocalDate,
   selected: LocalDate?,
@@ -531,7 +531,7 @@ private fun CalendarMonthPanel(
 }
 
 /** A day: 32 × 32, 8 round, its number in body-medium; the chosen day on the primary's subtle pill. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DayCell(
   day: LocalDate,
   selected: Boolean,
@@ -576,7 +576,7 @@ private val CHEVRON_RIGHT = PathParser().parsePathString(
  * secondary text (the tertiary while disabled, without fading the control), the hover wash under
  * a press.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun MonthNavButton(left: Boolean, name: String, disabled: Boolean, palette: CalendarPalette, onPress: () -> Unit) {
   val press = remember { MutableInteractionSource() }
   val pressed by press.collectIsPressedAsState()
@@ -619,7 +619,7 @@ private val SUMMARY_EASE = CubicBezierEasing(0.34f, 1.2f, 0.64f, 1f)
  * before it is removed, keeping the last day it showed. It starts away even when it opens present,
  * so a sheet opening on a chosen day drops its chip in.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Any> SummaryPresence(show: Boolean, value: T?, content: @Composable (T) -> Unit) {
   var mounted by remember { mutableStateOf(show) }
   var last by remember { mutableStateOf(value) }
@@ -649,7 +649,7 @@ private fun <T : Any> SummaryPresence(show: Boolean, value: T?, content: @Compos
  * primary while it has focus. Its draft is its own while typing; it commits on leaving the field
  * or on the return key, and goes back to the day when the draft is not a real date.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DateChipInput(day: LocalDate, name: String, onCommit: (LocalDate) -> Unit, palette: CalendarPalette) {
   val formatted = formatChipDate(day)
   var text by remember(formatted) { mutableStateOf(formatted) }
@@ -791,7 +791,7 @@ enum class HourFormat { _12h, _24h }
  * field or on the return key (a draft that is not a time goes back to the value); a hardware arrow moves it by `step`, clamped to
  * `min` and `max`. The value is always the 24h `"HH:mm"` (`null` while empty); `hourFormat = "12h"` draws it as `2:30 PM`.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TimeField(
   selection: Binding<String?>,
   min: String? = null,

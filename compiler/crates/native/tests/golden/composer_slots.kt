@@ -9,31 +9,31 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun VoiceButton(noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button({
     Icon(Icons.sparkling)
   }, style = ButtonStyle.solid, tint = Tone.action, shape = ButtonShape.circle, label = "Voice", onPress = { onPress() }, iconOnly = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun AddButton(noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button({
     Icon(Icons.add)
   }, style = ButtonStyle.plain, label = "Add", onPress = { onPress() }, iconOnly = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PowerIcon(modifier: Modifier = Modifier) {
   Icon(Icons.sparkling, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun EmojiButton(modifier: Modifier = Modifier) {
   Icon(Icons.emotionUnhappy, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Ask(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf("") }
   var level by remember { mutableStateOf(1L) }

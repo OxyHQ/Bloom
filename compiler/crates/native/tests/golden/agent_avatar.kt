@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Team(preset: String, accent: String?, reaction: Long, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
     AgentAvatar(preset = "blue_beret", size = AvatarSize.xl, label = "Gemie", portrait = true)

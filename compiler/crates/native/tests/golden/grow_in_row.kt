@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun GrowInRow(modifier: Modifier = Modifier) {
   HStack(spacing = Space._10, alignment = VAlign.center, modifier = modifier.bloomMargin(Edge.horizontal, Space.lg).bloomCorner(Corner.xl).bloomBorder(Colors.border, BorderWidth.thin, BorderEdge.all, corner = Corner.xl).bloomPadding(Space._10)) {
     HStack(modifier = Modifier.bloomCorner(Corner.full).bloomFrame(width = Space.xl, height = Space.xl)) {

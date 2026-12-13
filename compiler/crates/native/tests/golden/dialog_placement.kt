@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PlacedDialogs(modifier: Modifier = Modifier) {
   var details by remember { mutableStateOf(false) }
   var confirm by remember { mutableStateOf(false) }

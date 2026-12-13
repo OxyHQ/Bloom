@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Tile(content: @Composable () -> Unit, label: String, modifier: Modifier = Modifier) {
   val scope = remember { BloomGlassNamespace() }
   var opened by remember { mutableStateOf<Long>(0L) }

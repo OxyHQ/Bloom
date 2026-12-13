@@ -9,12 +9,12 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Card(title: String, modifier: Modifier = Modifier) {
   Text(title, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Screen(title: String, modifier: Modifier = Modifier) {
   VStack(spacing = Space.md, modifier = modifier) {
     Card(title)

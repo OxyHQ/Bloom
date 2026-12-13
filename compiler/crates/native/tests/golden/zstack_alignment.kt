@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val INSET = 10.0
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Media(url: String, modifier: Modifier = Modifier) {
   ZStack(alignment = Align.bottomTrailing, modifier = modifier.bloomCorner(Corner._15)) {
     Image(url, contentFit = ContentFit.cover, modifier = Modifier.bloomAspectRatio(1.5).bloomFrame(width = Length.full))

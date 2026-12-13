@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Rows(rows: List<String>, titles: Map<Long, String>, modifier: Modifier = Modifier) {
   fun visible(tab: Long): List<String> {
     return rows

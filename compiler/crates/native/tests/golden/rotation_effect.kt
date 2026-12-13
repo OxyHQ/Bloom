@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Turns(angle: Double, open: Boolean, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text("tail", modifier = Modifier.bloomRotation(45.0).bloomBackground(Colors.surface))

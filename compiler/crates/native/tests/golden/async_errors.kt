@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Reload(load: suspend () -> Unit, modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   var loaded by remember { mutableStateOf(false) }

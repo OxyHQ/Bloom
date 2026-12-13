@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Groups(modifier: Modifier = Modifier) {
   var domain by remember { mutableStateOf<String>("") }
   var off by remember { mutableStateOf<Boolean>(false) }

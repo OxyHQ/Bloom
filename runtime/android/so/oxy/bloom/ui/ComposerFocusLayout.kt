@@ -46,7 +46,7 @@ private val composerEaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
 /** Moving the placements keeps the same BasicTextField, IME session and action semantics. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ComposerFocusLayout(
   editor: @Composable () -> Unit,
   accessory: @Composable () -> Unit,

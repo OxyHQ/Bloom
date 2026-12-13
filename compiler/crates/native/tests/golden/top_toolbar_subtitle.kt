@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Status(modifier: Modifier = Modifier) {
   var status by remember { mutableStateOf<String?>("Thinking…") }
   ScreenChrome(topToolbar = {
@@ -19,7 +19,7 @@ fun Status(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Handle(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", subtitle = { "@pepe" }, backLabel = String__common(CommonString.back))
@@ -28,7 +28,7 @@ inline fun Handle(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Marked(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", subtitleView = {
@@ -39,7 +39,7 @@ inline fun Marked(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Screen(modifier: Modifier = Modifier) {
   ScreenChrome(topToolbar = {
     TopToolbar(title = "Pepe", subtitle = { "@pepe" })

@@ -121,6 +121,8 @@ fn widgets_become_glance_widgets_with_their_providers() {
         .find(|f| f.path.ends_with("bloom/shop/widgets/Deals.kt"))
         .expect("the widget module's Kotlin");
     golden("Deals.kt", &view.text);
+    // A widget's views draw with Glance's applier: none names Compose UI's (`@UiComposable`), which every other view does.
+    assert!(view.text.contains("@Composable\n") && !view.text.contains("UiComposable"), "{}", view.text);
     let out = root.join("out");
     bloom_native::android::write_app_project(&out, &program, "so.example.shop", 26).expect("project");
     let read = |path: &str| std::fs::read_to_string(out.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Canvas(modifier: Modifier = Modifier) {
   var width by remember { mutableStateOf<Double>(0.0) }
   var height by remember { mutableStateOf<Double>(0.0) }

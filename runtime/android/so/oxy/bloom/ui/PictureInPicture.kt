@@ -214,7 +214,7 @@ private tailrec fun Context.pipActivity(): Activity? = when (this) {
  * window, the offered video alone on black. The generated activity places it around the app. Closing the window (the activity stops while
  * in it) pauses the video.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PictureInPictureHost(content: @Composable () -> Unit) {
   // The activity under the theme's and the locale's wrappers.
   val host = LocalContext.current.pipActivity()

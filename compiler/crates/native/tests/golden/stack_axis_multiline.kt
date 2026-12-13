@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Columns(wide: Boolean, modifier: Modifier = Modifier) {
   var note by remember { mutableStateOf<String>("") }
   VStack(alignment = HAlign.start, spacing = Space.xl, axis = if (wide) Axis.horizontal else (Axis.vertical), modifier = modifier) {

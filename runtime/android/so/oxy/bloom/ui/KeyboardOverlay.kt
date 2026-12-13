@@ -35,7 +35,7 @@ import so.oxy.bloom.std.Binding
  * while this panel can draw and receive touches over the IME. Its edge comes from the editor's
  * own insets; a window above the IME cannot use its own insets to locate that IME.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit) {
   val visibility = remember { MutableTransitionState(false) }
   visibility.targetState = presented.value
@@ -88,7 +88,7 @@ fun KeyboardOverlay(presented: Binding<Boolean>, content: @Composable () -> Unit
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun KeyboardOverlayFrame(ime: Density.() -> Int, navigation: Density.() -> Int, reveal: () -> Float, close: () -> Unit, content: @Composable () -> Unit) {
   RecomposeProbe.hit("KeyboardOverlayFrame")
   val backdrop = Colors.background

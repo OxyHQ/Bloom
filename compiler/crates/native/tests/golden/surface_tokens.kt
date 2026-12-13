@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Badge(title: String, detail: String, modifier: Modifier = Modifier) {
   VStack(spacing = Space._2xl, modifier = modifier.bloomPadding(Space.md)) {
     Text(title, font = Font.headline, foreground = Colors.primary)
@@ -17,7 +17,7 @@ inline fun Badge(title: String, detail: String, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun LikeButton(liked: Boolean, modifier: Modifier = Modifier) {
   HStack(alignment = VAlign.start, modifier = modifier) {
     Button({

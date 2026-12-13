@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Rail(top: Double, indent: Double, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.center, spacing = Space.none, modifier = modifier) {
     VStack(spacing = Space.none, modifier = Modifier.bloomOffset(x = 0.0 - indent).bloomPosition(top = Space.none, leading = Space.none).bloomBorder(Colors.border, BorderWidth.thin, BorderEdge.leading, room = false).bloomFrame(width = indent, height = top + 20.0)) {
@@ -19,7 +19,7 @@ inline fun Rail(top: Double, indent: Double, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Corner(inset: Double, modifier: Modifier = Modifier) {
   ZStack(modifier = modifier) {
     Text("Preview")

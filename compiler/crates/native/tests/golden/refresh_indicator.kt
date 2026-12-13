@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Feed(posts: List<String>, refreshing: Boolean = false, onRefresh: () -> Unit = { 
 }, modifier: Modifier = Modifier) {
   var pull by remember { mutableStateOf(0.0) }

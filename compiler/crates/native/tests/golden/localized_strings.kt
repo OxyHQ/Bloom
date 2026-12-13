@@ -15,7 +15,7 @@ fun postsLabel(n: Long, maybe: Long?): String {
   return one + two
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Related(terms: String, rest: Long, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(String__localized("related.title", defaultValue = "Related"))

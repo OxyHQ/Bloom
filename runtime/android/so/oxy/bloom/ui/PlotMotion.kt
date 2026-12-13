@@ -54,7 +54,7 @@ class PlotMotion internal constructor(val core: PlotMotionCore) {
 private fun plotNow(): Double = System.nanoTime() / 1e6
 
 /** The motion of a plot of [series]: drawn in the first time it has data, morphed to new data, neither with animations off. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberPlotMotion(series: List<PlotSeries>, curved: Boolean): PlotMotion {
   val motion = remember { PlotMotion(PlotMotionCore(reduced = { !ValueAnimator.areAnimatorsEnabled() })) }
   // The core's own fields, no state: the frame composed now already shows where the motion starts.
@@ -90,7 +90,7 @@ private fun plotKeyName(key: Key): String? =
  * `null`), [current] is the one chosen now, [count] the categories and [valueText] the words of one (TalkBack's value; the last
  * category's at rest).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Modifier.plotScrub(
   count: Int,
   current: Int?,

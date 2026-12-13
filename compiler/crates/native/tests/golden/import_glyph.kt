@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun ImportAction(modifier: Modifier = Modifier) {
   Icon(Icons.download, size = IconSize.sm, modifier = modifier)
 }

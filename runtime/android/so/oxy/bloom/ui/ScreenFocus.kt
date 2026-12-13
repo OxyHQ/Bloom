@@ -21,7 +21,7 @@ import kotlinx.coroutines.CoroutineScope
  * resumed. Outside a navigation host, focused while resumed. The latest [block] is launched afresh
  * at each focus.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun ScreenFocusEffect(block: suspend CoroutineScope.() -> Unit) {
   val inFront = LocalBackInFront.current
   val lifecycle = LocalLifecycleOwner.current.lifecycle

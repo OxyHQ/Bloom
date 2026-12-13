@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Feed(posts: List<String>, modifier: Modifier = Modifier) {
   var reading by remember { mutableStateOf(false) }
   VirtualList(posts, row = { row ->

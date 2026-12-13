@@ -15,7 +15,7 @@ data class Person(
   val name: String,
 ) : Identifiable
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun People(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row__ ->
     val person = row__.item
@@ -23,7 +23,7 @@ inline fun People(people: List<Person>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun NumberedPeople(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row__ ->
     val i = row__.index
@@ -32,7 +32,7 @@ inline fun NumberedPeople(people: List<Person>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun RowPeople(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row ->
     Text("${Math.addExact(row.index, 1L)}. ${row.item.name}")

@@ -95,7 +95,7 @@ private val ArtworkFade = Brush.verticalGradient(
   1f to Color.Transparent,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SubscriptionPlans(
   selection: Binding<String>,
   productName: String,
@@ -224,7 +224,7 @@ fun SubscriptionPlans(
 }
 
 /** `SubscriptionPrice`: the amount and its period, one reading for TalkBack, the description under it; or the worded price. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PlanPrice(plan: SubscriptionPlan) {
   val amount = plan.amount
   val currency = plan.currency

@@ -116,7 +116,7 @@ internal fun hairlineOn(parent: Color, text: Color, dark: Boolean): Color {
  * horizontal `ScrollArea`), the chosen tab brought into view, centred where it can be. `separator`
  * `none` draws no baseline (a row around the strip that draws the rule itself, a card's header).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <V> Tabs(
   selection: Binding<V>,
   style: TabsStyle = TabsStyle.underline,
@@ -252,7 +252,7 @@ fun <V> Tabs(
  * The label's type is the item's `.font`/`.weight`/`.leading`, else the strip's (medium when
  * chosen, regular otherwise).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun TabItem(
   value: Any?,
   label: String,
@@ -319,7 +319,7 @@ private const val MAX_COUNT = 99L
  * `caption-1-medium`; the chosen tab's on `primarySubtle` in its label's ink, the others' on
  * `backgroundTertiary` (the popover fill) in the text colour, the whole badge at 50%.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun TabCount(count: Long, chosen: Boolean) {
   val shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
   Box(
@@ -351,7 +351,7 @@ private val EMPHASIZED = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val INDICATOR_HEIGHT = 3.dp
 
 /** Whether the person turned the system's animations off (the animator duration scale at 0): Android's reduced motion. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun rememberAnimationsOff(): Boolean {
   val context = LocalContext.current
   return remember(context) {

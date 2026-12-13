@@ -174,7 +174,7 @@ class Tab<out T>(
 data class DestinationAvatar(val url: String?, val name: String? = null, val loading: Boolean = false)
 
 /** A [DestinationAvatar] filling the glyph's box it is drawn in (a tab of the bar): the skeleton disc while it loads, else Bloom's avatar. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DestinationAvatarGlyph(avatar: DestinationAvatar, modifier: Modifier = Modifier) {
   androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     val side = minOf(maxWidth, maxHeight)
@@ -796,7 +796,7 @@ internal val LocalPanelHost = staticCompositionLocalOf<PanelHost?> { null }
  * is the path the stack starts from when it has no history; [openPanel] opens a path in a new panel (`NavigationLink(…, newPanel: true)`, `openInNewPanel`).
  * [scroll] and [onScroll] are the DOM's scroll places a host keeps by entry; a stack here holds each screen's saved state by entry and reads neither yet.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun NavigationPanel(
   id: String,
   active: (() -> Boolean)? = null,
@@ -827,7 +827,7 @@ fun NavigationPanel(
  * and one node to a screen reader, announced as a button, and as the current page while its route is the screen in front. [route] is any route: a view that is
  * generic over it knows no `Routable` of the app's.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun NavigationLink(route: Any, modifier: Modifier = Modifier, newPanel: Boolean = false, content: @Composable () -> Unit) {
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
@@ -849,7 +849,7 @@ fun NavigationLink(route: Any, modifier: Modifier = Modifier, newPanel: Boolean 
  * over a bottom bar), each route pushed over it drawn by `content`, Back and `dismiss()` taking
  * them away.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T : Any> NavigationStack(
   root: T,
   tabs: List<Tab<T>> = emptyList(),
@@ -1024,7 +1024,7 @@ fun <T : Any> NavigationStack(
  * The tab that comes fades in (Material's fade through, 300ms on the emphasized curve) over the one it replaces, which stays drawn under it until it
  * is covered: a view both tabs draw alike (a profile's summary and strip at the head of each tab's list) does not move or dim.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T : Any> TabContent(of: T, content: @Composable (T) -> Unit) {
   val screen = tabScreenOf(of)
   val front = tabKey(of)
@@ -1109,7 +1109,7 @@ internal class ScreenBack(private val nav: Navigator, private val entry: RouteEn
 internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Layer(shown: () -> Boolean, inFront: Boolean, content: @Composable () -> Unit) {
   val focus = remember { ScreenFocusState() }
   Box(
@@ -1148,7 +1148,7 @@ internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtim
  * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
  * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Screen(content: @Composable () -> Unit) {
   val own = remember { mutableStateOf(false) }
   val edge = remember { mutableStateOf(false) }
@@ -1168,7 +1168,7 @@ private fun Screen(content: @Composable () -> Unit) {
  * A pushed screen: slid in from the end, opaque. One that moves from a shared view under it ([SharedElements.zooms]) fades in over the
  * screen it covers instead, the shared view growing out of its place above both (the overlay), and fades out as it goes back into it.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shared: SharedElements) {
   Box(
     Modifier
@@ -1203,7 +1203,7 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit, shar
 internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** A sheet: risen from the bottom over Bloom's one backdrop, below the status bar; a tap on the backdrop closes it. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any) -> Unit) {
   Box(Modifier.fillMaxSize()) {
     Box(
@@ -1238,7 +1238,7 @@ private fun SheetLayer(nav: Navigator, entry: RouteEntry, draw: @Composable (Any
  * bottom bar ([FloatingBottomBar]) and its action: a page's scroll runs under the bar, its last row
  * resting clear of it ([LocalChromeInsets]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun <T : Any> TabPages(
   nav: Navigator,
   tabs: List<Tab<T>>,
@@ -1501,7 +1501,7 @@ private fun barItem(title: String, icon: String, badge: TabBadge? = null, pictur
 }
 
 /** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
   val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
   if (items.isEmpty() && action == null) return

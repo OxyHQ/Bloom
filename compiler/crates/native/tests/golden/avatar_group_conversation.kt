@@ -25,7 +25,7 @@ private object sizes {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Identity(gemies: List<Gemie>, modifier: Modifier = Modifier) {
   VStack(spacing = Space.md, modifier = modifier) {
     AvatarGroup(items = gemies.map { AvatarFace(id = it.id, name = it.name, preset = it.preset, color = it.color, bodyColor = it.bodyColor, accessory = it.accessory) }, layout = AvatarGroupLayout.conversation, size = sizes.avatarSize.header)

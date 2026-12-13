@@ -250,7 +250,7 @@ object ImagePipeline {
  * centre in the muted ink, 40% of the box's shorter side up to 32 (the web's `media-failure.ts`). [failedState] false keeps the plain
  * fill (an avatar's disc has its own); a poster ([placeholder] false) shows nothing (its video says it is unavailable).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BloomImage(
   url: String,
   contentFit: ContentFit,
@@ -356,11 +356,11 @@ class GallerySources {
 val LocalGallerySources = staticCompositionLocalOf<GallerySources?> { null }
 
 /** The pictures under one view that presents the media viewer, kept for the life of that view. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun rememberGallerySources(): GallerySources = remember { GallerySources() }
 
 /** [content] is the view a media viewer is presented from: its pictures are the ones the viewer flies from. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun GallerySourceScope(sources: GallerySources, content: @Composable () -> Unit) {
   CompositionLocalProvider(LocalGallerySources provides sources, content = content)
 }

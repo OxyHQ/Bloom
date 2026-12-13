@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Picker(modifier: Modifier = Modifier) {
   var picked by remember { mutableStateOf("a") }
   fun go(id: String) {

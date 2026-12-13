@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Blank(modifier: Modifier = Modifier) {
   ChatEmptyState(description = "Say hello", notice = "Replies are generated", illustration = {
     AgentAvatar(preset = "gus", size = AvatarSize.xl)

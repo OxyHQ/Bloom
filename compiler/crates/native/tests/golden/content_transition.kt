@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun RollingPrice(price: Double, text: String, modifier: Modifier = Modifier) {
   VStack(alignment = HAlign.start, spacing = Space.sm, modifier = modifier) {
     Text(text, font = Font.title1, weight = Weight.bold, contentTransitionValue = price, contentTransitionDuration = (Motion.roll).duration, contentTransitionCurve = (Motion.roll).curve, contentTransition = ContentTransition.numeric, modifier = Modifier.bloomMotion(animation = Motion.roll, key = price))

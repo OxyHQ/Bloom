@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Title(modifier: Modifier = Modifier) {
   var title by remember { mutableStateOf<String?>(null) }
   val trimmed = title?.trimmed()

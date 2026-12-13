@@ -17,7 +17,7 @@ data class Post(
   val isLiked: Boolean,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PostRow(post: Post, dense: Boolean = false, onLike: () -> Unit, modifier: Modifier = Modifier) {
   HStack(spacing = (if (dense) Space.xs else Space.sm), modifier = modifier) {
     Text(post.text)
@@ -27,7 +27,7 @@ fun PostRow(post: Post, dense: Boolean = false, onLike: () -> Unit, modifier: Mo
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Composer(isOn: Binding<Boolean>, modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf("") }
   var sent by remember { mutableStateOf(0L) }
@@ -60,7 +60,7 @@ suspend fun refresh(feed: Feed): Feed {
   return Feed(Math.addExact(feed.count, 1L))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun FeedScreen(modifier: Modifier = Modifier) {
   var feed by remember { mutableStateOf(Feed()) }
   Text("${feed.count}", modifier = modifier)

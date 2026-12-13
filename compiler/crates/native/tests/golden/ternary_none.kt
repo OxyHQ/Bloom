@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Badge(c: Boolean, d: Boolean, page: Long, modifier: Modifier = Modifier) {
   val label = (if (c) "x" else (if (d) "y" else null))
   val size = (if (c) 1L else (if (d) 2.5 else null))

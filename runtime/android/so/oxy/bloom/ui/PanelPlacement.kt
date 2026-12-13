@@ -118,7 +118,7 @@ private class HeldPlacement {
  * The placement [placements] resolves to for this opening of a dialog that is [open] (a dialog that names none is the centre): read from the
  * window when it opens and held until it opens again, so a window crossing a breakpoint never swaps the surface under the person.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun rememberDialogPlacement(placements: DialogPlacements?, open: Boolean): DialogPlacement {
   val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
   val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
@@ -144,7 +144,7 @@ internal fun presentsAsPanel(placement: DialogPlacement, width: Dp): Boolean = w
  * grows from 0.96 and fades. A press beside it ([dismissOnBackdrop]) and Back close it ([onClose]); the owner then sets [open] false and it
  * leaves before it unmounts.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun PlacedDialogPanel(
   open: Boolean,
   onClose: () -> Unit,

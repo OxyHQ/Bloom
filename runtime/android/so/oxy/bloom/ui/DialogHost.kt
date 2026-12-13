@@ -51,7 +51,7 @@ import so.oxy.bloom.std.preferredLocale
  * the newest on top; the one under it shows again once it is answered. Leaving, it answers every
  * open dialog false.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun DialogHost() {
   val queue = remember { DialogQueue() }
   DisposableEffect(queue) {
@@ -80,7 +80,7 @@ private val CARD_PADDING = 20.dp
  * or danger when destructive) over cancel (subtle neutral), or an alert's lone OK. Back and a
  * press on the backdrop answer false.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DialogCard(request: DialogRequest, onAlternate: () -> Unit, onAnswer: (Boolean) -> Unit) {
   val messages = dialogMessages(preferredLocale())
   // The window the card's glass samples: the app's, which the dialog's own window covers.

@@ -257,7 +257,7 @@ internal fun supportsGlassMenu() = supportsGlassPresentation()
 /**
  * `Menu(trigger) { Item(…) … }` on the engine's glass menu. [presented] opens it from the app and hears it close.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun GlassMenu(
   trigger: @Composable () -> Unit,
   presented: Binding<Boolean>?,

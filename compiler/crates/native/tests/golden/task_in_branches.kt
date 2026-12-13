@@ -16,7 +16,7 @@ enum class Tab {
   home, search
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Branches(on: Boolean, name: String?, tab: Tab, modifier: Modifier = Modifier) {
   val scope = rememberBloomScope()
   if (on) {

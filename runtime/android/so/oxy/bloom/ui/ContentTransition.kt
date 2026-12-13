@@ -39,7 +39,7 @@ private class RollState(var text: String, var value: Any?, var up: Boolean = tru
 
 
 /** [text] in [style] (the `Text`'s own, its colour and face resolved), each change rolling in as [mode] says. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 internal fun RollingText(
   text: String,
   style: TextStyle,

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun BootMilestone(name: String, modifier: Modifier = Modifier) {
   var count by remember { mutableStateOf(0L) }
   LaunchedEffect(Unit) { bloomCatching {
@@ -31,7 +31,7 @@ fun BootMilestone(name: String, modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Gaps(ready: Boolean, modifier: Modifier = Modifier) {
   VStack(spacing = Space.sm, modifier = modifier) {
     Text("a")

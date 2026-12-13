@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 val VIOLET: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF8B5CF6L)
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun RepostBubble(label: String, tail: androidx.compose.ui.graphics.Color, accent: String, shade: Double, modifier: Modifier = Modifier) {
   VStack(spacing = Space.xs, modifier = modifier.bloomBorder(androidx.compose.ui.graphics.Color(0x808B5CF6L)).bloomBackground(androidx.compose.ui.graphics.Color(0xFFF5F5F5L)).bloomPadding(Edge.all, Space.sm)) {
     Text(label, foreground = androidx.compose.ui.graphics.Color(0xFF525252L))

@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Country(modifier: Modifier = Modifier) {
   var country by remember { mutableStateOf<String?>(null) }
   var status by remember { mutableStateOf("all") }

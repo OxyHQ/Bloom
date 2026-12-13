@@ -36,7 +36,7 @@ sealed interface Route : Routable {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Page(modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     NavigationLink(Route.Post(id = "42"), newPanel = true) {
@@ -48,7 +48,7 @@ inline fun Page(modifier: Modifier = Modifier) {
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Panels(modifier: Modifier = Modifier) {
   var active by remember { mutableStateOf("a") }
   var saved by remember { mutableStateOf<NavigationHistory?>(null) }

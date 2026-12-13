@@ -41,7 +41,7 @@ fun lookup(d: Map<String, Long>, key: String): Long {
   return d[key] ?: 0L
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Row(users: List<User>, modifier: Modifier = Modifier) {
   if (users.count > 0L) {
     Text(users[0L].name, modifier = modifier)

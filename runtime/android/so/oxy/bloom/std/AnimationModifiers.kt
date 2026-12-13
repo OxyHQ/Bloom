@@ -107,7 +107,7 @@ private class Resize {
   object Unset
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Modifier.bloomMotion(
   opacity: Double? = null,
   animation: Animation? = null,

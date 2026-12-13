@@ -15,7 +15,7 @@ data class MenuProps(
   val children: @Composable () -> Unit,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun Menu(profile: String?, noinline children: @Composable () -> Unit, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     Text(profile ?: "")

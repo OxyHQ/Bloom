@@ -27,7 +27,7 @@ val LocalBackInFront = compositionLocalOf { true }
  * does not (a menu closed, a step back inside the screen) brings it back. The `.onBack` of a
  * screen the stack has not in front, or has sent away, is not in the way ([LocalBackInFront]).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun OnBack(action: (() -> Unit)?) {
   val enabled = action != null && LocalBackInFront.current
   val current = rememberUpdatedState(action)

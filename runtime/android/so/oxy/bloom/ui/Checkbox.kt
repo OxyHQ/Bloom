@@ -51,7 +51,7 @@ import so.oxy.bloom.std.Binding
  * of `.indeterminate()`), a 2 highlight along its top and the colour again as its edge. A disabled box dims, not its label;
  * `.readOnly()` draws the state at full strength and takes no press. The 200 ms draw-in of the tick is not drawn.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Checkbox(
   isOn: Binding<Boolean>,
   label: String = "",
@@ -133,7 +133,7 @@ fun Checkbox(
 private const val TICK = "M4 7.7002L6.64645 10.3466C6.84171 10.5419 7.15829 10.5419 7.35355 10.3466L12 5.7002"
 private const val BAR = "M4.5 8H8H11.5"
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun CheckboxBox(box: androidx.compose.ui.unit.Dp, marked: Boolean, indeterminate: Boolean, tint: Tone, disabled: Boolean, modifier: Modifier) {
   val shape = RoundedCornerShape(4.dp)
   val accent = tint.color
@@ -176,7 +176,7 @@ private fun CheckboxBox(box: androidx.compose.ui.unit.Dp, marked: Boolean, indet
  * tone's gradient (500 to 600) with its inset edge and a white 25% line along the top, a dot of 37.5% in the accent's ink. Select and
  * deselect cross-fade the two surfaces over 200 ms on CSS's `ease`, and the dot scales and fades with them.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun RadioIndicator(
   selected: Boolean,
   size: ControlSize = ControlSize.md,

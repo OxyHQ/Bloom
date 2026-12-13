@@ -9,14 +9,14 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun CopyAction(noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button({
     Icon(Icons.fileText)
   }, style = ButtonStyle.plain, label = "Copy", onPress = { onPress() }, iconOnly = true, modifier = modifier)
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Exchange(question: String, answer: String, modifier: Modifier = Modifier) {
   fun copy() {
   }

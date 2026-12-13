@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Header(modifier: Modifier = Modifier) {
   var query by remember { mutableStateOf("") }
   ScrollView(modifier = modifier) {

@@ -10,19 +10,19 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PortableMessageEditor(draft: Binding<String>, placeholder: String, lineLimit: Long, modifier: Modifier = Modifier) {
   TextEditor(draft, placeholder, placeholder = placeholder, rows = 1L, autoResize = lineLimit, useDefaultBackground = false, modifier = modifier.bloomBackground(Colors.transparent))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 inline fun PortableMicrophone(label: String, disabled: Boolean, edge: Double, noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   Button({
     Icon(Icons.mic)
   }, style = ButtonStyle.glass, shape = ButtonShape.circle, label = label, onPress = { onPress() }, iconOnly = true, modifier = modifier.bloomFrame(width = edge, height = edge).bloomDisabled(disabled))
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: String, stopLabel: String, microphoneLabel: String, disabled: Boolean, busy: Boolean, edge: Double, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, onMicrophone: (() -> Unit)?, emptyAction: (@Composable () -> Unit)?, modifier: Modifier = Modifier) {
   run if1@{
     if (busy) {
@@ -72,7 +72,7 @@ fun PortableMessageAction(message: String, hasAttachments: Boolean, sendLabel: S
   }
 }
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun PortableComposer(draft: Binding<String>, layout: String, autoGrow: Boolean, expandOnFocus: Boolean, maxLines: Long, placeholder: String, sendLabel: String, stopLabel: String, disabled: Boolean, busy: Boolean, onSubmit: ((String) -> Unit)?, onStop: (() -> Unit)?, accessoryLabel: String, onAccessory: (() -> Unit)?, microphoneLabel: String, onMicrophone: (() -> Unit)?, leading: (@Composable () -> Unit)?, modeControl: (@Composable () -> Unit)?, compactModeControl: (@Composable () -> Unit)?, trailing: (@Composable () -> Unit)?, emptyAction: (@Composable () -> Unit)?, above: (@Composable () -> Unit)?, outside: (@Composable () -> Unit)?, recordingRow: (@Composable () -> Unit)?, hasAttachments: Boolean, lit: Boolean = false, litPaused: Boolean = false, modifier: Modifier = Modifier) {
   if (layout == "pill" && expandOnFocus) {
     VStack(alignment = HAlign.start, spacing = Space.xs, modifier = modifier.bloomFrame(width = Length.full)) {

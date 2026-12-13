@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun SignIn(modifier: Modifier = Modifier) {
   var identifier by remember { mutableStateOf("") }
   var password by remember { mutableStateOf("") }

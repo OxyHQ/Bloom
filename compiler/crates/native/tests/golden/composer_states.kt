@@ -24,7 +24,7 @@ data class Hint(
   val emoji: String,
 )
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Ask(modifier: Modifier = Modifier) {
   var draft by remember { mutableStateOf("") }
   var files by remember { mutableStateOf<List<Tile>>(listOf(Tile("a", "photo.png", "image", "tile"))) }

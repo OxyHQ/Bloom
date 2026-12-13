@@ -97,7 +97,7 @@ private object Deck {
  * defaults: [heading] the greeting, [summary] a card's cover, [detail] an open card (with its action to call, which
  * selects it); the folded deck is centred between the bar and the footer while the keyboard is up.
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun <T> SuggestionStack(
   items: List<T>,
   itemId: (T) -> String,
@@ -368,7 +368,7 @@ private fun Modifier.covered(covered: Boolean): Modifier = if (!covered) this el
  * the card's full height and clips to the corner, the card inside slides up by what the cover leaves and its content slides
  * back down, so nothing scales but the plates' widths (the third edge is the second's).
  */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Plate(
   id: String,
   icon: String,
@@ -468,7 +468,7 @@ private fun Plate(
 }
 
 /** A card of the rest of the deck (those past the animated ones): its content, when the deck is open. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun DeckCard(
   open: Boolean, icon: String, title: String, body: String, action: String,
   detail: (@Composable (() -> Unit) -> Unit)?, select: () -> Unit,
@@ -479,7 +479,7 @@ private fun DeckCard(
 }
 
 /** The front of a covered card: its glyph, and its title and body on one line each. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Cover(icon: String, title: String, body: String, custom: (@Composable () -> Unit)?) {
   Row(
     Modifier.fillMaxWidth().heightIn(min = Deck.MIN_COVER.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -499,7 +499,7 @@ private fun Cover(icon: String, title: String, body: String, custom: (@Composabl
 }
 
 /** What an open card holds: the app's own detail, or its title (a heading) and glyph, its body, and the action. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun CardContent(
   open: Boolean, icon: String, title: String, body: String, action: String, focus: FocusRequester?,
   custom: (@Composable (() -> Unit) -> Unit)?, select: () -> Unit,
@@ -524,7 +524,7 @@ private fun CardContent(
 }
 
 /** A card's glyph: decoration, out of the accessibility tree. */
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 private fun Ornament(icon: String) {
   if (icon.isEmpty()) return
   Box(Modifier.clearAndSetSemantics {}) { Text(icon, font = Font.caption1Regular, textAlign = TextAlignment.center) }
