@@ -34,7 +34,8 @@ name: Language compiler binaries
 on:
   pull_request:
     # ready_for_review: a draft builds nothing (below); marking it ready does.
-    types: [opened, synchronize, reopened, ready_for_review]
+    # closed: a merged or closed pull request's run still waiting for runners is cancelled (its group, below).
+    types: [opened, synchronize, reopened, ready_for_review, closed]
     paths:
       - compiler/crates/**
       - .github/workflows/language-compiler-binaries.yml
@@ -61,7 +62,8 @@ concurrency:
   # cancels (or is cancelled by) a pull request's own run.
   # -draft/-ready: a draft's run (which builds nothing) never cancels the
   # ready run fired seconds after it (validate.yml has the same split).
-  group: language-compiler-binaries-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
+  # A pull request's runs share one group by its number, so its closing (`closed`, which runs no job) cancels a run still waiting.
+  group: language-compiler-binaries-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 env:
@@ -69,12 +71,52 @@ env:
   RUST_TOOLCHAIN: 1.99.0
 
 jobs:
+  # Which platforms this run builds. The macOS ones wait longest in the org's
+  # hosted line, so a pull request builds them only when it changes what can
+  # differ on a Mac: the crates' manifests and lockfile, a build script, the
+  # build and pack scripts, the platform packages or this workflow. Every other
+  # run (main, a dispatch, the release's call) builds every platform; pack then
+  # requires all of them.
+  plan:
+    name: Plan
+    if: github.event.pull_request.draft != true && github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      darwin: ${{ steps.plan.outputs.darwin }}
+      build: ${{ steps.plan.outputs.build }}
+      install: ${{ steps.plan.outputs.install }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          darwin=true
+          if [ -n "$PR" ]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+            if ! grep -qE '^(compiler/Cargo\.(toml|lock)|compiler/crates/[^/]+/(Cargo\.toml|build\.rs)|compiler/scripts/|compiler/npm/|compiler/package\.json|\.github/workflows/language-compiler-binaries\.yml)' <<<"$files"; then
+              darwin=false
+            fi
+          fi
+          build='[{"runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"},{"runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu"},{"runner":"windows-2025","target":"x86_64-pc-windows-msvc"},{"runner":"ubuntu-24.04","target":"wasm32-wasip1-threads"}]'
+          install='[{"runner":"ubuntu-24.04","platform":"linux-x64-gnu"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64-gnu"},{"runner":"windows-2025","platform":"win32-x64-msvc"}]'
+          if [ "$darwin" = true ]; then
+            build=$(jq -c '. + [{"runner":"macos-15-intel","target":"x86_64-apple-darwin"},{"runner":"macos-15","target":"aarch64-apple-darwin"}]' <<<"$build")
+            install=$(jq -c '. + [{"runner":"macos-15-intel","platform":"darwin-x64"},{"runner":"macos-15","platform":"darwin-arm64"}]' <<<"$install")
+          fi
+          { echo "darwin=$darwin"; echo "build=$build"; echo "install=$install"; } >>"$GITHUB_OUTPUT"
+          echo "macOS builds: $darwin"
+
   build:
     name: Build ${{ matrix.target }}
-    # A draft pull request builds nothing, to spare the shared runners (pack and
-    # install need build, so they skip too). workflow_call and dispatch carry no
-    # pull request, so they always build.
-    if: github.event.pull_request.draft != true
+    # A draft pull request builds nothing, to spare the shared runners (plan,
+    # pack and install skip with it). workflow_call and dispatch carry no pull
+    # request, so they always build.
+    needs: plan
     # The two x86-64 Linux builds (gnu and the WASI fallback) take the
     # self-hosted seldon-ci pool under Seldon-first routing (validate.yml's
     # comment; OxyHQ/oxy docs/engineering/build-and-deploy.md): only while the
@@ -86,15 +128,10 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Plan's list: Linux (x86-64, arm64), Windows, the WASI fallback (napi-rs
+      # links emnapi, the devDependency, for it), and the two macOS targets.
       matrix:
-        include:
-          - { runner: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { runner: macos-15-intel, target: x86_64-apple-darwin }
-          - { runner: macos-15, target: aarch64-apple-darwin }
-          - { runner: windows-2025, target: x86_64-pc-windows-msvc }
-          # The WASI fallback: napi-rs links emnapi (the devDependency) for it.
-          - { runner: ubuntu-24.04, target: wasm32-wasip1-threads }
+        include: ${{ fromJSON(needs.plan.outputs.build) }}
     defaults:
       run:
         shell: bash
@@ -144,7 +181,7 @@ jobs:
 
   pack:
     name: Pack
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -165,8 +202,11 @@ jobs:
           path: artifacts
           merge-multiple: true
       # Every target in package.json's napi.targets: a missing file fails here.
+      # A pull request that built no macOS targets packs without them.
       - name: Pack the compiler and its platform packages
-        run: node compiler/scripts/pack-prebuilt.mjs artifacts packed
+        env:
+          SKIP: ${{ needs.plan.outputs.darwin != 'true' && 'darwin-arm64,darwin-x64' || '' }}
+        run: node compiler/scripts/pack-prebuilt.mjs artifacts packed ${SKIP:+--skip "$SKIP"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packed
@@ -175,18 +215,14 @@ jobs:
 
   install:
     name: Install on ${{ matrix.platform }}
-    needs: pack
+    needs: [plan, pack]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      # Plan's list: each platform built, the macOS ones only where plan built them.
       matrix:
-        include:
-          - { runner: ubuntu-24.04, platform: linux-x64-gnu }
-          - { runner: ubuntu-24.04-arm, platform: linux-arm64-gnu }
-          - { runner: macos-15-intel, platform: darwin-x64 }
-          - { runner: macos-15, platform: darwin-arm64 }
-          - { runner: windows-2025, platform: win32-x64-msvc }
+        include: ${{ fromJSON(needs.plan.outputs.install) }}
     defaults:
       run:
         shell: bash

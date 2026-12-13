@@ -1,6 +1,8 @@
 name: Native SwiftUI
 on:
   pull_request:
+    # `closed`: a merged or closed pull request's run that is still waiting for a macOS runner is cancelled (see `concurrency`).
+    types: [opened, synchronize, reopened, closed]
     paths:
       - compiler/crates/bloomc/src/standalone.rs
       - compiler/crates/native/build.rs
@@ -20,11 +22,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's runs share one group by its number: a newer commit cancels its older run, and its closing (`closed`, which runs
+# no job) cancels a run still waiting for a macOS runner.
 concurrency:
-  group: swiftui-${{ github.ref }}
+  group: swiftui-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   simulator:
+    if: github.event.action != 'closed'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
