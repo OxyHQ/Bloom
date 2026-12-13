@@ -471,10 +471,21 @@ export function m$layerAlignment(
   const view = element(node);
   const layer: BloomElement = el('div', 'bl-layer-at');
   layer.appendChild(view);
+  let x = 0.5;
+  // A view as wide as a share of what it is in (`.frame(width: "45%")`, `--bl-share-w`, `m$frame`) takes that share of the stack, as Compose
+  // and SwiftUI measure it: its column is the share (a percentage of the layer, which is the stack's width), not the `auto` column a percentage
+  // would be taken of (a share of the room the view itself makes). The room on either side is still split by the fraction.
+  const columns = () => {
+    const share = Number.parseFloat(view.style.getPropertyValue('--bl-share-w'));
+    layer.style.gridTemplateColumns = Number.isFinite(share)
+      ? `${x}fr ${share}% ${1 - x}fr`
+      : `${x}fr auto ${1 - x}fr`;
+  };
+  view.$shareChanged = columns;
   bind(at, (point) => {
-    const x = unit(point?.x, 0.5);
+    x = unit(point?.x, 0.5);
     const y = unit(point?.y, 0.5);
-    layer.style.gridTemplateColumns = `${x}fr auto ${1 - x}fr`;
+    columns();
     layer.style.gridTemplateRows = `${y}fr auto ${1 - y}fr`;
   });
   return layer;

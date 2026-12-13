@@ -290,6 +290,17 @@ export function m$frame(
     if (e.classList.contains('bl-fill-w')) widen(e.parentElement);
     if (e.classList.contains('bl-fill-h')) heighten(e.parentElement);
   };
+  // A width that is a share of what the view is in (`"45%"`), told to the layer it may be placed in: in a ZStack's layer (`.layerAlignment`)
+  // the share is of the stack, as Compose and SwiftUI measure it, not of the room the layer's grid gives the view (`gestures.ts`, `nodes.css`).
+  const share = (css: Css, width: unknown) => {
+    const percent = /^(\d+(?:\.\d+)?)%$/.exec(
+      width === undefined ? '' : (length(width as string) ?? ''),
+    );
+    const part = percent && Number(percent[1]) < 100 ? percent[1] : undefined;
+    e.classList.toggle('bl-share-w', part !== undefined);
+    if (part !== undefined) css['--bl-share-w'] = part;
+    return css;
+  };
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
       e.classList.toggle('bl-fill-w', sized(f));
@@ -298,13 +309,14 @@ export function m$frame(
       filled();
       const css: Css = { width: length(f) };
       if (b !== undefined) css.height = length(height);
-      return css;
+      return share(css, f);
     }
     const css: Css = {};
     for (const [k, v] of Object.entries(f)) {
       const prop = FRAME[k as keyof Frame];
       if (prop) css[prop] = length(v);
     }
+    share(css, f.width);
     // A flexible frame (`maxWidth` with no width) is as wide as its parent offers up to its maximum, and sits in the middle of
     // what is left, as SwiftUI places it: the content column of a wide screen is centred.
     // A fractional maximum (`"4/5"`, `"80%"`) is the other flexible frame: the view hugs its content up to that share of its parent (a bubble).
@@ -332,6 +344,8 @@ export function m$frame(
     filled();
     return css;
   });
+  // A share that changes once the view is placed in a layer places it again (the layer's column is the share), once its style is written.
+  if (isGetter(a)) bind(a, () => queueMicrotask(() => e.$shareChanged?.()));
   return e;
 }
 

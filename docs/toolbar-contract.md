@@ -117,6 +117,14 @@ the video's black, and the page's colour again once the video is scrolled past (
 
 A picture that is not a video (a thumbnail, a photo) does not count: the media is the screen's videos.
 
+A toolbar that belongs to a piece of media rather than to a screen (a story's head over its picture: the author, the time, the sound and the
+menu) is `TopToolbar(view).presentation(.media)`, written where it is drawn, in the flow as a section's toolbar is. It speaks for no screen:
+no Back, no edge, no grabber, and it is not the sheet's header. Its title is the app's view as it is and its items keep their own look; it
+ends with the close of the sheet or dialog the media is shown in (§5), drawn as the media's own controls are: the glyph alone, plain, white
+over the picture. Its items follow the media under them (a story's sound for the item that has one) and change with it at once, not with
+the toolbar's motion (§2). The DOM's `bl-media-toolbar`, Kotlin's `MediaToolbar` and SwiftUI's `MediaToolbar` draw it; BloomSocial's
+story viewer is the case.
+
 ## 7. The islands' pieces
 
 A toolbar's islands are glass buttons alone (a round island for a glyph, a capsule for words) and `ButtonGroup`s (one capsule, a hairline
@@ -176,14 +184,14 @@ what it draws, not counting what it presents (a sheet, a dialog, a popover).
 
 | Code | The shape | What to write |
 | --- | --- | --- |
-| B0520 | a Back made by hand: a button with a left-arrow glyph; on a screen, a `.onBack` that only dismisses or hands on a callback, or a view that takes `onBack` only to hand it on | nothing: Bloom draws Back (§1). A sheet's or a dialog's own steps keep `.onBack`, and content that leaves by itself calls `dismiss()` |
+| B0520 | a Back made by hand: a button with a left-arrow glyph (not one with its right arrow beside it in the same stack: Previous and Next step through a sequence, a reel's stories, a table's pages); on a screen, a `.onBack` that only dismisses or hands on a callback, or a view that takes `onBack` only to hand it on | nothing: Bloom draws Back (§1). A sheet's or a dialog's own steps keep `.onBack`, and content that leaves by itself calls `dismiss()` |
 | B0521 | the menu glyph (`Icon(.menuLine)`) on buttons of two views | one view for the app's menu button, used by every toolbar that leads with it |
 | B0522 | the menu button on a pushed screen (Back and the menu together) | the menu on the roots only; a view shared with a pushed screen takes its leading item from the root that draws it |
 | B0523 | `.scrollEdge(…)` on a chain that declares no toolbar | the edge on the chain with `.topToolbar(…)`/`.title(…)`, or on the `TopToolbar` itself |
 | B0524 | a row (`HStack`) of a close, back or menu glyph button beside a title-sized `Text` | `.topToolbar(TopToolbar(title).toolbar { … })` |
-| B0525 | a close glyph button named Close outside a toolbar's items | the content's `TopToolbar`: in a sheet or a dialog it ends with the close (§5); a × that removes something is named for it |
+| B0525 | a close glyph button named Close outside a toolbar's items | the content's `TopToolbar`: in a sheet or a dialog it ends with the close (§5), a media's toolbar too (`.presentation(.media)`, §6); a × that removes something is named for it |
 | B0526 | a sheet or a dialog whose content (through its stacks and the views it names) opens with a title `Text` and declares no toolbar | the title as the content's `TopToolbar(title)` (ADR 0018) |
-| B0527 | an empty `ZStack {}` given a size and nothing to paint or press | the flow: a stack's gap, padding, Bloom's placement under an overlaid toolbar |
+| B0527 | an empty `ZStack {}` given a size and nothing to paint or press | the flow: a stack's gap, padding, Bloom's placement under an overlaid toolbar; a layer at a fraction of its stack (`.layerAlignment`); a pager that holds its far pages itself (`Pager($page, count) { index in … }`) |
 | B0529 | a second line under a tab strip: a box holding an underline `Tabs` (the default style) that rules its own foot (`.border(…, .bottom)`), or the view right under the strip ruling its top | nothing: the strip's baseline is the one line under a toolbar and its tabs, docked or not (a floating toolbar draws none, joined to a pinned strip or not). A row that draws the rule itself edge to edge (a card's header) sets `.separator(.none)` on its strip |
 | B0528 | an allow line that keeps nothing, says no why or names no chrome rule | remove it, or say why |
 

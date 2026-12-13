@@ -2555,7 +2555,16 @@ impl Emitter<'_> {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
                 }
                 let link_button = self.dom.as_ref().is_some_and(|d| d.link_buttons.contains(&expr.id));
-                let name = self.dom_import(if link_button { "LinkButton" } else { ctor });
+                // `Pager($page, count) { index in … }`: the pager that draws its pages near the one in front (`pager.ts`'s `PagerPages`).
+                let pages = ctor == "Pager"
+                    && call.trailing.as_ref().is_some_and(|t| self.ck.pager_pages.contains(&t.span));
+                let name = self.dom_import(if link_button {
+                    "LinkButton"
+                } else if pages {
+                    "PagerPages"
+                } else {
+                    ctor
+                });
                 let signature = crate::ui::signature(ctor);
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
                 if let Some(trailing) = &call.trailing
@@ -2738,7 +2747,7 @@ impl Emitter<'_> {
                 if let Some(trailing) = &call.trailing {
                     // A list's row closure (`VirtualList(rows) { row in … }`) is the closure the runtime calls
                     // with each row's `{ item, index }`, as the React path's list is given it.
-                    if ctor == "VirtualList" && self.ck.row_closures.contains_key(&trailing.span) {
+                    if (ctor == "VirtualList" && self.ck.row_closures.contains_key(&trailing.span)) || pages {
                         values.push(self.closure(trailing));
                     } else {
                         match &provided {

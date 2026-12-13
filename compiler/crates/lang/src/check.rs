@@ -554,6 +554,9 @@ pub struct CheckResult {
     pub row_closures: HashMap<Span, bool>,
     /// `VirtualList(posts) { post, index in … }`: a trailing row of the item, then its index.
     pub indexed_rows: HashSet<Span>,
+    /// `Pager($page, count) { index in … }`: the trailing closure that draws the page at each index (`ui/social`'s stories, a person a page),
+    /// called by the pager only for the page in front and the one on each side of it.
+    pub pager_pages: HashSet<Span>,
     /// `VirtualList(people, renderRow)`: a Bloom function of the item, called with FlashList's
     /// `{ item }`'s item (`({ item }) => renderRow(item)`).
     pub row_values: HashSet<ExprId>,

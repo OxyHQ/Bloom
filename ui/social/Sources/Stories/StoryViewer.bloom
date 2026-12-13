@@ -1,7 +1,3 @@
-// bloom:allow B0520 Previous story is the story before in the reel, beside Next story on a wide window: its left arrow is no Back
-// bloom:allow B0525 the story's head over the media (the author, the time, the sound, the menu, close) is the story's own, as every story viewer draws it: a toolbar would sit over the story
-// bloom:allow B0527 a person far from the one in front is an empty page of the pager, which holds one page per person: no room for chrome
-
 // The full-screen viewer: one person's stories at a time, the people side by side in a pager (a cube turning between them on a
 // touch screen, a slide on a wide window), each person's items one after another under the segmented progress row.
 //
@@ -44,7 +40,8 @@ public struct StoryViewer: View {
   /// The people whose stories are still on their way (a person's highlights read one by one): the viewer stops on them, as on anyone
   /// with stories, and shows their skeleton until their items come.
   public var waiting: [String] = []
-  /// Close (the ✕, a swipe down, the end of the last person's items, Escape).
+  /// Close: the end of the last person's items, a shared post opened. The ✕, a swipe down and Escape are the sheet's the viewer is
+  /// shown in (`StoryPresentation`), whose dismissal every opener makes the same close.
   public let onClose: () -> Void
   /// An item was shown: the person's id and the item's.
   public var onSeen: ((String, String) -> Void)? = none
@@ -175,23 +172,22 @@ public struct StoryViewer: View {
     )
   }
 
+  /// The page of the person at `index`: their stories, or their skeleton while they are on their way; nothing for one with neither.
+  func person(_ index: Int) -> View? {
+    if !users[index].items.isEmpty {
+      storyPage(index).id(users[index].id)
+    } else if waiting.contains(users[index].id) {
+      StoryWaitingPage(wide: viewport.wide, responses: responses, insets: insets).id(users[index].id)
+    }
+  }
+
   public var body: some View {
     let at = position()
     let seenKey = users.isEmpty ||
       users[at.user].items.isEmpty ? "" : "\(users[at.user].id):\(users[at.user].items[at.item].id)"
-    // The people side by side; only the one in front and its two neighbours are drawn (the neighbours' current item loads, so a
-    // turn shows it at once), the rest are empty pages.
-    Pager($page) {
-      for index in 0..<users.count {
-        if index >= page - 1 && index <= page + 1 && !users[index].items.isEmpty {
-          storyPage(index).id(users[index].id)
-        } else if index >= page - 1 && index <= page + 1 && waiting.contains(users[index].id) {
-          StoryWaitingPage(wide: viewport.wide, responses: responses, insets: insets).id(users[index].id)
-        } else {
-          ZStack {}.frame(width: .full, height: .full).id(users[index].id)
-        }
-      }
-    }
+    // The people side by side, a page each: the pager draws the one in front and its two neighbours (the neighbours' current item
+    // loads, so a turn shows it at once) and holds the others' room itself.
+    Pager($page, users.count) { index in person(index) }
     .pageTransition(viewport.wide ? .slide : .cube)
     .frame(width: .full, height: .full)
     .colorScope(.dark)
@@ -378,10 +374,7 @@ struct StoryPage: View {
         ) : videoMS) : storyDurationMS(shown),
         restart: restart,
         menu: menu,
-        // ✕ beside ⋯ on every screen, as Instagram's (a drag down closes a phone's too).
-        closes: true,
         onEnd: { if shown.kind != .video { onForward() } },
-        onClose: onClose,
         onMenu: onMenu,
         onShared: { if let post = shown.shared { openShared(post) } },
       )
@@ -465,7 +458,9 @@ struct StoryZone: View {
   }
 }
 
-/// The top of the card: the progress row, then the author (picture, name, age), the sound of a video, the menu and close.
+/// The top of the card: the progress row, then the story's toolbar over its media: the author (picture, name, age), the sound of a
+/// video and the menu, and after them the close Bloom draws, the close of the sheet the viewer is shown in (✕ beside ⋯ on every
+/// screen, as Instagram's; a drag down closes a phone's too).
 struct StoryChrome: View {
   let user: StoryUser
   let item: Int
@@ -474,15 +469,87 @@ struct StoryChrome: View {
   let durationMS: Double
   let restart: Int
   let menu: [StoryMenuAction]
-  /// Draws close (a wide window's; on a phone a drag down closes, as the presentation's own).
-  let closes: Bool
   let onEnd: () -> Void
-  let onClose: () -> Void
   let onMenu: (String) -> Void
   /// The line under the name of a shared post ("Watch full clip") pressed.
   let onShared: () -> Void
 
   @Environment(\.storyNameMarks) private var marks
+
+  /// The toolbar's title: the author's picture, and beside it their name, the app's marks (its seal) and the item's age; under them
+  /// the song it plays, or the way to a shared post.
+  func author(_ shown: StoryItem) -> View {
+    HStack(alignment: .center, spacing: .sm) {
+      StoryPicture(name: user.name, image: user.avatar, size: STORY_AUTHOR_AVATAR)
+      VStack(alignment: .leading, spacing: .none) {
+        HStack(alignment: .center, spacing: .xs) {
+          Text(user.name)
+          .font(.sm)
+          .weight(.semibold)
+          .foregroundStyle(.white)
+          .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+          .lineLimit(1)
+          .shrink(.normal)
+          if let draw = marks.draw { draw(user.id) }
+          if let posted = shown.createdAt {
+            Text(
+              storyAge(
+                Date.now.timeIntervalSince1970 - posted,
+                now: String(localized: "stories.now", defaultValue: "now"),
+              ),
+            )
+            .font(.sm)
+            .foregroundStyle(.white.opacity(0.7))
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+          }
+        }
+        if shown.kind == .shared, let post = shown.shared, post.available {
+          // A shared clip's way to the whole of it, as Instagram's "Watch full reel"; a post's "View post".
+          HStack(alignment: .center, spacing: .xxs) {
+            Icon(post.video != none ? .playCircleLine : .fileTextLine).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+            Text(
+              post.video != none ? String(localized: "stories.watchFullClip", defaultValue: "Watch full clip") : String(
+                localized: "stories.viewPost",
+                defaultValue: "View post",
+              ),
+            )
+            .font(.xs)
+            .weight(.semibold)
+            .foregroundStyle(.white)
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            .lineLimit(1)
+          }
+          .role(.link)
+          .onPress { onShared() }
+        } else if let said = shown.attribution {
+          // The sticker the story is made with: "Frames by Mention".
+          HStack(alignment: .center, spacing: .xxs) {
+            Icon(.stickyNote).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+            Text(said)
+            .font(.xs)
+            .weight(.semibold)
+            .foregroundStyle(.white)
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            .lineLimit(1)
+            .shrink(.normal)
+          }
+        } else if let song = shown.music {
+          HStack(alignment: .center, spacing: .xxs) {
+            Icon(.music2).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
+            Text(song.artist.map { "\($0) · \(song.title)" } ?? song.title)
+            .font(.xs)
+            .foregroundStyle(.white)
+            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
+            .lineLimit(1)
+            .shrink(.normal)
+          }
+        }
+      }
+      // The name's column takes the title's room, its lines ending in an ellipsis before the toolbar's items.
+      .grow()
+      .shrink(.normal)
+    }
+  }
 
   var body: some View {
     let shown = user.items[min(item, user.items.count - 1)]
@@ -519,76 +586,9 @@ struct StoryChrome: View {
           defaultValue: "Story {index} of {count}",
         ),
       )
-      HStack(alignment: .center, spacing: .sm) {
-        StoryPicture(name: user.name, image: user.avatar, size: STORY_AUTHOR_AVATAR)
-        // The name, the app's marks (its seal) and the item's age; under them the song it plays.
-        VStack(alignment: .leading, spacing: .none) {
-          HStack(alignment: .center, spacing: .xs) {
-            Text(user.name)
-            .font(.sm)
-            .weight(.semibold)
-            .foregroundStyle(.white)
-            .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-            .lineLimit(1)
-            .shrink(.normal)
-            if let draw = marks.draw { draw(user.id) }
-            if let posted = shown.createdAt {
-              Text(
-                storyAge(
-                  Date.now.timeIntervalSince1970 - posted,
-                  now: String(localized: "stories.now", defaultValue: "now"),
-                ),
-              )
-              .font(.sm)
-              .foregroundStyle(.white.opacity(0.7))
-              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-            }
-          }
-          if shown.kind == .shared, let post = shown.shared, post.available {
-            // A shared clip's way to the whole of it, as Instagram's "Watch full reel"; a post's "View post".
-            HStack(alignment: .center, spacing: .xxs) {
-              Icon(post.video != none ? .playCircleLine : .fileTextLine).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
-              Text(
-                post.video != none ? String(localized: "stories.watchFullClip", defaultValue: "Watch full clip") : String(
-                  localized: "stories.viewPost",
-                  defaultValue: "View post",
-                ),
-              )
-              .font(.xs)
-              .weight(.semibold)
-              .foregroundStyle(.white)
-              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-              .lineLimit(1)
-            }
-            .role(.link)
-            .onPress { onShared() }
-          } else if let said = shown.attribution {
-            // The sticker the story is made with: "Frames by Mention".
-            HStack(alignment: .center, spacing: .xxs) {
-              Icon(.stickyNote).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
-              Text(said)
-              .font(.xs)
-              .weight(.semibold)
-              .foregroundStyle(.white)
-              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-              .lineLimit(1)
-              .shrink(.normal)
-            }
-          } else if let song = shown.music {
-            HStack(alignment: .center, spacing: .xxs) {
-              Icon(.music2).size(.xs).foregroundStyle(.white).accessibilityHidden(true)
-              Text(song.artist.map { "\($0) · \(song.title)" } ?? song.title)
-              .font(.xs)
-              .foregroundStyle(.white)
-              .textShadow("0 1px 2px rgb(0 0 0 / 0.8)")
-              .lineLimit(1)
-              .shrink(.normal)
-            }
-          }
-        }
-        // The name's column takes the row's room, so the sound, the menu and close sit at its trailing edge.
-        .grow()
-        .shrink(.normal)
+      TopToolbar(author(shown))
+      .presentation(.media)
+      .toolbar {
         if storyHasSound(shown) {
           // The app's one mute control (BloomUI's MuteButton, plain in the story's chrome): the sound of every video of the app.
           MuteButton(
@@ -614,16 +614,7 @@ struct StoryChrome: View {
             }
           }
         }
-        if closes {
-          Button(Icon(.close).foregroundStyle(.white))
-          .iconOnly()
-          .style(.plain)
-          .tint(.neutral)
-          .label(String(localized: "stories.close", defaultValue: "Close"))
-          .onPress { onClose() }
-        }
       }
-      .frame(width: .full)
     }
     .padding(.horizontal, .md)
     .padding(.top, .sm)

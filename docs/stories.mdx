@@ -102,7 +102,8 @@ cube.
 reply field inside the card's foot. The people slide. ← and → step, Space pauses, Escape closes.
 
 The top of the card is the segmented progress row (one segment per item, the current one filling over its time, past ones full),
-then the author's picture, name and the item's age, the sound of a video, the "…" menu (the app's actions) and close. Pictures fill
+then the story's toolbar over its media (`.presentation(.media)`): the author's picture, name and the item's age, the sound of a
+video, the "…" menu (the app's actions), and the close of the viewer's sheet, which Bloom draws after them. Pictures fill
 the card or, with `fit: .contain`, are drawn whole over a blurred copy of themselves; a video plays without controls, its length
 the segment's (it waits while the video buffers); words sit on their colour. Overlays are layers of the card at their fractions;
 a link or a mention takes a press.
@@ -175,8 +176,10 @@ The package is ordinary Bloom; what it needed that Bloom had not, it added to Bl
 | Piece | What it is | DOM | Compose | SwiftUI |
 | --- | --- | --- | --- | --- |
 | `Pager($page) { … }.pageTransition(.cube / .fade / .slide)` | pages side by side, one in front, swiped one at a time | a snapping scroller (snap marks of its own, since a turned page is not where it rests), the turn a scroll-driven animation | a `Layout` placing each page in its own layer from the position; a drag and a spring | a variadic track of pages with `rotation3DEffect` |
+| `Pager($page, count) { index in … }` | a page for each index, the closure drawing only the one in front and one on each side (the viewer's people: three drawn of fifty), the others the pager's own empty boxes | `PagerPages`: a box per page, each page built under its own root as it comes near and let go when far | the same `Layout`, a box per page composing it only near | a `ForEach` of boxes |
+| `TopToolbar(view).presentation(.media)` | the toolbar of a piece of media over it (a story's author, time, sound and menu), in the flow, ending with the close of the sheet it is shown in, drawn as the media's own controls: plain, white | `bl-media-toolbar` | `MediaToolbar` | `MediaToolbar` |
 | `.onPressingChanged { pressing in }` | a press told as it goes down and up | pointer down, then up or cancel anywhere | the pointer read in the initial pass, nothing consumed | a simultaneous zero-distance drag |
-| `.layerAlignment(x:y:)` | a layer of a `ZStack` at a fraction of it | a grid whose free room the fractions split (`x fr auto (1 − x) fr`) | `fillMaxSize().wrapContentSize(BiasAlignment)` | a `Layout` |
+| `.layerAlignment(x:y:)` | a layer of a `ZStack` at a fraction of it; a view as wide as a share of the stack (`.frame(width: "45%")`, a shared post's card) takes that share of the stack | a grid whose free room the fractions split (`x fr auto (1 − x) fr`; `x fr 45% (1 − x) fr` for a share) | `fillMaxSize().wrapContentSize(BiasAlignment)` | a `Layout` |
 | `ProgressBar(…).timer(ms).paused(p).onComplete { }` | a bar that fills over a time, paused in place | a CSS animation of the fill's scale, `animation-play-state` | an `Animatable` drawn in the fill's layer | a linear animation resumed from the time played |
 | `BottomSheet(…).sizing(.fullScreen)` | a sheet that is the window | edge to edge, no grip, its drag kept | `BloomSheet(fullScreen:)` | `fullScreenCover` |
 | `LinearGradient(colors: [Color(hex: …), …])` | a gradient of an app's own colours | | | |

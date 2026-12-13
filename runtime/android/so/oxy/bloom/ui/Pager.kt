@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,35 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.std.Binding
 
 enum class PageTransition { slide, cube, fade }
+
+/** The pages on each side of the one in front that the count form draws: the one a turn shows next. */
+private const val NEAR_PAGES = 1L
+
+/**
+ * `Pager($page, count) { index in … }` (Compose's `HorizontalPager(pageCount) { page -> … }`, the DOM's `PagerPages`): a page for each index
+ * below [count], laid out as [Pager]'s are, of which [page] composes only the one in front and the one on each side of it (the page a turn
+ * shows is ready); every page is the pager's own box, which holds a far page's room with nothing in it.
+ */
+@Composable
+fun Pager(
+  selection: Binding<Long>,
+  count: Long,
+  pageTransition: PageTransition = PageTransition.slide,
+  modifier: Modifier = Modifier,
+  page: @Composable (Long) -> Unit,
+) {
+  Pager(selection, pageTransition, modifier) {
+    val front = selection.value
+    for (index in 0L until count) {
+      key(index) {
+        // Measured at the pager's size, as a page is: the page drawn in it gets that size too.
+        androidx.compose.foundation.layout.Box(propagateMinConstraints = true) {
+          if (abs(index - front) <= NEAR_PAGES) page(index)
+        }
+      }
+    }
+  }
+}
 
 /** The pages [content] draws (each root it emits is one page), side by side, the one at [selection] in front. */
 @Composable

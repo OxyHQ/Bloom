@@ -370,8 +370,44 @@ extension View {
 }
 
 /// A top toolbar is a view where the program says so (a function returning `View` that makes one, as on Android and the web): it
-/// configures its destination's navigation bar through `.topToolbar(…)`, and drawn where a view goes it is nothing.
+/// configures its destination's navigation bar through `.topToolbar(…)`, and drawn where a view goes it is nothing, but a media's
+/// (`.presentation(.media)`), which is drawn where it is written ([MediaToolbar]).
 extension TopToolbar: View {
-  public var body: some View { EmptyView() }
+  @ViewBuilder public var body: some View {
+    if presentationStyle == .media { MediaToolbar(topToolbar: self) } else { EmptyView() }
+  }
+}
+
+/// `.presentation(.media)`, as the DOM's `bl-media-toolbar` and Compose's `MediaToolbar` draw it: the toolbar of a piece of media, drawn
+/// over it where it is written (a story's author, time, sound and menu over its picture), in the flow: its title the app's view across
+/// the title's room, its items as written, 8 apart, and after them the close of the sheet the media is shown in (`bloomSheetDismiss`),
+/// drawn as the media's own controls are: the glyph alone, plain, white over the picture. It speaks for no screen (no Back, no bar).
+struct MediaToolbar: View {
+  let topToolbar: TopToolbar
+  @Environment(\.bloomSheetDismiss) private var dismiss
+
+  var body: some View {
+    SwiftUI.HStack(alignment: .center, spacing: 8) {
+      ForEach(topToolbar.leading.indices, id: \.self) { topToolbar.leading[$0] }
+      SwiftUI.Group {
+        if let visual = topToolbar.visual {
+          visual
+        } else if !topToolbar.title.isEmpty {
+          Text(topToolbar.title).lines(1)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      ForEach(topToolbar.trailing.indices, id: \.self) { topToolbar.trailing[$0] }
+      if let dismiss {
+        Button(Icon(.close).bloomForeground(.white))
+          .iconOnly()
+          .style(.plain)
+          .tint(.neutral)
+          .bloomLabel("Close")
+          .bloomOnPress(dismiss)
+      }
+    }
+    .frame(maxWidth: .infinity)
+  }
 }
 #endif

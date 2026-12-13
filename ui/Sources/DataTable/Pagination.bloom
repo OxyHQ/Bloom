@@ -10,8 +10,6 @@
 // Always the first and the last page, the current one and `siblings` either side of it; the runs between fold into dots
 // (`paginationItems`). One page or none draws nothing.
 
-// bloom:allow B0520 Previous is the page before in a table's pages, not the screen before: its left arrow is no Back
-
 /// A page cell's side: the compact circle's, the dots' room.
 let PAGINATION_CELL: Double = 32.0
 

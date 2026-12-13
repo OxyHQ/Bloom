@@ -2,7 +2,7 @@
 // content and its controls never inherit the scroll or the material's mask.
 import { bind, el, insert, presence, type Child, type Node, type Presence } from './core';
 import { watchBrowserChrome } from './browser-chrome';
-import { $env, environmentValues, ownCall } from './environment';
+import { $env, environmentValues, ownCall, stopInherited } from './environment';
 import { RiArrowLeftLine, RiCloseLine } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { $v, context, isGetter, onCleanup, untrack, type Value, callback } from './reactive';
@@ -222,9 +222,19 @@ export function TopToolbar(title?: Child): BloomElement {
   onCleanup(() => stopReveal?.());
   let stopMedia: (() => void) | undefined;
   onCleanup(() => stopMedia?.());
-  // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it.
-  presence(leading, itemPresence);
-  presence(trailing, itemPresence);
+  // The items an `if` brings and takes appear and leave (`itemPresence`), in the row and in a button group of it. A media's items follow the
+  // media under them (a story's sound for the item that has one) and change with it, at once.
+  const items: Presence = {
+    enter(node) {
+      if (topToolbar.dataset.presentation !== 'media') itemPresence.enter(node);
+    },
+    leave(node, done) {
+      if (topToolbar.dataset.presentation === 'media') done();
+      else itemPresence.leave(node, done);
+    },
+  };
+  presence(leading, items);
+  presence(trailing, items);
   // A floating toolbar's islands are glass (toolbar contract §7, Kotlin's `ChromeButton`): a quiet Button standing alone in its row (subtle,
   // outline or plain, a menu's button too) is drawn as one, as Back is; a filled one (solid, a tinted glass) keeps its fill. A group is one
   // island already, its Buttons none of their own.
@@ -236,7 +246,8 @@ export function TopToolbar(title?: Child): BloomElement {
       presentation === 'bar' ||
       presentation === 'navigation' ||
       presentation === 'content' ||
-      presentation === 'section'
+      presentation === 'section' ||
+      presentation === 'media'
     )
       return;
     for (const button of row.querySelectorAll<BloomElement>(ISLAND))
@@ -253,7 +264,7 @@ export function TopToolbar(title?: Child): BloomElement {
       for (const group of row.querySelectorAll(
         ':is(.bl-top-toolbar-leading, .bl-top-toolbar-trailing) > .bl-button-group',
       ))
-        presence(group, itemPresence);
+        presence(group, items);
       // A row under the bar (`.accessory { … }`: a page's tabs) is something of the toolbar's own, whatever its row holds, while it draws something
       // (`data-accessory`, which `nodes.css` draws it and its insets by).
       const slot = topToolbar.querySelector(':scope > .bl-top-toolbar-accessory');
@@ -279,8 +290,12 @@ export function TopToolbar(title?: Child): BloomElement {
       // Written only when it changes: a launcher that changes its phrase rewrites the row, and the screens read this attribute.
       const has = empty ? 'none' : own ? 'content' : 'back';
       mirrorLarge();
-      // A section's toolbar speaks for its section, not for the screen it is drawn in.
-      if (topToolbar.dataset.presentation === 'section') return;
+      // A section's toolbar speaks for its section, and a media's for its media, not for the screen they are drawn in.
+      if (
+        topToolbar.dataset.presentation === 'section' ||
+        topToolbar.dataset.presentation === 'media'
+      )
+        return;
       const screen = topToolbar.parentElement;
       if (screen && screen.getAttribute('data-toolbar') !== has)
         screen.setAttribute('data-toolbar', has);
@@ -296,6 +311,8 @@ export function TopToolbar(title?: Child): BloomElement {
   let backLabel = 'Back';
   // The close of the sheet the toolbar is drawn in (the sheet gives it, `sheetDismiss`): the last control of the row, after the screen's own actions.
   let close: BloomElement | undefined;
+  /** What the close does: kept, so a toolbar that becomes a media's draws its close again as a media's (`closeButton`). */
+  let closeAction: (() => unknown) | undefined;
   let stopMeasuring: (() => void) | undefined;
   let stopStacked: (() => void) | undefined;
   let stopAccessory: (() => void) | undefined;
@@ -431,7 +448,8 @@ export function TopToolbar(title?: Child): BloomElement {
         // dialog or panel: it is not one of their toolbars (`bl-section-toolbar`, which none of them looks for), so it has no Back, no close,
         // no panel controls and no edge, and its title is a heading of the second level; its items are the Buttons as written, not islands.
         if (value === 'section') {
-          topToolbar.classList.replace('bl-top-toolbar', 'bl-section-toolbar');
+          topToolbar.classList.remove('bl-top-toolbar', 'bl-media-toolbar');
+          topToolbar.classList.add('bl-section-toolbar');
           back?.remove();
           back = undefined;
           close?.remove();
@@ -442,7 +460,26 @@ export function TopToolbar(title?: Child): BloomElement {
           heading.setAttribute('aria-level', '2');
           return;
         }
-        topToolbar.classList.replace('bl-section-toolbar', 'bl-top-toolbar');
+        // `media`: the toolbar of a piece of media, drawn over it where it is written (a story's head over its picture: its author, its
+        // time, its sound and menu), in the flow as a section's is. It speaks for no screen (no Back, no panel controls, no edge, no grabber), and
+        // its title is the app's view as it is, not a heading. It still ends with the close of the sheet or dialog the media is shown in, drawn
+        // as the media's own controls are: the glyph alone, plain, white over the picture (`closeButton`).
+        if (value === 'media') {
+          topToolbar.classList.remove('bl-top-toolbar', 'bl-section-toolbar');
+          topToolbar.classList.add('bl-media-toolbar');
+          back?.remove();
+          back = undefined;
+          for (const node of panelControls) node.remove();
+          panelControls = [];
+          heading.removeAttribute('role');
+          heading.removeAttribute('aria-level');
+          if (closeAction) giveClose(closeAction, true);
+          return;
+        }
+        const wasMedia = topToolbar.classList.contains('bl-media-toolbar');
+        topToolbar.classList.remove('bl-section-toolbar', 'bl-media-toolbar');
+        topToolbar.classList.add('bl-top-toolbar');
+        if (wasMedia && closeAction) giveClose(closeAction, true);
         islands();
         // The app's own view is as tall as it is: only that one is measured.
         stopMeasuring?.();
@@ -517,7 +554,8 @@ export function TopToolbar(title?: Child): BloomElement {
       const place = (action: (() => void) | null | undefined) => {
         back?.remove();
         back = undefined;
-        if (!action || topToolbar.dataset.presentation === 'section') return;
+        const own = topToolbar.dataset.presentation;
+        if (!action || own === 'section' || own === 'media') return;
         back = Button(Icon(RiArrowLeftLine));
         ownCall(back, 'style', ['glass']);
         ownCall(back, 'shape', ['circle']);
@@ -549,15 +587,14 @@ export function TopToolbar(title?: Child): BloomElement {
   // pushed screen's toolbar starts with its Back. The screen declares its title and actions the same way in every host; the host adds its own control.
   // A dialog's content is built before the dialog is (`Dialog(content)`), out of reach of what it provides: the dialog gives its close to the
   // toolbars of its screens when it opens and when a screen comes in (`hostClose`, `nodes.ts`), the same close a sheet's toolbar ends with.
-  const giveClose = (dismiss: () => unknown) => {
-    if (close || topToolbar.dataset.presentation === 'section') return;
-    close = Button(Icon(RiCloseLine));
-    ownCall(close, 'style', ['glass']);
-    ownCall(close, 'shape', ['circle']);
-    close.classList.add('bl-top-toolbar-close');
-    close.setAttribute('aria-label', 'Close');
-    close.onclick = () => dismiss();
-    trailing.appendChild(close);
+  const giveClose = (dismiss: () => unknown, again = false) => {
+    if ((close && !again) || topToolbar.dataset.presentation === 'section') return;
+    closeAction = dismiss;
+    const next = closeButton(topToolbar.dataset.presentation === 'media');
+    next.onclick = () => dismiss();
+    if (close) close.replaceWith(next);
+    else trailing.appendChild(next);
+    close = next;
   };
   topToolbar.$own.hostClose = giveClose;
   // The grabber of the sheet the toolbar is drawn in (`sheet.ts`): the toolbar's top, above its row, so the sheet's handle and its title are one
@@ -575,6 +612,34 @@ export function TopToolbar(title?: Child): BloomElement {
   const sheetClose = untrack($env(environmentValues.sheetDismiss));
   if (sheetClose) giveClose(sheetClose);
   return topToolbar;
+}
+
+/**
+ * The close a toolbar ends with in a sheet or a dialog: a glass island, as Back is; a media's (`.presentation(.media)`) is the media's own
+ * control, the glyph alone, plain and white over the picture, as its items are drawn.
+ */
+function closeButton(media: boolean): BloomElement {
+  const glyph = Icon(RiCloseLine);
+  if (media) glyph.style.color = tokens.colors.white ?? '#ffffff';
+  const button = Button(glyph);
+  const look: [string, unknown[]][] = media
+    ? [
+        ['iconOnly', [true]],
+        ['style', ['plain']],
+        ['tint', ['neutral']],
+      ]
+    : [
+        ['style', ['glass']],
+        ['shape', ['circle']],
+      ];
+  for (const [name, args] of look) {
+    // The media's controls name their look in their chains, which stops what the scope would hand them: so does its close.
+    if (media) stopInherited(button, name);
+    ownCall(button, name, args);
+  }
+  button.classList.add('bl-top-toolbar-close');
+  button.setAttribute('aria-label', 'Close');
+  return button;
 }
 
 /** The panel is still useful for a conditional top toolbar; turning it off returns the space immediately. */

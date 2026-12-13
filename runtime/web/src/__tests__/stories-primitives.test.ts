@@ -18,8 +18,8 @@ import {
   m$timer,
 } from '../modifiers';
 import { Text, ZStack } from '../nodes';
-import { Pager } from '../pager';
-import { $signal } from '../reactive';
+import { Pager, PagerPages } from '../pager';
+import { $r, $signal } from '../reactive';
 
 const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
 const dialogCss = readFileSync(join(__dirname, '..', 'dialog.css'), 'utf8').replace(/\s+/g, ' ');
@@ -134,6 +134,37 @@ test('a layer at a fraction of its stack splits the free room by it and takes no
   expect(stack.lastElementChild).toBe(layer);
 });
 
+test("a layer's view as wide as a share of the stack takes that share of the stack, not of its column", async () => {
+  // A shared post's card, 45 % of the story's frame, placed by fractions: the share is told to the stylesheet.
+  const card = m$frame(Text('Card'), { width: '45%' });
+  expect(card.style.width).toBe('45%');
+  expect(card.classList.contains('bl-share-w')).toBe(true);
+  expect(card.style.getPropertyValue('--bl-share-w')).toBe('45');
+  const layer = m$layerAlignment(card, { x: 0.6, y: 0.3 });
+  expect(layer.firstElementChild).toBe(card);
+  // Its column is the share of the layer (the stack's width), the room on either side split by the fraction; the card fills its column.
+  expect(layer.style.gridTemplateColumns).toBe('0.6fr 45% 0.4fr');
+  expect(layer.style.gridTemplateRows).toBe('0.3fr auto 0.7fr');
+  expect(css).toContain('.bl-layer-at > .bl-share-w { width: 100% !important; }');
+  // A share that changes after the card is placed gives it its column again.
+  const [width, setWidth] = $signal('45%');
+  const moving = m$frame(
+    Text('Card'),
+    $r(() => ({ width: width() })),
+  );
+  const placed = m$layerAlignment(moving, { x: 1, y: 0 });
+  expect(placed.style.gridTemplateColumns).toBe('1fr 45% 0fr');
+  setWidth('60%');
+  await flush();
+  expect(placed.style.gridTemplateColumns).toBe('1fr 60% 0fr');
+  // The whole of it, a length or a token is no share: a fraction token is.
+  expect(m$frame(Text('All'), { width: 'full' }).classList.contains('bl-share-w')).toBe(false);
+  expect(m$frame(Text('Points'), 120).classList.contains('bl-share-w')).toBe(false);
+  const third = m$frame(Text('Third'), '1/3');
+  expect(third.classList.contains('bl-share-w')).toBe(true);
+  expect(third.style.getPropertyValue('--bl-share-w')).toBe('33.333333');
+});
+
 test('a pager holds its pages and a snap mark for each, and takes its turn', async () => {
   const [page, setPage] = $signal(1);
   const app = document.body.appendChild(document.createElement('div'));
@@ -156,6 +187,52 @@ test('a pager holds its pages and a snap mark for each, and takes its turn', asy
     pager.dispatchEvent(new Event('scrollend'));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(page()).toBe(2);
+  } finally {
+    dispose();
+    app.remove();
+  }
+});
+
+test('a pager of a count draws only the pages near the one in front, and holds the others empty', async () => {
+  const [page, setPage] = $signal(0);
+  const [count, setCount] = $signal(5);
+  const [name, setName] = $signal('Ada');
+  const drawn: number[] = [];
+  const app = document.body.appendChild(document.createElement('div'));
+  const dispose = mount(
+    () =>
+      PagerPages([page, setPage] as const, count, (index) => {
+        drawn.push(index);
+        // A page that reads state is drawn again when it changes (a person whose stories came).
+        return index === 0 ? Text(`${name()} ${index}`) : Text(`Person ${index}`);
+      }),
+    app,
+  );
+  try {
+    const pager = app.querySelector<HTMLElement>('.bl-pager')!;
+    const pages = () => [...pager.querySelectorAll<HTMLElement>(':scope > .bl-pager-page')];
+    const words = () => pages().map((p) => p.textContent);
+    await flush();
+    // A box for every page, before the rail; only the one in front and its neighbour are drawn.
+    expect(pages().length).toBe(5);
+    expect(pager.lastElementChild!.classList.contains('bl-pager-rail')).toBe(true);
+    expect(pager.querySelectorAll(':scope > .bl-pager-rail > .bl-pager-mark').length).toBe(5);
+    expect(words()).toEqual(['Ada 0', 'Person 1', '', '', '']);
+    expect(drawn.sort()).toEqual([0, 1]);
+    setName('Grace');
+    await flush();
+    expect(words()[0]).toBe('Grace 0');
+    // Turned to the fourth: its neighbours are drawn, the first two let go.
+    setPage(3);
+    await flush();
+    expect(words()).toEqual(['', '', 'Person 2', 'Person 3', 'Person 4']);
+    // Fewer pages: the boxes past the count go.
+    setCount(4);
+    await flush();
+    expect(words()).toEqual(['', '', 'Person 2', 'Person 3']);
+    expect(css).toContain(
+      '.bl-pager-page { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }',
+    );
   } finally {
     dispose();
     app.remove();

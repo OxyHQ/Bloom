@@ -186,8 +186,9 @@ enum class TitleAppearance { plain, capsule }
  * no islands, no title and no capsule, the view across the whole row below the status bar (a drawer's logo, title and row of buttons). It takes the room
  * its content measures, over which the page's content scrolls (`.scrollEdge(.softToolbar)` fades it into the bar); its `scrollEdge` is `none`,
  * `soft` or `softToolbar` (a veil under it has no row to follow). `section`: a section's toolbar in the content where it is written ([SectionToolbar]).
+ * `media`: the toolbar of a piece of media, drawn over it where it is written (a story's head over its picture, [MediaToolbar]).
  */
-enum class TopToolbarPresentation { floating, bar, navigation, content, section }
+enum class TopToolbarPresentation { floating, bar, navigation, content, section, media }
 
 /**
  * `TopToolbar(…).titleReveal(…)`: when the top toolbar's title shows. `always` and `auto` (a top toolbar with no
@@ -941,6 +942,11 @@ internal fun GlyphOf(icon: IconData, size: Dp, color: Color, cut: BadgeCut? = nu
  */
 @Composable
 fun ToolbarItemPresence(visible: Boolean, content: @Composable () -> Unit) {
+  // A media's items follow the media under them (a story's sound for the item that has one) and change with it, at once.
+  if (LocalMediaToolbar.current) {
+    if (visible) content()
+    return
+  }
   val progress = remember { androidx.compose.animation.core.Animatable(if (visible) 1f else 0f) }
   LaunchedEffect(visible) { progress.animateTo(if (visible) 1f else 0f, ToolbarItemMotion) }
   if (!visible && progress.value == 0f) return
@@ -976,6 +982,9 @@ private val ToolbarItemMotion = tween<Float>(300, easing = androidx.compose.anim
 
 /** Whether the views drawn are a top toolbar's controls (Bloom's floating size, glass islands). */
 internal val LocalTopToolbarControls = staticCompositionLocalOf { false }
+
+/** Whether the views drawn are a media's toolbar's items ([MediaToolbar]): they come and go at once. */
+internal val LocalMediaToolbar = staticCompositionLocalOf { false }
 internal val LocalFloatingBottomToolbarInput = staticCompositionLocalOf { false }
 internal val LocalBottomToolbarSearchControls = staticCompositionLocalOf { false }
 
@@ -1030,6 +1039,11 @@ fun TopToolbar(
   // A section's toolbar speaks for no screen: it touches none of the screen's chrome (its edge, its status bar, its Back, its sheet's close).
   if (presentation == TopToolbarPresentation.section) {
     SectionToolbar(title, titleView, titleWeight, leading, toolbar, modifier)
+    return
+  }
+  // A media's toolbar speaks for its media: none of the screen's chrome, but the close of the sheet the media is shown in.
+  if (presentation == TopToolbarPresentation.media) {
+    MediaToolbar(title, titleView, leading, toolbar, modifier)
     return
   }
   val m = ChromeMetrics
@@ -1318,6 +1332,42 @@ internal fun SectionToolbar(
       }
     }
     toolbar?.invoke()
+  }
+}
+
+/**
+ * `.presentation(.media)`, as the DOM's `bl-media-toolbar` draws it: the toolbar of a piece of media, drawn over it where it is written (a
+ * story's author, time, sound and menu over its picture), in the flow as a section's is ([SectionToolbar]): its title the app's view across
+ * the title's room, its items as written, 8 apart, and after them the close of the sheet the media is shown in ([LocalSheetDismiss]), drawn
+ * as the media's own controls are: the glyph alone, plain, white over the picture. It speaks for no screen (no Back, no edge, no status bar),
+ * and its items change with the media at once ([LocalMediaToolbar]).
+ */
+@Composable
+internal fun MediaToolbar(
+  title: String?,
+  titleView: (@Composable () -> Unit)?,
+  leading: (@Composable () -> Unit)?,
+  toolbar: (@Composable () -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val close = LocalSheetDismiss.current
+  CompositionLocalProvider(LocalMediaToolbar provides true) {
+    HStack(alignment = VAlign.center, spacing = Space.sm, modifier = modifier.bloomFrame(width = Length.full)) {
+      leading?.invoke()
+      Box(Modifier.weight(1f)) {
+        when {
+          titleView != null -> titleView()
+          // A title in words is a line of the media's text, as the DOM's (the media's own type, one line).
+          title != null -> Text(title, lines = 1L)
+        }
+      }
+      toolbar?.invoke()
+      if (close != null) {
+        Button({
+          Icon(Icons.close, foreground = Colors.white)
+        }, iconOnly = true, style = ButtonStyle.plain, tint = Tone.neutral, label = "Close", onPress = { close() })
+      }
+    }
   }
 }
 

@@ -49,6 +49,8 @@ export interface BloomElement extends HTMLElement {
   $press?: boolean;
   /** A run of its text changed (`Text`'s runs): a `.contentTransition` draws it (`content-transition.ts`). */
   $text?: () => void;
+  /** Its width as a share of what it is in changed (`m$frame`): the layer it is placed in gives it its column again (`m$layerAlignment`). */
+  $shareChanged?: () => void;
 }
 
 /** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */
@@ -1314,8 +1316,9 @@ export function dialogSurface(
   // A screen's top toolbar in the dialog is the dialog's chrome and ends with its close, as a sheet's does: the content is built before the dialog
   // (`Dialog(content)`), out of reach of what the dialog could provide, so the dialog gives the close to each screen's toolbar when it opens and when a
   // screen comes in while it is open (`hostClose`, `top-toolbar.ts`). A toolbar of a screen inside another screen's is that screen's, not the dialog's.
+  // A media's toolbar in the dialog (`.presentation(.media)`, a story's head) ends with the dialog's close too, drawn as the media's own.
   const closeToolbars = () => {
-    for (const bar of inner.querySelectorAll<BloomElement>('.bl-top-toolbar')) {
+    for (const bar of inner.querySelectorAll<BloomElement>('.bl-top-toolbar, .bl-media-toolbar')) {
       const outer = bar.parentElement?.closest('.bl-top-toolbar-viewport');
       if (outer && panel.contains(outer)) continue;
       (bar.$own?.hostClose as ((close: () => unknown) => void) | undefined)?.(dismiss);

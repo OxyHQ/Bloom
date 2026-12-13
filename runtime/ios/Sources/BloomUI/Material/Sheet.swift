@@ -73,6 +73,17 @@ private struct SheetSourceAnchor: EnvironmentKey { static let defaultValue: Anch
 private struct SheetSceneInsets: EnvironmentKey { static let defaultValue: EdgeInsets? = nil }
 
 private struct InDetachedSheet: EnvironmentKey { static let defaultValue = false }
+
+/// What closes the sheet a view is drawn in (the web's `sheetDismiss`, Compose's `LocalSheetDismiss`): a media's toolbar ends with it
+/// (`TopToolbar(…).presentation(.media)`). None outside a sheet.
+private struct BloomSheetDismissKey: EnvironmentKey { static var defaultValue: (@MainActor () -> Void)? { nil } }
+extension EnvironmentValues {
+  public var bloomSheetDismiss: (@MainActor () -> Void)? {
+    get { self[BloomSheetDismissKey.self] }
+    set { self[BloomSheetDismissKey.self] = newValue }
+  }
+}
+
 extension EnvironmentValues {
   fileprivate var presentedSheetSources: Set<BloomSheetGlassIdentity> {
     get { self[PresentedSheetSources.self] }
@@ -281,6 +292,7 @@ private struct SheetLayer<Body: View>: View {
       SheetBodyViewport(maxHeight: max(0, layout.height - handleHeight)) {
         SwiftUI.VStack(spacing: 0) { sheet() }
           .environment(\.inDetachedSheet, true)
+          .environment(\.bloomSheetDismiss, dismiss)
           .padding(CGFloat(BloomSheetMetrics.padding))
           .padding(.bottom, detached ? 0 : safeArea.bottom)
       }
@@ -306,6 +318,12 @@ private struct SheetLayer<Body: View>: View {
     .modifier(SheetAccessibilityName(label: label))
     .accessibilityAddTraits(.isModal)
     .accessibilityAction(.escape) { isPresented = false }
+  }
+
+  /// What closes this sheet, for what it draws (`bloomSheetDismiss`).
+  private var dismiss: @MainActor () -> Void {
+    let presented = $isPresented
+    return { presented.wrappedValue = false }
   }
 
   private func drag(viewport: CGSize, fromHandle: Bool) -> some Gesture {
@@ -606,6 +624,12 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
     self.base = base
   }
 
+  /// What closes this sheet, for what it draws (`bloomSheetDismiss`).
+  private var dismiss: @MainActor () -> Void {
+    let presented = $isPresented
+    return { presented.wrappedValue = false }
+  }
+
   var body: some View {
     if !fullScreen && !resting.detents.isEmpty {
       // The sheet's own `onDismiss` runs once it has gone.
@@ -616,10 +640,12 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
       #if os(iOS)
       // The cover's own `onDismiss` runs once it has gone.
       base.fullScreenCover(isPresented: $isPresented, onDismiss: onDismissed) {
-        content().ignoresSafeArea().accessibilityLabel(label ?? "")
+        content().ignoresSafeArea().accessibilityLabel(label ?? "").environment(\.bloomSheetDismiss, dismiss)
       }
       #else
-      base.sheet(isPresented: $isPresented, onDismiss: onDismissed) { content().accessibilityLabel(label ?? "") }
+      base.sheet(isPresented: $isPresented, onDismiss: onDismissed) {
+        content().accessibilityLabel(label ?? "").environment(\.bloomSheetDismiss, dismiss)
+      }
       #endif
     } else {
       detached
@@ -629,6 +655,7 @@ private struct BloomSheetChoice<Base: View, Detached: View, Content: View>: View
   @ViewBuilder private var restingSheet: some View {
     let detents = Set(resting.detents.map(\.native))
     let sheet = SwiftUI.VStack(spacing: 0) { content() }
+      .environment(\.bloomSheetDismiss, dismiss)
       .padding(CGFloat(BloomSheetMetrics.padding))
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       .bloomSheetHost()

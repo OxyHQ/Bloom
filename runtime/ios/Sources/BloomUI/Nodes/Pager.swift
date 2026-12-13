@@ -17,6 +17,15 @@ public struct Pager<Content: View>: View {
     self.content = content()
   }
 
+  /// `Pager($page, count) { index in … }` (Compose's `HorizontalPager(pageCount) { page -> … }`, the DOM's `PagerPages`): a page for each
+  /// index below `count`, of which `page` draws only the one in front and the one on each side of it (the page a turn shows is ready);
+  /// every page is the pager's own box, which holds a far page's room with nothing in it.
+  public init<Page: View>(_ selection: Binding<Int>, _ count: Int, @ViewBuilder page: @escaping (Int) -> Page)
+  where Content == PagerPages<Page> {
+    _selection = selection
+    self.content = PagerPages(selection: selection, count: count, page: page)
+  }
+
   /// `.pageTransition(.cube)`: how the pages turn.
   public func pageTransition(_ transition: Tokens.PageTransition) -> Self {
     var copy = self
@@ -29,6 +38,24 @@ public struct Pager<Content: View>: View {
       _VariadicView.Tree(PagerTrack(selection: $selection, width: proxy.size.width, transition: transition)) { content }
     }
     .clipped()
+  }
+}
+
+/// The pages of `Pager($page, count) { index in … }`: one box each, the page drawn in it only near the one in front.
+public struct PagerPages<Page: View>: View {
+  @Binding var selection: Int
+  let count: Int
+  let page: (Int) -> Page
+
+  /// The pages on each side of the one in front that are drawn: the one a turn shows next.
+  private static var near: Int { 1 }
+
+  public var body: some View {
+    ForEach(0..<max(count, 0), id: \.self) { index in
+      SwiftUI.ZStack {
+        if abs(index - selection) <= Self.near { page(index) }
+      }
+    }
   }
 }
 

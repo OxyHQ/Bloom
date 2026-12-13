@@ -191,6 +191,16 @@ public func storyCardLead(_ shared: StoryShared) -> Length {
   return "70%"
 }
 
+/// Where `.layerAlignment(x:)` puts the shared card so its centre sits at `shared.x` (to 5 %), the card kept inside the frame: the
+/// room before it as a share of the frame, over the room the card leaves across it (a layer's own point at the same fraction meets
+/// the frame's). A card as wide as the frame sits in the middle.
+public func storyCardAcross(_ shared: StoryShared) -> Double {
+  let width = Double(Int((min(1.0, max(0.3, shared.scale)) * 20.0).rounded())) / 20.0
+  if width >= 1.0 { return 0.5 }
+  let lead = Double(Int((min(1.0 - width, max(0.0, shared.x - width / 2.0)) * 20.0).rounded())) / 20.0
+  return lead / (1.0 - width)
+}
+
 /// The shared card's shape, width over height: its picture's or clip's, held between 9:16 and 1:1 (a wider one is drawn whole
 /// over its blurred copy inside the card); 4:5 for words alone.
 public func storyCardAspect(_ shared: StoryShared) -> Double {
