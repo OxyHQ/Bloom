@@ -125,7 +125,7 @@ fn the_activity_hosts_the_screensaver_and_hands_every_input_to_bloom_first() {
         );
         // A development build's intent shows it now.
         assert!(
-            built.activity.contains("so.oxy.bloom.ui.BloomScreensaver.debugIntent(intent)"),
+            built.activity.contains("so.oxy.bloom.ui.BloomScreensaver.debugIntent(this, intent)"),
             "{}",
             built.activity
         );

@@ -22,8 +22,9 @@ Bloom owns everything around it (when it shows, how it shows, how it goes away);
 ```
 
 - `screen` is a `.bloom` file of the package, outside the routes folder (`app/`). It declares `public struct Screensaver: View`, which
-  takes no props (each has a default). It is a self-contained entry: it reads its own data (`@Environment` clients, `.task`), draws no
-  app shell and navigates nowhere. Its folder (`screensaver/`) is a module like any other, and the file is part of every build of the
+  takes no props (each has a default). It is a self-contained entry: it reads its own data (`.task`, network reads included, in every
+  host), draws no app shell and navigates nowhere. It is a root of its own, outside the app's root view: an environment value the app's
+  root sets (`.environment(\.profileClient, …)`) does not reach it, so it sets the ones it reads itself, around its own body. Its folder (`screensaver/`) is a module like any other, and the file is part of every build of the
   app: the web's page compiles it beside the root view (and loads its chunk when it first shows), a native build has every module, the
   TV bundle's too.
 - `idle` is the seconds without input before the app's own host shows it: 60 at least, 300 by default (`spec.screensaver.idle`); an
@@ -113,8 +114,10 @@ and any clock or logo it draws drifts too: those are what mark a screen first.
 
 Waiting five minutes is not needed in a development build:
 
-- **Android, in-app:** `adb shell am start -n <app id>/.MainActivity --ez bloom.screensaver true` shows it now (a debuggable build only;
-  the activity is `singleTask`, so the app stays where it is). For the TV bundle the id is the same.
+- **Android, in-app:** `adb shell am start -n <id>.dev/<id>.MainActivity --ez bloom.screensaver true` shows it now, in a development
+  build (`<id>.dev`, as `bloom run android` and `bloom dev android` install it; a store build ignores it). The activity is `singleTask`,
+  so the app stays where it is; for Mention, `-n org.mention.app.dev/org.mention.app.MainActivity`, the TV bundle's too. To see the idle
+  itself, `"idle": 60` is the shortest.
 - **Android, system:** choose the app in the system's screensaver settings (Android TV: Settings, System, Ambient mode or Screen saver;
   a phone: Settings, Display, Screen saver), then start it from there ("Start now"), or
   `adb shell am start -n com.android.systemui/.Somnambulator` on a phone.

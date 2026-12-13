@@ -10,8 +10,8 @@ section: Added
   no input while the app is in front and nothing keeps it awake, on Android (TV, phone and tablet), the web and iOS; any input wakes
   it and is swallowed with the rest of its key or press, and the app is where it was, its focus included. With `system: true` the same
   view is an Android dream (Android TV's screensavers, a phone or tablet while it charges or is docked). The setting's mistakes are
-  B0811, the screen's B0870. A development build shows it on `adb shell am start -n <id>/.MainActivity --ez bloom.screensaver true`
-  (Android) or `__bloomScreensaver.show()` (the web).
+  B0811, the screen's B0870. A development build shows it on
+  `adb shell am start -n <id>.dev/<id>.MainActivity --ez bloom.screensaver true` (Android) or `__bloomScreensaver.show()` (the web).
 - `.keepAwake()`: while the view is drawn the screen stays on and the screensaver waits. `.burnInDrift()`: the view moves a few points
   along a slow figure eight (`spec.screensaver`). `@Environment(\.screensaver)`: the standard library's `ScreensaverContext?`, which
   host draws the screensaver, `none` outside one.

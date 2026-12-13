@@ -173,9 +173,13 @@ object BloomScreensaver {
     return taken || kind == IdleInput.keyUp
   }
 
-  /** A development build's intent that shows it now (`--ez bloom.screensaver true`); any other intent is not its. */
-  fun debugIntent(intent: android.content.Intent?) {
-    if (so.oxy.bloom.std.bloomDevelopment && intent?.getBooleanExtra(DEBUG_EXTRA, false) == true) show()
+  /**
+   * A development build's intent that shows it now (`--ez bloom.screensaver true`): a debuggable build, or one installed as `<id>.dev`
+   * (`bloom run android`'s, which runs at full speed and is not debuggable). Any other intent, or a store build, is not its.
+   */
+  fun debugIntent(context: android.content.Context, intent: android.content.Intent?) {
+    if (intent?.getBooleanExtra(DEBUG_EXTRA, false) != true) return
+    if (so.oxy.bloom.std.bloomDevelopment || context.packageName.endsWith(".dev")) show()
   }
 
   /** A hold [on] [view] (`.keepAwake()`, a playing video), or let go: the screen stays on and the idle waits while any is held. */

@@ -2287,11 +2287,12 @@ dependencies {{
             let _ = std::fs::remove_file(&dream_file);
         }
     }
-    // A development build shows the screensaver on `adb shell am start -n <id>/.MainActivity --ez bloom.screensaver true`.
+    // A development build (debuggable, or `<id>.dev`) shows the screensaver on
+    // `adb shell am start -n <id>.dev/<id>.MainActivity --ez bloom.screensaver true`.
     let (debug_screensaver, debug_screensaver_again) = if screensaver.is_some() {
         (
-            "    so.oxy.bloom.ui.BloomScreensaver.debugIntent(intent)\n",
-            "    so.oxy.bloom.ui.BloomScreensaver.debugIntent(intent)\n",
+            "    so.oxy.bloom.ui.BloomScreensaver.debugIntent(this, intent)\n",
+            "    so.oxy.bloom.ui.BloomScreensaver.debugIntent(this, intent)\n",
         )
     } else {
         ("", "")
