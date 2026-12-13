@@ -1917,12 +1917,14 @@ extension Glyph {
     name: "GlyphQuizFill", paths: ["M14 15q.425 0 .7375-.3125T15.05 13.95q0-.425-.3125-.7375T14 12.9q-.425 0-.7375.3125T12.95 13.95q0 .425.3125.7375T14 15Zm-.75-3.2h1.5q0-.725.15-1.0625t.7-.8875q.75-.75 1-1.2125t.25-1.0875q0-1.125-.7875-1.8375T14 5q-1.025 0-1.7875.575T11.15 7.1l1.35.55q.225-.625.6125-.9375T14 6.4q.6 0 .975.3375t.375.9125q0 .35-.2.6625T14.45 9.1q-.825.725-1.0125 1.1375T13.25 11.8ZM8 18q-.825 0-1.4125-.5875T6 16v-12q0-.825.5875-1.4125T8 2h12q.825 0 1.4125.5875T22 4v12q0 .825-.5875 1.4125T20 18H8ZM4 22q-.825 0-1.4125-.5875T2 20v-14h2v14h14v2H4Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphQuiz`.
   public static var questionnaireLine: Glyph { .questionnaire }
-  /// `GlyphMetaEditprism`.
-  public static var quillPen: Glyph { .edit }
-  /// `GlyphEditFill`.
-  public static var quillPenFill: Glyph { .editFill }
-  /// `GlyphMetaEditprism`.
-  public static var quillPenLine: Glyph { .edit }
+  /// `GlyphRemixQuillPen`.
+  public static let quillPen = Glyph(
+    name: "GlyphRemixQuillPen", paths: ["M6.94 14.03c-.23.63-.43 1.2-.61 1.79c.96-.7 2.11-1.14 3.42-1.31c2.52-.31 4.75-1.97 5.88-4.06l-1.46-1.45l1.41-1.42c.34-.33.67-.66 1.01-1c.43-.43.91-1.22 1.42-2.37c-5.59.87-9.02 4.3-11.07 9.82zM17 9l1 1c-1 3-4 6-8 6.5c-2.67.33-4.34 2.16-5 5.5h-2c1-6 3-20 18-20c-1 2.99-2 4.99-3 5.99c-.33.34-.67.67-1 1.01z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixQuillPenFill`.
+  public static let quillPenFill = Glyph(
+    name: "GlyphRemixQuillPenFill", paths: ["M21 2c-1.5 3-2.5 4.5-3.5 5.5c-.33.33-.67.66-1 1l1.5 1c-1 3-4 6.5-8 7c-2.67.33-4.34 2.16-5 5.5c-.67 0-1.33 0-2 0c1-6 3-20 18-20z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphRemixQuillPen`.
+  public static var quillPenLine: Glyph { .quillPen }
   /// `GlyphRadio`.
   public static let radio = Glyph(
     name: "GlyphRadio", paths: ["M4 22q-.825 0-1.4125-.5875T2 20v-12q0-.625.3375-1.125t.9125-.725l12.65-5.15l.65 1.65l-8.25 3.35h11.7q.825 0 1.4125.5875T22 8v12q0 .825-.5875 1.4125T20 22H4Zm0-2h16v-7H4v7Zm4-1q1.05 0 1.775-.725t.725-1.775q0-1.05-.725-1.775t-1.775-.725q-1.05 0-1.775.725t-.725 1.775q0 1.05.725 1.775t1.775.725ZM4 11h12v-2h2v2h2v-3H4v3Zm0 9v-7v7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

@@ -1,4 +1,5 @@
 Remix Icon 4.5.0 (https://github.com/Remix-Design/RemixIcon), Copyright Remix Design, under the Apache License 2.0
 (LICENSE beside this file, the release's own). The glyphs Oxy's apps keep from it, each reduced to its path data on the 24-unit grid
 (2 decimals) by runtime/icons/import_svg.py's code: search-line and search-fill (search.svg, search.fill.svg), send-plane-line and
-send-plane-fill (send_plane.svg, send_plane.fill.svg), fediverse-line and fediverse-fill (fediverse.svg, fediverse.fill.svg).
+send-plane-fill (send_plane.svg, send_plane.fill.svg), fediverse-line and fediverse-fill (fediverse.svg, fediverse.fill.svg),
+quill-pen-line and quill-pen-fill (quill_pen.svg, quill_pen.fill.svg).

@@ -254,7 +254,7 @@ pushpin              oxy-meta:pin,material:push_pin
 qrCode               material:qr_code
 question             oxy-meta:questionspano,material:help
 questionnaire        material:quiz
-quillPen             oxy-meta:editprism,material:edit
+quillPen             remix:quill_pen
 radio                material:radio
 radioChecked         oxy-meta:circleradiopano
 receipt              material:receipt
