@@ -1294,6 +1294,16 @@ export function m$pressFade(node: Node, v?: Value<string | number>): BloomElemen
 }
 
 /**
+ * `.interactionStates(false)`: the view takes none of the shared hover and press layer (`nodes.css`, `docs/interaction-states.mdx`): a
+ * media tile that previews itself under the pointer. The keyboard's focus ring stays. `.interactionStates()` (true) gives it back.
+ */
+export function m$interactionStates(node: Node, on: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bind(on, (o) => e.classList.toggle('bl-no-states', o === false));
+  return e;
+}
+
+/**
  * `.inverted()`: the theme's text colour as the fill and its background as the label, a high-contrast action
  * (Bloom's `inverted`: a signed-out banner's "Create account"). The paint is `nodes.css`'s (`.bl-inverted`).
  */

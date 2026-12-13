@@ -1,0 +1,69 @@
+---
+title: Interaction states
+description: One hover, press and focus look for every pressable surface in Bloom, on the web, Android and SwiftUI, and the one modifier that takes it away.
+---
+
+# Interaction states
+
+Every pressable surface answers the pointer, the finger and the keyboard the same way, in every app: Bloom draws it, the app writes
+nothing. A view with `.onPress` (a widget's row, a post, a card), a `ListItem`, a `GroupedSectionItem`, the view inside a `.link(href)`
+or a `NavigationLink`, a tab, a sidebar row and a `.hoverHighlight()` stack all take it.
+
+| State | What it is | Token |
+| --- | --- | --- |
+| Hover | A layer of the text colour in scope over the view, under a mouse or a trackpad's pointer only (a finger hovers nothing). | `spec.glass.wash` (8%), the web's `--wash` |
+| Pressed | The same layer, stronger, while the view is held. | `spec.glass.washPressed` (12%), the web's `--wash-pressed` |
+| Focus | A ring for the keyboard only (`:focus-visible`), never for a click or a tap. | the theme's `ring` |
+
+The layer is drawn in the view's own shape: its `.corner(…)`, concentric where it sits (a row in a grouped section is cut by the
+section's corner). It is never a shadow and never an opaque fill: over a selected row, a card or a picture it shows what is under it,
+lighter or darker by the same step. It eases in and out on the motion tokens: the hover on `fade` (160 ms), the press on `press`
+(100 ms); with reduced motion it changes at once.
+
+```swift
+// A widget's row: hover, press and focus are Bloom's.
+HStack(spacing: .md) { Avatar(person.picture); Text(person.name) }
+  .padding(.md)
+  .corner(.lg)
+  .onPress { open(person) }
+```
+
+## A control inside a row
+
+A control inside a pressable view (a row's Follow button, its ⋯ menu, an avatar that opens a profile, a link) shows its own state,
+and the row stays as it is while the pointer or the press is on the control, as the press itself is the control's
+([the nested press](bloom-language-modifiers.mdx#onpress)). Moving off the control onto the rest of the row lights the row again.
+
+## Taking it away
+
+`.interactionStates(false)` takes the hover and press layer away from one view, for the rare surface that has its own: a media tile
+that plays its preview under the pointer, a rail item whose indicator pill draws the state (`SidebarRail`), a tree row whose whole line
+draws it (`TreeSection`). The keyboard's focus ring stays: a view that can be pressed can always be reached.
+
+```swift
+MediaTile(video)
+  .onPress { play(video) }
+  .interactionStates(false)
+```
+
+There is no other way out: a view does not add its own hover background beside the shared one (`.when(.hovered) { v in
+v.background(…) }` over a pressable view draws both). `.pressFade(…)` is a press look of its own (the view fades, as React Native's
+`TouchableOpacity`): such a view keeps the hover layer and takes no pressed layer.
+
+## What draws its own
+
+Controls keep the states their kind has: a `Button` (every style, on the glass), a `Toggle`, a `Checkbox`, a field, a `Select`, a
+menu's rows and a select's options (the menu's layer, `spec.glass.state`, over the glass), a date picker's days. A `Text` with a press
+is a word in a line, not a surface: it takes the pointer and the ring, no layer.
+
+## On each platform
+
+- **Web** (`runtime/web/src/nodes.css`, *Interaction states*): pure CSS, no script. The layer is the view's background image over its
+  own fill (`--bl-state`, a registered colour, eased), or its `::before` on a material or a glass view; the hover is `:hover` inside
+  `@media (hover: hover)`, the press `:active`, the ring `:focus-visible`. A control inside is told apart with `:has(…:hover)` and
+  `:has(…:active)`.
+- **Android** (`bloomOnPress`, `BloomStateLayer`): the press's `Indication`, the same tokens drawn over the view in its corner, as a
+  ripple is (the compiler hands it the view's `.corner`), a hover from a mouse and a press from a finger; Compose's nested press keeps a control's press its
+  own. The keyboard's and the D-pad's focus is `bloomFocusLook`'s ring.
+- **SwiftUI** (`BloomPressTarget`, `StateLayer`): the press's button style draws the layer behind the content in the view's corner, the
+  pressed wash from the button's own state and the hover from an iPad's pointer; the keyboard's focus is the system's.

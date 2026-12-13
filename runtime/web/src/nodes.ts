@@ -99,8 +99,8 @@ function stack(axis: 'v' | 'h', children: readonly Child[]): BloomElement {
 /**
  * `.hoverHighlight()` on a stack (Bloom's `SubtleHover`): the theme's wash (`--wash`) behind its children while a mouse is over it, faded in
  * over 150 ms; a finger hovers nothing. `.hoverHighlight(active)`: the wash while `active` is true (none: the pointer's), the pointer aside, so several views
- * light up together (every post of a thread while one of them is under the pointer). An inset shadow paints it: no view of its own, over
- * the stack's background and under its children.
+ * light up together (every post of a thread while one of them is under the pointer). It is the shared interaction state's layer
+ * (`nodes.css`, `docs/interaction-states.mdx`): no view of its own, over the stack's background and under its children.
  */
 function hoverHighlight(e: BloomElement, active?: Value<boolean | null | undefined>): void {
   // None (no argument, or an optional that is none) is the pointer's wash; a Bool drives it.

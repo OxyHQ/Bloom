@@ -16,7 +16,7 @@ fun PhotoThumb(thumb: String, full: String, modifier: Modifier = Modifier) {
   GallerySourceScope(bloomGallery349) {
     Image(thumb, contentFit = ContentFit.cover, modifier = modifier.bloomFocusLook(corner = Corner._15).bloomOnPress({ 
       open = true
-  }).bloomCorner(Corner._15))
+  }, stateShape = cornerShape(Corner._15)).bloomCorner(Corner._15))
   }
   GalleryCover(open = Binding({ open }, { open = it }), items = listOf(GalleryMedia(uri = full, previewUri = thumb, aspectRatio = 1.5)), corner = "15", sources = bloomGallery349)
 }

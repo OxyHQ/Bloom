@@ -39,4 +39,6 @@ object GlassTokens {
   const val StatePressed = 0.14f
   /** The soft wash over content (`spec.glass.wash`): the text colour in scope at this alpha. */
   const val WashAlpha = 0.08f
+  /** A pressable view while it is pressed (`spec.glass.washPressed`): the text colour in scope at this alpha, over the view in its shape. */
+  const val WashPressedAlpha = 0.12f
 }

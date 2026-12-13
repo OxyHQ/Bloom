@@ -747,6 +747,7 @@ impl Emitter<'_> {
             let arguments: Vec<&str> = colour.iter().map(|(_, text)| text.as_str()).collect();
             rest[at] = format!("\n{}.bloomColorScope({})", pad(indent), arguments.join(", "));
         }
+        press_states(&mut rest, &corner_layers, indent);
         let mut out = base;
         // A long run of presentations (an app root's dozen sheets) is erased every fourth (`.bloomErased()`): each nests the view
         // before it in its type, and the whole type's metadata no longer fits the main thread's stack when SwiftUI asks for it.
@@ -2046,4 +2047,37 @@ fn mentions_word(text: &str, word: &str) -> bool {
 /// Whether an argument is written as a token (`.full`, `"md"`, `"55%"`), not a number.
 fn is_token_arg(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::ImplicitMember(_) | ExprKind::Str { .. })
+}
+
+/// A press on a view of the app's (`.onPress`, the runtime's `BloomPressTarget`) lights it with Bloom's state layer
+/// (`docs/interaction-states.mdx`) in the view's corner, and `.interactionStates(…)` is its own, whatever the order they are written
+/// in: both go right after the press, where the target takes them (a corner, `bloomPressCorners`, as `BloomCornerLayer`s).
+fn press_states(rest: &mut Vec<String>, corner_layers: &[String], indent: usize) {
+    let is_press = |m: &String| {
+        let m = m.trim_start();
+        m.starts_with(".bloomOnPress(") || m.starts_with(".bloomOnPress {")
+    };
+    if !rest.iter().any(is_press) {
+        return;
+    }
+    let mut after = Vec::new();
+    if let Some(at) = rest.iter().position(|m| m.trim_start().starts_with(".bloomInteractionStates(")) {
+        after.push(rest.remove(at));
+    }
+    let layers: Vec<String> = if corner_layers.is_empty() {
+        rest.iter()
+            .filter_map(|m| m.trim_start().strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')))
+            .map(|args| format!("BloomCornerLayer({args})"))
+            .collect()
+    } else {
+        corner_layers.to_vec()
+    };
+    if !layers.is_empty() {
+        after.push(format!("\n{}.bloomPressCorners([{}])", pad(indent), layers.join(", ")));
+    }
+    if let Some(at) = rest.iter().position(is_press) {
+        for (i, m) in after.into_iter().enumerate() {
+            rest.insert(at + 1 + i, m);
+        }
+    }
 }

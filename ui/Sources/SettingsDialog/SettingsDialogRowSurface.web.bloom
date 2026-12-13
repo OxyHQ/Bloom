@@ -1,7 +1,7 @@
-// A row's paint on the web: its corner, the selected fill, the hover wash (the selected fill at 60%, lighter than a selected row) and the keyboard's focus ring.
+// A row's paint on the web: its corner, the selected fill and the keyboard's focus ring; its hover and press are Bloom's interaction states (`docs/interaction-states.mdx`).
 // `SettingsDialogRowSurface.bloom` is the native hosts', which have no hover.
 
-/// The row's box (corner 10, the selected fill, the hover wash, the focus ring) and its press: a button named by its page, selected when its page is shown.
+/// The row's box (corner 10, the selected fill, the focus ring) and its press: a button named by its page, selected when its page is shown.
 struct SettingsDialogRowSurface: View {
   let selected: Bool
   let label: String
@@ -13,7 +13,6 @@ struct SettingsDialogRowSurface: View {
     .frame(width: .full)
     .corner(.smPlus)
     .background(selected ? .popover : .transparent)
-    .when(.hovered) { v in v.background(selected ? .popover : "popover/60") }
     .when(.focused) { v in v.ring(.primary, .thick) }
     .role(.button)
     .label(label)

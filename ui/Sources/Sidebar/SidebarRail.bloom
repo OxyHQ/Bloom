@@ -63,6 +63,8 @@ public struct SidebarRailItem: View {
       .when(.focused) { v in v.ring(.primary, .thick) }
       .id("sidebar-rail-item")
       .onPress { onPress() }
+      // The indicator draws the item's hover (a rail's state is its pill's, as Material's rail): the item takes none of its own.
+      .interactionStates(false)
     VStack(alignment: .leading, spacing: .none) {
       // With an address the destination is a link (`SidebarNavItem.href`), as in the docked panel.
       if let href = item.href {
