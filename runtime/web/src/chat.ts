@@ -3,6 +3,7 @@
 // fifths of the width in the page's colours, the sender's lower corner cut on the last of a run, a web address
 // in a text a link, three dots rising in turn.
 
+import { appAddress } from './app-address';
 import { bind, type Child, doc, el, insert, variant } from './core';
 import type { BloomElement } from './nodes';
 import { $v, type Value } from './reactive';
@@ -189,10 +190,11 @@ export function albumLayout(
 
 /** An image source as `Image` reads it: an address or path as it is, a bare name the picture the app packs under it. */
 function mediaSource(src: string): string {
-  if (/[/:.]/.test(src)) return src;
+  if (/[/:.]/.test(src)) return appAddress(src);
   const packed = (globalThis as { __bloomApp?: { resources?: Record<string, string> } }).__bloomApp
     ?.resources;
-  return packed?.[src] ?? src;
+  const file = packed?.[src];
+  return file === undefined ? src : appAddress(file);
 }
 
 /**

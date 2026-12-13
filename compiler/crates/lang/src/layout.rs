@@ -79,6 +79,7 @@ const SECURITY_KEYS: &[&str] = &[
 ];
 /// What a route of `web.security.routes` says: the flags and the sources, never `embeds` or `routes`.
 const ROUTE_SECURITY_KEYS: &[&str] = &[
+    "appSources",
     "sensitive",
     "webAssembly",
     "trustedTypes",
@@ -1096,7 +1097,7 @@ pub struct WebSecurity {
 }
 
 /// A route of `web.security.routes`: what its pages change of the app's `web.security`. A flag written replaces the app's;
-/// its sources are added to the app's, directive by directive.
+/// its sources are added to the app's, directive by directive, or are its pages' only ones (`appSources`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RouteSecurity {
     pub sensitive: Option<bool>,
@@ -1104,6 +1105,17 @@ pub struct RouteSecurity {
     pub trusted_types: Option<bool>,
     /// As [`WebSecurity::sources`]: what each directive adds, only the directives written.
     pub sources: Vec<(String, Vec<String>)>,
+    /// `appSources`: whether the app's sources apply to the route's pages too (`true`), or only the route's own and the page's
+    /// (`false`). Unwritten, [`RouteSecurity::takes_app_sources`] decides.
+    pub app_sources: Option<bool>,
+}
+
+impl RouteSecurity {
+    /// Whether the route's pages take the app's sources as well as their own: as `appSources` says, else unless the route makes
+    /// them sensitive in an app that is not (an identity provider's sign-in pages never reach the app's beacon or third parties).
+    pub fn takes_app_sources(&self, app_sensitive: bool) -> bool {
+        self.app_sources.unwrap_or(!(self.sensitive == Some(true) && !app_sensitive))
+    }
 }
 
 /// Whether `source` is one a page may name in `web.security`: a scheme alone (`data:`, `blob:`, `https:`, `wss:`), or
@@ -1468,7 +1480,17 @@ fn web_security_of(value: &Json, errors: &mut Vec<Diagnostic>) -> Option<WebSecu
                         continue;
                     };
                     unknown_keys(fields, ROUTE_SECURITY_KEYS, &format!("`{what}`"), errors);
-                    security.routes.push((address.clone(), security_of(settings, &what, errors)));
+                    let mut route = security_of(settings, &what, errors);
+                    if let Some(flag) = settings.get("appSources") {
+                        match flag.kind {
+                            Kind::Bool(on) => route.app_sources = Some(on),
+                            _ => errors.push(
+                                error("B0811", flag.span, format!("`{what}.appSources` is true or false"))
+                                    .label(format!("this is {}", flag.describe())),
+                            ),
+                        }
+                    }
+                    security.routes.push((address.clone(), route));
                 }
             }
             _ => errors.push(
@@ -1708,6 +1730,40 @@ mod web_tests {
         );
         assert!(
             said(r#"{ "web": { "pages": { "/b": "a.html", "/b": "c.html" } } }"#).contains("written twice")
+        );
+    }
+
+    #[test]
+    fn a_route_takes_the_apps_sources_unless_it_turns_sensitive_on_or_says_so() {
+        let security = web_settings(
+            r#"{ "web": { "security": { "connect": ["https://beacon.example.com"],
+                 "routes": {
+                   "/login": { "sensitive": true, "connect": ["https://api.oxy.so"] },
+                   "/authorize": { "sensitive": true, "appSources": true },
+                   "/embed/[id]": { "appSources": false, "images": ["https://cdn.example.com"] },
+                   "/help": {}
+                 } } } }"#,
+        )
+        .unwrap()
+        .security
+        .unwrap();
+        let route = |address: &str| security.routes.iter().find(|(a, _)| a == address).unwrap().1.clone();
+        assert_eq!(route("/login").app_sources, None);
+        assert!(!route("/login").takes_app_sources(false));
+        // In an app that is sensitive already, a sensitive route keeps the app's sources (they were chosen for sensitive pages).
+        assert!(route("/login").takes_app_sources(true));
+        assert!(route("/authorize").takes_app_sources(false));
+        assert!(!route("/embed/[id]").takes_app_sources(false));
+        assert!(route("/help").takes_app_sources(false));
+        assert!(
+            web_settings(r#"{ "web": { "security": { "routes": { "/login": { "appSources": "no" } } } } }"#)
+                .unwrap_err()
+                .contains("`web.security.routes[\"/login\"].appSources` is true or false")
+        );
+        assert!(
+            web_settings(r#"{ "web": { "security": { "appSources": false } } }"#)
+                .unwrap_err()
+                .contains("has no key \"appSources\"")
         );
     }
 

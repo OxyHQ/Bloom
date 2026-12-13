@@ -111,7 +111,7 @@ fn the_web_build_bundles_a_page_of_its_own_into_the_worker() {
     let worker = fs::read_to_string(app.join(".bloom/dist/web-worker/index.js")).expect("the Worker");
     let last = worker.trim_end().lines().last().unwrap();
     assert!(last.contains(r#""pages":[["/bridge","<!doctype html>"#), "{last}");
-    assert!(last.contains(r#"["/bridge",{"sensitive":true"#), "{last}");
+    assert!(last.contains(r#"["/bridge",{"appSources":false,"sensitive":true"#), "{last}");
     // The page's module is a hashed file of the build, with what it imports and nothing of the app.
     let script = last
         .split("src=\\\"/")

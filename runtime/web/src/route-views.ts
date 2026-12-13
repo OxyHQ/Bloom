@@ -12,6 +12,7 @@
 // `preload(X)`ed, drawn inside `Deferred { X(…) } placeholder: { … }` (`$deferred`), which shows its placeholder until each lazy view it
 // draws has loaded: a sheet, a dialog, a settings page leave the page's entry and load when they are opened, or once the page has loaded.
 
+import { appAddress } from './app-address';
 import { $switch, type Node } from './core';
 import { routeKindOfHref, routesAtAddress, tabRouteKinds } from './navigator';
 import { $signal } from './reactive';
@@ -181,7 +182,7 @@ function routeChunks(): Promise<Readonly<Record<string, readonly string[]>>> {
     const doc = globalThis.document;
     const url = doc?.querySelector('meta[name="bloom-route-chunks"]')?.getAttribute('content');
     if (!doc || !url) return {};
-    const answer = await fetch(new URL(url, doc.baseURI));
+    const answer = await fetch(new URL(appAddress(url), doc.baseURI));
     return answer.ok ? ((await answer.json()) as Record<string, readonly string[]>) : {};
   })().catch(() => ({}));
   return chunkTable;
@@ -196,7 +197,7 @@ export function prefetchRoute(kind: string): void {
   void routeChunks().then((table) => {
     const doc = globalThis.document;
     for (const chunk of table[kind] ?? []) {
-      const href = new URL(chunk, doc.baseURI).href;
+      const href = new URL(appAddress(chunk), doc.baseURI).href;
       if (named.has(href)) continue;
       named.add(href);
       // Its strings too (the standard library's `loadStrings`), which the chunk waits for before it runs.

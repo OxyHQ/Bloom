@@ -300,18 +300,34 @@ describe('SuggestionStack', () => {
 });
 
 describe('Image', () => {
-  it('draws a bare name as the picture the app packs under it, and an address as it is', () => {
+  it('draws a bare name as the picture the app packs under it, a relative path under the app base, and an address as it is', () => {
     (globalThis as { __bloomApp?: unknown }).__bloomApp = {
+      base: '/app/',
       resources: { welcome: 'resources/welcome.webp' },
     };
     const h = host();
     mount(
       (() =>
-        ZStack(Image('welcome'), Image('https://example.com/a.png'), Image('unknown'))) as never,
+        ZStack(
+          Image('welcome'),
+          Image('https://example.com/a.png'),
+          Image('unknown'),
+          Image('assets/logo.png'),
+          Image('/root.png'),
+          Image('data:image/png;base64,AA=='),
+        )) as never,
       h,
     );
     const sources = [...h.querySelectorAll('img')].map((img) => img.getAttribute('src'));
-    expect(sources).toEqual(['resources/welcome.webp', 'https://example.com/a.png', 'unknown']);
+    // Never the document's `<base>`: a sensitive page is served without one (`base-uri 'none'`).
+    expect(sources).toEqual([
+      '/app/resources/welcome.webp',
+      'https://example.com/a.png',
+      'unknown',
+      '/app/assets/logo.png',
+      '/root.png',
+      'data:image/png;base64,AA==',
+    ]);
     delete (globalThis as { __bloomApp?: unknown }).__bloomApp;
   });
 });

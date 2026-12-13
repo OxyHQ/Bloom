@@ -53,12 +53,17 @@ so a beta shows production's documents (its canonicals name production) and stay
 `security` (added 2026-12-11 for oxy's console, accounts and auth, which had these headers from Cloudflare Pages' `_headers`): every answer
 carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, HSTS (a year, subdomains, preload) and a `Referrer-Policy`
 (`strict-origin-when-cross-origin`); every page a Content Security Policy: `default-src 'self'`, `base-uri 'self'` (the build writes its own
-`<base>`), `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `script-src 'self'` and the SHA-256 of each inline script of the
+`<base>`; `'none'` on a sensitive page, below), `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `script-src 'self'` and the SHA-256 of each inline script of the
 build's own `index.html` (the theme's prepaint, the boot guard, the strings' catalog: read once per isolate), `script-src-attr 'none'`, `style-src
 'self' 'unsafe-inline'` (the runtime writes `<style>` elements), `img-src`/`font-src` `'self' data:`, `media-src`/`connect-src` `'self'`, each
 widened by the sources listed (`connect`, `images`, `media`, `fonts`, `scripts`, `frames`, `workers`; origins or bare schemes, never a keyword), and
 `upgrade-insecure-requests`. A script the document origin merges into the head is never hashed, so it never runs. `sensitive` adds `no-referrer`,
-`form-action 'none'`, a `Permissions-Policy` with every powerful feature off (WebAuthn included) and `Cross-Origin-Resource-Policy: same-origin`.
+`form-action 'none'`, a `Permissions-Policy` with every powerful feature off (WebAuthn included), `Cross-Origin-Resource-Policy: same-origin`,
+`base-uri 'none'` and `Cache-Control: no-transform` on its pages (added 2026-12-13, the holder policy `auth.oxy.so` had: no edge feature or proxy
+rewrites the page, so nothing is injected into it, the zone's analytics beacon included). A sensitive page is served without the build's `<base>`,
+which `base-uri 'none'` would refuse: nothing of the build's needs it, since the page's head names every file under the app's base (`--base`:
+its entry, its chunks, the routes' chunk file) and resolves the strings' catalogs against that base, and the runtime resolves its own relative
+addresses (a route's chunks, a picture the app packs, an `Image("assets/logo.png")`) against the app's base, never the document's `<base>`.
 No `Cross-Origin-Opener-Policy` is sent: a sign-in popup answers its opener through `window.opener`. When the build's page cannot be read the
 answer is a 503, never a page without its policy. `webAssembly: true` adds `'wasm-unsafe-eval'` to `script-src` (a page that compiles an
 engine shipped as wasm, Mention's chats: WebAssembly runs, JavaScript's `eval` never does); `trustedTypes: true` adds `require-trusted-types-for
@@ -69,7 +74,11 @@ JSON); `embeds` lists addresses other sites may frame (`/embed/[id]`, file-route
 `security.routes` (added 2026-12-12 for oxy's accounts app, which takes in the sign-in pages of `auth.oxy.so` and otherwise keeps a normal policy)
 is one policy per route, in the same mechanism: an address in file-route syntax (`/login`, `/mcp/link`, `/devices/[id]`, `/docs/[...rest]`) to
 what its pages change of the app's `security`: `sensitive`, `webAssembly` and `trustedTypes` replace the app's, and its sources (`connect`, `images`,
-…) are added to the app's, directive by directive. Never `embeds` or another `routes`. The Worker takes the most specific route that matches the
+…) are added to the app's, directive by directive. Never `embeds` or another `routes`. `appSources` (added 2026-12-13) says whether the app's
+sources apply there too: `false` makes the route's own sources its pages' only ones beside the page's own (a route states exactly what it reaches);
+unwritten it is `true`, except for a route that makes its pages sensitive in an app that is not, which takes none of the app's (accounts' sign-in
+pages never reach its analytics beacon, `gemies.ai` or another third party the app names elsewhere) unless it says `"appSources": true`. It is the
+one mechanism: no list of sources to remove, a route names what it keeps. The Worker takes the most specific route that matches the
 address (the most fixed segments, then the most one-segment values: `/devices/[id]` before `/devices/[...rest]`, a trailing slash the same address;
 the written order among equals) for the page's policy and headers, and the app's settings everywhere else; the page's scripts' hashes are the
 same for every route (the build's page, read once). `bloom check` names a mistake in a route (B0811): an address that does not start with `/` or
@@ -230,7 +239,8 @@ pushed screen's chunks were asked for only once the entry ran; and at the first 
   its HTML the Worker's and no file of the build, a page at a route's address a failed build. `edge-worker.test.mjs`: the page at its address
   with its own scripts' hashes and its address's settings, never the app or the origin, without `web.security` no policy.
 - `compiler/test/edge-worker.test.mjs`: `web.security` (the policy, `sensitive`, `webAssembly`, `trustedTypes`, `embeds`, a page never without its
-  policy) and its `routes` (a sensitive route in an app with a normal policy, sources added, the most specific route, a catch-all).
+  policy) and its `routes` (a sensitive route in an app with a normal policy, sources added, the most specific route, a catch-all, a sensitive
+  route with only its own sources, `appSources`, `base-uri 'none'` with no `<base>`, `no-transform`).
 - `compiler/test/edge-worker.test.mjs` also: each address's chunks in the root route's place, the route with the most fixed segments, a first
   frame never shown to a reader. `compiler/crates/bloomc/tests/file_routes_web.rs`: the routes' chunks in the page, the Worker and the build's
   file, and every chunk of a routed build loaded alone in jsdom. `runtime/web/src/__tests__/route-views.test.ts`: the screen in front alone

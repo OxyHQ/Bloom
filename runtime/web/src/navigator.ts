@@ -46,6 +46,7 @@ import {
   type Slot,
   valueCount,
 } from './route-pattern';
+import { appBase } from './app-address';
 import { morph } from './morph';
 import { inSharedMove } from './shared-element';
 import type { NavigationTransitionValue } from './sweep';
@@ -149,11 +150,8 @@ export function routeSegment(name: string): string {
   return name.replace(/[A-Z]/g, (c, at: number) => `${at > 0 ? '-' : ''}${c.toLowerCase()}`);
 }
 
-/** What the page is served under (`--base`): `/`, or `/app/`. The build writes it where `Bundle.main` reads the app's version. */
-function webBase(): string {
-  const base = (globalThis as { __bloomApp?: { base?: string } }).__bloomApp?.base ?? '/';
-  return base.endsWith('/') ? base : `${base}/`;
-}
+/** What the page is served under (`--base`): `/`, or `/app/`. */
+const webBase = appBase;
 
 /** An address of the page as the app's routes name it: without the base. */
 function withoutBase(path: string): string {
