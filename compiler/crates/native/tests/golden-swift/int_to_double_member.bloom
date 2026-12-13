@@ -1,0 +1,13 @@
+// A whole number handed to a `Double` parameter of a static member written as `.fit(...)` (the type known from the list).
+public struct Encoding {
+  public let maxSide: Int
+}
+
+public func actions(_ encoding: Encoding) -> [ImageAction] {
+  [.fit(maxSide: encoding.maxSide), ImageAction.fit(maxSide: encoding.maxSide)]
+}
+
+public func manipulated(_ url: URL, _ encoding: Encoding) async -> URL? {
+  guard let made = try? await ImageManipulator.manipulate(url, [.fit(maxSide: encoding.maxSide)], format: .jpeg, quality: 0.8) else { return none }
+  return made.url
+}
