@@ -76,3 +76,30 @@ test("a drum's places go round from the one in front") {
   #expect(carouselPosition(0, index: 3, count: 4) == 1)
   #expect(carouselPosition(2, index: 3, count: 4) == 3)
 }
+
+test("page dots: one per page up to max, the page in front marked") {
+  let dots = pageDots(count: 3, page: 1, max: 5)
+  #expect(dots.map { $0.page } == [0, 1, 2])
+  #expect(dots.map { $0.current } == [false, true, false])
+  #expect(dots.allSatisfy { !$0.edge })
+  #expect(pageDots(count: 0, page: 0, max: 5).isEmpty)
+}
+
+test("page dots: past max a window follows the page in front, its cut edges drawn smaller") {
+  let middle = pageDots(count: 10, page: 5, max: 5)
+  #expect(middle.map { $0.page } == [3, 4, 5, 6, 7])
+  #expect(middle.map { $0.edge } == [true, false, false, false, true])
+  let start = pageDots(count: 10, page: 0, max: 5)
+  #expect(start.map { $0.page } == [0, 1, 2, 3, 4])
+  #expect(start.map { $0.edge } == [false, false, false, false, true])
+  let end = pageDots(count: 10, page: 9, max: 5)
+  #expect(end.map { $0.page } == [5, 6, 7, 8, 9])
+  #expect(end.map { $0.edge } == [true, false, false, false, false])
+}
+
+test("page dots: the page in front is a pill, a cut edge a smaller dot; the name counts from 1") {
+  #expect(pageDotWidth(PageDot(page: 0, current: true, edge: false), pill: true) == PAGE_DOT_PILL)
+  #expect(pageDotWidth(PageDot(page: 0, current: true, edge: false), pill: false) == PAGE_DOT)
+  #expect(pageDotWidth(PageDot(page: 4, current: false, edge: true), pill: true) == PAGE_DOT_EDGE)
+  #expect(pageDotsName("%{page} of %{count}", page: 0, count: 4) == "1 of 4")
+}
