@@ -36,7 +36,7 @@
 //   150ms `ease-out` between the resting panel and `opacity 0, scale .95, blur 2px`, from the side it opens on.
 
 import { doc } from './core';
-import { GlyphCheck } from './glyphs';
+import { GlyphMetaCheckpano } from './glyphs';
 import {
   acquireRank,
   containingLayer,
@@ -218,7 +218,7 @@ export function checkMark(): SVGSVGElement {
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('aria-hidden', 'true');
   const p = doc().createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', GlyphCheck);
+  p.setAttribute('d', GlyphMetaCheckpano);
   p.setAttribute('fill', 'currentColor');
   s.appendChild(p);
   return s;

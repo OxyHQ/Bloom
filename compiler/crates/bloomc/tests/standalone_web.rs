@@ -241,9 +241,15 @@ fn the_dom_build_draws_the_tab_bar_with_the_glyphs_of_its_icons() {
     let build = bloom(&app, &["build", "web", "--renderer", "dom"]);
     assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
     let entry = fs::read_to_string(app.join(".bloom/build-dom/entry.ts")).unwrap();
-    assert!(entry.contains("import { GlyphHome, GlyphHomeFill, GlyphSearch, GlyphSearchFill }"), "{entry}");
     assert!(
-        entry.contains("\"home\": [GlyphHome, GlyphHomeFill]") && !entry.contains("\"add\": ["),
+        entry.contains(
+            "import { GlyphMetaHomeprism, GlyphMetaHomeprismFill, GlyphMetaSearch, GlyphMetaSearchFill }"
+        ),
+        "{entry}"
+    );
+    assert!(
+        entry.contains("\"home\": [GlyphMetaHomeprism, GlyphMetaHomeprismFill]")
+            && !entry.contains("\"add\": ["),
         "{entry}"
     );
     let js = fs::read_to_string(app.join(".bloom/dist/web/entry.js")).unwrap();

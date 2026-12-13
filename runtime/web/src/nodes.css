@@ -8332,10 +8332,10 @@ html:not(.bl-bounded, #root.bl-bounded)
     var(--bl-rating-empty-tint, var(--border)) var(--bl-rating-fill, 0%)
   );
   -webkit-mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.825 21l1.625-7.025L2 9.25l7.2-.625l2.8-6.625l2.8 6.625l7.2.625l-5.45 4.725l1.625 7.025l-6.175-3.725l-6.175 3.725Z'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.62 21.56a.9.9 0 0 1-.47-.13l-5.15-3.09l-5.15 3.09a.91.91 0 0 1-1.36-.97l1.25-5.95l-4.44-3.95a.91.91 0 0 1 .49-1.58l5.96-.78l2.43-5.23a.91.91 0 0 1 1.64 0l2.43 5.23l5.96.78a.91.91 0 0 1 .49 1.58l-4.44 3.95l1.25 5.95a.91.91 0 0 1-.89 1.1z'/%3E%3C/svg%3E")
     center / contain no-repeat;
   mask:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.825 21l1.625-7.025L2 9.25l7.2-.625l2.8-6.625l2.8 6.625l7.2.625l-5.45 4.725l1.625 7.025l-6.175-3.725l-6.175 3.725Z'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M17.62 21.56a.9.9 0 0 1-.47-.13l-5.15-3.09l-5.15 3.09a.91.91 0 0 1-1.36-.97l1.25-5.95l-4.44-3.95a.91.91 0 0 1 .49-1.58l5.96-.78l2.43-5.23a.91.91 0 0 1 1.64 0l2.43 5.23l5.96.78a.91.91 0 0 1 .49 1.58l-4.44 3.95l1.25 5.95a.91.91 0 0 1-.89 1.1z'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
 .bl-rating-star:dir(rtl) {

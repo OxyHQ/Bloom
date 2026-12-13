@@ -121,7 +121,7 @@ fn the_post_rows_pieces_are_drawn() {
     assert!(out.code.contains("Text(...tags.map("), "{}", out.code);
     assert!(out.code.contains("m$link(Text(\"terms\"), \"https://oxy.so\")"), "{}", out.code);
     assert!(
-        out.code.contains("m$activeIcon(Action(GlyphFavorite, \"Like\"), GlyphFavoriteFill)"),
+        out.code.contains("m$activeIcon(Action(GlyphMetaHeartpano, \"Like\"), GlyphMetaHeartpanoFill)"),
         "{}",
         out.code
     );

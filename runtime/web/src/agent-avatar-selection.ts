@@ -5,7 +5,7 @@
 
 import { bind, doc, el } from './core';
 import { AVATAR_SIZES, Face } from './agent-avatar';
-import { GlyphCheck } from './glyphs';
+import { GlyphMetaCheckpano } from './glyphs';
 import type { BloomElement } from './nodes';
 import { callback, type Value } from './reactive';
 
@@ -47,7 +47,7 @@ export function AgentAvatarSelection(
   tickSvg.setAttribute('width', '100%');
   tickSvg.setAttribute('height', '100%');
   const tickPath = doc().createElementNS(SVG_NS, 'path');
-  tickPath.setAttribute('d', GlyphCheck);
+  tickPath.setAttribute('d', GlyphMetaCheckpano);
   tickPath.setAttribute('fill', 'currentColor');
   tickSvg.appendChild(tickPath);
   tick.appendChild(tickSvg);

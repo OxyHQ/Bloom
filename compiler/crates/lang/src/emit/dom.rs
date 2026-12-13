@@ -2147,7 +2147,7 @@ impl Emitter<'_> {
         }
     }
 
-    /// Whether `expr` names a TS component as a value (`GlyphFavorite`), not a view drawn.
+    /// Whether `expr` names a TS component as a value (`GlyphMetaHeartpano`), not a view drawn.
     fn dom_component_ref(&self, expr: &Expr) -> bool {
         match &expr.kind {
             ExprKind::Paren(inner) => self.dom_component_ref(inner),
