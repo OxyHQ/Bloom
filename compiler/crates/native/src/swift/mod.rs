@@ -317,6 +317,9 @@ pub(crate) struct Emitter<'a> {
     pub(crate) options_depth: usize,
     /// The BloomUI node whose options record is being written (`SubscriptionPlans`): what its fields take.
     pub(crate) options_node: Option<String>,
+    /// The function's `let`s that hold a node's view (`let row = ListItem(title).supporting(meta)`), by the bound name's span: a
+    /// later `row.prefix(image)` configures that node (`view_expr`).
+    pub(crate) view_lets: std::collections::HashMap<bloom_lang::ast::Span, bloom_lang::ast::Expr>,
     /// The span of the call argument (or options field) being emitted: the one place a record literal of no declared struct is an
     /// options value, typed by the parameter it is passed to.
     pub(crate) options_at: Option<Span>,
@@ -356,6 +359,7 @@ impl<'a> Emitter<'a> {
             island: None,
             options_depth: 0,
             options_node: None,
+            view_lets: Default::default(),
             options_at: None,
             main_actor_type: false,
             returns_optional_view: false,

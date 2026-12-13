@@ -1,0 +1,18 @@
+// A node's view a `let` holds, given more of the node's own modifiers later: they configure the node, as in a chain written whole.
+public struct Row: View {
+  let title: String
+  let meta: String
+  let image: String
+
+  public var body: some View {
+    let row = ListItem(title)
+      .supporting(meta)
+      .supportingLines(1)
+      .padding(.vertical, .xs)
+    if image.isEmpty {
+      row
+    } else {
+      row.prefix(Text(image))
+    }
+  }
+}
