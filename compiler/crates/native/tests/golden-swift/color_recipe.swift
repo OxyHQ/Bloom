@@ -30,6 +30,8 @@ public struct Card: View {
       .bloomColorScope(seed: "#ff6a00", secondarySeed: "#ffb300", tertiarySeed: "#00a88f", variant: .expressive)
       Text("c")
       .bloomColorScope(scheme: appearance.scheme)
+      Text("d")
+      .bloomColorScope(scheme: .dark, imageSeed: "https://cloud.oxy.so/banner.webp")
     }
   }
 

@@ -20,6 +20,7 @@ import bloom.bloomthemeengine.colorengine.SchemeVariant
 import bloom.bloomthemeengine.colorengine.SeedThemeOptions
 import bloom.bloomthemeengine.colorengine.seedTokens
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.unit.Dp
 
 /** A frame's length relative to its parent: `full` fills it, `auto` is the content's own. */
@@ -296,7 +297,7 @@ private fun seedRecipeFor(
 
 
 /**
- * `.colorPreset(…)`, `.seed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)` and `.colorScope(…)`: the view and what is inside
+ * `.colorPreset(…)`, `.seed(…)`, `.imageSeed(…)`, `.secondarySeed(…)`, `.tertiarySeed(…)`, `.colorVariant(…)`, `.contrast(…)` and `.colorScope(…)`: the view and what is inside
  * it drawn in a colour recipe and a scheme of its own, the rest of the theme kept. A scope that names no preset
  * keeps the one in scope (and its seed); one that names a preset leaves the seed behind (a seed is
  * given over its preset). No scheme (`.colorScope(nil)`) is the scheme in scope: the device's at
@@ -320,15 +321,19 @@ fun ColorScope(
   tertiarySeed: String? = null,
   variant: ColorVariant? = null,
   contrast: Double? = null,
+  imageSeed: String? = null,
   systemBars: Boolean = false,
   claim: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  if (claim) ClaimColour(ColourClaim(preset, seed, secondarySeed, tertiarySeed, variant, contrast))
+  // `.imageSeed(url)`: the picture's colour is a seed like any other, once it is read (the colour around the view until then).
+  val pictured = rememberImageSeed(imageSeed)
+  val ownSeed = seed ?: pictured
+  if (claim) ClaimColour(ColourClaim(preset, ownSeed, secondarySeed, tertiarySeed, variant, contrast))
   // The root scope's claims: the screen in front's colour is laid over the app's own (its preset and seed alike), the rest of the recipe with it.
   val claims = if (systemBars) remember { ColourClaims() } else null
   val over = claims?.top()
-  val own = over ?: ColourClaim(preset, seed, secondarySeed, tertiarySeed, variant, contrast)
+  val own = over ?: ColourClaim(preset, ownSeed, secondarySeed, tertiarySeed, variant, contrast)
   val dark = when (scope) {
     ColorScopeMode.dark -> true
     ColorScopeMode.light -> false
@@ -362,6 +367,57 @@ fun ColorScope(
     )
   }
   if (claims != null) CompositionLocalProvider(LocalColourClaims provides claims, content = themed) else themed()
+}
+
+/**
+ * The seed Bloom's engine finds in a picture's pixels (ARGB), `#rrggbb`: its opaque colours quantized (Wu, 128), each given to its nearest
+ * representative, and the best ranked, as the web's `seedHexFromImagePixels` and the Swift engine's do for the same pixels.
+ */
+fun seedHexFromImagePixels(pixels: List<Long>): String {
+  val opaque = pixels.filter { bloom.bloomthemeengine.colorengine.alphaFromArgb(it) >= 255L }
+  val counts = LinkedHashMap<Long, Long>()
+  for (pixel in opaque) counts[pixel] = (counts[pixel] ?: 0L) + 1L
+  val populations = bloom.bloomthemeengine.colorengine.assignToRepresentatives(
+    bloom.bloomthemeengine.colorengine.quantizeWu(opaque, 128L),
+    counts,
+  )
+  val best = bloom.bloomthemeengine.colorengine.score(populations, bloom.bloomthemeengine.colorengine.ScoreOptions(desired = 1L)).first()
+  return bloom.bloomthemeengine.colorengine.hexFromArgb(best)
+}
+
+/** The seeds found in pictures, by address: a picture is read once, and a view drawn again has its colour at once. */
+private val imageSeeds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/** How many pixels across a picture is read for its colour: its colours, not its detail (the engine quantizes to 128). */
+private const val IMAGE_SEED_SAMPLE = 64
+
+/** `.imageSeed(url)`'s seed: none until the picture is read, or when it cannot be (none, a failed picture). */
+@Composable @androidx.compose.ui.UiComposable
+private fun rememberImageSeed(url: String?): String? {
+  if (url.isNullOrEmpty()) return null
+  val context = androidx.compose.ui.platform.LocalContext.current
+  val state = androidx.compose.runtime.produceState(imageSeeds[url], url) {
+    if (value != null) return@produceState
+    val picture = ImagePipeline.load(context, url, IMAGE_SEED_SAMPLE, IMAGE_SEED_SAMPLE) ?: return@produceState
+    val seed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+      val bitmap = picture.asAndroidBitmap()
+      val scale = minOf(1f, IMAGE_SEED_SAMPLE.toFloat() / maxOf(bitmap.width, bitmap.height, 1))
+      val sample = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(
+        bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false),
+        maxOf(1, (bitmap.width * scale).toInt()),
+        maxOf(1, (bitmap.height * scale).toInt()),
+        true,
+      ) else bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+      val ints = IntArray(sample.width * sample.height)
+      sample.getPixels(ints, 0, sample.width, 0, 0, sample.width, sample.height)
+      runCatching { seedHexFromImagePixels(ints.map { it.toLong() and 0xffffffffL }) }.getOrNull()
+    }
+    if (seed != null) {
+      imageSeeds[url] = seed
+      value = seed
+    }
+  }
+  return state.value
 }
 
 /** A screen's colour recipe as it claims the app's root scope (`ColorScope`'s `claim`). */

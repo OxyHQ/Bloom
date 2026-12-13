@@ -19,6 +19,12 @@ export {
   PREMIUM_COLOR_NAMES,
 } from './theme/color-presets';
 export { PALETTE_ENGINE, type ColorPalette, type PaletteRecipe } from './palette';
+// A picture's colour: the engine's ranked seeds of an image (the page's `.imageSeed(_:)`, a server's from an uploaded avatar or banner).
+export {
+  seedHexFromImagePixels,
+  seedsFromImagePixels,
+  seedsFromRgbBytes,
+} from './theme/color-engine/seed-from-image';
 
 /**
  * The recipe a saved colour stands for, as a profile draws it: one of the presets by name (`amber` is `yellow`), or a seed for a hex colour

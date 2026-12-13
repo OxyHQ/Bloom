@@ -48,11 +48,19 @@ underline, banner, links) are within the rounding of a material (at most 7 of 25
 - **The original's dark page.** The `page` colour (`.screenBackground(.page)`): background in the light scheme, card in the dark one, the rule Android's `Colors.page` already applied.
 - **Translucent roles.** `.opacity` over a translucent colour multiplies its alpha on the React host as on the DOM; `primarySubtle` and the other `*Subtle` tints are language colours.
 
+- **A picture's colour** (2026-12-13). `.imageSeed(url)` is the seed the engine finds in a picture (an avatar, a banner, a post's media): its
+  opaque pixels read at 64 across, quantized (Wu, 128), each colour given to its nearest representative and the best ranked
+  (`seedsFromImagePixels`), on the DOM (`image-seed.ts`, the solver's chunk), Android (`ColorScope`'s `imageSeed`, the image pipeline) and
+  iOS (`bloomColorScope(imageSeed:)`), held to the same goldens (`native-ambient-golden.jsonl`). The whole theme is then that seed's, so a
+  picture is a colour like any other: a palette a server solved for it is cached and sent by that seed (`recipeOfColor`), and a server can
+  seed from an uploaded picture with `seedsFromRgbBytes` (`@oxy.so/bloom-language/paint-engine`). A seed found is kept by the picture's address
+  (the page's storage on the web), so a view drawn again has its colour on its first frame. Presets are only named seeds: nothing in the
+  recipe asks for one.
+
 ## Not done, and why
 
 - **`tokens` overrides** of a scope (`BloomColorScope tokens`), the platform's adaptive colours (Material You), `surfaces: neutral` (desktop greys), `followSystemAccent`, the kit's `adaptive`
   mode and the ambient store have no language surface.
-- **Image to seed** (`seedsFromImagePixels`) is in the engine on every platform (`ImageSeed.bloom`, Kotlin, Swift) but no node or function of the language reaches it.
 - **Charts** (`--chart-1…9`) are left out of the page's variables and have no language colours.
 - **The OS accessibility settings** (`prefers-contrast`, `prefers-reduced-transparency`, `forced-colors`) are in the stylesheet per node; the kit's global attributes are not.
 - **An app's preset that is not a literal.** `App(colorPreset:)` is a manifest value; an app whose colour comes from the account paints the default until it knows it (the runtime saves it for the next visit).

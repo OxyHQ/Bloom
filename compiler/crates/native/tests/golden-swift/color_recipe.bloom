@@ -7,6 +7,8 @@ public struct Card: View {
       Text("b").seed("#ff6a00").secondarySeed("#ffb300").tertiarySeed("#00a88f").colorVariant(.expressive)
       // The person's appearance: nil is the scheme in scope.
       Text("c").colorScope(appearance.scheme)
+      // A picture's colour: the seed the engine finds in it, with the rest of the recipe.
+      Text("d").imageSeed("https://cloud.oxy.so/banner.webp").colorScope(.dark)
     }
   }
 }
