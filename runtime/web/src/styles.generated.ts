@@ -2721,7 +2721,7 @@ button.bl-heatmap-cell:focus-visible{outline:2px solid var(--ring);outline-offse
 /*needs:bl-gallery*/.bl-gallery{--bl-gallery-progress: 0;--bl-gallery-scrim: var(--media-scrim);--bl-gallery-ink: var(--media-ink);position:fixed;inset:0;display:grid;grid-template:100% / 100%;outline:none;overflow:hidden;font-family:var(--bloom-font-sans);-webkit-user-select:none;user-select:none}
 .bl-gallery>*{position:relative;grid-area:1 / 1;min-width:0;min-height:0}
 .bl-gallery>[hidden]{display:none}
-.bl-gallery-backdrop{opacity:var(--bl-gallery-progress)}
+.bl-gallery>.bl-gallery-backdrop{opacity:var(--bl-gallery-progress);background-color:var(--media-canvas);backdrop-filter:none;-webkit-backdrop-filter:none}
 .bl-gallery-stage{display:flex;pointer-events:none;transform-origin:50% 50%}
 .bl-gallery-pager{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;scroll-snap-type:x mandatory;scrollbar-width:none;touch-action:pan-x;pointer-events:auto}
 .bl-gallery-pager::-webkit-scrollbar{display:none}
@@ -2744,9 +2744,10 @@ button.bl-heatmap-cell:focus-visible{outline:2px solid var(--ring);outline-offse
 .bl-gallery-caption-text{max-width:600px;padding:8px 14px;border-radius:12px;font-size:13px;line-height:18px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}
 .bl-gallery-indicator,.bl-gallery-caption{opacity:var(--bl-gallery-progress)}
 .bl-gallery-arrows{align-self:center;display:flex;justify-content:space-between;padding:0 16px;pointer-events:none}
-.bl-gallery-share{align-self:start;justify-self:end;padding:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 0 0;pointer-events:none}
-.bl-gallery-arrows,.bl-gallery-share{visibility:hidden}
-.bl-gallery-settled .bl-gallery-arrows,.bl-gallery-settled .bl-gallery-share{visibility:visible}
+.bl-gallery-top{align-self:start;display:flex;justify-content:space-between;padding:calc(16px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 0 calc(16px + env(safe-area-inset-left,0px));pointer-events:none}
+.bl-gallery-top>[hidden]{display:none}
+.bl-gallery-arrows,.bl-gallery-top{visibility:hidden}
+.bl-gallery-settled .bl-gallery-arrows,.bl-gallery-settled .bl-gallery-top{visibility:visible}
 .bl-gallery-button{pointer-events:auto}
 .bl-gallery-opaque{--bl-gallery-scrim: var(--muted);--bl-gallery-ink: var(--foreground)}
 .bl-gallery-opaque .bl-gallery-backdrop{background-color:var(--background);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}

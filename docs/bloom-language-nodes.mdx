@@ -3726,7 +3726,7 @@ And every universal modifier.
 
 ### `gallery`
 
-- `Gallery(items: readonly GalleryMedia[])`: Bloom `ZoomableMediaGallery` of `items`, presented with `.fullScreenCover(isPresented, Gallery(items))`.
+- `Gallery(items: readonly GalleryMedia[])`: Bloom `ZoomableMediaGallery` of `items`, presented with `.fullScreenCover(isPresented, Gallery(items))`. Its backdrop is opaque (nothing of the page shows through) and its top row holds Close at its start and Share at its end; a tap on the page, a vertical drag, Escape and Back close it too.
 
 Token sets:
 
@@ -3735,7 +3735,7 @@ Token sets:
 Modifiers:
 
 - [`.page()`](bloom-language-modifiers.mdx#page) `(value: Binding<number>)`: The page shown: where it opens, and what swiping sets (the first by default).
-- [`.style()`](bloom-language-modifiers.mdx#style) `(value: GalleryStyle)`: `overlay` (default) or `page`.
+- [`.style()`](bloom-language-modifiers.mdx#style) `(value: GalleryStyle)`: `overlay` (default: the media's canvas, black in every theme, its chrome in the media's ink) or `page` (the theme's background, its chrome the theme's).
 - [`.pageIndicator()`](bloom-language-modifiers.mdx#pageindicator) `(value: GalleryIndicator)`
 - [`.mediaCorner()`](bloom-language-modifiers.mdx#mediacorner) `(value: Exclude<CornerName, 'concentric'>)` (here: [cornerRadius](bloom-language-tokens.mdx#cornerradius)): The media's corner, as its thumbnails have it; `full` is a circle at every size (an avatar).
 - [`.nativeControls()`](bloom-language-modifiers.mdx#nativecontrols) `(value: boolean)`: The platform's playback controls on a video page (off: a video opens as a moving picture).

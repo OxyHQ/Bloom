@@ -1,7 +1,8 @@
 //! Bloom has one backdrop on Android, as on the DOM (`backdrop.ts`): every overlay in a window of its own (a sheet, a dialog's
-//! card, the media viewer) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the scrim, spec.glass.scrim, over the window's blur), and
-//! no overlay paints a scrim of its own. A full-screen video's black stage is a player, not a backdrop, and the screensaver's window
-//! (`Screensaver.kt`) is an opaque page of its own, over nothing the person still sees.
+//! card) and a navigation sheet draws `bloomBackdrop` (`Material.kt`: the scrim, spec.glass.scrim, over the window's blur), and no overlay
+//! paints a scrim of its own. A full-screen video's black stage and the media viewer's canvas (`Gallery.kt`, opaque: the page's text read
+//! through the scrim; `gallery_close_opaque.rs`) are a stage for the media, not a backdrop, and the screensaver's window (`Screensaver.kt`)
+//! is an opaque page of its own, over nothing the person still sees.
 
 use std::path::Path;
 
@@ -24,7 +25,7 @@ fn runtime() -> Vec<(String, String)> {
 fn every_overlay_window_draws_the_one_backdrop() {
     for (name, text) in runtime() {
         let opens_a_window = text.lines().any(|l| l.trim_start().starts_with("Dialog("));
-        if !opens_a_window || name == "VideoControls.kt" || name == "Screensaver.kt" {
+        if !opens_a_window || ["VideoControls.kt", "Gallery.kt", "Screensaver.kt"].contains(&name.as_str()) {
             continue;
         }
         assert!(

@@ -91,6 +91,49 @@ test('a gallery opens on its page with its counter, alt text and arrows, and clo
   }
 });
 
+test('a gallery has a Close control at the start of its top row, and its backdrop is opaque: nothing of the page shows through', async () => {
+  const [open, setOpen] = $signal(false);
+  const app = host();
+  const dispose = mount(
+    () => m$fullScreenCover(Button(Text('Open')), [open, setOpen] as const, Gallery(ITEMS)),
+    app,
+  );
+  try {
+    setOpen(true);
+    await flush();
+    land();
+    const root = document.querySelector<HTMLElement>('.bl-gallery')!;
+    const top = root.querySelector<HTMLElement>(':scope > .bl-gallery-top')!;
+    const close = top.firstElementChild as HTMLButtonElement;
+    expect(close.classList.contains('bl-gallery-close-button')).toBe(true);
+    expect(close.getAttribute('aria-label')).toBe('Close media viewer');
+    expect(close.hidden).toBe(false);
+    // Share stays in the row's end; jsdom has no share sheet, so it is hidden there.
+    expect(top.lastElementChild?.classList.contains('bl-gallery-share-button')).toBe(true);
+    close.click();
+    land();
+    expect(document.querySelector('.bl-gallery')).toBeNull();
+    await flush();
+    expect(open()).toBe(false);
+  } finally {
+    dispose();
+    app.remove();
+  }
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const rule = (selector: string) => css.split(`${selector} {`)[1]!.split('}')[0]!;
+  // The canvas over the whole window (the `page` style: the theme's background), never the overlays' see-through scrim.
+  expect(rule('.bl-gallery > .bl-gallery-backdrop')).toContain(
+    'background-color: var(--media-canvas);',
+  );
+  expect(rule('.bl-gallery > .bl-gallery-backdrop')).toContain('backdrop-filter: none;');
+  expect(rule('.bl-gallery-opaque .bl-gallery-backdrop')).toContain(
+    'background-color: var(--background);',
+  );
+});
+
 test("a page whose picture does not load shows Bloom's failed-media state, not the feed's copy or a blank box", async () => {
   const [open, setOpen] = $signal(true);
   const app = host();
