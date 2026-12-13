@@ -81,6 +81,14 @@ fun Modifier.bloomAlignSelf(value: SelfAlign): Modifier = this.then(
 fun Modifier.flexShrink(factor: Float): Modifier = this.then(FlexData { shrink = factor })
 
 /**
+ * A child's unrounded length on the grid: what its grid root reported, while it is its measured length to within a pixel (the carry is
+ * sub-pixel); else its measured length. A child whose box has room its grid root does not see (a `.safeAreaPadding()` outside it, a
+ * frame wider than its content) is placed by the box: the next child starts where it ends, never over it.
+ */
+internal fun gridLength(unrounded: Float?, measured: Int): Float =
+  unrounded?.takeIf { !it.isNaN() && kotlin.math.abs(it - measured) < 1f } ?: measured.toFloat()
+
+/**
  * A Bloom stack's row, laid out as React Native's flexbox lays out an `HStack`: the children
  * marked neither `.grow()` nor `.shrink(…)` take their width first, in order, and never give way
  * (a name line's time, its badge); when the row is too narrow for the rest, the shrinking children
@@ -120,8 +128,8 @@ fun FlexRow(
       val g = (m.parentData as? FlexItem)?.grid
       g?.reset(cx0, cy0, ax0, ay0)
       val p = m.measure(c)
-      unroundedW[i] = g?.uw?.takeUnless { it.isNaN() } ?: p.width.toFloat()
-      unroundedH[i] = g?.uh?.takeUnless { it.isNaN() } ?: p.height.toFloat()
+      unroundedW[i] = gridLength(g?.uw, p.width)
+      unroundedH[i] = gridLength(g?.uh, p.height)
       p
     }
     // A stretched child (`.alignSelf(.stretch)`) is measured last, at the row's height (a

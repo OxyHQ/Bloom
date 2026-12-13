@@ -78,29 +78,50 @@ fun Modifier.bloomFocusSection(): Modifier = composed {
  * `.defaultFocus()`: where the focus starts. In a `.focusSection()` it is where the section's first entry goes; elsewhere (a screen's
  * first stop, a section as a whole) it takes the focus when it is first drawn, once, while keys drive the app. Once is kept with the
  * view's saved state, so a row a list composes again as it scrolls back does not take the focus a second time. `false` takes none.
+ *
+ * One in a section takes the focus too when it is where every section around it starts (each section's `.defaultFocus()` is the view
+ * holding the next one in, out to the outermost) and the focus is not the person's yet: before the keys first move it (the focus a
+ * window starts with is the system's pick of the first view drawn, a TV's rail while the page's rows are still read), or while the
+ * screen in front of its stack holds none (a screen just pushed, whose rows come after it).
  */
 fun Modifier.bloomDefaultFocus(enabled: Boolean = true): Modifier = if (!enabled) this else composed {
   val requester = remember { FocusRequester() }
   val link = remember { DefaultFocusLink(requester) }
   var taken by rememberSaveable { mutableStateOf(false) }
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  val screen = LocalScreenFocus.current
   LaunchedEffect(keys, taken) {
     if (!keys || taken) return@LaunchedEffect
-    // A frame later the view is laid out (the node attached and found its section): a view in a section is only its fallback.
+    // A frame later the view is laid out (the node attached and found its section): a view in a section is its fallback, and the
+    // start while the focus is not the person's yet.
     withFrameNanos {}
-    if (link.inSection) return@LaunchedEffect
+    if (link.inSection) {
+      if (!link.starts()) return@LaunchedEffect
+      val free = !BloomFocusStart.moved || (screen != null && screen.inFront && !screen.holds)
+      if (!free) return@LaunchedEffect
+    }
     if (runCatching { requester.requestFocus() }.getOrDefault(false)) taken = true
   }
   this.focusRequester(requester).then(DefaultFocusElement(link))
 }
 
+/** A screen of a stack as the focus sees it: whether it is in front, and whether the focus is in it. */
+internal class ScreenFocusState {
+  var inFront = false
+  var holds = false
+}
+
+/** The screen of a stack a view is drawn in; none outside a stack. */
+internal val LocalScreenFocus = androidx.compose.runtime.staticCompositionLocalOf<ScreenFocusState?> { null }
+
 /**
  * A screen of a navigation stack as one focus section (the stack's layers): when it comes back in front (Back took the screen over it
  * away) while keys drive the app, the focus goes back to the view in it that had it, as it left. A screen pushed in front starts where
- * its `.defaultFocus()` says.
+ * its `.defaultFocus()` says. [state] is what its views read of it ([LocalScreenFocus]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
-internal fun Modifier.screenFocus(inFront: Boolean): Modifier = composed {
+internal fun Modifier.screenFocus(inFront: Boolean, state: ScreenFocusState): Modifier = composed {
+  state.inFront = inFront
   val requester = remember { FocusRequester() }
   val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
   val was = remember { booleanArrayOf(inFront) }
@@ -112,7 +133,7 @@ internal fun Modifier.screenFocus(inFront: Boolean): Modifier = composed {
     withFrameNanos {}
     runCatching { requester.requestFocus() }
   }
-  this.focusRequester(requester).focusRestorer().focusGroup()
+  this.focusRequester(requester).onFocusChanged { state.holds = it.hasFocus }.focusRestorer().focusGroup()
 }
 
 /** `.onMoveCommand`'s value: the D-pad's or the arrow keys' four directions (SwiftUI's `MoveCommandDirection`, the spec's set). */
@@ -192,12 +213,37 @@ internal class FocusSection {
   var preferred: FocusRequester? by mutableStateOf(null)
 }
 
-/** What a `.defaultFocus()` view knows of where it is: in a section (its fallback), or alone (it takes the focus). */
+/**
+ * What a `.defaultFocus()` view knows of where it is: in a section (its fallback), or alone (it takes the focus); and, in one, whether
+ * it is where every section around it starts ([starts], read from its node).
+ */
 internal class DefaultFocusLink(val requester: FocusRequester) {
   var inSection = false
+  var starts: () -> Boolean = { false }
+}
+
+/**
+ * Whether the keys have moved the focus or pressed yet: until then a `.defaultFocus()` in a section may take the focus (the app's
+ * start). The generated `MainActivity` hands it every key ([BloomShortcuts.dispatch] does, before anything else).
+ */
+object BloomFocusStart {
+  var moved = false
+    private set
+
+  private val KEYS = setOf(
+    android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+    android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_TAB,
+  )
+
+  /** A key going down: one that moves or presses ends the start. */
+  fun saw(event: android.view.KeyEvent) {
+    if (event.action == android.view.KeyEvent.ACTION_DOWN && event.keyCode in KEYS) moved = true
+  }
 }
 
 private const val FOCUS_SECTION_KEY = "so.oxy.bloom.FocusSection"
+private const val DEFAULT_FOCUS_KEY = "so.oxy.bloom.DefaultFocus"
 
 private data class FocusSectionElement(val section: FocusSection) : ModifierNodeElement<FocusSectionNode>() {
   override fun create() = FocusSectionNode(section)
@@ -217,19 +263,40 @@ private data class DefaultFocusElement(val link: DefaultFocusLink) : ModifierNod
   }
 }
 
-private class DefaultFocusNode(var link: DefaultFocusLink) : Modifier.Node() {
+private class DefaultFocusNode(var link: DefaultFocusLink) : Modifier.Node(), TraversableNode {
+  override val traverseKey: Any = DEFAULT_FOCUS_KEY
   private var section: FocusSection? = null
 
   override fun onAttach() {
     val found = (findNearestAncestor(FOCUS_SECTION_KEY) as? FocusSectionNode)?.section
     section = found
     link.inSection = found != null
+    link.starts = ::starts
     found?.preferred = link.requester
   }
 
   override fun onDetach() {
     section?.let { if (it.preferred === link.requester) it.preferred = null }
     section = null
+    link.starts = { false }
+  }
+
+  /**
+   * Whether this view is where the sections around it start, out to the outermost: its section's `.defaultFocus()`, inside a view that is
+   * its own section's `.defaultFocus()`, and so on (a TV's first card: its row's, the row its page's, the page its shell's).
+   */
+  private fun starts(): Boolean {
+    if (!isAttached) return false
+    var view: DefaultFocusNode = this
+    while (true) {
+      val around = view.findNearestAncestor(FOCUS_SECTION_KEY) as? FocusSectionNode ?: return true
+      if (around.section.preferred !== view.link.requester) return false
+      val outer = around.findNearestAncestor(FOCUS_SECTION_KEY) as? FocusSectionNode ?: return true
+      val holder = around.findNearestAncestor(DEFAULT_FOCUS_KEY) as? DefaultFocusNode ?: return false
+      // The view holding this section must be inside the next section out, not around it.
+      if (holder.findNearestAncestor(FOCUS_SECTION_KEY) !== outer) return false
+      view = holder
+    }
   }
 }
 

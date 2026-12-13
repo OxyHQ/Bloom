@@ -75,8 +75,8 @@ fun FlexColumn(
       g?.reset(cx0, gridCarry(cy0 + accY), ax0, ay0)
       val p = measurables[i].measure(c)
       placeables[i] = p
-      unroundedW[i] = g?.uw?.takeUnless { it.isNaN() } ?: p.width.toFloat()
-      unroundedH[i] = g?.uh?.takeUnless { it.isNaN() } ?: p.height.toFloat()
+      unroundedW[i] = gridLength(g?.uw, p.width)
+      unroundedH[i] = gridLength(g?.uh, p.height)
     }
     for (i in 0 until n) {
       if ((items[i]?.weight ?: 0f) > 0f) {

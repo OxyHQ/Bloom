@@ -24,7 +24,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -523,8 +527,10 @@ internal fun VideoControlsLayer(
   var chaptersOpen by remember { mutableStateOf(false) }
   var settingsOpen by remember { mutableStateOf(false) }
   // The TV's remote (`docs/tv.mdx` §4, [remoteAction]): the picture takes the focus as the player is drawn and whenever the controls hide;
-  // any key shows them, Back hides them before it leaves, and up from their bar comes back to the picture.
+  // any key shows them, Back hides them before it leaves, down from the picture goes into their bar (its actions are inside the picture's
+  // bounds, where no move of the focus finds them) and up from their bar comes back to the picture.
   val picture = remember { FocusRequester() }
+  val bar = remember { FocusRequester() }
   var onPicture by remember { mutableStateOf(false) }
   if (remote) {
     LaunchedEffect(Unit) {
@@ -540,6 +546,13 @@ internal fun VideoControlsLayer(
       val code = event.nativeKeyEvent.keyCode
       if (!onPicture && shown && code == android.view.KeyEvent.KEYCODE_DPAD_UP) {
         if (event.type == KeyEventType.KeyDown) runCatching { picture.requestFocus() }
+        return@onKeyEvent true
+      }
+      if (onPicture && shown && actions.isNotEmpty() && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN) {
+        if (event.type == KeyEventType.KeyDown) {
+          runCatching { bar.requestFocus() }
+          touch()
+        }
         return@onKeyEvent true
       }
       val action = remoteAction(code, onPicture, shown, onPrevious != null, onNext != null)
@@ -623,6 +636,22 @@ internal fun VideoControlsLayer(
       // White on the dark palette whatever the app's scheme: its text, tint, lines and glass.
       ColorScope(scope = ColorScopeMode.dark) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+          // A TV's player (`docs/tv.mdx` §4): the picture's own chrome at its foot, not the phone's toolbar.
+          if (remote) {
+            TvPlayerChrome(
+              now = player.nowPlaying,
+              shownTime = scrub ?: settle ?: player.currentTime,
+              duration = duration,
+              actions = actions,
+              onAction = { index ->
+                onAction?.invoke(index.toLong())
+                touch()
+              },
+              bar = bar,
+              modifier = Modifier.fillMaxSize(),
+            )
+            return@BoxWithConstraints
+          }
           val width = maxWidth.value
           val scrimTo = with(LocalDensity.current) { minOf(160.dp.toPx(), constraints.maxHeight * 0.6f) }
           val caps = PlayerCapabilities(chapters = placed.isNotEmpty(), autoplay = autoplayNext != null, captions = player.captions.isNotEmpty())
@@ -825,6 +854,83 @@ internal fun VideoControlsLayer(
     }
   }
 }
+
+/**
+ * A TV's player chrome (`docs/tv.mdx` §4), over a scrim at the picture's foot inside the TV's safe area: who posted it and what it says
+ * (`.nowPlaying`: the artwork, the artist, the title) at the leading side, the app's actions (`.playerActions`, Bloom's Buttons, which a
+ * key's focus inverts) at the trailing side, and under them the progress, a thin line between the two times. Nothing is drawn over the
+ * middle of the picture.
+ */
+@Composable
+private fun TvPlayerChrome(
+  now: VideoNowPlaying?,
+  shownTime: Double,
+  duration: Double,
+  actions: List<VideoAction>,
+  onAction: (Int) -> Unit,
+  /** Where down from the picture goes: the first action. */
+  bar: FocusRequester,
+  modifier: Modifier = Modifier,
+) {
+  val ink = Colors.foreground
+  val faint = ink.copy(alpha = 0.7f)
+  Column(
+    modifier
+      .drawBehind { drawRect(Brush.verticalGradient(listOf(Color.Transparent, SCRIM), startY = size.height * 0.5f, endY = size.height)) }
+      .windowInsetsPadding(bloomSafeDrawing),
+    verticalArrangement = Arrangement.spacedBy(Space.md, Alignment.Bottom),
+  ) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.Bottom) {
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        val artist = now?.artist
+        if (artist != null) {
+          Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(now.artwork, size = AvatarSize.md, name = artist)
+            BasicText(artist, style = Font.headlineSemibold.copy(color = ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+        if (now != null && now.title.isNotEmpty()) {
+          BasicText(
+            now.title,
+            Modifier.widthIn(max = TV_CAPTION_WIDTH),
+            style = Font.body2Regular.copy(color = faint),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        actions.forEachIndexed { index, action ->
+          Button(
+            content = {
+              ButtonRow {
+                Icon(action.icon, IconSize.md)
+                BasicText(action.label, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+              }
+            },
+            onPress = { onAction(index) },
+            size = ButtonSize.compact,
+            style = ButtonStyle.plain,
+            foreground = ink,
+            modifier = (if (index == 0) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = action.label },
+          )
+        }
+      }
+    }
+    val share = if (duration > 0) (shownTime / duration).coerceIn(0.0, 1.0).toFloat() else 0f
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
+      BasicText(formatClock(shownTime), style = Font.caption1Medium.copy(color = faint))
+      Box(Modifier.weight(1f).height(TV_PROGRESS_HEIGHT).clip(CircleShape).background(ink.copy(alpha = 0.3f))) {
+        Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(ink))
+      }
+      BasicText(formatClock(duration), style = Font.caption1Medium.copy(color = faint))
+    }
+  }
+}
+
+/** The TV chrome's caption at most this wide, and its progress line this thick. */
+private val TV_CAPTION_WIDTH = 420.dp
+private val TV_PROGRESS_HEIGHT = 3.dp
 
 /** The play button over the middle: Bloom's Button (ADR 0015: glass, a circle, `xl`), its glyph turning between play and pause, the replay at the end. */
 @Composable
@@ -1112,7 +1218,7 @@ internal fun VideoUnavailable(words: VideoWords, retry: (() -> Unit)?, modifier:
 }
 
 /** The activity a context belongs to (a composition's context may be a wrapper of it). */
-private tailrec fun Context.activity(): Activity? = when (this) {
+internal tailrec fun Context.activity(): Activity? = when (this) {
   is Activity -> this
   is ContextWrapper -> baseContext.activity()
   else -> null

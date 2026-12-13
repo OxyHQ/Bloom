@@ -40,6 +40,9 @@ private object NoNavigator : BloomNavigator {
   override fun back(): Boolean = false
 }
 
+/** Whether this is no navigator ([NoNavigator]: a view drawn outside any). */
+internal val BloomNavigator.isNone: Boolean get() = this === NoNavigator
+
 /** The navigator a view is drawn in; outside any, [NoNavigator]. */
 val LocalNavigator = staticCompositionLocalOf<BloomNavigator> { NoNavigator }
 

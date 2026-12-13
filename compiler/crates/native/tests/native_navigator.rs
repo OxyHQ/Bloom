@@ -21,8 +21,11 @@ fn the_navigator_ships_with_the_runtime() {
 #[test]
 fn environment_reads_the_local_navigator() {
     let m = runtime("Modifiers.kt");
-    // In a `NavigationStack`, its route in front (another tab of a screen included); else the host's navigator's.
-    assert!(m.contains("val pathname: String\n    @androidx.compose.runtime.Composable get() =\n      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) } ?: LocalNavigator.current.pathname"));
+    // In a `NavigationStack`, its route in front (another tab of a screen included); else the host's navigator's; else the page's stack's
+    // (a root layout around its `NavigationStack`); else the root.
+    assert!(m.contains(
+        "val pathname: String\n    @androidx.compose.runtime.Composable get() =\n      LocalStackNavigator.current?.let { pathnameOf(it.frontPath()) }\n        ?: LocalNavigator.current.takeUnless { it.isNone }?.pathname\n        ?: Navigation.page?.let { pathnameOf(it.frontPath()) }\n        ?: \"/\""
+    ));
     assert!(m.contains("val navigator: BloomNavigator\n    @androidx.compose.runtime.Composable get() = LocalNavigator.current"));
 }
 

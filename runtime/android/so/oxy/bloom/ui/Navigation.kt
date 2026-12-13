@@ -596,6 +596,12 @@ object Navigation {
   @Volatile
   internal var current: Navigator? = null
 
+  /**
+   * The page's stack: the outermost drawn outside a panel, in snapshot state, so a root layout around it that reads `pathname` (a TV's
+   * rail) draws again as it moves, whatever stack a screen of it draws inside.
+   */
+  internal var page: Navigator? by mutableStateOf(null)
+
   /** The stacks drawn in a `NavigationPanel`, in the order they were drawn. */
   internal val panels = mutableListOf<Navigator>()
 
@@ -886,10 +892,12 @@ fun <T : Any> NavigationStack(
     if (host == null) {
       val outer = Navigation.current
       Navigation.current = nav
+      if (Navigation.page == null) Navigation.page = nav
       onDispose {
         nav.attached = false
         if (Navigation.used === nav) Navigation.used = null
         if (Navigation.current === nav) Navigation.current = outer
+        if (Navigation.page === nav) Navigation.page = null
       }
     } else {
       Navigation.panels.add(nav)
@@ -1103,9 +1111,10 @@ internal val LocalScreenBack = staticCompositionLocalOf<ScreenBack?> { null }
 /** A layer of the stack: composed always, measured and drawn only while [shown]. */
 @Composable
 private fun Layer(shown: () -> Boolean, inFront: Boolean, content: @Composable () -> Unit) {
+  val focus = remember { ScreenFocusState() }
   Box(
     // Each screen is a focus section: Back gives the D-pad's focus back to the view that pushed the screen over it (`Focus.kt`).
-    Modifier.screenFocus(inFront).layout { measurable, constraints ->
+    Modifier.screenFocus(inFront, focus).layout { measurable, constraints ->
       if (!shown()) {
         layout(constraints.maxWidth, constraints.maxHeight) {}
       } else {
@@ -1113,7 +1122,7 @@ private fun Layer(shown: () -> Boolean, inFront: Boolean, content: @Composable (
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
       }
     },
-  ) { content() }
+  ) { CompositionLocalProvider(LocalScreenFocus provides focus) { content() } }
 }
 
 /**

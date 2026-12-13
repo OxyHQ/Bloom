@@ -112,7 +112,7 @@ val avatarDefaultSize: AvatarSize = AvatarSize.xl
  * `spec.scales.borderWidth.thick`, on the `select` motion's spring (`spec.motion.select`: its response as a stiffness).
  */
 object FocusLook {
-  val scale: Float = 1.05f
+  val scale: Float = 1.1f
   val ring: Dp = 2.dp
   val dampingRatio: Float = 0.82f
   val stiffness: Float = 223.8f

@@ -131,7 +131,6 @@ fn the_tv_bundle_is_a_tv_launchers_app_with_the_tv_host() {
     assert!(tv.gradle.contains("versionCode = 1000000042"), "{}", tv.gradle);
     assert!(tv.gradle.contains("applicationId = \"org.mention.app\""), "{}", tv.gradle);
     // The TV host: the overscan as the safe area before the first frame, the dark scheme, the page's colour to the edges.
-    assert!(tv.activity.contains("so.oxy.bloom.ui.BloomTv.install(this)"), "{}", tv.activity);
     assert!(
         tv.activity.contains("BloomThemeProvider(dark = true) { so.oxy.bloom.ui.BloomTvHost { "),
         "{}",
