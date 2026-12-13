@@ -173,6 +173,12 @@ reactions as they happen, on Bloom's realtime);
 Oxy session); the avatars of people you follow on a shelf's cards; Stories on the TV (the story in the middle, the next person's peeking dimmed
 beside it, previous and next as round buttons); Clips full screen the same way; several accounts on one TV.
 
+## The screensaver
+
+A TV's picture must not stay still for long. An app declares its screensaver in `bloom.json` (`app.screensaver`), and Bloom draws it after
+the idle in the TV bundle as on the phone; with `system: true` the same view is also the TV's own screensaver (Android TV's screensaver
+settings list it), drawn in the TV host. The TV player keeps the screen awake while it plays. See [Screensaver](./screensaver.mdx).
+
 ## 7. Phases
 
 1. Focus primitives (§2) and the focus look, on Compose; golden and unit tests. Done.

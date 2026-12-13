@@ -50,6 +50,11 @@ export const environmentValues = Object.freeze({
     name: 'isInButtonGroup',
     defaultValue: false,
   }) as EnvironmentKey<boolean>,
+  /** `\.screensaver`: inside the app's screensaver, which host draws it (`{ host: 'app' }`, `screensaver.ts`); none anywhere else. */
+  screensaver: Object.freeze({
+    name: 'screensaver',
+    defaultValue: undefined,
+  }) as EnvironmentKey<{ readonly host: 'app' | 'system' } | undefined>,
   /** What a pushed screen's Back does: the navigator gives it to every screen it draws over another, and the top toolbar drawn there takes it. */
   navigationBack: Object.freeze({
     name: 'navigationBack',

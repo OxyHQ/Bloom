@@ -48,6 +48,7 @@ pub mod refresh;
 mod retired;
 pub mod route;
 mod routes;
+pub mod screensaver;
 mod sourcemap;
 pub mod stdlib;
 #[rustfmt::skip]

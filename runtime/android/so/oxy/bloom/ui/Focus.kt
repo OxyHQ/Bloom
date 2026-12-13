@@ -224,7 +224,7 @@ internal class DefaultFocusLink(val requester: FocusRequester) {
 
 /**
  * Whether the keys have moved the focus or pressed yet: until then a `.defaultFocus()` in a section may take the focus (the app's
- * start). The generated `MainActivity` hands it every key ([BloomShortcuts.dispatch] does, before anything else).
+ * start). The generated `MainActivity` hands it every key (`BloomInput.key` does, before any shortcut).
  */
 object BloomFocusStart {
   var moved = false

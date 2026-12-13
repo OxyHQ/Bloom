@@ -1000,6 +1000,8 @@ fn universal(name: &str) -> bool {
                 | "onExitCommand"
                 | "onFocusChange"
         )
+        // A screensaver's helpers (`Screensaver.kt`, docs/screensaver.mdx): the screen kept on while the view is drawn, and its drift.
+        || matches!(name, "keepAwake" | "burnInDrift")
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
 }
@@ -5065,6 +5067,15 @@ impl<'a> Emitter<'a> {
                             let _ = writeln!(
                                 body,
                                 "  val {} = Environment.contentInsets.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
+                            );
+                        }
+                        // `\.screensaver`: the std's `ScreensaverContext` inside the app's screensaver (which host draws it, the runtime's
+                        // `LocalScreensaver`), `null` anywhere else (docs/screensaver.mdx).
+                        Some(k) if k == "screensaver" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.screensaver?.let {{ ScreensaverContext(host = if (it == \"system\") ScreensaverHost.system else ScreensaverHost.app) }}",
                                 kw(&s.name.name)
                             );
                         }
