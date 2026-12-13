@@ -182,7 +182,7 @@ fn the_sign_in_primitives_of_the_standard_library_run_in_bloom_test() {
 }
 
 /// The standard library's commerce pieces run in `bloom test`: `BigInt`'s exact arithmetic, rounding, decimal text, locale
-/// formatting and coding as a string of digits; `seedColor`; `SessionStore` (memory off a browser); `EmbeddingPage` off a frame;
+/// formatting and coding as a string of digits; `seedColor`; `SessionStore` (memory off a browser); `EmbeddingPage` off a frame; `OpenerPage` off a popup;
 /// `SocketIOClient`'s frames.
 #[test]
 fn the_commerce_pieces_of_the_standard_library_run_in_bloom_test() {

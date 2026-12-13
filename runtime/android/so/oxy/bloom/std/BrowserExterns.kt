@@ -83,3 +83,13 @@ internal fun embedderPost(json: String, origin: String): Boolean = false
 
 @Suppress("UNUSED_PARAMETER")
 internal suspend fun embedderNext(origins: List<String>, signal: TaskSignal?): String = ""
+
+/** An app is never a page another page opened as a popup on Android: `OpenerPage.hasOpener` is false. */
+internal fun pageHasOpener(): Boolean = false
+
+/** `OpenerPage.answer(_:to:)`: there is no opener on Android. */
+@Suppress("UNUSED_PARAMETER")
+internal fun openerAnswer(json: String, origin: String): Boolean = false
+
+/** `OpenerPage.close()`: there is no page window on Android. */
+internal fun pageCloseWindow() {}

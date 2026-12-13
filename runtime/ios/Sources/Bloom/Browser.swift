@@ -1,5 +1,5 @@
 // Bloom (I/O): Browser.bloom on iOS: the system's browser (`Browser.open`), the share sheet (`share(url:title:text:)`), and the
-// page facts a native app does not have (`Browser.origin`, `Browser.fragment`: none off the web). `EmbeddingPage` and
+// page facts a native app does not have (`Browser.origin`, `Browser.fragment`: none off the web; `OpenerPage`: no opener). `EmbeddingPage` and
 // `PopupWindow` (a page framed by another, a popup window) are the web's alone and are not here.
 import Foundation
 
@@ -81,4 +81,18 @@ public struct Browser: Sendable {
 
   /// The fragment of the page's address: `none` off the web.
   public static var fragment: String? { nil }
+}
+
+/// The page that opened this one as a popup: the web's alone. A native app is never one, so there is no opener to answer and no
+/// window to close.
+public struct OpenerPage: Sendable {
+  /// Whether a page opened this one as a popup: never on iOS.
+  public static var hasOpener: Bool { false }
+
+  /// Posts `message` to the page that opened this one: false on iOS, which has none.
+  @discardableResult
+  public static func answer(_ message: JSONValue, to origin: String) -> Bool { false }
+
+  /// Closes this page's window: nothing on iOS.
+  public static func close() {}
 }

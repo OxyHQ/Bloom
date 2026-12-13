@@ -328,7 +328,7 @@ fn an_app_that_hosts_a_page_links_the_web_view_and_nothing_else() {
     assert!(!plain.files.iter().any(|f| f.ends_with("std/WebContentExterns.kt")), "{:?}", plain.files);
 }
 
-const SESSION: &str = "public struct App: View {\n  @State private var seen = false\n  public var body: some View {\n    Text(\"x\").task {\n      let visit = SessionStore(name: \"checkout\")\n      visit.setBool(true, for: \"seen\")\n      seen = visit.bool(\"seen\") ?? false\n      if EmbeddingPage.isEmbedded, let url = URL.parse(\"https://merchant.example/done\") { _ = Browser.open(url, target: .sameTab) }\n    }\n  }\n}\n";
+const SESSION: &str = "public struct App: View {\n  @State private var seen = false\n  public var body: some View {\n    Text(\"x\").task {\n      let visit = SessionStore(name: \"checkout\")\n      visit.setBool(true, for: \"seen\")\n      seen = visit.bool(\"seen\") ?? false\n      if EmbeddingPage.isEmbedded, let url = URL.parse(\"https://merchant.example/done\") { _ = Browser.open(url, target: .sameTab) }\n      if OpenerPage.hasOpener, OpenerPage.answer(JSONValue.null, to: \"https://merchant.example\") { OpenerPage.close() }\n    }\n  }\n}\n";
 
 #[test]
 fn a_session_store_and_the_browser_s_same_tab_compile_on_android() {
@@ -337,6 +337,7 @@ fn a_session_store_and_the_browser_s_same_tab_compile_on_android() {
     assert!(p.files.iter().any(|f| f.ends_with("std/BrowserExterns.kt")), "{:?}", p.files);
     assert!(p.std.contains("\"session\""), "{}", p.std);
     assert!(p.std.contains("browserNavigate("), "{}", p.std);
+    assert!(p.std.contains("openerAnswer(") && p.std.contains("pageCloseWindow("), "{}", p.std);
 }
 
 const BIG: &str = "public struct App: View {\n  @State private var shown = \"\"\n  public var body: some View {\n    Text(shown).task {\n      let total = (BigInt.parse(\"1999\") ?? BigInt.zero) * BigInt(3) + BigInt(500)\n      let rate = total.multiplied(byDecimal: \"0.0912\", rounding: .halfEven) ?? total\n      shown = \"\\(rate.formatted(scale: 2, locale: \"es-ES\")) \\(total.decimalText(scale: 2)) \\(total < rate)\"\n    }\n  }\n}\n";

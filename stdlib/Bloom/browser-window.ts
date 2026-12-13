@@ -1,6 +1,7 @@
 // `Browser.bloom`'s externs (`extern module "./browser-window"`): the page's origin, the web's `window.open`
-// and the `message` events of a window this page opened. Off the web (a test, Node, React Native) there is no
-// window: nothing opens.
+// and the `message` events of a window this page opened, the page around this one's frame (`window.parent`)
+// and the page that opened this one as a popup (`window.opener`). Off the web (a test, Node, React Native)
+// there is no window: nothing opens.
 
 type Win = {
   closed: boolean;
@@ -143,6 +144,51 @@ export function embedderPost(json: string, origin: string): boolean {
   } catch {
     return false;
   }
+}
+
+type OpenerWindow = { postMessage(message: unknown, targetOrigin: string): void; closed?: unknown };
+
+/** The window that opened this page as a popup (`window.opener`); undefined off the web, with none, or once it closed. */
+function openerWindow(): OpenerWindow | undefined {
+  const win = (globalThis as { window?: { opener?: unknown } }).window;
+  if (!win) return undefined;
+  try {
+    const opener = win.opener as OpenerWindow | null | undefined;
+    if (!opener || typeof opener.postMessage !== 'function' || opener.closed === true)
+      return undefined;
+    return opener;
+  } catch {
+    return undefined;
+  }
+}
+
+export function pageHasOpener(): boolean {
+  return openerWindow() !== undefined;
+}
+
+/** Whether this page has given its opener its answer: a page opened as a popup answers once. */
+let openerAnswered = false;
+
+export function openerAnswer(json: string, origin: string): boolean {
+  if (openerAnswered) return false;
+  const opener = openerWindow();
+  const target = originOf(origin);
+  if (!opener || !target) return false;
+  try {
+    opener.postMessage(JSON.parse(json), target);
+    openerAnswered = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `window.close()`: a page a script opened closes; a browser leaves any other open. Nothing off the web. */
+export function pageCloseWindow(): void {
+  const win = (globalThis as { window?: { close?: () => void } }).window;
+  try {
+    win?.close?.();
+  } catch {}
 }
 
 /** How many of the embedding page's messages wait to be read at most: older ones are dropped. */
