@@ -14,7 +14,7 @@ val INSET = 10.0
 @Composable @androidx.compose.ui.UiComposable
 inline fun Media(url: String, modifier: Modifier = Modifier) {
   ZStack(alignment = Align.bottomTrailing, modifier = modifier.bloomCorner(Corner._15)) {
-    Image(url, contentFit = ContentFit.cover, modifier = Modifier.bloomAspectRatio(1.5).bloomFrame(width = Length.full))
+    Image(url, contentFit = ContentFit.cover, modifier = Modifier.bloomFrame(width = Length.full).bloomAspectRatio(1.5))
     Text("mute", modifier = Modifier.bloomPadding(Edge.all, INSET).bloomCorner(Corner.full).bloomBackground(Colors.black.copy(alpha = 0.4f)).bloomPadding(Edge.all, Space.xs))
   }
 }

@@ -672,6 +672,29 @@ fn in_view_states(states: &[&str], chain: String) -> String {
     format!(".bloomViewStates({}) {{ bloomViewState -> Modifier{chain} }}", follows.join(", "))
 }
 
+/// A view's layout modifiers, written in Bloom's order (the first innermost, as `.bloom` reads them), in Compose's: reversed,
+/// the outermost first. Except that a view's `.aspectRatio` is inside its `.frame`s whichever is written last: the frame sizes the
+/// box, and the ratio gives the side the frame leaves open (`.frame(width: "2/5").aspectRatio(r)` is two fifths of the parent wide
+/// and as tall as `r` makes it). The DOM puts both on one element (`width` and `aspect-ratio`, in no order) and SwiftUI's frame
+/// hands its width to the ratio's layout (`FrameHost.bloomAspectRatio`). In Compose the outer one is measured first: a ratio outside
+/// the frame took the parent's whole width and handed the frame a fixed size it could not change, so a logo `.frame(width: share)`
+/// was drawn across its whole card.
+fn in_compose_order(layout: &mut Vec<String>) {
+    let frame = |m: &str| m.starts_with(".bloomFrame(");
+    if let Some(first) = layout.iter().position(|m| frame(m)) {
+        // Each ratio written after a frame moves just inside the innermost one, the ratios in the order written.
+        let mut at = first;
+        for i in first + 1..layout.len() {
+            if layout[i].starts_with(".bloomAspectRatio(") {
+                let ratio = layout.remove(i);
+                layout.insert(at, ratio);
+                at += 1;
+            }
+        }
+    }
+    layout.reverse();
+}
+
 /// A breakpoint condition's rung, in dp (`spec.scales.breakpoint`: the web's min-width of the same name).
 fn breakpoint_width(condition: &str) -> Option<u32> {
     match condition {
@@ -7436,7 +7459,7 @@ impl<'a> Emitter<'a> {
                     return Some(format!("{p}{}\n", self.unsupported(call.callee.span, what)));
                 }
             }
-            layout.reverse();
+            in_compose_order(&mut layout);
             let boxed = !layout.is_empty();
             let inner = if boxed { indent + 1 } else { indent };
             let inner_outer = if boxed { None } else { outer };
@@ -7557,7 +7580,7 @@ impl<'a> Emitter<'a> {
                     self.unsupported(call.callee.span, format!("`.{name}` after `.modifier(…)`"));
                 }
             }
-            layout.reverse();
+            in_compose_order(&mut layout);
             let mut args = self.call_args(wrapper, wrap);
             match (outer, layout.is_empty()) {
                 (Some(o), _) => args.push(format!("modifier = {o}{}", layout.concat())),
@@ -8363,7 +8386,7 @@ impl<'a> Emitter<'a> {
         }
         // Bloom's modifiers wrap outward (the last is outermost), Compose's chain runs from the
         // outside in: reversed.
-        layout.reverse();
+        in_compose_order(&mut layout);
         let states = std::mem::replace(&mut self.view_states, outer_states);
         if !states.is_empty() {
             layout = vec![in_view_states(&states, layout.concat())];
@@ -9568,7 +9591,7 @@ impl<'a> Emitter<'a> {
                 self.unsupported(call.callee.span, format!("`.{name}` on a modifier's content"));
             }
         }
-        layout.reverse();
+        in_compose_order(&mut layout);
         let modifier = format!("{}{}", outer.unwrap_or("Modifier"), layout.concat());
         Some(format!("{}{content}({modifier})\n", pad(indent)))
     }
@@ -9700,7 +9723,7 @@ impl<'a> Emitter<'a> {
         if layout.iter().all(String::is_empty) {
             return None;
         }
-        layout.reverse();
+        in_compose_order(&mut layout);
         Some(format!(".then(if ({on}) Modifier{} else Modifier)", layout.concat()))
     }
 
@@ -11974,7 +11997,7 @@ impl<'a> Emitter<'a> {
                 }
                 if !layout.is_empty() {
                     // Written outermost last, as a view's chain is read.
-                    layout.reverse();
+                    in_compose_order(&mut layout);
                     args.push(format!("contentModifier = Modifier{}", layout.concat()));
                 }
                 continue;

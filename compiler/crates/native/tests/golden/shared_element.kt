@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 inline fun FeedVideo(address: String, player: VideoPlayer, modifier: Modifier = Modifier) {
-  Video(player = player, modifier = modifier.bloomSharedElement(address, Corner.lg).bloomClipped().bloomCorner(Corner.lg).bloomAspectRatio(16.0 / 9.0).bloomFrame(width = Length.full))
+  Video(player = player, modifier = modifier.bloomSharedElement(address, Corner.lg).bloomClipped().bloomCorner(Corner.lg).bloomFrame(width = Length.full).bloomAspectRatio(16.0 / 9.0))
 }
 
 @Composable @androidx.compose.ui.UiComposable
