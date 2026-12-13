@@ -1,0 +1,86 @@
+// The mini player: what is playing, as one row a bottom bar holds above its tabs (`BottomBar(…).accessory { MiniPlayer(…) }`, on the
+// bar's own glass capsule). Its artwork and its title and subtitle open the player (`onExpand`); play or pause and next are the one
+// Button, plain on the capsule's glass, as a tab is on the tabs' capsule. The app owns the playback: the row only says what it is told
+// and calls back.
+
+/// The artwork's side.
+public let MINI_PLAYER_ART: Double = 40.0
+
+/// The mini player's row.
+public struct MiniPlayer: View {
+  let title: String
+  /// The second line: the artist, the channel, the show.
+  var subtitle: String = ""
+  /// The artwork's address; none draws the row without it.
+  var artwork: String? = none
+  /// Whether it is playing now: the control then pauses.
+  var playing: Bool = false
+  let onPlayPause: () -> Void
+  /// Skips to what plays next; none draws no next.
+  var onNext: (() -> Void)? = none
+  /// Opens the player; none leaves the artwork and the words still.
+  var onExpand: (() -> Void)? = none
+  /// The controls' names for assistive technology.
+  var playLabel: String = "Play"
+  var pauseLabel: String = "Pause"
+  var nextLabel: String = "Next"
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let open = onExpand {
+        Card { MiniPlayerNowPlaying(title: title, subtitle: subtitle, artwork: artwork) }
+        .style(.plain)
+        .grow()
+        .label(miniPlayerName(title, subtitle))
+        .onPress { open() }
+      } else {
+        MiniPlayerNowPlaying(title: title, subtitle: subtitle, artwork: artwork).grow()
+      }
+      Button(Icon(playing ? .pause : .play))
+      .iconOnly()
+      .shape(.circle)
+      .style(.plain)
+      .label(playing ? pauseLabel : playLabel)
+      .onPress { onPlayPause() }
+      if let next = onNext {
+        Button(Icon(.skipForward))
+        .iconOnly()
+        .shape(.circle)
+        .style(.plain)
+        .label(nextLabel)
+        .onPress { next() }
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// What assistive technology reads of what is playing: the title, then the subtitle when there is one.
+public func miniPlayerName(_ title: String, _ subtitle: String) -> String {
+  subtitle.isEmpty ? title : "\(title), \(subtitle)"
+}
+
+/// The artwork and the two lines.
+struct MiniPlayerNowPlaying: View {
+  let title: String
+  let subtitle: String
+  let artwork: String?
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let art = artwork {
+        Image(art)
+        .contentFit(.cover)
+        .frame(width: MINI_PLAYER_ART, height: MINI_PLAYER_ART)
+        .corner(.sm)
+        .clipped()
+        .accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: .none) {
+        Text(title).font(.body).weight(.semibold).lines(1)
+        if !subtitle.isEmpty { Text(subtitle).font("caption-1").foreground(.muted).lines(1) }
+      }
+      .shrink(.normal)
+    }
+  }
+}

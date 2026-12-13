@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1533,26 +1534,70 @@ private fun barItem(title: String, icon: String, badge: TabBadge? = null, pictur
   return BarItem(title, line, fill, badge = badge)
 }
 
-/** An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. */
+/**
+ * An embedded navigation bar sharing the capsule, gesture and tab descriptors of NavigationStack. [action] stands beside the tabs (a FAB);
+ * [onSearch] is search beside them, the one Button, round, on the toolbar's glass in the neutral tone, as tall as the capsule (the DOM's
+ * `.bl-bottom-search-button`), named [searchLabel]; [accessory] is a view on its own glass capsule above the tabs, the bar's width (a mini
+ * player, the DOM's `.bl-bottom-accessory`).
+ */
 @Composable @androidx.compose.ui.UiComposable
-fun BottomBar(tabs: List<Tab<String>>, selection: so.oxy.bloom.std.Binding<String>?, appearance: BottomBarStyle, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+fun BottomBar(
+  tabs: List<Tab<String>>,
+  selection: so.oxy.bloom.std.Binding<String>?,
+  appearance: BottomBarStyle,
+  modifier: Modifier = Modifier,
+  action: (@Composable () -> Unit)? = null,
+  onSearch: (() -> Unit)? = null,
+  searchLabel: String = "Search",
+  accessory: (@Composable () -> Unit)? = null,
+) {
   val items = remember(tabs) { tabs.map { barItem(it.title, it.icon, it.marker, it.picture) } }
-  if (items.isEmpty() && action == null) return
+  if (items.isEmpty() && action == null && onSearch == null && accessory == null) return
   val selected = tabs.indexOfFirst { it.route == selection?.value }
   val bare = appearance == BottomBarStyle.bare
   val cellWidth = if (bare) ChromeMetrics.bareCellWidth else ChromeMetrics.maxItem
   val width = cellWidth * tabs.size + ChromeMetrics.rowPad * 2
-  Row(
+  Column(
     modifier.fillMaxWidth().padding(bottom = if (bare) ChromeMetrics.bareBottomGap else 0.dp),
-    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.accessoryGap),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    if (items.isNotEmpty()) {
-      Box(Modifier.weight(1f, fill = false)) {
-        TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
-      }
+    if (accessory != null) {
+      Row(
+        Modifier
+          .widthIn(max = ChromeMetrics.barMaxWidth)
+          .fillMaxWidth()
+          .padding(horizontal = ChromeMetrics.barInset)
+          .heightIn(min = ChromeMetrics.accessoryHeight)
+          .bloomGlass(GlassValue.regular)
+          .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) { accessory() }
     }
-    action?.invoke()
+    Row(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(ChromeMetrics.actionGap, Alignment.CenterHorizontally),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (items.isNotEmpty()) {
+        Box(Modifier.weight(1f, fill = false)) {
+          TabCapsule(items, selected, { selection?.set(tabs[it].route) }, Modifier.widthIn(max = width).fillMaxWidth(), appearance)
+        }
+      }
+      if (onSearch != null) {
+        Button(
+          content = { GlyphOf(Icons.named("search").first, ChromeMetrics.searchIcon, currentForeground) },
+          onPress = onSearch,
+          style = ButtonStyle.glass,
+          tint = Tone.neutral,
+          label = searchLabel,
+          iconOnly = true,
+          shape = ButtonShape.circle,
+          modifier = Modifier.size(ChromeMetrics.barHeight),
+        )
+      }
+      action?.invoke()
+    }
   }
 }
 

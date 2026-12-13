@@ -6,7 +6,9 @@ import {
   FAB,
   barTab,
   barTabs,
+  m$accessory,
   m$action,
+  m$onSearch,
   m$glyphBadge,
   m$label,
   m$onPress,
@@ -304,5 +306,34 @@ test('the selected paint is the bar’s one pill, slid to the tab in front; a ta
   select('read');
   await painted();
   expect(rail.style.getPropertyValue('--bl-tab-at')).toBe('2');
+  bar.remove();
+});
+
+test('search is the one Button, round on the glass, beside the capsule; the accessory takes its own glass row above the tabs', () => {
+  const search = jest.fn();
+  const bar = BottomBar(barTab('Home', 'home', 'M0 0'), barTab('Library', 'library', 'M0 1'));
+  m$onSearch(bar, search, 'Search music');
+  m$accessory(bar, Text('Now playing'));
+  document.body.appendChild(bar);
+  const children = [...bar.children].map((e) => e.className.split(' ')[0]);
+  // The accessory first (its own row), then the capsule, search and the action.
+  expect(children).toEqual([
+    'bl-bottom-accessory',
+    'bl-bottom-tabs',
+    'bl-bottom-search',
+    'bl-bottom-action',
+  ]);
+  const button = bar.querySelector<HTMLButtonElement>('.bl-bottom-search > button');
+  expect(button?.getAttribute('aria-label')).toBe('Search music');
+  expect([...(button?.classList ?? [])]).toEqual(
+    expect.arrayContaining(['bl-surface', 'bl-tone-neutral', 'bl-bottom-search-button']),
+  );
+  button?.click();
+  expect(search).toHaveBeenCalledTimes(1);
+  const accessory = bar.querySelector('.bl-bottom-accessory');
+  expect(accessory?.textContent).toBe('Now playing');
+  expect(accessory?.classList.contains('bl-glass')).toBe(true);
+  // A search button is not one of the tabs.
+  expect(bar.querySelectorAll('[role="tab"]')).toHaveLength(2);
   bar.remove();
 });

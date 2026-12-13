@@ -1018,6 +1018,8 @@ Modifiers:
 - [`.selection()`](bloom-language-modifiers.mdx#selection) `(value: Binding<string>)`: The `id` of the selected tab: a binding, a tab's press writing it.
 - [`.style()`](bloom-language-modifiers.mdx#style) `(value: 'glass' | 'bare')`: Retain the selection pill and show the destination title while dragging on a bare rail.
 - [`.action()`](bloom-language-modifiers.mdx#action) `(value: Child)`: The action beside the tabs: a `FAB`.
+- [`.onSearch()`](bloom-language-modifiers.mdx#onsearch) `(action: () => void, label?: string)`: Search beside the tabs: the one Button, round, on the toolbar's glass, as tall as the capsule; it stays while the capsule folds.
+- [`.accessory()`](bloom-language-modifiers.mdx#accessory) `(...value: Child[])`: A view on its own glass capsule above the tabs (a mini player).
 - [`.minimize()`](bloom-language-modifiers.mdx#minimize) `(value: Progress | undefined)`: Folds the bar as the page scrolls (Bloom `Screen`'s collapse progress).
 - [`.progress()`](bloom-language-modifiers.mdx#progress) `(value: Progress | undefined)`: A swipe pager's continuous selection, in tab-index space.
 - [`.hide()`](bloom-language-modifiers.mdx#hide) `(value: Progress | undefined)`: The bar's presence, 0 (shown) to 1 (gone): it slides off its edge as a pager leaves its pages.

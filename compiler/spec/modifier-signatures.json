@@ -219,6 +219,7 @@
   "descriptionLines": ["value: Double"],
   "toggle": ["value: Binding<Bool>"],
   "onClose": ["action: () -> Void", "label: String"],
+  "onSearch": ["action: () -> Void", "label: String"],
   "hue": ["value"],
   "color": ["value"],
   "media": ["value"],
