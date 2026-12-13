@@ -479,7 +479,8 @@ fun Modifier.bloomRotation(degrees: Double, anchor: Anchor = Anchor.center): Mod
 /**
  * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite
  * (an unknown size read as 0) sets none, as React Native ignores it; Compose's `aspectRatio`
- * throws on it, which took the screen down mid-composition.
+ * throws on it, which took the screen down mid-composition. The emitter puts it inside the view's `bloomFrame`s whichever
+ * the source writes last, so the frame sizes the box and the ratio gives the side it leaves open, as the DOM and SwiftUI draw it.
  */
 fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
   if (ratio > 0.0 && ratio.isFinite()) aspectRatio(ratio.toFloat()) else this
