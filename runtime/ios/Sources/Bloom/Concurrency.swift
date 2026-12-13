@@ -203,6 +203,8 @@ public func withTimeout<T: Sendable>(_ duration: Duration, _ work: sending @esca
 /// `CancellationError`, or a cancelled URL request.
 public func isCancelled(_ error: any Error) -> Bool {
   if error is CancellationError { return true }
+  // A request of an account no longer in front (`HTTPClient.scoped()`, AccountScope.swift): work that stopped, not a failure.
+  if error is AccountLeft { return true }
   if let url = error as? URLError, url.code == .cancelled { return true }
   let ns = error as NSError
   return ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled

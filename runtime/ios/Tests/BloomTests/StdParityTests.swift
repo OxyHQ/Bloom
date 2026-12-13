@@ -92,14 +92,14 @@ private final class FakeSocketIOServer {
     #expect(request.headers["content-type"] == "text/plain;charset=UTF-8")
   }
 
-  @Test func authorizerReplacesTheAuthorizationHeader() async {
+  @Test func authorizerReplacesTheAuthorizationHeader() async throws {
     let client = HTTPClient(baseURL: BloomURL.parse("https://x.test")!)
       .adding(header: "Authorization", value: "Bearer stale")
       .adding(header: "accept", value: "*/*")
       .authorizing { info in info.method == "GET" ? "Bearer fresh" : nil }
-    let get = await client.authorized(client.request(.get, "me"))
+    let get = try await client.authorized(client.request(.get, "me"))
     #expect(get.headers["authorization"] == "Bearer fresh" && get.headers["Authorization"] == nil && get.headers["accept"] == "*/*")
-    let post = await client.authorized(client.request(.post, "me"))
+    let post = try await client.authorized(client.request(.post, "me"))
     #expect(post.headers["Authorization"] == "Bearer stale")
     // The authorizer survives the other builders, and two clients sharing it are equal.
     #expect(client.timeout(.seconds(5)).authorization == client.authorization)
