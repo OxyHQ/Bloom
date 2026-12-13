@@ -484,7 +484,7 @@ fn hand_made_button(chain: &Chain, in_list: bool) -> Option<Problem> {
     let instead = if icon_only {
         "Button(Icon(…)).iconOnly().style(.plain).size(.compact) (or .style(.glass), .shape(.circle)), with .label(…)"
     } else {
-        "Button(…).style(.subtle | .solid | .outline | .plain | .glass).size(.compact | .regular | .large).shape(.pill | .circle | .squircle | .rounded)"
+        "Button(…).style(.subtle | .solid | .outline | .plain | .glass).size(.compact | .regular | .large).shape(.pill | .circle | .squircle | .rounded); a media tile (a poster that opens what it shows) is BloomUI's MediaCard(label:onPress:) { poster }"
     };
     Some(Problem {
         span: chain.root,

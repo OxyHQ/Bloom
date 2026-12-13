@@ -27,6 +27,15 @@ fn a_press_on_a_view_that_paints_itself_is_a_button_made_by_hand() {
 }
 
 #[test]
+fn a_pressed_media_tile_is_a_card_not_a_button_made_by_hand() {
+    // A poster pressed whole, painted with a corner, names BloomUI's MediaCard; the card itself (a plain Card in a corner) is no warning.
+    let found = problems("ZStack { Text(\"poster\") }.corner(.sm).onPress { }");
+    assert!(found.iter().any(|p| p.contains("made by hand") && p.contains("MediaCard(")), "{found:#?}");
+    let card = problems("Card { Text(\"poster\") }.style(.plain).corner(.sm).label(\"A video\").onPress { }");
+    assert!(!card.iter().any(|p| p.contains("made by hand")), "{card:#?}");
+}
+
+#[test]
 fn a_button_with_a_look_of_its_own_is_repainted() {
     for (body, word) in [
         ("Button(\"Go\").background(.surface)", ".style("),
