@@ -1119,7 +1119,8 @@ public struct AvatarGroup: View {
   @ViewBuilder private func stackGroup(_ shown: [BloomAvatarGroupFace], count: Int, anyCharacter: Bool) -> some View {
     let row = arrangement == .row
     let size = CGFloat(side)
-    let ringWidth: CGFloat = row ? 0 : 1
+    // A ring in `.transparent` is none: the faces overlap with no gap between them (the DOM's, over a picture).
+    let ringWidth: CGFloat = row || ring?.role == .transparent ? 0 : 1
     let third = (size / 3).rounded()
     // Each member after the first moves by this: the stack's overlap with both rings absorbed, or the row's gap.
     let step = row ? CGFloat(gap ?? Double(third)) : -(third + ringWidth * 2)

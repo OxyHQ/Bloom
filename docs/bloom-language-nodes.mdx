@@ -587,7 +587,7 @@ Modifiers:
 - [`.initials()`](bloom-language-modifiers.mdx#initials) `()`: A member without an image shows its tinted initial, not the neutral placeholder.
 - [`.onPressItem()`](bloom-language-modifiers.mdx#onpressitem) `(value: ((item: AvatarGroupItem, index: number) => void) | undefined)`
 - [`.hoverCard()`](bloom-language-modifiers.mdx#hovercard) `(value?: boolean)`: Web: hovering an avatar shows the member's card.
-- [`.ringColor()`](bloom-language-modifiers.mdx#ringcolor) `(value: InkToken)`: The ring each face is cut out of its neighbours by (Bloom's `ringColor`): the colour behind the group, a role or an app colour (`'background'`).
+- [`.ringColor()`](bloom-language-modifiers.mdx#ringcolor) `(value: InkToken)`: The ring each face is cut out of its neighbours by (Bloom's `ringColor`): the colour behind the group, a role or an app colour (`'background'`); `'transparent'` draws none, the faces overlapping with no gap (a facepile over a picture).
 - [`.itemAction()`](bloom-language-modifiers.mdx#itemaction) `(value: (item: AvatarGroupItem, index: number) => Child)`: Web: a view under the member's name in its hover card (Bloom's `renderItemAction`: a follow button).
 - [`.variant()`](bloom-language-modifiers.mdx#variant) `(value: string)` (here: a value): The rendition the members' images load (Bloom's `variant`: `'thumb'` with none, `'small'`, `'medium'`).
 

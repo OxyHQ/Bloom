@@ -345,7 +345,9 @@ function build(
     const cap = Math.max(0, s.max ?? 5);
     shown = list.slice(0, cap);
     overflow = s.overflow === 'truncate' ? 0 : Math.max(0, total - shown.length);
-    ring = row ? 0 : STACK_RING;
+    // A ring in `.transparent` is none: the faces overlap with no gap between them (the old kit's `ringWidth={0}`, a facepile over a
+    // picture, where no surface colour is behind it).
+    ring = row || s.ring === 'transparent' ? 0 : STACK_RING;
   }
   const anyCharacter = shown.some(isCharacter);
   const outline = shapeOutline(s.shape);
