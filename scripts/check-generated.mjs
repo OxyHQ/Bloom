@@ -61,6 +61,13 @@ export const GENERATORS = [
     outputs: /^compiler\/crates\/compiler\/src\/token_params\.generated\.rs$/,
   },
   {
+    name: 'Modifier signatures in the docs (compiler generate-modifier-signatures)',
+    cwd: 'compiler',
+    command: ['node', ['scripts/generate-modifier-signatures.mjs', '--check']],
+    touches:
+      /^(compiler\/(spec\/|scripts\/(generate-modifier-signatures|token-sets)\.mjs$)|docs\/bloom-language-modifiers\.mdx$)/,
+  },
+  {
     name: 'Swift token names (compiler generate-swift-tokens)',
     cwd: 'compiler',
     command: ['node', ['scripts/generate-swift-tokens.mjs', '--check']],
