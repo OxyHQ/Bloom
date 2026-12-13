@@ -4,6 +4,7 @@
 // while the focus is in the view, which then keep them.
 
 import {
+  focusedBinding,
   m$defaultFocus,
   m$focusable,
   m$focusSection,
@@ -12,7 +13,7 @@ import {
   m$onMoveCommand,
   m$onPlayPauseCommand,
 } from '../focus';
-import { root } from '../reactive';
+import { $signal, root } from '../reactive';
 
 const drawn: (() => void)[] = [];
 
@@ -134,4 +135,29 @@ test('.defaultFocus() takes no focus where a pointer drives the page', () => {
   const b = draw(() => m$defaultFocus(button('first')));
   document.body.append(b);
   expect(document.activeElement).toBe(document.body);
+});
+
+test('.focused($on) on any view: the focus writes it, and setting it focuses the view', async () => {
+  const [on, setOn] = $signal(false);
+  const [other, setOther] = $signal(false);
+  const first = draw(() => focusedBinding(button('first'), [on, setOn]));
+  const row = draw(() => {
+    const box = document.createElement('div');
+    box.append(button('inside'));
+    return focusedBinding(box, [other, setOther]);
+  });
+  document.body.append(first, row);
+  first.focus();
+  expect(on()).toBe(true);
+  // Into a view that is not a stop itself: its first stop inside.
+  setOther(true);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(document.activeElement?.textContent).toBe('inside');
+  expect(on()).toBe(false);
+  expect(other()).toBe(true);
+  // Back to the first view by its binding.
+  setOn(true);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(document.activeElement).toBe(first);
+  expect(other()).toBe(false);
 });

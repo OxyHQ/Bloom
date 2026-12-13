@@ -999,6 +999,8 @@ fn universal(name: &str) -> bool {
                 | "onPlayPauseCommand"
                 | "onExitCommand"
                 | "onFocusChange"
+                // `.focused($on)` on a view that is not a field (a field's is its own, `node_owns`): `bloomFocused`.
+                | "focused"
         )
         // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
         || name == "rotationEffect"
@@ -1044,6 +1046,8 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
             | ("TextField" | "SecureField" | "TextEditor" | "Search" | "InputOtp" | "DatePicker" | "TimeField" | "SettingsSelect" | "Field" | "Label" | "Item" | "Submenu" | "Checkbox" | "Slider" | "RadioIndicator", "disabled")
+            // A field's focus is its own (the text input's, the keyboard's), the binding its parameter.
+            | ("TextField" | "SecureField" | "TextEditor" | "Search", "focused")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             // A select's disabled state is its pill's (no press, the quiet ink), an option's its row's (faded, chooses nothing),

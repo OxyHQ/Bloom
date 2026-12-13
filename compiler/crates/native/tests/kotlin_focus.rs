@@ -172,3 +172,52 @@ fn a_media_cards_hold_and_preview_lower() {
     assert!(kotlin.contains("onLongPress = "), "{kotlin}");
     assert!(kotlin.contains(".bloomOnFocusChange("), "{kotlin}");
 }
+
+/// `.focused($on)` on a view that is not a field (SwiftUI's): the runtime's `bloomFocused` with the binding, which writes it as the focus
+/// arrives and leaves and moves the focus there when it is set; a field keeps it as its own parameter.
+#[test]
+fn focused_binds_any_view_s_focus() {
+    let (kotlin, problems) = kotlin_of(
+        "public struct Rows: View {\n  @State private var first = false\n  @State private var typing = false\n  @State private var text = \"\"\n  var body: some View {\n    VStack {\n      Button(\"a\").onPress {}.focused($first)\n      Text(\"b\").focusable().focused(Binding(get: first, set: { on in first = on }))\n      TextField($text, \"Name\").focused($typing)\n    }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(kotlin.matches(".bloomFocused(").count(), 2, "{kotlin}");
+    // The field's focus is its own.
+    assert!(kotlin.contains("focused = "), "{kotlin}");
+    let focus = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../runtime/android/so/oxy/bloom/ui/Focus.kt"),
+    )
+    .expect("Focus.kt");
+    let focused = &focus[focus.find("fun Modifier.bloomFocused").expect("bloomFocused")..];
+    // Set, it asks for the focus while keys drive the app, as a starting `.defaultFocus()` does past the TV host's start.
+    assert!(focused.contains("if (!keys || !want || has) return@LaunchedEffect"), "{focused}");
+    assert!(focused.contains("BloomFocusStart.taking = true"), "{focused}");
+    // The focus arriving or leaving writes the binding.
+    assert!(focused.contains("if (latest.get() != has) latest.set(has)"), "{focused}");
+}
+
+/// A `Menu` on a TV (`docs/tv.mdx` §2) is the anchored panel under its control, never the engine's glass menu: opened from the D-pad, its
+/// first row takes the focus (Back closes it, the arrows move through it), and its rows wear the focus look.
+#[test]
+fn a_menu_on_a_tv_takes_the_d_pad() {
+    let ui =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui");
+    let controls = std::fs::read_to_string(ui.join("Controls.kt")).expect("Controls.kt");
+    assert!(controls.contains("supportsGlassMenu() && !LocalTv.current"), "the glass menu off a TV only");
+    assert!(controls.contains(".bloomFocusLook(MenuGeometry.corner)"), "a row wears the focus look");
+    let anchored = std::fs::read_to_string(ui.join("AnchoredMenu.kt")).expect("AnchoredMenu.kt");
+    assert!(anchored.contains("PopupProperties(focusable = true, dismissOnBackPress = true"), "{anchored}");
+    assert!(anchored.contains("if (!open || !keys) return@LaunchedEffect"), "{anchored}");
+    assert!(anchored.contains(".focusRequester(rows)\n          .focusGroup()"), "{anchored}");
+}
+
+/// `.focused($on)` on a view of the app's own (a card struct) is drawn on the box around it, as `.defaultFocus()` is.
+#[test]
+fn focused_binds_a_view_value_s_focus() {
+    let (kotlin, problems) = kotlin_of(
+        "struct Card: View {\n  var body: some View { Text(\"card\").onPress {} }\n}\n\npublic struct Rows: View {\n  @State private var first = false\n  var body: some View {\n    VStack {\n      Card().focused($first)\n    }\n  }\n}\n",
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(kotlin.contains(".bloomFocused(Binding({ first }, { first = it }))"), "{kotlin}");
+}

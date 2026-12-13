@@ -1,0 +1,41 @@
+// A TV page's tabs (a profile's videos and clips, docs/tv.mdx §6): Bloom's Buttons as pills in a row, the one in front filled with the
+// foreground's ink and the page's label (a TV app's light capsule), the others plain. The D-pad chooses as it moves, as a TV app's tabs
+// do: a tab is in front as soon as the focus is on it, no press needed (a press chooses it too, for a pointer). The row is one focus
+// section, entered at the tab in front, so up from what the tab shows always lands on its tab.
+
+/// What a screen reader says of a tab: its name and where it is among them ("Clips, tab 2 of 3").
+public func tvTabName(_ title: String, index: Int, count: Int) -> String {
+  String(
+    localized: "tvTabs.tab",
+    args: ["title": title, "position": "\(index + 1)", "count": "\(count)"],
+    defaultValue: "{title}, tab {position} of {count}",
+  )
+}
+
+/// The tabs: `titles` in order, `selected` the one in front, `onSelect` told the tab the focus or a press chose.
+public struct TVTabs: View {
+  public let titles: [String]
+  public let selected: Int
+  public let onSelect: (Int) -> Unit
+
+  public var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      for (index, title) in titles.enumerated() {
+        Button(title)
+          .style(index == selected ? .solid : .plain)
+          .tint(index == selected ? .inverse : .neutral)
+          .shape(.pill)
+          .size(.md)
+          .label(tvTabName(title, index: index, count: titles.count))
+          .accessibilityState(selected: index == selected)
+          .defaultFocus(index == selected)
+          .onFocusChange { focused in
+            if focused && index != selected { onSelect(index) }
+          }
+          .onPress { onSelect(index) }
+          .id(title)
+      }
+    }
+    .focusSection()
+  }
+}

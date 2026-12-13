@@ -17,7 +17,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -114,11 +120,21 @@ internal fun AnchoredMenu(
           dismiss { onOpenChange(false); true }
         },
     ) {
+      // Opened from the D-pad or a keyboard (a TV's remote), the focus goes to its first row: Back closes it, the arrows move through it.
+      val rows = remember { FocusRequester() }
+      val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+      LaunchedEffect(open, keys) {
+        if (!open || !keys) return@LaunchedEffect
+        withFrameNanos {}
+        runCatching { rows.requestFocus() }
+      }
       Box(
         Modifier
           .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.6f).dp)
           .verticalScroll(rememberScrollState())
-          .padding(AnchoredMenuGeometry.padding),
+          .padding(AnchoredMenuGeometry.padding)
+          .focusRequester(rows)
+          .focusGroup(),
       ) {
         CompositionLocalProvider(LocalSheetContent provides true, content = content)
       }
