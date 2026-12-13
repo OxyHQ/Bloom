@@ -443,11 +443,17 @@ export function m$background(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-/** A corner radius token (or its number) in px; none when it names no step. */
-function cornerPx(r: string | number): number | undefined {
+/** A corner radius token's value (its points, or the CSS the table gives it), or its number; none when it names no step. */
+function cornerValue(r: string | number): string | number | undefined {
   if (typeof r === 'number') return r;
   // A rung named by its own value (`"15"`) is not in the generated table: it is the number it spells.
   return tokens.corner[r] ?? (/^\d+(\.\d+)?$/.test(r) ? Number(r) : undefined);
+}
+
+/** A corner radius token in points, for the corners set one by one; 0 when it is no number. */
+function cornerPx(r: string | number): number {
+  const v = cornerValue(r);
+  return typeof v === 'number' ? v : 0;
 }
 
 /** The four corners a `cornerSide` names, physical in a left-to-right page (`leading` is left), as `concentric.ts` keeps them. */
@@ -543,8 +549,8 @@ export function m$corner(
         recordCorners(e, 9999);
         return { 'border-radius': 'calc(infinity * 1px)', overflow: 'hidden' };
       }
-      const t = cornerPx(r);
-      recordCorners(e, t);
+      const t = cornerValue(r);
+      recordCorners(e, typeof t === 'number' ? t : undefined);
       return { 'border-radius': t === undefined ? String(r) : px(t), overflow: 'hidden' };
     });
     // The first `.corner` keeps its own (a token, `.concentric`, `.infinite`) until a later one names a side: then every corner is drawn corner by corner.
@@ -552,7 +558,7 @@ export function m$corner(
     const first = { side: 'all', radius: 0 };
     CORNER_LAYERS.get(e)!.push(first);
     bind(v, (r) => {
-      first.radius = typeof r === 'number' ? r : (cornerPx(r) ?? 0);
+      first.radius = cornerPx(r);
     });
     return e;
   }
@@ -561,7 +567,7 @@ export function m$corner(
   const layer = { side: 'all', radius: 0 };
   layers.push(layer);
   bind(v, (r) => {
-    layer.radius = typeof r === 'number' ? r : (cornerPx(r) ?? 0);
+    layer.radius = cornerPx(r);
     drawCornerLayers(e);
   });
   if (side !== undefined)
