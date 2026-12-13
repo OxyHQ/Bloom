@@ -16,7 +16,7 @@
 // of the runtime's own, one mark a page wide for each page, laid along the track under them (`.bl-pager-rail`), and the pages
 // themselves do not snap.
 
-import { bind, type Child, el, insert } from './core';
+import { bind, type Child, el, insert, type Node } from './core';
 import { type BloomElement, own } from './nodes';
 import {
   $r,
@@ -153,7 +153,7 @@ const NEAR = 1;
 export function PagerPages(
   selection: Selection,
   count: Value<number>,
-  page: (index: number) => Child,
+  page: (index: number) => Node,
 ): BloomElement {
   const pager = Pager(selection);
   const rail = pager.querySelector(':scope > .bl-pager-rail');
