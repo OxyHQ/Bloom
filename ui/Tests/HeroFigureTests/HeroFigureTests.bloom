@@ -1,0 +1,5 @@
+import HeroFigure
+
+test("the hero keeps room for its caption, its figure and its action") {
+  #expect(HERO_FIGURE_HEIGHT >= 200.0)
+}

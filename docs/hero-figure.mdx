@@ -1,0 +1,57 @@
+---
+title: HeroFigure
+description: BloomUI's home hero — one figure large and centred, its caption and one action on the glass, over a gradient from the theme's primary into the page — and the home it heads, built from BloomUI's shared pieces, on the web, Android and iOS from one source.
+order: 99
+---
+
+# HeroFigure
+
+`HeroFigure` (`ui/Sources/HeroFigure`, `import HeroFigure`) is a home's hero: one figure, large and centred (a balance, a score, a count), the caption above it that says what it is, and one action under it, the one Button on the toolbar's glass. Behind it, a gradient from the theme's primary into the page (`gradient: false` leaves the page's background). What the figure is and how it is formatted are the app's: the hero only sets it in its place.
+
+| Parameter | Default | What it is |
+| --- | --- | --- |
+| `figure` | | The figure, formatted ("1.905 €"): `display-2` bold, one line, a level-1 heading, its digits rolling as it changes (`.numeric`). |
+| `caption` | `""` | What the figure is, above it ("Personal · EUR"). |
+| `actionLabel`, `onAction` | none | The action under the figure ("Accounts"): the glass Button, compact. |
+| `gradient` | `true` | The primary-into-page gradient behind it. |
+
+The hero is at least `HERO_FIGURE_HEIGHT` (240) tall; the gradient and the words are two layers of one stack, both from its top.
+
+## A home, from the shared pieces
+
+Every row of a banking-style home is a BloomUI piece; the app writes none of its own:
+
+```swift
+import HeroFigure
+import Carousel
+import ActionTiles
+
+ScrollView {
+  VStack(spacing: .md) {
+    HeroFigure(figure: balance, caption: "Personal · EUR", actionLabel: "Accounts", onAction: { openAccounts() })
+    PageDots(count: accounts.count, page: shown)
+    TileRow(label: "Actions", scrolls: false) {
+      ActionTile(icon: .add, label: "Add money", onPress: { add() })
+      ActionTile(icon: .arrowLeftRight, label: "Move", onPress: { move() })
+      ActionTile(icon: .bank, label: "Details", onPress: { details() })
+      ActionTile(icon: .more, label: "More", onPress: { more() })
+    }
+    GroupedSection {
+      for payment in latest {
+        ListItem(payment.merchant).supporting(payment.when).prefix(Avatar(payment.logo, { name: payment.merchant })).trailing(Text(payment.amount))
+          .id(payment.id)
+      }
+    }
+    .footerAction("See all") { openPayments() }
+    TopToolbar("Widgets").presentation(.section).toolbar(Button(Icon(.add)).iconOnly().style(.glass).label("Add a widget").onPress { addWidget() })
+  }
+}
+.topToolbar(TopToolbar(Search($query).placeholder("Search")).toolbarLeading(Avatar(me.picture, { name: me.name })).toolbar(…))
+```
+
+- The top row is the screen's `TopToolbar`: the person's picture leading, a search capsule, round glass Buttons trailing.
+- [`PageDots`](carousel.mdx#pagedots) say which account the hero shows; [`ActionTiles`](action-tiles.mdx) share the row's width.
+- The latest payments are a `GroupedSection` of `ListItem`s (the merchant's mark leading, the amount trailing) with
+  `.footerAction("See all")` as its last row.
+- A section's heading with its + is `TopToolbar(…).presentation(.section)`.
+- The bottom bar is the shell's `BottomBar`, on the glass.
