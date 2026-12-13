@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-@Composable
+@Composable @androidx.compose.ui.UiComposable
 fun Screensaver(modifier: Modifier = Modifier) {
   val screensaver = Environment.screensaver?.let { ScreensaverContext(host = if (it == "system") ScreensaverHost.system else ScreensaverHost.app) }
   var watching by remember { mutableStateOf(true) }
