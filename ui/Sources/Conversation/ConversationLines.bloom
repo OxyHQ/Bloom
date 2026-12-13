@@ -1,7 +1,8 @@
 // A conversation's thread as a list (docs/conversation.mdx): the lines in a `VirtualList` that opens at the newest one and follows it
 // as it grows, so a long conversation draws only what is on screen. The lines are the caller's (a message's bubble, a day label, a
 // divider): this list only places them in the reading column, asks for the earlier pages at its top and keeps a tail after the last
-// line (the reply arriving, the other side typing, why a send failed).
+// line (the reply arriving, the other side typing, why a send failed). Behind the lines is the theme's own background; an app may ask for
+// the animated colour field instead (`ambient`: Gemies' chats).
 
 /// The reading column of a conversation: the bubbles' measure and the messaging bar's.
 public let CONVERSATION_COLUMN = 640.0
@@ -33,6 +34,8 @@ public struct ConversationLines: View {
   /// Changes whenever the newest line grows in place (a reply streamed into it): the list follows it to the end.
   var follow: String = ""
   var history: ConversationHistory = ConversationHistory()
+  /// The animated colour field behind the lines (`AmbientField`), an app's own look (Gemies' chats); false: the theme's plain background.
+  var ambient: Bool = false
   /// The id of the line at the top: the list reports it and takes it, so it opens at the newest.
   @State private var current: String? = none
   /// The line that was first when an earlier page was asked for: it goes back to the top once the page is in, so the reader keeps
@@ -67,8 +70,8 @@ public struct ConversationLines: View {
     .itemKey { id, _ in id }
     .contentMaxWidth(CONVERSATION_LINE_WIDTH)
     .scrollPosition(id: $current)
-    // The lines start under the toolbar in the flow and scroll under it, over the conversation's ambient field.
-    .underlay(AmbientField({ intensity: 1.0 }))
+    // The lines start under the toolbar in the flow and scroll under it, over the conversation's background.
+    .underlay(ConversationBackground(ambient: ambient))
     // The list fills the screen's width wherever the screen places it (under a notice, in a column that hugs its children): the
     // reading column is its content's measure, centred in it.
     .frame(width: .full)
@@ -115,6 +118,18 @@ struct ConversationEarlier: View {
       }
       .frame(width: .full)
       .padding(.vertical, .md)
+    }
+  }
+}
+
+/// Behind a conversation's lines: the animated colour field where the app asks for it (`ambient`), else nothing of its own (the theme's
+/// background shows through).
+public struct ConversationBackground: View {
+  let ambient: Bool
+
+  public var body: some View {
+    Group {
+      if ambient { AmbientField({ intensity: 1.0 }) }
     }
   }
 }
