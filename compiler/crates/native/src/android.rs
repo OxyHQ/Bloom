@@ -1833,6 +1833,11 @@ android.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkot
 {abi_properties}android {{
   namespace = "{namespace}"
   compileSdk = 37
+  // The newest NDK the SDK holds (its tools strip the native libraries and extract their symbols for the store release, below);
+  // none installed, the Android plugin's own default.
+  (System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT"))?.let {{ File(it, "ndk").listFiles() }}?.filter {{ it.isDirectory }}?.maxByOrNull {{ f ->
+    f.name.split('.').map {{ it.toIntOrNull() ?: 0 }}.fold(0L) {{ acc, part -> acc * 100000 + part }}
+  }}?.let {{ ndkVersion = it.name }}
   defaultConfig {{
     applicationId = "{id}"
     minSdk = {minimum_sdk}
@@ -1859,6 +1864,11 @@ android.useAndroidX=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\nkot
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      // The native libraries' symbol tables go into the app bundle (`BUNDLE-METADATA/com.android.tools.build.debugsymbols`), where
+      // Play reads them to symbolicate native crashes and ANRs, and the libraries the APKs carry are stripped; R8's mapping
+      // already goes in (`…obfuscation/proguard.map`). A library built with its symbols (Allo's engine) gives them; a stripped
+      // one gives none.
+      ndk {{ debugSymbolLevel = "SYMBOL_TABLE" }}
       {release_signing}
     }}
   }}
