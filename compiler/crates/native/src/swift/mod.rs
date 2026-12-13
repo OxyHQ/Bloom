@@ -823,7 +823,17 @@ impl<'a> Emitter<'a> {
                         // caller's, the main actor's, which a nonisolated function could not send to the task.
                         || self.source_of(item.span).contains("Task {")
                         || self.program_witnesses.is_none_or(|w| w.main_actor_fns.contains(&f.name.name));
-                if draws { format!("{attrs}{text}") } else { format!("{attrs}nonisolated {text}") }
+                // A public async one says so: Xcode 26's Swift (6.3) does not see a function's default isolation from another
+                // module when it checks what a call sends, so a closure handed to it from the main actor is "sent" there.
+                let says_main =
+                    draws && f.is_async && text.starts_with("public ") && !attrs.contains("@MainActor");
+                if says_main {
+                    format!("{attrs}@MainActor {text}")
+                } else if draws {
+                    format!("{attrs}{text}")
+                } else {
+                    format!("{attrs}nonisolated {text}")
+                }
             }
             ItemKind::View(v) => self.view_decl(vis, v),
             ItemKind::Const(c) if self.environment_key(c).is_some() => {

@@ -31,3 +31,10 @@ func start(_ c: Counter) {
     print("bumped \(n)")
   }
 }
+
+/// Another module's caller hands it a closure from the main actor: it says it is the main actor's (Xcode 26's Swift does not see
+/// the module's default isolation there).
+@MainActor public func bumpEach(_ c: Counter, onCount: @escaping (Int) -> Void) async {
+  let n = await bump(c)
+  onCount(n)
+}
