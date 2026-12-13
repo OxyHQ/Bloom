@@ -1978,10 +1978,12 @@ The next video an app offers when this one ends (`Video(…).upNext(…)`): its 
 
 ### `struct VideoAction: Equatable`
 
-An app's action in a video's control bar (`Video(…).playerActions([…])`): its name and its glyph, a button beside play. A press, or the D-pad's centre on a TV, runs `.onPlayerAction { index in … }` with its place in the list (Replies beside a TV's player, a channel's page). The controls stay while one is pressed.  Video(url: clip.url).controls(.automatic) .playerActions([VideoAction(label: "Replies", icon: .chat3)]) .onPlayerAction { index in showReplies = true }
+An app's action in a video's control bar (`Video(…).playerActions([…])`): its name and its glyph, a button beside play. A press, or the D-pad's centre on a TV, runs `.onPlayerAction { index in … }` with its place in the list (a TV's Like, Replies, Repost, Share, Save and More). The controls stay while one is pressed. `count` is drawn beside the glyph (a like's "1.2K", already written as the app counts; none draws the glyph alone) and `on` is its state (liked, saved), drawn as the Button's selected paint and announced; the name is what assistive technology reads. On a TV the actions are a row the D-pad reaches with up from the paused picture.  Video(url: clip.url).controls(.automatic) .playerActions([ VideoAction(label: "Like", icon: liked ? .heartFill : .heart, count: "1.2K", on: liked), VideoAction(label: "Replies", icon: .chat3, count: "48"), ]) .onPlayerAction { index in act(index) }
 
 - `let label: String`
 - `let icon: Glyph`
+- `var count: String?`
+- `var on: Bool`
 
 ### `struct VideoCaption: Equatable`
 

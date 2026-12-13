@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (773). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (774). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its signature in Bloom (written from the spec by `compiler/scripts/generate-modifier-signatures.mjs`: arguments are positional, `_ name: Type`, and one that may be left out ends `= none`), and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -5615,7 +5615,7 @@ One of the end screen's videos pressed (`.onEndScreen { index in open(suggestion
 
 ### `playerActions`
 
-The app's actions in the video's control bar (`.playerActions([VideoAction(label: "Replies", icon: .chat3)])`), each a button beside play: on a TV, one press of right from it ([TV](tv.mdx) §4).
+The app's actions in the video's control bar (`.playerActions([VideoAction(label: "Like", icon: .heart, count: "1.2K", on: liked)])`), each a button beside play with its count beside its glyph and its state as the Button's selected paint: on a TV, the row up from the paused picture reaches ([TV](tv.mdx) §4).
 
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
@@ -5629,6 +5629,15 @@ One of the player's actions pressed (`.onPlayerAction { index in … }`), by its
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: a value
 - Signature: `.onPlayerAction(_ value: (Int) -> Void)`
+- Taken by: [video](bloom-language-nodes.mdx#video)
+
+### `playerShelf`
+
+What a TV's player shows under its chrome while it is paused (`.playerShelf { TVShelf(…) }`, the app's views: a row of other videos), which the D-pad reaches with down from the picture ([TV](tv.mdx) §4). Android's TV player; kept on the web and iOS.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: children (a builder)
+- Signature: `.playerShelf { … }`
 - Taken by: [video](bloom-language-nodes.mdx#video)
 
 ### `segments`

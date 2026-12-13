@@ -145,10 +145,15 @@ export const VIDEO_WORDS: Required<VideoLabels> = {
 };
 
 /** The next video the app offers when this one ends (`VideoUpNext(title:poster:)`). */
-/** An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`), beside play. */
+/**
+ * An app's action in the control bar (`VideoAction(label:icon:count:on:)`, `.playerActions([…])`), beside play: its name (what assistive
+ * technology reads), its glyph, the count drawn beside it and its state (liked, saved), the Button's selected paint.
+ */
 export interface VideoAction {
   readonly label: string;
   readonly icon: string;
+  readonly count?: string | null;
+  readonly on?: boolean;
 }
 
 export interface VideoUpNext {
@@ -279,6 +284,16 @@ function glyphButton(glyph: Value<string>, className: string) {
   call(b, 'style', 'glass');
   call(b, 'shape', 'circle');
   call(b, 'iconOnly', true);
+  return b;
+}
+
+/** An action with its count (`VideoAction(count:)`): its glyph and the count beside it, glass in its pill. */
+function countButton(glyph: string, count: string) {
+  const text = el('span', 'bl-video-action-count');
+  text.textContent = count;
+  const b = Button(Icon(glyph), text);
+  b.classList.add('bl-video-action');
+  call(b, 'style', 'glass');
   return b;
 }
 
@@ -818,7 +833,11 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   function drawActions(list: readonly VideoAction[]) {
     actions.replaceChildren(
       ...list.map((action, index) => {
-        const b = glyphButton(action.icon, 'bl-video-action');
+        const b =
+          action.count == null
+            ? glyphButton(action.icon, 'bl-video-action')
+            : countButton(action.icon, action.count);
+        call(b, 'selected', action.on === true);
         named(b, action.label);
         press(b, () => {
           goAction?.(index);

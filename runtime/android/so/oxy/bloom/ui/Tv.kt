@@ -214,15 +214,24 @@ internal fun tvExitMessages(locale: String): TvExitMessages =
   TV_EXIT_MESSAGES[locale.substringBefore('-').substringBefore('_').lowercase()] ?: TV_EXIT_MESSAGES.getValue("en")
 
 /** What a key of the remote does to the TV player (`docs/tv.mdx` §4). */
-internal enum class RemoteAction { playPause, play, pause, back, forward, previous, next, captions, show }
+internal enum class RemoteAction { playPause, play, pause, back, forward, previous, next, captions, actions, shelf, show }
 
 /**
  * The TV player's remote (`docs/tv.mdx` §4): what [keyCode] does, or none where the key is not the player's (the focus moves, the volume
- * changes, a control of the bar takes it). The media keys are the player's wherever its focus is; the D-pad only on the picture
- * ([onPicture]): the centre plays or pauses, left and right seek, and with the controls hidden up and down are the previous and next
- * videos (else they show the controls); with the controls shown, down goes into their bar.
+ * changes, a control of the chrome takes it). The media keys are the player's wherever its focus is; the D-pad only on the picture
+ * ([onPicture]): the centre plays or pauses, left and right seek. Up and down depend on whether it [playing]: playing, they are the
+ * queue's previous and next video (a vertical pager), or show the chrome where the app has none; paused, up goes to the app's actions
+ * ([hasActions]) and down to its shelf ([hasShelf]), or show the chrome where it has none.
  */
-internal fun remoteAction(keyCode: Int, onPicture: Boolean, shown: Boolean, hasPrevious: Boolean, hasNext: Boolean): RemoteAction? {
+internal fun remoteAction(
+  keyCode: Int,
+  onPicture: Boolean,
+  playing: Boolean,
+  hasPrevious: Boolean,
+  hasNext: Boolean,
+  hasActions: Boolean,
+  hasShelf: Boolean,
+): RemoteAction? {
   when (keyCode) {
     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> return RemoteAction.playPause
     KeyEvent.KEYCODE_MEDIA_PLAY -> return RemoteAction.play
@@ -238,10 +247,14 @@ internal fun remoteAction(keyCode: Int, onPicture: Boolean, shown: Boolean, hasP
     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> RemoteAction.playPause
     KeyEvent.KEYCODE_DPAD_LEFT -> RemoteAction.back
     KeyEvent.KEYCODE_DPAD_RIGHT -> RemoteAction.forward
-    KeyEvent.KEYCODE_DPAD_UP -> if (!shown && hasPrevious) RemoteAction.previous else RemoteAction.show
+    KeyEvent.KEYCODE_DPAD_UP -> when {
+      playing -> if (hasPrevious) RemoteAction.previous else RemoteAction.show
+      hasActions -> RemoteAction.actions
+      else -> RemoteAction.show
+    }
     KeyEvent.KEYCODE_DPAD_DOWN -> when {
-      shown -> null
-      hasNext -> RemoteAction.next
+      playing -> if (hasNext) RemoteAction.next else RemoteAction.show
+      hasShelf -> RemoteAction.shelf
       else -> RemoteAction.show
     }
     else -> null

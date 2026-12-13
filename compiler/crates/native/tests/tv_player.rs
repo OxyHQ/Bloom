@@ -1,7 +1,9 @@
 //! The TV player (`docs/tv.mdx` §4): in the TV host (`LocalTv`, which `BloomTvHost` provides) a `Video` with controls is driven by the
-//! remote. Its picture takes the focus; the centre plays or pauses, left and right seek ten seconds, and with the controls hidden up and
-//! down are the app's previous and next videos; the media keys work wherever the player's focus is; Back hides the controls before it
-//! leaves; and its media session is always on, its previous and next the app's. No emulator runs here, so the runtime's source holds it.
+//! remote, as a TV app's player for short and long videos. Its picture takes the focus; the centre plays or pauses, left and right seek
+//! ten seconds. Playing, up and down are the app's previous and next videos (a vertical pager, the next source sliding in from its side);
+//! paused, the chrome rises over the app's shelf (`.playerShelf`), up goes to its actions (`.playerActions`, each with its count and
+//! state) and down to the shelf. The media keys work wherever the player's focus is; Back closes the actions or the shelf, then the chrome,
+//! then leaves; and its media session is always on, its previous and next the app's. No emulator runs here, so the runtime's source holds it.
 
 use std::path::Path;
 
@@ -20,6 +22,9 @@ fn the_host_chooses_the_tv_player() {
     let video = runtime("Video.kt");
     assert!(video.contains("val remote = LocalTv.current && drawn"));
     assert!(video.contains("remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo"));
+    assert!(
+        video.contains("actions = playerActions.orEmpty(), onAction = onPlayerAction, shelf = playerShelf")
+    );
 }
 
 #[test]
@@ -32,31 +37,86 @@ fn the_remotes_keys_are_the_players() {
         "KeyEvent.KEYCODE_MEDIA_NEXT -> return if (hasNext) RemoteAction.next else null",
         "KeyEvent.KEYCODE_MEDIA_PREVIOUS -> return if (hasPrevious) RemoteAction.previous else null",
         "KeyEvent.KEYCODE_CAPTIONS -> return RemoteAction.captions",
-        // The D-pad only on the picture: a control of the bar keeps its own.
+        // The D-pad only on the picture: a control of the chrome keeps its own.
         "if (!onPicture) return null",
         "KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> RemoteAction.playPause",
         "KeyEvent.KEYCODE_DPAD_LEFT -> RemoteAction.back",
         "KeyEvent.KEYCODE_DPAD_RIGHT -> RemoteAction.forward",
-        "KeyEvent.KEYCODE_DPAD_UP -> if (!shown && hasPrevious) RemoteAction.previous else RemoteAction.show",
-        // Down: into the bar when it is shown, else the next video.
-        "shown -> null\n      hasNext -> RemoteAction.next",
+        // Playing, up and down page through the queue; paused, they reach the actions and the shelf.
+        "KeyEvent.KEYCODE_DPAD_UP -> when {\n      playing -> if (hasPrevious) RemoteAction.previous else RemoteAction.show\n      hasActions -> RemoteAction.actions",
+        "KeyEvent.KEYCODE_DPAD_DOWN -> when {\n      playing -> if (hasNext) RemoteAction.next else RemoteAction.show\n      hasShelf -> RemoteAction.shelf",
     ] {
         assert!(tv.contains(line), "Tv.kt: {line}");
     }
     let controls = runtime("VideoControls.kt");
-    assert!(controls.contains("remoteAction(code, onPicture, shown, onPrevious != null, onNext != null)"));
+    assert!(controls.contains(
+        "remoteAction(code, onPicture, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)"
+    ));
     assert!(controls.contains("RemoteAction.back -> seekTo(player.currentTime - SKIP_SECONDS)"));
-    // Back hides the controls first; the picture takes the focus as the player is drawn and as they hide.
-    assert!(controls.contains("BackHandler(enabled = shown && LocalBackInFront.current) { shown = false }"));
+    // Up from the paused picture focuses the first action, down the shelf (both inside the picture's bounds, so the keys go there).
+    assert!(controls.contains("RemoteAction.actions -> if (shown) runCatching { bar.requestFocus() }"));
+    assert!(controls.contains("RemoteAction.shelf -> if (shown) runCatching { shelfFocus.requestFocus() }"));
+    // From the actions down comes back to the picture; from the shelf's top, up does.
+    assert!(controls.contains("if (inActions && (up || code == android.view.KeyEvent.KEYCODE_DPAD_DOWN))"));
+    assert!(controls.contains(
+        "if (down && !focusManager.moveFocus(FocusDirection.Up)) runCatching { picture.requestFocus() }"
+    ));
     // Back is never a key that shows the controls: shown on its down, their handler would take its up, and Back would never leave.
     assert!(controls.contains(
         "if (code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_ESCAPE) return@onKeyEvent false"
     ));
+    assert!(controls.contains("LaunchedEffect(shown) { if (!shown) toPicture() }"));
+    // Playing again, the focus leaves the actions and the shelf for the picture.
     assert!(
-        controls.contains("LaunchedEffect(shown) { if (!shown) runCatching { picture.requestFocus() } }")
+        controls.contains("LaunchedEffect(playing) { if (playing && (inActions || inShelf)) toPicture() }")
     );
     // The TV's player is the whole screen: no full-screen button.
     assert!(controls.contains("if (!remote) {\n                    ChromeButton("));
+}
+
+#[test]
+fn back_closes_the_deepest_layer_first() {
+    let controls = runtime("VideoControls.kt");
+    let chrome =
+        controls.find("BackHandler(enabled = shown && front) { shown = false }").expect("the chrome's Back");
+    let layers = controls
+        .find("BackHandler(enabled = (inActions || inShelf) && front) { runCatching { picture.requestFocus() } }")
+        .expect("the actions' and the shelf's Back");
+    // The handler registered last answers first: the layers' after the chrome's.
+    assert!(layers > chrome);
+}
+
+#[test]
+fn paused_the_chrome_rises_over_the_shelf() {
+    let controls = runtime("VideoControls.kt");
+    assert!(
+        controls
+            .contains("if (!playing && !busy) TvPausedGlyph(words.play, Modifier.align(Alignment.Center))")
+    );
+    assert!(controls.contains("paused && shelf != null,"));
+    assert!(controls.contains("if (paused) TV_SCRIM_PAUSED else TV_SCRIM_PLAYING"));
+    // The actions' row and the shelf keep the D-pad's moves; a request for the focus elsewhere still leaves them.
+    assert_eq!(
+        controls.matches("onExit = { if (isDpadMove(requestedFocusDirection)) cancelFocusChange() }").count(),
+        2
+    );
+    // An action: its glyph and its count, selected while on, named for assistive technology.
+    assert!(controls.contains(
+        "data class VideoAction(val label: String, val icon: IconData, val count: String? = null, val on: Boolean = false)"
+    ));
+    assert!(controls.contains("selected = action.on,"));
+    assert!(controls.contains("iconOnly = count == null,"));
+    // No shadow anywhere in the chrome.
+    assert!(!controls.contains("shadow("));
+}
+
+#[test]
+fn a_turn_of_the_pager_slides_the_next_source_in() {
+    let video = runtime("Video.kt");
+    assert!(video.contains("val onPreviousVideo = onPreviousVideo?.let { go -> { turning = -1; go() } }"));
+    assert!(video.contains("val onNextVideo = onNextVideo?.let { go -> { turning = 1; go() } }"));
+    assert!(video.contains("Animatable(if (tv) turning.toFloat() else 0f)"));
+    assert!(video.contains("graphicsLayer { translationY = slide.value * size.height }"));
 }
 
 #[test]
@@ -71,10 +131,9 @@ fn the_tv_players_media_session_is_always_on() {
 #[test]
 fn the_tv_chrome_chooses_captions() {
     let controls = runtime("VideoControls.kt");
-    // Down from the picture goes into the bar when it has actions or captions: a film with tracks and no actions still reaches them.
-    assert!(controls.contains(
-        "if (onPicture && shown && (actions.isNotEmpty() || player.captions.isNotEmpty()) && code == android.view.KeyEvent.KEYCODE_DPAD_DOWN)"
-    ));
+    // Up from the paused picture reaches the row when it has actions or captions: a film with tracks and no actions still reaches them.
+    assert!(controls.contains("val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty()"));
+    assert!(controls.contains("onNext != null, actionsRow, shelf != null)"));
     // The chrome gets the tracks, the one on and the choice; its menu keeps the controls shown while it is open.
     assert!(
         controls.contains("captions = player.captions,\n              captionChoice = slot.captionChoice,")
@@ -82,10 +141,10 @@ fn the_tv_chrome_chooses_captions() {
     assert!(controls.contains("captionsOpen = menuBinding({ captionsOpen }) { captionsOpen = it },"));
     // Captions is a Button whose menu (the anchored panel on a TV, `Menu`) is Off, then each track; the first stop when there are no actions.
     assert!(controls.contains(
-        "if (captions.isNotEmpty()) {\n          val on = captions.getOrNull(captionChoice)\n          Menu("
+        "// Captions: the row's last stop (the first when there are no actions).\n          if (captions.isNotEmpty()) {\n            val on = captions.getOrNull(captionChoice)\n            Menu("
     ));
     assert!(controls.contains("modifier = (if (actions.isEmpty()) Modifier.focusRequester(bar) else Modifier).semantics { contentDescription = words.captions },"));
-    assert!(controls.contains("Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {\n              Item(words.captionsOff, tag = -1)"));
+    assert!(controls.contains("Section(selection = MenuSelection({ captionChoice }, { next: Int -> onCaption(next) })) {\n                Item(words.captionsOff, tag = -1)"));
     // On a TV a menu is always the anchored panel the D-pad moves through, never the engine's glass menu.
     assert!(
         runtime("Controls.kt")

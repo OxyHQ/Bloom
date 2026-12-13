@@ -136,26 +136,40 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 
 Bloom's `Video` (media3, Bloom's own Compose controls) gets a TV presentation, chosen by the host, not by the app: inside the TV host
 (`LocalTv`, which `BloomTvHost` provides) a `Video` with controls is the TV's player. The app draws it full-bleed; there is no
-full-screen button.
+full-screen button. It moves as a TV app's player for short and long videos (measured on one, D-pad only, 2026-12-13):
 
-- Its picture takes the focus as it is drawn and whenever the controls hide. The controls appear on any key and hide after a pause.
-  Center: play/pause; left/right: seek ±10 s; down: into the control bar (the actions, captions, quality), and up from it back to the
-  picture; with the controls hidden, up and down are the queue's previous and next (`.onPreviousVideo`, `.onNextVideo`), or show the
-  controls where the app has none.
-- Media keys, wherever the player's focus is: `PLAY_PAUSE`, `PLAY`, `PAUSE`, `FAST_FORWARD`, `REWIND`, `NEXT`, `PREVIOUS`, `CAPTIONS`; Back
-  hides the controls, then leaves. One table, `remoteAction` (`Tv.kt`).
+- **Playing:** the picture has the focus. Down is the next video and up the previous (`.onNextVideo`, `.onPreviousVideo`: a vertical pager
+  through the row or feed the video was opened from), with no chrome where the app has none. Left and right seek ±10 s; the centre
+  pauses. The chrome shows on any key and hides after a pause.
+- **The pager's turn:** the source the app gives after a turn slides in vertically from that side, over the picture's height (the next
+  from below, the previous from above; `VIDEO_PAGE_MS`, a screen's push), and any other source comes in place. The direction is the last
+  one asked through `.onNextVideo` or `.onPreviousVideo`, from the remote, the media session or picture in picture.
+- **Paused (the centre):** the chrome rises, a play glyph sits in the middle (a sign, never a stop of the focus), and the app's shelf
+  (`.playerShelf { … }`, a row of other videos) comes in under the chrome. Up from the picture goes to the app's actions, the first
+  focused; left and right move along them (never out of their row) and down comes back. Down from the picture goes to the shelf, one
+  focus group the D-pad never leaves; up from its top comes back. So down-to-next applies only while it plays; paused, the arrows reach
+  the actions and the shelf. Playing again, the focus goes back to the picture.
+- **Back** closes the deepest layer first: the actions or the shelf, then the chrome, then the screen leaves.
+- Media keys, wherever the player's focus is: `PLAY_PAUSE`, `PLAY`, `PAUSE`, `FAST_FORWARD`, `REWIND`, `NEXT`, `PREVIOUS`, `CAPTIONS`. One
+  table, `remoteAction` (`Tv.kt`), with the D-pad's up and down by whether it plays.
 - The `MediaSession` is always on for the TV player (the Assistant's "pause", "next", and the remote's media keys where the focus is
   elsewhere), not only with `.nowPlaying`; its previous and next are the app's.
-- **The TV's chrome** is not the phone's bar: at the picture's foot, inside the safe area, over a scrim, who posted it and what it says
-  (`.nowPlaying`: artwork, artist, title) at the leading side, the app's actions at the trailing side, and under them a thin progress
-  line between the two times. Nothing over the middle of the picture.
-- **The app's actions** are Bloom's Buttons in that chrome (`.playerActions([VideoAction(label:icon:)])`, `.onPlayerAction { index in }`;
-  beside play in every platform's bar): down from the picture goes to the first, right to the next. Mention's are Replies and the
-  author's channel.
-- **Captions** are the existing `VideoCaption` tracks (`.captions([…])`): when a video has them, the chrome's bar ends with Captions, a
-  Button naming the track on, whose menu (the anchored panel, §2) is Off and each track; down from the picture reaches it when the app has
-  no actions. The remote's `CAPTIONS` key turns them on and off. Up-next and chapters are the existing modifiers.
-- Held by `compiler/crates/native/tests/tv_player.rs`. Not run on a TV yet.
+- **The TV's chrome** is not the phone's bar: at the picture's foot, inside the safe area, over a scrim (reaching higher while paused), who
+  posted it and what it says (`.nowPlaying`: artwork, artist, title) at the leading side, the app's actions at the trailing side, and under
+  them a thin progress line between the two times. Nothing over the middle of the picture but the paused glyph. No shadows; theme tokens
+  and the media's tokens only.
+- **The app's actions** are Bloom's Buttons in that chrome (`.playerActions([VideoAction(label:icon:count:on:)])`,
+  `.onPlayerAction { index in }`; beside play in every platform's bar): each its glyph and its `count` beside it (already written as the
+  app counts; none draws the glyph alone, a circle), `on` as the Button's selected paint (liked, saved), the `label` what assistive
+  technology reads. A key's focus inverts the focused one in its pill. Mention's are Like, Replies, Repost, Share, Save and More.
+- **Captions** are the existing `VideoCaption` tracks (`.captions([…])`): when a video has them, the actions' row ends with Captions, a
+  Button naming the track on, whose menu (the anchored panel, §2) is Off and each track; up from the paused picture reaches the row when it
+  has actions or captions, and left and right move to it. The remote's `CAPTIONS` key turns them on and off.
+- **The shelf** (`.playerShelf { … }`) is the app's views, drawn from the safe area's leading edge to the screen's trailing one; Android's
+  TV player draws it, the web and iOS keep it (the web's with §7's spatial navigation, iOS's with tvOS).
+- Up-next and chapters are the existing modifiers.
+- Held by `compiler/crates/native/tests/tv_player.rs` (the keys, the layers, Back's order, the slide), the goldens (`video.bloom`) and
+  `compiler/crates/lang/tests/dom_video_player_shelf.rs`. Not run on a TV yet.
 
 ## 5. Sign-in
 
@@ -172,7 +186,7 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 | --- | --- |
 | The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge, 66 wide (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that opens over the page as a drawer with its labels when it has the focus, on the `slide` motion (200 ms), the page nearly hidden under it (a 90 % scrim); no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
 | Home (`app/index.tv.bloom`): shelves, each a titled row that scrolls sideways and is a focus section, under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait, opening in the TV's player), one per topic. The app starts on the first shelf's first card; a card's video plays muted in its place once the focus rests on it | Watch's reads (`descriptorFeedPage`, `GET /watch/history`, `videos`, `following_videos`, `topic\|…`), `TVShelf` (`components/Watch/TVShelf.tv.bloom`) on BloomUI's `MediaCard` |
-| The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen, with Replies and the author's channel as the bar's actions; Replies opens as a panel at its side while it plays; down with the bar hidden is the next video like it | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`; `WatchProgress` keeps the position |
+| The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen; playing, up and down page through the row or grid it was opened from (`TVQueue`), then the videos like it; paused, Like, Replies, Repost, Share (a QR of the post's address), Save and More (the channel) as its actions with their counts, and Explore more (the videos like it) as its shelf; Replies opens as a panel at its side | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`, the post's toggles (`PostEngagement`); `WatchProgress` keeps the position |
 | Search (`app/search/[[query]].tv.bloom`): the field across the top (the TV's own keyboard and voice search type into it too), BloomUI's `TVKeyboard` under it at the left, the suggestions at its right (the recent searches and the accounts that match, as pills), and the videos under them as a grid of six portrait tiles | `searchVideosPage`, `searchPeople`, the search history, `TVVideoGrid` |
 | Channel (`app/@[username]/(tabs)/_tabs.tv.bloom`, at `/@<handle>/watch`): a TV app's profile, the whole screen in the channel's colour: the head (handle, name, a bio that opens in place, the counts that open the followers and following, Follow, Share and More's menu, the picture), its tabs, which choose as the focus moves (BloomUI's `TVTabs`), and a grid of 2:3 tiles; the focus starts on the video the person came from, and Back goes to the first tile, then out | `profileByHandle`, the author's `videos` feed (`sort=popular`), `OxyFollowButton`, `.focused($on)` |
 | Sign-in | §5, in the page when the account is pressed signed out |
@@ -191,9 +205,10 @@ Taken now: the rail that widens on focus; titled rows that mix landscape videos 
 title, channel and age under a landscape card; a progress line on Continue watching; a ring and a small scale on the focused card and an
 inverted fill on the focused button; the player's chrome at the bottom over a scrim (channel, title, Like, Replies, Repost, Share, the
 progress with both times), shown on a key press and faded out after a pause to the picture alone; the row's name at the player's top; up and
-down in the player go to the row's next and previous video; Replies open as a panel at the side while the video plays; a card's video
-playing muted once the focus rests on it; the rows only partly on screen dimmed; Back walking back to the row's start, then to the rail,
-then asking before the app closes; the remote's Centre held opening a card (measured on a 1080p TV, 2026-12-13). Our words (Replies,
+down in the player go to the row's next and previous video while it plays; paused, the chrome rises over an "Explore more" shelf, up
+reaches the actions (Like first, a pill around the focused one) and down the shelf; Replies open as a panel at the side while the video
+plays; a card's video playing muted once the focus rests on it; the rows only partly on screen dimmed; Back walking back to the row's start,
+then to the rail, then asking before the app closes; the remote's Centre held opening a card (measured on a 1080p TV, 2026-12-13). Our words (Replies,
 never Comments), our colours, no copied branding.
 
 Later phases (each its own plan): **watching together** (the people you follow who liked or reposted the video as small avatars over it, and

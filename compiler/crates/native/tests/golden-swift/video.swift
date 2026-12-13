@@ -111,10 +111,16 @@ struct Watch: View {
     .onEndScreen { i in
       opened = opened + i
     }
-    .playerActions([VideoAction(label: "Replies", icon: .chat3)])
+    .playerActions([VideoAction(label: "Like", icon: .heartFill, count: "1.2K", on: true), VideoAction(label: "Replies", icon: .chat3, count: "48"), VideoAction(label: "Save", icon: .bookmark)])
     .onPlayerAction { i in
       opened = opened + i
     }
+    .playerShelf { HStack {
+      Text("Explore more")
+      Button("One") {
+        opened = opened + 1
+      }
+    } }
     .bloomAspectRatio(16.0 / 9.0)
   }
 
