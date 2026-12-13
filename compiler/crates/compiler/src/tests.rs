@@ -2,7 +2,7 @@ use crate::compile;
 
 const IMPORTS: &str =
     "import { HStack, Icon, Image, Text, VStack, view, defineTokens, regular, TopToolbar, Menu, Item } from '@oxy.so/bloom-language';
-import { GlyphMoreHorizFill } from '@oxy.so/bloom/icons/GlyphMoreHorizFill';
+import { GlyphMetaMorehorizontalpano } from '@oxy.so/bloom/icons/GlyphMetaMorehorizontalpano';
 ";
 
 fn compiled(body: &str) -> crate::Output {
@@ -51,10 +51,10 @@ fn module_scope_chains_already_run_once_and_are_left_alone() {
 #[test]
 fn a_dynamic_chain_keeps_its_runtime_parts_and_hoists_its_static_ones() {
     let output = compiled(
-        "export function Row(label) {\n  return VStack(Text(label), Icon(GlyphMoreHorizFill).size('md')).spacing('sm');\n}\n",
+        "export function Row(label) {\n  return VStack(Text(label), Icon(GlyphMetaMorehorizontalpano).size('md')).spacing('sm');\n}\n",
     );
     let code = output.code;
-    assert!(code.contains("const _bloomStatic0 = Icon(GlyphMoreHorizFill).size(\"md\");"), "{code}");
+    assert!(code.contains("const _bloomStatic0 = Icon(GlyphMetaMorehorizontalpano).size(\"md\");"), "{code}");
     assert!(code.contains("return VStack(Text(label), _bloomStatic0).spacing(\"sm\");"), "{code}");
 }
 
@@ -69,11 +69,12 @@ fn a_static_prefix_of_a_dynamic_chain_is_hoisted() {
 
 #[test]
 fn a_frozen_token_table_is_static_and_the_hoist_follows_its_declaration() {
-    let source = "export function Menu() {\n  return Icon(GlyphMoreHorizFill).size(row.iconSize.menu);\n}\nconst row = defineTokens({ iconSize: { menu: 18 } });\n";
+    let source = "export function Menu() {\n  return Icon(GlyphMetaMorehorizontalpano).size(row.iconSize.menu);\n}\nconst row = defineTokens({ iconSize: { menu: 18 } });\n";
     let code = compiled(source).code;
     let table = code.find("const row = defineTokens").unwrap();
-    let hoist =
-        code.find("const _bloomStatic0 = Icon(GlyphMoreHorizFill).size(row.iconSize.menu);").expect(&code);
+    let hoist = code
+        .find("const _bloomStatic0 = Icon(GlyphMetaMorehorizontalpano).size(row.iconSize.menu);")
+        .expect(&code);
     assert!(hoist > table, "declared after the table it reads:\n{code}");
 }
 
@@ -184,7 +185,7 @@ fn a_modifier_from_another_node_is_rejected() {
 
 #[test]
 fn per_node_scales_and_glass_are_checked() {
-    let output = compiled("export const x = () => Icon(GlyphMoreHorizFill).size('huge');\n");
+    let output = compiled("export const x = () => Icon(GlyphMetaMorehorizontalpano).size('huge');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown iconSize token 'huge' for .size()");
     let output = compiled("export const x = () => HStack().glass(regular.tint('primary', 'loud'));\n");
     assert_eq!(output.diagnostics[0].message, "Unknown glassOpacity token 'loud' for .tint()");
@@ -214,7 +215,7 @@ fn an_avatar_takes_a_diameter_past_its_rungs() {
     let output = compiled_with(names, "export const x = (f) => Avatar(f).size('xxl');\n");
     assert_eq!(output.diagnostics[0].message, "Unknown avatarSize token 'xxl' for .size()");
     // Another node's size written out is still its token.
-    let output = compiled("export const x = () => Icon(GlyphMoreHorizFill).size(64);\n");
+    let output = compiled("export const x = () => Icon(GlyphMetaMorehorizontalpano).size(64);\n");
     assert_eq!(output.diagnostics[0].message, ".size() takes iconSize tokens, not the number 64");
 }
 
@@ -449,11 +450,11 @@ fn the_platform_components_are_checked_against_the_spec() {
     assert_eq!(header.diagnostics[0].message, "Unknown titleDisplay token 'huge' for .titleDisplay()");
     // A menu row is not a view: it takes no box modifier.
     let row = compiled(
-        "export const M = (copy) => Menu(Icon(GlyphMoreHorizFill), Item('Copy').padding('md').onPress(copy));\n",
+        "export const M = (copy) => Menu(Icon(GlyphMetaMorehorizontalpano), Item('Copy').padding('md').onPress(copy));\n",
     );
     assert_eq!(row.diagnostics[0].message, "Item has no modifier .padding()");
     let fine = compiled(
-        "export const M = (copy) => Menu(Icon(GlyphMoreHorizFill), Item('Copy').icon(GlyphMoreHorizFill).onPress(copy)).label('More');\n",
+        "export const M = (copy) => Menu(Icon(GlyphMetaMorehorizontalpano), Item('Copy').icon(GlyphMetaMorehorizontalpano).onPress(copy)).label('More');\n",
     );
     assert!(fine.diagnostics.is_empty(), "{:?}", fine.diagnostics.first().map(|d| &d.message));
 }
@@ -3820,7 +3821,7 @@ fn a_dialog_hears_it_has_finished_closing() {
 #[test]
 fn a_menu_row_sizes_and_inks_its_own_glyph() {
     let ok = compiled(
-        "export const x = () => Menu(Text('More'), Item('Copy').icon(GlyphMoreHorizFill).iconSize('22').iconForeground('primary'));\n",
+        "export const x = () => Menu(Text('More'), Item('Copy').icon(GlyphMetaMorehorizontalpano).iconSize('22').iconForeground('primary'));\n",
     );
     assert!(ok.diagnostics.is_empty(), "{:?}", ok.diagnostics);
     let output = compiled("export const x = () => Item('Copy').iconSize('23');\n");

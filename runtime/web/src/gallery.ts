@@ -21,7 +21,7 @@
 
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
-import { GlyphArrowBack, GlyphArrowForward, GlyphPublish } from './glyphs';
+import { GlyphMetaFbArrowleft, GlyphMetaFbArrowright, GlyphPublish } from './glyphs';
 import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
@@ -448,8 +448,8 @@ function present(
   caption.appendChild(captionText);
 
   const arrows = el('div', 'bl-gallery-arrows');
-  const previous = chromeButton(GlyphArrowBack, labels.previous, 'bl-gallery-arrow');
-  const next = chromeButton(GlyphArrowForward, labels.next, 'bl-gallery-arrow');
+  const previous = chromeButton(GlyphMetaFbArrowleft, labels.previous, 'bl-gallery-arrow');
+  const next = chromeButton(GlyphMetaFbArrowright, labels.next, 'bl-gallery-arrow');
   previous.addEventListener('click', () => pageTo(active - 1));
   next.addEventListener('click', () => pageTo(active + 1));
   arrows.append(previous, next);

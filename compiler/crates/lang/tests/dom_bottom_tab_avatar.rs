@@ -56,7 +56,7 @@ public struct Bar: View {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
     // Home: its glyph and its filled one, nothing after.
-    assert!(js.contains("\"Home\", \"index\", GlyphHome, GlyphHomeFill)"), "{js}");
+    assert!(js.contains("\"Home\", \"index\", GlyphMetaHomeprism, GlyphMetaHomeprismFill)"), "{js}");
     // Profile: its glyphs, no badge, and the picture as a getter over the observable.
     assert!(
         js.contains(

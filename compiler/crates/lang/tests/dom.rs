@@ -426,7 +426,7 @@ fn mention_batch_ones_controls_draw() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // A glyph is the DOM's own table's path, never Bloom's React component, written in the module that draws it (the glyphs the file
     // draws and the one it imports itself alike): the bundler keeps it with the views that draw it, never in the chunk every page loads.
-    assert!(out.code.lines().any(|l| l.starts_with("const GlyphArrowForward = \"M")), "{}", out.code);
+    assert!(out.code.lines().any(|l| l.starts_with("const GlyphMetaFbArrowright = \"M")), "{}", out.code);
     assert!(!out.code.contains("from \"@oxy.so/bloom-language/dom/glyphs\""), "{}", out.code);
     for node in [
         "SettingsSection(",
@@ -434,7 +434,7 @@ fn mention_batch_ones_controls_draw() {
         "Admonition(",
         "Checkbox(",
         "m$liveRegion(",
-        "Icon(GlyphArrowForward)",
+        "Icon(GlyphMetaFbArrowright)",
     ] {
         assert!(out.code.contains(node), "{node}: {}", out.code);
     }
@@ -1760,7 +1760,7 @@ fn a_hover_wash_plays_over_a_motion() {
 /// A glyph's path is written in the module that draws it, once, and a name the table does not hold is still imported (never dropped).
 #[test]
 fn glyph_paths_travel_with_their_module() {
-    assert!(bloom_lang::dom_runtime::glyph_path("GlyphEdit").is_some_and(|p| p.starts_with("\"M")));
+    assert!(bloom_lang::dom_runtime::glyph_path("GlyphMetaEditprism").is_some_and(|p| p.starts_with("\"M")));
     assert!(bloom_lang::dom_runtime::glyph_path("GlyphNoSuchGlyph").is_none());
 }
 
@@ -1773,12 +1773,12 @@ fn a_module_carries_only_the_glyphs_it_draws() {
         package("glyphs_shaken", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
     let out = build(&root, "Sources/Settings/Row.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    // A glyph a module draws is written in it once, as `const GlyphFavorite = "M…";`.
+    // A glyph a module draws is written in it once, as `const GlyphMetaHeartpano = "M…";`.
     let written = |glyph: &str| out.code.lines().any(|l| l.starts_with(&format!("const {glyph} = \"M")));
-    for drawn in ["GlyphFavorite", "GlyphVerifiedFill"] {
+    for drawn in ["GlyphMetaHeartpano", "GlyphMetaVerified"] {
         assert!(written(drawn), "{drawn} is not written in the module: {}", out.code);
     }
-    for other in ["GlyphFavoriteFill", "GlyphIosShare", "GlyphVerified"] {
+    for other in ["GlyphMetaHeartpanoFill", "GlyphIosShare", "GlyphVerified"] {
         assert!(!written(other), "{other} travels with a module that does not draw it: {}", out.code);
     }
     assert!(

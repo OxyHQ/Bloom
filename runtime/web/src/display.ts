@@ -10,7 +10,7 @@ import { loadPicture } from './media-first-paint';
 import { bind, bindClass, type Child, doc, el, insert, variant } from './core';
 import { pinFrame } from './card-frame';
 import { AVATAR_SIZES } from './agent-avatar';
-import { GlyphClose, GlyphVerifiedFill } from './glyphs';
+import { GlyphMetaFbCross, GlyphMetaVerified } from './glyphs';
 import { Button, Icon, own, type BloomElement } from './nodes';
 import { color, m$shape, m$size, m$style, m$tint } from './modifiers';
 import { $v, type Value, callback } from './reactive';
@@ -180,7 +180,7 @@ export function Chip(...children: Child[]): BloomElement {
     onClose: (given: () => unknown) => {
       const action = callback(given) ?? (() => undefined);
       const close = m$shape(
-        m$size(m$style(Button(glyph(GlyphClose, 'xs')), 'plain'), 'compact'),
+        m$size(m$style(Button(glyph(GlyphMetaFbCross, 'xs')), 'plain'), 'compact'),
         'circle',
       );
       close.classList.add('bl-chip-close', 'bl-button-icon-only');
@@ -395,7 +395,7 @@ export function Avatar(
         e.querySelector(':scope > .bl-avatar-verified')?.remove();
         if (!on) return;
         const badge = el('span', 'bl-avatar-verified');
-        badge.appendChild(glyph(GlyphVerifiedFill, 'xs'));
+        badge.appendChild(glyph(GlyphMetaVerified, 'xs'));
         e.appendChild(badge);
       }),
     presence: (v: Value<string | null | undefined>) =>

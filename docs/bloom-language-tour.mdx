@@ -20,13 +20,13 @@ body runs as a React component, so it may call hooks.
 
 ```tsx check
 import { HStack, Icon, Spacer, Text, VStack, view } from '@oxy.so/bloom-language';
-import { GlyphChevronRight } from '@oxy.so/bloom/icons/GlyphChevronRight';
+import { GlyphMetaChevronrightpano } from '@oxy.so/bloom/icons/GlyphMetaChevronrightpano';
 
 export const SettingRow = view(function SettingRow({ title, value }: { title: string; value: string }) {
   return HStack(
     VStack(Text(title).font('body'), Text(value).font('caption-1').foreground('muted')).spacing('2xs'),
     Spacer(),
-    Icon(GlyphChevronRight).size('sm').foreground('muted'),
+    Icon(GlyphMetaChevronrightpano).size('sm').foreground('muted'),
   )
     .spacing('sm')
     .padding('md');
@@ -278,7 +278,7 @@ import {
   Fill,
 } from '@oxy.so/bloom-language';
 import { ViewThatFits } from '@oxy.so/bloom-language/view-that-fits';
-import { GlyphClose } from '@oxy.so/bloom/icons/GlyphClose';
+import { GlyphMetaFbCross } from '@oxy.so/bloom/icons/GlyphMetaFbCross';
 
 export const header = HStack(Avatar('https://example.com/a.png').size('md'), Text('Ana Lima'))
   .justify('between')
@@ -296,7 +296,7 @@ export const avatarWithCount = Avatar('https://example.com/a.png')
 
 export const card = ZStack(Fill().background('mutedFill'), Text('Over the fill'))
   .alignment('bottom-leading')
-  .overlay(Button(Icon(GlyphClose)).label('Close'), 'top-trailing');
+  .overlay(Button(Icon(GlyphMetaFbCross)).label('Close'), 'top-trailing');
 
 export const progress = ViewThatFits('horizontal', Text('12 of 40 done'), Text('12/40'));
 ```
@@ -421,7 +421,7 @@ import { useState } from 'react';
 import { Button, Icon, Item, Text, toast } from '@oxy.so/bloom-language';
 import { ConfirmationDialog } from '@oxy.so/bloom-language/confirmation-dialog';
 import { Alert, Dialog, Popover } from '@oxy.so/bloom-language/overlays';
-import { GlyphInfo } from '@oxy.so/bloom/icons/GlyphInfo';
+import { GlyphMetaInfopano } from '@oxy.so/bloom/icons/GlyphMetaInfopano';
 
 export function DeleteButton({ remove }: { remove: () => void }) {
   const confirming = useState(false);
@@ -443,7 +443,7 @@ export function ShareButton() {
 }
 
 export function Details({ summary }: { summary: string }) {
-  return Button(Icon(GlyphInfo))
+  return Button(Icon(GlyphMetaInfopano))
     .shape('circle')
     .label('Details')
     .popover(useState(false), Popover(Text(summary)).label('Details').side('bottom', 'end'));
@@ -483,10 +483,10 @@ import {
   useMappedValue,
   useMotionValue,
 } from '@oxy.so/bloom-language';
-import { GlyphFavorite } from '@oxy.so/bloom/icons/GlyphFavorite';
+import { GlyphMetaHeartpano } from '@oxy.so/bloom/icons/GlyphMetaHeartpano';
 
 export function Like({ liked, toggle }: { liked: boolean; toggle: () => void }) {
-  return Button(Icon(GlyphFavorite))
+  return Button(Icon(GlyphMetaHeartpano))
     .label('Like')
     .scale(liked ? 'swell' : 'full')
     .animation('pop', liked)

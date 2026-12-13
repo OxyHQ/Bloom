@@ -36,7 +36,7 @@ you.
   each set in its own order (`xs`, `sm`, `md`…) with the token it compiles to (`xxl` is `"2xl"`); inside a 0.x
   string too (`.padding("md")`).
 - **Icons** where a glyph goes: `Icon(.heart)`, `.icon(.robot2)`, `Label("Likes", icon: .heart)`,
-  `Tab(…, icon: "home")`, each with its glyph (`GlyphFavorite`).
+  `Tab(…, icon: "home")`, each with its glyph (`GlyphMetaHeartpano`).
 - **Routes**: `Route.` lists the cases with their values and inserts them to fill in (`Route.p(id: ▢)`),
   from the file routes of `app/` or a hand-written `Routable` enum.
 - **Names of the package's other modules**: a public view, type or function of a module the file does

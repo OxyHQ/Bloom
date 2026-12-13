@@ -4,7 +4,7 @@
 // (`PortableComposer`'s `above`, `outside` and `recordingRow` slots).
 
 import { el } from './core';
-import { GlyphArrowUpward, GlyphClose, GlyphDescription } from './glyphs';
+import { GlyphArrowUpward, GlyphMetaFbCross, GlyphMetaDocumentpano } from './glyphs';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$onPress, m$shape, m$size, m$style } from './modifiers';
 
@@ -46,7 +46,7 @@ export function ComposerTiles(
       holder.appendChild(img);
     } else {
       holder.classList.add('bl-composer-tile-file');
-      holder.appendChild(m$size(Icon(GlyphDescription), 'sm'));
+      holder.appendChild(m$size(Icon(GlyphMetaDocumentpano), 'sm'));
       const name = el('span', 'bl-composer-tile-name');
       name.textContent = tile.name;
       holder.appendChild(name);
@@ -55,7 +55,7 @@ export function ComposerTiles(
       // Bloom's Button (ADR 0015): a compact glass circle over the tile.
       const remove = m$iconOnly(
         m$shape(
-          m$size(m$style(Button(m$size(Icon(GlyphClose), 'xs')), 'glass'), 'compact'),
+          m$size(m$style(Button(m$size(Icon(GlyphMetaFbCross), 'xs')), 'glass'), 'compact'),
           'circle',
         ),
       );
@@ -175,7 +175,7 @@ export function ComposerRecordingRow(
   };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(wave);
   row.append(
-    disc(labels.cancel, Icon(GlyphClose), handlers.onCancel),
+    disc(labels.cancel, Icon(GlyphMetaFbCross), handlers.onCancel),
     wave,
     disc(
       labels.stop,

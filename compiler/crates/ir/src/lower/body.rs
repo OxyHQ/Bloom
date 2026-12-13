@@ -1928,7 +1928,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 r
             }
             LocalKind::ModuleConst => self.global_read(fx, &local.name.clone(), k, span),
-            // An imported icon or component the native runtime draws (`GlyphFavoriteFill`).
+            // An imported icon or component the native runtime draws (`GlyphMetaHeartpanoFill`).
             LocalKind::Component { .. } => {
                 let name = local.name.clone();
                 self.call_native(fx, &format!("ui.component.{name}"), &[], Some(Kind::R))

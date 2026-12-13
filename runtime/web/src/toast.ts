@@ -20,10 +20,10 @@
 //   that is there), above every surface (a modal's too: the region is exempt from the overlay's inertness).
 
 import {
-  GlyphWarningFill,
+  GlyphMetaWarning,
   GlyphCheckCircleFill,
-  GlyphClose,
-  GlyphErrorFill,
+  GlyphMetaFbCross,
+  GlyphMetaErrorFill,
   GlyphInfoFill,
 } from './glyphs';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
@@ -57,8 +57,8 @@ const VISIBLE = 3;
 
 const GLYPHS: Readonly<Record<string, string>> = {
   success: GlyphCheckCircleFill,
-  error: GlyphErrorFill,
-  warning: GlyphWarningFill,
+  error: GlyphMetaErrorFill,
+  warning: GlyphMetaWarning,
   info: GlyphInfoFill,
 };
 
@@ -192,7 +192,7 @@ function fill(entry: Entry): void {
   }
   if (options.dismissible !== false) {
     const close = m$iconOnly(
-      m$shape(m$size(m$style(Button(glyph(GlyphClose, 16)), 'plain'), 'compact'), 'circle'),
+      m$shape(m$size(m$style(Button(glyph(GlyphMetaFbCross, 16)), 'plain'), 'compact'), 'circle'),
     );
     close.classList.add('bl-toast-close');
     close.setAttribute('aria-label', TEXT_FIELD_WORDS.close);

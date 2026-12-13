@@ -531,7 +531,7 @@ pub fn token_at(text: &str, start: usize) -> Option<(&'static str, &'static str)
     })
 }
 
-/// Every name of Bloom's icon set a `.bloom` file writes (`heart`, `heartFill`, `like`), with its glyph (`GlyphFavorite`): the set's
+/// Every name of Bloom's icon set a `.bloom` file writes (`heart`, `heartFill`, `like`), with its glyph (`GlyphMetaHeartpano`): the set's
 /// own table, less the old `<name>Line` spellings of an outline.
 fn icon_names() -> Vec<(String, &'static str)> {
     let names = bloom_lang::icons::NAMES;
@@ -828,7 +828,7 @@ mod tests {
         let (text, offset) = at("Icon(.|)");
         let items = shorthand_items(&shorthand_argument(&text, offset - 1).unwrap());
         let heart = items.iter().find(|i| i.label == "heart").expect("heart");
-        assert_eq!(heart.detail.as_deref(), Some("GlyphFavorite"));
+        assert_eq!(heart.detail.as_deref(), Some("GlyphMetaHeartpano"));
         assert!(!labels(&items).contains(&"heartLine"), "the old outline spelling is not offered");
         assert!(labels(&items).contains(&"heartFill"));
         let (text, offset) = at("Button(\"a\").icon(.|)");
