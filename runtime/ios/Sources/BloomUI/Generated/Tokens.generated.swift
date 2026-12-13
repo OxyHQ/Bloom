@@ -93,6 +93,7 @@ public enum Tokens {
     "2xl": .points(24),
     "3xl": .points(32),
     "4xl": .points(40),
+    "4xlPlus": .points(48),
     "5xl": .points(60),
     "full": .fraction(1),
     "1/2": .fraction(0.5),
@@ -4232,6 +4233,7 @@ extension Tokens.Length {
   public static let xxl = Tokens.Length(token: "2xl", measure: .points(24))
   public static let xxxl = Tokens.Length(token: "3xl", measure: .points(32))
   public static let xxxxl = Tokens.Length(token: "4xl", measure: .points(40))
+  public static let xxxxlPlus = Tokens.Length(token: "4xlPlus", measure: .points(48))
   public static let xxxxxl = Tokens.Length(token: "5xl", measure: .points(60))
   public static let full = Tokens.Length(token: "full", measure: .fraction(1))
   public static let fit = Tokens.Length(token: "fit", measure: .fit)

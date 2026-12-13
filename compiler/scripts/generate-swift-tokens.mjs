@@ -24,10 +24,10 @@ const swiftTokensPath = join(
 );
 const check = process.argv.includes('--check');
 
-/** `2xl` → `xxl`, `caption-1` → `caption1`, `top-leading` → `topLeading`; `null` for a token
+/** `2xl` → `xxl`, `4xlPlus` → `xxxxlPlus`, `caption-1` → `caption1`, `top-leading` → `topLeading`; `null` for a token
  * with no Swift name (a number, a CSS value). */
 export function swiftName(token) {
-  let name = token.replace(/^(\d)x([ls])\b/, (_, n, end) => 'x'.repeat(Number(n)) + end);
+  let name = token.replace(/^(\d)x([ls])(?![a-z0-9])/, (_, n, end) => 'x'.repeat(Number(n)) + end);
   name = name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
   return /^[a-z][A-Za-z0-9]*$/.test(name) ? name : null;
 }

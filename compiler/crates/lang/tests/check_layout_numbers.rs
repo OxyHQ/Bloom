@@ -82,6 +82,9 @@ fn a_number_between_the_steps_names_the_nearest_step_and_rewrites_to_it() {
         (".padding(.vertical, \"13\")", "B0511", ".mdPlus"),
         (".padding(.top, \"-10\")", "B0511", "\"-smPlus\""),
         (".padding(.bottom, \"64\")", "B0511", ".xxxxxl"),
+        // 48, the rung between 40 and 60 (a page's foot), is a step of its own.
+        (".padding(.bottom, \"50\")", "B0511", ".xxxxlPlus"),
+        (".padding(.bottom, \"44\")", "B0511", ".xxxxlPlus"),
         // Halfway between two steps, the larger.
         (".padding(.all, \"3\")", "B0511", ".xs"),
         (".corner(\"15\")", "B0511", ".lg"),
@@ -97,6 +100,8 @@ fn a_step_a_computed_number_and_a_size_are_not_reported() {
     for chain in [
         ".padding(.horizontal, .xsPlus)",
         ".padding(.vertical, \"mdPlus\")",
+        ".padding(.bottom, .xxxxlPlus)",
+        ".padding(.bottom, \"4xlPlus\")",
         ".corner(.smPlus)",
         ".frame(width: \"320\")",
         ".padding(.leading, 2.0 * 16.0)",

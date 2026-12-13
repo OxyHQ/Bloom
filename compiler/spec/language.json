@@ -10,7 +10,7 @@
   ],
   "scales": {
     "space": {
-      "$comment": "Bloom's one spacing scale, on a 4-point grid: none 0, 2xs 2, xs 4, xsPlus 6, sm 8, smPlus 10, md 12, mdPlus 14, lg 16, xl 20, 2xl 24, 3xl 32, 4xl 40, 5xl 60. The three Plus steps are the half-steps the apps need (halfway to the next step); 2xs is the half-step below xs. Padding, a stack's spacing, gaps and insets take a step (or a computed number, or an app's defineTokens name); a numeric token ('13') there is an error that names the nearest step (B0511). The numeric tokens after the steps are sizes (a frame's width, a toolbar's height), which the steps do not reach. The corner scale has the same steps up to 2xl, so a corner inside a padding is the outer corner less the padding, a step itself (concentric: lg less xs is md).",
+      "$comment": "Bloom's one spacing scale, on a 4-point grid: none 0, 2xs 2, xs 4, xsPlus 6, sm 8, smPlus 10, md 12, mdPlus 14, lg 16, xl 20, 2xl 24, 3xl 32, 4xl 40, 4xlPlus 48, 5xl 60. The three Plus steps up to mdPlus are the half-steps the apps need (halfway to the next step); 4xlPlus is the 8-point rung between 4xl and 5xl (a page's foot); 2xs is the half-step below xs. Padding, a stack's spacing, gaps and insets take a step (or a computed number, or an app's defineTokens name); a numeric token ('13') there is an error that names the nearest step (B0511). The numeric tokens after the steps are sizes (a frame's width, a toolbar's height), which the steps do not reach. The corner scale has the same steps up to 2xl, so a corner inside a padding is the outer corner less the padding, a step itself (concentric: lg less xs is md).",
       "none": 0,
       "2xs": 2,
       "xs": 4,
@@ -24,6 +24,7 @@
       "2xl": 24,
       "3xl": 32,
       "4xl": 40,
+      "4xlPlus": 48,
       "5xl": 60,
       "1": 1,
       "3": 3,
