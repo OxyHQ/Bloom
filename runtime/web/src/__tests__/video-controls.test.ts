@@ -305,7 +305,7 @@ test('the sleep timer pauses the video when its minutes run out, and set to the 
   q.dispose();
 });
 
-test('the controls hide 3 s after it plays and stay while it is paused; a tap on the picture plays or pauses and shows them', () => {
+test('the controls hide 3 s after it plays and stay while it is paused; a click on the picture plays or pauses and shows them', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);
   expect(p.chrome().hasAttribute('data-hidden')).toBe(false);
@@ -314,7 +314,7 @@ test('the controls hide 3 s after it plays and stay while it is paused; a tap on
   expect(p.chrome().hasAttribute('data-hidden')).toBe(false);
   jest.advanceTimersByTime(200);
   expect(p.chrome().hasAttribute('data-hidden')).toBe(true);
-  // A click (a mouse, or a touch in the middle third) pauses it at once and shows the controls, which stay while it is paused.
+  // A mouse's click pauses it at once and shows the controls, which stay while it is paused.
   p.root.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   expect(model.isPlaying).toBe(false);
   expect(p.chrome().hasAttribute('data-hidden')).toBe(false);
@@ -325,17 +325,39 @@ test('the controls hide 3 s after it plays and stay while it is paused; a tap on
   p.dispose();
 });
 
-test("a touch on a side third plays or pauses after the double tap's moment; a double click is full screen", () => {
+test("a touch shows the controls or hides them, never plays or pauses; on a side third after the double tap's moment", () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);
   p.root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 200 }) as DOMRect;
-  const down = new MouseEvent('pointerdown', { bubbles: true });
-  Object.defineProperty(down, 'pointerType', { value: 'touch' });
-  p.root.dispatchEvent(down);
-  p.root.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 20 }));
-  expect(model.isPlaying).toBe(false);
-  jest.advanceTimersByTime(350);
+  const tap = (x: number) => {
+    const down = new MouseEvent('pointerdown', { bubbles: true });
+    Object.defineProperty(down, 'pointerType', { value: 'touch' });
+    p.root.dispatchEvent(down);
+    p.root.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x }));
+  };
+  p.play().click();
+  jest.advanceTimersByTime(3100);
+  expect(p.chrome().hasAttribute('data-hidden')).toBe(true);
+  // The first tap in the middle shows the controls at once; it plays on.
+  tap(150);
+  expect(p.chrome().hasAttribute('data-hidden')).toBe(false);
   expect(model.isPlaying).toBe(true);
+  // A tap while they show hides them.
+  tap(150);
+  expect(p.chrome().hasAttribute('data-hidden')).toBe(true);
+  expect(model.isPlaying).toBe(true);
+  // On a side third, after the double tap's moment.
+  tap(20);
+  expect(p.chrome().hasAttribute('data-hidden')).toBe(true);
+  jest.advanceTimersByTime(350);
+  expect(p.chrome().hasAttribute('data-hidden')).toBe(false);
+  expect(model.isPlaying).toBe(true);
+  p.dispose();
+});
+
+test('a double click is full screen', () => {
+  const model = new Model('https://x/a.mp4');
+  const p = player(model);
   let asked = 0;
   p.root.requestFullscreen = () => {
     asked++;
@@ -420,7 +442,7 @@ function finishBusy(p: ReturnType<typeof player>, video: HTMLVideoElement) {
   p.dispose();
 }
 
-test('nothing stays in the middle at rest or paused; a tap or a key pulses the glyph of what it did for a moment', () => {
+test('nothing stays in the middle at rest or paused; a click or a key pulses the glyph of what it did for a moment', () => {
   const model = new Model('https://x/a.mp4');
   const p = player(model);
   const big = p.q<HTMLButtonElement>('.bl-video-center-play');

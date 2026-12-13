@@ -346,3 +346,15 @@ fn hiding_the_chrome_keeps_the_focus() {
     // A menu open, or the author's card, keeps it shown.
     assert!(controls.contains("if (shown && playing && scrub == null && menus == 0 && !cardOpen) {"));
 }
+
+#[test]
+fn a_tap_on_the_phones_picture_shows_or_hides_the_controls() {
+    // Every phone player's: the first tap shows the controls, a tap while they show hides them; the play island pauses, never the
+    // picture (a tap paused the video while the player's own description said it showed the controls).
+    let controls = runtime("VideoControls.kt");
+    let tap = &controls[controls.find("awaitEachGesture {").expect("the picture's tap")..];
+    let tap = &tap[..tap.find("  ) {").expect("the picture's box")];
+    assert!(tap.contains("if (side == 0) {\n          shown = !shown"));
+    assert!(tap.contains("} else {\n          shown = !shown\n        }"));
+    assert!(!tap.contains("togglePlay()"), "a tap on the picture never plays or pauses");
+}

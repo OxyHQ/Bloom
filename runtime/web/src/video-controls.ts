@@ -19,11 +19,11 @@
 //               time, the chapter pill (from 360), settings and full screen; the islands are 44 under touch.
 //
 // The controls show while it is paused and hide 3 s after it plays or after the last touch of them; a tap on the picture shows or
-// hides them, the pointer over it (a mouse) shows them. A double tap on the picture's left or right third skips ten seconds back
+// hides them (a touch never plays or pauses: the play island does), a mouse's click plays or pauses, the pointer over it shows them. A double tap on the picture's left or right third skips ten seconds back
 // or forward. With focus in the player: Space and K play or pause, ← and → skip ten seconds, F is full screen, M mutes, C turns
 // the captions on or off and I is picture in picture; each button's hint names its key as the platform writes it (`chord.ts`).
 // In the middle of the picture nothing stays but Bloom's spinner while it waits for data (after 400 ms, so a quick load never flashes
-// it): a tap or a key pulses the glyph of what it did there for a moment (YouTube's), and once it has played to its end the kit's round
+// it): a mouse's click or a key pulses the glyph of what it did there for a moment (YouTube's), and once it has played to its end the kit's round
 // button is the replay. The browser offers no cast here: its Remote Playback
 // needs the element's own cast button over the picture, which Bloom keeps off. Layout is flow: the chrome is a layer of the
 // video's grid, the foot a column at its end.
@@ -207,7 +207,7 @@ const SEEK_SETTLE_MS = 300;
 const DOUBLE_TAP_MS = 300;
 /** How long it waits for data before Bloom's spinner shows (a quick load never flashes it). */
 export const BUSY_DELAY_MS = 400;
-/** How long the middle's play or pause glyph pulses after a tap or a key. */
+/** How long the middle's play or pause glyph pulses after a click or a key. */
 export const PULSE_MS = 450;
 /** What a skip, a double tap and an arrow key move by. */
 export const SKIP_SECONDS = 10;
@@ -860,7 +860,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   toolbar.append(play, actions, sound, time, chapterMenu);
   call(toolbar, 'toolbar', tools);
   foot.append(progress.node, toolbar);
-  // The pulse: a play or pause glyph on a dark disc in the middle, out of reach, played once by a tap or a key (`pulseOnce`).
+  // The pulse: a play or pause glyph on a dark disc in the middle, out of reach, played once by a click or a key (`pulseOnce`).
   const pulse = el('div', 'bl-video-pulse');
   pulse.hidden = true;
   pulse.setAttribute('aria-hidden', 'true');
@@ -1287,15 +1287,16 @@ export function videoChrome(host: ChromeHost): VideoChrome {
   // The foot's room between the islands is the controls', not the picture.
   foot.addEventListener('click', (event) => event.stopPropagation());
 
-  // A tap on the picture plays or pauses it and shows the controls (a moment, while it plays). Under touch a double tap on a side third
-  // skips ten seconds: a tap there waits the double tap's moment before it plays or pauses, a tap in the middle never waits. A mouse's
-  // double click is full screen (YouTube's).
+  // A mouse's click on the picture plays or pauses it and shows the controls (a moment, while it plays); its double click is full screen
+  // (YouTube's). A touch shows the controls, or hides them when they show (every phone player's: the play island pauses, never the
+  // picture), and a double tap on a side third skips ten seconds: a tap there waits the double tap's moment, a tap in the middle never waits.
   let pendingTap: { at: number; side: -1 | 1; timer: ReturnType<typeof setTimeout> } | null = null;
   let lastPointer = '';
-  const tapPlay = () => {
+  const clickPlay = () => {
     togglePlayPulse();
     setShown(true);
   };
+  const tapChrome = () => setShown(!shown);
   const onClick = (event: MouseEvent) => {
     if (failed || upNextShown() || !endLayer.hidden) return;
     // A control laid over the picture (an app's own button) takes its tap: the video neither plays nor pauses (`inner-press.ts`).
@@ -1310,7 +1311,8 @@ export function videoChrome(host: ChromeHost): VideoChrome {
         clearTimeout(pendingTap.timer);
         pendingTap = null;
       }
-      tapPlay();
+      if (touch) tapChrome();
+      else clickPlay();
       return;
     }
     if (pendingTap && pendingTap.side === side && now - pendingTap.at < DOUBLE_TAP_MS) {
@@ -1326,7 +1328,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
       side,
       timer: setTimeout(() => {
         pendingTap = null;
-        tapPlay();
+        tapChrome();
       }, DOUBLE_TAP_MS),
     };
   };
