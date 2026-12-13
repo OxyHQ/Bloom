@@ -29,7 +29,10 @@ No component paints its own background, blur or rim outside these, and nothing c
 
 Android's recipe from before 2026-12-10, its numbers in `spec.glass` (light and dark), generated into the web's `--glass-*` tokens per
 scheme (and per `.colorScope`) by `runtime/web/scripts/dom/generate.ts`: the backdrop blurred 5 dp, saturated, its levels lifted, under a
-veil of the theme's background; a rim one point wide whose colour is the glass under it through Android's
+veil of the theme's background (in light, the background one surface step toward the foreground, `spec.glass.light.step`, the step
+`surfaceFillOn` takes, at the tinted share 0.72: revised 2026-12-13 after the owner found light mode "all white" next to the React
+original, whose surface buttons were that fill at 0.72; a thin veil of the page's own background over a lifted body reads as white; dark
+keeps its thin background veil, and a floating panel keeps the background at the overlay's veil); a rim one point wide whose colour is the glass under it through Android's
 vibrance, lit above and below. On the web the body and the rim are the island's two pseudo-elements, each a `backdrop-filter` the compositor
 draws from the page's pixels on every frame: no picture of the page, no canvas, no WebGL, no observer, nothing at rest. The island itself
 never fades, blurs, masks or blends (it would become a backdrop root and its layers would read nothing): panels fade by their layers and

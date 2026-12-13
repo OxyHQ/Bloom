@@ -74,12 +74,15 @@ struct MaterialPaint<S: Shape>: ViewModifier {
   private var systemGlass: Glass {
     switch material {
     case .glass(let kind, let tint, let opacity, let interactive):
-      // Bloom's one glass (spec.glass, ADR 0015): regular and veiled, never clear; untinted, the theme's background at the scheme's
-      // veil; tinted, its colour at its opacity, the tinted veil by default.
+      // Bloom's one glass (spec.glass, ADR 0015): regular and veiled, never clear; untinted, the theme's background moved the scheme's
+      // step toward its foreground at the scheme's veil (a floating panel's, the background at the overlay's); tinted, its colour at its
+      // opacity, the tinted veil by default.
+      let step = colorScheme == .dark ? GlassTokens.stepDark : GlassTokens.stepLight
       let veil = tint.map { BloomColor($0).opacity(opacity ?? GlassTokens.tintedVeil) }
-        ?? BloomColor(.background).opacity(kind == .overlay
-          ? (colorScheme == .dark ? GlassTokens.overlayVeilDark : GlassTokens.overlayVeilLight)
-          : (colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight))
+        ?? (kind == .overlay
+          ? BloomColor(.background).opacity(colorScheme == .dark ? GlassTokens.overlayVeilDark : GlassTokens.overlayVeilLight)
+          : BloomColor(mix: BloomColor(.background), with: BloomColor(.foreground), by: step)
+            .opacity(colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight))
       return Glass.regular.tint(palette.color(veil)).interactive(interactive)
     case .glassProminent(let role):
       return Glass.regular.tint(palette.color(BloomColor(role))).interactive(true)

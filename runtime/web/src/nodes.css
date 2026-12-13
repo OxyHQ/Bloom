@@ -222,8 +222,8 @@
 /* Glass (ADR 0014, ADR 0017, `glass.ts`, `docs/glass-material.md`): Bloom's one glass, every glass thing drawn by it (a glass button, a
    group's island, the bottom bar's capsule, `.glass()`, `.blur()`, a menu, a popover, a sheet, a dialog, a search's plate), Android's recipe
    with the theme's numbers (`--glass-*`, per scheme from `spec.glass`, `scripts/dom/generate.ts`). There is no clear glass.
-   - `::before`, the body: what is behind blurred, saturated and its levels lifted (`--glass-body`) under a veil of the theme's background
-     (`--glass-veil`; a tinted glass's own colour, `--glass-tint`), and a soft dark band inside its edge (`--glass-ring`).
+   - `::before`, the body: what is behind blurred, saturated and its levels lifted (`--glass-body`) under a veil of the theme's background,
+     in light one surface step toward its foreground (`--glass-veil`, `--glass-step`; a tinted glass's own colour, `--glass-tint`), and a soft dark band inside its edge (`--glass-ring`).
    - `::after`, the rim: a line `--glass-rim-width` wide inside the edge whose colour is the glass under it passed through the rim's vibrance
      (`--glass-rim`, Android's `glassVibrant`); full where the light falls (above and below), `--glass-rim-alpha` on the sides.
    - The island reads no backdrop itself: its two layers do, siblings under its content in its own stacking context, so the compositor draws
@@ -252,7 +252,8 @@
   z-index: -2;
   background-color: color-mix(
     in srgb,
-    var(--glass-tint, var(--background)) calc(var(--glass-veil) * 100%),
+    var(--glass-tint, color-mix(in srgb, var(--background), var(--foreground) var(--glass-step, 0%)))
+      calc(var(--glass-veil) * 100%),
     transparent
   );
   -webkit-backdrop-filter: var(--glass-body);
@@ -281,6 +282,7 @@
 .bl-glass[data-bl-glass="overlay"] {
   --glass-veil: var(--glass-overlay-veil);
   --glass-body: var(--glass-overlay-body);
+  --glass-step: 0%;
 }
 /* A tinted glass (`glassProminent`) is veiled in its own colour. */
 .bl-button-glassProminent {

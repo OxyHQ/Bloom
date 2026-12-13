@@ -477,6 +477,15 @@ private class ContentSurface(source: ScreenBackdrop, private val density: Float,
   }
 }
 
+/** A glass's veil colour: [background] moved [step] toward [foreground] in sRGB, as the web's `color-mix(in srgb, …)` (`--glass-step`). */
+internal fun glassVeilColor(background: Color, foreground: Color, step: Float): Color =
+  Color(
+    red = background.red + (foreground.red - background.red) * step,
+    green = background.green + (foreground.green - background.green) * step,
+    blue = background.blue + (foreground.blue - background.blue) * step,
+    alpha = background.alpha,
+  )
+
 /**
  * What a floating panel's glass is, as one colour (a sheet's card under the scrim, at the overlay's veil): the backing of what is drawn
  * on it, which its content's glass samples under what the content draws.
@@ -616,14 +625,15 @@ private class PageLens(private val density: Float, context: android.content.Cont
 
 /**
  * The base's trigger record for a glass value: Bloom's one glass (`GlassTokens`, spec.glass): its blur (a floating panel's [overlay]
- * wider), its veil (the theme's background at the scheme's veil, a floating panel's at the overlay's, or a tinted glass's own colour at
- * its opacity, the tinted veil by default), and the upstream base's absorb. There is no clear glass: every glass is veiled and blurred.
+ * wider), its veil (the theme's background moved the scheme's step toward its foreground, at the scheme's veil; a floating panel's the
+ * background at the overlay's; or a tinted glass's own colour at its opacity, the tinted veil by default), and the upstream base's absorb.
+ * There is no clear glass: every glass is veiled and blurred.
  */
 @Composable @androidx.compose.ui.UiComposable
 private fun rememberLensTrigger(value: GlassValue, overlay: Boolean = false): GlassTriggerConfigRecord {
   val tint = value.tint
-  val veil = tint ?: Colors.background
   val dark = LocalDark.current
+  val veil = tint ?: if (overlay) Colors.background else glassVeilColor(Colors.background, Colors.foreground, if (dark) GlassTokens.StepDark else GlassTokens.StepLight)
   return remember(veil, tint != null, value.tintOpacity, dark, overlay) {
     GlassTriggerConfigRecord(
       blur = if (overlay) GlassTokens.OverlayBlurDp else GlassTokens.BlurDp,
