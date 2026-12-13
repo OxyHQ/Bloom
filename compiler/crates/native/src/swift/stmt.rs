@@ -25,6 +25,12 @@ impl Emitter<'_> {
 
     pub(crate) fn let_stmt(&mut self, l: &LetStmt, indent: usize) -> String {
         let p = pad(indent);
+        if let PatternKind::Bind(name) = &l.pattern.kind
+            && crate::view_chain::constructor(self.view_chain(&l.value).base)
+                .is_some_and(|c| c.chars().next().is_some_and(char::is_uppercase) && super::nodes::is_node(c))
+        {
+            self.view_lets.insert(name.span, l.value.clone());
+        }
         let value = self.expr_value(&l.value, indent);
         let word = if l.is_async { "async let" } else { "let" };
         let ty = l.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();

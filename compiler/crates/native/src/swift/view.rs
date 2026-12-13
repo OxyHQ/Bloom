@@ -568,6 +568,12 @@ impl Emitter<'_> {
     /// A view expression: its base, then its own modifiers (the node's methods), then the
     /// universal ones, each group in source order. A builder closure is drawn as a builder.
     pub(crate) fn view_expr(&mut self, e: &Expr, indent: usize) -> String {
+        // A node's view a `let` holds, given more of the node's own modifiers (`let row = ListItem(title).padding(.xs)`, then
+        // `row.prefix(image)`): one chain, the `let`'s then these, so the node's modifiers configure the node wherever they are written,
+        // as in a chain written whole. Held as a value it is erased (`AnyView`), which has none of the node's modifiers.
+        if let Some(spliced) = self.spliced_view_let(e) {
+            return self.view_expr(&spliced, indent);
+        }
         let chain = self.view_chain(e);
         // A view a value holds or makes (a stored `content`, `item.icon(selected, size)`, a view-typed parameter): erased to a
         // view whatever it is (`any View` does not conform to `View`), then its modifiers.
@@ -757,6 +763,32 @@ impl Emitter<'_> {
         }
         mods.reverse();
         crate::view_chain::Chain { base: at, mods }
+    }
+
+    /// `e` with its base, a `let` holding a node's view, replaced by the `let`'s value, when `e` gives that node one of its own
+    /// modifiers.
+    fn spliced_view_let(&self, e: &Expr) -> Option<Expr> {
+        let chain = self.view_chain(e);
+        let ExprKind::Name(_) = &chain.base.kind else { return None };
+        let bloom_lang::backend::NameRes::Local(id) = self.file.checked.names.get(&chain.base.id)?;
+        let held = self.view_lets.get(&self.file.checked.locals.get(*id)?.span)?;
+        let ctor = constructor(self.view_chain(held).base)?;
+        if !chain.mods.iter().any(|(name, _, _)| nodes::is_own(ctor, &name.name)) {
+            return None;
+        }
+        fn replace(e: &Expr, base: ExprId, with: &Expr) -> Expr {
+            if e.id == base {
+                return with.clone();
+            }
+            let mut out = e.clone();
+            if let ExprKind::Call(call) = &mut out.kind
+                && let ExprKind::Field(inner, _) = &mut call.callee.kind
+            {
+                **inner = replace(inner, base, with);
+            }
+            out
+        }
+        Some(replace(e, chain.base.id, held))
     }
 
     /// Whether the checker typed `e` as something other than a view (a struct, a list, a string…).
