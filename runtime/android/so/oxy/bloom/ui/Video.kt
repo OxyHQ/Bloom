@@ -459,19 +459,20 @@ internal object VideoPool {
     to.audios = from.audios
     to.waiting = from.waiting
     // The frame on screen now stands in for the picture until the decoder draws on the new view's surface (its next frame): never the
-    // poster, never an empty box.
-    if (from.firstFrame) to.bridge = from.frameNow() ?: from.bridge
+    // poster, never an empty box. A view that drew the media already keeps its own surface's frame.
+    if (to.frame.bridgesFrom(from.frame)) to.bridge = from.frameNow() ?: from.bridge
     detach(from, d)
   }
 
   /** What a view let go of with its decoder parked: what the next view of the player takes over with it ([handOff]'s, kept for later). */
   private class ParkedPicture(from: VideoSlot) {
+    private val frame = from.frame
     val size = from.size
     val ratio = from.ratio
     val levels = from.levels
     val audios = from.audios
     val waiting = from.waiting
-    val bridge = if (from.firstFrame) from.frameNow() ?: from.bridge else null
+    val bridge = if (from.frame.drawn) from.frameNow() ?: from.bridge else null
 
     fun into(to: VideoSlot) {
       to.size = size
@@ -479,20 +480,22 @@ internal object VideoPool {
       to.levels = levels
       to.audios = audios
       to.waiting = waiting
-      to.bridge = bridge
+      if (to.frame.bridgesFrom(frame)) to.bridge = bridge
     }
   }
 
   private val parkedPictures = HashMap<VideoPlayer, ParkedPicture>()
 
-  /** [slot] stops listening to [d], which keeps its source, position and playback. */
+  /**
+   * [slot] stops listening to [d], which keeps its source, position and playback. Its surface keeps the last frame [d] drew there, so
+   * a view that drew the media shows that frame, never its poster again ([VideoFirstFrame]).
+   */
   private fun detach(slot: VideoSlot, d: VideoDecoder) {
     val listener = slot.listener
     slot.decoder = null
     slot.listener = null
     slot.applied = null
     slot.played = false
-    slot.firstFrame = false
     slot.levels = emptyList()
     slot.qualityChoice = -1
     slot.audios = emptyList()
@@ -657,7 +660,8 @@ internal object VideoPool {
     slot.listener = null
     slot.applied = null
     slot.played = false
-    slot.firstFrame = false
+    // The surface keeps the last frame drawn there: the view shows it (not the poster) until the next decoder draws the same media at
+    // the same position ([VideoFirstFrame]).
     // A new decoder reads its own renditions, on Auto.
     slot.levels = emptyList()
     slot.qualityChoice = -1
@@ -806,7 +810,8 @@ internal class VideoSlot(val player: VideoPlayer) {
   /** The decoders given [surface]: each lets it go before it is released. */
   val surfaceUsers = LinkedHashSet<VideoDecoder>()
 
-  var firstFrame by mutableStateOf(false)
+  /** Whether its surface has drawn the media's first frame: from then on the poster never covers it again ([VideoFirstFrame]). */
+  val frame = VideoFirstFrame()
 
   /** The frame the view this one took the decoder from showed, drawn until the decoder draws its own here ([VideoPool.handOff]). */
   var bridge by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
@@ -938,7 +943,7 @@ internal class VideoSlot(val player: VideoPlayer) {
       VideoPool.main.post {
         if (listener === me) {
           if (shape != null) shaped(shape)
-          firstFrame = true
+          frame.rendered()
           bridge = null
         }
       }
@@ -1367,14 +1372,15 @@ fun Video(
       Box(if (remote && slot.fit == ContentFit.contain) Modifier.tvPicture(slot.ratio) else Modifier.fillMaxSize()) {
         if (!fullscreen && !pipped) VideoPicture(slot, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().background(Color.Black))
         val bridge = slot.bridge
-        if (!slot.firstFrame && bridge != null) {
+        when (slot.frame.cover(poster = poster != null, bridge = bridge != null)) {
           // The frame the view it came from showed, until the decoder draws here: the same picture, never the poster.
-          androidx.compose.foundation.Image(
+          VideoCover.Bridge -> if (bridge != null) androidx.compose.foundation.Image(
             bridge, null, Modifier.fillMaxSize(),
             contentScale = if (slot.fit == ContentFit.contain) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop,
           )
-        } else if (poster != null && !slot.firstFrame) {
-          BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
+          // Until the media's first frame is on the surface; never after it (a pause, a loop, a seek, the decoder lent elsewhere and back).
+          VideoCover.Poster -> if (poster != null) BloomImage(poster, slot.fit, Modifier.fillMaxSize(), benchMark = false, placeholder = false)
+          VideoCover.Surface -> {}
         }
       }
       // The caption showing, over the foot of the picture (above the controls' toolbar); the app's to draw with `.onCaption`.

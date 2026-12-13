@@ -357,6 +357,8 @@ interface Lease {
   superseded: (() => unknown) | null;
   /** Whether it was ever asked to play: a kept player paused since stays paused as its page shows it again. */
   played: boolean;
+  /** While a warm player puts its first frame on screen ahead of its page (`prime`): what ends that, else null. */
+  priming: (() => void) | null;
 }
 
 const leases = new WeakMap<object, Lease>();
@@ -429,8 +431,10 @@ export function videoWarm(model: VideoModel, on: boolean): void {
   // A reader who saves data loads a video's file when they play it, never ahead (`media-first-paint.ts`).
   if (lease.warm > 0 && savesData()) return;
   if (lease.warm > 0) {
-    if (lease.player) lease.player.element.preload = 'auto';
-    else if (counted() < limit()) acquire(lease, false);
+    if (lease.player) {
+      lease.player.element.preload = 'auto';
+      primeWhenLoaded(lease, lease.player);
+    } else if (counted() < limit()) acquire(lease, false);
     else waiting.add(lease);
     return;
   }
@@ -462,6 +466,7 @@ export function videoAttach(model: VideoModel, url?: string): void {
     kept: false,
     superseded: null,
     played: false,
+    priming: null,
   });
 }
 
@@ -555,7 +560,8 @@ export function videoSilent(model: VideoModel): boolean {
  */
 function applySound(lease: Lease, player: PooledPlayer): void {
   const silent = videoSilent(lease.model);
-  player.muted = silent;
+  // A player putting its first frame on screen ahead of its page is never heard (`prime`).
+  player.muted = silent || lease.priming !== null;
   if (silent) releaseAudio(lease);
   else if (lease.wantsPlay) claimSound(lease);
 }
@@ -576,6 +582,7 @@ function changed(lease: Lease): void {
 function detach(lease: Lease): void {
   const player = lease.player;
   if (!player) return;
+  lease.priming?.();
   lease.resume = player.currentTime;
   for (const stop of lease.stops.splice(0)) stop();
   player.pause();
@@ -632,7 +639,10 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   listen('timeUpdate', (p) =>
     model.$set('currentTime', Number(p.currentTime ?? player.currentTime)),
   );
-  listen('playingChange', (p) => model.$set('isPlaying', Boolean(p.isPlaying ?? player.playing)));
+  // A warm player playing its way to its first frame (`prime`) is not playing for the app: no `isPlaying`, no media session, no keep-awake.
+  listen('playingChange', (p) => {
+    if (lease.priming === null) model.$set('isPlaying', Boolean(p.isPlaying ?? player.playing));
+  });
   listen('sourceLoad', (p) => model.$set('duration', Number(p.duration ?? player.duration)));
   listen('statusChange', () => {
     if (player.duration > 0) model.$set('duration', player.duration);
@@ -648,6 +658,7 @@ function acquire(lease: Lease, playing = true): PooledPlayer {
   lease.player = player;
   decoding.push(lease);
   changed(lease);
+  if (!playing && lease.warm > 0) primeWhenLoaded(lease, player);
   return player;
 }
 
@@ -670,6 +681,8 @@ function followPage(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       for (const lease of [...decoding]) {
+        // A warm page reaching its first frame (`prime`) stops where it is: nothing plays behind the app.
+        lease.priming?.();
         if (!lease.wantsPlay || !lease.player || floats(lease.player.element)) continue;
         videoPause(lease.model);
         pausedHidden.add(lease);
@@ -685,11 +698,58 @@ function followPage(): void {
   });
 }
 
+/**
+ * A warm player (a paging list's page beside the front, `videoWarm`) puts its first frame on screen before its page comes into view, so
+ * the page slides in on the video's own picture and never swaps its poster for it on screen. A paused element that has only loaded is not
+ * presented: Chrome on Android composites a paused, off-screen video's frame only once it is in view, so the poster stayed (or the box
+ * was empty) as the page slid in. Muted and unseen by the app (no `isPlaying`, no sound, no media session), it plays until the browser
+ * presents a frame (`requestVideoFrameCallback`; a decoded one, `loadeddata`, where the browser cannot say) and pauses there, a frame
+ * past where it started. Its source is loaded once: a player the page later plays goes on from that element, never a new `src` or `load()`.
+ * Only after the page's first load (`afterFirstLoad`): the first screen's own picture and video come first.
+ */
+function primeWhenLoaded(lease: Lease, player: PooledPlayer): void {
+  void afterFirstLoad().then(() => prime(lease, player));
+}
+
+function prime(lease: Lease, player: PooledPlayer): void {
+  const element = player.element;
+  if (
+    lease.player !== player ||
+    lease.priming !== null ||
+    lease.wantsPlay ||
+    lease.warm === 0 ||
+    savesData() ||
+    document.visibilityState === 'hidden' ||
+    videoPainted(element)
+  )
+    return;
+  const presents = typeof element.requestVideoFrameCallback === 'function';
+  const end = () => {
+    if (lease.priming !== end) return;
+    lease.priming = null;
+    element.removeEventListener(VIDEO_PAINTED, end);
+    element.removeEventListener('loadeddata', decoded);
+    // Played for real meanwhile (its page came to the front): it plays on from here, heard as the app says.
+    if (!lease.wantsPlay) player.pause();
+    applySound(lease, player);
+  };
+  const decoded = () => {
+    if (!presents) end();
+  };
+  lease.priming = end;
+  player.muted = true;
+  element.addEventListener(VIDEO_PAINTED, end);
+  element.addEventListener('loadeddata', decoded);
+  void Promise.resolve(player.play()).catch(() => end());
+}
+
 export function videoPlay(model: VideoModel): void {
   followPage();
   const lease = leaseOf(model);
   lease.wantsPlay = true;
   lease.played = true;
+  // A warm player that was putting its first frame on screen plays on from there.
+  lease.priming?.();
   const player = acquire(lease);
   // Started with its sound, it holds the app's audio session: the source that held it yields (a kept player is superseded; a muted loop,
   // a feed's preview, takes nothing).
@@ -1028,7 +1088,8 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
     [VIDEO_PAINTED]: frame,
     playing: () => {
       setWaiting(false);
-      awake.set(true);
+      // A warm page's player playing its way to its first frame (`prime`) holds no screen.
+      if (model.isPlaying) awake.set(true);
       frame();
     },
     canplay: () => {
@@ -1178,7 +1239,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
       autoplayers.add(autoplaysNow);
       // A page near a paging list's front holds the player drawn now warm, whichever it is.
       if (near) videoWarm(next, true);
-      const unsubscribe = next.$subscribe(['isPlaying'], showPoster);
+      const unsubscribe = next.$subscribe(['isPlaying'], () => {
+        // Played while its element already runs (a warm page's, `prime`): no `playing` comes, so the screen is held here.
+        if (next.isPlaying && element && !element.paused) awake.set(true);
+        showPoster();
+      });
       const follow = next.$subscribe(['isPlaying', 'currentTime', 'duration', 'isMuted'], () =>
         chrome?.sync(),
       );
@@ -1269,7 +1334,11 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   // so a swipe to it starts at once.
   e.setAttribute('data-bl-warm', '');
   let pager = false;
+  // Gone with its view: the source's cleanup let its warm player go once, so the list's word that the page left (it hears of the view's
+  // removal later) changes nothing; a second release took the hold of another view of the same player (a page drawn again).
+  let gone = false;
   (e as BloomElement & { $warm?: (on: boolean) => void }).$warm = (on: boolean) => {
+    if (gone) return;
     if (!pager) {
       pager = true;
       videoPager(true);
@@ -1282,6 +1351,7 @@ export function Video(source: Value<VideoModel | UrlLike>, poster?: Value<UrlLik
   };
   // The player's own cleanup (the source's) lets a warm player go.
   onCleanup(() => {
+    gone = true;
     if (pager) videoPager(false);
   });
   let observer: IntersectionObserver | undefined;
