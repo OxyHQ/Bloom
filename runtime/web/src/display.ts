@@ -866,6 +866,8 @@ export function SplitBar(
  * `Meter(value, total)`, `ProgressBar(value, total)`: the bar alone, `value` of `total` (1 by default), as wide as its room: the accent over
  * a neutral rail (`.tint`, `.trackTint`), `.thickness` high, a capsule unless `.barCorner` says. A progressbar a screen reader reads as a share
  * (`.valueText` says it otherwise); `.decorative()` takes the role away, for a bar inside a control that names itself (a video's progress).
+ * `.segments(values, tints)` draws the fill as several shares of `total`, one after another from the leading end, each in its tint (a storage
+ * bar's categories): flow, a row of boxes as wide as their shares, the track's corner rounding the whole bar.
  */
 export function Meter(value: Value<number>, total?: Value<number>): BloomElement {
   const bar = meter();
@@ -877,8 +879,30 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
   // `.onScrub`: the value a finger or a key previews while it moves the bar (null when none does), drawn instead of the bound one.
   let preview: number | null = null;
   let scrub: ((value: number) => unknown) | undefined;
+  // `.segments(values, tints)`: the shares the fill is drawn as, each of `total` in its tint, one after another (none: one fill).
+  let shares: readonly number[] | null = null;
+  let roles: readonly (string | null | undefined)[] = [];
+  const drawSegments = () => {
+    for (const old of Array.from(e.querySelectorAll(':scope > .bl-meter-segment'))) old.remove();
+    e.classList.toggle('bl-meter-segmented', shares !== null);
+    if (shares === null) return;
+    let reached = 0;
+    shares.forEach((share, i) => {
+      // Each share starts where the one before it ends, and none runs past the track's end.
+      const start = Math.min(top, reached);
+      reached += Number.isFinite(share) ? Math.max(0, share) : 0;
+      const width = top > 0 && Number.isFinite(top) ? (Math.min(top, reached) - start) / top : 0;
+      if (!(width > 0)) return;
+      const part = el('div', 'bl-meter-segment');
+      part.style.width = `${width * 100}%`;
+      const tint = roles[i];
+      if (tint) part.style.background = paint(tint) ?? '';
+      e.appendChild(part);
+    });
+  };
   const draw = () => {
     bar.set(meterFraction(preview ?? now, top), '');
+    drawSegments();
     e.removeAttribute('aria-label');
     if (reading !== undefined) e.setAttribute('aria-valuetext', reading);
     if (scrub) {
@@ -1033,6 +1057,19 @@ export function Meter(value: Value<number>, total?: Value<number>): BloomElement
     indeterminate: () => {},
     reveal: () => {},
     revealMotion: () => {},
+    segments: (
+      values: Value<readonly number[] | null | undefined>,
+      tints: Value<readonly (string | null | undefined)[] | null | undefined>,
+    ) => {
+      bind(values, (v) => {
+        shares = v ?? null;
+        draw();
+      });
+      bind(tints, (t) => {
+        roles = t ?? [];
+        draw();
+      });
+    },
   });
 }
 

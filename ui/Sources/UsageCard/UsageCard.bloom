@@ -126,27 +126,17 @@ public struct UsageCard: View {
     return usageFormatValue(value)
   }
 
-  /// The bar: each counted bucket in its colour over the muted fill, round at its ends. Each bucket is a `Meter` filled to where it
-  /// ends (what is counted before it and its own), the later ones under the earlier, so each shows from where the one before ends.
+  /// The bar: each counted bucket in its colour over the muted fill, round at its ends: one `Meter` of what is used, its fill drawn as the
+  /// buckets' shares (`.segments`), each from where the one before it ends.
   func bar(_ usage: UsageData) -> View {
+    let shares = usageBarShares(usage)
     HStack(alignment: .center, spacing: .none) {
-      ZStack {
-        for layer in usageBarLayers(usage) {
-          Meter(layer.end)
-          .tint(layer.color)
-          .trackTint(.transparent)
-          .thickness("6")
-          .barCorner(.none)
-          .decorative()
-          .frame(width: .full)
-          .id(layer.id)
-        }
-      }
-      .alignment(.leading)
-      .frame(width: .full, height: "6")
-      .background(.mutedFill)
-      .corner(.full)
-      .clipped()
+      Meter(usageUsed(usage), max(1.0, usage.max))
+      .segments(shares.values, shares.colors)
+      .trackTint(.mutedFill)
+      .thickness("6")
+      .decorative()
+      .frame(width: .full)
     }
     .padding(.top, .xsPlus)
     .padding(.horizontal, .sm)

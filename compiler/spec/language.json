@@ -2279,6 +2279,7 @@
     "cap": ["meterCap"],
     "onStop": ["value", "value"],
     "rangeLabels": ["value", "value?"],
+    "segments": ["value", "value"],
     "share": ["value"],
     "sort": ["tableSort", "value"],
     "emptyState": ["value"],
@@ -4254,7 +4255,8 @@
         "timer",
         "paused",
         "onComplete",
-        "onScrub"
+        "onScrub",
+        "segments"
       ],
       "tint": "color",
       "params": { "barCorner": ["cornerRadius"] }

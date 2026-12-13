@@ -24,6 +24,8 @@ import so.oxy.bloom.ui.BloomPresets
 import so.oxy.bloom.ui.BloomThemeProvider
 import so.oxy.bloom.ui.CappedChipRow
 import so.oxy.bloom.ui.Chip
+import so.oxy.bloom.ui.ColorRole
+import so.oxy.bloom.ui.Meter
 import so.oxy.bloom.ui.ChartShape
 import so.oxy.bloom.ui.Sparkline
 import so.oxy.bloom.ui.SparklineTone
@@ -117,6 +119,28 @@ class MetersTest {
       compose.onNodeWithText("In 620").assertIsDisplayed()
       compose.onNodeWithText("Out 380").assertIsDisplayed()
       assertEquals(0.62, fillShare("split", palette.primary.toArgb(), palette.popover.toArgb()), 0.03)
+    }
+  }
+
+  /** `.segments(values, tints)`: each share of the total in its tint, one after another, the rest the track's. */
+  @Test fun aSegmentedMeterDrawsEachShareInItsTint() {
+    val palette = requireNotNull(BloomPresets.palette("gemies", false))
+    show({
+      Box(Modifier.width(280.dp)) {
+        Meter(
+          40.0, 100.0, thickness = 10.dp, modifier = Modifier.testTag("shares"),
+          segments = listOf(25.0, 15.0), segmentTints = listOf(ColorRole.success, ColorRole.error),
+        )
+      }
+    }) {
+      val node = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode()
+      assertEquals(0.4f, node.config[SemanticsProperties.ProgressBarRangeInfo].current, 0.001f)
+      val raster = compose.onNodeWithTag("shares").captureToImage().toPixelMap()
+      val y = raster.height / 2
+      fun share(color: Int) = (0 until raster.width).count { raster[it, y].toArgb() == color }.toDouble() / raster.width
+      assertEquals(0.25, share(palette.success.toArgb()), 0.03)
+      assertEquals(0.15, share(palette.error.toArgb()), 0.03)
+      assertEquals(0.6, share(palette.popover.toArgb()), 0.03)
     }
   }
 

@@ -1526,6 +1526,9 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 @media(prefers-reduced-motion:reduce){.bl-progress-outline-line{transition:none}}
 .bl-meter{align-self:stretch;box-sizing:border-box;height:var(--bl-meter-h, 6px);border-radius:calc(var(--bl-meter-h, 6px) / 2);background:var(--bl-meter-track, var(--popover));overflow:hidden}
 .bl-meter-fill{height:100%;border-radius:inherit;background:var(--bl-meter-fill, var(--primary))}
+.bl-meter-segmented{display:flex}
+.bl-meter-segmented>.bl-meter-fill{display:none}
+.bl-meter-segment{flex:none;height:100%;background:var(--bl-meter-fill, var(--primary))}
 .bl-meter-scrub{position:relative;overflow:visible;touch-action:none;cursor:pointer;transform-origin:center bottom;transition:transform 150ms ease}
 .bl-meter-scrub::before{content:"";position:absolute;inset:-14px 0 -8px}
 .bl-meter-scrub[data-scrubbing]{transform:scaleY(2.5)}

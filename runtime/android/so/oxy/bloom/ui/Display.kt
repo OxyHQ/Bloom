@@ -368,6 +368,9 @@ private fun MeterTrack(
   decorative: Boolean = false,
   modifier: Modifier = Modifier,
   corner: Dp? = null,
+  segments: List<Double>? = null,
+  segmentTints: List<ColorRole?>? = null,
+  total: Double = 1.0,
 ) {
   // The track's and the fill's corner (`.barCorner`): half the thickness, a capsule, by default; the fill rounds its end as the DOM's.
   val radius = RoundedCornerShape(corner ?: (thickness / 2))
@@ -387,8 +390,46 @@ private fun MeterTrack(
       }
     },
   ) {
+    if (segments != null) {
+      // `.segments(values, tints)`: the fill as shares of [total], one after another from the leading end, each square in its tint (the
+      // fill's without one), as wide as its share of the track; the track's corner (it clips) rounds the bar's ends, and what is left of
+      // the track is its own.
+      val shares = meterShares(segments, total)
+      val colors = shares.indices.map { segmentTints?.getOrNull(it)?.color ?: fill }
+      androidx.compose.ui.layout.Layout(
+        content = { shares.forEachIndexed { i, share -> if (share > 0f) Box(Modifier.background(colors[i])) } },
+        modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+      ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val drawn = shares.filter { it > 0f }
+        var x = 0
+        var reached = 0f
+        val placed = measurables.mapIndexed { i, m ->
+          reached += drawn[i]
+          val end = Math.round(reached * width).coerceAtMost(width)
+          val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(maxOf(0, end - x), height))
+          val at = x
+          x = end
+          at to p
+        }
+        layout(width, height) { placed.forEach { (at, p) -> p.placeRelative(at, 0) } }
+      }
+      return@Row
+    }
     if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().clip(radius).background(fill))
     if (fraction < 1f) Spacer(Modifier.weight(1f - fraction))
+  }
+}
+
+/** Each of [values]' share of [total], one after another: none runs past the track's end, and an empty or negative one is none. */
+internal fun meterShares(values: List<Double>, total: Double): List<Float> {
+  if (!total.isFinite() || total <= 0.0) return values.map { 0f }
+  var reached = 0.0
+  return values.map { value ->
+    val start = minOf(total, reached)
+    reached += if (value.isFinite()) maxOf(0.0, value) else 0.0
+    ((minOf(total, reached) - start) / total).toFloat()
   }
 }
 
@@ -486,6 +527,8 @@ fun Meter(
   barCorner: Dp? = null,
   modifier: Modifier = Modifier,
   onScrub: ((Double) -> Unit)? = null,
+  segments: List<Double>? = null,
+  segmentTints: List<ColorRole?>? = null,
 ) {
   if (onScrub != null) {
     ScrubbableMeter(value, total, tint ?: Colors.primary, trackTint ?: Colors.popover, thickness, onScrub, modifier)
@@ -502,6 +545,9 @@ fun Meter(
     decorative,
     modifier,
     barCorner,
+    segments,
+    segmentTints,
+    total,
   )
 }
 
@@ -526,9 +572,14 @@ fun ProgressBar(
   onComplete: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   onScrub: ((Double) -> Unit)? = null,
+  segments: List<Double>? = null,
+  segmentTints: List<ColorRole?>? = null,
 ) {
   if (timer == null) {
-    Meter(value, total, tint, trackTint, thickness, valueText, decorative, modifier = modifier, onScrub = onScrub)
+    Meter(
+      value, total, tint, trackTint, thickness, valueText, decorative, modifier = modifier, onScrub = onScrub,
+      segments = segments, segmentTints = segmentTints,
+    )
     return
   }
   val fill = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }

@@ -574,6 +574,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "trackTint",
     "thickness",
     "rangeLabels",
+    "segments",
     // A `Meter`'s and a `ProgressBar`'s own (`display.ts`).
     "valueText",
     "decorative",
