@@ -330,7 +330,10 @@ Sources/Shop/
 - The toolchain writes `Routes.generated.bloom` beside the folder whenever it reads the package (`bloom check`, `build`, `dev`, the native
   build, the language server), only when it changed. It is ordinary Bloom: `push(Route.p(id: "1"))`, `href`, deep links and the DOM's and
   Kotlin's route tables are the hand-written enum's. `bloom new` git-ignores it.
-- The navigator stays the app's: tabs, sheets and the action are `NavigationStack`'s arguments, its destination `RouteScreen(route:)`.
+- The navigator stays the app's: tabs, sheets and the action are `NavigationStack`'s arguments, its destination `RouteScreen(route:)`. A route
+  an Expo Router stack presents as a modal (`presentation: 'modal'` in its `_layout`) is listed in `sheets:` with any of its values
+  (`sheets: [Route.deviceDetail(deviceId: "")]`): Android and iOS present it as their sheet, and the web draws it as Expo Router's web stack
+  does, a screen of the stack in place of the one under it, at its address, with Back.
 
 ### Tabs that are routes: `_tabs.bloom`
 

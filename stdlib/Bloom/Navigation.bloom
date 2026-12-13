@@ -180,7 +180,10 @@ public struct Tab<R> {
 }
 
 /// The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as
-/// sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:`
+/// sheets on Android and iOS; on the web a screen of the stack in place of the one under it, as Expo Router's web stack draws a
+/// `presentation: 'modal'` screen), each drawn by `destination`. A case is a sheet with any of its values (`sheets:
+/// [Route.deviceDetail(deviceId: "")]` makes every device's details one), so a file route an original stack presents as a modal is
+/// listed once. With `tabs:`, the root is the tab bar's pages; `action:`
 /// is the bar's primary action beside it: a view, Bloom's `FAB` (its glyph, its label and its press), the same slot
 /// `BottomBar(…).action(…)` takes, so an app that draws its bar with `BottomBar` on one shell and with the stack's tabs on
 /// another declares its action once. It folds with the bar as the page scrolls down and comes back with it.
