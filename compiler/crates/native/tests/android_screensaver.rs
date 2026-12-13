@@ -65,7 +65,12 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 }
 
 fn build(root: &Path, tv: bool) -> Built {
-    let program = bloom_native::load_program(root, &["JSON"], None, bloom_native::Target::KotlinCompose, tv)
+    build_modules(root, tv, None)
+}
+
+/// `bloom build android` names the app's modules (`only`): the program is those and what they import.
+fn build_modules(root: &Path, tv: bool, only: Option<&[String]>) -> Built {
+    let program = bloom_native::load_program(root, &["JSON"], only, bloom_native::Target::KotlinCompose, tv)
         .unwrap_or_else(|p| panic!("{}", p[0].message));
     let out = root.join(if tv { "out-tv" } else { "out-phone" });
     bloom_native::android::write_app_project(&out, &program, "org.mention.app", 26).expect("project");
@@ -294,4 +299,24 @@ fn on_tablets_alone_the_phone_build_tells_them_apart_by_the_smallest_width() {
         "{}",
         tv.activity
     );
+}
+
+#[test]
+fn a_build_that_names_the_app_s_modules_compiles_the_screensaver_s_beside_them() {
+    // `bloom build android [--tv]` loads the app's modules and what they import; nothing imports the screensaver's, an entry of its own.
+    let root = package("named", ", \"system\": true, \"on\": [\"tv\"]", Some(SCREENSAVER));
+    let apps = vec!["Watch".to_string()];
+    let tv = build_modules(&root, true, Some(&apps));
+    let phone = build_modules(&root, false, Some(&apps));
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(
+        tv.activity.contains("so.oxy.bloom.ui.BloomScreensaverHost(300, screensaver = "),
+        "{}",
+        tv.activity
+    );
+    assert!(tv.dream.is_some());
+    assert!(tv.kotlin.contains("fun Screensaver("), "the screensaver's view is compiled");
+    // Off its form factors it is compiled and not hosted.
+    assert!(!phone.activity.contains("BloomScreensaverHost"), "{}", phone.activity);
 }

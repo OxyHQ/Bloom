@@ -1025,6 +1025,23 @@ pub fn load_program(
         {
             modules.push(widget_module);
         }
+        // The app's screensaver is an entry of its own that nothing imports (docs/screensaver.mdx): its module is compiled beside
+        // the app's, the TV bundle's too (whose `app.tv.routes` names only the routes and the modules they import).
+        if target == Target::KotlinCompose
+            && let Some(screen) = app.screensaver.as_ref()
+        {
+            let base = bloom_lang::modules::absolute(&dir.join(&screen.screen)).with_extension("");
+            let holds = |p: &PathBuf| {
+                let path = bloom_lang::modules::absolute(p);
+                path.with_extension("") == base
+                    || bloom_lang::modules::platform_base(&path).is_some_and(|b| b == base)
+            };
+            if let Some((name, _, _)) = sets.iter().find(|(_, paths, std)| !std && paths.iter().any(holds))
+                && !modules.contains(name)
+            {
+                modules.push(name.clone());
+            }
+        }
         modules
     });
     let only = widened.as_deref();
