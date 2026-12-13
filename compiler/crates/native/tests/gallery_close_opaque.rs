@@ -10,17 +10,29 @@ fn read(path: &str) -> String {
 #[test]
 fn android_viewer_is_opaque_and_closes_from_its_top_row() {
     let gallery = read("../../../runtime/android/so/oxy/bloom/ui/Gallery.kt");
-    assert!(gallery.contains(".background(if (opaque) Colors.background else MediaTokens.canvas)"), "the backdrop is not opaque");
+    assert!(
+        gallery.contains(".background(if (opaque) Colors.background else MediaTokens.canvas)"),
+        "the backdrop is not opaque"
+    );
     assert!(!gallery.contains("bloomBackdrop"), "the see-through scrim is back");
     assert!(!gallery.contains("BloomWindowBlur("), "an opaque viewer blurs nothing behind it");
-    assert!(gallery.contains("content = { Icon(Icons.close) },\n          onPress = dismiss,"), "no Close control");
-    assert!(gallery.contains("horizontalArrangement = Arrangement.SpaceBetween"), "Close and Share are not one row");
+    assert!(
+        gallery.contains("content = { Icon(Icons.close) },\n          onPress = dismiss,"),
+        "no Close control"
+    );
+    assert!(
+        gallery.contains("horizontalArrangement = Arrangement.SpaceBetween"),
+        "Close and Share are not one row"
+    );
 }
 
 #[test]
 fn swiftui_viewer_is_opaque_and_closes_from_its_top_row() {
     let gallery = read("../../../runtime/ios/Sources/BloomUI/Nodes/Gallery.swift");
-    assert!(gallery.contains("let canvas = GlassTokens.mediaCanvas"), "the backdrop is not the media's canvas");
+    assert!(
+        gallery.contains("let canvas = GlassTokens.mediaCanvas"),
+        "the backdrop is not the media's canvas"
+    );
     assert!(!gallery.contains("BloomBackdrop(progress: progress)"), "the see-through scrim is back");
     assert!(gallery.contains("Button(Icon(.close))"), "no Close control");
     assert!(gallery.contains(".bloomOnPress { close() }"), "Close does not close");
