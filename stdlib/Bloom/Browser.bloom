@@ -23,6 +23,9 @@
 // it: a sign-in bridge's redirect, a `postMessage` target. It is `none` off the web, where there is no
 // page, and for a page whose origin is opaque (a `file:` page).
 //
+// The page the popup shows is the other end: `OpenerPage` answers the window that opened it, once, at
+// exactly the origin it trusts, and closes itself.
+//
 // Only messages the popup itself posts reach `next` (another window's never do); their `origin` is
 // the page's that posted them, to check against the one expected. A popup that closes is `.closed`
 // once the messages it posted before closing were read (a page posts and then closes). Android opens
@@ -45,6 +48,13 @@ extern module "./browser-window" {
   /// The next message of the page around this one's frame from one of `origins` (any listed origin; none when empty) as
   /// JSON (`{"origin":…,"data":…}`), or `""` when the page is not framed.
   private func embedderNext(_ origins: [String], _ signal: TaskSignal?) async throws -> String
+  /// Whether a page opened this one as a popup and is still open (`window.opener`).
+  private func pageHasOpener() -> Bool
+  /// Posts `json` to the page that opened this one, at exactly `origin`, once: false when there is none, `origin` is not one, or
+  /// the page already answered.
+  private func openerAnswer(_ json: String, _ origin: String) -> Bool
+  /// Closes this page's window (`window.close()`); nothing off the web.
+  private func pageCloseWindow()
   /// The page's `location.origin`; `none` off the web or when it is opaque.
   private func pageOrigin() -> String?
   /// The fragment of the page's address, without its `#`; `none` off the web or when it has none.
@@ -180,6 +190,32 @@ public struct EmbeddingPage {
     let event = try JSON.decode(JSONValue.self, from: text).object ?? [:]
     return EmbedderMessage(origin: event["origin"]?.string ?? "", data: event["data"] ?? JSONValue.null)
   }
+}
+
+/// The page that opened this one as a popup (the web only): the other end of a `PopupWindow`. A sign-in or consent page opened by
+/// another site's "Sign in" answers it once, with the result, at the origin it trusts, and closes its own window.
+///
+///     if OpenerPage.hasOpener, OpenerPage.answer(jsonObject(["code": String.encode(code), "state": String.encode(state)]), to: clientOrigin) {
+///       OpenerPage.close()
+///     }
+///
+/// The answer is origin-bound: it goes only to exactly the origin given (never `*`, never an opaque `null` origin), so a page of any
+/// other origin in the opener's window never reads it. A page answers once: a second `answer` is false, so a result is never handed
+/// over twice. Off the web there is no opener: `hasOpener` and `answer` are false and `close` does nothing.
+public struct OpenerPage {
+  /// Whether a page opened this one as a popup (`window.open`) and is still open. False for a page opened with `noopener`, one the
+  /// person typed or followed a link to, and off the web.
+  public static var hasOpener: Bool { pageHasOpener() }
+
+  /// Posts `message` to the page that opened this one, only if that page's origin is exactly `origin` (`https://app.example.com`; a
+  /// path is ignored). False when there is no opener, when `origin` is not an origin (`*`, `null`, text), or when this page already
+  /// answered.
+  public static func answer(_ message: JSONValue, to origin: String) -> Bool {
+    openerAnswer(JSON.encode(JSONValue.self, message), origin)
+  }
+
+  /// Closes this page's window. A browser closes only a window a script opened: a page the person opened stays.
+  public static func close() { pageCloseWindow() }
 }
 
 /// What a popup did: posted this page a message, or closed.

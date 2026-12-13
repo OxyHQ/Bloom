@@ -19,3 +19,10 @@ public struct Amount: Codable, Equatable {
 }
 
 public func pageIsEmbedded() -> Bool { EmbeddingPage.isEmbedded }
+
+/// Whether a page opened this one, and whether it took an answer: never off a browser.
+public func openerAnswered() -> String {
+  let answered = OpenerPage.answer(jsonObject(["code": String.encode("c")]), to: "https://app.example")
+  OpenerPage.close()
+  return "\(OpenerPage.hasOpener) \(answered)"
+}
