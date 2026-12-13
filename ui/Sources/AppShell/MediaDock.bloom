@@ -21,6 +21,8 @@
 //   window has no dock: the original's player left the page and stopped, so the dock pauses it there, keeping it (a window widened again
 //   shows it in the dock, paused).
 
+import MediaParts
+
 /// The app's media dock: the player kept and what the dock says of it. One per app (`shared`); a page writes it through its methods.
 @Observable
 public final class MediaDock {
@@ -200,5 +202,42 @@ struct MediaDockView: View {
     .padding(.bottom, .md)
     .background(.background)
     .testID("media-dock")
+  }
+}
+
+/// The window narrower than which the dock is the bottom bar's accessory (the compact bar is hidden from `md`).
+let MEDIA_DOCK_COMPACT_BELOW: Double = 768.0
+
+/// The media dock on a compact window, as the bottom bar's accessory: what the dock keeps (its title, its author, its poster) as
+/// BloomUI's `MiniPlayer`, play and pause on the dock's own player (the same playback, on in the background), a press opening its page.
+/// It draws nothing while nothing is docked, and while it is on screen on a compact window it gives the dock its room, so a video an app
+/// lets go on keeps playing there as it would in the wide shell's column. The app writes no glue: `BottomBar(…).accessory { MediaDockMiniPlayer() }`.
+public struct MediaDockMiniPlayer: View {
+  private let dock = MediaDock.shared
+  private let viewport = Viewport.shared
+
+  public init() {}
+
+  /// The window is compact: the bottom bar is the navigation, and the accessory the dock's place.
+  func compact() -> Bool { !viewport.fits(MEDIA_DOCK_COMPACT_BELOW) }
+
+  public var body: some View {
+    VStack(spacing: .none) {
+      if compact() && dock.docked(), let player = dock.player {
+        MiniPlayer(
+          title: dock.title,
+          subtitle: dock.subtitle,
+          artwork: dock.poster,
+          playing: player.isPlaying,
+          onPlayPause: { if player.isPlaying { player.pause() } else { player.play() } },
+          onExpand: dock.onPage ? none : { dock.expand() },
+        )
+      }
+    }
+    .frame(width: .full)
+    .id("app-shell-media-dock-accessory")
+    // On a compact window the accessory is the dock's room; wider, the context column's slot is (`MediaDockSlot`).
+    .task(id: compact()) { if compact() { dock.setRoom(true) } }
+    .onDisappear { if compact() { dock.setRoom(false) } }
   }
 }
