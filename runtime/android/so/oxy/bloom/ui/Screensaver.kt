@@ -180,6 +180,17 @@ object BloomScreensaver {
     return swallowed
   }
 
+  /**
+   * Back while it shows (its window's back dispatcher: on Android 13+ with predictive back, Back is no key the window's callback sees).
+   * It wakes it as any key, and the dialog's callback has taken it: the app does not go back.
+   */
+  internal fun wakeByBack() {
+    if (!showing) return
+    clock.wake(SystemClock.uptimeMillis())
+    showing = false
+    nudges.trySend(Unit)
+  }
+
   /** Shows it now, in a development build (`adb shell am start … --ez bloom.screensaver true`, docs/screensaver.mdx). */
   fun show() {
     if (hosts == 0) return
@@ -341,9 +352,11 @@ private fun recommendedIdle(context: android.content.Context, idleMs: Long): Lon
 @Composable @androidx.compose.ui.UiComposable
 private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
   Dialog(
-    onDismissRequest = {},
+    // Back reaches its window as the platform's back (predictive back hands it to the window's back dispatcher, never as a key): it
+    // wakes it there, and the dialog's own callback has taken it, so the app does not go back.
+    onDismissRequest = { BloomScreensaver.wakeByBack() },
     properties = DialogProperties(
-      dismissOnBackPress = false,
+      dismissOnBackPress = true,
       dismissOnClickOutside = false,
       usePlatformDefaultWidth = false,
       decorFitsSystemWindows = false,

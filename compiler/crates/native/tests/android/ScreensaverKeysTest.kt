@@ -1,7 +1,7 @@
 package so.oxy.editortest
 
 // The app's screensaver on a device (`docs/screensaver.mdx`): as it shows, its focus is inside it, so a directional key reaches its
-// `.onMoveCommand` and it stays; the centre wakes it, swallowed, and the app keeps its focus. A Pixel in TV mode once woke it on the
+// `.onMoveCommand` and it stays; the centre and Back wake it, swallowed, and the app keeps its focus and its screen. A Pixel in TV mode once woke it on the
 // first right key: the host asked for the focus once, as its window was made, before its views were laid out and the window focused.
 
 import android.view.KeyEvent
@@ -53,6 +53,14 @@ class ScreensaverKeysTest {
       compose.waitForIdle()
       assertFalse("the centre wakes it", BloomScreensaver.showing)
       assertEquals(2, moves.size)
+      // Back wakes it too, swallowed: whether it comes as a key or as the platform's back (predictive back), the app does not go back.
+      inst.runOnMainSync { BloomScreensaver.show() }
+      compose.waitForIdle()
+      assertTrue(BloomScreensaver.showing)
+      inst.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+      compose.waitForIdle()
+      assertFalse("Back wakes it", BloomScreensaver.showing)
+      activity.onActivity { assertFalse("the app did not go back", it.isFinishing) }
     }
   }
 }
