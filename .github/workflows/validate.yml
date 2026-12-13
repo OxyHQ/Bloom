@@ -121,6 +121,46 @@ jobs:
           out="$(printf '%s\n' "$files" | bash .github/scripts/validate-scope.sh)"
           echo "$out" >> "$GITHUB_OUTPUT"
           echo "$out"
+  # The docs follow the public API (scripts/check-docs.mjs): a change to a public declaration of the
+  # standard library or BloomUI, to the spec or to bloom.json's keys changes docs/ too, or its pull
+  # request says it needs none (the label `no-docs-needed`, or a line `Docs: none (why)` in its
+  # description, read live so a re-run sees a label added after the first run); and every docs page is
+  # published (docsInclude). A pull request and its merge-queue entry, where HEAD^ is the base.
+  docs:
+    name: Docs follow the public API
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - name: The guard's own cases
+        run: node --test scripts/test-check-docs.mjs
+      - name: A public API change changes docs/, and every page is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # refs/heads/gh-readonly-queue/main/pr-1234-<sha> in a merge group.
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+        run: |
+          number="$PR_NUMBER"
+          if [ -z "$number" ] && [[ "$QUEUE_REF" =~ /pr-([0-9]+)- ]]; then number="${BASH_REMATCH[1]}"; fi
+          if [ -n "$number" ]; then
+            # The labels and the description; unreadable, they are empty and the change must touch docs/.
+            DOCS_OPT_OUT="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '([.labels[].name] + [.body // ""]) | join("\n")' || true)"
+            export DOCS_OPT_OUT
+          fi
+          node scripts/check-docs.mjs --changes HEAD^
+
   # Seldon-first routing (OxyHQ/oxy docs/engineering/build-and-deploy.md,
   # "Seldon-first routing"; the router is OxyHQ/oxy-infra runbook 70). The
   # heavy jobs (build, language, android) run on the
@@ -622,7 +662,17 @@ jobs:
     name: CI complete
     if: always()
     needs:
-      [provenance, scope, build, build-rescue, language, language-rescue, android, android-rescue]
+      [
+        provenance,
+        scope,
+        docs,
+        build,
+        build-rescue,
+        language,
+        language-rescue,
+        android,
+        android-rescue,
+      ]
     # A jq script over `needs`, on a light Seldon VM while SELDON_CI_LIGHT_ROUTE
     # reads seldon-ci-light: the light class's own health, whatever the heavy
     # pool's load (oxy-infra runbook 70, "The light route"), so the gate does not
@@ -681,6 +731,13 @@ jobs:
           elif [ "$SCOPE_RESULT" != skipped ]; then
             failures+=("scope ran on $EVENT_NAME: $SCOPE_RESULT")
           fi
+
+          # The docs guard runs on a pull request and a merge group, and must pass there; elsewhere it is skipped.
+          docs="$(jq -r '.docs.result' <<<"$RESULTS")"
+          case "$EVENT_NAME" in
+            pull_request | merge_group) [ "$docs" = success ] || failures+=("the docs guard did not pass: $docs") ;;
+            *) [ "$docs" = skipped ] || failures+=("the docs guard ran on $EVENT_NAME: $docs") ;;
+          esac
 
           for job in build language android; do
             case "$job" in

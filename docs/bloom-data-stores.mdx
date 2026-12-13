@@ -1,13 +1,13 @@
 ---
 title: Bloom stores
-description: Where an app's shared state lives when .bloom files, TS code and the Kotlin backend all read it. Server data is a keyed query, app state an @Observable store, and a zustand store becomes a facade.
+description: Where an app's shared state lives when .bloom files, TS code and the Kotlin and Swift backends all read it. Server data is a keyed query, app state an @Observable store, and a zustand store becomes a facade.
 ---
 
 # Bloom stores
 
-An app that is moving to the Bloom language has state that three kinds of code read: `.bloom`
-views on the web (React or the DOM renderer), the same views on Android (Kotlin), and the TS code
-that has not moved yet. Each piece of shared state has **one source of truth, in `.bloom`**, and TS
+An app that is moving to the Bloom language has state that several kinds of code read: `.bloom`
+views on the web (the DOM renderer), the same views on Android (Kotlin) and iOS (Swift), and the TS
+code that has not moved yet. Each piece of shared state has **one source of truth, in `.bloom`**, and TS
 reads that source through a facade. Kotlin cannot read a TS store (a zustand store, a TanStack
 cache), so the source can never be one; a bridge from a TS store would leave Android without it.
 
@@ -24,11 +24,14 @@ cache), so the source can never be one; a bridge from a TS store would leave And
 Keys come from one place (Mention: `lib/queryKeys.bloom`, with a TS facade calling the same
 builders), so a `.bloom` `@Query` and a TS `useQuery` name a key the same way.
 
-While TS code still uses TanStack Query, the app calls `connectQueryClient(queryClient)` from
-`@oxy.so/bloom-data` once, where it makes its client:
+While TS code still uses TanStack Query (during a port only), the app calls
+`connectQueryClient(queryClient)` once, where it makes its client. It is the standard library's
+`Bloom/data/query-client.ts`, which the toolchain writes into the package's `.bloom/std/Bloom/data/`
+with the rest of the standard library's TS (the `@oxy.so/bloom-data` package is gone):
 
 ```ts
-import { connectQueryClient } from '@oxy.so/bloom-data';
+// The standard library's TS, as the package's .bloom/std holds it (the path from this file).
+import { connectQueryClient } from '../.bloom/std/Bloom/data/query-client';
 
 export const queryClient = new QueryClient(QUERY_CLIENT_CONFIG);
 connectQueryClient(queryClient);
@@ -45,8 +48,11 @@ From then on Bloom Data's `QueryCache` and the client are one cache:
 - **Nothing at boot.** The call loads none of the cache; it is installed when the first `.bloom`
   query loads.
 
-On Android there is no TanStack, so Bloom Data's cache is the only one. The proof against a real
-`QueryClient` is `packages/bloom-data/src/__tests__/query-bridge.test.ts`.
+On Android and iOS there is no TanStack, so Bloom Data's cache is the only one. Android compiles
+`Data.bloom`; iOS writes the same `QueryCache` (values by key, `set`, `update`, `update(where:)`,
+`remove`, optimistic edits and their rollback) and `Mutation` (`key`, `optimistic:`, `reconcile:`,
+`rollback:`, `onSuccess:`/`onError:`/`onSettled:`, `isPending`) in Swift
+(`runtime/ios/Sources/Bloom/Query.swift`, held by `QueryCacheTests.swift`).
 
 **Keys.** The hash is TanStack's: JSON with sorted object keys, where `none` equals `null` in an
 array position but not inside an object. A prefix match follows TanStack's `partialMatchKey`, where
@@ -107,8 +113,10 @@ and as `mutableStateOf` fields in Kotlin. A `.bloom` view reads `TrendsStore.sha
 An app whose person switches accounts (Oxy's account switcher) shows one account at a time, and
 nothing one account did is ever drawn for another: a like, a follow, a vote, a draft, a badge, a menu
 that says "your post", a page read as them. Bloom holds that rule in one place, `AccountScope`
-(`stdlib/Bloom/AccountScope.bloom`), which the app's account keeps (oxy's `OxyAccount` calls
-`AccountScope.shared.follow` as it is made, and forgets an account that signs out of the device):
+(`stdlib/Bloom/AccountScope.bloom`, compiled for the web and Android; written in Swift for iOS with the
+same rules, `runtime/ios/Sources/Bloom/AccountScope.swift` and BloomUI's `PerAccount`), which the app's
+account keeps (oxy's `OxyAccount` calls `AccountScope.shared.follow` as it is made, and forgets an
+account that signs out of the device):
 
 ```bloom
 @Observable

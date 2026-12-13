@@ -7,6 +7,7 @@
   "versioned": false,
   "docsPath": "docs/",
   "docsInclude": [
+    "index.mdx",
     "bloom-*.mdx",
     "dev-hot-reload.mdx",
     "native-runtime-api.mdx",
@@ -24,7 +25,14 @@
     "realtime.mdx",
     "home-screen-widgets.mdx",
     "tv.mdx",
-    "icons.mdx"
+    "icons.mdx",
+    "bloomgo.mdx",
+    "spacing-scale.mdx",
+    "stories.mdx",
+    "sidebar-tree.mdx",
+    "media-parts.mdx",
+    "releasing.mdx",
+    "screensaver.mdx"
   ],
   "description": "Bloom, a declarative language for apps: the .bloom language, its toolchain and standard library, the native runtimes and BloomUI."
 }
