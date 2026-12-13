@@ -29,6 +29,18 @@ public func styled(_ d: Date, _ locale: String) -> String {
 public func dateOnly(_ d: Date, _ locale: String) -> String { d.formatted(date: .long, locale: locale, timeZone: "UTC") }
 public func plain(_ d: Date, _ locale: String) -> String { d.formatted(locale: locale, timeZone: "UTC") }
 public func relative(_ d: Date, _ now: Date) -> String { d.formatted(.relative, locale: "en", now: now) }
+/// The app's units (`allowedFields:`): an activity's minutes, hours and days, as the page counts them.
+public func activityAgo(_ d: Date, _ now: Date, _ locale: String) -> String {
+  d.formatted(.relativeTime(presentation: .named, allowedFields: [.minute, .hour, .day]), locale: locale, now: now)
+}
+/// The Bloom steps (no `allowedFields:`): fifty minutes reach the hour.
+public func stepsAgo(_ d: Date, _ now: Date) -> String {
+  d.formatted(.relativeTime(presentation: .named), locale: "en", now: now)
+}
+/// One unit only, numerically.
+public func minutesOnly(_ d: Date, _ now: Date) -> String {
+  d.formatted(.relativeTime(presentation: .numeric, unitsStyle: .abbreviated, allowedFields: [.minute]), locale: "en", now: now)
+}
 public func numericDate(_ d: Date, _ locale: String) -> String {
   d.formatted(date: .numeric, time: .omitted, locale: locale, timeZone: "UTC")
 }

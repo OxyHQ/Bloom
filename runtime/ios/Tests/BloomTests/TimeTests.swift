@@ -149,6 +149,19 @@ private let utc = TimeZone(identifier: "UTC")!
   }
 
   /// `.relativeTime`: Time.bloom's steps, no weeks; `.numeric` always writes the number.
+  /// `.relativeTime(…, allowedFields:)`: the largest allowed unit reached, in whole units, never rounded up.
+  @Test func relativeTimeAllowedFields() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    func ago(_ seconds: Double, _ fields: [RelativeField] = [.minute, .hour, .day]) -> String {
+      now.addingTimeInterval(-seconds).formatted(.relativeTime(presentation: .named, allowedFields: fields), locale: "en", now: now)
+    }
+    #expect(now.addingTimeInterval(-3000).formatted(.relativeTime(presentation: .named), locale: "en", now: now) == "1 hour ago")
+    #expect(ago(3000) == "50 minutes ago")
+    #expect(ago(110 * 60) == "1 hour ago")
+    #expect(ago(9 * 86400) == "9 days ago")
+    #expect(ago(30) == "this minute")
+  }
+
   @Test func relativeTime() {
     let now = Date.fromMilliseconds(1_795_717_800_000)
     func rel(_ seconds: Double, _ p: RelativePresentation, _ u: RelativeUnitsStyle = .wide, _ locale: String = "en-US") -> String {

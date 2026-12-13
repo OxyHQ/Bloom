@@ -159,6 +159,18 @@ public enum RelativeUnitsStyle {
   case narrow
 }
 
+/// A unit a relative date may be written in (Swift's `Date.RelativeFormatStyle.Field`): `.relativeTime(…, allowedFields:)` writes the
+/// distance in the largest of the ones it is given that it reaches.
+public enum RelativeField {
+  case year
+  case month
+  case week
+  case day
+  case hour
+  case minute
+  case second
+}
+
 /// How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.abbreviated`,
 /// `.iso8601`, or `.dateTime` and the fields it shows, each in its style, as Intl writes them for
 /// the locale (`.dateTime.month(.abbreviated).day()` is "Nov 26" in English, "26 nov" in Spanish).
@@ -172,9 +184,21 @@ public struct DateFormat: Equatable {
   /// `formatRelativeTime` counts it (seconds under 45, minutes under 45, hours under 22, days under 26, months under 320, then years: no
   /// weeks, so eight days are "8 days ago", never "last week"). `.numeric` always writes the number ("1 day ago"), `.named` a word where
   /// the language has one ("yesterday").
-  public static func relativeTime(presentation: RelativePresentation, unitsStyle: RelativeUnitsStyle = .wide) -> DateFormat {
+  ///
+  /// `allowedFields` are the units the app allows (Swift's `allowedFields:`): the distance is written in the largest of them it reaches,
+  /// in the whole units that have passed, never rounded up (`Intl.RelativeTimeFormat` writes the count it is given, as a page that counts
+  /// `Math.floor(ms / 60000)` minutes gives it): fifty minutes ago is "50 minutes ago" with `[.minute, .hour, .day]`, never "1 hour
+  /// ago", and an hour and fifty minutes "1 hour ago". Within the smallest one it is none of that unit (`.named`: "this minute"); an app
+  /// that says "Just now" there says it itself.
+  public static func relativeTime(
+    presentation: RelativePresentation,
+    unitsStyle: RelativeUnitsStyle = .wide,
+    allowedFields: [RelativeField] = [],
+  ) -> DateFormat {
     let style = unitsStyle == .abbreviated ? "short" : unitsStyle == .narrow ? "narrow" : "long"
-    return DateFormat(kind: "relativeUnits", fields: ["presentation": presentation == .numeric ? "numeric" : "named", "style": style])
+    var fields = ["presentation": presentation == .numeric ? "numeric" : "named", "style": style]
+    if !allowedFields.isEmpty { fields["allowed"] = "," + allowedFields.map { relativeFieldName($0) }.joined(separator: ",") + "," }
+    return DateFormat(kind: "relativeUnits", fields: fields)
   }
   /// "2m", "3h", "4d": the short form timelines use.
   public static var abbreviated: DateFormat { DateFormat(kind: "abbreviated", fields: [:]) }
@@ -311,6 +335,15 @@ extension Date {
     case "relative":
       return relativeText(self.timeIntervalSince1970 - now.timeIntervalSince1970, locale, "long")
     case "relativeUnits":
+      if let allowed = format.fields["allowed"] {
+        return relativeFieldsText(
+          self.timeIntervalSince1970 - now.timeIntervalSince1970,
+          locale,
+          format.fields["style"] ?? "long",
+          format.fields["presentation"] == "numeric",
+          allowed,
+        )
+      }
       return relativeUnitsText(
         self.timeIntervalSince1970 - now.timeIntervalSince1970,
         locale,
@@ -433,6 +466,63 @@ private func relativeUnitsText(_ seconds: Double, _ locale: String, _ style: Str
   if size < 2246400.0 { return write((seconds / 86400.0).rounded(), "day") }
   if size < 27648000.0 { return write((seconds / 2592000.0).rounded(), "month") }
   write((seconds / 31536000.0).rounded(), "year")
+}
+
+/// The unit Intl names `field` by.
+private func relativeFieldName(_ field: RelativeField) -> String {
+  switch field {
+  case .year:
+    "year"
+  case .month:
+    "month"
+  case .week:
+    "week"
+  case .day:
+    "day"
+  case .hour:
+    "hour"
+  case .minute:
+    "minute"
+  case .second:
+    "second"
+  }
+}
+
+/// The seconds of a unit Intl names (a month of 30 days and a year of 365, as `relativeUnitsText` counts them).
+private func relativeFieldSeconds(_ unit: String) -> Double {
+  switch unit {
+  case "year":
+    31536000.0
+  case "month":
+    2592000.0
+  case "week":
+    604800.0
+  case "day":
+    86400.0
+  case "hour":
+    3600.0
+  case "minute":
+    60.0
+  default:
+    1.0
+  }
+}
+
+/// "50 minutes ago" (`allowedFields:`, written `,day,hour,minute,`): the largest allowed unit the distance reaches, in the whole units
+/// that have passed (cut toward zero, never rounded up); within the smallest allowed unit, none of it ("this minute").
+private func relativeFieldsText(_ seconds: Double, _ locale: String, _ style: String, _ numeric: Bool, _ allowed: String) -> String {
+  let write = { (value: Double, unit: String) -> String in
+    numeric ? formatRelativeNumeric(value, unit, locale, style) : formatRelative(value, unit, locale, style)
+  }
+  let size = abs(seconds)
+  var smallest = "second"
+  for unit in ["year", "month", "week", "day", "hour", "minute", "second"] {
+    if !allowed.contains(",\(unit),") { continue }
+    smallest = unit
+    let whole = (size / relativeFieldSeconds(unit)).floor()
+    if whole >= 1.0 { return write(seconds < 0.0 ? 0.0 - whole : whole, unit) }
+  }
+  return write(0.0, smallest)
 }
 
 /// "now", "5m", "3h", "2d", "4w", "1y": how long ago, in a timeline's short form.
