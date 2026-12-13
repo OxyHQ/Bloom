@@ -169,6 +169,13 @@ internal fun TvExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
           words.stay, onPress = onStay, size = ButtonSize.lg, style = ButtonStyle.subtle, tint = Tone.neutral,
           modifier = Modifier.width(TvExitGeometry.button).focusRequester(stay),
         )
+        // The app's screensaver, where it has one for this device (`app.screensaver.on`): shown now, as a TV app's gallery is.
+        if (BloomScreensaver.hosts > 0) {
+          Button(
+            words.screensaver, onPress = { onStay(); BloomScreensaver.show() }, size = ButtonSize.lg, style = ButtonStyle.subtle,
+            tint = Tone.neutral, modifier = Modifier.width(TvExitGeometry.button),
+          )
+        }
         Button(
           words.exit, onPress = onExit, size = ButtonSize.lg, style = ButtonStyle.subtle, tint = Tone.neutral,
           modifier = Modifier.width(TvExitGeometry.button),
@@ -179,27 +186,27 @@ internal fun TvExitDialog(onStay: () -> Unit, onExit: () -> Unit) {
 }
 
 /** The exit dialog's words in one language: its title (the app's name in it), stay and leave. */
-internal class TvExitMessages(private val titleFormat: String, val stay: String, val exit: String) {
+internal class TvExitMessages(private val titleFormat: String, val stay: String, val exit: String, val screensaver: String) {
   fun title(app: String): String = titleFormat.replace("%s", app)
 }
 
 /** Each Bloom language's, by its language subtag (`DialogHost`'s set); English otherwise. */
 private val TV_EXIT_MESSAGES = mapOf(
-  "en" to TvExitMessages("Exit %s?", "Keep watching", "Exit"),
-  "ar" to TvExitMessages("هل تريد الخروج من %s؟", "متابعة المشاهدة", "خروج"),
-  "bn" to TvExitMessages("%s থেকে বের হবেন?", "দেখা চালিয়ে যান", "বের হন"),
-  "ca" to TvExitMessages("Vols sortir de %s?", "Continua mirant", "Surt"),
-  "de" to TvExitMessages("%s beenden?", "Weiterschauen", "Beenden"),
-  "es" to TvExitMessages("¿Salir de %s?", "Seguir viendo", "Salir"),
-  "fr" to TvExitMessages("Quitter %s ?", "Continuer à regarder", "Quitter"),
-  "hi" to TvExitMessages("%s से बाहर निकलें?", "देखना जारी रखें", "बाहर निकलें"),
-  "id" to TvExitMessages("Keluar dari %s?", "Lanjut menonton", "Keluar"),
-  "it" to TvExitMessages("Uscire da %s?", "Continua a guardare", "Esci"),
-  "ja" to TvExitMessages("%sを終了しますか？", "視聴を続ける", "終了"),
-  "pt" to TvExitMessages("Sair do %s?", "Continuar assistindo", "Sair"),
-  "ru" to TvExitMessages("Выйти из %s?", "Продолжить просмотр", "Выйти"),
-  "tr" to TvExitMessages("%s uygulamasından çıkılsın mı?", "İzlemeye devam et", "Çık"),
-  "zh" to TvExitMessages("要退出%s吗？", "继续观看", "退出"),
+  "en" to TvExitMessages("Exit %s?", "Keep watching", "Exit", "Screensaver"),
+  "ar" to TvExitMessages("هل تريد الخروج من %s؟", "متابعة المشاهدة", "خروج", "شاشة التوقف"),
+  "bn" to TvExitMessages("%s থেকে বের হবেন?", "দেখা চালিয়ে যান", "বের হন", "স্ক্রিনসেভার"),
+  "ca" to TvExitMessages("Vols sortir de %s?", "Continua mirant", "Surt", "Estalvi de pantalla"),
+  "de" to TvExitMessages("%s beenden?", "Weiterschauen", "Beenden", "Bildschirmschoner"),
+  "es" to TvExitMessages("¿Salir de %s?", "Seguir viendo", "Salir", "Salvapantallas"),
+  "fr" to TvExitMessages("Quitter %s ?", "Continuer à regarder", "Quitter", "Économiseur d’écran"),
+  "hi" to TvExitMessages("%s से बाहर निकलें?", "देखना जारी रखें", "बाहर निकलें", "स्क्रीनसेवर"),
+  "id" to TvExitMessages("Keluar dari %s?", "Lanjut menonton", "Keluar", "Screensaver"),
+  "it" to TvExitMessages("Uscire da %s?", "Continua a guardare", "Esci", "Salvaschermo"),
+  "ja" to TvExitMessages("%sを終了しますか？", "視聴を続ける", "終了", "スクリーンセーバー"),
+  "pt" to TvExitMessages("Sair do %s?", "Continuar assistindo", "Sair", "Protetor de tela"),
+  "ru" to TvExitMessages("Выйти из %s?", "Продолжить просмотр", "Выйти", "Заставка"),
+  "tr" to TvExitMessages("%s uygulamasından çıkılsın mı?", "İzlemeye devam et", "Çık", "Ekran koruyucu"),
+  "zh" to TvExitMessages("要退出%s吗？", "继续观看", "退出", "屏保"),
 )
 
 /** The exit dialog's words for [locale] (a BCP 47 tag): its language's, else English. */
