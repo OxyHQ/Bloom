@@ -65,7 +65,7 @@ private struct Refused: Error {}
     #expect(useRecordQuery(store, id: nil) == nil)
   }
 
-  @Test func mutationsLayerAndRollBack() async {
+  @MainActor @Test func mutationsLayerAndRollBack() async {
     let store: ModelStore<Note> = modelStore("M\(UUID().uuidString.prefix(6))", key: \Note.id)
     store.insert(note("a", 1, 0))
     let gate = TaskSignal()

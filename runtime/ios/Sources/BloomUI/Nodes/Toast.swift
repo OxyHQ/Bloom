@@ -261,6 +261,8 @@ public struct BloomToastStack: View {
     .padding(.bottom, BloomToastMetrics.bottomGap)
     // Over the keyboard's region as Android draws it (the navigation bar's inset alone).
     .ignoresSafeArea(.keyboard)
+    // A mutation's `success:` and `failure:` (Bloom's Query.swift) are toasts once the stack is drawn.
+    .onAppear { MutationNotices.show = { message, type in toast(message, type: type) } }
   }
 }
 
