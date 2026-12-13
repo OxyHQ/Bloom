@@ -1,0 +1,24 @@
+import ShareSheet
+
+test("the head shows the link's host") {
+  #expect(shareLinkHost("https://gemies.ai/g/italian?ref=1") == "gemies.ai")
+  #expect(shareLinkHost("https://www.mention.earth/#top") == "mention.earth")
+  #expect(shareLinkHost("not a link") == "not a link")
+  #expect(shareLinkHost("") == "")
+}
+
+test("a group of two or more is a cluster, a badge a badged picture, anyone else their picture") {
+  let group = SharePerson(
+    id: "g",
+    name: "Maddie, David",
+    members: [ShareFace(id: "a"), ShareFace(id: "b")],
+    detail: "3 People",
+  )
+  let reached = SharePerson(id: "j", name: "Jess", picture: "jess.png", badge: "chat.png")
+  let plain = SharePerson(id: "s", name: "Sam")
+  let alone = SharePerson(id: "o", name: "One", members: [ShareFace(id: "a")])
+  #expect(sharePictureKind(group) == SharePictureKind.cluster)
+  #expect(sharePictureKind(reached) == SharePictureKind.badged)
+  #expect(sharePictureKind(plain) == SharePictureKind.single)
+  #expect(sharePictureKind(alone) == SharePictureKind.single)
+}

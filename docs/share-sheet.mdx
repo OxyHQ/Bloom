@@ -1,0 +1,43 @@
+---
+title: ShareSheet
+description: BloomUI's in-app share sheet — what is shared, the people to send it to, the app's own destinations and the actions on it, with the system's share sheet as the last destination — on the web, Android and iOS from one source.
+order: 99
+---
+
+# ShareSheet
+
+`ShareSheet` (`ui/Sources/ShareSheet`, `import ShareSheet`) is a share sheet's content: what is shared, then rows of [tiles](action-tiles.mdx). The host presents it (a `.sheet` with a `BottomSheet`, a popover from a share button) and owns everything that is business: who the people are and what each destination and action does. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+```swift
+import ShareSheet
+
+BottomSheet {
+  ShareSheet(
+    title: "Join “Italian restaurants”",
+    link: "https://gemies.ai/g/italian",
+    people: [
+      SharePerson(id: "jess", name: "Jess", picture: jess.avatar, badge: chatMark),
+      SharePerson(id: "group", name: "Maddie, David", members: faces, detail: "3 People"),
+    ],
+    destinations: [ShareAction(id: "chat", label: "Chat", icon: .chat)],
+    actions: [
+      ShareAction(id: "copy", label: String.common(.copy), icon: .fileCopy),
+      ShareAction(id: "favorite", label: "Add to favourites", icon: .star),
+    ],
+    onPerson: { id in invite(id) },
+    onAction: { id in act(id) },
+    systemShare: true,
+    onShared: { outcome in if outcome == .copied { toast(linkCopied) } },
+    preview: { Icon(.chat).size(.lg) }
+  )
+}
+```
+
+| Row | What it draws |
+| --- | --- |
+| The head | `preview` (the picture of what is shared, 44 on the muted fill), the `title` in two lines at most and the `link`'s host (`shareLinkHost`: no scheme, no `www.`, no path). |
+| People | A `PersonTile` for each `SharePerson`: a group of two or more `members` as a cluster `AvatarGroup`, someone with a `badge` as AvatarParts' `BadgedAvatar` (where they are reached), anyone else their `Avatar`, 56 across; `detail` under the name ("3 People"). A press calls `onPerson(id)`. |
+| Destinations | An `ActionTile` for each of the app's own places (its chats, its spaces), then, with `systemShare`, **More**: the system's share sheet (`share(url:title:)`), whose answer goes to `onShared` (`.copied` means there was none and the link went to the clipboard: say so). The sheet never draws another app's mark. |
+| Actions | An `ActionTile` for each action (copy, add to favourites, add to a list). A press calls `onAction(id)`. |
+
+Rows with nothing in them are left out, and a hairline (`Divider`) sets each row apart. Each row scrolls sideways inside the sheet. Its tiles' Buttons are the toolbar's glass, told apart by `ShareAction.tint` (`neutral` by default).

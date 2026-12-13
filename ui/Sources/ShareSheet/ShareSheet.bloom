@@ -1,0 +1,200 @@
+// A share sheet's content: what is shared (its picture, its title and its link), then rows of tiles: the people to send it to, the
+// app's own destinations, and the actions on it (copy, add to favourites…). The host presents it (a `.sheet` with a `BottomSheet`,
+// a popover from a share button) and owns everything that is business: who the people are, what each destination and action
+// does. The sheet only draws the app's own destinations, never another app's mark; the system's share sheet is the last
+// destination (`systemShare`), which hands the link to the platform (`share(url:title:text:)`).
+//
+//     ShareSheet(
+//       title: "Join “Italian restaurants”",
+//       link: "https://gemies.ai/g/italian",
+//       people: [SharePerson(id: "jess", name: "Jess", picture: jess.avatar),
+//                SharePerson(id: "group", name: "Maddie, David", members: faces, detail: "3 People")],
+//       destinations: [ShareAction(id: "chat", label: "Chat", icon: .chat)],
+//       actions: [ShareAction(id: "copy", label: String.common(.copy), icon: .fileCopy),
+//                 ShareAction(id: "favorite", label: "Add to favourites", icon: .star)],
+//       onPerson: { id in invite(id) },
+//       onAction: { id in act(id) },
+//       systemShare: true,
+//       onShared: { outcome in if outcome == .copied { toast(linkCopied) } },
+//     )
+//       { Icon(.chat).size(.lg) }   // the picture of what is shared
+
+import ActionTiles
+import AvatarParts
+
+/// A picture's diameter in the people row.
+public let SHARE_PERSON_SIZE: Double = 56.0
+
+/// A face of a group, as `AvatarGroup` takes it.
+public struct ShareFace: Identifiable, Equatable {
+  public let id: String
+  public var uri: String? = none
+  public var name: String = ""
+}
+
+/// Someone to send it to: a person (their `picture`) or a group (its `members`, drawn as a cluster), with an optional second line
+/// ("3 People") and a picture at the corner (`badge`: where they are reached, the app's own mark).
+public struct SharePerson: Identifiable, Equatable {
+  public let id: String
+  public let name: String
+  public var picture: String? = none
+  public var members: [ShareFace] = []
+  public var detail: String = ""
+  public var badge: String? = none
+}
+
+/// A destination or an action: a glyph and its name, and the tint of its Button (`neutral` unless it is the row's lead).
+public struct ShareAction: Identifiable, Equatable {
+  public let id: String
+  public let label: String
+  public let icon: Glyph
+  public var tint: Tone = .neutral
+}
+
+/// How a person is drawn: a group of two or more as a cluster, someone with a badge as a badged picture, anyone else as their picture.
+public enum SharePictureKind: Equatable {
+  case cluster
+  case badged
+  case single
+}
+
+/// Which picture `person` takes.
+public func sharePictureKind(_ person: SharePerson) -> SharePictureKind {
+  if person.members.count > 1 { return .cluster }
+  if person.badge != none { return .badged }
+  return .single
+}
+
+public struct ShareSheet: View {
+  /// What is shared, as its title ("Join “Italian restaurants”").
+  let title: String
+  /// Its link: under the title (its host), and what the system's share sheet is handed.
+  var link: String = ""
+  var people: [SharePerson] = []
+  /// The app's own places to send it (its chats, its spaces): never another app's.
+  var destinations: [ShareAction] = []
+  /// What can be done with it (copy, add to favourites, add to a list).
+  var actions: [ShareAction] = []
+  var onPerson: (String) -> Void = { _ in }
+  var onAction: (String) -> Void = { _ in }
+  /// The system's share sheet as the last destination ("More"), handed `link` and `title`.
+  var systemShare: Bool = false
+  /// What the system's share sheet answered: `.copied` means there was none and the link went to the clipboard (say so).
+  var onShared: (ShareOutcome) -> Void = { _ in }
+  /// The rows' names for assistive technology.
+  var peopleLabel: String = "People"
+  var destinationsLabel: String = String.common(.share)
+  var actionsLabel: String = "Actions"
+  /// The picture of what is shared, at the head's start (an app icon, a thumbnail); none draws the head without one.
+  var preview: (() -> View)? = none
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      ShareHead(title: title, link: link, preview: preview)
+      if !people.isEmpty {
+        Divider()
+        TileRow(label: peopleLabel) {
+          for person in people {
+            PersonTile(
+              name: person.name,
+              picture: { SharePicture(person: person) },
+              onPress: { onPerson(person.id) },
+              detail: person.detail,
+            )
+            .id(person.id)
+          }
+        }
+        .padding(.vertical, .md)
+      }
+      if !destinations.isEmpty || systemShare {
+        Divider()
+        TileRow(label: destinationsLabel) {
+          for target in destinations {
+            ActionTile(
+              icon: target.icon,
+              label: target.label,
+              onPress: { onAction(target.id) },
+              tint: target.tint,
+            )
+            .id(target.id)
+          }
+          if systemShare {
+            ActionTile(
+              icon: .share,
+              label: String.common(.more),
+              onPress: { Task { onShared(await share(url: link, title: title)) } },
+            )
+            .id("bloom-share-system")
+          }
+        }
+        .padding(.vertical, .md)
+      }
+      if !actions.isEmpty {
+        Divider()
+        TileRow(label: actionsLabel) {
+          for action in actions {
+            ActionTile(
+              icon: action.icon,
+              label: action.label,
+              onPress: { onAction(action.id) },
+              tint: action.tint,
+            )
+            .id(action.id)
+          }
+        }
+        .padding(.vertical, .md)
+      }
+    }
+    .frame(width: .full)
+  }
+}
+
+/// The head: the picture of what is shared, its title (two lines at most) and its link's host in the muted text.
+struct ShareHead: View {
+  let title: String
+  let link: String
+  let preview: (() -> View)?
+
+  var body: some View {
+    HStack(alignment: .center, spacing: .sm) {
+      if let preview {
+        ZStack { preview() }.frame(width: "44", height: "44").background(.muted).corner(.md)
+      }
+      VStack(alignment: .leading, spacing: "2xs") {
+        Text(title).font(.body).weight(.medium).lines(2)
+        if !link.isEmpty { Text(shareLinkHost(link)).font("caption-1").foreground(.muted).lines(1) }
+      }
+      .grow()
+    }
+    .padding(.horizontal, .md)
+    .padding(.vertical, .sm)
+  }
+}
+
+/// A person's picture in the people row.
+struct SharePicture: View {
+  let person: SharePerson
+
+  var body: some View {
+    switch sharePictureKind(person) {
+    case .cluster:
+      AvatarGroup(person.members).layout(.cluster).size(SHARE_PERSON_SIZE)
+    case .badged:
+      BadgedAvatar(
+        source: person.picture,
+        name: person.name,
+        badge: person.badge,
+        size: SHARE_PERSON_SIZE,
+      )
+    case .single:
+      Avatar(person.picture, { name: person.name }).size(SHARE_PERSON_SIZE)
+    }
+  }
+}
+
+/// The host of `link` as the head shows it ("gemies.ai"): the address's host without a leading `www.`; a link that is not an
+/// address is shown as it is.
+public func shareLinkHost(_ link: String) -> String {
+  guard let url = URL(string: link), !url.host.isEmpty else { return link }
+  return url.host.hasPrefix("www.") ? String(url.host.dropFirst(4)) : url.host
+}
