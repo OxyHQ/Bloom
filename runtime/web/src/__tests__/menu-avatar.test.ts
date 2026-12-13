@@ -16,7 +16,7 @@ import {
   Section,
   Text,
 } from '../index';
-import { GlyphMetaSettings } from '../glyphs';
+import { GlyphRemixSettings3 } from '../glyphs';
 
 function open(rows: () => Node) {
   for (const old of document.querySelectorAll('.bl-floating')) old.remove();
@@ -86,7 +86,7 @@ describe('a menu row with a picture', () => {
 
   it('keeps a glyph and the negative paint of a row with a second line', () => {
     const { rows, done } = open(() =>
-      Section(m$destructive(m$icon(m$subtitle(Item('Leave'), 'Acme'), GlyphMetaSettings))),
+      Section(m$destructive(m$icon(m$subtitle(Item('Leave'), 'Acme'), GlyphRemixSettings3))),
     );
     const row = rows[0]!;
     // The glyph goes before the column, whichever modifier came first.

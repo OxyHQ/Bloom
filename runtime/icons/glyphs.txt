@@ -162,6 +162,7 @@ fullscreen           material:fullscreen
 functions            material:functions
 gallery              material:photo_library
 gamepad              oxy-meta:fb_gamecontroller
+gear                 oxy-meta:settings
 gift                 material:redeem
 gitMerge             material:merge
 global               oxy-meta:globe,material:public
@@ -222,7 +223,8 @@ markPen              material:ink_highlighter
 mediaAttachment      oxy-meta:threads_media
 megaphone            material:campaign
 mention              oxy:mention
-menu                 material:menu
+menu                 oxy-meta:threads_menu
+menuLine             remix:menu
 mic                  oxy-meta:microphonepano,material:mic
 mic2                 oxy-meta:microphonepano,material:mic
 micOff               material:mic_off
@@ -282,10 +284,10 @@ search               remix:search
 sendArrow            oxy-meta:fb_send
 sendPlane            remix:send_plane
 server               material:dns
-settings             oxy-meta:settings
-settings3            oxy-meta:settings
-settings4            oxy-meta:settings
-settings6            oxy-meta:settings
+settings             remix:settings_3
+settings3            remix:settings_3
+settings4            remix:settings_4
+settings6            remix:settings_6
 shapes               material:category
 share                oxy-meta:directprism
 share2               oxy-meta:directprism

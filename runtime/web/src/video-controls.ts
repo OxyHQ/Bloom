@@ -42,7 +42,7 @@ import {
   GlyphPictureInPicture,
   GlyphMetaPlay,
   GlyphRefresh,
-  GlyphMetaSettings,
+  GlyphRemixSettings3,
   GlyphSkipNext,
   GlyphVolumeDown,
   GlyphVolumeOff,
@@ -715,7 +715,7 @@ export function videoChrome(host: ChromeHost): VideoChrome {
     'bl-video-captions',
   );
 
-  const settingsButton = glyphButton(GlyphMetaSettings, 'bl-video-settings');
+  const settingsButton = glyphButton(GlyphRemixSettings3, 'bl-video-settings');
   call(settingsButton, 'badge', badge);
   const autoRow = Item($r(() => words().autoplay));
   call(

@@ -1,6 +1,6 @@
 Meta icons in Bloom (runtime/icons/oxy-meta)
 
-Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart, the reply bubble and the media icon)
+Copyright Meta Platforms, Inc. These icons are Meta's designs, from the Instagram app and (the like heart, the reply bubble, the media icon and the menu's two bars)
 from Threads, and are credited to Meta.
 
 Oxy uses them with Meta's express permission, under Oxy's collaboration with Meta, as Oxy's owner stated on 2026-12-13:
@@ -20,7 +20,8 @@ strokes and even-odd fills baked into one path filled by the nonzero rule, on th
 Threads' like heart (outline and filled) and reply bubble are Bloom's former LikeIcon, LikeFillIcon and ReplyIcon (18-unit
 paths, the outline and the bubble stroked 1.8 and 1.5 wide), baked by the same code into one nonzero path each at their own size:
 threads_like.svg, threads_like.fill.svg, threads_reply.svg. Threads' media icon (threads_media.svg) is the composer's attach glyph
-Mention's own app drew since 2025-01 (assets/icons/media-icon.tsx), baked the same way.
+Mention's own app drew since 2025-01 (assets/icons/media-icon.tsx), baked the same way. Threads' menu (threads_menu.svg, two
+bars) is Bloom's former MenuIcon.
 
 Stored file                       Original file
 -------------------------------   ------------------------------------------
