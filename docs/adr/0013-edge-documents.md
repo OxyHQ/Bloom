@@ -134,7 +134,7 @@ With a document origin, the origin is asked for the page (`GET <origin><path>`, 
 The origin marks the head tags that describe the address `data-bloom-head="server"`. Every other method goes to the origin as it came (the build
 has no write surface: an ActivityPub inbox, say). A page whose origin answer says `public, s-maxage` is kept in the edge cache under the
 address it was asked at, on the host the Worker answers (`https://<request host><path>`), served stale within `stale-while-revalidate` while
-it is asked for again, and past that within `stale-if-error` only while the origin fails; a 404 or 410 for 60 s; never for a request with a cookie or an `Authorization`. Never under the documents host when the
+it is asked for again (an answer to that ask the origin no longer lets the edge keep drops the kept copy, so the next reader gets the origin's page), and past that within `stale-if-error` only while the origin fails; a 404 or 410 for 60 s; never for a request with a cookie or an `Authorization`. Never under the documents host when the
 Worker answers another: the zone's cache is one, shared with the zone's cache rules and every Worker in it, so a beta that kept
 `https://mention.org/p/<id>` put its parts where production reads its pages (2026-12-10). On the documents host the key is the public address,
 and a purge of it (Mention's post purge names `https://mention.org/p/<id>`) purges it; another host (a `beta.`), which no purge reaches, keeps

@@ -9,12 +9,13 @@ public func mediaDuration(_ seconds: Double) -> String {
   Duration(seconds: max(0.0, seconds)).clockText
 }
 
-/// The length of a video, `seconds` long, as its poster's badge.
-public struct DurationBadge: View {
-  public let seconds: Double
+/// A few words on a poster (its length, an age rating such as "18+", "Live"): white on a dark scrim 4 by 2 round them, rounded `xs`. It sits
+/// over a picture, so its ink and its scrim are the picture's, never the theme's; the caller places it (`.overlay(PosterBadge(…), .topTrailing)`).
+public struct PosterBadge: View {
+  public let text: String
 
   public var body: some View {
-    Text(mediaDuration(seconds))
+    Text(text)
       .font(.xs)
       .weight(.semibold)
       .foregroundStyle(.white)
@@ -23,4 +24,11 @@ public struct DurationBadge: View {
       .background("black/80")
       .corner(.xs)
   }
+}
+
+/// The length of a video, `seconds` long, as its poster's badge.
+public struct DurationBadge: View {
+  public let seconds: Double
+
+  public var body: some View { PosterBadge(text: mediaDuration(seconds)) }
 }

@@ -1,6 +1,6 @@
 ---
 title: MediaParts
-description: BloomUI's media pieces, in Bloom's language — MediaCard (the one media tile), the shelf, the duration badge, the resume bar, the mute button, one player per video, the heart burst, the camera's shutter and the times a text names — on the web, Android and iOS from one source.
+description: BloomUI's media pieces, in Bloom's language — MediaCard (the one media tile), the shelf and its heading, the poster and duration badges, the resume bar, the mute button, one player per video, the heart burst, the camera's shutter and the times a text names — on the web, Android and iOS from one source.
 order: 99
 ---
 
@@ -64,6 +64,8 @@ and names `MediaCard(label:onPress:) { poster }` as its fix.
 | Piece | What it draws |
 | --- | --- |
 | `MediaShelf(title:icon:action:inset:cardInset:gap:) { cards }` | A shelf (YouTube's "Continue watching", Mention's Clips): its heading (a glyph and the title, a level-2 heading) with `MediaShelfAction(label:onPress:)` at the far end ("View all"), then its cards in one row that scrolls sideways inside the page, never widening it. The caller gives each card its width and its `id`. |
+| `MediaShelfHeader(title:icon:action:inset:)` | A shelf's heading row on its own, for a media section that is no shelf (a grid of videos under a page's shelves): the same glyph, title, level-2 heading and action, on the same inset, so every section of the page heads alike. |
+| `PosterBadge(text:)` | A few words on a poster (an age rating such as `18+`, `Live`): white on a dark scrim, rounded `xs`, its ink the picture's. `DurationBadge` is one. |
 | `DurationBadge(seconds:)`, `mediaDuration(_:)` | A video's length on its poster: `m:ss`, or `h:mm:ss` from an hour, white on a dark scrim, rounded `xs`. Its ink is the picture's, never the theme's. |
 | `ResumeBar(position:duration:)`, `mediaResumePoint(_:duration:)`, `mediaWatchedShare(_:duration:)` | How far a viewer got, a line across the poster's foot, and where a video picks up again: from the start before `MEDIA_RESUME_MIN_SECONDS` (5) or within `MEDIA_RESUME_END_SECONDS` (10) of its end. |
 | `MuteButton(mute:unmute:look:)` | The one mute control of every media ([ADR 0017](./adr/0017-one-audio-session.md)): Bloom's Button, `glass` and round over a video, `plain` over a story's chrome. It writes the app's `AudioSession.shared`, so a press unmutes every video of the app. |
