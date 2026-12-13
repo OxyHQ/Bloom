@@ -6,6 +6,7 @@
 import { bind, element, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $v, callback, onCleanup, type Value } from './reactive';
+import { tv } from './tokens.generated';
 
 /** The four directions of `.onMoveCommand` (SwiftUI's `MoveCommandDirection`), by the arrow key that moves. */
 export const MOVE_KEYS: Readonly<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
@@ -95,6 +96,48 @@ export function m$defaultFocus(node: Node, enabled?: Value<boolean | undefined>)
     if (active && active !== e.ownerDocument.body) return;
     e.focus();
   });
+  return e;
+}
+
+/** Where `.focusScrollAnchor()` holds the focused view: a third of the screen from the scroll's top, its middle, or its foot. */
+export type FocusScrollAnchor = 'third' | 'center' | 'bottom';
+
+/** The edge `scrollIntoView` aligns the focused view to, for each anchor (its room past that edge is the CSS's `scroll-margin`). */
+const FOCUS_SCROLL_BLOCK: Readonly<Record<FocusScrollAnchor, ScrollLogicalPosition>> = {
+  third: 'start',
+  center: 'center',
+  bottom: 'end',
+};
+
+/**
+ * `.focusScrollAnchor(.bottom)` on a `ScrollView` or `ScrollArea`: a focus from a key (`:focus-visible`) on a view inside it is scrolled to
+ * the anchor, after the browser's own scroll to it, in whatever scrolls it (the region, or the document around a screen's content).
+ * Nothing here reads the layout: the browser aligns the view (`scrollIntoView`) and the CSS keeps its room from the edge
+ * (`nodes.css`, `scroll-margin-block` from `--bl-focus-anchor-start` and `-end`): `third` its top `spec.tv.focusPivot` of the screen's
+ * height down, `bottom` its foot `spec.tv.overscan` of it up (Android's are shares of the scroll's own length, the same on a page that
+ * fills the screen). A pointer's focus moves nothing.
+ */
+export function m$focusScrollAnchor(node: Node, anchor: Value<FocusScrollAnchor>): BloomElement {
+  const e = element(node);
+  bind(anchor, (at) => {
+    e.dataset.focusScrollAnchor = String(at);
+    e.style.setProperty(
+      '--bl-focus-anchor-start',
+      at === 'third' ? `${tv.focusPivot * 100}vh` : '0px',
+    );
+    e.style.setProperty(
+      '--bl-focus-anchor-end',
+      at === 'bottom' ? `${tv.overscan * 100}vh` : '0px',
+    );
+  });
+  const onFocusIn = (event: FocusEvent) => {
+    const target = event.target as HTMLElement;
+    if (target === e || !keyFocus(target)) return;
+    const block = FOCUS_SCROLL_BLOCK[$v(anchor)] ?? 'start';
+    target.scrollIntoView?.({ block, inline: 'nearest' });
+  };
+  e.addEventListener('focusin', onFocusIn);
+  onCleanup(() => e.removeEventListener('focusin', onFocusIn));
   return e;
 }
 

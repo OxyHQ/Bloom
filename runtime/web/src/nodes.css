@@ -5346,6 +5346,11 @@ html.bl-root-chat > body {
   place-items: end end;
 }
 
+/* `.focusScrollAnchor()` (`focus.ts`): a view a key's focus is on keeps its room from the edge it is scrolled to, a third of the screen
+   from the top (`third`) or the overscan's share above the foot (`bottom`), the lengths set on the scroll from the spec's `tv`. */
+[data-focus-scroll-anchor] :focus-visible {
+  scroll-margin-block: var(--bl-focus-anchor-start, 0px) var(--bl-focus-anchor-end, 0px);
+}
 /* ScrollArea: the page's scroll region (`.bl-scroll`) as a column that gaps and pads its content; horizontal it is a row that scrolls across. */
 .bl-scroll-area {
   gap: 0;

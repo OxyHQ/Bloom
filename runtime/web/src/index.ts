@@ -131,6 +131,7 @@ export {
 export {
   m$defaultFocus,
   m$focusable,
+  m$focusScrollAnchor,
   m$focusSection,
   m$onExitCommand,
   m$onFocusChange,

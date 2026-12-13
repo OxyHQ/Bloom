@@ -107,6 +107,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("flex", &[("auto", "auto"), ("initial", "initial"), ("none", "none"), ("grow", "grow"), ("one", "1")]),
     ("floatingAlign", &[("start", "start"), ("center", "center"), ("end", "end")]),
     ("floatingSide", &[("top", "top"), ("bottom", "bottom"), ("left", "left"), ("right", "right")]),
+    ("focusScrollAnchor", &[("third", "third"), ("center", "center"), ("bottom", "bottom")]),
     ("followButtonSize", &[("sm", "sm"), ("md", "md"), ("lg", "lg")]),
     ("font", &[("largeTitle", "large-title"), ("display1", "display-1"), ("display2", "display-2"), ("display3", "display-3"), ("display4", "display-4"), ("title1", "title-1"), ("title2", "title-2"), ("title3", "title-3"), ("headline", "headline"), ("body", "body"), ("body2", "body-2"), ("caption1", "caption-1"), ("caption2", "caption-2"), ("xxs", "2xs"), ("xs", "xs"), ("sm", "sm"), ("md", "md"), ("lg", "lg"), ("xl", "xl"), ("xxl", "2xl"), ("xxxl", "3xl"), ("xxxxl", "4xl"), ("xxxxxl", "5xl"), ("mono", "mono"), ("display", "display"), ("systemMono", "system-mono")]),
     ("fontFamily", &[("mono", "mono"), ("display", "display"), ("systemMono", "system-mono")]),

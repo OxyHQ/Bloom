@@ -1964,6 +1964,7 @@ Modifiers:
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar) `(edge: InsetEdge, view: ViewNode)`: SwiftUI's `safeAreaBar`: a `safeAreaInset` that is a bar, with Bloom's scroll edge scrim under it, so the content fades as it scrolls beneath.
 - [`.stickyIndices()`](bloom-language-modifiers.mdx#stickyindices) `(value: readonly number[] | undefined)`: The children that stay at the top once scrolled to it, by index (React Native's `stickyHeaderIndices`: a profile's tabs); `undefined` keeps none. A pinned row docks the screen's top toolbar with no wiring from the app: the toolbar floats, transparent over the content, while the row is still in the flow, and over the 12 before the row is held under it the toolbar becomes the row's surface (the surface fill the row paints, no edge effect left between the two), so toolbar and row are one block whose foot is the row's edge. The change is linked to the scroll, in both directions: Android reads it from the list's state per frame (12dp), the web from a scroll timeline on the row (the same rules in the document and in a Deck panel; an observer is the fallback where there are none). `.presentation(.bar)` toolbars, which are opaque already, are left alone.
 - [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey) `(value: string)`: The key its scroll position is stored under, so Back finds it where it was left.
+- [`.focusScrollAnchor()`](bloom-language-modifiers.mdx#focusscrollanchor) `(value: FocusScrollAnchor)`: Where the scroll holds the view the D-pad's focus is on: `third` (the default), `center` or `bottom`.
 
 And every universal modifier.
 
@@ -2326,6 +2327,7 @@ Modifiers:
 - [`.safeAreaInset()`](bloom-language-modifiers.mdx#safeareainset)
 - [`.safeAreaBar()`](bloom-language-modifiers.mdx#safeareabar)
 - [`.restorationKey()`](bloom-language-modifiers.mdx#restorationkey)
+- [`.focusScrollAnchor()`](bloom-language-modifiers.mdx#focusscrollanchor)
 
 And every universal modifier.
 

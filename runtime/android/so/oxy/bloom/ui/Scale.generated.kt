@@ -143,6 +143,14 @@ object TvMotion {
 }
 
 /**
+ * A skeleton's entrance (`Skeleton`, `SkeletonGroup`): it fades in on the `fade` motion (`spec.motion.fade`) as it first appears, its
+ * layout whole from its first frame (only its opacity moves).
+ */
+object SkeletonMotion {
+  val appear: TweenSpec<Float> = tween(160, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+}
+
+/**
  * A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it
  * when the app says none, and `.burnInDrift()`'s path, the points a view moves from its place and the seconds of one loop.
  */

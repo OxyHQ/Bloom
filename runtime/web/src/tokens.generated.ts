@@ -37,3 +37,5 @@ export const concentric = (outer: number, inset: number): number => (outer >= 99
 export const avatarDefaultSize = 40;
 /** A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it when the app says none, and `.burnInDrift()`'s path (its reach in points, one loop in seconds). Android's `ScreensaverSpec` and iOS's are the same. */
 export const screensaver = { idle: 300, driftAmplitude: 8, driftPeriod: 120 } as const;
+/** A TV's numbers the D-pad's scrolls read (`spec.tv`, `docs/tv.mdx` §2): where a scroll holds the focused view, a share of its length from its top (`.focusScrollAnchor(.third)`), and the share of each side a TV may crop (the room `.bottom` leaves below it). Android's `FocusLook.pivot` and `TvScreen.overscan` are the same. */
+export const tv = { focusPivot: 0.3, overscan: 0.05 } as const;

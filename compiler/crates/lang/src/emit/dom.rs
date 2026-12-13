@@ -792,6 +792,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "focusable",
     "focusSection",
     "defaultFocus",
+    // Where a vertical scroll holds the view a key's focus is on (`focus.ts`).
+    "focusScrollAnchor",
     "onMoveCommand",
     "onPlayPauseCommand",
     "onExitCommand",

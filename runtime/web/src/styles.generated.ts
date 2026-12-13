@@ -2072,6 +2072,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-z[data-alignment=top-trailing],.bl-z[data-alignment=topTrailing]{place-items:start end}
 .bl-z[data-alignment=bottom-leading],.bl-z[data-alignment=bottomLeading]{place-items:end start}
 .bl-z[data-alignment=bottom-trailing],.bl-z[data-alignment=bottomTrailing]{place-items:end end}
+[data-focus-scroll-anchor] :focus-visible{scroll-margin-block:var(--bl-focus-anchor-start, 0px) var(--bl-focus-anchor-end, 0px)}
 .bl-scroll-area{gap:0;box-sizing:border-box;min-height:0;height:auto;flex:1 1 auto}
 .bl-scroll-area>*{flex-shrink:0}
 .bl-scroll-area-horizontal{flex-direction:row;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;align-items:center;max-width:100%}
