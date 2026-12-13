@@ -250,6 +250,14 @@ extension Glyph {
   public static var barChartHorizontalLine: Glyph { .barChartHorizontal }
   /// `GlyphBarChart`.
   public static var barChartLine: Glyph { .barChart }
+  /// `GlyphNotifications`.
+  public static let bell = Glyph(
+    name: "GlyphNotifications", paths: ["M4 19v-2h2v-7q0-2.075 1.25-3.6875T10.5 4.2v-.7q0-.625.4375-1.0625T12 2q.625 0 1.0625.4375T13.5 3.5v.7q2 .5 3.25 2.1125T18 10v7h2v2H4Zm8-7.5Zm0 10.5q-.825 0-1.4125-.5875T10 20h4q0 .825-.5875 1.4125T12 22ZM8 17h8v-7q0-1.65-1.175-2.825t-2.825-1.175q-1.65 0-2.825 1.175t-1.175 2.825v7Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphNotificationsFill`.
+  public static let bellFill = Glyph(
+    name: "GlyphNotificationsFill", paths: ["M4 19v-2h2v-7q0-2.075 1.25-3.6875T10.5 4.2v-.7q0-.625.4375-1.0625T12 2q.625 0 1.0625.4375T13.5 3.5v.7q2 .5 3.25 2.1125T18 10v7h2v2H4ZM12 22q-.825 0-1.4125-.5875T10 20h4q0 .825-.5875 1.4125T12 22Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
+  /// `GlyphNotifications`.
+  public static var bellLine: Glyph { .bell }
   /// `GlyphBluetooth`.
   public static let bluetooth = Glyph(
     name: "GlyphBluetooth", paths: ["M11 22v-7.6L6.4 19l-1.4-1.4l5.6-5.6l-5.6-5.6l1.4-1.4l4.6 4.6v-7.6h1l5.7 5.7l-4.3 4.3l4.3 4.3L12 22h-1Zm2-12.4l1.9-1.9l-1.9-1.85v3.75Zm0 8.55l1.9-1.85l-1.9-1.9v3.75Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
@@ -1756,18 +1764,18 @@ extension Glyph {
     name: "GlyphAccountTreeFill", paths: ["M15 21v-3H11v-10h-2v3H2v-8h7v3h6v-3h7v8H15v-3h-2v8h2v-3h7v8H15Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)
   /// `GlyphAccountTree`.
   public static var nodeTreeLine: Glyph { .nodeTree }
-  /// `GlyphMetaThreadsLike`.
-  public static var notification: Glyph { .like }
+  /// `GlyphNotifications`.
+  public static var notification: Glyph { .bell }
   /// `GlyphMetaThreadsLike`.
   public static var notification3: Glyph { .like }
   /// `GlyphMetaThreadsLikeFill`.
   public static var notification3Fill: Glyph { .likeFill }
   /// `GlyphMetaThreadsLike`.
   public static var notification3Line: Glyph { .like }
-  /// `GlyphMetaThreadsLikeFill`.
-  public static var notificationFill: Glyph { .likeFill }
-  /// `GlyphMetaThreadsLike`.
-  public static var notificationLine: Glyph { .like }
+  /// `GlyphNotificationsFill`.
+  public static var notificationFill: Glyph { .bellFill }
+  /// `GlyphNotifications`.
+  public static var notificationLine: Glyph { .bell }
   /// `GlyphNotificationsOff`.
   public static let notificationOff = Glyph(
     name: "GlyphNotificationsOff", paths: ["M4 19v-2h2v-7q0-.825.2125-1.625t.6375-1.525l1.5 1.5q-.175.4-.2625.8125T8 10v7h6.2L1.4 4.2l1.4-1.4l18.4 18.4l-1.4 1.4l-3.65-3.6H4Zm14-3.85l-2-2v-3.15q0-1.65-1.175-2.825t-2.825-1.175q-.65 0-1.25.2t-1.1.6l-1.45-1.45q.5-.4 1.075-.7t1.225-.45v-.7q0-.625.4375-1.0625T12 2q.625 0 1.0625.4375T13.5 3.5v.7q2 .5 3.25 2.1125T18 10v5.15Zm-6.9-1.25Zm.9 8.1q-.825 0-1.4125-.5875T10 20h4q0 .825-.5875 1.4125T12 22Zm.825-12.025Z"], width: 24, height: 24, strokeWidth: nil, cap: .butt, join: .miter)

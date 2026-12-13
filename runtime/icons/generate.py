@@ -417,7 +417,8 @@ def emit(check):
 
 def vendor():
     """Fetches the Material sources the manifest names and the folder lacks (the outline and its filled form)."""
-    wanted = sorted({s.split(":")[1] for _, s in read_manifest() if s.startswith("material:")})
+    wanted = sorted({s.split(":")[1] for _, spec in read_manifest() if not isinstance(spec, str) for s in spec
+                     if s.startswith("material:")})
     for name in wanted:
         for suffix, fill in (("", ""), (".fill", "_fill1")):
             file = HERE / "material" / f"{name}{suffix}.svg"
