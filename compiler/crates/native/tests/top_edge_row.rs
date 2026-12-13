@@ -1,6 +1,7 @@
 //! The toolbars' edges are plain gradients of the surface they sit on (ADR 0015: no blur). The top toolbar's (`.scrollEdge(.auto)`,
 //! arriving with the scroll, and `.always`) lives inside the toolbar's box: from the window's top, over the status bar and the cutout,
-//! to the foot of the row (of its accessory, when it has one), with no tail past it. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
+//! to the toolbar's foot (its band under the controls, and its accessory's when it has one), where the content starts, with no tail
+//! past it, as the web's spans its row. Its ramp is a smoothstep and its length `min(48dp, the band)`. The bottom edge's is 72dp
 //! above the bottom toolbar, as on the web.
 //! These read the runtime's Kotlin: nothing here draws it (no device was connected).
 
@@ -17,12 +18,12 @@ fn runtime(name: &str) -> String {
 fn the_top_edge_has_no_tail_past_the_row() {
     let chrome = runtime("Chrome.kt");
     assert!(!chrome.contains("SCRIM_TAIL"), "the 12dp tail is gone");
-    // The bar's foot is its row's, or its accessory's under it (`.accessory { … }`: the row's gap and the accessory's measured room).
+    // The bar's foot is its band's (the room under its controls, a pushed screen's foot), or its accessory's under it (`.accessory { … }`:
+    // the accessory's measured room). It was the controls' foot, and the ramp ran through the title row: a title over a scrolled page was
+    // half veiled.
     assert!(
-        chrome.contains(
-            "val edgeBox = status + lift + m.topToolbarTop + m.control + (if (accessory != null) m.topToolbarGap + accessoryExtra else 0.dp)\n"
-        ),
-        "the band is the status inset plus the row (and its accessory), and nothing more"
+        chrome.contains("val edgeBox = status + lift + m.topToolbarBand + foot + accessoryExtra\n"),
+        "the band is the status inset plus the toolbar's band (and its accessory), and nothing more"
     );
     // The container never takes the ramp's length as a tail again.
     let band = &chrome[chrome.find("val edgeBox").unwrap()..];
@@ -77,4 +78,19 @@ fn the_reading_edges_take_the_profile_for_the_top_band_only() {
     assert!(text.contains("positions: FloatArray? = null, covered: FloatArray? = null"));
     assert!(text.contains("if (!lower && positions != null && covered != null"));
     assert!(text.contains("(255f * (1f - opacity * covered[i])).toInt()"));
+}
+
+/// Every scroll that can be a screen's page speaks for it: a `ScrollArea` (a post's page, Explore, Settings) as a `ScrollView` and a list
+/// do, so the top toolbar's edge arrives with its scroll. It never claimed the screen, and those screens had no edge under their title.
+#[test]
+fn a_scroll_area_speaks_for_its_screen() {
+    let views = runtime("Views.kt");
+    let area = views.split("\nfun ScrollArea(").nth(1).expect("ScrollArea");
+    let area = area.split("\n}\n").next().unwrap();
+    let vertical = area.split("} else {").last().unwrap();
+    assert!(vertical.contains("SpeakForScreen(offset, null)"), "{vertical}");
+    assert!(
+        vertical.contains("LocalScrollOffset provides offset"),
+        "what it holds reads its scroll: {vertical}"
+    );
 }

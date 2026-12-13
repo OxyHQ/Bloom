@@ -115,6 +115,9 @@ object ImagePipeline {
    * code: 404", so Bloom's `classifyImageFailure` reads it) or a picture that would not decode.
    */
   suspend fun loadResult(context: Context, url: String, w: Int, h: Int): Result<ImageBitmap> {
+    // An address the pipeline cannot read (none, no scheme it knows) fails before any work, and quietly: it was a `MalformedURLException`
+    // thrown and logged for every row that drew an account with no avatar.
+    if (!readable(url)) return Result.failure(java.net.MalformedURLException("not an image address: \"$url\""))
     val key = "$url@${bucket(w)}x${bucket(h)}"
     memory.get(key)?.let { return Result.success(it) }
     val app = context.applicationContext
@@ -132,6 +135,13 @@ object ImagePipeline {
       }
     }
     return work.await()
+  }
+
+  /** Whether [bytes] can read `url`: a `data:`, `asset:`, `file:` or `content:` address, or an `http(s)` one that parses. */
+  internal fun readable(url: String): Boolean = when {
+    url.startsWith("data:") || url.startsWith("asset:") || url.startsWith("file:") || url.startsWith("content:") -> true
+    url.startsWith("http://") || url.startsWith("https://") -> runCatching { URL(url) }.isSuccess
+    else -> false
   }
 
   private fun bytes(context: Context, url: String): ByteArray {
@@ -266,11 +276,13 @@ fun BloomImage(
   var bitmap by remember(url) { mutableStateOf<ImageBitmap?>(null) }
   // The load of this address failed (a 404, a refused fetch, bytes that do not decode): Bloom's failed-media state.
   var broken by remember(url) { mutableStateOf(false) }
-  if (size != IntSize.Zero && bitmap == null) {
+  // No address (an account with no avatar) is the placeholder alone, as the web's `<img src="">` is: nothing to load, nothing failed.
+  val none = url.isBlank()
+  if (size != IntSize.Zero && bitmap == null && !none) {
     ImagePipeline.cached(url, size.width, size.height)?.let { bitmap = it }
   }
   LaunchedEffect(url, size) {
-    if (size != IntSize.Zero && bitmap == null) {
+    if (size != IntSize.Zero && bitmap == null && !none) {
       val result = ImagePipeline.loadResult(context, url, size.width, size.height)
       result.onSuccess { bitmap = it }.onFailure { e ->
         broken = true

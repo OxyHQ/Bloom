@@ -68,11 +68,20 @@ fun FlexColumn(
     val cross = Constraints(0, constraints.maxWidth, 0, maxH)
     var used = if (n > 1) gap * (n - 1) else 0
     var accY = 0f
-    fun measure(i: Int, c: Constraints) {
+    // `.alignSelf(.stretch)`: as wide as the column (Yoga's `alignSelf: 'stretch'`), which is its room when that is fixed, else its
+    // widest child's. Read from the children's widths before any is measured (a measurable is measured once a pass), and only when one
+    // stretches. A post's date separator drew as wide as its label.
+    val stretchW = when {
+      items.none { it?.stretch == true } -> -1
+      constraints.hasFixedWidth -> constraints.maxWidth
+      else -> measurables.maxOf { it.maxIntrinsicWidth(Constraints.Infinity) }.coerceIn(constraints.minWidth, constraints.maxWidth)
+    }
+    fun measure(i: Int, given: Constraints) {
       val g = items[i]?.grid
       // The child's top: after the unrounded heights before it (exact for the rigid ones, which
       // come first in order; a growing child's is set when it is measured, after them).
       g?.reset(cx0, gridCarry(cy0 + accY), ax0, ay0)
+      val c = if (stretchW >= 0 && items[i]?.stretch == true) given.copy(minWidth = stretchW, maxWidth = stretchW) else given
       val p = measurables[i].measure(c)
       placeables[i] = p
       unroundedW[i] = gridLength(g?.uw, p.width)
