@@ -75,6 +75,7 @@ object Space {
   val _2xl: Dp = 24.dp
   val _3xl: Dp = 32.dp
   val _4xl: Dp = 40.dp
+  val _4xlPlus: Dp = 48.dp
   val _5xl: Dp = 60.dp
 }
 

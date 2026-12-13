@@ -21,11 +21,13 @@ A 4-point grid, with the half-steps the apps need:
 | `xs` | 4 | | `2xl` (`.xxl`) | 24 |
 | `xsPlus` | 6 | | `3xl` (`.xxxl`) | 32 |
 | `sm` | 8 | | `4xl` (`.xxxxl`) | 40 |
-| `smPlus` | 10 | | `5xl` (`.xxxxxl`) | 60 |
-| `md` | 12 | | | |
+| `smPlus` | 10 | | `4xlPlus` (`.xxxxlPlus`) | 48 |
+| `md` | 12 | | `5xl` (`.xxxxxl`) | 60 |
 | `mdPlus` | 14 | | | |
 
-A `Plus` step is halfway to the next one; `2xs` is the half-step below `xs`. A padding may be negative (`"-sm"`).
+A `Plus` step up to `mdPlus` is halfway to the next one; `4xlPlus` is the 8-point rung between `4xl` and `5xl` (a page's foot:
+Oxy Accounts' signed-out page ends 48 above the window's bottom). `2xs` is the half-step below `xs`. A padding may be negative
+(`"-sm"`).
 
 Corners take the same steps up to `2xl`, then `3xl` (28, a sheet's and the composer's pill) and `full`.
 
