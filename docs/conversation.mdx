@@ -29,7 +29,7 @@ the one.
 | `ChatTranscript`, `visitDateBreaks`, `threadDayLabel`, `continuesAuthor` | The day label on its glass capsule, where a day (or an hour of silence) starts, its words, and when a message continues its author's run. |
 | `ConversationTurnMenu` | The long press of a message: the quick reactions, Reply, Copy, the app's own rows, Select. Each is offered only when the caller handles it. |
 | `ConversationBar`, `ConversationReplyBar` | The messaging bar, the screen's bottom toolbar: a notice line (with an action), the quote being replied to, and the app's `Composer` in the reading column. |
-| `conversationToolbar` | The top toolbar: who the conversation is with (their picture over their name in a capsule, centred, a press opens them) and its subtitle. |
+| `conversationToolbar`, `ConversationIdentity` | The top toolbar: who the conversation is with, centred: their picture, their name on Bloom's glass Button (the same control, size, height and corner as the toolbar's Back; a press opens them) and the line of what they are doing. |
 
 ## What each SDK adds
 
@@ -57,3 +57,21 @@ the one.
    the moved files from the Bloom checkout.
 3. Allo: `AlloConversationScreen` is drawn with `Conversation`; Mention's `/chat` and the Allo app keep calling it as before.
 4. A side-by-side check of both chats on the web and Android.
+
+## Next
+
+Two changes the module needs from the runtimes before it can draw them; each is a language feature on the web and on Android.
+
+- **Bottom-anchored thread** (as iMessage): a short conversation sits right above the composer, the thread opens at its newest line
+  with no jump, new lines keep it at the end unless the reader scrolled up (then a "new messages" button), and earlier pages load at the
+  top without moving it. The plan is a `VirtualList` modifier, `.defaultScrollAnchor(.bottom)` (SwiftUI's name), with
+  `.onAwayFromBottom { away in … }`. Android: `LazyColumn(reverseLayout = true)` over the items in reverse, which starts at the end,
+  sits short content at the foot and keeps earlier pages in place by key (a line arriving while at the end scrolls to it). Web: the
+  list becomes its own scroller in `column-reverse`, whose scroll origin is the end, so it opens there in the first frame with nothing
+  measured; that departs from the rule that a list in a screen does not scroll by itself (the screen's toolbars read the screen's
+  scroll), so the toolbars would read this scroller. `ConversationLines` then drops its scroll-to-the-tail task.
+- **Runs and spacing** (as iMessage and WhatsApp): bubbles of one sender within a few minutes tight (`2xs`) with their inner corners
+  small, a change of sender `sm`, a day label `lg` above and below, sections (the requests bar, a "new messages" divider) as the day
+  label, edges as the toolbar's and the composer's. One function decides the gap and the run from the two messages (tested), and each
+  line takes it as its top. The grouped corners need a corner per side with two radii (`.corner(.xl).corner(.xs, .top-trailing)`
+  merging, which `.corner` does not do yet on either runtime).

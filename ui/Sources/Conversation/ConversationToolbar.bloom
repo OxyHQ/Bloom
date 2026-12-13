@@ -1,9 +1,10 @@
-// A conversation's top toolbar (docs/conversation.mdx): who it is with, centred and stacked (their picture over their name in a
-// capsule), what they are doing under it ("Typing…"), and a press on them opening who they are. The app's first button (its menu;
-// none: the stack's Back) and its own actions at the end are its slots.
+// A conversation's top toolbar (docs/conversation.mdx): who it is with, centred and stacked: their picture, and under it their name on
+// Bloom's Button, the same glass Button as the toolbar's Back (its size, height, corner and surface are the toolbar's own controls'), which
+// opens who they are; what they are doing under it ("Typing…"). The app's first button (its menu; none: the stack's Back) and its own
+// actions at the end are its slots.
 
-/// The top toolbar of a conversation with `title`: `visual` is who it is with (a portrait, an avatar, a group's faces), `capsule`
-/// sets the name on a capsule over the lines (`false`: plain), `titleLabel` names what a press on them does (none: nothing).
+/// The top toolbar of a conversation with `title`: `visual` is who it is with (a portrait, an avatar, a group's faces); with `capsule` the
+/// name under it is a glass Button that runs `onTitle` (`titleLabel` names what it does), `false` sets it as the bar's plain title.
 @MainActor
 public func conversationToolbar(
   _ title: String,
@@ -15,46 +16,97 @@ public func conversationToolbar(
   titleLabel: String? = none,
   onTitle: () -> Void = {},
 ) -> View {
-  if let lead = leading, let end = actions {
+  if !capsule {
+    if let lead = leading, let end = actions {
+      return TopToolbar(title)
+        .titleAlign(.center)
+        .titleReveal(.always)
+        .titleLayout(.stacked)
+        .subtitle(subtitle)
+        .titleVisual { visual() }
+        .toolbarLeading(lead)
+        .toolbar(end)
+    }
+    if let lead = leading {
+      return TopToolbar(title)
+        .titleAlign(.center)
+        .titleReveal(.always)
+        .titleLayout(.stacked)
+        .subtitle(subtitle)
+        .titleVisual { visual() }
+        .toolbarLeading(lead)
+    }
+    if let end = actions {
+      return TopToolbar(title)
+        .titleAlign(.center)
+        .titleReveal(.always)
+        .titleLayout(.stacked)
+        .subtitle(subtitle)
+        .titleVisual { visual() }
+        .toolbar(end)
+    }
     return TopToolbar(title)
       .titleAlign(.center)
       .titleReveal(.always)
       .titleLayout(.stacked)
-      .titleAppearance(capsule ? .capsule : .plain)
       .subtitle(subtitle)
       .titleVisual { visual() }
+  }
+  if let lead = leading, let end = actions {
+    return TopToolbar()
+      .titleAlign(.center)
+      .titleReveal(.always)
+      .titleLayout(.stacked)
+      .titleVisual {
+        ConversationIdentity(name: title, status: subtitle, label: titleLabel ?? title, visual: visual, onOpen: onTitle)
+      }
       .toolbarLeading(lead)
       .toolbar(end)
-      .titleAction(titleLabel, { onTitle() })
   }
   if let lead = leading {
-    return TopToolbar(title)
+    return TopToolbar()
       .titleAlign(.center)
       .titleReveal(.always)
       .titleLayout(.stacked)
-      .titleAppearance(capsule ? .capsule : .plain)
-      .subtitle(subtitle)
-      .titleVisual { visual() }
+      .titleVisual {
+        ConversationIdentity(name: title, status: subtitle, label: titleLabel ?? title, visual: visual, onOpen: onTitle)
+      }
       .toolbarLeading(lead)
-      .titleAction(titleLabel, { onTitle() })
   }
   if let end = actions {
-    return TopToolbar(title)
+    return TopToolbar()
       .titleAlign(.center)
       .titleReveal(.always)
       .titleLayout(.stacked)
-      .titleAppearance(capsule ? .capsule : .plain)
-      .subtitle(subtitle)
-      .titleVisual { visual() }
+      .titleVisual {
+        ConversationIdentity(name: title, status: subtitle, label: titleLabel ?? title, visual: visual, onOpen: onTitle)
+      }
       .toolbar(end)
-      .titleAction(titleLabel, { onTitle() })
   }
-  return TopToolbar(title)
+  return TopToolbar()
     .titleAlign(.center)
     .titleReveal(.always)
     .titleLayout(.stacked)
-    .titleAppearance(capsule ? .capsule : .plain)
-    .subtitle(subtitle)
-    .titleVisual { visual() }
-    .titleAction(titleLabel, { onTitle() })
+    .titleVisual {
+      ConversationIdentity(name: title, status: subtitle, label: titleLabel ?? title, visual: visual, onOpen: onTitle)
+    }
+}
+
+/// Who the conversation is with: their picture, their name on the toolbar's glass Button (as Back is), and the line of what they are doing.
+public struct ConversationIdentity: View {
+  let name: String
+  let status: String?
+  let label: String
+  let visual: () -> View
+  let onOpen: () -> Void
+
+  public var body: some View {
+    VStack(alignment: .center, spacing: .xs) {
+      visual()
+      Button(name).style(.glass).label(label).onPress { onOpen() }
+      if let line = status {
+        Text(line).font(.caption1).foreground(.muted).lines(1).liveRegion(.polite)
+      }
+    }
+  }
 }
