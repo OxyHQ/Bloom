@@ -124,3 +124,31 @@ test("the mini player is named by its title, then its subtitle") {
   #expect(miniPlayerName("Blest", "Yuno") == "Blest, Yuno")
   #expect(miniPlayerName("Episode 12", "") == "Episode 12")
 }
+
+// The post media row's height model (Threads' attachments row): one height for a strip, widths by shape; one item alone across the
+// column up to a height.
+
+test("a strip's items share its height, each as wide as its shape at that height") {
+  #expect(mediaStripWidth(0.8) == 192.0)
+  #expect(mediaStripWidth(1.0) == 240.0)
+  #expect(mediaStripWidth(0.75, height: 200.0) == 150.0)
+}
+
+test("a wide item is cropped to 4:3 in a strip, a tall one is never under the narrowest") {
+  #expect(mediaStripWidth(16.0 / 9.0) == 320.0)
+  #expect(mediaStripWidth(6.0) == 320.0)
+  #expect(mediaStripWidth(0.3) == MEDIA_MIN_WIDTH)
+}
+
+test("an item of no known shape is square") {
+  #expect(mediaStripWidth(0.0) == MEDIA_STRIP_HEIGHT)
+  #expect(mediaSingleMaxWidth(-1.0) == MEDIA_SINGLE_MAX_HEIGHT)
+}
+
+test("one item alone is as wide as the column until it would be taller than the most, then narrower") {
+  // A 9:16 picture is 450 tall at most: 253.125 wide.
+  #expect(mediaSingleMaxWidth(9.0 / 16.0) == 253.125)
+  // A landscape one is never capped by height on a phone's column.
+  #expect(mediaSingleMaxWidth(1.5) == 675.0)
+  #expect(mediaSingleMaxWidth(0.1) == MEDIA_MIN_WIDTH)
+}

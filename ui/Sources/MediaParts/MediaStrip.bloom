@@ -1,0 +1,61 @@
+// MediaParts: a post's media row (Threads' attachments row), one height model for every app. Two or more items are one strip that
+// scrolls sideways inside the page: every item the strip's height (240), its width its own shape at that height, a wide one cropped
+// to 4:3 and a tall one never narrower than 100, the first item at the text's column (`inset`, past an avatar's column and its thread
+// line) and the next one peeking in at the far edge. One item alone takes the column's width at its own shape, never taller than
+// 450 (a taller one is narrower, from the column's start). Pure flow: the strip is a `ScrollArea` row with its insets as padding.
+//
+//     MediaStrip(inset: 64.0) {
+//       for item in items {
+//         MediaCard(label: item.alt, onPress: { open(item) }) { Image(item.url).contentFit(.cover) }
+//         .frame(width: mediaStripWidth(item.aspect), height: MEDIA_STRIP_HEIGHT)
+//         .id(item.id)
+//       }
+//     }
+
+/// The strip's height: every item of a strip is this tall.
+public let MEDIA_STRIP_HEIGHT = 240.0
+/// The widest shape an item keeps in a strip (4:3): a wider one is cropped to it, so a panorama never fills the strip alone.
+public let MEDIA_STRIP_MAX_ASPECT = 4.0 / 3.0
+/// The narrowest an item is drawn, in a strip or alone.
+public let MEDIA_MIN_WIDTH = 100.0
+/// The tallest one item alone is drawn.
+public let MEDIA_SINGLE_MAX_HEIGHT = 450.0
+
+/// An item's width in a strip `height` tall, by its shape (`aspect`, width over height): its own shape, cropped to
+/// `MEDIA_STRIP_MAX_ASPECT`, never under `MEDIA_MIN_WIDTH`. A shape it does not know (0 or less) is square.
+public func mediaStripWidth(_ aspect: Double, height: Double = MEDIA_STRIP_HEIGHT) -> Double {
+  let shape = aspect > 0.0 ? min(aspect, MEDIA_STRIP_MAX_ASPECT) : 1.0
+  return max(height * shape, MEDIA_MIN_WIDTH)
+}
+
+/// The widest one item alone is drawn, by its shape: the column's width up to here, so it is never taller than `maxHeight` (a tall
+/// one is narrower), never under `MEDIA_MIN_WIDTH`. The caller draws it across the column at its own shape
+/// (`.frame(maxWidth: mediaSingleMaxWidth(aspect)).aspectRatio(aspect)`).
+public func mediaSingleMaxWidth(_ aspect: Double, maxHeight: Double = MEDIA_SINGLE_MAX_HEIGHT) -> Double {
+  let shape = aspect > 0.0 ? aspect : 1.0
+  return max(maxHeight * shape, MEDIA_MIN_WIDTH)
+}
+
+/// The strip: its items in one row that scrolls sideways inside the page, never widening it, `inset` before the first (the text's
+/// column), `trailing` after the last and `gap` between two. The caller gives each item its width (`mediaStripWidth`), its height
+/// (`height`) and its `id`.
+public struct MediaStrip: View {
+  /// From the strip's leading edge to its first item (a post's text column).
+  public var inset: Double = 16.0
+  /// After its last item.
+  public var trailing: Double = 12.0
+  /// Between two items.
+  public var gap: Space = .sm
+  public let content: View
+
+  public var body: some View {
+    ScrollArea {
+      HStack(alignment: .top, spacing: gap) { content }
+      .padding(.leading, inset)
+      .padding(.trailing, trailing)
+    }
+    .axis(.horizontal)
+    .scrollbar(.never)
+    .alignSelf(.stretch)
+  }
+}

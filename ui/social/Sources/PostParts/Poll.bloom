@@ -1,0 +1,132 @@
+// PostParts: a post's poll, as Threads draws it. Its answers are rows of one shape, 44 tall, rounded `md`, a hairline round them and
+// 8 apart, each answer's words at its start. Before the reader votes a row is pressed whole to vote. Once they voted, or the poll
+// ended, or it is the author's own, every row fills from its start to its share of the votes (Bloom's Meter), its share
+// written at its end; the leading answer (or answers, tied) is filled in the primary's subtle tone with its words and share bold, the
+// others in the muted fill with muted words, and the reader's own choice carries a check. Under the rows, one muted line the app words
+// ("8 votes · Ended", "Ends in 20:56:26"). No shadows; theme tokens only.
+//
+//     Poll(
+//       choices: poll.options.map { PollChoice(id: $0.id, label: $0.text, votes: $0.votes) },
+//       results: voted || ended,
+//       chosen: poll.mine,
+//       footer: "\(total) votes · Ended",
+//       onVote: { id in vote(id) },
+//     )
+
+/// A row's height (its fill, a Meter, is the `"44"` space rung).
+public let POLL_ROW_HEIGHT = 44.0
+
+/// One answer: its id, its words and how many chose it.
+public struct PollChoice: Equatable {
+  public let id: String
+  public let label: String
+  public var votes: Int = 0
+}
+
+/// Every answer's votes together.
+public func pollTotal(_ choices: [PollChoice]) -> Int {
+  var total = 0
+  for choice in choices { total = total + max(choice.votes, 0) }
+  return total
+}
+
+/// An answer's share of `total` votes, 0 to 1 (0 while nobody voted).
+public func pollShare(_ votes: Int, of total: Int) -> Double {
+  total > 0 ? Double(max(votes, 0)) / Double(total) : 0.0
+}
+
+/// An answer's share as the row writes it: a whole percent, rounded.
+public func pollPercent(_ votes: Int, of total: Int) -> Int {
+  Int((pollShare(votes, of: total) * 100.0).rounded())
+}
+
+/// The answers in the lead: the most votes, all of them when tied; none while nobody voted.
+public func pollLeaders(_ choices: [PollChoice]) -> [String] {
+  var most = 0
+  for choice in choices { most = max(most, choice.votes) }
+  if most <= 0 { return [] }
+  return choices.filter { $0.votes == most }.map { $0.id }
+}
+
+/// A poll: its optional question, its answers and the line under them.
+public struct Poll: View {
+  public let choices: [PollChoice]
+  /// The question over the answers, when the post's text is not it.
+  public var question: String? = none
+  /// The shares are shown: the reader voted, the poll ended, or the reader wrote it.
+  public var results: Bool = false
+  /// The answers the reader chose, by id.
+  public var chosen: [String] = []
+  /// The muted line under the answers (the votes and the time left, in the app's words); empty: none.
+  public var footer: String = ""
+  /// Whether a row takes a press: none, until the shares are shown (a poll that takes more than one answer stays open after a vote).
+  public var votable: Bool? = none
+  /// A vote is on its way: no row takes another press.
+  public var busy: Bool = false
+  /// An answer pressed, by id; none: the poll is only shown (a composer's preview).
+  public var onVote: ((String) -> Void)? = none
+
+  func row(_ choice: PollChoice, total: Int, leaders: [String]) -> View {
+    let leads = results && leaders.contains(choice.id)
+    let mine = chosen.contains(choice.id)
+    let percent = pollPercent(choice.votes, of: total)
+    let open = (votable ?? !results) && !busy && onVote != none
+    return Card {
+      ZStack {
+        // The fill: Bloom's Meter as tall as the row, its share of the row from its start, drawn once the shares are shown; the clipped row
+        // rounds it.
+        if results {
+          Meter(pollShare(choice.votes, of: total), 1.0)
+          .thickness("44")
+          .barCorner(.none)
+          .tint(leads ? .primarySubtle : .mutedFill)
+          .trackTint(.transparent)
+          .decorative()
+          .frame(width: .full, height: .full)
+        }
+        HStack(alignment: .center, spacing: .xs) {
+          Text(choice.label)
+          .font(.md)
+          .weight(results && !leads ? .regular : .semibold)
+          .foregroundStyle(results && !leads ? .muted : .foreground)
+          .lineLimit(2)
+          .shrink(.normal)
+          if results && mine { Icon(.checkLine).size(.sm).foregroundStyle(.primary).accessibilityHidden(true) }
+          Spacer()
+          if results {
+            Text(percent.formatted(percent: true))
+            .font(.sm)
+            .weight(leads ? .semibold : .regular)
+            .foregroundStyle(leads ? .foreground : .muted)
+          }
+        }
+        .padding(.horizontal, .md)
+        .frame(width: .full, height: .full)
+      }
+      .alignment(.leading)
+      .frame(width: .full, minHeight: POLL_ROW_HEIGHT)
+      .border(.border, .thin)
+      .corner(.md)
+      .clipped()
+    }
+    .style(.plain)
+    .frame(width: .full)
+    .disabled(!open)
+    .label(results ? "\(choice.label), \(percent.formatted(percent: true))" : choice.label)
+    .onPress { if open { onVote?(choice.id) } }
+    .id(choice.id)
+  }
+
+  public var body: some View {
+    let total = pollTotal(choices)
+    let leaders = pollLeaders(choices)
+    VStack(alignment: .leading, spacing: .sm) {
+      if let words = question, !words.isEmpty {
+        Text(words).font(.md).weight(.semibold).foregroundStyle(.foreground).lineLimit(3)
+      }
+      for choice in choices { row(choice, total: total, leaders: leaders) }
+      if !footer.isEmpty { Text(footer).font(.sm).foregroundStyle(.muted) }
+    }
+    .frame(width: .full)
+  }
+}

@@ -1,0 +1,80 @@
+---
+title: PostParts
+description: BloomSocial's post parts, in Bloom's language — a post row's thread line (the avatar's column and the line that connects a post to the next in a self-thread or a reply chain) and its poll, drawn as Threads draws them, on the web, Android and iOS from one source.
+order: 99
+---
+
+# PostParts
+
+`PostParts` is a module of **BloomSocial** (`ui/social`): the parts every social app's post row draws alike. An app adds the package
+by path and imports the module.
+
+```jsonc
+// bloom.json
+"dependencies": { "BloomSocial": { "path": "../../Bloom/ui/social" } }
+```
+
+## The thread line
+
+As Threads draws it: the row's leading column holds the avatar and, while the thread goes on under the post (a self-thread's next
+part, a reply below it, a post detail's ancestors), the line, `THREAD_LINE_WIDTH` (2) wide in the border's colour, down the avatar's
+middle from `lineGap` under it to the row's foot, its top rounded. Nothing is drawn above the next post's avatar: the next row's own
+room above its avatar is the gap. The line passes beside everything under the head (the text, a picture, a poll, the actions); a
+strip of media that scrolls under the avatar's column passes over it. A post detail's focal post draws no line under it.
+
+A row is a column of parts with no room between them, so the line runs through all of them:
+
+| Part | What it draws |
+| --- | --- |
+| `ThreadHead(avatar:continues:metrics:indent:branch:content:)` | The leading column (the avatar as given, the line from under it when `continues`) and the column beside it from `threadColumn(metrics)`. A nested reply passes `branch` (the step between depths) for its elbow from its parent's line into its avatar. |
+| `ThreadBlock(continues:metrics:indent:inset:content:)` | A block under the head, `inset` from the row's edge (the text's column by default), the line beside it while `continues`. |
+| `ThreadBleed(continues:metrics:indent:content:)` | A block across the whole row (a `MediaStrip` whose first item sits at the text's column): the line runs beside it, and the block, drawn after it, passes over it once scrolled. |
+| `ThreadLine(cap:length:)` | The line alone: as long as its column, or `length`. |
+
+The room between blocks is each block's own padding, inside its part, so the line runs through it. The row's room under its last
+block is that block's padding too.
+
+```bloom
+import PostParts
+
+let metrics = ThreadMetrics(inset: 12.0, avatar: 36.0, gap: 12.0, top: 12.0, lineGap: 4.0)
+
+VStack(alignment: .leading, spacing: .none) {
+  ThreadHead(avatar: Avatar(post.avatar).size(.lg), continues: replyBelow, metrics: metrics) {
+    NameLine(post)
+    Text(post.text)
+  }
+  ThreadBleed(continues: replyBelow, metrics: metrics) {
+    MediaStrip(inset: threadColumn(metrics)) { … }.padding(.top, .md)
+  }
+  ThreadBlock(continues: replyBelow, metrics: metrics) {
+    Actions(post).padding(.vertical, .md)
+  }
+}
+```
+
+`ThreadMetrics` (`inset`, `avatar`, `gap`, `top`, `lineGap`) is the row's geometry; `threadColumn`, `threadLineStart`,
+`threadElbowWidth` and `threadRailStart` are plain functions over it, tested on their own.
+
+Rules: pure flow. Every part is a row whose line column stretches with it (`.alignSelf(.stretch)`); a bleed lays its block over its
+line in document order. No margins, offsets, absolute positions or z-index; theme tokens only, no shadows.
+
+## The poll
+
+`Poll(choices:question:results:chosen:footer:votable:busy:onVote:)` draws a post's poll as Threads does. Its answers are rows of one
+shape, `POLL_ROW_HEIGHT` (44) tall, rounded `md`, a hairline round them and 8 apart, each answer's words at its start.
+
+- **Before the reader votes**, a row is a plain `Card` pressed whole to vote (`onVote(id)`); with no `onVote` the poll is only
+  shown (a composer's or a draft's preview).
+- **With `results`** (the reader voted, the poll ended, or the reader wrote it), every row fills from its start to its share of
+  the votes (Bloom's `Meter`, as tall as the row) and writes its share at its end. The leading answers (`pollLeaders`, tied ones
+  together) fill in the primary's subtle tone with their words and share bold; the others in the muted fill with muted words; the
+  reader's choices (`chosen`) carry a check.
+- **`footer`** is the muted line under the rows, in the app's words ("8 votes · Ended", "Ends in 20:56:26").
+- **`votable`** keeps the rows pressable with the shares shown (a poll that takes more than one answer); by default a row takes a
+  press until the shares are shown. **`busy`** holds every press while a vote is on its way.
+
+`PollChoice(id:label:votes:)` is one answer. `pollTotal`, `pollShare`, `pollPercent` (rounded) and `pollLeaders` are plain
+functions, tested on their own.
+
+Held by `ui/social/Tests/PostPartsTests`.
