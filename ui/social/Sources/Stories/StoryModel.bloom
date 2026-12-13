@@ -394,11 +394,37 @@ public func storyDurationMS(_ item: StoryItem) -> Double {
   return item.kind == .video ? 0.0 : STORY_DEFAULT_SECONDS * 1000.0
 }
 
-/// `now` as the viewer keeps it after `before`: each person the very value they were for as long as they are unchanged, and the new
-/// value of one who changed. A change to one person (a highlight's stories read) leaves the others as they were, so the viewer draws
-/// none of them again (on the web a view is drawn again for a new value, equal or not).
+/// `user` without the marks the viewer itself makes while it is open: each item's seen mark and heart (the viewer keeps its hearts).
+func storyUnmarked(_ user: StoryUser) -> StoryUser {
+  var plain = user
+  plain.items = user.items.map { item in
+    var bare = item
+    bare.seen = false
+    bare.liked = false
+    return bare
+  }
+  return plain
+}
+
+/// `now` as the viewer keeps it after `before`: each person the very value they were for as long as their stories are unchanged (a
+/// seen mark or a heart the viewer made is no change: where it opened and what it shows stay), and the new value of one whose stories
+/// changed (one deleted, a reveal unlocked, a highlight read). A change to one person leaves the others as they were, so the viewer
+/// draws none of them again (on the web a view is drawn again for a new value, equal or not).
 public func storyKept(_ before: [StoryUser], _ now: [StoryUser]) -> [StoryUser] {
-  now.map { user in before.first(where: { $0.id == user.id && $0 == user }) ?? user }
+  now.map { user in
+    before.first(where: { $0.id == user.id && ($0 == user || storyUnmarked($0) == storyUnmarked(user)) }) ?? user
+  }
+}
+
+/// The people a viewer opened with (`opened`, in their order), each as the app has them `now`: a story deleted, a reveal unlocked.
+/// One the app no longer has (muted, their last story gone) keeps their place with no stories, so the viewer steps past them.
+public func storyLive(_ opened: [StoryUser], _ now: [StoryUser]) -> [StoryUser] {
+  opened.map { user in
+    if let current = now.first(where: { $0.id == user.id }) { return current }
+    var gone = user
+    gone.items = []
+    return gone
+  }
 }
 
 /// Whether every one of `user`'s items has been seen.

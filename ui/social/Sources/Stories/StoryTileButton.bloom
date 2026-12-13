@@ -49,7 +49,7 @@ public struct StoryTileButton: View {
       onDismiss: { close() },
       viewer: Deferred {
         StoryViewer(
-          users: shown,
+          users: storyLive(shown, [user]),
           start: user.id,
           reactions: reactions,
           onClose: { close() },

@@ -1,7 +1,7 @@
 // One person's avatar in their story ring, as a button that opens their stories: the avatar a profile's header shows while the
 // person has stories up. A press opens the viewer full screen, unfolding from the avatar, and closing folds it back into it (the
 // tray's same presentation, for one person). With no stories it is the avatar alone and takes no press. The viewer shows the person
-// as they were when it opened, as the tray's does.
+// as the app has them now (a story deleted leaves it), as the tray's does.
 
 import lazy { StoryViewer } from "./StoryViewer"
 
@@ -80,7 +80,7 @@ public struct StoryRingButton: View {
       onDismiss: { close() },
       viewer: Deferred {
         StoryViewer(
-          users: shown,
+          users: storyLive(shown, [user]),
           start: user.id,
           menu: menu,
           ownMenu: ownMenu,
