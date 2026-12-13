@@ -25,9 +25,7 @@
 //   (`railWidth`, its collapse control held), and the main and context panels share what is missing by their widths (`flex-shrink` on a `width` basis: 608.5 and 343.5 at
 //   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
-//   screen, or a stack of screens. `topBar` (the kit's `topBar`): a toolbar across the window above the sidebar and the panels from
-//   `md` (768), the app's mark and its account control (Accounts' toolbar); the page's first row, in flow, so the page scrolls it away
-//   with the rest, and not drawn in a window narrower than `md`, where the screens' own toolbars hold what it holds.
+//   screen, or a stack of screens.
 // - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
 //   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
 //   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
@@ -141,11 +139,6 @@ public struct AppShell: View {
   public var footerBar: Bool = true
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
-  /// A toolbar across the window above the sidebar and the panels, from `md` (768) (the kit's `topBar`; Accounts' toolbar with its mark,
-  /// Ask Alia and the account control): the page's first row, as wide as the window, in flow (the page scrolls it away with the rest;
-  /// nothing is pinned over the columns). Narrower than `md` it is not drawn: the screens' toolbars hold what it holds. Its height, padding
-  /// and the line under it are the view's own. `none` for none: the shell is drawn exactly as without it.
-  public var topBar: View? = none
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
   /// `none` for none. A shell with a Deck is bounded from `lg` by itself.
   public var deck: (() -> View)? = none
@@ -466,27 +459,8 @@ public struct AppShell: View {
 
   public var body: some View {
     // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
-    // Each layout is written out in its branch, never through a helper function: a function that returns a view is a region on the DOM, and the
-    // page's rules read the shell's own box (`app-shell-bounded`) where it is.
     let screen = kept
-    if let topBar {
-      // The top toolbar is the page's first row, the shell's layout under it; below `md` only the layout is drawn.
-      VStack(spacing: .none) {
-        VStack(spacing: .none) { topBar }
-          .frame(width: .full)
-          .id("app-shell-top-bar")
-          .hidden()
-          .when(.md) { v in v.hidden(false) }
-        if revealed() {
-          compactShell(screen)
-        } else if bounded() {
-          shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
-        } else {
-          shell(screen)
-        }
-      }
-      .frame(width: .full)
-    } else if revealed() {
+    if revealed() {
       compactShell(screen)
     } else if bounded() {
       // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.
