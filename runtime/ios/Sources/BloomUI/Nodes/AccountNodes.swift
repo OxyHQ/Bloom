@@ -188,14 +188,15 @@ public struct FollowButtonOptions: BloomOptions {
 ///
 /// - labels: both laid out in one cell, so it is the longer one's width and never jumps as it toggles; the one shown slides in
 ///   8 and fades over 180 ms (ease-out), the other slides out; no motion under reduced motion. `body` semibold at every size.
-/// - paint: `subtle` and `support` at `sm` by default; while following, the rest fill 8 % toward black (the pressed paint).
+/// - paint: the one Button base: Follow the style and tint given (`subtle` and `accent` at `sm` by default, the glass in the theme's soft
+///   tint), Following the neutral glass (`glass`, `neutral`), as Edit Profile is.
 /// - press: writes the binding's opposite; a disabled or loading one takes none (loading draws the Button's spinner).
 /// - VoiceOver: a toggle, selected while following, named by `accessibilityLabel` (else the label shown), with its hint.
 public struct FollowButton: View {
   @Binding var following: Bool
   var options: FollowButtonOptions
   var appearance: Tokens.Appearance = .subtle
-  var tone: Tokens.Tone = .support
+  var tone: Tokens.Tone = .accent
   var side: Tokens.FollowButtonSize = .sm
   var isLoading = false
   var buttonMaterial: Tokens.ButtonMaterial = .surface
@@ -211,33 +212,13 @@ public struct FollowButton: View {
     Tokens.ButtonStyle(rawValue: appearance.rawValue) ?? .subtle
   }
   static func buttonTint(_ tone: Tokens.Tone) -> Tokens.ButtonTint {
-    Tokens.ButtonTint(rawValue: tone.rawValue) ?? .support
+    Tokens.ButtonTint(rawValue: tone.rawValue) ?? .accent
   }
   static func buttonSize(_ size: Tokens.FollowButtonSize) -> Tokens.ButtonSize {
     switch size {
     case .sm: .sm
     case .md: .md
     case .lg: .lg
-    }
-  }
-
-  /// The colour role of the Button's rest fill (what following darkens): a solid one the tone's colour (the card when neutral),
-  /// a subtle one the tone's subtle colour (the muted fill when neutral); an outline or plain one has none to darken.
-  static func restRole(_ appearance: Tokens.Appearance, _ tone: Tokens.Tone) -> Tokens.Color? {
-    let role: String? = switch tone {
-    case .neutral: nil
-    case .accent, .vivid: "primary"
-    case .support: "secondary"
-    case .action: "tertiary"
-    case .success: "success"
-    case .warning: "warning"
-    case .danger: "error"
-    case .info: "info"
-    }
-    switch appearance {
-    case .solid: return role.flatMap { Tokens.Color(rawValue: $0) } ?? .card
-    case .subtle: return role.flatMap { Tokens.Color(rawValue: $0 + "Subtle") } ?? .mutedFill
-    case .outline, .plain: return nil
     }
   }
 
@@ -251,18 +232,15 @@ public struct FollowButton: View {
     let on = following
     let inert = options.disabled || isLoading
     let binding = $following
-    var button: Button<FollowLabelStack> = Button(FollowLabelStack(idle: options.label, active: options.followingLabel, on: on))
-      .style(Self.buttonStyle(appearance))
-      .tint(Self.buttonTint(tone))
+    let button: Button<FollowLabelStack> = Button(FollowLabelStack(idle: options.label, active: options.followingLabel, on: on))
+      .style(on ? .glass : Self.buttonStyle(appearance))
+      .tint(on ? .neutral : Self.buttonTint(tone))
       .size(Self.buttonSize(side))
       .loading(isLoading)
       .iconOnly(glyphsOnly)
       .bloomDisabled(options.disabled)
       .bloomLabel(Self.accessibleName(options, following: on))
       .bloomOnPress { if !inert { binding.wrappedValue = !on } }
-    if on && !isLoading, let rest = Self.restRole(appearance, tone) {
-      button = button.bloomBackground(BloomColor(mix: BloomColor(rest), with: BloomColor(.black), by: 0.08))
-    }
     return button
       .accessibilityHint(options.accessibilityHint ?? "")
       .accessibilityAddTraits(on ? [.isToggle, .isSelected] : [.isToggle])

@@ -10,7 +10,6 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -106,12 +104,9 @@ fun SocialButton(
     onPress?.invoke()
     if (link != null) runCatching { uri.openUri(link) }
   }
-  val shape = RoundedCornerShape(50)
-  val material = if (body == null) {
-    Modifier.bloomMaterial(shape, fill = null).border(1.dp, Colors.border, shape)
-  } else {
-    Modifier.bloomMaterial(shape, body)
-  }
+  // The one Button base (ADR 0015): the toolbar's glass with its light rim, neutral for `white`, tinted with the brand's colour, near-black
+  // or the accent otherwise.
+  val material = Modifier.bloomGlass((body?.let { GlassValue.regular.tint(it) } ?: GlassValue.regular).interactive())
   val geometry = when {
     iconOnly -> Modifier.size(h)
     fullWidth -> Modifier.fillMaxWidth().height(h)

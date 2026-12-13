@@ -19,8 +19,8 @@ look on web and native, near-zero idle cost and fast scroll, pure flow layout, g
 
 | Material | What | Web | Android | iOS |
 | --- | --- | --- | --- | --- |
-| `solid` | cards, toasts, fields, solid/subtle/outline buttons | `.bl-material` (`--bl-fill`), `--surface-hairline` (an elevation is the hairline, never a shadow) | `flatMaterial` | the theme colour |
-| `glass` | glass buttons, islands, the bottom bar, search; and, at the `overlay` level (the same glass under a more opaque veil and a wider blur, `spec.glass.overlay`), menus, popovers, hover cards, selects, date pickers, sheets, dialogs | `.bl-glass` (`glass(e)`, `glass(e, true, 'overlay')`, `glass.ts`) | `bloomGlass`; panels `OverlayVeil*`, `OverlayBlurDp` | `glassEffect`; panels `.glass(.overlay)` |
+| `solid` | cards, toasts, fields | `.bl-material` (`--bl-fill`), `--surface-hairline` (an elevation is the hairline, never a shadow) | `flatMaterial` | the theme colour |
+| `glass` | every Button but a plain one (one base, below), islands, the bottom bar, search; and, at the `overlay` level (the same glass under a more opaque veil and a wider blur, `spec.glass.overlay`), menus, popovers, hover cards, selects, date pickers, sheets, dialogs | `.bl-glass` (`glass(e)`, `glass(e, true, 'overlay')`, `glass.ts`) | `bloomGlass`; panels `OverlayVeil*`, `OverlayBlurDp` | `glassEffect`; panels `.glass(.overlay)` |
 | `scrim` | the one backdrop behind every modal | `.bl-backdrop`, `--scrim-color`, `--scrim-filter` | `OverlayBackdrop` | the same numbers |
 
 No component paints its own background, blur or rim outside these, and nothing casts a shadow (the owner's call, 2026-12-10: no shadow he did not ask for; `no-shadow.test.ts`). There is no clear glass.
@@ -61,6 +61,16 @@ Bloom's words (close, more, share, edit, delete, add, search, copy, back, send) 
 (`String.common(.close)`). Every backend draws it so: the web through the lowering, Kotlin and Swift from the written form
 (`bloomui::icon_button`).
 
+**One base (the owner's rule, 2026-12-13).** Every Button in every Oxy app stands on one base: the glass of the toolbar's buttons and of
+`ButtonGroup`'s island, its light rim the hairline, no shadow. The only difference between Buttons is the tint, from theme roles: `glass`,
+`outline` and the neutral tone are the neutral glass (Edit Profile, Following); `subtle` is the glass in the tone's soft colour (the subtle
+wash laid over the card, opaque, then veiled); `solid` and `glassProminent` are the glass in the tone's colour (Follow's prominent form, Save,
+a FAB); `.colors(…)` and `.inverted()` tint it with their fill; `.tint(.danger)` is the destructive one. Chosen (`.selected`), it takes the
+palette's pressed tint; disabled, the neutral glass under the disabled ink. `plain` has no base. The web draws it with `.bl-button.bl-glass`
+and `--glass-tint`, Android with `bloomGlass(GlassValue.regular.tint(…))`, iOS with `BloomMaterial.glass`, `.glassProminent` and `.tinted`.
+This supersedes #2016's outline (a one-pixel border, no fill) and the solid material under solid and subtle Buttons. `FollowButton` is
+`subtle` in the `accent` tone by default and Following the neutral glass; `SocialButton` stands on the same base.
+
 What each former button-like piece is now (none draws a size, a fill, a state or a shadow of its own):
 
 | Piece | Button configuration |
@@ -90,8 +100,11 @@ as still to move: a post's action (to be `Button(Icon, count).style(.plain).size
 - `one-button.test.ts`: a raw `<button>` is made only by `buttonNode`, or by a control of another concept on its list.
 - `no-shadow.test.ts` (web) and `no_shadows.rs` (Android, iOS): nothing casts a shadow; both lists are empty.
 - `bloom check` warns (B0500) on a button made by hand (`.onPress` on a stack, text, icon or label that paints itself or says
-  `.role(.button)`), on a repainted Button (`.background`, `.corner`, `.padding`, `.border` or `.ring` on a Button or FAB) and on a look chosen by
-  the scheme (`.when(.dark)`), each naming the Button configuration or token to use.
+  `.role(.button)`), on a repainted Button (`.corner` or `.padding` on a Button or FAB) and on a look chosen by the scheme (`.when(.dark)`),
+  each naming the Button configuration or token to use; it rejects (B0500, an error) a Button or FAB with a base of its own (`.background`,
+  `.border`, `.borderColor`, `.ring`, `.glass` or `.blur`), naming `.tint(…)`.
+- `button-base.test.ts` (web): every style but plain is the glass class, with no border and no flat material; `SettingsLayoutTests` (iOS):
+  each style's material is the glass base.
 
 ## Consequences
 

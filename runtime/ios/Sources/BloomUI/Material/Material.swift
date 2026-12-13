@@ -11,8 +11,11 @@ public enum BloomGlassKind: Sendable, Equatable { case regular, overlay }
 public enum BloomMaterial: Sendable, Equatable {
   /// Liquid Glass: `tint` a colour role at `opacity` (the spec's `glassOpacity`).
   case glass(BloomGlassKind = .regular, tint: Tokens.Color? = nil, opacity: Double? = nil, interactive: Bool = false)
-  /// Regular glass tinted with a tone's role (`buttonStyle(.glassProminent)`).
+  /// Regular glass tinted with a tone's role at the tinted veil (`buttonStyle(.glassProminent)`, a solid Button).
   case glassProminent(Tokens.Color = .primary)
+  /// Regular glass veiled in a colour that is no plain role (a subtle Button's soft tint, `.colors`, `.inverted()`), at the tinted veil;
+  /// a see-through colour is laid over the card first, as the web's `resolveSurfaceFill` and Android's `compositeOver(card)`.
+  case tinted(BloomColor)
   /// Bloom's opaque paint of a role.
   case solid(Tokens.Color)
   /// Bloom's opaque paint of a theme colour that is no role (`primarySubtle`).
@@ -52,7 +55,7 @@ struct MaterialPaint<S: Shape>: ViewModifier {
       content.background { shape.fill(fill(palette.rgba(role))) }
     case .fill(let key):
       content.background { shape.fill(fill(palette.rgba(key))) }
-    case .glass, .glassProminent:
+    case .glass, .glassProminent, .tinted:
       if #available(iOS 26.0, macOS 26.0, *) {
         let opaque = reduceTransparency || contrast == .increased
         // The system deforms the decorated view under a held press. The complete face
@@ -85,7 +88,11 @@ struct MaterialPaint<S: Shape>: ViewModifier {
             .opacity(colorScheme == .dark ? GlassTokens.veilDark : GlassTokens.veilLight))
       return Glass.regular.tint(palette.color(veil)).interactive(interactive)
     case .glassProminent(let role):
-      return Glass.regular.tint(palette.color(BloomColor(role))).interactive(true)
+      return Glass.regular.tint(palette.color(BloomColor(role).opacity(GlassTokens.tintedVeil))).interactive(true)
+    case .tinted(let color):
+      var veil = BloomMaterial.opaque(color, in: palette)
+      veil.alpha = GlassTokens.tintedVeil
+      return Glass.regular.tint(veil.color).interactive(true)
     default:
       return .regular
     }
@@ -101,6 +108,14 @@ struct MaterialPaint<S: Shape>: ViewModifier {
 }
 
 extension BloomMaterial {
+  /// `color` made opaque: a see-through colour laid over the card.
+  static func opaque(_ color: BloomColor, in palette: BloomPalette) -> BloomRGBA {
+    let c = palette.resolved(color)
+    var card = palette.rgba(.card)
+    card.alpha = 1
+    return card.mixed(with: BloomRGBA(red: c.red, green: c.green, blue: c.blue), c.alpha)
+  }
+
   /// A single theme-derived opaque paint when the system material is unavailable.
   func solidGlassColor(in palette: BloomPalette) -> BloomRGBA {
     var base = palette.rgba(.card)
@@ -113,6 +128,9 @@ extension BloomMaterial {
       strength = opacity ?? MaterialTokens.opacity(.subtle)
     case .glassProminent(let role):
       tint = palette.rgba(role)
+      strength = MaterialTokens.controlFill
+    case .tinted(let color):
+      tint = BloomMaterial.opaque(color, in: palette)
       strength = MaterialTokens.controlFill
     default:
       return base

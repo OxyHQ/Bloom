@@ -1,5 +1,6 @@
-//! One Button (ADR 0015): a press on a view that paints itself is a button made by hand, a Button given a look of its own is repainted, and a
-//! look chosen by `.when(.dark)` is one view per scheme; each is a warning naming the Button configuration (or the token) to use instead.
+//! One Button (ADR 0015): a press on a view that paints itself is a button made by hand, a Button given a shape or room of its own is
+//! repainted, and a look chosen by `.when(.dark)` is one view per scheme, each a warning naming the Button configuration (or the token) to
+//! use instead; a Button given a base of its own (a fill, an edge, a material) is an error naming its tint.
 
 use bloom_lang::{Options, compile};
 
@@ -36,12 +37,9 @@ fn a_pressed_media_tile_is_a_card_not_a_button_made_by_hand() {
 }
 
 #[test]
-fn a_button_with_a_look_of_its_own_is_repainted() {
-    for (body, word) in [
-        ("Button(\"Go\").background(.surface)", ".style("),
-        ("Button(\"Go\").corner(.lg)", ".shape("),
-        ("Button(\"Go\").padding(.sm)", ".size("),
-    ] {
+fn a_button_with_a_shape_or_room_of_its_own_is_repainted() {
+    for (body, word) in [("Button(\"Go\").corner(.lg)", ".shape("), ("Button(\"Go\").padding(.sm)", ".size(")]
+    {
         let found = problems(body);
         assert!(
             found.iter().any(|p| p.contains("a repainted Button") && p.contains(word)),
@@ -53,6 +51,38 @@ fn a_button_with_a_look_of_its_own_is_repainted() {
             .iter()
             .any(|p| p.contains("repainted"))
     );
+}
+
+#[test]
+fn a_button_with_a_base_of_its_own_is_rejected_for_its_tint() {
+    // Every Button stands on one base, the toolbar's glass (the owner's rule, 2026-12-13): a fill, an edge or a material of its own is an
+    // error that names `.tint(…)`.
+    for body in [
+        "Button(\"Go\").background(.surface)",
+        "Button(\"Go\").border(.border)",
+        "Button(\"Go\").ring(.primary)",
+        "Button(\"Go\").glass()",
+        "FAB(Icon(\"add\")).background(.primary)",
+    ] {
+        let source = format!("public struct Row: View {{\n  var body: some View {{\n    {body}\n  }}\n}}\n");
+        let out = compile(&source, "row.bloom", &Options::default());
+        assert!(
+            out.diagnostics
+                .iter()
+                .any(|d| d.rendered.contains("a Button with a base of its own")
+                    && d.rendered.contains(".tint(")),
+            "{body}: {:#?}",
+            out.diagnostics.iter().chain(out.warnings.iter()).map(|d| d.rendered.clone()).collect::<Vec<_>>()
+        );
+    }
+    // Its tint, its prominent style and a brand's own pair are its look, not a base of its own.
+    for body in [
+        "Button(\"Edit profile\").tint(.neutral)",
+        "Button(\"Follow\").style(.solid).tint(.accent)",
+        "Button(\"Continue\").colors(.foreground, .background)",
+    ] {
+        assert!(!problems(body).iter().any(|p| p.contains("base of its own")), "{body}");
+    }
 }
 
 #[test]

@@ -6,8 +6,9 @@
 //             slides in 8 and fades over 180 ms (`ease-out`), the other slides out; no motion under reduced motion. They are the
 //             button's own label: its type, its padding and its ink at each size, nothing of their own (ADR 0015's one Button),
 //             semibold by default through the Button's `.weight`.
-//   paint     `subtle` and `support` at `sm` by default (each of `.style`, `.tint`, `.size`, `.shape` the Button's own); while
-//             following, the Button's `.pressed` paint (`bl-pressed`: the rest fill 8% toward black, as Android's `selected`).
+//   paint     the one glass base of every Button (ADR 0015): Follow is the style and tint it is given (`subtle` and `accent`
+//             at `sm` by default: the glass in the theme's soft tint), Following the neutral glass (`glass`, `neutral`), as Edit Profile
+//             is. `.size` and `.shape` are the Button's own.
 //   press     writes the binding's opposite; a disabled or loading one takes none. The press is the button's own: a pressable
 //             around it (a row's `.onPress`) leaves a click on a control to the control (`inner-press.ts`).
 //   a11y      a switch, checked while following, named by `accessibilityLabel` (else the label shown) and described by its hint.
@@ -75,9 +76,10 @@ export function FollowButton(
   e.classList.add('bl-follow-button');
   e.setAttribute('role', 'switch');
   const base = { ...e.$own };
-  base.style?.('subtle' as never);
-  base.tint?.('support' as never);
   base.size?.('sm' as never);
+  // Follow's look, the app's to choose; Following is always the neutral glass.
+  let style = 'subtle';
+  let tint = 'accent';
   // Semibold by default, as the old kit's `FollowLabel`: the Button's own `.weight` (the universal text trait), which an app's
   // `.weight(…)` on the toggle replaces.
   m$weight(e, 'semibold');
@@ -102,9 +104,8 @@ export function FollowButton(
     active.style.opacity = on ? '1' : '0';
     active.style.transform = on ? 'translateY(0)' : `translateY(${SLIDE_PX}px)`;
     e.setAttribute('aria-checked', on ? 'true' : 'false');
-    base.pressed?.((on && !loading) as never);
-    // A switch says its state by `aria-checked`; the Button's `.pressed` paint is all it takes from the toggle.
-    e.removeAttribute('aria-pressed');
+    base.style?.((on ? 'glass' : style) as never);
+    base.tint?.((on ? 'neutral' : tint) as never);
     e.setAttribute('aria-label', name ?? (on ? activeText : idleText));
     if (hint) e.setAttribute('aria-description', hint);
     else e.removeAttribute('aria-description');
@@ -143,6 +144,16 @@ export function FollowButton(
   });
   draw();
   return own(e, {
+    style: (v: Value<string>) =>
+      bind(v, (value) => {
+        style = value;
+        draw();
+      }),
+    tint: (v: Value<string>) =>
+      bind(v, (value) => {
+        tint = value;
+        draw();
+      }),
     loading: (v: Value<boolean>) =>
       bind(v, (busy) => {
         loading = !!busy;

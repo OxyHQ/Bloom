@@ -287,10 +287,41 @@
   --glass-body: var(--glass-overlay-body);
   --glass-step: 0%;
 }
-/* A tinted glass (`glassProminent`) is veiled in its own colour. */
-.bl-button-glassProminent {
+/* One base (ADR 0015's one Button, the owner's rule of 2026-12-13): every Button but a plain one is this glass, the toolbar's, its light rim
+   the hairline, whatever its style; its style and tint choose only the veil's colour and the label's ink. A neutral one (`glass`, `outline`,
+   any style in the neutral tone) is the glass as it is; a toned `solid`, `glassProminent` or `subtle`, an inverted one and one with
+   `.colors` are veiled in their own colour (`--bl-btn-bg`: the tone's fill, its soft fill for `subtle`). Under a pointer a tinted one
+   takes its hover colour, and chosen (`.selected`) any takes its palette's active colour. Disabled, it is the neutral glass under the
+   disabled ink. */
+.bl-button.bl-glass:is(.bl-button-solid, .bl-button-glassProminent, .bl-button-subtle):not(
+  .bl-tone-neutral,
+  :disabled,
+  [aria-disabled="true"]
+),
+.bl-button.bl-glass:is(.bl-inverted, .bl-colors):not(:disabled, [aria-disabled="true"]) {
   --glass-tint: var(--bl-btn-bg);
   --glass-veil: var(--glass-tinted-veil);
+  --bl-fill: var(--bl-btn-bg);
+}
+@media (hover: hover) {
+  .bl-button.bl-glass:is(.bl-button-solid, .bl-button-glassProminent, .bl-button-subtle):not(
+    .bl-tone-neutral,
+    :disabled,
+    [aria-disabled="true"],
+    .bl-pressed
+  ):hover,
+  .bl-button.bl-glass:is(.bl-inverted, .bl-colors):not(
+    :disabled,
+    [aria-disabled="true"],
+    .bl-pressed
+  ):hover {
+    --glass-tint: var(--bl-btn-h);
+  }
+}
+.bl-button.bl-glass.bl-pressed:not(:disabled, [aria-disabled="true"]) {
+  --glass-tint: var(--bl-btn-a);
+  --glass-veil: var(--glass-tinted-veil);
+  --bl-fill: var(--bl-btn-a);
 }
 /* A group's buttons draw none of it: the group's island is the glass. */
 :root :is(.bl-button-group > .bl-glass, .bl-button-group > .bl-menu-trigger > .bl-glass)::before {
@@ -587,7 +618,7 @@
 .bl-switch:disabled .bl-switch-thumb {
   opacity: 0.5;
 }
-/* Button (`button/Button.web.tsx`): a capsule of the material in its palette's fill. */
+/* Button: a capsule of the one glass base (above), or no base at all when plain. */
 .bl-button {
   display: inline-flex;
   align-items: center;
@@ -599,20 +630,7 @@
   color: var(--bl-btn-fg);
   white-space: nowrap;
 }
-.bl-button:not(.bl-surface) {
-  --bl-fill: var(--bl-btn-bg);
-}
-.bl-button:not(.bl-surface):hover:not(:disabled) {
-  --bl-fill: var(--bl-btn-h);
-}
-.bl-button:not(.bl-surface):active:not(:disabled) {
-  --bl-fill: var(--bl-btn-a);
-}
-.bl-button.bl-pressed:not(.bl-surface, :disabled) {
-  --bl-fill: var(--bl-btn-a);
-}
 .bl-button:disabled {
-  --bl-fill: var(--bl-btn-d);
   color: var(--bl-btn-dfg);
   cursor: default;
 }
@@ -696,11 +714,6 @@
     font-size: 16px;
     line-height: 22px;
   }
-}
-/* ...unless the chain asks for the large one: then it is the large button's own size (the control size's), so a row of glass and solid
-   large buttons is one height. */
-.bl-button-glassProminent {
-  --bl-fill: var(--bl-btn-bg);
 }
 .bl-button.bl-shape-circle {
   aspect-ratio: 1;
@@ -7090,11 +7103,9 @@ html.bl-root-chat > body {
   }
 }
 /*end*/
-/* `.inverted()` on a Button: the theme's text colour as the fill and its background as the label (Bloom's
-   `inverted`), at every state. The fill is the surface material's (`Button.web.tsx` hands `inverted` the
-   text colour as the button's colour; the material paints it at its 0.72, over what is behind) and the
-   solid button's own hairline shadow, so a banner's "Continue with Oxy" is the slate the React button is,
-   not an opaque ink. The selector outweighs the palette's own (`.bl-button-<style>.bl-tone-<tone>`). */
+/* `.inverted()` on a Button: the theme's text colour as the glass's tint and its background as the label (Bloom's
+   `inverted`), at every state: the text colour at 0.72 veiling the one glass base, so a banner's "Continue with Oxy" is a
+   slate of glass, not an opaque ink. The selector outweighs the palette's own (`.bl-button-<style>.bl-tone-<tone>`). */
 /*needs:bl-inverted*/
 :root .bl-button.bl-button.bl-inverted {
   --bl-btn-bg: color-mix(in srgb, var(--foreground) 72%, transparent);
@@ -7139,8 +7150,8 @@ html.bl-root-chat > body {
   outline: none;
 }
 /*end*/
-/* `.colors(background, foreground)` on a Button: the pair is the palette's at rest (the inline `--bl-btn-bg`/`--bl-btn-fg`); no border, no shadow; a hover darkens the
-   fill 4% and a press 8% (Bloom's flat material, `resolveCanonicalButtonPalette`). */
+/* `.colors(background, foreground)` on a Button: the pair is the glass's tint and the label's ink (the inline `--bl-btn-bg`/`--bl-btn-fg`);
+   no border, no shadow; a hover darkens the tint 4% and a press 8%. */
 /*needs:bl-colors*/
 :root .bl-button.bl-button.bl-colors {
   --bl-btn-bd: transparent;

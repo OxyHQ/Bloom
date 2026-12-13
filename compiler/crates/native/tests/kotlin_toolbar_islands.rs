@@ -54,13 +54,19 @@ fn the_control_size_is_the_toolbars_floating_one_and_md_elsewhere() {
 }
 
 #[test]
-fn a_button_in_a_toolbar_or_a_group_is_one_component() {
+fn a_quiet_button_in_a_toolbar_or_a_group_is_one_component() {
+    // A Button in a group, and a quiet one alone in a floating toolbar, are the same ChromeButton; a prominent one in a toolbar keeps its
+    // tint on the one glass base, as on the web (`top-toolbar.ts`'s islands).
     let views = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/android/so/oxy/bloom/ui/Views.kt"),
     )
     .unwrap();
     assert!(
-        views.contains("if (LocalTopToolbarControls.current || LocalButtonGroup.current) {\n    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)"),
-        "a Button alone in a toolbar and a Button in a group are not the same ChromeButton"
+        views.contains("if (LocalButtonGroup.current || (LocalTopToolbarControls.current && !prominent)) {\n    ChromeButton(content, press, named, pressed = pressed, decoration = decoration)"),
+        "a quiet Button alone in a toolbar and a Button in a group are not the same ChromeButton"
+    );
+    assert!(
+        views.contains("val prominent = ((style == ButtonStyle.solid || style == ButtonStyle.glassProminent) && tint != Tone.neutral) || colors != null || inverted"),
+        "a prominent Button in a toolbar loses its tint"
     );
 }

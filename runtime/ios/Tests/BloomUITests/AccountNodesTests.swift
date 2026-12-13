@@ -63,14 +63,15 @@ final class AccountNodesTests: XCTestCase {
     XCTAssertEqual(FollowButton.buttonSize(.lg), .lg)
   }
 
-  func testFollowingDarkensTheRestFill() {
-    XCTAssertEqual(FollowButton.restRole(.subtle, .support), .secondarySubtle)
-    XCTAssertEqual(FollowButton.restRole(.subtle, .danger), .errorSubtle)
-    XCTAssertEqual(FollowButton.restRole(.subtle, .neutral), .mutedFill)
-    XCTAssertEqual(FollowButton.restRole(.solid, .accent), .primary)
-    XCTAssertEqual(FollowButton.restRole(.solid, .neutral), .card)
-    XCTAssertNil(FollowButton.restRole(.outline, .accent))
-    XCTAssertNil(FollowButton.restRole(.plain, .support))
+  func testFollowIsTintedAndFollowingTheNeutralGlass() {
+    // ADR 0015's one Button: Follow is the glass in the theme's soft tint by default, Following the neutral glass, as Edit Profile is.
+    var following = false
+    let binding = Binding(get: { following }, set: { following = $0 })
+    let idle = FollowButton(binding)
+    XCTAssertEqual(idle.tone, .accent)
+    XCTAssertEqual(idle.appearance, .subtle)
+    XCTAssertEqual(Button(Text("Follow")).style(.subtle).tint(.accent).material, .tinted(BloomColor(.primarySubtle)))
+    XCTAssertEqual(Button(Text("Following")).style(.glass).tint(.neutral).material, .glass(.regular, interactive: true))
   }
 
   func testFollowButtonNameIsTheLabelShownUnlessSaid() {

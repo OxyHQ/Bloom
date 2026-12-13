@@ -192,6 +192,8 @@ impl Rules {
         }
         // One Button and one Surface (ADR 0015): warnings while the apps move to them.
         self.warnings.extend(hand_made_button(chain, self.place.in_list || self.place.in_text));
+        // One base for every Button (the owner's rule, 2026-12-13): a Button given a base of its own is an error, its look its tint.
+        self.errors.extend(button_with_a_base_of_its_own(chain));
         self.warnings.extend(repainted_button(chain));
         self.warnings.extend(colour_by_scheme(chain));
         if let Some(problem) = light_on_a_stand_in(chain) {
@@ -658,21 +660,38 @@ fn light_on_a_stand_in(chain: &Chain) -> Option<Problem> {
     })
 }
 
-/// A Button given a look of its own (`.background`, `.corner`, `.padding`, `.border`): its look is its `.style`, `.size`, `.shape` and
-/// `.tint` (ADR 0015).
+/// What paints a base: a fill, an edge, a material.
+const BASE_PAINT: &[&str] = &["background", "border", "borderColor", "ring", "glass", "blur"];
+
+/// A Button or a FAB given a base of its own (`.background`, `.border`, `.ring`, `.glass`, `.blur`). Every Button stands on one base, the
+/// toolbar's glass with its light rim (ADR 0015's one Button, the owner's rule of 2026-12-13); what sets one apart is its tint alone.
+fn button_with_a_base_of_its_own(chain: &Chain) -> Option<Problem> {
+    if chain.kind != "button" && chain.kind != "fab" {
+        return None;
+    }
+    let m = chain.modifiers.iter().find(|m| BASE_PAINT.contains(&m.name))?;
+    Some(Problem {
+        span: m.span,
+        message: format!("a Button with a base of its own: `.{}` on a Button", m.name),
+        help: Some(
+            "every Button stands on one base, the toolbar's glass with its light rim; set it apart by its tint alone: \
+             Button(…).tint(.neutral | .accent | .action | .danger | …), .style(.solid) for the key action, \
+             .colors(fill, label) for a brand's own pair"
+                .into(),
+        ),
+        docs: vec![Doc::Node("button")],
+    })
+}
+
+/// A Button given a shape or room of its own (`.corner`, `.padding`): its look is its `.style`, `.size`, `.shape` and `.tint` (ADR 0015).
 fn repainted_button(chain: &Chain) -> Option<Problem> {
     if chain.kind != "button" && chain.kind != "fab" {
         return None;
     }
-    let m = chain
-        .modifiers
-        .iter()
-        .find(|m| matches!(m.name, "background" | "corner" | "padding" | "border" | "ring"))?;
+    let m = chain.modifiers.iter().find(|m| matches!(m.name, "corner" | "padding"))?;
     let instead = match m.name {
-        "background" => ".style(…) and .tint(…) (a brand's own colours: .colors(background, foreground))",
         "corner" => ".shape(.pill | .circle | .squircle | .rounded)",
-        "padding" => ".size(.compact | .regular | .large); the room around it is its stack's spacing",
-        _ => ".style(.outline)",
+        _ => ".size(.compact | .regular | .large); the room around it is its stack's spacing",
     };
     Some(Problem {
         span: m.span,

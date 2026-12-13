@@ -375,15 +375,20 @@ export function domStyleParts(options: Options, engine: PaintEngine): string[] {
       if (options.active && tone !== options.active.button?.tone) continue;
       const key = `${style}-${tone}`;
       const appearance =
-        style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
+        style === 'glass' || style === 'outline'
+          ? 'subtle'
+          : style === 'glassProminent'
+            ? 'solid'
+            : style;
       const menuFills = new Map<Step, string>();
       const paints = (rungs: typeof RUNGS) =>
         rungs
           .map(({ at, steps, depth }) =>
             moded(at, (mode) => {
               const step = steps[mode][depth]!;
-              // The glass styles are a button on glass (`render.tsx`'s `GLASS_STYLES`): `glass` the
-              // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
+              // Every Button but a plain one is the one glass base (ADR 0015, `nodes.css`): its palette is only its tint and its
+              // ink. `glass` and `outline` are the neutral glass in the `subtle` ink, `subtle` the glass tinted with the tone's
+              // soft fill, `solid` and `glassProminent` the glass tinted with the tone's fill.
               // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
               // reads that layer's fill.
               const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
