@@ -182,7 +182,7 @@ it('is the preset registry iOS reads (Presets.generated.swift): each preset’s 
 
 describe('a palette solved where its colour is saved (`colorPalette`)', () => {
   const { colorPalette, recipeOfColor } = solve;
-  const { paletteTheme, isColorPalette, PALETTE_ENGINE } =
+  const { paletteTheme, paletteVars, isColorPalette, PALETTE_ENGINE } =
     require('../paint-engine/palette') as typeof import('../paint-engine/palette');
   const MODES = ['light', 'dark'] as const;
   const vars = (record: Record<string, string>) =>
@@ -198,7 +198,7 @@ describe('a palette solved where its colour is saved (`colorPalette`)', () => {
         expect(JSON.stringify(paletteTheme(palette, mode))).toBe(
           JSON.stringify(solve.buildTheme(preset as never, mode, false, undefined)),
         );
-        expect(JSON.stringify(palette[mode].vars)).toBe(
+        expect(JSON.stringify(paletteVars(palette, mode))).toBe(
           JSON.stringify(vars(solve.buildScopeVars(preset as never, mode, undefined))),
         );
       }
@@ -223,7 +223,7 @@ describe('a palette solved where its colour is saved (`colorPalette`)', () => {
             }),
           ),
         );
-        expect(JSON.stringify(palette[mode].vars)).toBe(
+        expect(JSON.stringify(paletteVars(palette, mode))).toBe(
           JSON.stringify(
             vars(
               solve.buildSeedScopeVars({
@@ -259,8 +259,24 @@ describe('a palette solved where its colour is saved (`colorPalette`)', () => {
       .digest('hex')
       .slice(0, 16);
     expect({ engine: PALETTE_ENGINE, golden: digest }).toEqual({
-      engine: '1',
+      engine: '2',
       golden: 'b978e846737f3ded',
     });
+  });
+
+  it('carries only what a page reads, a fraction of the themes and variables it draws', () => {
+    for (const color of ['amethyst-current', 'blue', '#1d9bf0', '#7c3aed']) {
+      const palette = colorPalette(color)!;
+      const sent = JSON.stringify(palette).length;
+      const drawn = JSON.stringify(
+        MODES.map((mode) => [paletteTheme(palette, mode), paletteVars(palette, mode)]),
+      ).length;
+      expect(sent).toBeLessThan(2200);
+      expect(sent / drawn).toBeLessThan(0.2);
+    }
+    // Another engine's, or a scheme that is not this engine's shape, is none.
+    const palette = colorPalette('#1d9bf0')!;
+    expect(isColorPalette({ ...palette, engine: '1' })).toBe(false);
+    expect(isColorPalette({ ...palette, light: palette.light.slice(1) })).toBe(false);
   });
 });

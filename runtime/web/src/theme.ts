@@ -18,8 +18,15 @@ import { isCovered, onCoveredChange } from './marks';
 import { markPageSettled, PAGE_THEME_KEY, PREPAINT_VARS } from './theme-prepaint';
 import { setPageChrome } from './browser-chrome';
 import * as engine from './paint-engine';
-import { BAKED_PALETTE, type PaletteData } from './baked-palette';
-import { isColorPalette, paletteTheme } from './paint-engine/palette';
+import { BAKED_PALETTE } from './baked-palette';
+import {
+  isColorPalette,
+  isScheme,
+  PALETTE_ENGINE,
+  packScheme,
+  schemeTheme,
+  schemeVars,
+} from './paint-engine/palette';
 import {
   APP_COLOR_NAMES,
   HANDLE_COLOR_NAMES,
@@ -115,37 +122,65 @@ const keyOf = (r: Recipe) =>
     r.contrast ?? null,
   ]);
 
-/** A palette as data: its themes and its scope's variables, per mode. */
-const fromData = (data: PaletteData): Palette => ({
-  theme: (mode) => data.theme[mode] as Theme,
-  vars: (mode) => data.vars[mode],
-});
-
-/** A palette's data, its variables without the `--color-*` aliases the DOM does not read. */
-function toData(palette: Palette): PaletteData {
-  const vars = (mode: Mode) =>
-    Object.fromEntries(
-      Object.entries(palette.vars(mode)).filter(
-        ([k]) => k.startsWith('--') && !k.startsWith('--color-'),
-      ),
-    );
+/**
+ * A palette as it travels (`paint-engine/palette.ts`: each scheme's variables and the two colours no variable holds), each scheme read once.
+ * `seedOrder`: its theme is a seed's (`buildThemeFromSeed` writes its fields in another order than `buildTheme`).
+ */
+function travelled(light: readonly string[], dark: readonly string[], seedOrder: boolean): Palette {
+  const themes = new Map<Mode, Theme>();
+  const vars = new Map<Mode, Record<string, string>>();
+  const scheme = (mode: Mode) => (mode === 'light' ? light : dark);
   return {
-    theme: { light: palette.theme('light'), dark: palette.theme('dark') },
-    vars: { light: vars('light'), dark: vars('dark') },
+    theme: (mode) =>
+      themes.get(mode) ??
+      themes.set(mode, schemeTheme(scheme(mode), mode, seedOrder) as Theme).get(mode)!,
+    vars: (mode) => vars.get(mode) ?? vars.set(mode, schemeVars(scheme(mode))).get(mode)!,
   };
 }
 
-/** Where the page keeps the palette of its own colour, so its next load draws it without the engine's solving: `{ key, palette }`. */
+/** A palette as it travels, from its themes and variables; none when they are not what a palette carries. */
+function packed(
+  palette: Palette,
+): { seedOrder: boolean; light: string[]; dark: string[] } | undefined {
+  const light = packScheme(palette.vars('light'), palette.theme('light'));
+  const dark = packScheme(palette.vars('dark'), palette.theme('dark'));
+  // A seed's theme writes its chart colours before its colours.
+  const seedOrder = Object.keys(palette.theme('light'))[1] === 'chartColors';
+  return light && dark ? { seedOrder, light, dark } : undefined;
+}
+
+/**
+ * Where the page keeps the palette of its own colour, so its next load draws it without the engine's solving:
+ * `{ key, engine, seedOrder, light, dark }`, the palette as it travels.
+ */
 export const PAGE_PALETTE_KEY = 'bloom.page-palette';
 
 /** The palettes had without solving them, by recipe: the app's own preset, built with the app, and the page's own colour, kept from its last visit. */
 const known = new Map<string, Palette>();
-if (BAKED_PALETTE) known.set(keyOf({ preset: BAKED_PALETTE.preset }), fromData(BAKED_PALETTE));
+const BAKED_KEY = BAKED_PALETTE && keyOf({ preset: BAKED_PALETTE.recipe.preset });
+if (BAKED_PALETTE && BAKED_KEY)
+  known.set(BAKED_KEY, travelled(BAKED_PALETTE.light, BAKED_PALETTE.dark, false));
 try {
   const saved = globalThis.localStorage?.getItem(PAGE_PALETTE_KEY);
-  const kept = saved ? (JSON.parse(saved) as { key?: string; palette?: PaletteData }) : undefined;
-  if (kept?.key && kept.palette?.theme && kept.palette.vars && !known.has(kept.key))
-    known.set(kept.key, fromData(kept.palette));
+  const kept = saved
+    ? (JSON.parse(saved) as {
+        key?: unknown;
+        engine?: unknown;
+        seedOrder?: unknown;
+        light?: unknown;
+        dark?: unknown;
+      })
+    : undefined;
+  // One of another engine (an older page's) is solved again.
+  if (
+    kept &&
+    typeof kept.key === 'string' &&
+    kept.engine === PALETTE_ENGINE &&
+    isScheme(kept.light) &&
+    isScheme(kept.dark) &&
+    !known.has(kept.key)
+  )
+    known.set(kept.key, travelled(kept.light, kept.dark, kept.seedOrder === true));
 } catch {
   // No storage, or nothing readable in it: the page's colour is solved as any other.
 }
@@ -212,10 +247,7 @@ export function givePalette(value: unknown): void {
   if (!isColorPalette(value)) return;
   const key = keyOf(value.recipe);
   if (known.has(key)) return;
-  known.set(key, {
-    theme: (mode) => paletteTheme(value, mode),
-    vars: (mode) => value[mode].vars as Record<string, string>,
-  });
+  known.set(key, travelled(value.light, value.dark, value.recipe.seed !== undefined));
   flushAwaiting();
 }
 
@@ -518,10 +550,11 @@ function recordPage(): void {
     // The page's own colour, kept for its next load when it is not the app's own preset, which comes with the app.
     const palette = own && !isEmpty(own) && paletteOf(own);
     const key = own && keyOf(own);
-    if (palette && key && !(BAKED_PALETTE && key === keyOf({ preset: BAKED_PALETTE.preset })))
+    const travelling = palette && key && key !== BAKED_KEY ? packed(palette) : undefined;
+    if (travelling)
       globalThis.localStorage?.setItem(
         PAGE_PALETTE_KEY,
-        JSON.stringify({ key, palette: toData(palette) }),
+        JSON.stringify({ key, engine: PALETTE_ENGINE, ...travelling }),
       );
     else globalThis.localStorage?.removeItem(PAGE_PALETTE_KEY);
   } catch {
