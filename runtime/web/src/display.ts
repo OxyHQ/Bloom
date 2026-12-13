@@ -46,7 +46,9 @@ const SHIMMER = 1500;
  * `Skeleton("circle")`: the shape of what is loading (`text`, `circle`, `pill` or `box`), sized by its
  * frame (a `text` line by its font's line: `.font(…)` names it, `.leading(…)` the line itself; its bar is 70% of that line).
  * Decorative: a `SkeletonGroup` announces what loads. Every skeleton starts its pulse at the same
- * point of the clock, so the shapes of a group pulse together.
+ * point of the clock, so the shapes of a group pulse together. It fades in as it first appears, on the `fade` motion (`nodes.css`'s
+ * `bl-skeleton-in`, its fill from none to its colour, so the pulse's opacity stays its own): its box is whole from its first frame,
+ * and with reduced motion it is there at once.
  */
 export function Skeleton(shape: Value<string>): BloomElement {
   const e: BloomElement = el('div', 'bl-skeleton');
@@ -59,7 +61,11 @@ export function Skeleton(shape: Value<string>): BloomElement {
     e.style.backgroundClip = line ? 'content-box' : '';
     e.style.borderRadius = line ? '8px' : '';
   });
-  e.style.animationDelay = `-${Math.round(performance.now() % SHIMMER)}ms`;
+  // The entrance (`fade`) from now, then the pulse at the clock's phase.
+  const fade = tokens.motion.fade!;
+  e.style.animationDuration = `${fade.duration}ms, ${SHIMMER / 2}ms`;
+  e.style.animationTimingFunction = `${fade.easing}, linear`;
+  e.style.animationDelay = `0ms, -${Math.round(performance.now() % SHIMMER)}ms`;
   return e;
 }
 

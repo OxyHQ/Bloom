@@ -4,6 +4,16 @@ import Testing
 @testable import BloomUI
 
 @MainActor @Suite struct FeedbackNodesTests {
+  /// A skeleton fades in on the `fade` motion as it first appears; with Reduce Motion it is there at once.
+  @Test func skeletonFadesInOnTheFadeMotion() {
+    #expect(SkeletonEntrance.timing.duration == 160)
+    #expect(SkeletonEntrance.timing.curve == [0.455, 0.03, 0.515, 0.955])
+    #expect(SkeletonEntrance.initialOpacity(reduceMotion: false) == 0)
+    #expect(SkeletonEntrance.initialOpacity(reduceMotion: true) == 1)
+    #expect(SkeletonEntrance.animation(reduceMotion: true) == nil)
+    #expect(SkeletonEntrance.animation(reduceMotion: false) != nil)
+  }
+
   @Test func skeletonShapesAndTextLines() {
     #expect(Skeleton.form("circle") == .circle)
     #expect(Skeleton.form("pill") == .capsule)

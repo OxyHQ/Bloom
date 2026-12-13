@@ -68,6 +68,20 @@ enum SkeletonShimmer {
   static var animation: Animation { .linear(duration: halfPeriod).repeatForever(autoreverses: true) }
 }
 
+/// A skeleton's entrance: it fades in as it first appears, on the `fade` motion (the spec's `motion.fade`, 160 ms in-out quad), its
+/// layout whole from its first frame (only its opacity moves); with Reduce Motion it is there at once. A group fades in as one.
+enum SkeletonEntrance {
+  /// The `fade` motion's length in milliseconds and its curve.
+  static var timing: (duration: Double, curve: [Double]) { Tokens.Motion.fade.timing }
+  static func animation(reduceMotion: Bool) -> Animation? {
+    if reduceMotion { return nil }
+    let c = timing.curve
+    return .timingCurve(c[0], c[1], c[2], c[3], duration: timing.duration / 1000)
+  }
+  /// The opacity before it has appeared: none, or whole at once with Reduce Motion.
+  static func initialOpacity(reduceMotion: Bool) -> Double { reduceMotion ? 1 : 0 }
+}
+
 /// A `SkeletonGroup`'s shimmer, which its shapes read so they pulse together (`LocalShimmer`); `nil` outside a group.
 private struct SkeletonGroupDimKey: EnvironmentKey {
   static let defaultValue: Bool? = nil
@@ -86,6 +100,8 @@ extension EnvironmentValues {
 public struct Skeleton: View {
   let shape: String
   @State private var dim = false
+  @State private var appeared = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.bloomSkeletonGroupDim) private var groupDim
   @Environment(\.bloomInk) private var ink
   @Environment(\.bloomPalette) private var palette
@@ -128,17 +144,25 @@ public struct Skeleton: View {
     .frame(height: shape == "text" ? CGFloat(Self.lineHeight(ink)) : nil)
     .opacity(dimmed ? SkeletonShimmer.minimum : 1)
     .animation(SkeletonShimmer.animation, value: dimmed)
+    // Alone it fades in as it appears; in a group the group does.
+    .opacity(groupDim != nil || appeared ? 1 : SkeletonEntrance.initialOpacity(reduceMotion: reduceMotion))
+    .animation(SkeletonEntrance.animation(reduceMotion: reduceMotion), value: appeared)
     .accessibilityHidden(true)
-    .onAppear { if groupDim == nil { dim = true } }
+    .onAppear {
+      if groupDim == nil { dim = true }
+      appeared = true
+    }
   }
 }
 
 /// `SkeletonGroup { … }`: the shapes of what is loading in a column, announced once as its label ("Loading" unless `.label`
-/// names it), pulsing together.
+/// names it), pulsing together and fading in as one.
 public struct SkeletonGroup: View {
   let content: AnyView
   var label: String?
   @State private var dim = false
+  @State private var appeared = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init<Content: View>(label: String? = nil, @ViewBuilder content: () -> Content) {
     self.content = AnyView(content())
@@ -153,7 +177,13 @@ public struct SkeletonGroup: View {
   public var body: some View {
     VStack(alignment: .start, spacing: .none) { content }
       .environment(\.bloomSkeletonGroupDim, dim)
-      .onAppear { dim = true }
+      // The group fades in as one as it appears (`SkeletonEntrance`).
+      .opacity(appeared ? 1 : SkeletonEntrance.initialOpacity(reduceMotion: reduceMotion))
+      .animation(SkeletonEntrance.animation(reduceMotion: reduceMotion), value: appeared)
+      .onAppear {
+        dim = true
+        appeared = true
+      }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(label ?? "Loading")
   }

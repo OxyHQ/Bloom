@@ -44,6 +44,7 @@ import {
 } from '../index';
 import { avatarInitial, avatarTintForName } from '../display';
 import { GlyphMetaCommentprism } from '../glyphs';
+import { motion } from '../tokens.generated';
 
 /** The markup of a view mounted alone, its inline sizes of the clock (a skeleton's phase) left out. */
 function drawn(build: () => unknown): string {
@@ -64,6 +65,30 @@ describe('Skeleton', () => {
     const now = jest.spyOn(performance, 'now').mockReturnValue(0);
     expect(drawn(() => SkeletonGroup(Skeleton('circle'), Skeleton('text')))).toMatchSnapshot();
     now.mockRestore();
+  });
+
+  it('fades in on the fade motion as it first appears, its fill only, and is there at once with reduced motion', () => {
+    const now = jest.spyOn(performance, 'now').mockReturnValue(400);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dispose = mount((() => Skeleton('box')) as never, host);
+    const shape = host.querySelector<HTMLElement>('.bl-skeleton')!;
+    // The entrance from now on the `fade` motion's length and curve, then the pulse at the clock's phase.
+    expect(shape.style.animationDuration).toBe(`${motion.fade!.duration}ms, 750ms`);
+    expect(shape.style.animationTimingFunction).toBe(`${motion.fade!.easing}, linear`);
+    expect(shape.style.animationDelay).toBe('0ms, -400ms');
+    dispose();
+    host.remove();
+    now.mockRestore();
+    // Its fill comes in from none, so the pulse keeps the opacity; its box is whole from the first frame (no size, no transform).
+    const css = readFileSync(join(__dirname, '..', 'nodes.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toContain('@keyframes bl-skeleton-in { from { background-color: transparent; } }');
+    expect(css).toMatch(
+      /\.bl-skeleton \{[^}]*animation: bl-skeleton-in [^;]*\), bl-skeleton-pulse /,
+    );
+    expect(css).toContain(
+      '@media (prefers-reduced-motion: reduce) { .bl-skeleton { animation: none;',
+    );
   });
 });
 

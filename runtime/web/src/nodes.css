@@ -3087,6 +3087,11 @@ html.bl-root-chat > body {
 /* The display nodes (`display.ts`; Kotlin's `ui/Display.kt`): Skeleton, Badge, Chip, EmptyState, Avatar. A tone
    is its solid fill (`--bl-t`), the ink on it (`--bl-t-on`) and its own ink on the page (`--bl-t-text`). */
 /*needs:bl-skeleton*/
+@keyframes bl-skeleton-in {
+  from {
+    background-color: transparent;
+  }
+}
 @keyframes bl-skeleton-pulse {
   from {
     opacity: 1;
@@ -3101,7 +3106,11 @@ html.bl-root-chat > body {
   box-sizing: border-box;
   background: var(--muted);
   border-radius: 8px;
-  animation: bl-skeleton-pulse 750ms linear infinite alternate;
+  /* It fades in as it first appears (its fill from none: the pulse keeps the opacity), then pulses; `display.ts` sets the entrance's
+     length and curve from the `fade` motion and the pulse's phase from the clock. */
+  animation:
+    bl-skeleton-in 160ms cubic-bezier(0.455, 0.03, 0.515, 0.955),
+    bl-skeleton-pulse 750ms linear infinite alternate;
 }
 .bl-skeleton-circle {
   border-radius: 9999px;
