@@ -268,3 +268,12 @@ test('a view as tall as its room with a ratio takes its width from it, not from 
   const across = m$aspectRatio(m$frame(ZStack(Text('Video')), { width: 'full' }), 16 / 9);
   expect(across.classList.contains('bl-w')).toBe(false);
 });
+
+test('a view across its row with a ratio is as tall as the ratio says, never as tall as its room', () => {
+  // A card's picture: a box across the card at 16:9, the image in it filling it.
+  const picture = ZStack(m$frame(Text('Picture'), { width: 'full', height: 'full' }));
+  expect(picture.classList.contains('bl-tall')).toBe(true);
+  const sized = m$aspectRatio(m$frame(picture, { width: 'full' }), 16 / 9);
+  expect(sized.classList.contains('bl-tall')).toBe(false);
+  expect(sized.classList.contains('bl-own-h')).toBe(true);
+});
