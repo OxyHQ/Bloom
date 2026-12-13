@@ -114,7 +114,7 @@ person made none:
 ```swift
 private let screensaver = ScreensaverSettings.shared
 
-Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+Toggle(Binding(get: screensaver.isEnabled, set: { on in screensaver.setEnabled(on) })).label("Screensaver")
 ```
 
 - `isEnabled: Bool` is observable: a view that reads it draws again when it changes.

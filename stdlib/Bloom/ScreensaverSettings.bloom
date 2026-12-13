@@ -3,7 +3,7 @@
 // system's: its own settings turn it on or off.
 //
 //     private let screensaver = ScreensaverSettings.shared
-//     Toggle("Screensaver", isOn: screensaver.isEnabled) { on in screensaver.setEnabled(on) }
+//     Toggle(Binding(get: screensaver.isEnabled, set: { on in screensaver.setEnabled(on) })).label("Screensaver")
 
 extern module "./screensaver-settings" {
   private func screensaverEnabled() -> Bool
