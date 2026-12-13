@@ -1103,3 +1103,157 @@ test('the poster the page preloads (the server’s LCP hint) loads at once and f
     resetMediaFirstPaint();
   }
 });
+
+describe('the first frame: the poster until it, never after it', () => {
+  let frames: (() => void)[] = [];
+  let pauses: HTMLVideoElement[] = [];
+  const proto = window.HTMLVideoElement.prototype as unknown as Record<string, unknown>;
+  const media = window.HTMLMediaElement.prototype as unknown as Record<string, unknown>;
+  let pause: unknown;
+  beforeEach(() => {
+    frames = [];
+    pauses = [];
+    proto.requestVideoFrameCallback = (f: () => void) => frames.push(f);
+    proto.cancelVideoFrameCallback = () => {};
+    pause = media.pause;
+    media.pause = function (this: HTMLVideoElement) {
+      pauses.push(this);
+      this.dispatchEvent(new Event('pause'));
+    };
+  });
+  afterEach(() => {
+    delete proto.requestVideoFrameCallback;
+    delete proto.cancelVideoFrameCallback;
+    media.pause = pause;
+  });
+  /** The browser presents the frames asked for: each `requestVideoFrameCallback` runs. */
+  const present = () => {
+    for (const f of frames.splice(0)) f();
+  };
+  const warmView = (view: Element | null, on: boolean) =>
+    (view as (Element & { $warm?: (on: boolean) => void }) | null)?.$warm?.(on);
+
+  test('a warm page beside the front puts its first frame on screen before it is shown: muted, unseen by the app, paused on it', async () => {
+    const model = new Model('https://x/next.mp4');
+    const { host, dispose } = mounted(() => Video(model, 'https://x/next.jpg'));
+    const poster = host.querySelector<HTMLImageElement>('.bl-video-poster');
+    warmView(host.querySelector('[data-bl-warm]'), true);
+    const element = host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    expect(element?.preload).toBe('auto');
+    await afterFirstLoad();
+    await Promise.resolve();
+    // It plays, muted, to reach a frame the browser presents; the app hears nothing of it.
+    expect(played.map((p) => p.element)).toEqual([element]);
+    expect(played[0]?.muted).toBe(true);
+    expect(model.isPlaying).toBe(false);
+    expect(poster?.hidden).toBe(false);
+    present();
+    // The frame is on screen: the poster goes, and the element pauses on that frame, its sound back to the app's.
+    expect(poster?.hidden).toBe(true);
+    expect(pauses).toContain(element);
+    expect(element?.muted).toBe(false);
+    expect(model.isPlaying).toBe(false);
+    // The page comes to the front: the same element plays on, no new source, no `load()`.
+    const loads = jest.fn();
+    if (element) element.load = loads;
+    videoPlay(model);
+    await Promise.resolve();
+    expect(host.querySelector('video.bl-video-el')).toBe(element);
+    expect(element?.getAttribute('src')).toBe('https://x/next.mp4');
+    expect(loads).not.toHaveBeenCalled();
+    expect(poster?.hidden).toBe(true);
+    videoPause(model);
+    warmView(host.querySelector('[data-bl-warm]'), false);
+    dispose();
+  });
+
+  test('a page played while it was still reaching its first frame plays on from there, heard, never paused', async () => {
+    const model = new Model('https://x/swiped.mp4');
+    const { host, dispose } = mounted(() => Video(model, 'https://x/swiped.jpg'));
+    warmView(host.querySelector('[data-bl-warm]'), true);
+    await afterFirstLoad();
+    await Promise.resolve();
+    const element = host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    expect(played[0]?.muted).toBe(true);
+    videoPlay(model);
+    present();
+    expect(model.isPlaying).toBe(true);
+    expect(pauses).not.toContain(element);
+    expect(element?.muted).toBe(false);
+    videoPause(model);
+    warmView(host.querySelector('[data-bl-warm]'), false);
+    dispose();
+  });
+
+  test('after the first frame a pause, a loop, a seek, buffering and a view drawn again never bring the poster back', async () => {
+    const [player, setPlayer] = $signal<Model>(new Model('https://x/loop.mp4'));
+    const model = player();
+    model.loops = true;
+    const [round, setRound] = $signal(0);
+    const { host, dispose } = mounted(() =>
+      Video(
+        $r(() => {
+          round();
+          return player();
+        }),
+        'https://x/loop.jpg',
+      ),
+    );
+    const poster = host.querySelector<HTMLImageElement>('.bl-video-poster');
+    videoPlay(model);
+    await Promise.resolve();
+    const element = host.querySelector<HTMLVideoElement>('video.bl-video-el') as HTMLVideoElement;
+    expect(poster?.hidden).toBe(false);
+    present();
+    expect(poster?.hidden).toBe(true);
+    const loads = jest.fn();
+    element.load = loads;
+    const still = () => {
+      expect(poster?.hidden).toBe(true);
+      expect(host.querySelector('video.bl-video-el')).toBe(element);
+      expect(element.getAttribute('src')).toBe('https://x/loop.mp4');
+    };
+    // The loop's restart is a seek to the start: the element seeks and plays on.
+    for (const name of ['seeking', 'waiting', 'seeked', 'playing', 'timeupdate'])
+      element.dispatchEvent(new Event(name));
+    still();
+    videoSeek(model, 3);
+    element.dispatchEvent(new Event('seeking'));
+    element.dispatchEvent(new Event('waiting'));
+    still();
+    videoPause(model);
+    still();
+    // The view around it drawn again with the same player (its getter read again), then the same player handed again.
+    setRound(1);
+    await Promise.resolve();
+    still();
+    setPlayer(model);
+    await Promise.resolve();
+    still();
+    videoPlay(model);
+    still();
+    expect(loads).not.toHaveBeenCalled();
+    videoPause(model);
+    dispose();
+  });
+
+  test('a page drawn again lets its warm player go once: the list’s later word that the old view left takes no other view’s hold', async () => {
+    const model = new Model('https://x/redrawn.mp4');
+    const before = mounted(() => Video(model, 'https://x/redrawn.jpg'));
+    const old = before.host.querySelector('[data-bl-warm]');
+    warmView(old, true);
+    const after = mounted(() => Video(model, 'https://x/redrawn.jpg'));
+    warmView(after.host.querySelector('[data-bl-warm]'), true);
+    const element = after.host.querySelector<HTMLVideoElement>('video.bl-video-el');
+    expect(element).not.toBeNull();
+    // The old view goes (its cleanup lets its hold go), then the list hears it left and says so.
+    before.dispose();
+    warmView(old, false);
+    // The page drawn now still holds the player warm: its element, its source.
+    expect(after.host.querySelector('video.bl-video-el')).toBe(element);
+    expect(element?.getAttribute('src')).toBe('https://x/redrawn.mp4');
+    warmView(after.host.querySelector('[data-bl-warm]'), false);
+    expect(after.host.querySelector('video.bl-video-el')).toBeNull();
+    after.dispose();
+  });
+});

@@ -530,6 +530,11 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/ui/MediaLifecycle.kt",
         include_str!("../../../../runtime/android/so/oxy/bloom/ui/MediaLifecycle.kt"),
     ),
+    // A video view's first frame: the poster until it, the surface for good after it (pure Kotlin, held on the JVM).
+    (
+        "so/oxy/bloom/ui/VideoFirstFrame.kt",
+        include_str!("../../../../runtime/android/so/oxy/bloom/ui/VideoFirstFrame.kt"),
+    ),
     // Picture in picture: the playing video floating as the reader leaves the app (the activity's leaving and mode changes, its host).
     (
         "so/oxy/bloom/ui/PictureInPicture.kt",
