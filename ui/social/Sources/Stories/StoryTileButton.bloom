@@ -15,7 +15,8 @@ public struct StoryTileButton: View {
   public let label: String
   public var reactions: [String] = STORY_REACTIONS
   public var onSeen: ((String, String) -> Void)? = none
-  public var onReply: ((String, String, String) -> Void)? = none
+  /// A reply sent; whether it went (one that did not keeps its words in the field, with a retry).
+  public var onReply: ((String, String, String) async -> Bool)? = none
   public var onReact: ((String, String, String) -> Void)? = none
   public var onLike: ((String, String) -> Void)? = none
   public var onOverlay: ((String, String, String) -> Void)? = none

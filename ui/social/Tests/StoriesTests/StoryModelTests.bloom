@@ -21,6 +21,20 @@ test("a person's stories open at their first unseen item, else the first") {
   #expect(storyStart(users, userID: none) == StoryPosition(user: 0, item: 1))
 }
 
+test("a link to one story opens at it; one the person no longer has opens at their first unseen") {
+  let users = people()
+  #expect(storyStart(users, userID: "ana", itemID: "a3") == StoryPosition(user: 0, item: 2))
+  #expect(storyStart(users, userID: "ana", itemID: "gone") == StoryPosition(user: 0, item: 1))
+}
+
+test("the heart is the app's: the item's own mark, as the app has it now") {
+  var users = people()
+  #expect(storyItemLiked(users, userID: "ana", itemID: "a2") == false)
+  users[0].items[1].liked = true
+  #expect(storyItemLiked(users, userID: "ana", itemID: "a2") == true)
+  #expect(storyItemLiked(users, userID: "nobody", itemID: "a2") == false)
+}
+
 test("the ring is the gradient while something is unseen, grey once all is seen, green for close friends") {
   var users = people()
   #expect(storyRing(users[0]) == StoryRing.unseen)
@@ -211,14 +225,6 @@ test("\"Seen by\" counts the item's own viewers, else the person's") {
   #expect(storyViewerCount(user, user.items[1]) == 3)
 }
 
-test("the viewer's heart is the one pressed there, else the item's own") {
-  let liked = StoryItem(id: "l", url: "x", liked: true)
-  let plain = item("p")
-  #expect(storyLiked(liked, [:]))
-  #expect(!storyLiked(plain, [:]))
-  #expect(storyLiked(plain, ["p": true]))
-  #expect(!storyLiked(liked, ["l": false]))
-}
 
 test("a highlight's reel is one person named by it, every item seen so it opens at the first") {
   let highlight = StoryHighlight(id: "h1", title: "Trips", cover: "https://example.com/c.jpg")

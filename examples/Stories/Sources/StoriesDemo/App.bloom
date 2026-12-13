@@ -212,6 +212,19 @@ func marking(_ users: [StoryUser], _ user: String, _ item: String) -> [StoryUser
   return out
 }
 
+/// `users` with `item`'s heart turned over (the app's data is the heart the viewer draws).
+func liking(_ users: [StoryUser], _ item: String) -> [StoryUser] {
+  users.map { person in
+    var copy = person
+    copy.items = person.items.map { story in
+      var next = story
+      if story.id == item { next.liked = !story.liked }
+      return next
+    }
+    return copy
+  }
+}
+
 public struct App: View {
   @State private var users: [StoryUser] = samplePeople()
   @State private var loading: Bool = true
@@ -230,9 +243,12 @@ public struct App: View {
           ],
           onAdd: { last = "Add a story" },
           onSeen: { user, item in users = marking(users, user, item) },
-          onReply: { user, item, words in last = "Reply to \(user): \(words)" },
+          onReply: { user, item, words in
+            last = "Reply to \(user): \(words)"
+            return true
+          },
           onReact: { user, item, emoji in last = "\(emoji) to \(user)" },
-          onLike: { user, item in last = "Liked \(item)" },
+          onLike: { user, item in users = liking(users, item) },
           onShare: { user, item in last = "Share \(item)" },
           onMenu: { user, item, action in last = "\(action) \(user)" },
           onViewers: { user, item in last = "Seen by, \(item)" },

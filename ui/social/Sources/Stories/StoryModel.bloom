@@ -394,7 +394,8 @@ public func storyDurationMS(_ item: StoryItem) -> Double {
   return item.kind == .video ? 0.0 : STORY_DEFAULT_SECONDS * 1000.0
 }
 
-/// `user` without the marks the viewer itself makes while it is open: each item's seen mark and heart (the viewer keeps its hearts).
+/// `user` without the marks made while the viewer is open: each item's seen mark and heart (the heart is read from the app's data
+/// directly, `storyItemLiked`).
 func storyUnmarked(_ user: StoryUser) -> StoryUser {
   var plain = user
   plain.items = user.items.map { item in
@@ -450,14 +451,27 @@ public func storyRing(_ user: StoryUser) -> StoryRing {
   return user.closeFriends ? .closeFriends : .unseen
 }
 
-/// Where the viewer opens for the person `userID` (their first unseen item); the first person when `userID` names none.
-public func storyStart(_ users: [StoryUser], userID: String?) -> StoryPosition {
+/// Where the viewer opens for the person `userID`: at the item `itemID` when they have it (a link to one story), else at their first
+/// unseen; the first person when `userID` names none.
+public func storyStart(_ users: [StoryUser], userID: String?, itemID: String? = none) -> StoryPosition {
   var index = 0
   for user in users {
-    if user.id == userID { return StoryPosition(user: index, item: storyFirstUnseen(user)) }
+    if user.id == userID {
+      if let wanted = itemID, let at = user.items.firstIndex(where: { $0.id == wanted }) {
+        return StoryPosition(user: index, item: at)
+      }
+      return StoryPosition(user: index, item: storyFirstUnseen(user))
+    }
     index += 1
   }
   return StoryPosition(user: 0, item: users.isEmpty ? 0 : storyFirstUnseen(users[0]))
+}
+
+/// Whether the item `itemID` of the person `userID` is liked, as the app has it (`users`, its data): the heart the viewer draws. The app
+/// marks it at once when it is pressed (a `Mutation`'s optimistic edit) and puts it back when the server refuses, so the heart never
+/// says what the server does not hold.
+public func storyItemLiked(_ users: [StoryUser], userID: String, itemID: String) -> Bool {
+  users.first(where: { $0.id == userID })?.items.first(where: { $0.id == itemID })?.liked ?? false
 }
 
 /// A turn back onto someone whose stories are still on their way (`waiting`) lands on this item: the viewer shows their last,
@@ -544,11 +558,6 @@ public func storyPrevious(_ users: [StoryUser], _ at: StoryPosition, waiting: [S
     index -= 1
   }
   return at
-}
-
-/// Whether `item` is liked in the viewer: the heart pressed there (`hearts`, by item id) over the item's own mark.
-public func storyLiked(_ item: StoryItem, _ hearts: [String: Bool]) -> Bool {
-  hearts[item.id] ?? item.liked
 }
 
 /// How full the segment `index` of the progress row is while `current` shows: a past one full, the rest empty (the current one
