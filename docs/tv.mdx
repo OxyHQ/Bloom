@@ -7,11 +7,12 @@ order: 98
 # TV
 
 **Status:** approved by the owner on 2026-12-12 ("Bloom gets TV support, starting with Android TV / Google TV, and Mention ships a
-Watch-only TV app"), with SwiftUI's focus names and one package with a TV-only bundle on Play's Android TV track. Built so far: §2's
-focus (Android and the web), with the Button's inverted fill and the scrolls' pivot on Android; §1's TV bundle (`app.tv`,
-`bloom build android --tv`, the `.tv.bloom` files, the manifest, the TV host), §3's overscan, §4's player on Android, and BloomUI's TV shell and
-sign-in screen (§5, §6, the `TVShell` module); the rest is the plan. tvOS waits for
-iOS, which is paused.
+Watch-only TV app"), with SwiftUI's focus names and one package with a TV-only bundle on Play's Android TV track. Built: §2's focus
+(Android and the web), with the Button's inverted fill and the scrolls' pivot on Android; §1's TV bundle (`app.tv` with its `routes`,
+`bloom build android --tv`, the `.tv.bloom` files, the manifest, the TV host); §3's overscan; §4's player on Android, with the app's
+actions in its bar; BloomUI's TV shell and sign-in screen (§5, §6, the `TVShell` module); and Mention's Watch for TV (§6), released on
+Play's TV track once the owner sets the track up (§7). Still to come: §7's sixth phase. tvOS waits for iOS, which is paused. Nothing has
+run on a TV yet (the last section).
 
 Bloom owns every pattern here (the focus, the focus look, the TV shell, the player's remote, the sign-in screen); an app only uses them.
 
@@ -22,7 +23,10 @@ TV is not a new target or language. `bloom.json` declares it:
 ```json
 "app": {
   "id": "org.mention.app",
-  "tv": { "banner": "assets/tv-banner.png" }
+  "tv": {
+    "banner": "assets/tv-banner.png",
+    "routes": ["index", "watch/**", "search/**", "@[username]/(tabs)/watch", "+not-found"]
+  }
 }
 ```
 
@@ -36,8 +40,14 @@ TV is not a new target or language. `bloom.json` declares it:
 - **Files:** of a file's platform alternatives the TV bundle compiles `X.tv.bloom`, else `X.android.bloom`, `X.native.bloom`, `X.bloom`
   (`app/_layout.tv.bloom` is the TV root, declaring the view `_layout.bloom` declares), as `.web.bloom` does on the web; a `.tv.bloom`
   file enters no other build.
-- **Routes:** every route compiles; the TV root links only to the TV's screens. Leaving the others out of the bundle (`tv.routes`, a
-  route outside the list a build error where something links to it) comes when the routes' generated files are per build.
+- **Routes:** `tv.routes` names the routes the TV bundle carries, as their files' places in `app/` without `.bloom` (`*` one segment,
+  `**` any number); the root, `index`, must be one of them. The toolchain writes the TV's `RouteScreen` beside the app's
+  (`.bloom/routes/Screens/RouteScreen.tv.bloom`, the platform alternative a TV build compiles), which draws only those routes, and the TV
+  build leaves out every other route file, the `_layout` and `_tabs` of a folder with none of them, and the modules only those files
+  import. The `Route` enum stays the app's, so a link to a screen the TV leaves out still compiles; it draws nothing there, so the TV's
+  screens link only where the TV has a screen. Without `routes`, the bundle carries every route.
+- **Platform files first:** in every native build a file's platform alternative is chosen before the modules a program needs are
+  worked out, so a module only another platform's file imports is no part of it.
 - **Host:** the same generated `MainActivity`, with the TV host (`Tv.kt`): the dark scheme unless the app sets one, a dark window
   before the first frame, `Colors.page` to the screen's edges, the overscan as the window's safe-area insets (§3), the D-pad focus owner
   (§2), and keys routed as today (`BloomShortcuts.dispatch`, then the focused view).
@@ -45,7 +55,8 @@ TV is not a new target or language. `bloom.json` declares it:
   surfaces draw their own glow and shapes, and Bloom has one Surface and no shadows.
 - `Viewport.shared.tv` is true on a TV (Android's UI mode is television; the web's screen has no pointer, `(pointer: none)`), so a
   shared view can choose a TV structure.
-- Held by `compiler/crates/native/tests/android_tv.rs` (the manifest, the code, the host, the file chosen) and `bloom_json.rs`.
+- Held by `compiler/crates/native/tests/android_tv.rs` (the manifest, the code, the host, the file chosen, the routes carried),
+  `file_routes.rs`'s tests (the TV's `RouteScreen`, the files left out) and `bloom_json.rs`.
 
 ## 2. Focus
 
@@ -102,6 +113,8 @@ full-screen button.
   hides the controls, then leaves. One table, `remoteAction` (`Tv.kt`).
 - The `MediaSession` is always on for the TV player (the Assistant's "pause", "next", and the remote's media keys where the focus is
   elsewhere), not only with `.nowPlaying`; its previous and next are the app's.
+- **The app's actions** are buttons beside play in the bar (`.playerActions([VideoAction(label:icon:)])`, `.onPlayerAction { index in }`,
+  every platform's controls): down from the picture into the bar, then right from play. Mention's are Replies and the author's channel.
 - Captions are the existing `VideoCaption` tracks; up-next and chapters are the existing modifiers.
 - Held by `compiler/crates/native/tests/tv_player.rs`. Not run on a TV yet.
 
@@ -122,13 +135,14 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 
 | Screen | From |
 | --- | --- |
-| The shell: a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which holds sign-out; then Home and Search; no other screen without the owner's yes) that widens to its labels when it has the focus; no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
-| Home: shelves, each a titled row that scrolls sideways under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait), Watch (landscape), one per topic | `WatchScreen`'s shelves and `descriptorFeedPage`; `GET /watch/history`, `videos`, `following_videos`, `topic\|…` |
-| Video detail: title, channel, Subscribe, description, the next videos | `WatchVideoDetails`, `VideoSuggestions` |
-| The player | Bloom's `Video` (§4), `WatchProgress` keeps the position |
-| Search: the system's voice search and a D-pad keyboard | `SearchScreen`'s Videos tab, `searchVideosPage` |
-| Channel: the profile's Watch tab | `@[username]/(tabs)/watch` |
-| Sign-in | §5 |
+| The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that widens to its labels when it has the focus; no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
+| Home (`app/index.tv.bloom`): shelves, each a titled row that scrolls sideways and is a focus section, under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait, opening in the TV's player), one per topic | Watch's reads (`descriptorFeedPage`, `GET /watch/history`, `videos`, `following_videos`, `topic\|…`), `TVShelf` (`components/Watch/TVShelf.tv.bloom`) |
+| The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen, with Replies and the author's channel as the bar's actions; Replies opens as a panel at its side while it plays; down with the bar hidden is the next video like it | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`; `WatchProgress` keeps the position |
+| Search (`app/search/[[query]].tv.bloom`): the field the TV's keyboard and voice search type into, the videos as rows of cards | `searchVideosPage` |
+| Channel (`app/@[username]/(tabs)/_tabs.tv.bloom`, at `/@<handle>/watch`): the head (picture, name, handle, Follow) and the Latest, Popular and Clips shelves | `profileByHandle`, the author's `videos` feed (`sort=popular`), `OxyFollowButton` |
+| Sign-in | §5, in the page when the account is pressed signed out |
+
+The TV bundle carries those routes alone (`tv.routes`, §1): no camera, composer, stories or chat.
 
 **One package, a TV track.** The TV app is `org.mention.app` with a TV-only bundle (`bloom build android --tv`) uploaded to Play's Android
 TV form-factor track. Why: one listing, one install base and one set of ratings; the same Oxy application identity (sign-in, sessions, deep
@@ -157,7 +171,10 @@ beside it, previous and next as round buttons); Clips full screen the same way; 
 2. `app.tv` and `bloom build android --tv` (§1), the overscan insets (§3). Done.
 3. The TV player (§4). Done on Android.
 4. BloomUI's TV shell and the sign-in screen (§5). Done.
-5. Mention: `_layout.tv.bloom` and the screens (§6), CI's TV bundle and the TV track in `android-release.yml`.
+5. Mention: `_layout.tv.bloom` and the screens (§6), CI's TV bundle (`android-kotlin-bloom.yml` compiles `--tv`) and the TV track
+   (`android-release.yml`'s `release-tv`, oxy's `android-release.yml` with `tv: true`: `tv:beta`, the TV's own `versionCode` line).
+   Done. It runs once the owner sets up the Android TV form factor and its track in Play Console and sets the repository variable
+   `ANDROID_TV_RELEASE` to `true`.
 6. The web's spatial navigation on the same API; later phases of §6.
 
 ## What cannot be verified here

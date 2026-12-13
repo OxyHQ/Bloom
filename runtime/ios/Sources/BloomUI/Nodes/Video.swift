@@ -469,6 +469,16 @@ enum VideoNowPlayingCenter {
 }
 #endif
 
+/// An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`).
+public struct VideoAction: Sendable, Equatable {
+  public let label: String
+  public let icon: Glyph
+  public init(label: String, icon: Glyph) {
+    self.label = label
+    self.icon = icon
+  }
+}
+
 public struct VideoUpNext: Sendable, Equatable {
   public let title: String
   public let poster: String?
@@ -623,6 +633,9 @@ public struct Video: View {
   /// The suggestions offered at the end (`.endScreen`) and going to one: kept; iOS's controls draw no end screen yet.
   var endList: [VideoUpNext] = []
   var endAction: ((Int) -> Void)? = nil
+  /// The app's actions beside play (`.playerActions`) and pressing one: kept; iOS's controls draw them with tvOS.
+  var actionList: [VideoAction] = []
+  var actionPressed: ((Int) -> Void)? = nil
 
   public init(player: VideoPlayer) {
     given = player
@@ -702,6 +715,10 @@ public struct Video: View {
   public func endScreen(_ list: [VideoUpNext]) -> Video { var v = self; v.endList = list; return v }
   /// One of the end screen's suggestions pressed, by its place in the list.
   public func onEndScreen(_ action: @escaping (Int) -> Void) -> Video { var v = self; v.endAction = action; return v }
+
+  public func playerActions(_ list: [VideoAction]) -> Video { var v = self; v.actionList = list; return v }
+
+  public func onPlayerAction(_ action: @escaping (Int) -> Void) -> Video { var v = self; v.actionPressed = action; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

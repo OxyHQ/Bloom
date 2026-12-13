@@ -517,6 +517,100 @@ pub struct Parts {
 /// [`generate`], apart. With `app_root`, the folder is a `bloom.json` app's `app/`: its top `_layout.bloom` may take no
 /// `content` and be the app's root view, and the enum carries the module imports its values' types need.
 pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, Vec<Problem>> {
+    let (order, state) = ordered_routes(dir, shown, app_root)?;
+    let order: Vec<&Route> = order.iter().collect();
+    let (enum_text, screen) = emit(&order, &state.tabs, dir, shown, app_root, &|_| true);
+    Ok(Parts { routes: enum_text, screen, root_view: state.root_view, root_case: order[0].case.clone() })
+}
+
+/// The TV bundle's `RouteScreen` (docs/tv.mdx §1): only the routes `patterns` names (`app.tv.routes`) are drawn, any other case is
+/// nothing, so the files of the others are no part of the bundle ([`tv_left_out`]). The `Route` enum stays the app's: a link to a
+/// screen the TV leaves out still compiles. The route at `/`, the stack's root, must be one of them.
+pub fn generate_tv_screen(dir: &Path, shown: &str, patterns: &[String]) -> Result<String, Vec<Problem>> {
+    let (order, state) = ordered_routes(dir, shown, true)?;
+    let keep = |route: &Route| tv_keeps(patterns, &route_stem(dir, &route.file));
+    if !keep(&order[0]) {
+        return Err(vec![problem(
+            "B0854",
+            &order[0].file,
+            "`app.tv.routes` leaves out `/`, the stack's root",
+            "add the root's file (`index`) to `app.tv.routes`",
+        )]);
+    }
+    let refs: Vec<&Route> = order.iter().collect();
+    Ok(emit(&refs, &state.tabs, dir, shown, true, &keep).1)
+}
+
+/// The files of the routes folder `dir` the TV bundle leaves out (`app.tv.routes`): every alternative of a route `patterns` does not name,
+/// and the `_layout` and `_tabs` files of a folder with no route it keeps.
+pub fn tv_left_out(dir: &Path, patterns: &[String]) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect_files(dir, &mut files);
+    let kept: Vec<String> = files
+        .iter()
+        .map(|f| route_stem(dir, f))
+        .filter(|stem| !is_layout(stem) && tv_keeps(patterns, stem))
+        .collect();
+    files
+        .into_iter()
+        .filter(|file| {
+            let stem = route_stem(dir, file);
+            if is_layout(&stem) {
+                let folder = stem.rsplit_once('/').map_or("", |(f, _)| f);
+                !kept.iter().any(|k| folder.is_empty() || k.starts_with(&format!("{folder}/")))
+            } else {
+                !tv_keeps(patterns, &stem)
+            }
+        })
+        .collect()
+}
+
+fn is_layout(stem: &str) -> bool {
+    let name = stem.rsplit('/').next().unwrap_or(stem);
+    name == "_layout" || name == "_tabs"
+}
+
+fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut entries: Vec<PathBuf> =
+        std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "bloom") {
+            out.push(path);
+        }
+    }
+}
+
+/// A route file's place in its folder without `.bloom` or its platform (`watch/[id]/[[mediaIndex]]`, `@[username]/(tabs)/_tabs`).
+fn route_stem(dir: &Path, file: &Path) -> String {
+    let relative = file.strip_prefix(dir).unwrap_or(file).to_string_lossy().replace('\\', "/");
+    let stem = relative.strip_suffix(".bloom").unwrap_or(&relative);
+    let (folder, name) = stem.rsplit_once('/').map_or(("", stem), |(f, n)| (f, n));
+    let base = base_stem(name).0;
+    if folder.is_empty() { base.to_string() } else { format!("{folder}/{base}") }
+}
+
+/// Whether a route's stem matches one of `patterns`: segments compared as written, `*` any one segment, `**` any number of them
+/// (`watch/**`, `search/*`, `@[username]/(tabs)/watch`, `index`).
+pub fn tv_keeps(patterns: &[String], stem: &str) -> bool {
+    fn matches(pattern: &[&str], path: &[&str]) -> bool {
+        match (pattern.first(), path.first()) {
+            (None, None) => true,
+            (Some(&"**"), _) => {
+                matches(&pattern[1..], path) || (!path.is_empty() && matches(pattern, &path[1..]))
+            }
+            (Some(p), Some(s)) if *p == "*" || p == s => matches(&pattern[1..], &path[1..]),
+            _ => false,
+        }
+    }
+    let path: Vec<&str> = stem.split('/').collect();
+    patterns.iter().any(|p| matches(&p.split('/').collect::<Vec<_>>(), &path))
+}
+
+/// The routes of `dir`, checked and ordered as `Route` lists them: the root first, the not-found routes last.
+fn ordered_routes(dir: &Path, shown: &str, app_root: bool) -> Result<(Vec<Route>, Walk), Vec<Problem>> {
     let mut routes = Vec::new();
     let mut problems = Vec::new();
     let mut state = Walk { app_root, root_view: None, tabs: Vec::new() };
@@ -617,11 +711,22 @@ pub fn generate_parts(dir: &Path, shown: &str, app_root: bool) -> Result<Parts, 
     }
     // The root first, the not-found routes last.
     let root = root.unwrap_or_default();
-    let mut order: Vec<&Route> = vec![&routes[root]];
-    order.extend(routes.iter().enumerate().filter(|(i, r)| *i != root && !r.not_found).map(|(_, r)| r));
-    order.extend(routes.iter().filter(|r| r.not_found));
-    let (enum_text, screen) = emit(&order, &state.tabs, dir, shown, app_root);
-    Ok(Parts { routes: enum_text, screen, root_view: state.root_view, root_case: order[0].case.clone() })
+    let mut rest: Vec<Route> = Vec::new();
+    let mut not_found: Vec<Route> = Vec::new();
+    let mut first = None;
+    for (i, route) in routes.into_iter().enumerate() {
+        if i == root {
+            first = Some(route);
+        } else if route.not_found {
+            not_found.push(route);
+        } else {
+            rest.push(route);
+        }
+    }
+    let mut order: Vec<Route> = first.into_iter().collect();
+    order.extend(rest);
+    order.extend(not_found);
+    Ok((order, state))
 }
 
 /// The views each case's arm of `RouteScreen` draws, outermost first: its folders' layouts, its tabs view and the layouts inside it,
@@ -667,7 +772,15 @@ pub fn route_views(dir: &Path, app_root: bool) -> RouteViews {
 
 const BUILTIN_VALUES: &[&str] = &["String", "Int", "Double", "Float", "Bool", "[String]"];
 
-fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: bool) -> (String, String) {
+/// The `Route` enum of `routes` and its `RouteScreen`, which draws the routes `keep` takes (every other case draws nothing).
+fn emit(
+    routes: &[&Route],
+    tabs: &[Tabs],
+    dir: &Path,
+    shown: &str,
+    app_root: bool,
+    keep: &dyn Fn(&Route) -> bool,
+) -> (String, String) {
     // A value's type that is not the language's own is a module's: the enum imports the modules its route file imports.
     let mut imports: Vec<String> = Vec::new();
     if app_root {
@@ -690,6 +803,7 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
     }
     let mut cases = String::new();
     let mut arms = String::new();
+    let drawn: Vec<&Route> = routes.iter().copied().filter(|r| keep(r)).collect();
     for (i, route) in routes.iter().enumerate() {
         let relative =
             route.file.strip_prefix(dir).unwrap_or(&route.file).to_string_lossy().replace('\\', "/");
@@ -715,14 +829,16 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
             cases.push_str("  @reuse\n");
         }
         cases.push_str(&format!("  case {}{payload}\n", route.case));
+    }
+    for (i, route) in drawn.iter().enumerate() {
         let (pattern, view) = arm(route);
         match route.tabs {
             // The tabs view's cases are one arm, the first time one of them comes: the view stays while the case changes, and draws the tab in front.
-            Some(at) if routes[..i].iter().any(|r| r.tabs == Some(at)) => {}
+            Some(at) if drawn[..i].iter().any(|r| r.tabs == Some(at)) => {}
             Some(at) => {
                 let group = &tabs[at];
                 let names: Vec<String> =
-                    routes.iter().filter(|r| r.tabs == Some(at)).map(|r| format!(".{}", r.case)).collect();
+                    drawn.iter().filter(|r| r.tabs == Some(at)).map(|r| format!(".{}", r.case)).collect();
                 let args: Vec<String> = group
                     .values
                     .iter()
@@ -745,7 +861,7 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
     // Each tabs view's tab in front, and its values read from whichever of its cases the route is.
     let mut helpers = String::new();
     for (at, group) in tabs.iter().enumerate() {
-        let members: Vec<&&Route> = routes.iter().filter(|r| r.tabs == Some(at)).collect();
+        let members: Vec<&&Route> = drawn.iter().filter(|r| r.tabs == Some(at)).collect();
         if members.is_empty() {
             continue;
         }
@@ -785,6 +901,8 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
         "// Generated by bloom from {shown}/ (file routes, ADR 0010): written on every check and build, never edited.\n\n"
     );
     let imports = if imports.is_empty() { String::new() } else { format!("{}\n", imports.concat()) };
+    // A screen this bundle leaves out (the TV's) is nothing.
+    let rest = if drawn.len() < routes.len() { "    default:\n      EmptyView()\n" } else { "" };
     (
         format!(
             "{header}{imports}/// The app's screens: one case per file of `{shown}/`.\n\
@@ -792,7 +910,7 @@ fn emit(routes: &[&Route], tabs: &[Tabs], dir: &Path, shown: &str, app_root: boo
         ),
         format!(
             "/// A route's screen, inside the layouts of its folders.\n\
-             public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}    }}\n  }}\n}}\n{helpers}"
+             public struct RouteScreen: View {{\n  public let route: Route\n\n  public var body: some View {{\n    switch route {{\n{arms}{rest}    }}\n  }}\n}}\n{helpers}"
         ),
     )
 }
@@ -884,8 +1002,14 @@ pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
                 }
             }
         };
+        // The TV bundle's screen, where the app names the routes the TV draws; else none (a list taken away takes its file).
+        let tv_screen = root.join(crate::layout::SCREEN_TV_FILE);
+        let tv = manifest.app.tv.as_ref().filter(|tv| manifest.layout && !tv.routes.is_empty());
+        if tv.is_none() && tv_screen.is_file() && std::fs::remove_file(&tv_screen).is_ok() {
+            crate::ts::files_changed();
+        }
         let generated = if manifest.layout {
-            generate_parts(&dir, &shown, true).map(|parts| {
+            generate_parts(&dir, &shown, true).and_then(|parts| {
                 let header = parts.routes.split("\n\n").next().unwrap_or_default().to_string();
                 let root_view = app_view(root, manifest, index).is_none().then(|| match &parts.root_view {
                     Some(view) => format!("{view}()"),
@@ -897,13 +1021,21 @@ pub fn sync(root: &Path, manifest: &Manifest) -> Vec<Problem> {
                         if parts.root_view.is_some() { format!("`{shown}/_layout.bloom`") } else { "the routes' stack".to_string() }
                     )
                 });
-                vec![
+                let mut files = vec![
                     (root.join(crate::layout::ROUTE_FILE), parts.routes),
                     (
                         root.join(crate::layout::SCREEN_FILE),
                         format!("{header}\n\nimport {}\n\n{}{app}", crate::layout::ROUTES_MODULE, parts.screen),
                     ),
-                ]
+                ];
+                if let Some(tv) = tv {
+                    let screen = generate_tv_screen(&dir, &shown, &tv.routes)?;
+                    files.push((
+                        tv_screen.clone(),
+                        format!("{header}\n\nimport {}\n\n{screen}{app}", crate::layout::ROUTES_MODULE),
+                    ));
+                }
+                Ok(files)
             })
         } else {
             generate(&dir, &shown).map(|text| vec![(target_dir.join(GENERATED), text)])
@@ -928,20 +1060,24 @@ fn app_view(root: &Path, manifest: &Manifest, index: usize) -> Option<String> {
     let target = &manifest.targets[index];
     let names = ["App".to_string(), format!("{}App", target.name)];
     let files = manifest.own_files(root, index, crate::layout::walk(&root.join(target.dir())));
-    files.iter().filter(|f| !f.ends_with(crate::layout::SCREEN_FILE)).find_map(|file| {
-        let source = std::fs::read_to_string(file).ok()?;
-        source.lines().find_map(|line| {
-            let line = line.trim_start();
-            let line = line.strip_prefix("public ").unwrap_or(line);
-            let rest = line.strip_prefix("struct ")?;
-            names
-                .iter()
-                .find(|n| {
-                    rest.strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with([':', '<']))
-                })
-                .cloned()
+    // The generated screens are not the app's own: either may hold the `App` the toolchain writes.
+    files
+        .iter()
+        .filter(|f| !f.ends_with(crate::layout::SCREEN_FILE) && !f.ends_with(crate::layout::SCREEN_TV_FILE))
+        .find_map(|file| {
+            let source = std::fs::read_to_string(file).ok()?;
+            source.lines().find_map(|line| {
+                let line = line.trim_start();
+                let line = line.strip_prefix("public ").unwrap_or(line);
+                let rest = line.strip_prefix("struct ")?;
+                names
+                    .iter()
+                    .find(|n| {
+                        rest.strip_prefix(n.as_str()).is_some_and(|r| r.trim_start().starts_with([':', '<']))
+                    })
+                    .cloned()
+            })
         })
-    })
 }
 
 /// Whether `file` is in a routes folder of the package at `root` (a save there may change the generated file).
@@ -956,6 +1092,69 @@ pub fn in_routes(root: &Path, manifest: &Manifest, file: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tv_bundle_keeps_the_routes_it_names_and_their_folders_views() {
+        let keep = |stem: &str| {
+            tv_keeps(&["index".into(), "watch/**".into(), "@[username]/(tabs)/watch".into()], stem)
+        };
+        assert!(
+            keep("index")
+                && keep("watch/index")
+                && keep("watch/[id]/[[mediaIndex]]")
+                && keep("@[username]/(tabs)/watch")
+        );
+        assert!(!keep("camera") && !keep("@[username]/(tabs)/index") && !keep("watchlist"));
+        assert!(
+            tv_keeps(&["search/*".into()], "search/[[query]]")
+                && !tv_keeps(&["search/*".into()], "search/a/b")
+        );
+
+        let dir = std::env::temp_dir().join(format!("bloom-tv-routes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let screen = |name: &str| {
+            format!("struct {name}: View {{\n  var body: some View {{ Text(\"{name}\") }}\n}}\n")
+        };
+        for (file, text) in [
+            ("index.bloom", screen("HomeScreen")),
+            ("camera.bloom", screen("CameraScreen")),
+            (
+                "watch/[id].bloom",
+                "struct WatchScreen: View {\n  let id: String\n  var body: some View { Text(id) }\n}\n"
+                    .to_string(),
+            ),
+            (
+                "watch/[id].tv.bloom",
+                "struct WatchScreen: View {\n  let id: String\n  var body: some View { Text(id) }\n}\n"
+                    .to_string(),
+            ),
+            (
+                "settings/_layout.bloom",
+                "struct SettingsLayout: View {\n  let content: View\n  var body: some View { content }\n}\n"
+                    .to_string(),
+            ),
+            ("settings/index.bloom", screen("SettingsScreen")),
+        ] {
+            let path = dir.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let patterns = vec!["index".to_string(), "watch/*".to_string()];
+        let left: Vec<String> = tv_left_out(&dir, &patterns)
+            .iter()
+            .map(|f| f.strip_prefix(&dir).unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, ["camera.bloom", "settings/_layout.bloom", "settings/index.bloom"]);
+        let tv = generate_tv_screen(&dir, "app", &patterns).unwrap();
+        assert!(tv.contains("case let .watch(id):") && tv.contains("case .home:"), "{tv}");
+        assert!(!tv.contains("CameraScreen") && !tv.contains("SettingsScreen"), "{tv}");
+        assert!(tv.contains("    default:\n      EmptyView()"), "{tv}");
+        let all = generate_parts(&dir, "app", true).unwrap();
+        assert!(all.screen.contains("CameraScreen") && !all.screen.contains("default:"), "{}", all.screen);
+        let rootless = generate_tv_screen(&dir, "app", &["watch/*".to_string()]).unwrap_err();
+        assert!(rootless[0].message.contains("leaves out `/`"), "{rootless:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn names_are_segments() {

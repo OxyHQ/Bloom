@@ -220,6 +220,9 @@ internal fun VideoCue(text: String, modifier: Modifier = Modifier) {
 /** What a video says is playing to the system's media controls (`VideoNowPlaying(title:artist:artwork:)`, `.nowPlaying(…)`). */
 data class VideoNowPlaying(val title: String, val artist: String? = null, val artwork: String? = null)
 
+/** An app's action in the control bar (`VideoAction(label:icon:)`, `.playerActions([…])`), beside play. */
+data class VideoAction(val label: String, val icon: IconData)
+
 /** The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`). */
 data class VideoUpNext(val title: String, val poster: String? = null)
 
@@ -410,6 +413,8 @@ internal fun VideoControlsLayer(
   remote: Boolean = false,
   onPrevious: (() -> Unit)? = null,
   onNext: (() -> Unit)? = null,
+  actions: List<VideoAction> = emptyList(),
+  onAction: ((Long) -> Unit)? = null,
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -763,6 +768,17 @@ internal fun VideoControlsLayer(
               },
             ) {
               PlayPauseIsland(playing, busy, if (playing) words.pause else words.play, togglePlay)
+              // The app's actions, beside play (on a TV, one press of right from it): Replies, a channel.
+              actions.forEachIndexed { index, action ->
+                ChromeButton(
+                  content = { Icon(action.icon, foreground = Colors.foreground) },
+                  onPress = {
+                    onAction?.invoke(index.toLong())
+                    touch()
+                  },
+                  modifier = Modifier.semantics { contentDescription = action.label },
+                )
+              }
               // The sound is the app's ([BloomAudio]): the speaker turns it on or off for every video, now and at the next launch.
               val silent = player.isSilent
               ChromeButton(
@@ -1118,6 +1134,8 @@ internal fun VideoFullScreen(
   onAutoplayNext: (() -> Unit)? = null,
   endScreen: List<VideoUpNext>? = null,
   onEndScreen: ((Long) -> Unit)? = null,
+  actions: List<VideoAction> = emptyList(),
+  onAction: ((Long) -> Unit)? = null,
   onExit: () -> Unit,
 ) {
   val activity = LocalContext.current.activity()
@@ -1151,7 +1169,7 @@ internal fun VideoFullScreen(
       VideoControlsLayer(
         player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
-        endScreen = endScreen, onEndScreen = onEndScreen,
+        endScreen = endScreen, onEndScreen = onEndScreen, actions = actions, onAction = onAction,
       )
     }
   }
