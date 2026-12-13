@@ -536,7 +536,9 @@ internal class FocusLookNode(var corner: Dp, var cornerSide: CornerSide, var rin
 
   override fun onFocusEvent(focusState: FocusState) {
     if (!isAttached) return
-    val on = focusState.isFocused && currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard
+    // A screensaver draws no focus look: its focus is only where its keys go (`Screensaver.kt`), never a control to show.
+    val on = focusState.isFocused && currentValueOf(LocalInputModeManager).inputMode == InputMode.Keyboard &&
+      currentValueOf(LocalScreensaver) == null
     if (on == focused) return
     focused = on
     row?.let { if (on) it.focused = this else if (it.focused === this) it.focused = null }

@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -367,12 +368,41 @@ private fun ScreensaverWindow(screensaver: @Composable () -> Unit) {
     // Its focus starts inside it (its `.defaultFocus()` view, else its first focusable one), so a directional key reaches an
     // `.onMoveCommand` there; the app's own focus stays where it was, in the window under it.
     val start = remember { FocusRequester() }
-    LaunchedEffect(start) { start.requestFocus() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val inside = remember { booleanArrayOf(false) }
+    LaunchedEffect(start) { enterScreensaver(start, focus) { inside[0] } }
     CompositionLocalProvider(LocalScreensaver provides "app") {
-      Box(Modifier.fillMaxSize().background(Colors.page).focusRequester(start).focusGroup()) { screensaver() }
+      Box(
+        Modifier.fillMaxSize().background(Colors.page)
+          .onFocusChanged { inside[0] = it.hasFocus }
+          .focusRequester(start)
+          .focusGroup(),
+      ) { screensaver() }
     }
   }
 }
+
+/**
+ * Takes the focus into the screensaver's views: the first frames lay them out and give the window its focus, so a request before that
+ * finds nothing to focus and fails without a word (a directional key then woke the screensaver instead of reaching its `.onMoveCommand`).
+ * Each frame, until the focus is [inside] or [START_FRAMES] have passed: the group's request (its `.defaultFocus()` view, else its first
+ * focusable one), else the window's first focusable view.
+ */
+internal suspend fun enterScreensaver(
+  start: FocusRequester,
+  focus: androidx.compose.ui.focus.FocusManager,
+  inside: () -> Boolean,
+) {
+  repeat(START_FRAMES) {
+    androidx.compose.runtime.withFrameNanos {}
+    if (inside()) return
+    val requested = runCatching { start.requestFocus() }.getOrDefault(false)
+    if (!requested) runCatching { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }
+  }
+}
+
+/** How many frames the screensaver's focus is tried for as it shows (about half a second). */
+private const val START_FRAMES = 30
 
 /** A keep-awake hold while [on] and drawn: the screen stays on and the screensaver waits (`.keepAwake()`, a playing video). */
 @Composable @androidx.compose.ui.UiComposable
