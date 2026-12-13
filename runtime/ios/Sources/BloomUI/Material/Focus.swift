@@ -55,6 +55,12 @@ extension View {
     modifier(BloomFocusChange(action: action))
   }
 
+  /// `.focused($on)` on a view that is not a field: whether the focus is in the view, written to `on` as it moves and moved there
+  /// when the app sets it (a field's `.focused` is its text input's, the field's own `focused(_:)`).
+  public func bloomFocused(_ on: Binding<Bool>) -> some View {
+    modifier(BloomFocusBinding(on: on))
+  }
+
   /// `.onExitCommand { … }`: the remote's Back (Escape on a Mac) while the focus is in the view.
   @ViewBuilder public func bloomOnExitCommand(_ action: @escaping @MainActor () -> Void) -> some View {
     #if os(macOS) || os(tvOS)
@@ -62,6 +68,20 @@ extension View {
     #else
     self
     #endif
+  }
+}
+
+/// What `.focused($on)` holds: the view's focus state and the app's binding, each following the other.
+private struct BloomFocusBinding: ViewModifier {
+  @Binding var on: Bool
+  @FocusState private var focused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .focused($focused)
+      .onAppear { focused = on }
+      .onChange(of: focused) { _, now in if on != now { on = now } }
+      .onChange(of: on) { _, now in if focused != now { focused = now } }
   }
 }
 

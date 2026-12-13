@@ -1,0 +1,15 @@
+// A field's `.focused($on)` is its text input's (the field's own); on any other view it is the view's focus.
+public struct Name: View {
+  @State private var text = ""
+  @State private var editing = false
+  @State private var onCard = false
+
+  public var body: some View {
+    VStack {
+      TextField($text, "Name")
+        .focused($editing)
+      Text("Card")
+        .focused($onCard)
+    }
+  }
+}
