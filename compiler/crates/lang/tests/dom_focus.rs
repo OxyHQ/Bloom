@@ -47,3 +47,16 @@ fn the_focus_modifiers_are_the_runtimes() {
     }
     assert!(js.contains("\"left\""), "{js}");
 }
+
+/// `.focused($on)` on any view is the runtime's `m$focused`, handed the binding as `[get, set]` (a field takes it as its own, any other
+/// view binds its keyboard focus).
+#[test]
+fn focused_binds_any_view_s_focus() {
+    let source = "public struct Row: View {\n  @State private var first = false\n  var body: some View {\n    HStack {\n      Button(\"a\").onPress {}.focused($first)\n      Text(\"b\").focusable()\n    }\n  }\n}\n";
+    let root = package("focused", &[("Package.bloom", MANIFEST), ("Sources/Rows/Row.bloom", source)]);
+    let path = root.join("Sources/Rows/Row.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$focused("), "{}", out.code);
+}

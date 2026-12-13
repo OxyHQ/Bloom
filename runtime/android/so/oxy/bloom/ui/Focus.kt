@@ -335,6 +335,38 @@ fun Modifier.bloomOnFocusChange(action: (Boolean) -> Unit): Modifier = composed 
 }
 
 /**
+ * `.focused($on)` on a view that is not a field (SwiftUI's `.focused`): the binding is whether the D-pad's or the keyboard's focus is on
+ * the view (a press, a `.focusable()`, or the first of them inside it), both ways. The focus arriving or leaving writes it; setting it
+ * true moves the focus there, once the view is laid out (false moves nothing: a TV always has a view in focus, and the next one takes
+ * it). An app moves the focus with it: Back to a page's first card, the card a person came from. It moves the focus only while keys
+ * drive the app: a touch screen shows no focus it did not ask for.
+ */
+fun Modifier.bloomFocused(binding: so.oxy.bloom.std.Binding<Boolean>): Modifier = composed {
+  val requester = remember { FocusRequester() }
+  val latest by rememberUpdatedState(binding)
+  var has by remember { mutableStateOf(false) }
+  val want = binding.get()
+  val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+  LaunchedEffect(want, keys) {
+    if (!keys || !want || has) return@LaunchedEffect
+    // A frame later the view is placed (a row drawn with its tiles, a page just pushed), so the request lands.
+    withFrameNanos {}
+    if (has) return@LaunchedEffect
+    BloomFocusStart.taking = true
+    try {
+      runCatching { requester.requestFocus() }
+    } finally {
+      BloomFocusStart.taking = false
+    }
+  }
+  this.focusRequester(requester).onFocusChanged {
+    if (it.hasFocus == has) return@onFocusChanged
+    has = it.hasFocus
+    if (latest.get() != has) latest.set(has)
+  }
+}
+
+/**
  * The focus look (`docs/tv.mdx` §2): while a key's focus is on the press or the `.focusable()` the compiler puts it around, the view
  * grows by [FocusLook.scale] and draws a ring of [FocusLook.ring] in the foreground colour inside its edge, concentric with its corner;
  * it is drawn over its neighbours meanwhile. No shadow, no glow. The chain's outermost modifier, so the view's clip does not cut it.

@@ -1,0 +1,6 @@
+import TVShell
+
+test("a TV's tab says its name and where it is among the tabs") {
+  #expect(tvTabName("Videos", index: 0, count: 3) == "Videos, tab 1 of 3")
+  #expect(tvTabName("Clips", index: 2, count: 3) == "Clips, tab 3 of 3")
+}

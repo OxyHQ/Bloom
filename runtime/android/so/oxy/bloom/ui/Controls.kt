@@ -125,7 +125,8 @@ fun Menu(
 ) {
   // The engine's glass menu where the device draws it (API 33, animators on): the panel grows out of the trigger. Else the
   // anchored panel below; `.menuStyle(.sheet)` is the sheet by name.
-  if (menuStyle != MenuStyle.sheet && supportsGlassMenu()) {
+  // On a TV it is always the anchored panel, which the D-pad moves through (`docs/tv.mdx` §2).
+  if (menuStyle != MenuStyle.sheet && supportsGlassMenu() && !LocalTv.current) {
     GlassMenu(trigger, presented, label, modifier, menuWidth = menuWidth?.toFloat(), content = content)
     return
   }
@@ -363,6 +364,8 @@ fun Item(
   val highlight = !disabled && (pressed || chosen)
   Box(
     modifier
+      // The D-pad's focus on the row (a TV's menu): the focus look every press wears, in the row's corner.
+      .bloomFocusLook(MenuGeometry.corner)
       .fillMaxWidth()
       .heightIn(min = MenuGeometry.rowHeight)
       .clip(RoundedCornerShape(MenuGeometry.corner))

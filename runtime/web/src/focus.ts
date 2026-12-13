@@ -181,3 +181,48 @@ export function m$onExitCommand(
     return true;
   });
 }
+
+/** A focus binding `[get, set]` (`.focused($on)`). */
+export type FocusBinding = readonly [Value<boolean>, (focused: boolean) => unknown];
+
+/**
+ * `.focused($on)` on a view that is not a field (SwiftUI's `.focused`): whether the keyboard's focus is on the view or inside it, both
+ * ways. The focus arriving or leaving writes the binding; setting it true focuses the view (its own element when it is a stop, else the
+ * first stop inside it) once it is in the page; false moves nothing (the next view to take the focus takes it).
+ */
+export function focusedBinding(node: Node, binding: FocusBinding): BloomElement {
+  const e = element(node);
+  const [get, set] = binding;
+  let has = false;
+  const write = (now: boolean) => {
+    if (now === has) return;
+    has = now;
+    if ($v(get) !== now) set(now);
+  };
+  const onIn = () => write(true);
+  const onOut = (event: FocusEvent) =>
+    write(event.relatedTarget instanceof Node && e.contains(event.relatedTarget));
+  e.addEventListener('focusin', onIn);
+  e.addEventListener('focusout', onOut);
+  onCleanup(() => {
+    e.removeEventListener('focusin', onIn);
+    e.removeEventListener('focusout', onOut);
+  });
+  bind(get, (want) => {
+    if (!want || has) return;
+    const raf =
+      e.ownerDocument.defaultView?.requestAnimationFrame?.bind(e.ownerDocument.defaultView) ??
+      ((f: () => void) => setTimeout(f, 0));
+    raf(() => {
+      if (!e.isConnected || e.contains(e.ownerDocument.activeElement)) return;
+      const target =
+        e.tabIndex >= 0
+          ? e
+          : e.querySelector<HTMLElement>(
+              'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            );
+      target?.focus();
+    });
+  });
+  return e;
+}

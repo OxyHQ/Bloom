@@ -2636,6 +2636,7 @@
     "onPlayPauseCommand",
     "onExitCommand",
     "onFocusChange",
+    "focused",
     "screenKind",
     "screenScroll",
     "documentScroll",
@@ -2799,7 +2800,8 @@
         "onMoveCommand",
         "onPlayPauseCommand",
         "onExitCommand",
-        "onFocusChange"
+        "onFocusChange",
+        "focused"
       ],
       "accessibility": [
         "accessibilityOnly",

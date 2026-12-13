@@ -37,6 +37,7 @@ import {
   documentTitle,
 } from './document-head';
 import { keyboardShortcut } from './shortcuts';
+import { focusedBinding, type FocusBinding } from './focus';
 import { drawConcentric, recordCornerRadii, recordCorners, recordEdges } from './concentric';
 import { boundedHost, childrenChanged, styleChanged } from './marks';
 import { refusedLink } from './open-url';
@@ -2658,7 +2659,17 @@ export const m$submitLabel = /* @__PURE__ */ ownModifier('submitLabel');
 export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
 export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
 export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
-export const m$focused = /* @__PURE__ */ ownModifier('focused');
+/**
+ * `.focused($on)`: a field's own (its input's focus, `text-field.ts`); on any other view the keyboard's focus on it or inside it, both
+ * ways (`focus.ts`'s `focusedBinding`).
+ */
+export function m$focused(node: Node, binding: FocusBinding): BloomElement {
+  const e = element(node);
+  const control = e.$control ?? e;
+  stopInherited(control, 'focused');
+  if (!ownCall(control, 'focused', [binding])) focusedBinding(e, binding);
+  return e;
+}
 /** `.caret($at)`: the caret's UTF-16 offset in a text field or editor, both ways. */
 export const m$caret = /* @__PURE__ */ ownModifier('caret');
 /** `.onKeyCommand { key in … }`: ArrowUp, ArrowDown, Enter, Tab and Escape before their default; `true` takes the key. */
