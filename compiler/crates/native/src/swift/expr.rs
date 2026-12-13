@@ -723,14 +723,25 @@ impl Emitter<'_> {
 
     /// The arguments of a call, labels as written: Bloom's labels are Swift's.
     pub(crate) fn args(&mut self, call: &Call) -> String {
+        let doubles = self.double_params(call);
         let items: Vec<String> = call
             .args
             .iter()
-            .map(|a| {
+            .enumerate()
+            .map(|(k, a)| {
                 if a.spread {
                     self.unsupported(a.span, "a struct spread argument (`..value`)");
                 }
                 let value = self.arg_value(&a.value);
+                // An `Int` where the parameter is a `Double` (spec 4.2: it widens): Swift converts none but a literal itself.
+                let value = if doubles[k]
+                    && !matches!(a.value.kind, ExprKind::Int(_))
+                    && matches!(self.file.checked.types.get(&a.value.id), Some(bloom_lang::backend::Ty::Int))
+                {
+                    format!("Double({value})")
+                } else {
+                    value
+                };
                 match &a.label {
                     Some(l) => format!("{}: {value}", label(&l.name)),
                     None => value,
@@ -738,6 +749,36 @@ impl Emitter<'_> {
             })
             .collect();
         items.join(", ")
+    }
+
+    /// For each argument of `call`, whether the parameter it fills is a `Double` (or an optional one): by its label, else the
+    /// next parameter by position.
+    fn double_params(&self, call: &Call) -> Vec<bool> {
+        use bloom_lang::backend::Ty;
+        let Some(Ty::Fn(f)) = self.file.checked.types.get(&call.callee.id) else {
+            return vec![false; call.args.len()];
+        };
+        let mut at = 0usize;
+        call.args
+            .iter()
+            .map(|a| {
+                let found = match &a.label {
+                    Some(l) => {
+                        f.params.iter().enumerate().skip(at).find(|(_, p)| p.name.as_deref() == Some(&l.name))
+                    }
+                    None => f.params.iter().enumerate().skip(at).find(|(_, p)| !p.labelled),
+                };
+                let Some((i, p)) = found else { return false };
+                if !p.rest {
+                    at = i + 1;
+                }
+                match &p.ty {
+                    Ty::Float => true,
+                    Ty::Option(inner) => matches!(inner.as_ref(), Ty::Float),
+                    _ => false,
+                }
+            })
+            .collect()
     }
 
     /// Whether `e` is a function by name, or a ternary with one (what `fn_reference` makes a closure of).
