@@ -8216,14 +8216,17 @@ impl<'a> Emitter<'a> {
         for paint in variant_paints {
             layout.insert(at, paint);
         }
+        // Several `.corner`s on one view (`.corner(.xl).corner(.xs, .topTrailing)`, a bubble in its run): one shape, set corner by
+        // corner, a later side over an earlier one (`CornerRadii`), where two clips would cut each corner by the larger radius.
+        let merged = merge_corners(&mut layout);
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
         if let Some(corner) = layout.iter().find_map(|m| {
             m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
         }) {
-            let (radius, side) = match corner.split_once(", ") {
-                Some((radius, side)) => (radius.to_string(), Some(side.to_string())),
-                None => (corner, None),
+            let (radius, side) = match (merged, corner.split_once(", ")) {
+                (true, _) | (false, None) => (corner, None),
+                (false, Some((radius, side))) => (radius.to_string(), Some(side.to_string())),
             };
             let rounds = side.map(|s| format!(", cornerSide = {s}")).unwrap_or_default();
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
@@ -8241,9 +8244,10 @@ impl<'a> Emitter<'a> {
             for m in layout.iter_mut() {
                 *m = round_calls(m, ".bloomRing(", &radius, &rounds);
             }
-            // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
+            // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise. A shape set corner by corner keeps the
+            // material's own (it takes one radius).
             for m in layout.iter_mut().filter(|m| {
-                (m.starts_with(".bloomGlass(") || m.starts_with(".bloomBlur(")) && m.ends_with(')')
+                !merged && (m.starts_with(".bloomGlass(") || m.starts_with(".bloomBlur(")) && m.ends_with(')')
             }) {
                 m.pop();
                 let sep = if m.ends_with('(') { "" } else { ", " };
@@ -8265,6 +8269,9 @@ impl<'a> Emitter<'a> {
             let look = match layout.iter().find_map(|m| {
                 m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
             }) {
+                Some(corner) if corner.starts_with("CornerRadii(") => {
+                    format!(".bloomFocusLook(corner = {corner})")
+                }
                 Some(corner) => match corner.split_once(", ") {
                     Some((radius, side)) => {
                         format!(".bloomFocusLook(corner = {radius}, cornerSide = {side})")
@@ -16346,6 +16353,60 @@ fn round_calls(m: &str, head: &str, radius: &str, rounds: &str) -> String {
 
 fn is_edge(name: &str) -> bool {
     matches!(name, "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing")
+}
+
+/// The arguments of a call, split at its top-level commas (`(if (a) x else y), side(a, b)` is two).
+fn top_level_args(args: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    for ch in args.chars() {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(current.trim().to_string());
+                current.clear();
+                continue;
+            }
+            _ => {}
+        }
+        current.push(ch);
+    }
+    if !current.trim().is_empty() {
+        out.push(current.trim().to_string());
+    }
+    out
+}
+
+/// A view's `.corner`s in Bloom's order (`.bloomCorner(radius)`, `.bloomCorner(radius, side)`), when it has more than one, made one
+/// `.bloomCorner(CornerRadii(…).with(…))` in the first one's place: each sets the corners its side names, a later one over an earlier
+/// one. True when it merged.
+fn merge_corners(layout: &mut Vec<String>) -> bool {
+    let at: Vec<usize> = layout
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.starts_with(".bloomCorner(") && m.ends_with(')'))
+        .map(|(i, _)| i)
+        .collect();
+    if at.len() < 2 {
+        return false;
+    }
+    let mut corners = String::from("CornerRadii(0.dp)");
+    for &i in &at {
+        let call = &layout[i];
+        let args = top_level_args(&call[".bloomCorner(".len()..call.len() - 1]);
+        corners = match args.as_slice() {
+            [radius] => format!("CornerRadii({radius})"),
+            [radius, side] => format!("{corners}.with({radius}, {side})"),
+            _ => corners,
+        };
+    }
+    layout[at[0]] = format!(".bloomCorner({corners})");
+    for &i in at[1..].iter().rev() {
+        layout.remove(i);
+    }
+    true
 }
 
 /// `identifier` → `Identifier` (a JVM accessor's name).

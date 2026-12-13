@@ -678,7 +678,27 @@ impl Emitter<'_> {
         // scheme: one `.bloomColorScope(…)` at the first of them, whatever the order they are written in (as Kotlin's `ColorScope` is one).
         let mut colour: Vec<(usize, String)> = Vec::new();
         let mut colour_at: Option<usize> = None;
+        // Several `.corner`s on one view (`.corner(.xl).corner(.xs, .topTrailing)`): one shape set corner by corner, a later side over an
+        // earlier one (`bloomCorners`), where two clips would cut each corner by the larger radius.
+        let corner_count = mods.iter().filter(|(name, _, _)| name.name == "corner").count();
+        let mut corner_layers: Vec<String> = Vec::new();
+        let mut corner_at: Option<usize> = None;
         for (name, call, span) in &mods {
+            if corner_count > 1 && name.name == "corner" {
+                let text = self.modifier(name, call, *span, indent, false);
+                let args = text
+                    .trim()
+                    .strip_prefix(".bloomCorner(")
+                    .and_then(|t| t.strip_suffix(')'))
+                    .unwrap_or("0")
+                    .to_string();
+                corner_layers.push(format!("BloomCornerLayer({args})"));
+                if corner_at.is_none() {
+                    corner_at = Some(rest.len());
+                    rest.push(String::new());
+                }
+                continue;
+            }
             let is_own = ctor.as_deref().is_some_and(|c| nodes::is_own(c, &name.name))
                 || (ctor.as_deref() == Some("Button") && matches!(name.name.as_str(), "onPress" | "label"));
             if !is_own && let Some(param) = colour_param(&name.name) {
@@ -695,6 +715,9 @@ impl Emitter<'_> {
             }
             let text = self.modifier(name, call, *span, indent, is_own);
             if is_own { own.push(text) } else { rest.push(text) }
+        }
+        if let Some(at) = corner_at {
+            rest[at] = format!("\n{}.bloomCorners([{}])", pad(indent), corner_layers.join(", "));
         }
         if let Some(at) = colour_at {
             // Swift reads labelled arguments in the order the function declares them.

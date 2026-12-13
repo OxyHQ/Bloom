@@ -313,6 +313,29 @@ extension View {
       topTrailingRadius: tr ? r : 0, style: .circular))
   }
 
+  /// A view's several `.corner`s as one shape, set corner by corner, a later side over an earlier one (`.corner(.xl).corner(.xs, .topTrailing)`:
+  /// a chat's bubble in a run, round outside and tight where it meets its neighbours).
+  public func bloomCorners(_ layers: [BloomCornerLayer]) -> some View {
+    var tl = 0.0, tr = 0.0, bl = 0.0, br = 0.0
+    for layer in layers {
+      switch layer.side {
+      case .all: (tl, tr, bl, br) = (layer.points, layer.points, layer.points, layer.points)
+      case .top: (tl, tr) = (layer.points, layer.points)
+      case .bottom: (bl, br) = (layer.points, layer.points)
+      case .leading, .left: (tl, bl) = (layer.points, layer.points)
+      case .trailing, .right: (tr, br) = (layer.points, layer.points)
+      case .topLeading, .topLeft: tl = layer.points
+      case .topTrailing, .topRight: tr = layer.points
+      case .bottomLeading, .bottomLeft: bl = layer.points
+      case .bottomTrailing, .bottomRight: br = layer.points
+      }
+    }
+    return environment(\.bloomCornerRadius, max(max(tl, tr), max(bl, br)))
+      .clipShape(UnevenRoundedRectangle(
+        topLeadingRadius: CGFloat(tl), bottomLeadingRadius: CGFloat(bl), bottomTrailingRadius: CGFloat(br),
+        topTrailingRadius: CGFloat(tr), style: .circular))
+  }
+
   /// `.border(.border, .hairline)`, `.border(.border, .hairline, .bottom)`: a line in a colour
   /// role, inside the view's bounds (React Native's border), round with the view's corner.
   public func bloomBorder(_ color: BloomColor, _ width: Tokens.BorderWidth = .hairline, _ edge: Tokens.BorderEdge = .all) -> some View {
@@ -668,3 +691,19 @@ struct BloomRole: ViewModifier {
   }
 }
 #endif
+
+/// One `.corner` of a view with several (`bloomCorners`): its radius and the corners its side names.
+public struct BloomCornerLayer {
+  public let points: Double
+  public let side: Tokens.CornerSide
+
+  public init(_ corner: Tokens.Corner, _ side: Tokens.CornerSide = .all) {
+    self.points = corner.value ?? 0
+    self.side = side
+  }
+
+  public init(_ points: Double, _ side: Tokens.CornerSide = .all) {
+    self.points = points
+    self.side = side
+  }
+}

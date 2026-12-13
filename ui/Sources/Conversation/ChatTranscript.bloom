@@ -12,6 +12,7 @@ public struct ChatTranscript: View {
         .glass()
     }
     .frame(width: .full)
-    .padding(.vertical, .sm)
+    // A separator: `lg` above it, and the line under it takes `lg` too (`conversationGap`'s `afterSeparator`).
+    .padding(.top, CONVERSATION_SEPARATOR_GAP)
   }
 }
