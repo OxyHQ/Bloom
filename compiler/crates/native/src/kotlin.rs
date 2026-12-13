@@ -8954,6 +8954,11 @@ impl<'a> Emitter<'a> {
                 },
                 ("label", Some(v)) => args.push(format!("label = {}", self.expr(v))),
                 ("title", Some(v)) => args.push(format!("title = {}", self.expr(v))),
+                // `.illustration(view)`: the art above the title, a composable lambda.
+                ("illustration", Some(v)) => {
+                    let view = self.view_arg(v, indent);
+                    args.push(format!("illustration = {view}"));
+                }
                 ("dismissOnBackdrop", v) => {
                     args.push(format!("dismissOnBackdrop = {}", v.map_or("true".into(), |v| self.expr(v))))
                 }

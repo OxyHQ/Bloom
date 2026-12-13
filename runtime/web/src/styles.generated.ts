@@ -778,6 +778,7 @@ body{--bl-safe-top:var(--bl-unconsumed-safe-top,env(safe-area-inset-top,0px));--
 .bl-dialog-headed>.bl-dialog-body{padding-bottom:20px}
 .bl-dialog-content{display:flex;flex-direction:column;padding:var(--bl-dialog-padding, 20px)}
 .bl-dialog-chrome-title{margin:0;padding-bottom:16px;font-size:22px;line-height:30px;font-weight:600;color:var(--foreground)}
+.bl-dialog-art{display:flex;justify-content:center;padding-bottom:16px}
 .bl-dialog-chrome-title.bl-dialog-title-over-message{padding-bottom:4px}
 .bl-dialog-message{margin:0;padding-bottom:16px;font-size:16px;line-height:22px;color:var(--muted-foreground)}
 .bl-dialog-chrome-title[hidden],.bl-dialog-message[hidden],.bl-dialog-actions-row[hidden]{display:none}

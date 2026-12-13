@@ -123,6 +123,12 @@
   font-weight: 600;
   color: var(--foreground);
 }
+/* The art above the title (`.illustration(view)`): its view centred in a row of the body's width, 16 above the title. */
+.bl-dialog-art {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 16px;
+}
 .bl-dialog-chrome-title.bl-dialog-title-over-message {
   padding-bottom: 4px;
 }

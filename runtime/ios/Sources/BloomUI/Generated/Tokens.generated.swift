@@ -1556,9 +1556,10 @@ public enum Tokens {
     public init(stringLiteral value: String) { self = Self(rawValue: value) ?? .auto }
   }
 
-  /// `dialogActionColor`: 3 token(s).
+  /// `dialogActionColor`: 4 token(s).
   public enum DialogActionColor: String, Sendable, CaseIterable, ExpressibleByStringLiteral {
     case `default` = "default"
+    case secondary = "secondary"
     case cancel = "cancel"
     case destructive = "destructive"
 

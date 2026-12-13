@@ -20,7 +20,7 @@ error[B0502]: `"danger"` is not a dialogActionColor token
   --> check/object_kinds.bloom:15:33
    |
 15 |           { label: "Go", color: "danger", hidden: true },
-   |                                 ^^^^^^^^ expected one of: default cancel destructive
+   |                                 ^^^^^^^^ expected one of: default secondary cancel destructive
    |
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#dialogactioncolor
 

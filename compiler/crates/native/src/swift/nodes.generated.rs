@@ -153,7 +153,7 @@ pub const OWN_MODIFIERS: &[(&str, &[&str])] = &[
     ("Destination", &["label", "icon", "activeIcon", "badge", "page", "preload", "bar", "sidebar", "sidebarAfter", "onPress", "onLongPress", "id"]),
     ("DestinationSuggestions", &["highlightedIndex"]),
     ("DetentTrack", &[]),
-    ("Dialog", &["title", "message", "label", "buttons", "presentAt", "dismissOnBackdrop", "scrollable", "testID", "topToolbar", "bottomToolbar", "page", "frame", "padding", "sideGutter", "maxHeightRatio", "onDismissed", "presented", "control", "detached", "panelFrame", "id"]),
+    ("Dialog", &["title", "message", "illustration", "label", "buttons", "presentAt", "dismissOnBackdrop", "scrollable", "testID", "topToolbar", "bottomToolbar", "page", "frame", "padding", "sideGutter", "maxHeightRatio", "onDismissed", "presented", "control", "detached", "panelFrame", "id"]),
     ("DirectionsSteps", &["size"]),
     ("Divider", &["lineStyle", "align", "spacing", "tint", "axis"]),
     ("DocumentGrid", &["dividers"]),

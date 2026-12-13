@@ -1,0 +1,43 @@
+---
+title: AvatarParts
+description: BloomUI's composed pictures — a picture badged with a second one at its corner, and two pictures with a chevron between them — the art a dialog's illustration holds, on the web, Android and iOS from one source.
+order: 99
+---
+
+# AvatarParts
+
+`AvatarParts` (`ui/Sources/AvatarParts`, `import AvatarParts`) composes Bloom's `Avatar` into the pictures that tell of a person and what they belong to. It is ordinary Bloom, so the DOM, Compose and SwiftUI draw the same source.
+
+- **`BadgedAvatar(source:name:badge:badgeName:size:)`**: a picture with a second, smaller one at its bottom trailing corner (a person in a group, at an event). The badge is two fifths of the picture across, never under 16 (`avatarBadgeSize`), and the page's background rings it (`avatarBadgeRing`, a twentieth of the picture, 2 to 4) through its own padding, so it never touches the picture. It is an overlay at the corner: no offset, margin or absolute box. Assistive technology reads "name, badge name".
+- **`AvatarHandoff(from:to:)`**: two pictures with a chevron between them, 8 apart, the first handing over to the second (an owner leaving a group to the next one). The chevron is decoration: the dialog's words say what passes.
+
+## In a dialog
+
+A `Dialog`'s `.illustration(view)` draws its art above the title, centred, 16 above it; `.buttons` stand under the content, the neutral `secondary` one on the toolbar's glass beside the cancel and destructive ones:
+
+```swift
+import AvatarParts
+
+Dialog {
+  Text("If you leave, ") + Text(next.name).weight(.semibold) + Text(" will become the new owner of ")
+    + Text(group.name).weight(.semibold) + Text(" in 1 week.")
+}
+.illustration(AvatarHandoff(
+  from: { Avatar(me.picture, { name: me.name }).size(72) },
+  to: { BadgedAvatar(source: next.picture, name: next.name, badge: group.picture, badgeName: group.name) }
+))
+.title("Leave \(group.name)?")
+.buttons([
+  { label: "Appoint another admin", color: "secondary", onPress: { appoint() } },
+  { label: "Cancel", color: "cancel" },
+  { label: "Leave group", color: "destructive", onPress: { leave() } },
+])
+.presented($leaving)
+```
+
+| `dialogActionColor` | The Button |
+| --- | --- |
+| `default` | solid, the accent: the dialog's action |
+| `secondary` | the toolbar's glass, neutral: another way out |
+| `cancel` | subtle, neutral: dismisses |
+| `destructive` | solid, danger: the action that cannot be undone |

@@ -9,7 +9,8 @@ import UIKit
 #endif
 
 /// A dialog's button (`.buttons([{ label, color, onPress, disabled, loading, shouldCloseOnPress }])`, Bloom's DialogAction):
-/// `color` is `default` (solid, accent), `cancel` (subtle, neutral) or `destructive` (solid, danger).
+/// `color` is `default` (solid, accent), `secondary` (the toolbar's glass, neutral), `cancel` (subtle, neutral) or `destructive`
+/// (solid, danger).
 public struct DialogButton: BloomOptions {
   public var label: String = ""
   public var color: Tokens.DialogActionColor?
@@ -24,6 +25,7 @@ public struct DialogButton: BloomOptions {
   /// The Button's style and tone for the colour.
   public var look: (style: Tokens.ButtonStyle, tint: Tokens.ButtonTint) {
     switch color ?? .default {
+    case .secondary: (.glass, .neutral)
     case .cancel: (.subtle, .neutral)
     case .destructive: (.solid, .danger)
     case .default: (.solid, .accent)
@@ -76,7 +78,7 @@ public enum BloomDialogMetrics {
 
 /// `Dialog(content).presented($open)`: Bloom's dialog, which a phone presents from the bottom as the sheet (as Android and the DOM below
 /// `md` do), on the backdrop and the overlay glass, 28 round. It is up while `presented` holds; asked to close, it writes false.
-/// `.title` heads its body (22 on 30, semibold) and names it when it has no `.label`; `.message` follows in the muted text; `.padding`
+/// `.illustration(view)` is the art above the title, centred, 16 above it; `.title` heads its body (22 on 30, semibold) and names it when it has no `.label`; `.message` follows in the muted text; `.padding`
 /// is its body's, `.frame(maxWidth:)` its card's width at most; `.scrollable()` scrolls a tall body; `.dismissOnBackdrop(false)` keeps
 /// it up on a press beside it. `.buttons([…])` stand under the content at its full width, 8 apart; a button closes the dialog and its
 /// action runs once the dialog has gone, after `.onDismissed` ([DialogActions]), unless it says `shouldCloseOnPress: false`, when it runs
@@ -85,6 +87,7 @@ public struct Dialog<Content: View>: View {
   let content: Content
   private var presentedBinding: Binding<Bool>?
   private var titleText: String?
+  private var art: AnyView?
   private var messageText: String?
   private var accessibilityName: String?
   private var actions: [DialogButton] = []
@@ -120,6 +123,9 @@ public struct Dialog<Content: View>: View {
 
   @ViewBuilder private func dialogBody(_ open: Binding<Bool>) -> some View {
     let inner = SwiftUI.VStack(alignment: .leading, spacing: 0) {
+      if let art {
+        art.frame(maxWidth: .infinity).padding(.bottom, 16)
+      }
       if let titleText {
         Text(titleText)
           .bloomFont(BloomDialogMetrics.titleSize)
@@ -170,6 +176,8 @@ public struct Dialog<Content: View>: View {
   public func bloomTitle(_ text: String) -> Self { var d = self; d.titleText = text; return d }
   public func title(_ text: String) -> Self { bloomTitle(text) }
   public func message(_ text: String) -> Self { var d = self; d.messageText = text; return d }
+  /// `.illustration(view)`: the art above the title (two pictures and a chevron, a picture with a badge).
+  public func illustration<V: View>(_ view: V?) -> Self { var d = self; d.art = view.map { AnyView($0) }; return d }
   public func bloomLabel(_ text: String) -> Self { var d = self; d.accessibilityName = text; return d }
   public func buttons(_ list: [DialogButton]) -> Self { var d = self; d.actions = list; return d }
   public func dismissOnBackdrop(_ value: Bool) -> Self { var d = self; d.closesOnBackdrop = value; return d }

@@ -1191,7 +1191,7 @@ export function Icon(glyph: Value<string>): BloomElement {
 /** A dialog's button (Bloom's `DialogAction`, the spec's `dialogButton`). */
 interface DialogButton {
   readonly label: string;
-  readonly color?: 'default' | 'cancel' | 'destructive';
+  readonly color?: 'default' | 'secondary' | 'cancel' | 'destructive';
   readonly onPress?: () => unknown;
   readonly disabled?: boolean;
   readonly loading?: boolean;
@@ -1200,9 +1200,10 @@ interface DialogButton {
   readonly testID?: string;
 }
 
-/** `ACTION_APPEARANCE`: each colour's button style and tone. */
+/** `ACTION_APPEARANCE`: each colour's button style and tone; `secondary` is the toolbar's glass Button in the neutral tone. */
 const ACTION_APPEARANCE: Readonly<Record<string, readonly [string, string]>> = {
   default: ['solid', 'accent'],
+  secondary: ['glass', 'neutral'],
   cancel: ['subtle', 'neutral'],
   destructive: ['solid', 'danger'],
 };
@@ -1549,8 +1550,21 @@ export function dialogSurface(
     },
     // `DialogContent`'s declarative chrome: the title and the message over the content, the
     // action row under it.
+    // `.illustration(view)`: the art above the title (two pictures and a chevron, a picture with a badge), centred, first in the body whatever
+    // the order of the chain.
+    illustration: (view: Child) => {
+      const art = el('div', 'bl-dialog-art');
+      inner.insertBefore(art, inner.firstChild);
+      insert(art, view);
+    },
     title: (v: Value<string | null | undefined>) => {
-      const t = chrome('h2', 'bl-dialog-chrome-title', `${id}-heading`, inner.firstChild);
+      const art = inner.querySelector(':scope > .bl-dialog-art');
+      const t = chrome(
+        'h2',
+        'bl-dialog-chrome-title',
+        `${id}-heading`,
+        art ? art.nextSibling : inner.firstChild,
+      );
       titleOverMessage();
       bind(v, (text) => {
         t.textContent = text ?? '';
@@ -1561,12 +1575,14 @@ export function dialogSurface(
       });
     },
     message: (v: Value<string | null | undefined>) => {
-      const title = inner.querySelector(':scope > .bl-dialog-chrome-title');
+      const after =
+        inner.querySelector(':scope > .bl-dialog-chrome-title') ??
+        inner.querySelector(':scope > .bl-dialog-art');
       const m = chrome(
         'p',
         'bl-dialog-message',
         `${id}-message`,
-        title?.nextSibling ?? inner.firstChild,
+        after ? after.nextSibling : inner.firstChild,
       );
       bind(v, (text) => {
         m.textContent = text ?? '';
