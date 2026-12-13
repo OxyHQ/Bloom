@@ -174,6 +174,8 @@ struct PressStyle<S: Shape>: ButtonStyle {
   let pressedOpacity: Double?
   /// A theme colour painted in the shape while pressed (an engagement action's tone tint).
   let pressedFill: String?
+  /// Bloom's state layer (`StateLayer`): a flat press on a view of the app's.
+  var stateLayer = false
   @Environment(\.bloomPalette) private var palette
 
   func makeBody(configuration: Configuration) -> some View {
@@ -182,9 +184,41 @@ struct PressStyle<S: Shape>: ButtonStyle {
       .background {
         if let pressedFill, configuration.isPressed { shape.fill(palette.color(pressedFill)) }
       }
+      .modifier(StateLayer(on: stateLayer, pressed: configuration.isPressed, shape: shape))
       .opacity(configuration.isPressed ? (pressedOpacity ?? 1) : 1)
       .contentShape(shape)
       .animation(MaterialTokens.press, value: configuration.isPressed)
+  }
+}
+
+/// Bloom's interaction states on SwiftUI (`docs/interaction-states.mdx`), the web's `--wash` and `--wash-pressed`: a layer of the text
+/// colour in scope behind the view's content, in its shape, at `GlassTokens.washAlpha` while an iPad's pointer is over it and
+/// `GlassTokens.washPressedAlpha` while it is pressed, eased on the `fade` and `press` motions. Never a shadow; the keyboard's focus is
+/// the system's.
+struct StateLayer<S: Shape>: ViewModifier {
+  let on: Bool
+  let pressed: Bool
+  let shape: S
+  @State private var hovered = false
+  @Environment(\.bloomPalette) private var palette
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  /// The `fade` motion (`spec.motion.fade`), the web's `--motion-fade`; a press eases on the press's own (`MaterialTokens.press`).
+  private static var fade: Animation {
+    let (duration, c) = Tokens.Motion.fade.timing
+    return .timingCurve(c[0], c[1], c[2], c[3], duration: duration / 1000)
+  }
+
+  func body(content: Content) -> some View {
+    if on {
+      let alpha = pressed ? GlassTokens.washPressedAlpha : (hovered ? GlassTokens.washAlpha : 0)
+      content
+        .background { shape.fill(palette.color(BloomColor(.foreground)).opacity(alpha)) }
+        .onHover { inside in hovered = inside }
+        .animation(reduceMotion ? nil : Self.fade, value: hovered)
+    } else {
+      content
+    }
   }
 }
 
@@ -192,9 +226,11 @@ extension View {
   /// The view as a press on `material`: drawn on it, its press paint, `haptic` on each press.
   public func bloomPress<S: Shape>(
     _ material: BloomMaterial, in shape: S, haptic: BloomHaptic? = nil, pressedOpacity: Double? = nil,
-    pressedFill: String? = nil, action: @escaping @MainActor () -> Void
+    pressedFill: String? = nil, stateLayer: Bool = false, action: @escaping @MainActor () -> Void
   ) -> some View {
-    PressHost(material: material, shape: shape, haptic: haptic, pressedOpacity: pressedOpacity, pressedFill: pressedFill, action: action, label: self)
+    PressHost(
+      material: material, shape: shape, haptic: haptic, pressedOpacity: pressedOpacity, pressedFill: pressedFill,
+      stateLayer: stateLayer, action: action, label: self)
   }
 }
 
@@ -204,6 +240,7 @@ struct PressHost<S: Shape, Label: View>: View {
   let haptic: BloomHaptic?
   let pressedOpacity: Double?
   let pressedFill: String?
+  var stateLayer = false
   let action: @MainActor () -> Void
   let label: Label
   @State private var presses = 0
@@ -221,7 +258,9 @@ struct PressHost<S: Shape, Label: View>: View {
       }) {
         label
       }
-      .buttonStyle(PressStyle(material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill))
+      .buttonStyle(
+        PressStyle(
+          material: material, shape: shape, pressedOpacity: pressedOpacity, pressedFill: pressedFill, stateLayer: stateLayer))
       .bloomHaptic(haptic, trigger: presses)
     }
   }

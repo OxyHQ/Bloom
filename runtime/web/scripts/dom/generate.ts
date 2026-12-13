@@ -567,6 +567,8 @@ object GlassTokens {
   const val StatePressed = ${f(glass.state.pressed)}
   /** The soft wash over content (\`spec.glass.wash\`): the text colour in scope at this alpha. */
   const val WashAlpha = ${f(glass.wash)}
+  /** A pressable view while it is pressed (\`spec.glass.washPressed\`): the text colour in scope at this alpha, over the view in its shape. */
+  const val WashPressedAlpha = ${f(glass.washPressed)}
 }
 `;
   const d = (x: number) => String(Math.round(x * 10000) / 10000);
@@ -600,6 +602,8 @@ public enum GlassTokens {
   public static let statePressed: Double = ${d(glass.state.pressed)}
   /// The soft wash over content (\`spec.glass.wash\`): the text colour in scope at this alpha.
   public static let washAlpha: Double = ${d(glass.wash)}
+  /// A pressable view while it is pressed (\`spec.glass.washPressed\`): the text colour in scope at this alpha, over the view in its shape.
+  public static let washPressedAlpha: Double = ${d(glass.washPressed)}
 }
 `;
   return { kotlin, swift };
@@ -689,6 +693,19 @@ object SkeletonMotion {
 }
 
 /**
+ * A pressable view's state layer (\`docs/interaction-states.mdx\`): the wash eases in and out under a pointer on the \`fade\` motion, and
+ * the pressed wash on the \`press\` motion (\`spec.motion\`), as the web's \`--motion-fade\` and \`--motion-press\`.
+ */
+object StateMotion {
+${['fade', 'press']
+  .map(
+    (name) =>
+      `  val ${name}: TweenSpec<Float> = tween(${spec.motion[name].duration}, easing = CubicBezierEasing(${spec.easing[spec.motion[name].easing].map((n) => `${n}f`).join(', ')}))`,
+  )
+  .join('\n')}
+}
+
+/**
  * A screensaver's numbers (\`spec.screensaver\`, \`docs/screensaver.mdx\`): the seconds without input before the app's host draws it
  * when the app says none, and \`.burnInDrift()\`'s path, the points a view moves from its place and the seconds of one loop.
  */
@@ -726,6 +743,12 @@ public enum ScreensaverSpec {
 }
 const scaleFiles = nativeScale();
 
+/** A timed motion of `spec.motion` as a CSS transition's duration and curve (`160ms cubic-bezier(…)`). */
+function motionCss(name: string): string {
+  const motion = spec.motion[name] as { duration: number; easing: string };
+  return `${motion.duration}ms cubic-bezier(${(spec.easing[motion.easing] as number[]).join(',')})`;
+}
+
 const pageMode = (root: string) =>
   `${root}{color-scheme:light dark}:root:is(${LIGHT}) ${root}{color-scheme:light}:root:is(${DARK},.dark) ${root}{color-scheme:dark}`;
 const pageRules = [
@@ -739,6 +762,10 @@ const pageRules = [
   `:root{--media-canvas:${spec.glass.media.canvas};--media-ink:${spec.glass.media.ink};--media-scrim:color-mix(in srgb, ${spec.glass.media.canvas} ${spec.glass.media.scrim * 100}%, transparent)}`,
   // The soft wash over content (`spec.glass.wash`): the text colour in scope, so a colour scope or a view's own scheme makes its own.
   `:root,[data-bloom-scope],[data-bloom-scheme]{--wash:color-mix(in srgb, var(--foreground) ${spec.glass.wash * 100}%, transparent)}`,
+  // A pressable view's states (`docs/interaction-states.mdx`): the wash under a pointer, `spec.glass.washPressed` while it is pressed, each
+  // eased in on its motion (`spec.motion.fade`, `spec.motion.press`).
+  `:root,[data-bloom-scope],[data-bloom-scheme]{--wash-pressed:color-mix(in srgb, var(--foreground) ${spec.glass.washPressed * 100}%, transparent)}`,
+  `:root{--motion-fade:${motionCss('fade')};--motion-press:${motionCss('press')}}`,
   minify(readFileSync(join(out, 'page.css'), 'utf8')),
   componentRules(),
 ].join('\n');

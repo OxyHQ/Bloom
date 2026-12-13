@@ -409,10 +409,17 @@ extension View {
     modifier(RoleBackground(color: color))
   }
 
-  /// `.onPress { … }` on a view that is not a control: a plain press (no paint, no haptic).
+  /// `.onPress { … }` on a view that is not a control: a plain press (no haptic) that lights the view with Bloom's state layer
+  /// (`docs/interaction-states.mdx`): the wash under an iPad's pointer, the pressed wash while a finger is down, in the view's corner.
   public func bloomOnPress(_ action: @escaping @MainActor () -> Void) -> BloomPressTarget<Self> {
     BloomPressTarget(label: self, tap: action, hold: nil)
   }
+
+  /// `.interactionStates(false)` on a view whose press is not Bloom's state layer (a text's, a node's own): nothing to take away.
+  public func bloomInteractionStates(_ on: Bool = true) -> some View { self }
+
+  /// The corner the compiler hands a press (`BloomPressTarget.bloomPressCorners`); a press of a node's own draws its own shape.
+  public func bloomPressCorners(_ layers: [BloomCornerLayer]) -> some View { self }
 
   @ViewBuilder public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> some View {
     if let action { onLongPressGesture(perform: action) } else { self }
@@ -448,19 +455,58 @@ public struct BloomPressTarget<Label: View>: View {
   let label: Label
   let tap: @MainActor () -> Void
   let hold: (@MainActor () -> Void)?
+  /// The state layer (`docs/interaction-states.mdx`): drawn unless `.interactionStates(false)`, in the view's corner.
+  var states = true
+  var corners: [BloomCornerLayer] = []
 
   public func bloomOnLongPress(_ action: (@MainActor () -> Void)?) -> Self {
-    BloomPressTarget(label: label, tap: tap, hold: action)
+    BloomPressTarget(label: label, tap: tap, hold: action, states: states, corners: corners)
+  }
+
+  /// `.interactionStates(false)`: the press draws no state layer (a media tile that previews itself); the system's focus stays.
+  public func bloomInteractionStates(_ on: Bool = true) -> Self {
+    var target = self
+    target.states = on
+    return target
+  }
+
+  /// The view's corner, which the compiler hands the press whatever the order it is written in: the state layer is drawn in it.
+  public func bloomPressCorners(_ layers: [BloomCornerLayer]) -> Self {
+    var target = self
+    target.corners = layers
+    return target
+  }
+
+  private var shape: UnevenRoundedRectangle {
+    var tl = 0.0, tr = 0.0, bl = 0.0, br = 0.0
+    for layer in corners {
+      switch layer.side {
+      case .all: (tl, tr, bl, br) = (layer.points, layer.points, layer.points, layer.points)
+      case .top: (tl, tr) = (layer.points, layer.points)
+      case .bottom: (bl, br) = (layer.points, layer.points)
+      case .leading, .left: (tl, bl) = (layer.points, layer.points)
+      case .trailing, .right: (tr, br) = (layer.points, layer.points)
+      case .topLeading, .topLeft: tl = layer.points
+      case .topTrailing, .topRight: tr = layer.points
+      case .bottomLeading, .bottomLeft: bl = layer.points
+      case .bottomTrailing, .bottomRight: br = layer.points
+      }
+    }
+    return UnevenRoundedRectangle(
+      topLeadingRadius: CGFloat(tl), bottomLeadingRadius: CGFloat(bl), bottomTrailingRadius: CGFloat(br),
+      topTrailingRadius: CGFloat(tr), style: .circular)
   }
 
   @ViewBuilder public var body: some View {
     if let hold {
+      // A tap and a hold are gestures of their own, not a Button's: the pointer's wash alone.
       interactiveLabel(hold: hold)
+        .modifier(StateLayer(on: states, pressed: false, shape: shape))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { tap() }
     } else {
-      label.bloomPress(.flat, in: Rectangle(), action: tap)
+      label.bloomPress(.flat, in: shape, stateLayer: states, action: tap)
     }
   }
 

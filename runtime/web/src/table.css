@@ -44,17 +44,11 @@
   border-top: 1px solid var(--color-divider, var(--border));
   border-bottom: 1px solid var(--color-divider, var(--border));
 }
-.bl-table-body > .bl-table-row {
-  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
-}
 /* Hairlines between rows only: what follows the table owns its last edge. */
 .bl-table-body > .bl-table-row:not(:last-child) {
   border-bottom: 1px solid var(--color-divider, var(--border));
 }
-/* A row with a press (`.onPress`: it opens its object) takes the selection's fill under the pointer and while pressed. */
-.bl-table-body > .bl-table-row.bl-pressable:is(:hover, :active) {
-  background: var(--color-background-secondary-default, var(--muted));
-}
+/* A row with a press (`.onPress`: it opens its object) takes the shared hover and press (`nodes.css`); a chosen row the selection's fill. */
 .bl-table-row[aria-selected="true"] {
   background: var(--color-background-secondary-default, var(--muted));
 }

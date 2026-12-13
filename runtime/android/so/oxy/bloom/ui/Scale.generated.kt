@@ -154,6 +154,15 @@ object SkeletonMotion {
 }
 
 /**
+ * A pressable view's state layer (`docs/interaction-states.mdx`): the wash eases in and out under a pointer on the `fade` motion, and
+ * the pressed wash on the `press` motion (`spec.motion`), as the web's `--motion-fade` and `--motion-press`.
+ */
+object StateMotion {
+  val fade: TweenSpec<Float> = tween(160, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+  val press: TweenSpec<Float> = tween(100, easing = CubicBezierEasing(0.455f, 0.03f, 0.515f, 0.955f))
+}
+
+/**
  * A screensaver's numbers (`spec.screensaver`, `docs/screensaver.mdx`): the seconds without input before the app's host draws it
  * when the app says none, and `.burnInDrift()`'s path, the points a view moves from its place and the seconds of one loop.
  */

@@ -188,6 +188,7 @@
   "hoverCard": ["value: Bool"],
   "pressScale": [],
   "pressFade": ["value"],
+  "interactionStates": ["enabled: Bool"],
   "hoverHighlight": ["active: Bool"],
   "radius": ["value"],
   "elevation": ["value"],

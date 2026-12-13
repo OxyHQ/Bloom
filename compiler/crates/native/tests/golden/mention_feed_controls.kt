@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable @androidx.compose.ui.UiComposable
 inline fun DismissButton(noinline onPress: () -> Unit, overlay: Boolean = false, modifier: Modifier = Modifier) {
-  VStack(modifier = modifier.bloomFocusLook(corner = Corner.infinite).bloomOnPress(onPress).then(if ((overlay)) Modifier.bloomZIndex(10L).bloomBackground(Colors.background.copy(alpha = 0.8f), corner = Corner.infinite) else Modifier).bloomCorner(Corner.infinite).bloomFrame(height = Space._2xl, width = Space._2xl)) {
+  VStack(modifier = modifier.bloomFocusLook(corner = Corner.infinite).bloomOnPress(onPress, stateShape = cornerShape(Corner.infinite)).then(if ((overlay)) Modifier.bloomZIndex(10L).bloomBackground(Colors.background.copy(alpha = 0.8f), corner = Corner.infinite) else Modifier).bloomCorner(Corner.infinite).bloomFrame(height = Space._2xl, width = Space._2xl)) {
     Icon(Icons.close, size = IconSize._14, foreground = Colors.muted)
   }
 }

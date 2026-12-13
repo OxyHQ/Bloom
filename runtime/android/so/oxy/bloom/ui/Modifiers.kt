@@ -13,6 +13,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import so.oxy.bloom.glassmenu.render.GlassTokens
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -540,6 +542,10 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier =
  * is no press at all, as React Native's host without an `onPress`.
  * `onClickLabel` is the view's `.hint(…)`: what a screen reader says the tap does ("Double-tap to
  * …"), Android's nearest to React Native's `accessibilityHint`.
+ * The press lights the view with Bloom's state layer ([BloomStateLayer], `docs/interaction-states.mdx`): the wash under a mouse, the
+ * pressed wash while a finger is down, in `stateShape` (the view's corner, which the compiler passes). `states = false`
+ * (`.interactionStates(false)`) draws none; a `.pressFade(…)` is the press's own look, so it keeps the hover alone. A press on a control
+ * inside the view is the control's (Compose's nested press), and the view does not light.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun Modifier.bloomOnPress(
@@ -549,8 +555,14 @@ fun Modifier.bloomOnPress(
   pressFade: Float? = null,
   onClickLabel: String? = null,
   onDoubleTapAt: ((Pair<Double, Double>) -> Unit)? = null,
+  states: Boolean = true,
+  stateShape: Shape = androidx.compose.ui.graphics.RectangleShape,
 ): Modifier = if (action == null && onLongPress == null && onDoubleTap == null && onDoubleTapAt == null) this else composed {
   val tick = rememberLongPressTick()
+  val layer = if (states) {
+    val wash = Colors.foreground
+    remember(wash, pressFade == null, stateShape) { BloomStateLayer(wash, pressed = pressFade == null, shape = stateShape) }
+  } else null
   // `.pressFade(…)`: React Native's TouchableOpacity, the view at that opacity while pressed (in
   // 150 ms, back in 250 ms).
   val source = if (pressFade != null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
@@ -581,14 +593,14 @@ fun Modifier.bloomOnPress(
     }
   }
   if (onLongPress == null && doubleTap == null) {
-    then(faded).clickable(interactionSource = source, indication = null, onClickLabel = onClickLabel) {
+    then(faded).clickable(interactionSource = source, indication = layer, onClickLabel = onClickLabel) {
       action?.invoke()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
     then(faded).then(downs).combinedClickable(
       interactionSource = source,
-      indication = null,
+      indication = layer,
       onClickLabel = onClickLabel,
       // Compose's own long-press haptic is off: the hold vibrates once, Bloom's (`.haptics(false)` turns it off; Compose's ignored it).
       hapticFeedbackEnabled = false,
@@ -603,6 +615,57 @@ fun Modifier.bloomOnPress(
     ) {
       action?.invoke()
     }
+  }
+}
+
+/**
+ * Bloom's interaction states on Android (`docs/interaction-states.mdx`), the web's `--wash` and `--wash-pressed`: a layer of the text
+ * colour in scope over the view, in its shape, at [GlassTokens.WashAlpha] while a mouse is over it and [GlassTokens.WashPressedAlpha]
+ * while it is pressed (none when [pressed] is false: the view's press fades instead), eased on [StateMotion]. One layer, never a ripple
+ * or a shadow; the keyboard's focus is [bloomFocusLook]'s ring.
+ */
+internal class BloomStateLayer(val ink: Color, val pressed: Boolean, val shape: Shape) :
+  androidx.compose.foundation.IndicationNodeFactory {
+  override fun create(interactionSource: androidx.compose.foundation.interaction.InteractionSource):
+    androidx.compose.ui.node.DelegatableNode = StateLayerNode(interactionSource, this)
+
+  override fun equals(other: Any?) = other is BloomStateLayer && other.ink == ink && other.pressed == pressed && other.shape == shape
+
+  override fun hashCode() = (ink.hashCode() * 31 + pressed.hashCode()) * 31 + shape.hashCode()
+}
+
+private class StateLayerNode(
+  private val source: androidx.compose.foundation.interaction.InteractionSource,
+  private val layer: BloomStateLayer,
+) : Modifier.Node(), androidx.compose.ui.node.DrawModifierNode {
+  private val hover = androidx.compose.animation.core.Animatable(0f)
+  private val press = androidx.compose.animation.core.Animatable(0f)
+
+  override fun onAttach() {
+    coroutineScope.launch {
+      var hovers = 0
+      var presses = 0
+      source.interactions.collect { interaction ->
+        when (interaction) {
+          is androidx.compose.foundation.interaction.HoverInteraction.Enter -> hovers++
+          is androidx.compose.foundation.interaction.HoverInteraction.Exit -> hovers = maxOf(0, hovers - 1)
+          is androidx.compose.foundation.interaction.PressInteraction.Press -> presses++
+          is androidx.compose.foundation.interaction.PressInteraction.Release,
+          is androidx.compose.foundation.interaction.PressInteraction.Cancel -> presses = maxOf(0, presses - 1)
+        }
+        val pressedNow = layer.pressed && presses > 0
+        launch { hover.animateTo(if (hovers > 0) 1f else 0f, StateMotion.fade) }
+        launch { press.animateTo(if (pressedNow) 1f else 0f, StateMotion.press) }
+      }
+    }
+  }
+
+  override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.draw() {
+    drawContent()
+    // One layer, the stronger of the two: a press over a hover is the pressed wash, not both.
+    val alpha = maxOf(hover.value * GlassTokens.WashAlpha, press.value * GlassTokens.WashPressedAlpha)
+    if (alpha <= 0f) return
+    drawOutline(layer.shape.createOutline(size, layoutDirection, this), layer.ink.copy(alpha = layer.ink.alpha * alpha))
   }
 }
 

@@ -26,4 +26,6 @@ public enum GlassTokens {
   public static let statePressed: Double = 0.14
   /// The soft wash over content (`spec.glass.wash`): the text colour in scope at this alpha.
   public static let washAlpha: Double = 0.08
+  /// A pressable view while it is pressed (`spec.glass.washPressed`): the text colour in scope at this alpha, over the view in its shape.
+  public static let washPressedAlpha: Double = 0.12
 }

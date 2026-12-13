@@ -1,5 +1,5 @@
-// A row's paint on a native host: its corner and, while selected, its fill. A touch screen has no hover and the row's focus is the platform's, so there is nothing more;
-// `SettingsDialogRowSurface.web.bloom` adds the web's hover and focus ring.
+// A row's paint on a native host: its corner and, while selected, its fill; its press is Bloom's interaction states (`docs/interaction-states.mdx`) and its focus the
+// platform's. `SettingsDialogRowSurface.web.bloom` adds the web's focus ring.
 
 /// The row's box (corner 10, the selected fill) and its press: a button named by its page. On a native host the list is never beside a page, so no row is
 /// announced as selected.

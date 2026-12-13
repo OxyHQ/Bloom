@@ -7733,6 +7733,11 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.interactionStates(false)`: the press draws no state layer (`docs/interaction-states.mdx`); none written is the layer.
+        let states =
+            chain.mods.iter().find(|(name, _)| *name == "interactionStates").map(|(_, call)| {
+                call.args.first().map(|a| self.expr(&a.value)).unwrap_or_else(|| "true".into())
+            });
         // `.onBack(action)`: the platform's BACK (the button, the gesture) runs `action` while it is
         // set; `none` leaves BACK to what is under it: an outer view's `.onBack`, the navigation
         // host's Back, then the activity (it leaves the app). The runtime's `OnBack` goes before
@@ -7874,6 +7879,8 @@ impl<'a> Emitter<'a> {
                 }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
+                // Read with the view's `.onPress` (above); a node that owns its press draws its own states.
+                "interactionStates" => {}
                 // `.hitSlop(.md)`, `.hitSlop(.top, 12)`: Compose widens every press to 48 dp around its view
                 // (the minimum touch target, centred, which moves no layout), which is what a slop of the
                 // control scale asks for (a 24 dp control and the `lg` slop, 12 each side, are 48). A press
@@ -8329,6 +8336,12 @@ impl<'a> Emitter<'a> {
                         };
                         press.push_str(&format!(", pressFade = {fade})"));
                     }
+                    if let Some(on) = &states
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", states = {on})"));
+                    }
                     layout.push(press)
                 }
                 _ => node_mods.push((name, call)),
@@ -8363,6 +8376,13 @@ impl<'a> Emitter<'a> {
         if let Some(corner) = layout.iter().find_map(|m| {
             m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
         }) {
+            // The press's state layer is drawn in the view's corner whatever the order (`BloomStateLayer`), as its ring is.
+            let state_shape =
+                if merged { format!("{corner}.shape") } else { format!("cornerShape({corner})") };
+            for m in layout.iter_mut().filter(|m| m.starts_with(".bloomOnPress(") && m.ends_with(')')) {
+                m.pop();
+                m.push_str(&format!(", stateShape = {state_shape})"));
+            }
             let (radius, side) = match (merged, corner.split_once(", ")) {
                 (true, _) | (false, None) => (corner, None),
                 (false, Some((radius, side))) => (radius.to_string(), Some(side.to_string())),
