@@ -45,8 +45,16 @@ object BloomWindow {
   @Volatile private var given = -1
   private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
-  /** The app runs on a TV (Android TV, Google TV: the UI mode's type is television), for `Viewport.shared.tv`. A device never changes it. */
-  val tv: Boolean by lazy {
+  /**
+   * The app runs as a TV's (Android TV, Google TV: the UI mode's type is television; or the TV bundle, `bloom build android --tv`, wherever
+   * it is installed), for `Viewport.shared.tv`. A device never changes it.
+   */
+  val tv: Boolean get() = tvBundle || uiModeTv
+
+  /** The TV bundle's activity says so as it starts (the generated `MainActivity`). */
+  @Volatile var tvBundle = false
+
+  private val uiModeTv: Boolean by lazy {
     val mode = BloomPlatform.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
     mode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
   }

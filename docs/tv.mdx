@@ -74,7 +74,7 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
 | `.onMoveCommand { direction in }`, `.onPlayPauseCommand {}`, `.onExitCommand {}` | the remote's keys where a view needs them (the player); the key is the view's | `onKeyEvent` (D-pad, `MEDIA_PLAY_PAUSE`), Back as a back handler while the focus is inside | `keydown` (arrows, `MediaPlayPause`, Escape) |
 
 - **The focus look** comes from tokens, never from the app: every press and `.focusable()` wears it (the compiler puts `bloomFocusLook`
-  outermost, outside the view's clip, in its corner). While a key's focus is on the view it grows by the `focused` scale (1.1, Android TV's,
+  outermost, outside the view's clip, in its corner). While a key's focus is on the view it grows by the `focused` scale (1.05, a TV app's,
   `spec.scales.scale`) and draws a ring of `borderWidth.thick` in the foreground colour inside its edge, concentric with its corner, on the
   `select` spring, and is drawn over its neighbours. Touch never shows it. No shadow, no glow. The numbers are generated (`FocusLook` in
   `Scale.generated.kt`). A Button inverts its fill instead (the foreground colour as its fill, the background as its label, in its own
@@ -83,9 +83,10 @@ the DOM (`focus.ts`). Everything pressable is focusable already; an app declares
   focus to the view that pushed the screen (the stack keeps the screens under the top one composed).
 - **The remote's keys are the focus's:** a D-pad's arrows and centre (`InputDevice.SOURCE_DPAD`) are never a `.keyboardShortcut`; a
   keyboard's arrows still are (`BloomShortcuts.isDpadNavigation`).
-- **The pivot:** while keys drive the app, every scroll holds the focused view at `spec.tv.focusPivot` (0.3) of its length from its
-  leading edge (`BloomFocusHost` at the app's root provides Compose's `BringIntoViewSpec`): a row's focused card stays put while the row
-  moves under it, a page's focused row sits a third from the top; touch scrolls as before.
+- **Scrolling to the focus:** while keys drive the app, a page's scroll holds the focused row at `spec.tv.focusPivot` (0.3) of its length
+  from its leading edge (`BloomFocusHost` at the app's root provides Compose's `BringIntoViewSpec`), and a row (`ScrollArea` along
+  `.horizontal`) keeps its focused card where it is until it would leave the row, then shows it at the edge (`LocalRowBringIntoView`,
+  the least scroll), as a TV app's rows move; touch scrolls as before.
 - `.keyboardNavigation(.rows)` (`KeyboardRows.kt`) stays for phone lists with a hardware keyboard; on TV a list's rows are sections.
 - The web's spatial navigation (the arrows moving between sections on a TV's browser) comes with §7's last phase; until then Tab moves.
 - Held by `compiler/crates/native/tests/kotlin_focus.rs` (what Kotlin writes) and `runtime/web/src/__tests__/focus.test.ts` (the DOM).
@@ -131,11 +132,7 @@ full-screen button.
 Oxy already has the flow; no new endpoint. `POST /auth/session/create` returns an `authorizeCode`, a QR payload for Oxy Commons and an
 `approvalUrl` (`<auth web origin>/device?user_code=…`, the origin from Oxy's config, `getAuthWebOrigin`, never written in the app: it
 becomes `accounts.oxy.so` when `auth.oxy.so` is merged into it); the TV polls `GET /auth/session/status/:sessionToken` and claims with
-`POST /auth/session/claim`. Oxy's Bloom client draws it already (`OxyAccount.qr`, `OxyQRSignIn`). The TV screen, BloomUI's `TVSignIn`,
-shows the QR (Bloom's `QRCode`, 200 points) and the short code with the address (`tvSignInAddress`: the approval page's host and path),
-skeletons until the code is there, and the person approves on the phone in Commons or on the web page. The app gives it
-`OxyAccount.qr`'s `payload`, `approvalUrl` and `authorizeCode` and asks for a new code when one expires. Plain device sign-in is for
-official apps (`deviceSignInApplicationIsTrusted`), which Mention is.
+`POST /auth/session/claim`. The TV draws Oxy's device sign-in, the same screen as the web and native (`OxyDeviceSignIn`, services' `OxyAccountSheet`): the QR, the approval page's address and the short `XXXX-XXXX` code (`OxyAccount.qr.userCode`), which it asks for as it shows, renews as it expires and cancels as it goes. Nothing of it is TV-only. Plain device sign-in is for official apps (`deviceSignInApplicationIsTrusted`), which Mention is.
 
 ## 6. Mention Watch for TV
 
@@ -143,7 +140,7 @@ From the same `.bloom` sources as Watch, with `_layout.tv.bloom` as the root:
 
 | Screen | From |
 | --- | --- |
-| The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that widens to its labels when it has the focus; no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
+| The shell (`app/_layout.tv.bloom`): a dark full-bleed page and a narrow rail at the leading edge (the account at the top, which signs in and, after asking, out; then Home and Search; no other screen without the owner's yes) that opens over the page as a drawer with its labels when it has the focus, the page dimmed under it; no top toolbar | BloomUI's `TVShell` (`TVRail`, Bloom's Buttons, the sidebar's `SidebarNavItem`) |
 | Home (`app/index.tv.bloom`): shelves, each a titled row that scrolls sideways and is a focus section, under a page that scrolls down: Continue watching (with progress), For you, Following, Clips (portrait, opening in the TV's player), one per topic | Watch's reads (`descriptorFeedPage`, `GET /watch/history`, `videos`, `following_videos`, `topic\|…`), `TVShelf` (`components/Watch/TVShelf.tv.bloom`) |
 | The player (`app/watch/[id]/[[mediaIndex]].tv.bloom`): full screen, with Replies and the author's channel as the bar's actions; Replies opens as a panel at its side while it plays; down with the bar hidden is the next video like it | Bloom's `Video` (§4) in `WatchPlayer`, `VideoComments`; `WatchProgress` keeps the position |
 | Search (`app/search/[[query]].tv.bloom`): the field the TV's keyboard and voice search type into, the videos as rows of cards | `searchVideosPage` |

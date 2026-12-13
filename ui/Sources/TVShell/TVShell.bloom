@@ -1,13 +1,20 @@
 // The TV's shell (docs/tv.mdx §6): the page full-bleed on the TV host's dark page, a narrow rail at its leading edge and no top toolbar.
-// The rail is the account at its top (the person's picture; its press is the app's, where sign-out lives) and the destinations under
-// it, glyphs alone; while the D-pad's focus is in it, it widens to their names and the page moves over by as much. The rail and the
-// page are each a focus section: leaving the rail returns to the view of the page the focus left, and coming back into it to the
-// destination in front. The destinations are the sidebar's (`SidebarNavItem`), one model for every shell of an app.
+// The rail is the account at its top (the person's picture; its press is the app's, where sign-out lives), the destinations in the
+// middle of the screen's height and the app's own at its foot (settings), glyphs alone. While the D-pad's focus is in it, it opens over
+// the page as a drawer with their names, on its own surface, the page dimmed under it and left where it is. The rail and the page are
+// each a focus section: leaving the rail returns to the view of the page the focus left, and coming into it, the first time, lands on
+// the destination in front. The destinations are the sidebar's (`SidebarNavItem`), one model for every shell of an app.
 
 import Sidebar
 
+/// The closed rail's width past the safe area, in points: a destination's Button (48) and the room either side of it.
+public let TV_RAIL_BAR = 64.0
+/// The open rail's width past the safe area, in points: room for a destination's glyph and name.
+public let TV_RAIL_DRAWER = 216.0
+
 /// A destination of the TV's rail: Bloom's Button with its glyph, and its name beside it while the rail is open. Plain, as a TV's rail
-/// is: the destination in front in the foreground's ink, the others muted; the D-pad's focus inverts a Button's fill wherever it is.
+/// is: the destination in front in the foreground's ink with the selected wash while the rail is open, the others muted; the D-pad's
+/// focus inverts a Button's fill wherever it is.
 public struct TVRailItem: View {
   public let item: SidebarNavItem
   public let selected: Bool
@@ -19,14 +26,16 @@ public struct TVRailItem: View {
     // rail opens around it (two Buttons, one for each state, dropped the focus the moment it arrived).
     Button(
       HStack(alignment: .center, spacing: .md) {
-        SidebarGlyph(item: item, selected: selected, side: 24.0, avatarSize: sidebarAvatarSizes.avatarSize.lg, size: .lg)
+        SidebarGlyph(item: item, selected: selected, side: 20.0, avatarSize: sidebarAvatarSizes.avatarSize.md, size: .md)
         if open {
           Text(item.label).lines(1)
         }
       },
     )
     .style(.plain)
-    .shape(open ? .pill : .circle)
+    // As wide as its glyph and name, never across the drawer: right from any destination finds the page past the drawer's edge.
+    .shape(open ? .rounded : .circle)
+    .selected(open && selected)
     .foreground(selected ? .foreground : .muted)
     .label(item.label)
     .accessibilityState(selected: selected)
@@ -34,19 +43,26 @@ public struct TVRailItem: View {
   }
 }
 
-/// The rail: the account at the top, the destinations in the middle of the screen's height, at the leading edge inside the TV's safe
-/// area. Open while the focus is in it.
+/// The rail: the account at the top, the destinations in the middle of the screen's height, the app's own (`footer`) at the foot, inside
+/// the TV's safe area. Closed it is `TV_RAIL_BAR` wide; open (`open`), `TV_RAIL_DRAWER`, on the card surface.
 public struct TVRail: View {
   /// The account at the top (its `avatar` is the person's picture); `none` for none.
   public var account: SidebarNavItem? = none
   public var items: [SidebarNavItem] = []
+  /// The destinations at the foot (settings); none for none.
+  public var footer: [SidebarNavItem] = []
   /// The destination in front, by its `id`.
   public var selected: String? = none
+  public var open: Bool = false
   public var onNavigate: (String) -> Unit = { _ in }
-  @State private var open = false
+  /// Whether the D-pad's focus is in the rail.
+  public var onFocus: (Bool) -> Unit = { _ in }
+  @Environment(\.safeAreaInsets) private var safeArea
 
+  /// A destination pressed: its page in front, and the drawer closed over it (the focus stays on the destination until a key moves it).
   func press(_ item: SidebarNavItem) {
     if let action = item.onPress { action() } else { onNavigate(item.id) }
+    onFocus(false)
   }
 
   public var body: some View {
@@ -54,7 +70,7 @@ public struct TVRail: View {
       if let account {
         TVRailItem(item: account, selected: false, open: open, onPress: { press(account) })
       }
-      VStack(alignment: .leading, spacing: .sm) {
+      VStack(alignment: .leading, spacing: .xs) {
         for item in items {
           // Coming into the rail the first time, the focus lands on the destination in front.
           TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) })
@@ -64,42 +80,58 @@ public struct TVRail: View {
       }
       .justify(.center)
       .grow()
+      for item in footer {
+        TVRailItem(item: item, selected: item.id == selected, open: open, onPress: { press(item) }).id(item.id)
+      }
     }
     .padding(.horizontal, .sm)
     .safeAreaPadding(.vertical)
-    .safeAreaPadding(.left)
-    .frame(height: .full)
-    .shrink(.never)
+    .padding(.leading, safeArea.leading)
+    .frame(width: safeArea.leading + (open ? TV_RAIL_DRAWER : TV_RAIL_BAR), height: .full)
+    .background(open ? .surfaceFill : .page)
     .focusSection()
-    .onFocusChange { focused in open = focused }
+    .onFocusChange { focused in onFocus(focused) }
   }
 }
 
-/// The TV's shell: the rail (`TVRail`) and the page in the room beside it, both full height. A page that is the whole screen (a player)
-/// hides the rail (`rail: false`).
+/// The TV's shell: the page in the room past the closed rail, and the rail over its leading edge, both full height. Open, the rail is a
+/// drawer over the page, which stays where it is under a scrim. A page that is the whole screen (a player) hides the rail
+/// (`rail: false`) and takes the screen's whole width.
 public struct TVShell: View {
   public var account: SidebarNavItem? = none
   public var items: [SidebarNavItem] = []
+  /// The destinations at the rail's foot (settings).
+  public var footer: [SidebarNavItem] = []
   public var selected: String? = none
   public var onNavigate: (String) -> Unit = { _ in }
   /// Whether the rail is drawn: false while the page is the whole screen.
   public var rail: Bool = true
   /// The page in front.
   public let main: View
+  @State private var open = false
+  @Environment(\.safeAreaInsets) private var safeArea
 
   public var body: some View {
-    HStack(alignment: .top, spacing: .none) {
-      // Always drawn, out of the way while the page is the whole screen: the rail keeps where its focus was.
-      TVRail(account: account, items: items, selected: selected, onNavigate: onNavigate).hidden(!rail)
+    ZStack {
       // The page is where the app starts: the shell's first entry, before the rail.
       VStack(alignment: .leading, spacing: .none) { main }
-        .grow()
-        .frame(height: .full)
+        .frame(width: .full, height: .full)
         .focusSection()
         .defaultFocus()
+        // Past the closed rail, outside the page's section: the section's box starts where the page does, so a move right from the
+        // rail (open over the page, or closed) finds it.
+        .padding(.leading, rail ? safeArea.leading + TV_RAIL_BAR : 0.0)
+        // Under the open rail the page is dimmed, where it is.
+        .opacity(open ? "40" : .opaque)
+      // Always drawn, out of the way while the page is the whole screen: the rail keeps where its focus was.
+      TVRail(account: account, items: items, footer: footer, selected: selected, open: open, onNavigate: onNavigate, onFocus: { focused in
+        open = focused
+      })
+      .hidden(!rail)
     }
+    .alignment(.topLeading)
     .frame(width: .full, height: .full)
-    .focusSection()
     .background(.page)
+    .focusSection()
   }
 }

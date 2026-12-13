@@ -431,6 +431,7 @@ enum class Axis { horizontal, vertical }
  * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
  * with the content).
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable @androidx.compose.ui.UiComposable
 fun ScrollArea(
   axis: Axis = Axis.vertical,
@@ -444,8 +445,17 @@ fun ScrollArea(
 ) {
   val state = rememberSaveable(key = restorationKey, saver = ScrollState.Saver) { ScrollState(0) }
   if (axis == Axis.horizontal) {
-    Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
-      content()
+    // While keys drive the app, a row keeps the focused card where it is until it would leave the row, then shows it at the edge (a TV
+    // app's row, [LocalRowBringIntoView]); its content reads the page's again.
+    val outer = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+    androidx.compose.runtime.CompositionLocalProvider(
+      androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (LocalRowBringIntoView.current ?: outer),
+    ) {
+      Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides outer) {
+          content()
+        }
+      }
     }
   } else {
     Column(modifier.verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
