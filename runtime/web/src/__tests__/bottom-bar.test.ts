@@ -285,6 +285,57 @@ test("the tab's mark is the destination mark too", async () => {
   bar.remove();
 });
 
+test("a tab's badge is a layer of its glyph's cell, the same for a dot, 1, 2 and 3+ characters", async () => {
+  const [badge, setBadge] = $signal<{ count?: number } | null>(null);
+  const bar = BottomBar(barTab('Activity', 'activity', 'M0 1', 'M1 1', badge));
+  document.body.appendChild(bar);
+  const tab = bar.querySelector<HTMLElement>('[role="tab"]')!;
+  const cell = tab.querySelector<HTMLElement>('.bl-button-label > .bl-glyph-badged')!;
+  // The cell is there from the first frame, so a badge that comes changes nothing of the tab's layout.
+  expect(cell.firstElementChild?.classList.contains('bl-icon')).toBe(true);
+  const marks: string[] = [];
+  for (const count of [0, 7, 42, 120]) {
+    setBadge({ count });
+    await Promise.resolve();
+    // One mark, in the glyph's cell (never the tab's own child, out of the flow).
+    expect(tab.querySelectorAll('.bl-destination-badge')).toHaveLength(1);
+    const mark = cell.querySelector<HTMLElement>(':scope > .bl-glyph-badge.bl-bottom-tab-badge')!;
+    marks.push(`${mark.dataset.count ?? 'dot'} ${JSON.stringify(mark.textContent)}`);
+  }
+  expect(marks).toMatchInlineSnapshot(`
+[
+  "dot """,
+  "true "7"",
+  "true "42"",
+  "true "99+"",
+]
+`);
+  bar.remove();
+});
+
+test('nothing seats a badge out of the flow or clips it between the glyph and the tab', () => {
+  const css = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '../nodes.css'),
+    'utf8',
+  ) as string;
+  const rules = (selector: RegExp) =>
+    [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, sel]) => selector.test(sel!))
+      .map(([, , body]) => body!);
+  // The seat: its glyph's cell, from the cell's top end corner, the leading round 0.07 of the glyph in and a number growing toward the end.
+  const seat = rules(/^\s*\.bl-glyph-badge\s*$/).join('');
+  expect(seat).toContain('place-self: start end;');
+  expect(seat).toContain('calc(100% - var(--bl-badge-h) / 2 - var(--bl-glyph) * 0.07)');
+  expect(seat).toContain('calc(var(--bl-glyph) * 0.07 - 50%)');
+  for (const body of rules(/bl-(destination|glyph|bottom-tab)-badge/)) {
+    expect(body).not.toMatch(/position:|inset|z-index|margin/);
+  }
+  // A tab, its label and the glyph's cell clip nothing (the tab's name clips its own text, nothing else).
+  for (const body of rules(/\.bl-bottom-tab(?!-label)|\.bl-glyph-badged|\.bl-bottom-tabs/)) {
+    expect(body).not.toMatch(/overflow|clip-path|contain:/);
+  }
+});
+
 test('the selected paint is the bar’s one pill, slid to the tab in front; a tab is a Button that paints no selected fill', async () => {
   const [route, select] = $signal('home');
   const bar = m$selection(

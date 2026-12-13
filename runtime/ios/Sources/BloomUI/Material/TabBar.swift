@@ -7,17 +7,20 @@
 // before); the highlight is the shadow tone on it.
 #if canImport(SwiftUI)
 import SwiftUI
+import Bloom
 
-/// One tab: its glyph, the glyph when selected, its title.
+/// One tab: its glyph, the glyph when selected, its title, and its badge (`Tab(...).badge(...)`).
 public struct BloomTabItem: Sendable, Equatable {
   public let title: String
   public let glyph: Glyph
   public let selectedGlyph: Glyph
+  public let badge: TabBadge?
 
-  public init(_ title: String, glyph: Glyph, selected: Glyph? = nil) {
+  public init(_ title: String, glyph: Glyph, selected: Glyph? = nil, badge: TabBadge? = nil) {
     self.title = title
     self.glyph = glyph
     self.selectedGlyph = selected ?? glyph
+    self.badge = badge
   }
 }
 
@@ -170,6 +173,8 @@ public struct BloomTabBar: View {
       }
       .frame(width: CGFloat(M.iconSize), height: CGFloat(M.iconSize))
       .bloomForeground(BloomColor(proximity > 0.5 ? activeRole : .foreground))
+      // The badge hangs from the glyph's top end into the tab's own room: nothing between them clips it.
+      .bloomBadgeMark(item.badge, glyph: M.iconSize)
       if appearance != .bare { SwiftUI.Text(verbatim: item.title)
         .font(.system(size: CGFloat(M.labelSize), weight: .semibold))
         .foregroundStyle(tint.color)
@@ -179,7 +184,6 @@ public struct BloomTabBar: View {
     }
     .padding(.top, appearance == .bare ? 0 : CGFloat(top))
     .frame(height: CGFloat(height), alignment: appearance == .bare ? .center : .top)
-    .clipped()
     .overlay(alignment: .top) {
       if appearance == .bare && dragging && Int(position.rounded()) == index {
         SwiftUI.Text(verbatim: item.title)
@@ -193,7 +197,7 @@ public struct BloomTabBar: View {
     }
     .accessibilityElement(children: .ignore)
     .accessibilityAction { selection = index }
-    .accessibilityLabel(item.title)
+    .accessibilityLabel(item.badge.map { "\(item.title), \(GlyphBadgePlacement.announcement($0))" } ?? item.title)
     .accessibilityAddTraits(index == selection ? [.isButton, .isSelected] : .isButton)
   }
 

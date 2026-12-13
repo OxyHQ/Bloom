@@ -410,7 +410,7 @@ object ChromeMetrics {
    * gesture area at 24 dp (so 24.6 dp above the bar's gap), and what sits over the bar (the composer) clears the plate by 30.5 px (11.6 dp).
    * `bareCellWidth` is a tab's width, `bareHighlightWidth` and `bareHighlightHeight` the plate's (its height is the rail's), `bareBottomGap` the
    * room under the rail past [barBottomGap], `bareContentGap` the room the content keeps above the plate, `bareIcon` the glyph (its visible shape
-   * is 61 px across in ChatGPT's inactive tab), `bareBadge` the dot of [TabBadge.dot] and `bareBadgeRing` the cut round it that keeps the glyph from touching it.
+   * is 61 px across in ChatGPT's inactive tab) and `bareBadgeRing` the cut round a tab's badge ([badgeFrame]) that keeps the glyph from touching it.
    */
   val bareCellWidth = 118.5.dp
   val bareRailHeight = 50.dp
@@ -419,7 +419,6 @@ object ChromeMetrics {
   val bareBottomGap = 24.6.dp
   val bareContentGap = 11.6.dp
   val bareIcon = 24.dp
-  val bareBadge = 6.5.dp
   val bareBadgeRing = 1.5.dp
   val maxItem = 88.dp
   /** The folded glass capsule (the page scrolled down): 44 high, 68 narrower, each tab's pill 35 high. */
@@ -712,7 +711,7 @@ internal fun TabCapsule(
         Button(
           content = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-              TabGlyphBox(tab.badge, iconSize, if (bare) m.bareBadge else 6.dp) { cut ->
+              TabGlyphBox(tab.badge, iconSize) { cut ->
                 val glyph = tab.glyph
                 when {
                   glyph != null -> glyph(on)
@@ -804,59 +803,68 @@ private fun TabBadgeTone.color(): Color = when (this) {
 internal class BadgeCut(val left: Dp, val top: Dp, val width: Dp, val height: Dp, val ring: Dp)
 
 /**
- * A tab's glyph box ([size] square) with its [badge] at the glyph's top end: a dot [dot] across (ChatGPT's, 17 px on a 420 dpi screen) or a
- * number in a pill, over a cut in the glyph a ring wide ([ChromeMetrics.bareBadgeRing]) so that the dot never touches it. With no badge, the box alone.
- * The box keeps the glyph's own size in the tab's layout; the badge hangs from its corner (drawn, not clipped, outside the box). [glyph] is told
- * where to leave the cut. (No layer and no custom layout: either one made the tab's merged semantics lose "selected".)
+ * A tab's glyph box ([size] square) with its [badge] at the glyph's top end ([badgeFrame]: a dot, or a number's pill growing toward the end), over
+ * a cut in the glyph a ring wide ([ChromeMetrics.bareBadgeRing]) so that the badge never touches it. With no badge, the box alone. The box keeps
+ * the glyph's own size in the tab's layout; the badge hangs from its corner into the tab's own room, drawn over the glyph: nothing between the
+ * glyph and the tab clips it (the tab's Button clips nothing of its content). [glyph] is told where to leave the cut. (No layer and no custom
+ * layout: either one made the tab's merged semantics lose "selected".)
  */
 @Composable @androidx.compose.ui.UiComposable
-private fun TabGlyphBox(badge: TabBadge?, size: Dp, dot: Dp, glyph: @Composable (BadgeCut?) -> Unit) {
+private fun TabGlyphBox(badge: TabBadge?, size: Dp, glyph: @Composable (BadgeCut?) -> Unit) {
   if (badge == null) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) { glyph(null) }
     return
   }
-  val ring = ChromeMetrics.bareBadgeRing
-  val (width, height) = badgeBox(badge, dot)
-  // ChatGPT's dot sits with its centre 26 px (about 10 dp) right of and above the glyph's centre, on a 23 dp glyph: 0.86 of the glyph's half.
-  val reach = size / 2 * 0.86f
-  val cut = BadgeCut(size / 2 + reach - width / 2, size / 2 - reach - height / 2, width, height, ring)
-  Box(Modifier.size(size).destinationMark(badge, dot), contentAlignment = Alignment.Center) { glyph(cut) }
+  val frame = badgeFrame(size.value, badgeTextWidth(badge))
+  val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+  val left = if (rtl) size.value - frame.right else frame.left
+  val cut = BadgeCut(left.dp, frame.top.dp, frame.width.dp, frame.height.dp, ChromeMetrics.bareBadgeRing)
+  Box(Modifier.size(size).destinationMark(badge), contentAlignment = Alignment.Center) { glyph(cut) }
 }
 
-/** A badge's box: a dot [dot] across, or a number's pill, 16 high and as wide as its digits ask (an estimate: a tab's cut must be known before the text is measured). */
-private fun badgeBox(badge: TabBadge, dot: Dp): Pair<Dp, Dp> {
-  if (badge.count <= 0) return dot to dot
-  val digits = if (badge.count > 99) 3 else badge.count.toString().length
-  return (when (digits) { 1 -> 16.dp; 2 -> 22.dp; else -> 30.dp }) to 16.dp
+/** A count's number as the badge draws it: 10/700 in the sans, on its 12 line. */
+@Composable @androidx.compose.ui.UiComposable
+private fun badgeNumberStyle(color: Color): androidx.compose.ui.text.TextStyle =
+  Font.caption2.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = color, fontFamily = BloomFonts.sans())
+
+/** The width in dp of a count's number ([badgeLabel]), measured as it is drawn; none for a dot. */
+@Composable @androidx.compose.ui.UiComposable
+private fun badgeTextWidth(badge: TabBadge): Float? {
+  val label = badgeLabel(badge.count) ?: return null
+  val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+  val style = badgeNumberStyle(Colors.onPrimary)
+  val density = LocalDensity.current
+  return with(density) { measurer.measure(label, style, maxLines = 1).size.width.toDp().value }
 }
 
 /**
- * A destination's mark ([TabBadge]) drawn over what it marks: a dot [dot] across or its number in a pill (`99+` past 99), its centre 0.86 of the
- * content's half out from the content's centre toward its top end, in its tone. [ring]: a ring that colour round it, for content that leaves no cut of
- * its own; [fill] and [text]: the mark's and its number's colours in place of the tone's (on the accent's fill). One mark for the bottom bar's tabs
- * and `.glyphBadge` (the DOM's `destinationMark`). It adds no semantics node: the destination's description names it.
+ * A destination's mark ([TabBadge]) drawn over what it marks, where [badgeFrame] puts it on a glyph the size of the content (a dot, or its number
+ * in a pill, `99+` past 99, as wide as its digits), in its tone. [ring]: a ring that colour round it, for content that leaves no cut of its own;
+ * [fill] and [text]: the mark's and its number's colours in place of the tone's (on the accent's fill). One mark for the bottom bar's tabs and
+ * `.glyphBadge` (the DOM's `destinationMark`). It is drawn, never clipped, past the content's box. It adds no semantics node: the destination's
+ * description names it.
  */
 @Composable @androidx.compose.ui.UiComposable
-internal fun Modifier.destinationMark(badge: TabBadge?, dot: Dp, ring: Color? = null, ringWidth: Dp = 1.5.dp, fill: Color? = null, text: Color? = null): Modifier {
+internal fun Modifier.destinationMark(badge: TabBadge?, ring: Color? = null, ringWidth: Dp = ChromeMetrics.bareBadgeRing, fill: Color? = null, text: Color? = null): Modifier {
   if (badge == null) return this
   val tone = fill ?: badge.tone.color()
-  val pill = badge.count > 0
-  val label = if (badge.count > 99) "99+" else badge.count.toString()
-  val (width, height) = badgeBox(badge, dot)
+  val label = badgeLabel(badge.count)
+  val textWidth = badgeTextWidth(badge)
   val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-  val numberStyle = Font.caption2.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, color = text ?: Colors.onPrimary, fontFamily = BloomFonts.sans())
+  val numberStyle = badgeNumberStyle(text ?: Colors.onPrimary)
   return drawWithContent {
     drawContent()
-    val w = width.toPx()
-    val h = height.toPx()
-    val left = size.width / 2 + size.width / 2 * 0.86f - w / 2
-    val top = size.height / 2 - size.height / 2 * 0.86f - h / 2
+    val frame = badgeFrame(size.width / density, textWidth)
+    val w = frame.width.dp.toPx()
+    val h = frame.height.dp.toPx()
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - frame.right.dp.toPx() else frame.left.dp.toPx()
+    val top = frame.top.dp.toPx()
     if (ring != null) {
       val r = ringWidth.toPx()
       drawRoundRect(ring, Offset(left - r, top - r), Size(w + 2 * r, h + 2 * r), androidx.compose.ui.geometry.CornerRadius(h / 2 + r, h / 2 + r))
     }
     drawRoundRect(tone, Offset(left, top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2, h / 2))
-    if (pill) {
+    if (label != null) {
       val measured = measurer.measure(label, numberStyle, maxLines = 1)
       drawText(measured, topLeft = Offset(left + (w - measured.size.width) / 2, top + (h - measured.size.height) / 2))
     }
@@ -865,13 +873,12 @@ internal fun Modifier.destinationMark(badge: TabBadge?, dot: Dp, ring: Color? = 
 
 /**
  * `.glyphBadge(badge, selected)`: a destination's mark on a glyph that is not a tab's (a sidebar row's icon or avatar), the bottom bar's own
- * ([destinationMark]), a 6.5 dot with a ring of the page round it, as the DOM draws it. `selected`: the glyph sits on the accent's fill (a row in
+ * ([destinationMark]), with a ring of the page round it, as the DOM draws it. `selected`: the glyph sits on the accent's fill (a row in
  * front), so the mark takes the colour on that fill and a ring of the fill. The glyph keeps its size; `none` draws nothing.
  */
 fun Modifier.bloomGlyphBadge(badge: TabBadge?, selected: Boolean = false): Modifier = if (badge == null) this else composed {
   destinationMark(
     badge,
-    6.5.dp,
     ring = if (selected) Colors.primary else Colors.background,
     fill = if (selected) Colors.onPrimary else null,
     text = if (selected) Colors.primary else null,

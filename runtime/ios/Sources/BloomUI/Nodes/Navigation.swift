@@ -406,7 +406,7 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
         }
         .overlayPreferenceValue(BloomScrollOffsetKey.self, alignment: .bottom) { y in
           TabBarHost(
-            items: tabs.map { BloomTabItem($0.title, glyph: TabGlyph.named($0.icon, selected: false), selected: TabGlyph.named($0.icon, selected: true)) },
+            items: tabs.map { BloomTabItem($0) },
             selection: $router.selected,
             scrollY: y)
         }
@@ -418,6 +418,8 @@ public struct NavigationStack<R: Hashable, Destination: View>: View, BloomNaviga
                 Icon(TabGlyph.named(tab.icon, selected: router.selected == index))
                 SwiftUI.Text(verbatim: tab.title)
               }
+              // The system bar's own badge: the count's words (`99+` past 99); it draws no dot.
+              .badge(tab.marker.flatMap { GlyphBadgePlacement.label($0.count) }.map { SwiftUI.Text(verbatim: $0) })
               .tag(index)
           }
         }
@@ -514,6 +516,13 @@ struct TabBarHost: View {
   }
 }
 
+extension BloomTabItem {
+  /// A stack's or a bar's `Tab`: its title, its glyph and selected glyph by name, its badge.
+  init<R>(_ tab: Bloom.Tab<R>) {
+    self.init(tab.title, glyph: TabGlyph.named(tab.icon, selected: false), selected: TabGlyph.named(tab.icon, selected: true), badge: tab.marker)
+  }
+}
+
 /// A bar placed by a screen, using the same descriptors, selection and scrub as its tab navigator. `.action(view)` stands beside the tabs
 /// (a FAB); `.onSearch(action, label)` is search beside them, the one Button, round, on the toolbar's glass in the neutral tone, as tall as
 /// the capsule; `.accessory(view)` is a view on its own glass capsule above the tabs (a mini player), as the DOM and Android draw them.
@@ -543,7 +552,7 @@ public struct BottomBar: View {
   }
   @ViewBuilder private var rail: some View {
     if !tabs.isEmpty {
-      BloomTabBar(tabs.map { BloomTabItem($0.title, glyph: TabGlyph.named($0.icon, selected: false), selected: TabGlyph.named($0.icon, selected: true)) },
+      BloomTabBar(tabs.map { BloomTabItem($0) },
         selection: Binding(get: { tabs.firstIndex { $0.route == binding?.wrappedValue } ?? -1 },
                            set: { index in if tabs.indices.contains(index) { binding?.wrappedValue = tabs[index].route } }), appearance: appearance)
     }
