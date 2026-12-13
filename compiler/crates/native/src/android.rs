@@ -1178,6 +1178,14 @@ const ENGINE: &[(&str, &str)] = &[
 /// releases past the 7-day supply-chain quarantine.
 /// The TV bundle's `versionCode` is the phone's plus this (docs/tv.mdx §6): one package on two Play tracks, whose codes never meet.
 pub const TV_VERSION_OFFSET: u32 = 1_000_000_000;
+/// The hardware the TV bundle never requires (a TV may lack it), whatever its permissions imply.
+const TV_NOT_REQUIRED: &[&str] = &[
+    "android.hardware.touchscreen",
+    "android.hardware.location",
+    "android.hardware.location.gps",
+    "android.hardware.location.network",
+    "android.hardware.bluetooth",
+];
 /// The largest `versionCode` Google Play takes.
 const MAX_VERSION_CODE: u32 = 2_100_000_000;
 
@@ -1940,13 +1948,19 @@ dependencies {{
             "  <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />\n",
         );
     }
-    // The TV bundle (docs/tv.mdx §1): only TVs install it (Leanback), a TV has no touch screen, and the location a TV reads comes from its
-    // network, so neither requires hardware a TV lacks (Play offers an app only to devices with every feature it requires).
+    // The TV bundle (docs/tv.mdx §1): only TVs install it (Leanback), and it requires no hardware a TV may lack (Play offers an app only to
+    // devices with every feature it requires, and a permission implies its hardware: the location ones the location and its GPS, a
+    // Bluetooth one, which LiveKit's SDK merges in, Bluetooth). A TV has no touch screen, and the location it reads comes from its network.
     let tv = program.tv.then(|| app.tv.as_ref().ok_or("`bloom build android --tv` builds the app's TV bundle: its bloom.json declares `app.tv` (`\"tv\": { \"banner\": \"assets/tv-banner.png\" }`)")).transpose()?;
     if tv.is_some() {
-        uses.push_str("  <uses-feature android:name=\"android.software.leanback\" android:required=\"true\" />\n  <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />\n");
-        if compiles_std(program, "Geolocation") {
-            uses.push_str("  <uses-feature android:name=\"android.hardware.location.gps\" android:required=\"false\" />\n");
+        uses.push_str(
+            "  <uses-feature android:name=\"android.software.leanback\" android:required=\"true\" />\n",
+        );
+        // `replace`: a library's own declaration (LiveKit's Bluetooth) is this one, not merged with it.
+        for hardware in TV_NOT_REQUIRED {
+            uses.push_str(&format!(
+                "  <uses-feature android:name=\"{hardware}\" android:required=\"false\" tools:node=\"replace\" />\n"
+            ));
         }
     }
     // LiveKit's SDK merges in what a room with video and screen sharing needs: an audio room asks for none of it (no camera, unless the
