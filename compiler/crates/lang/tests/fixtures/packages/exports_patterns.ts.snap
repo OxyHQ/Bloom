@@ -1,10 +1,10 @@
 import { Embed, HStack, Icon, inlineView } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
-import { RiHeart3Line } from "@oxy.so/bloom/icons/RiHeart3Line";
-import { LikeIcon } from "@oxy.so/bloom/icons/LikeIcon";
+import { GlyphFavorite } from "@oxy.so/bloom/icons/GlyphFavorite";
+import { GlyphFavorite } from "@oxy.so/bloom/icons/GlyphFavorite";
 
-const $view0 = HStack(Icon(RiHeart3Line), Embed($jsx(LikeIcon, { size: 16 } satisfies ComponentProps<typeof LikeIcon>)));
+const $view0 = HStack(Icon(GlyphFavorite), Embed($jsx(GlyphFavorite, { size: 16 } satisfies ComponentProps<typeof GlyphFavorite>)));
 export const Liked = inlineView(function Liked() {
 "use no memo";
 return $view0;

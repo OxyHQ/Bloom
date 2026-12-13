@@ -30,7 +30,7 @@ import { glass } from './glass';
 import { type Child, el, insert } from './core';
 import { Avatar } from './display';
 import { ownCall } from './environment';
-import { RiVerifiedBadgeFill } from './glyphs';
+import { GlyphVerifiedFill } from './glyphs';
 import { m$font, m$weight } from './modifiers';
 import { type BloomElement, Icon, own, Text } from './nodes';
 import { $v, effect, type Value } from './reactive';
@@ -156,7 +156,7 @@ function draw(card: HTMLElement, displayName: string, o: UserHoverCardOptions): 
   const nameRow = el('div', 'bl-user-card-name');
   nameRow.appendChild(textOf(displayName, '18', 'bold', 'bl-user-card-display'));
   if (o.verified) {
-    const tick = Icon(RiVerifiedBadgeFill);
+    const tick = Icon(GlyphVerifiedFill);
     tick.classList.add('bl-user-card-verified');
     nameRow.appendChild(tick);
   }

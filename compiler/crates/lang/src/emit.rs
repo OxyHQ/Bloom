@@ -889,7 +889,7 @@ fn helper_text(name: &str) -> &'static str {
     }
 }
 
-/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/RiTeamLine`), interned: the
+/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/GlyphGroups`), interned: the
 /// set is finite, so each path is made once per process.
 fn bottom_tab(expr: &Expr) -> Option<(&Expr, &Expr, String, Span)> {
     let ExprKind::Call(tab) = &expr.kind else { return None };
@@ -1173,7 +1173,7 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
-        // A glyph the file imports itself (`import { RiLink } from "@oxy.so/bloom/icons/RiLink"`, which `Icon(.link)` writes) is one of the DOM's table (`/dom/glyphs`),
+        // A glyph the file imports itself (`import { GlyphLink } from "@oxy.so/bloom/icons/GlyphLink"`, which `Icon(.link)` writes) is one of the DOM's table (`/dom/glyphs`),
         // imported with the glyphs the file names by token (`let g: Glyph = .link`): by one route, so a module never declares a name twice.
         if specifier == crate::dom_runtime::GLYPHS
             && !import.public
@@ -7336,7 +7336,7 @@ impl<'a> Emitter<'a> {
                         self.import_name(LANGUAGE, "Tab as $barTab");
                         let mut tab = Frag::at(span, "$barTab(");
                         tab.f(self.expr(title)).s(", ").s(&glyph).s(").id(").f(self.expr(route)).s(")");
-                        if let Some(filled) = crate::bloomui::selected_tab_glyph(&glyph) {
+                        if let Some(filled) = crate::bloomui::filled_glyph(&glyph) {
                             self.import_name(icon_module(&filled), &filled);
                             tab.s(".activeIcon(").s(&filled).s(")");
                         }

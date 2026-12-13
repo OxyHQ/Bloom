@@ -27,7 +27,7 @@
 import { glass } from './glass';
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating, placeBeside } from './floating';
-import { RiArrowLeftSLine, RiArrowRightSLine } from './glyphs';
+import { GlyphChevronLeft, GlyphChevronRight } from './glyphs';
 import type { DestinationAvatarValue } from './bottom-bar';
 import { Avatar, Skeleton } from './display';
 import { ownCall } from './environment';
@@ -236,7 +236,7 @@ export function Submenu(title: Value<string>, ...rows: Child[]): BloomElement {
   const row = Item(title) as Row;
   row.classList.add('bl-menu-sub');
   row.setAttribute('aria-haspopup', 'menu');
-  row.appendChild(Icon(RiArrowRightSLine));
+  row.appendChild(Icon(GlyphChevronRight));
   const sub = el('div', 'bl-menu-subrows');
   sub.hidden = true;
   insert(sub, rows);
@@ -520,7 +520,7 @@ export function menuPanel(rows: Child[], o: MenuPanelOptions): MenuPanel {
     const back = el('div', 'bl-menu-item bl-menu-back') as Row;
     back.setAttribute('role', 'menuitem');
     back.tabIndex = -1;
-    back.appendChild(Icon(RiArrowLeftSLine));
+    back.appendChild(Icon(GlyphChevronLeft));
     const text = el('span', 'bl-menu-text');
     bind(from.$title as Value<string>, (t) => {
       text.textContent = t ?? '';

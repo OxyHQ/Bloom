@@ -1282,15 +1282,15 @@ fn dom_routes(table: &crate::navigation::Table) -> Result<String, String> {
             icons.push("\"avatar\": [\"avatar\"]".to_string());
             continue;
         }
-        let line = bloom_lang::bloomui::icon_component(name);
-        if !bloom_lang::bloomui::icon_exists(&line) {
+        let glyph = bloom_lang::bloomui::icon_component(name);
+        if !bloom_lang::bloomui::icon_exists(&glyph) {
             return Err(format!(
-                "the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (no `{line}`)"
+                "the icon \"{name}\" of the navigation's tabs is not an icon of Bloom's set (runtime/icons/glyphs.txt)"
             ));
         }
-        let filled = bloom_lang::bloomui::selected_tab_glyph(&line);
-        let mut entry = format!("{name:?}: [{line}");
-        imports.push(line);
+        let filled = bloom_lang::bloomui::filled_glyph(&glyph);
+        let mut entry = format!("{name:?}: [{glyph}");
+        imports.push(glyph);
         if let Some(filled) = filled {
             entry.push_str(&format!(", {filled}"));
             imports.push(filled);

@@ -20,11 +20,11 @@
 //   that is there), above every surface (a modal's too: the region is exempt from the overlay's inertness).
 
 import {
-  RiAlertFill,
-  RiCheckboxCircleFill,
-  RiCloseLine,
-  RiErrorWarningFill,
-  RiInformationFill,
+  GlyphWarningFill,
+  GlyphCheckCircleFill,
+  GlyphClose,
+  GlyphErrorFill,
+  GlyphInfoFill,
 } from './glyphs';
 import { m$iconOnly, m$shape, m$size, m$style } from './modifiers';
 import { Button, Icon } from './nodes';
@@ -56,10 +56,10 @@ const DEFAULT_MS = 3000;
 const VISIBLE = 3;
 
 const GLYPHS: Readonly<Record<string, string>> = {
-  success: RiCheckboxCircleFill,
-  error: RiErrorWarningFill,
-  warning: RiAlertFill,
-  info: RiInformationFill,
+  success: GlyphCheckCircleFill,
+  error: GlyphErrorFill,
+  warning: GlyphWarningFill,
+  info: GlyphInfoFill,
 };
 
 interface Entry {
@@ -192,7 +192,7 @@ function fill(entry: Entry): void {
   }
   if (options.dismissible !== false) {
     const close = m$iconOnly(
-      m$shape(m$size(m$style(Button(glyph(RiCloseLine, 16)), 'plain'), 'compact'), 'circle'),
+      m$shape(m$size(m$style(Button(glyph(GlyphClose, 16)), 'plain'), 'compact'), 'circle'),
     );
     close.classList.add('bl-toast-close');
     close.setAttribute('aria-label', TEXT_FIELD_WORDS.close);

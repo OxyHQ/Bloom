@@ -2,24 +2,23 @@
 
 use std::path::Path;
 
-/// Icons.kt and the SwiftUI runtime's `Glyphs.generated.swift` are what `scripts/icons.py` writes from Bloom's glyph set
-/// (`runtime/web/src/glyphs.ts`): a glyph added to the set and not regenerated, or a hand edit, fails here.
+/// Every output of Bloom's glyph set (the DOM's `glyphs.ts`, the checker's table, Icons.kt, SwiftUI's `Glyphs.generated.swift`, the
+/// catalogue in docs/icons.mdx) is what `runtime/icons/generate.py` writes from its one source, `runtime/icons`: a glyph added to the set
+/// and not regenerated, or a hand edit of an output, fails here.
 #[test]
-fn the_native_glyphs_are_what_icons_py_writes() {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/icons.py");
-    for flags in [&["--check"][..], &["--check", "--swift"][..]] {
-        let output = std::process::Command::new("python3")
-            .arg(&script)
-            .args(flags)
-            .output()
-            .expect("python3 runs icons.py");
-        assert!(
-            output.status.success(),
-            "icons.py {flags:?}: {}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
+fn the_glyph_set_is_what_generate_py_writes() {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../runtime/icons/generate.py");
+    let output = std::process::Command::new("python3")
+        .arg(&script)
+        .arg("--check")
+        .output()
+        .expect("python3 runs generate.py");
+    assert!(
+        output.status.success(),
+        "generate.py --check: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 /// The glyphs Gemies' menu draws (the web sidebar's rows and its catalog button) exist on Android: each one was
@@ -87,8 +86,8 @@ fn the_camera_panel_glyphs_are_in_the_set() {
     }
 }
 
-/// The glyphs of a gemie's chat toolbar (ChatGPT's call button and the vertical "more"): the outlined handset, which is Remix's `phone-line`
-/// (`phoneFill` stays the end-call handset), and the vertical three dots, Remix's `more-2-line` under the name `moreVertical`.
+/// The glyphs of a gemie's chat toolbar (ChatGPT's call button and the vertical "more"): the outlined handset, Material's `call`
+/// (`phoneFill` stays the filled handset), and the vertical three dots, Material's `more_vert` under the name `moreVertical`.
 #[test]
 fn the_chat_toolbar_glyphs_are_in_the_set() {
     let icons = std::fs::read_to_string(
@@ -96,10 +95,10 @@ fn the_chat_toolbar_glyphs_are_in_the_set() {
     )
     .expect("Icons.kt");
     for (name, component) in [
-        ("phone", "RiPhoneLine"),
-        ("moreVertical", "RiMore2Line"),
-        ("phoneFill", "RiPhoneFill"),
-        ("more", "RiMoreLine"),
+        ("phone", "GlyphCall"),
+        ("moreVertical", "GlyphMoreVert"),
+        ("phoneFill", "GlyphCallFill"),
+        ("more", "GlyphMoreHoriz"),
     ] {
         let line = icons
             .lines()
@@ -112,11 +111,14 @@ fn the_chat_toolbar_glyphs_are_in_the_set() {
         icons.contains("\"phone\" -> phone to phoneFill"),
         "a tab named phone is selected as the filled handset"
     );
-    assert!(icons.contains("\"moreVertical\" -> moreVertical to moreVertical"));
+    assert!(
+        icons.contains("\"moreVertical\" -> moreVertical to moreVerticalFill"),
+        "a tab named moreVertical selects as the filled dots"
+    );
 }
 
-/// `Icon(.phone)` and `Icon(.moreVertical)` draw their own glyphs on Android: neither was a name of the set (`.moreVertical` has no Remix
-/// component of that name, so it is an alias of `more-2`), and the DOM imports the same Remix components.
+/// `Icon(.phone)` and `Icon(.moreVertical)` draw their own glyphs on Android under the names a program writes (`.moreVertical` is
+/// another name for `more2`'s glyph), as the DOM draws the same glyphs.
 #[test]
 fn the_chat_toolbar_glyphs_are_named_in_a_program() {
     let root = std::env::temp_dir().join(format!("bloom-native-toolbar-glyphs-{}", std::process::id()));
@@ -141,34 +143,20 @@ fn the_chat_toolbar_glyphs_are_named_in_a_program() {
     assert!(text.contains("Icons.moreVertical"), "{text}");
 }
 
-/// Every tab icon of the set that has a filled form in Bloom's glyph set selects as it: the bar swaps a tab's outline for the fill when
-/// it comes to the front (ChatGPT's does, for all three of its tabs), so a glyph with a Remix `Fill` twin must not map to itself. The few
-/// that do are controls, not tabs (a plus, a check, a chevron, a cross, a microphone), where an outline is the right selected form too.
+/// Every tab icon of the set that has a filled form selects as it: the bar swaps a tab's outline for the fill when it comes to the
+/// front (ChatGPT's does, for all three of its tabs), so a name whose glyph has a `Fill` form must never map to itself.
 #[test]
 fn every_tab_glyph_with_a_filled_twin_selects_as_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"))
         .expect("Icons.kt");
-    // Bloom's glyph set as the DOM runtime holds it: one export per glyph (`RiHome4Fill`).
-    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.ts")).expect("glyphs.ts");
-    let controls = ["add", "arrowDownS", "check", "closeCircle", "mic2", "micOff", "verifiedBadgeLine"];
     let mut plain = Vec::new();
-    for line in icons.lines() {
-        let Some(rest) = line.trim_start().strip_prefix('"') else { continue };
-        let Some((name, mapping)) = rest.split_once("\" -> ") else { continue };
-        let Some((line_form, fill_form)) = mapping.split_once(" to ") else { continue };
-        if name.ends_with("Fill") || line_form != fill_form || controls.contains(&name) {
+    for (name, glyph) in bloom_lang::icons::NAMES {
+        if name.ends_with("Fill") || !bloom_lang::bloomui::icon_exists(&format!("{glyph}Fill")) {
             continue;
         }
-        let base: String = name
-            .strip_suffix("Line")
-            .unwrap_or(name)
-            .chars()
-            .enumerate()
-            .map(|(i, c)| if i == 0 { c.to_ascii_uppercase() } else { c })
-            .collect();
-        if glyphs.contains(&format!("export const Ri{base}Fill = ")) {
-            plain.push(name.to_string());
+        if icons.contains(&format!("\"{name}\" -> {name} to {name}\n")) {
+            plain.push(*name);
         }
     }
     assert!(plain.is_empty(), "these tab glyphs have a filled twin and select as their outline: {plain:?}");
@@ -251,44 +239,25 @@ fn the_settings_lists_glyphs_are_in_the_set() {
     }
 }
 
-/// Every glyph of the set (`glyphs.ts`, what the web and SwiftUI draw) is on Android under every name the language
-/// gives it: its stem and its full name for a Remix glyph (`playList`, `playListLine`, `skipBackFill`), its own name for one of
-/// Bloom's. Android's set was a curated list once, and each glyph an app named that the list lacked was an `Unresolved reference`
-/// in the generated Kotlin (Watch's `playList`, `shuffle`, `skipBackFill`, …): it cannot drift from the set again.
+/// Every name of the set (the checker's table, what the web and SwiftUI draw) is on Android: Android's set was a curated list once,
+/// and each glyph an app named that the list lacked was an `Unresolved reference` in the generated Kotlin (Watch's `playList`,
+/// `shuffle`, `skipBackFill`, …): it cannot drift from the set again.
 #[test]
 fn every_glyph_of_the_set_is_on_android_by_every_name() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let icons = std::fs::read_to_string(root.join("../../../runtime/android/so/oxy/bloom/ui/Icons.kt"))
         .expect("Icons.kt");
-    let glyphs = std::fs::read_to_string(root.join("../../../runtime/web/src/glyphs.ts")).expect("glyphs.ts");
-    let lower_first = |s: &str| {
-        let mut c = s.chars();
-        c.next().map(|f| f.to_ascii_lowercase().to_string() + c.as_str()).unwrap_or_default()
-    };
-    let mut missing = Vec::new();
-    let mut count = 0;
-    for line in glyphs.lines() {
-        let Some(rest) = line.strip_prefix("export const ") else { continue };
-        let Some((component, _)) = rest.split_once(" = ") else { continue };
-        let names: Vec<String> = if let Some(body) = component.strip_prefix("Ri") {
-            match body.strip_suffix("Line") {
-                Some(stem) => vec![lower_first(stem), lower_first(body)],
-                None => vec![lower_first(body)],
-            }
-        } else if let Some(own) = component.strip_suffix("Icon") {
-            vec![lower_first(own)]
-        } else {
-            continue;
-        };
-        for name in names {
-            count += 1;
-            if !icons.contains(&format!("\n  val {name} ")) && !icons.contains(&format!("\n  val {name}: ")) {
-                missing.push(name);
-            }
-        }
-    }
-    assert!(count > 500, "the set was not read: {count} names");
-    assert!(missing.is_empty(), "glyphs of the set missing on Android (run scripts/icons.py): {missing:?}");
+    let names = bloom_lang::icons::NAMES;
+    assert!(names.len() > 500, "the set was not read: {} names", names.len());
+    let missing: Vec<&str> = names
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !icons.contains(&format!("\n  val {name} = ")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "glyphs of the set missing on Android (run runtime/icons/generate.py): {missing:?}"
+    );
 }
 
 /// Mention's Live Rooms glyph (`Icon(.liveRoom)`, its fill `.liveRoomFill`) is on Android under its name, a tab named `liveRoom` selects as

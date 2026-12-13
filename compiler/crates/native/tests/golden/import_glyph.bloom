@@ -1,4 +1,4 @@
-// The public skill import action uses the same Remix download glyph as the web.
+// The public skill import action uses the same download glyph of Bloom's set as the web.
 public struct ImportAction: View {
   var body: some View {
     Icon(.download).size(.sm)

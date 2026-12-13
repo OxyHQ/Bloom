@@ -531,21 +531,16 @@ pub fn token_at(text: &str, start: usize) -> Option<(&'static str, &'static str)
     })
 }
 
-/// Every glyph of Bloom's set by the name a `.bloom` file writes (`heart` for `RiHeartLine`,
-/// `heartFill`, `hand` for `RiHand`, `like` for `LikeIcon`), with its component.
+/// Every name of Bloom's icon set a `.bloom` file writes (`heart`, `heartFill`, `like`), with its glyph (`GlyphFavorite`): the set's
+/// own table, less the old `<name>Line` spellings of an outline.
 fn icon_names() -> Vec<(String, &'static str)> {
-    bloom_lang::icons::ICONS
+    let names = bloom_lang::icons::NAMES;
+    names
         .iter()
-        .filter_map(|glyph| {
-            let pascal = match glyph.strip_prefix("Ri") {
-                Some(base) => base.strip_suffix("Line").unwrap_or(base),
-                None => glyph.strip_suffix("Icon")?,
-            };
-            let mut chars = pascal.chars();
-            let first = chars.next()?;
-            let name = first.to_lowercase().chain(chars).collect::<String>();
-            (bloom_lang::bloomui::icon_component(&name) == *glyph).then_some((name, *glyph))
+        .filter(|(name, glyph)| {
+            !name.strip_suffix("Line").is_some_and(|base| names.iter().any(|(n, g)| *n == base && g == glyph))
         })
+        .map(|(name, glyph)| ((*name).to_string(), *glyph))
         .collect()
 }
 
@@ -833,7 +828,8 @@ mod tests {
         let (text, offset) = at("Icon(.|)");
         let items = shorthand_items(&shorthand_argument(&text, offset - 1).unwrap());
         let heart = items.iter().find(|i| i.label == "heart").expect("heart");
-        assert_eq!(heart.detail.as_deref(), Some("RiHeartLine"));
+        assert_eq!(heart.detail.as_deref(), Some("GlyphFavorite"));
+        assert!(!labels(&items).contains(&"heartLine"), "the old outline spelling is not offered");
         assert!(labels(&items).contains(&"heartFill"));
         let (text, offset) = at("Button(\"a\").icon(.|)");
         assert!(!shorthand_items(&shorthand_argument(&text, offset - 1).unwrap()).is_empty());

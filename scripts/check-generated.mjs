@@ -92,6 +92,14 @@ export const GENERATORS = [
     outputs: /^runtime\/plot-parity\.generated\.json$/,
   },
   {
+    name: 'Glyph set (runtime/icons/generate.py)',
+    cwd: '.',
+    command: ['python3', ['runtime/icons/generate.py', '--check']],
+    touches: /^runtime\/icons\//,
+    outputs:
+      /^(runtime\/web\/src\/glyphs\.ts|compiler\/crates\/lang\/src\/icons\.generated\.rs|runtime\/android\/so\/oxy\/bloom\/ui\/Icons\.kt|runtime\/ios\/Sources\/BloomUI\/Generated\/Glyphs\.generated\.swift|docs\/icons\.mdx)$/,
+  },
+  {
     name: 'TextMate grammar (tools/tmlanguage generate)',
     cwd: 'tools/tmlanguage',
     command: ['node', ['scripts/generate.mjs', '--check']],
@@ -117,14 +125,6 @@ export const CHECKED_ELSEWHERE = [
     name: 'Baked agent avatars (runtime/web avatars/bake.ts; cargo test agent_avatars_fresh)',
     outputs:
       /^runtime\/(web\/src\/(agent-avatars\/|agent-avatar-account-colors\.generated\.ts$)|android\/so\/oxy\/bloom\/ui\/AgentAvatarPresets\.generated\.kt$)/,
-  },
-  {
-    name: 'Native glyphs (compiler/crates/native/scripts/icons.py; cargo test icons_fresh)',
-    outputs: /^runtime\/ios\/Sources\/BloomUI\/Generated\/Glyphs\.generated\.swift$/,
-  },
-  {
-    name: 'Standard library icons (BLOOM_BLESS=1 cargo test -p bloom_lang --test stdlib icons)',
-    outputs: /^compiler\/crates\/lang\/src\/icons\.generated\.rs$/,
   },
   {
     name: 'File routes fixture (BLOOM_BLESS=1 cargo test -p bloom_lang --test file_routes)',

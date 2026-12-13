@@ -11,7 +11,7 @@ import { SPINNER_ICON_SIZE, sizeSpinnerGlyph, spinnerGlyph } from './spinner';
 import { taker } from './environment';
 import { marksAncestors } from './marks';
 import { m$frame } from './modifiers';
-import { GLYPHS, GLYPH_STYLES } from './icons';
+import { GLYPHS } from './icons';
 import { colors, iconSize, opacity as tokenOpacity, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
 import {
@@ -853,9 +853,9 @@ function svg(
     p.setAttribute('stroke-linecap', stroke.linecap ?? 'round');
     p.setAttribute('stroke-linejoin', stroke.linejoin ?? 'round');
   } else {
+    // Filled by the nonzero rule, as Bloom's glyphs are drawn (Material's slashed glyphs overlap their stroke) and as Android and
+    // SwiftUI fill them.
     p.setAttribute('fill', 'currentColor');
-    p.setAttribute('fill-rule', 'evenodd');
-    p.setAttribute('clip-rule', 'evenodd');
   }
   s.appendChild(p);
   return s;
@@ -1158,33 +1158,32 @@ export function SettingsSelect(
 }
 
 /**
- * A glyph of Bloom's set (`Icon(.edit)` is `Icon(RiEditLine)`, its path from `glyphs`), in the
- * current foreground, at an icon size (md, 20).
+ * A glyph of Bloom's set (`Icon(.edit)` is `Icon(GlyphEdit)`, its path from `glyphs`), in the current foreground, at an icon size
+ * (md, 20). It is decorative, hidden from assistive technology, unless `.label("…")` names it: then it is an image of that name.
  */
 export function Icon(glyph: Value<string>): BloomElement {
   const e: BloomElement = el('span', 'bl-icon');
   e.setAttribute('aria-hidden', 'true');
-  bind(glyph, (path) => {
-    // A stroked outline (the heart, the bubble) or a glyph in another box draws as its own set draws it (`GLYPH_STYLES`).
-    const own = GLYPH_STYLES[path];
-    e.replaceChildren(
-      own === undefined
-        ? svg(24, 24, path)
-        : svg(
-            24,
-            own[0],
-            path,
-            own[1] > 0
-              ? { color: 'currentColor', width: own[1], linecap: own[2], linejoin: own[3] }
-              : undefined,
-          ),
-    );
-  });
+  bind(glyph, (path) => e.replaceChildren(svg(24, 24, path)));
   const sized = (size: string | number) => {
     const px = typeof size === 'number' ? size : (iconSize[size] ?? Number(size));
     e.style.setProperty('--bl-icon', `${px}px`);
   };
-  return own(e, { size: (v: Value<string | number>) => bind(v, sized) });
+  const label = (name: string | null | undefined) => {
+    if (name) {
+      e.removeAttribute('aria-hidden');
+      e.setAttribute('role', 'img');
+      e.setAttribute('aria-label', name);
+    } else {
+      e.setAttribute('aria-hidden', 'true');
+      e.removeAttribute('role');
+      e.removeAttribute('aria-label');
+    }
+  };
+  return own(e, {
+    size: (v: Value<string | number>) => bind(v, sized),
+    label: (v: Value<string | null | undefined>) => bind(v, label),
+  });
 }
 
 /** A dialog's button (Bloom's `DialogAction`, the spec's `dialogButton`). */

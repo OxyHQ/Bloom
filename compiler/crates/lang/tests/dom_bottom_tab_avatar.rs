@@ -56,11 +56,11 @@ public struct Bar: View {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
     // Home: its glyph and its filled one, nothing after.
-    assert!(js.contains("\"Home\", \"index\", RiHome5Line, RiHome5Fill)"), "{js}");
+    assert!(js.contains("\"Home\", \"index\", GlyphHome, GlyphHomeFill)"), "{js}");
     // Profile: its glyphs, no badge, and the picture as a getter over the observable.
     assert!(
         js.contains(
-            "barTab(\"Profile\", \"you\", RiAccountCircleLine, RiAccountCircleFill, undefined, $r(() => ({ url: me$observed().url, name: \"Nate\", loading: me$observed().loading })))"
+            "barTab(\"Profile\", \"you\", GlyphAccountCircle, GlyphAccountCircleFill, undefined, $r(() => ({ url: me$observed().url, name: \"Nate\", loading: me$observed().loading })))"
         ),
         "{js}"
     );

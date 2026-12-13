@@ -408,7 +408,8 @@ pub fn check_modules(package: &Package, options: &CheckOptions, force: bool) -> 
         }
     }
     // B0520–B0529: a screen's chrome is Bloom's toolbar (`chrome.rs`), over the package's own files (its tests and a dependency's
-    // aside), all of them every time: whether a screen is pushed is the whole package's.
+    // aside), all of them every time: whether a screen is pushed is the whole package's. B0530–B0531: its icons are Bloom's set
+    // (`glyph_rules.rs`), in those files and its `assets/`.
     errors += chrome(package)?;
     save_cache(&cache_path, &entries)?;
     let plural = |n: usize, word: &str| format!("{n} {word}{}", if n == 1 { "" } else { "s" });
@@ -457,11 +458,40 @@ fn chrome(package: &Package) -> Result<usize, String> {
         .map(|(path, shown, source)| bloom_lang::chrome::Source { path, shown, source })
         .collect();
     let mut errors = 0;
-    for (_, diagnostics) in bloom_lang::chrome::check(&sources) {
+    for (_, diagnostics) in
+        bloom_lang::chrome::check(&sources).into_iter().chain(bloom_lang::glyph_rules::check(&sources))
+    {
         report(&diagnostics);
         errors += diagnostics.len();
     }
+    for (relative, path) in asset_svgs(&root) {
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        if let Some(diagnostic) = bloom_lang::glyph_rules::check_asset(&relative, &shown(&path), &text) {
+            report(std::slice::from_ref(&diagnostic));
+            errors += 1;
+        }
+    }
     Ok(errors)
+}
+
+/// The `.svg` files under the package's `assets/` (an app's, ADR 0012), each its path relative to the package and on disk.
+fn asset_svgs(root: &Path) -> Vec<(String, std::path::PathBuf)> {
+    let mut out = Vec::new();
+    let mut pending = vec![root.join("assets")];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) {
+                let relative = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                out.push((relative, path));
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 #[cfg(test)]

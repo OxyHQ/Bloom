@@ -20,13 +20,13 @@ body runs as a React component, so it may call hooks.
 
 ```tsx check
 import { HStack, Icon, Spacer, Text, VStack, view } from '@oxy.so/bloom-language';
-import { RiArrowRightSLine } from '@oxy.so/bloom/icons/RiArrowRightSLine';
+import { GlyphChevronRight } from '@oxy.so/bloom/icons/GlyphChevronRight';
 
 export const SettingRow = view(function SettingRow({ title, value }: { title: string; value: string }) {
   return HStack(
     VStack(Text(title).font('body'), Text(value).font('caption-1').foreground('muted')).spacing('2xs'),
     Spacer(),
-    Icon(RiArrowRightSLine).size('sm').foreground('muted'),
+    Icon(GlyphChevronRight).size('sm').foreground('muted'),
   )
     .spacing('sm')
     .padding('md');
@@ -278,7 +278,7 @@ import {
   Fill,
 } from '@oxy.so/bloom-language';
 import { ViewThatFits } from '@oxy.so/bloom-language/view-that-fits';
-import { RiCloseLine } from '@oxy.so/bloom/icons/RiCloseLine';
+import { GlyphClose } from '@oxy.so/bloom/icons/GlyphClose';
 
 export const header = HStack(Avatar('https://example.com/a.png').size('md'), Text('Ana Lima'))
   .justify('between')
@@ -296,7 +296,7 @@ export const avatarWithCount = Avatar('https://example.com/a.png')
 
 export const card = ZStack(Fill().background('mutedFill'), Text('Over the fill'))
   .alignment('bottom-leading')
-  .overlay(Button(Icon(RiCloseLine)).label('Close'), 'top-trailing');
+  .overlay(Button(Icon(GlyphClose)).label('Close'), 'top-trailing');
 
 export const progress = ViewThatFits('horizontal', Text('12 of 40 done'), Text('12/40'));
 ```
@@ -360,11 +360,11 @@ untouched.
 
 ```tsx check
 // app/(app)/_layout.tsx
-import { RiQuillPenLine } from '@oxy.so/bloom/icons/RiQuillPenLine';
+import { GlyphStylusNote } from '@oxy.so/bloom/icons/GlyphStylusNote';
 import { AppLayout, Sheet, Stack, layout } from '@oxy.so/bloom-language/router';
 
 export default layout(function App() {
-  return AppLayout(Stack('(tabs)', Sheet('compose'), 'post/[id]')).primaryAction(RiQuillPenLine, 'Compose', 'compose');
+  return AppLayout(Stack('(tabs)', Sheet('compose'), 'post/[id]')).primaryAction(GlyphStylusNote, 'Compose', 'compose');
 });
 ```
 
@@ -381,7 +381,7 @@ import { useState } from 'react';
 import { Button, Icon, ScrollView, Text, VStack } from '@oxy.so/bloom-language';
 import { ListItem } from '@oxy.so/bloom-language/list';
 import { navigate, screen } from '@oxy.so/bloom-language/router';
-import { RiFilter3Line } from '@oxy.so/bloom/icons/RiFilter3Line';
+import { GlyphFilterList } from '@oxy.so/bloom/icons/GlyphFilterList';
 
 export default screen(function Home() {
   const [filtering, setFiltering] = useState(false);
@@ -391,7 +391,7 @@ export default screen(function Home() {
   )
     .title('Home')
     .titleDisplay('large')
-    .toolbar(Button(Icon(RiFilter3Line)).label('Filters').onPress(() => setFiltering(true)))
+    .toolbar(Button(Icon(GlyphFilterList)).label('Filters').onPress(() => setFiltering(true)))
     .sheet(filtering, () => VStack(Text('Filters')).padding('lg'), { onDismiss: () => setFiltering(false) });
 });
 ```
@@ -421,7 +421,7 @@ import { useState } from 'react';
 import { Button, Icon, Item, Text, toast } from '@oxy.so/bloom-language';
 import { ConfirmationDialog } from '@oxy.so/bloom-language/confirmation-dialog';
 import { Alert, Dialog, Popover } from '@oxy.so/bloom-language/overlays';
-import { RiInformationLine } from '@oxy.so/bloom/icons/RiInformationLine';
+import { GlyphInfo } from '@oxy.so/bloom/icons/GlyphInfo';
 
 export function DeleteButton({ remove }: { remove: () => void }) {
   const confirming = useState(false);
@@ -443,7 +443,7 @@ export function ShareButton() {
 }
 
 export function Details({ summary }: { summary: string }) {
-  return Button(Icon(RiInformationLine))
+  return Button(Icon(GlyphInfo))
     .shape('circle')
     .label('Details')
     .popover(useState(false), Popover(Text(summary)).label('Details').side('bottom', 'end'));
@@ -483,10 +483,10 @@ import {
   useMappedValue,
   useMotionValue,
 } from '@oxy.so/bloom-language';
-import { RiHeart3Line } from '@oxy.so/bloom/icons/RiHeart3Line';
+import { GlyphFavorite } from '@oxy.so/bloom/icons/GlyphFavorite';
 
 export function Like({ liked, toggle }: { liked: boolean; toggle: () => void }) {
-  return Button(Icon(RiHeart3Line))
+  return Button(Icon(GlyphFavorite))
     .label('Like')
     .scale(liked ? 'swell' : 'full')
     .animation('pop', liked)
@@ -528,11 +528,11 @@ and OxyOS, Bloom's frosted `Surface` on the web.
 
 ```tsx check
 import { Button, HStack, Icon, Text, regular } from '@oxy.so/bloom-language';
-import { RiShareLine } from '@oxy.so/bloom/icons/RiShareLine';
+import { GlyphIosShare } from '@oxy.so/bloom/icons/GlyphIosShare';
 
 export const chip = Text('Live').padding('horizontal', 'sm').padding('vertical', 'xs').glass().corner('full');
 export const tinted = HStack(Text('Recording')).padding('sm').glass(regular.tint('error', 'medium')).corner('lg');
-export const overPhoto = Button(Icon(RiShareLine)).label('Share').glass();
+export const overPhoto = Button(Icon(GlyphIosShare)).label('Share').glass();
 ```
 
 ### Glass groups
@@ -543,16 +543,16 @@ Nearby glasses go in one `GlassGroup`, so they render together and blend:
 import { useState } from 'react';
 import { Button, HStack, Icon, useNamespace } from '@oxy.so/bloom-language';
 import { GlassGroup } from '@oxy.so/bloom-language/glass-group';
-import { RiMarkPenLine } from '@oxy.so/bloom/icons/RiMarkPenLine';
-import { RiPencilLine } from '@oxy.so/bloom/icons/RiPencilLine';
+import { GlyphInkHighlighter } from '@oxy.so/bloom/icons/GlyphInkHighlighter';
+import { GlyphStylus } from '@oxy.so/bloom/icons/GlyphStylus';
 
 export function Tools() {
   const ns = useNamespace();
   const [marking, setMarking] = useState(false);
   return GlassGroup(
     HStack(
-      Button(Icon(RiPencilLine)).label('Draw').glass().glassID('pencil', ns).onPress(() => setMarking(!marking)),
-      marking ? Button(Icon(RiMarkPenLine)).label('Highlight').glass().glassID('marker', ns) : null,
+      Button(Icon(GlyphStylus)).label('Draw').glass().glassID('pencil', ns).onPress(() => setMarking(!marking)),
+      marking ? Button(Icon(GlyphInkHighlighter)).label('Highlight').glass().glassID('marker', ns) : null,
     ).spacing('xl'),
   )
     .blend('xl')

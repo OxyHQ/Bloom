@@ -14,7 +14,7 @@ pub const LANGUAGE_VERSION: &str = "3.1.0";
 pub const MODULE: &str = "@oxy.so/bloom-language/dom";
 
 /// Where emitted modules import Bloom's glyphs from, one export each (`Icon(.edit)`'s
-/// `RiEditLine`), never the React components `@oxy.so/bloom/icons/<Name>` are.
+/// `GlyphEdit`), never the React components `@oxy.so/bloom/icons/<Name>` are.
 pub const GLYPHS: &str = "@oxy.so/bloom-language/dom/glyphs";
 
 /// The development tools (`bloom dev web`): what a module compiled with [`crate::Options::devtools`]
@@ -29,8 +29,8 @@ pub const DEV_NAMES: &[&str] = &["$devAt", "$devState", "$devView"];
 /// React host is not among them: a DOM build has no React.
 pub const SOURCES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/dom_sources.rs"));
 
-/// A glyph's path as its table writes it (`"M4 12…"`, a JS string literal), by its export's name (`RiEditLine`); none for a name the
-/// table does not hold. An emitted module writes the paths it draws in itself (`const RiEditLine = "…";`) rather than importing them
+/// A glyph's path as its table writes it (`"M4 12…"`, a JS string literal), by its export's name (`GlyphEdit`); none for a name the
+/// table does not hold. An emitted module writes the paths it draws in itself (`const GlyphEdit = "…";`) rather than importing them
 /// from the table: the bundler keeps a module with the views that draw it, while the table, read by nearly every view, was split into
 /// the chunk every page loads with every glyph the whole app draws (Mention's first load carried 114 KB of paths).
 pub fn glyph_path(name: &str) -> Option<&'static str> {
