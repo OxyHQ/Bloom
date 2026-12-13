@@ -484,6 +484,18 @@ public struct VideoAction: Sendable, Equatable {
   }
 }
 
+/// A stretch the controls offer to skip (`VideoSkipRange(start:end:label:)`, `.skipRanges([…])`): a film's opening titles, Skip intro.
+public struct VideoSkipRange: Sendable, Equatable {
+  public let start: Double
+  public let end: Double
+  public let label: String
+  public init(start: Double, end: Double, label: String) {
+    self.start = start
+    self.end = end
+    self.label = label
+  }
+}
+
 public struct VideoUpNext: Sendable, Equatable {
   public let title: String
   public let poster: String?
@@ -643,6 +655,8 @@ public struct Video: View {
   var actionPressed: ((Int) -> Void)? = nil
   /// What a paused TV player shows under its chrome (`.playerShelf { … }`): kept; iOS's controls draw it with tvOS.
   var shelf: AnyView? = nil
+  /// The stretches offered to skip (`.skipRanges`): kept; iOS's controls draw no skip yet (the DOM and Android do).
+  var skipList: [VideoSkipRange] = []
 
   public init(player: VideoPlayer) {
     given = player
@@ -732,6 +746,9 @@ public struct Video: View {
     v.shelf = AnyView(content())
     return v
   }
+
+  /// The stretches the controls offer to skip while the playhead is in one (the DOM and Android draw the button; iOS keeps them).
+  public func skipRanges(_ list: [VideoSkipRange]) -> Video { var v = self; v.skipList = list; return v }
   public func contentFit(_ fit: Tokens.ContentFit) -> Video { var v = self; v.fit = fit; return v }
   public func videoGravity(_ gravity: Tokens.VideoGravity) -> Video { var v = self; v.gravity = gravity; return v }
   public func controls(_ mode: Tokens.VideoControls) -> Video { var v = self; v.controlsMode = mode; return v }

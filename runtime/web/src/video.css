@@ -146,6 +146,18 @@
 /* Up next: over the whole picture, the media's scrim, a column in its middle: "Up next", the next video's card (its poster 16:9, 112 wide,
    rounded 8, and its title on two lines), the countdown ring round the play Button (the ring its decoration, the tint filling as it
    counts) and Cancel. */
+/* Skip (`.skipRanges`, `video-controls.ts`): a glass Button at the picture's bottom trailing corner, 12 in, a layer of its own that stays
+   while the chrome hides; with the chrome shown it stands 8 over the foot (`--bl-video-foot`, its measured height), moving with it. */
+.bl-video-skip {
+  align-self: end;
+  justify-self: end;
+  display: flex;
+  padding: 12px;
+  transition: translate 150ms ease-out;
+}
+.bl-video:not([data-idle]) > .bl-video-skip {
+  translate: 0 calc(4px - var(--bl-video-foot, 4px));
+}
 .bl-video-upnext {
   display: flex;
   flex-direction: column;

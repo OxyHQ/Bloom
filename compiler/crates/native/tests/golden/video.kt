@@ -81,7 +81,7 @@ fun Watch(url: URL, modifier: Modifier = Modifier) {
     opened = Math.addExact(opened, 1L)
 })
     }
-  }, modifier = modifier.bloomAspectRatio(16.0 / 9.0))
+  }, skipRanges = listOf(VideoSkipRange(start = 12.0, end = 95.0, label = "Skip intro")), modifier = modifier.bloomAspectRatio(16.0 / 9.0))
 }
 
 @Composable @androidx.compose.ui.UiComposable

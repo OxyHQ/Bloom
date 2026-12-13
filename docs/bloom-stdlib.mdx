@@ -1985,6 +1985,14 @@ An app's action in a video's control bar (`Video(…).playerActions([…])`): it
 - `var count: String?`
 - `var on: Bool`
 
+### `struct VideoSkipRange: Equatable`
+
+A stretch of a video the controls offer to skip (`Video(…).skipRanges([…])`): where it starts and ends, in seconds from the start, and what its button says (a film's opening titles: "Skip intro"; a recap). While the playhead is inside one, its button stands at the picture's bottom trailing corner, with the controls shown or not, and a press seeks to its `end`; on a TV it takes the focus as it appears, so the D-pad's centre skips. One that ends before it starts is never offered.  Video(url: film.url).controls(.automatic) .skipRanges([VideoSkipRange(start: 12, end: 95, label: "Skip intro")])
+
+- `let start: Double`
+- `let end: Double`
+- `let label: String`
+
 ### `struct VideoCaption: Equatable`
 
 A caption track of a video (`Video(…).captions([…])`): its WebVTT file's address, its language (a BCP 47 tag, "en", "es-419") and the name the captions menu gives it (the language when there is none). The controls' captions button turns the first on and off (C on the web), and the settings' Captions menu picks one; none is shown until the reader turns it on.  Video(url: clip.url).controls(.automatic).captions([ VideoCaption(url: clip.captions.en, lang: "en", label: "English"), VideoCaption(url: clip.captions.es, lang: "es", label: "Español"), ])

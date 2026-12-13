@@ -6,6 +6,7 @@
 //                the end dropped; with none the bar is one segment and there is no chapter pill
 //   segments     each chapter's share of the bar and how much of it is played and buffered
 //   quality      the badge on the settings button from the picture's height: 4K from 2160 lines, HD from 720, none under
+//   skip         the stretch (`.skipRanges`) the playhead is inside, whose button seeks to its end: Skip intro
 //   items        which controls the toolbar draws: a player narrower than 600 (a phone) draws play, the speaker, the time, the
 //                chapter pill (from 360) and settings and full screen; a wider one every control the platform and the media
 //                support. What the compact toolbar leaves out is in the settings menu (autoplay, captions, picture in picture,
@@ -73,6 +74,39 @@ export function chapterIndexAt(chapters: readonly PlacedChapter[], seconds: numb
     else break;
   }
   return chapters.length > 0 ? Math.max(0, at) : -1;
+}
+
+/** A stretch of the video the controls offer to skip (`VideoSkipRange(start:end:label:)`, `.skipRanges([…])`): Skip intro. */
+export interface VideoSkipRange {
+  readonly start: number;
+  readonly end: number;
+  readonly label: string;
+}
+
+/**
+ * The stretch the playhead at `seconds` is inside (from its start, up to but not at its end), the first one given; null with none. One
+ * that ends at or before it starts, or has an end that is not a number, is never offered; once the length is known (`duration` above 0),
+ * one that starts at or past the end is not either. Its button seeks to `skipTarget`.
+ */
+export function skipRangeAt(
+  ranges: readonly VideoSkipRange[] | null | undefined,
+  seconds: number,
+  duration: number,
+): VideoSkipRange | null {
+  if (!ranges || !Number.isFinite(seconds)) return null;
+  const known = Number.isFinite(duration) && duration > 0;
+  for (const range of ranges) {
+    const { start, end } = range;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    if (known && start >= duration) continue;
+    if (seconds >= Math.max(0, start) && seconds < end) return range;
+  }
+  return null;
+}
+
+/** Where skipping `range` goes: its end, never past the media's end once that is known. */
+export function skipTarget(range: VideoSkipRange, duration: number): number {
+  return Number.isFinite(duration) && duration > 0 ? Math.min(range.end, duration) : range.end;
 }
 
 const unit = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);

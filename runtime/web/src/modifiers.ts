@@ -2534,6 +2534,8 @@ export const m$playerActions = /* @__PURE__ */ ownModifier('playerActions');
 export const m$onPlayerAction = /* @__PURE__ */ ownModifier('onPlayerAction');
 /** `.playerShelf { … }`: what a TV's paused player shows under its chrome (the app's views). */
 export const m$playerShelf = /* @__PURE__ */ ownModifier('playerShelf');
+/** `.skipRanges([VideoSkipRange(start:end:label:)])`: the stretches a video's controls offer to skip while the playhead is in one. */
+export const m$skipRanges = /* @__PURE__ */ ownModifier('skipRanges');
 /** `.startAt(seconds)`: where the video starts (a link to 1:23, a timestamp in a description); a new value moves it there. */
 export const m$startAt = /* @__PURE__ */ ownModifier('startAt');
 /** `.nowPlaying(VideoNowPlaying(title:artist:artwork:))`: what the system's media controls say plays while the video does. */

@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.drawable.ColorDrawable
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -52,6 +53,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -75,6 +77,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -240,6 +244,9 @@ data class VideoAction(val label: String, val icon: IconData, val count: String?
 /** The next video an app offers when this one ends (`VideoUpNext(title:poster:)`, `.upNext(…)`). */
 data class VideoUpNext(val title: String, val poster: String? = null)
 
+/** A stretch the controls offer to skip (`VideoSkipRange(start:end:label:)`, `.skipRanges([…])`): a film's opening titles, Skip intro. */
+data class VideoSkipRange(val start: Double, val end: Double, val label: String)
+
 /** How long the countdown to the next video runs, in seconds. */
 internal const val UP_NEXT_SECONDS = 5f
 
@@ -277,6 +284,24 @@ internal fun chapterIndexAt(chapters: List<PlacedChapter>, seconds: Double): Int
   for ((i, c) in chapters.withIndex()) if (c.start <= seconds) at = i else break
   return at
 }
+
+/**
+ * The stretch the playhead at [seconds] is inside (from its start, up to but not at its end), the first one given; null with none. One that
+ * ends at or before it starts is never offered, nor, once the length is known, one that starts at or past the end (`skipRangeAt` in
+ * `video-controls-model.ts`).
+ */
+internal fun skipRangeAt(ranges: List<VideoSkipRange>?, seconds: Double, duration: Double): VideoSkipRange? {
+  if (ranges.isNullOrEmpty() || !seconds.isFinite()) return null
+  val known = duration.isFinite() && duration > 0
+  return ranges.firstOrNull { r ->
+    r.start.isFinite() && r.end.isFinite() && r.end > r.start && !(known && r.start >= duration) &&
+      seconds >= maxOf(0.0, r.start) && seconds < r.end
+  }
+}
+
+/** Where skipping [range] goes: its end, never past the media's end once that is known. */
+internal fun skipTarget(range: VideoSkipRange, duration: Double): Double =
+  if (duration.isFinite() && duration > 0) minOf(range.end, duration) else range.end
 
 private fun unit(v: Double): Float = if (v.isFinite()) v.coerceIn(0.0, 1.0).toFloat() else 0f
 
@@ -430,6 +455,7 @@ internal fun VideoControlsLayer(
   actions: List<VideoAction> = emptyList(),
   onAction: ((Long) -> Unit)? = null,
   shelf: (@Composable () -> Unit)? = null,
+  skipRanges: List<VideoSkipRange> = emptyList(),
 ) {
   val words = remember(labels) { videoWords(labels) }
   var shown by remember { mutableStateOf(true) }
@@ -550,6 +576,29 @@ internal fun VideoControlsLayer(
   var inActions by remember { mutableStateOf(false) }
   var inShelf by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
+  // Skip (`.skipRanges`): the stretch the playhead is inside, none while the end's layers are up. On a TV its Button takes the focus from
+  // the picture as it appears and as the controls hide (a frame after they hand the picture the focus); when it goes with the focus on it,
+  // the picture takes it back.
+  val skipping = if (upNextShown || (ended && !endScreen.isNullOrEmpty() && onEndScreen != null)) null
+  else skipRangeAt(skipRanges, scrub ?: settle ?: player.currentTime, duration)
+  val skipOpen = rememberUpdatedState(skipping != null)
+  val skipFocus = remember { FocusRequester() }
+  var skipHeld by remember { mutableStateOf(false) }
+  var onSkip by remember { mutableStateOf(false) }
+  if (remote) {
+    LaunchedEffect(skipping != null, shown) {
+      withFrameNanos {}
+      if (skipping != null) {
+        if (onPicture) runCatching { skipFocus.requestFocus() }
+      } else if (skipHeld) {
+        skipHeld = false
+        runCatching { picture.requestFocus() }
+      }
+    }
+  }
+  // Where the shown chrome's content starts and where the picture ends (in the window): the skip stands over the chrome.
+  var chromeTop by remember { mutableFloatStateOf(Float.NaN) }
+  var pictureBottom by remember { mutableFloatStateOf(Float.NaN) }
   if (remote) {
     LaunchedEffect(Unit) {
       withFrameNanos {}
@@ -589,7 +638,8 @@ internal fun VideoControlsLayer(
         return@onKeyEvent true
       }
       val actionsRow = actions.isNotEmpty() || player.captions.isNotEmpty()
-      val action = remoteAction(code, onPicture, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)
+      // On Skip its Button takes the centre (a press); every other key is the picture's, the focus staying on Skip.
+      val action = remoteAction(code, onPicture || onSkip, playing, onPrevious != null, onNext != null, actionsRow, shelf != null)
       if (!down) return@onKeyEvent action != null
       if (action == null) {
         if (!shown) shown = true
@@ -614,12 +664,17 @@ internal fun VideoControlsLayer(
       touch()
       true
     }
-    .onFocusChanged { onPicture = it.isFocused }
+    .onFocusChanged {
+      onPicture = it.isFocused
+      if (it.isFocused) skipHeld = false
+      // The focus gone from the player while the skip stands (the app's panel took it): the skip's end leaves it there.
+      if (!it.hasFocus && skipOpen.value) skipHeld = false
+    }
     .focusable()
   Box(
     // A tap on the picture plays or pauses it and shows the controls; a double tap on a side third skips ten seconds. A tap there waits the
     // double tap's moment before it plays or pauses; a tap in the middle never waits (the DOM's rule).
-    modifier.then(keys).pointerInput(duration, upNextShown) {
+    modifier.then(keys).onGloballyPositioned { pictureBottom = it.positionInRoot().y + it.size.height }.pointerInput(duration, upNextShown) {
       if (upNextShown) return@pointerInput
       awaitEachGesture {
         awaitFirstDown()
@@ -698,6 +753,7 @@ internal fun VideoControlsLayer(
               onActionsFocus = { inActions = it },
               onShelfFocus = { inShelf = it },
               modifier = Modifier.fillMaxSize(),
+              onTop = { chromeTop = it },
             )
             return@BoxWithConstraints
           }
@@ -734,7 +790,7 @@ internal fun VideoControlsLayer(
                 scrub = null
                 seekTo(it)
               },
-              modifier = Modifier.fillMaxWidth().height(20.dp),
+              modifier = Modifier.fillMaxWidth().height(20.dp).onGloballyPositioned { chromeTop = it.positionInRoot().y },
             )
             BottomToolbar(
               presentation = TopToolbarPresentation.floating,
@@ -901,6 +957,56 @@ internal fun VideoControlsLayer(
         }
       }
     }
+    if (skipping != null) {
+      val density = LocalDensity.current
+      // At rest 12 in from the picture's corner (a TV's safe area); with the chrome shown, 8 over its content, moving with it.
+      val rest = if (remote) with(density) { bloomSafeDrawing.getBottom(this).toDp() } else 12.dp
+      val over = if (shown && chromeTop.isFinite() && pictureBottom.isFinite()) with(density) { (pictureBottom - chromeTop).toDp() } + 8.dp else rest
+      val lift by animateDpAsState(maxOf(rest, over), tween(150), label = "skip-lift")
+      Box(
+        Modifier
+          .align(Alignment.BottomEnd)
+          .then(if (remote) Modifier.windowInsetsPadding(bloomSafeDrawing.only(WindowInsetsSides.End)) else Modifier.padding(end = 12.dp))
+          .padding(bottom = lift),
+      ) {
+        SkipRangeButton(
+          skipping.label,
+          onPress = {
+            // The picture holds the focus as the Button goes.
+            if (remote) runCatching { picture.requestFocus() }
+            seekTo(skipTarget(skipping, duration))
+          },
+          modifier = Modifier.focusRequester(skipFocus).onFocusChanged {
+            onSkip = it.isFocused
+            if (it.isFocused) skipHeld = true
+          },
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Skip (`.skipRanges`): while the playhead is inside one of the app's stretches (a film's opening titles), Bloom's Button in glass with its
+ * label and the skip glyph at the picture's bottom trailing corner, shown with the controls or not; a press seeks to the stretch's end. On a
+ * TV it takes the focus as it appears ([VideoControlsLayer]), so the D-pad's centre skips, and the focus inverts it.
+ */
+@Composable @androidx.compose.ui.UiComposable
+private fun SkipRangeButton(label: String, onPress: () -> Unit, modifier: Modifier = Modifier) {
+  // White on the dark palette, as the controls are, whatever the app's scheme.
+  ColorScope(scope = ColorScopeMode.dark) {
+    Button(
+      content = {
+        ButtonRow {
+          BasicText(label, style = Font.body2Medium.copy(color = currentForeground), maxLines = 1)
+          Icon(Icons.skipForward, IconSize.md)
+        }
+      },
+      onPress = onPress,
+      style = ButtonStyle.glass,
+      foreground = Colors.foreground,
+      modifier = modifier.semantics { contentDescription = label },
+    )
   }
 }
 
@@ -937,6 +1043,8 @@ private fun TvPlayerChrome(
   onActionsFocus: (Boolean) -> Unit,
   onShelfFocus: (Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  /** Where its content starts, in the window: the skip stands over it. */
+  onTop: (Float) -> Unit = {},
 ) {
   val ink = Colors.foreground
   val faint = ink.copy(alpha = 0.7f)
@@ -952,7 +1060,11 @@ private fun TvPlayerChrome(
       Modifier.fillMaxWidth().windowInsetsPadding(sides.only(WindowInsetsSides.Horizontal)),
       verticalArrangement = Arrangement.spacedBy(Space.md),
     ) {
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.lg), verticalAlignment = Alignment.Bottom) {
+      Row(
+        Modifier.fillMaxWidth().onGloballyPositioned { onTop(it.positionInRoot().y) },
+        horizontalArrangement = Arrangement.spacedBy(Space.lg),
+        verticalAlignment = Alignment.Bottom,
+      ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
           val artist = now?.artist
           if (artist != null) {
@@ -1398,6 +1510,7 @@ internal fun VideoFullScreen(
   onEndScreen: ((Long) -> Unit)? = null,
   actions: List<VideoAction> = emptyList(),
   onAction: ((Long) -> Unit)? = null,
+  skipRanges: List<VideoSkipRange> = emptyList(),
   onExit: () -> Unit,
 ) {
   val activity = LocalContext.current.activity()
@@ -1432,6 +1545,7 @@ internal fun VideoFullScreen(
         player, slot, labels, fullscreen = true, onFullscreen = { if (!it) onExit() }, modifier = Modifier.fillMaxSize(),
         chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
         endScreen = endScreen, onEndScreen = onEndScreen, actions = actions, onAction = onAction,
+        skipRanges = skipRanges,
       )
     }
   }

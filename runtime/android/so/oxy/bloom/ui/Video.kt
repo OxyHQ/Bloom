@@ -1054,6 +1054,7 @@ fun Video(
   playerActions: List<VideoAction>? = null,
   onPlayerAction: ((Long) -> Unit)? = null,
   playerShelf: (@Composable () -> Unit)? = null,
+  skipRanges: List<VideoSkipRange>? = null,
 ) {
   val context = LocalContext.current
   // The queue's previous and next as a vertical pager (`docs/tv.mdx` §4): the way the last one asked went (-1 up to the previous, 1 down to
@@ -1266,6 +1267,7 @@ fun Video(
           chapters = chapters, autoplayNext = autoplayNext, upNext = upNext, onAutoplayNext = onAutoplayNext,
           endScreen = endScreen, onEndScreen = onEndScreen, remote = remote, onPrevious = onPreviousVideo, onNext = onNextVideo,
           actions = playerActions.orEmpty(), onAction = onPlayerAction, shelf = playerShelf,
+          skipRanges = skipRanges.orEmpty(),
         )
       } else if (!drawn && slot.failed) {
         VideoUnavailable(videoWords(labels), retry = null, modifier = Modifier.fillMaxSize())
@@ -1275,6 +1277,7 @@ fun Video(
   if (fullscreen) {
     VideoFullScreen(
       player, slot, labels, chapters, autoplayNext, upNext, onAutoplayNext, endScreen, onEndScreen, playerActions.orEmpty(), onPlayerAction,
+      skipRanges = skipRanges.orEmpty(),
     ) { fullscreen = false }
   }
 }
@@ -1318,6 +1321,7 @@ fun Video(
   playerActions: List<VideoAction>? = null,
   onPlayerAction: ((Long) -> Unit)? = null,
   playerShelf: (@Composable () -> Unit)? = null,
+  skipRanges: List<VideoSkipRange>? = null,
 ) {
   val player = remember(url) { VideoPlayer(url) }
   // Its own player: paused with the view, and while another screen or tab covers it.
@@ -1328,5 +1332,6 @@ fun Video(
     player, poster, muted, loops, autoplay, contentFit, videoGravity, controls, nativeControls, allowsPictureInPicture, labels,
     onTimeUpdate, onEnded, modifier, chapters, autoplayNext, upNext, onAutoplayNext, fallback, captions, startAt, nowPlaying, onCaption,
     endScreen, onEndScreen, startsPictureInPictureAutomatically, onPreviousVideo, onNextVideo, playerActions, onPlayerAction, playerShelf,
+    skipRanges = skipRanges,
   )
 }

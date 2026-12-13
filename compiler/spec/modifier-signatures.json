@@ -647,6 +647,7 @@
   "playerActions": ["value: [VideoAction]"],
   "onPlayerAction": ["value: (Int) -> Void"],
   "playerShelf": ["content"],
+  "skipRanges": ["value: [VideoSkipRange]"],
   "characters": ["value"],
   "onComplete": ["value: (String) -> Void"],
   "onScrub": ["action: (Double) -> Void"],
