@@ -26,6 +26,11 @@
 //   1024). The threshold is each shell's own sum, one media query (`Viewport.fits`), nothing measured. A shell without a `rail` never folds.
 // - **Slots** (the extension point, no fork): `sidebar`, `main`, `context` (`none` for none) and `bar` (`none` for none); each a
 //   screen, or a stack of screens.
+// - **The corner** (`corner`, `none` for none): a view held at the window's bottom-trailing corner over the page, whatever the layout (a "Scan to get the
+//   app" card, BloomUI's `GetTheAppQR`). It is a layer of a ZStack around the shell, in the stack's one cell with the page: aligned to the cell's
+//   bottom-trailing corner and `sticky` at its foot, so in the document (the cell as tall as the page) the window's foot holds it while the page
+//   scrolls under it, and in a bounded shell (the cell the window) it is simply there. It keeps its own room from the edges (its padding) and says
+//   where it shows; the shell draws no box for it. The context column keeps `cornerRoom` under its content, so its foot (a footer) never ends under it.
 // - **A screen's primary action** (`ScreenPrimaryAction`, PrimaryAction.bloom; the kit's `Screen primaryAction`): one action on screen at a time. The screen in
 //   front declares it, and the shell shows it in the action slot: the bar's FAB where the app's bar is drawn (the bar asks `ShellActionSlot` for its glyph, label
 //   and press), else at the main panel's foot, floating at its trailing end. The shell's own action steps aside meanwhile; the sidebar's action row stays.
@@ -137,6 +142,12 @@ public struct AppShell: View {
   /// The footer is the panel's bottom bar (the original kit's `bottomBar` slot, the sign-in band): it reserves its whole height, the edge above it and the page's
   /// clearance included, as the content's bottom inset (the bottom toolbar's `role: "bar"`). `false` for a strip held at the foot that reserves only itself (a mini player).
   public var footerBar: Bool = true
+  /// A view held at the window's bottom-trailing corner over the page (`GetTheAppQR`), in every layout; `none` for none. It keeps its own room from the window's
+  /// edges and says itself where it shows (a breakpoint, a platform).
+  public var corner: View? = none
+  /// The room the corner takes up from the window's foot, in points: the context column keeps it under its content, so the column's last row (a footer) is
+  /// never under the corner when the page has scrolled to its end. 0 for none.
+  public var cornerRoom: Double = 0.0
   /// The compact tabs, at the bottom of a window narrower than `lg`; `none` for none.
   public var bar: View? = none
   /// BloomUI's `Deck`, as a builder: from `lg` the shell draws it in the room beside the sidebar, with `main` (and `footer`) as its first panel and its own panels after it;
@@ -258,6 +269,8 @@ public struct AppShell: View {
         .padding(.vertical, gutter)
         .id("app-shell-context-frame")
       }
+        // The corner's room (`cornerRoom`): the column's foot ends above the corner, never under it.
+        .padding(.bottom, cornerRoom)
         .frame(width: contextWidth)
         // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
         .shrink(.normal)
@@ -272,6 +285,7 @@ public struct AppShell: View {
         view
         MediaDockSlot()
       }
+        .padding(.bottom, cornerRoom)
         .frame(width: contextWidth)
         // It gives up room with the main panel, by its width (343.5 beside 608.5 in a 1024 window), as the kit's panels do.
         .shrink(.normal)
@@ -460,7 +474,26 @@ public struct AppShell: View {
   public var body: some View {
     // The main screen is built once, here, whatever layout draws it: the shell moves it between layouts (standard, Deck, compact) and never builds it again.
     let screen = kept
-    if revealed() {
+    if let corner {
+      // The corner is a layer over the page in the stack's one cell (`.bl-z`): the cell is the page's height, so the corner, at the cell's bottom-trailing
+      // corner and sticky at its foot, is held at the window's foot as the page scrolls. The page is the cell's width, as it is alone. The layouts are the
+      // same three as below, written out in the view (a function that returns a view is a region, and the bounded shell's id would go on its wrapper).
+      ZStack {
+        if revealed() {
+          compactShell(screen)
+        } else if bounded() {
+          shell(screen).frame(maxHeight: .full).id("app-shell-bounded")
+        } else {
+          shell(screen)
+        }
+        VStack(spacing: .none) { corner }
+          .sticky(.bottom)
+          .id("app-shell-corner")
+      }
+      .alignment(.bottomTrailing)
+      .frame(width: .full)
+      .grow()
+    } else if revealed() {
       compactShell(screen)
     } else if bounded() {
       // As tall as the window whatever holds it (`app-shell-bounded`: 100dvh): the app's own views around the shell are plain stacks that give it no height.

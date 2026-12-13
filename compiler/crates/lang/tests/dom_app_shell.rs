@@ -96,8 +96,17 @@ fn the_compact_window_is_the_chat_shells_reveal_drawer() {
         );
     }
     // the app's binding is the shell's state; the compact page is the document, so only the bounded shell of a split or a Deck carries the id the page's rules read
+    // (written twice: alone, and under the corner's ZStack)
     assert_eq!(out.code.matches("m$navOpen(").count(), 2, "{}", out.code);
-    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 1, "{}", out.code);
+    assert_eq!(out.code.matches("\"app-shell-bounded\"").count(), 2, "{}", out.code);
+    assert_eq!(
+        out.code
+            .matches("m$id(m$frame(shell(screen()), { maxHeight: \"full\" }), \"app-shell-bounded\")")
+            .count(),
+        2,
+        "{}",
+        out.code
+    );
     // the compact window is chosen by one condition, and the overlay drawer is a different value of the same option, not another reveal
     assert!(!out.code.contains("app-shell-reveal"), "{}", out.code);
 }
@@ -131,4 +140,20 @@ fn the_deck_draws_its_row_panels_dividers_and_grips() {
     ] {
         assert!(out.code.contains(part), "{part}: {}", out.code);
     }
+}
+
+/// The corner (`corner`, BloomUI's `GetTheAppQR`) is a layer of one ZStack with the layout, at its bottom-trailing corner and sticky at its foot: flow, no fixed
+/// box. Under it the bounded shell keeps its id on the shell itself, as it does alone.
+#[test]
+fn the_corner_is_a_sticky_layer_of_the_shells_cell() {
+    let root = package("corner");
+    let path = root.join("Sources/Shell/AppShell.bloom");
+    let options = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = compiled(path, options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$sticky(m$spacing(VStack("), "{}", out.code);
+    assert!(out.code.contains("\"app-shell-corner\""), "{}", out.code);
+    assert!(out.code.contains("\"bottom-trailing\""), "{}", out.code);
+    assert!(!out.code.contains("fixed"), "{}", out.code);
+    assert!(!out.code.contains("$nodes($r(() => m$frame(shell("), "{}", out.code);
 }

@@ -9,8 +9,10 @@
 // 40 versions that holds them at the chosen error correction, the data and its Reed-Solomon
 // codewords interleaved by block, placed in the zigzag around the function patterns, the mask of the
 // lowest penalty, then the format (and, from version 7, version) information. A text too long for
-// version 40 has no code. The view draws each module as a box in rows of boxes (flow layout only),
-// black on white whatever the theme, with the four-module quiet zone a scanner needs.
+// version 40 has no code. The view draws each module as a box in rows of boxes (flow layout only), in
+// one of two styles (`QRStyle`): `plate`, black squares on white whatever the theme, with the
+// four-module quiet zone a scanner needs; or `dots`, round dots and rounded finder squares in the
+// theme's text colour on the surface it is on, with a quiet zone of one module.
 
 /// How much of a code may be damaged and still read: about 7 %, 15 %, 25 % or 30 % of it. More
 /// correction makes a larger code for the same text.
@@ -43,29 +45,130 @@ public struct QRCode: Equatable {
   }
 }
 
-/// A `QRCode` drawn as rows of square modules, `moduleSize` points each, black on white with a
-/// quiet zone of four modules around it.
+/// How a `QRCodeView` draws its modules.
+public enum QRStyle {
+  /// Square modules, black on white whatever the theme, with a quiet zone of four modules: a code
+  /// to scan from any screen in any light (a sign-in, a payment).
+  case plate
+  /// Round dots and rounded finder squares in the theme's text colour (`.foreground`) on the view's
+  /// `fill` (the surface the code is on by default), with a quiet zone of one module: a code
+  /// that is part of the page's own design (an app's "Scan to get the app"). In dark mode it is light
+  /// on dark, which a phone's camera reads as well.
+  case dots
+}
+
+/// A `QRCode` drawn as rows of modules, `moduleSize` points each, in `style`: `plate` (the default)
+/// is black squares on white with a quiet zone of four modules (`(size + 8) * moduleSize` wide);
+/// `dots` is the theme's round dots on `fill`, with a quiet zone of one module
+/// (`(size + 2) * moduleSize` wide).
 public struct QRCodeView: View {
   public let code: QRCode
   public var moduleSize: Double = 4
+  public var style: QRStyle = .plate
+  /// What `dots` is drawn on, the colour of the ring inside each finder too: the surface the code is
+  /// on (`.surfaceFill`) by default, or the fill of the card that holds it (`.raisedFill`). `plate` is
+  /// always white.
+  public var fill: Color = .surfaceFill
 
-  public var body: some View {
+  /// The room between two dots of `dots`: a tenth of a module, half of it on each side of a dot.
+  func gap() -> Double { moduleSize * 0.1 }
+
+  /// A dot's side in `dots`: the module less the room between two dots.
+  func dot() -> Double { moduleSize - gap() }
+
+  /// The modules from `first` to `first + count - 1` of the rows from `top` to `top + rows - 1`, as dots: each a module wide, its dot in the
+  /// middle of it.
+  func dots(top: Int, rows: Int, first: Int, count: Int) -> View {
     VStack {
-      for row in range(code.size) {
+      for row in range(rows) {
         HStack {
-          for column in range(code.size) {
-            VStack {}
-              .frame(width: moduleSize, height: moduleSize)
-              .background(code.isDark(row: row, column: column) ? .black : .white)
+          for column in range(count) {
+            VStack {
+              VStack {}
+                .frame(width: dot(), height: dot())
+                .background(code.isDark(row: top + row, column: first + column) ? .foreground : .transparent)
+                .corner(.full)
+            }
+            .padding(gap() / 2.0)
           }
         }
         .spacing(.none)
       }
     }
     .spacing(.none)
-    .padding(moduleSize * 4)
-    .background(.white)
   }
+
+  /// A finder pattern in `dots`, seven modules across: a rounded ring around a rounded square of three modules, a module of `fill` between
+  /// them, inset as a dot is.
+  func finder() -> View {
+    VStack {
+      VStack {
+        VStack {
+          VStack {}
+            .frame(width: moduleSize * 3.0 - gap(), height: moduleSize * 3.0 - gap())
+            .background(.foreground)
+            .corner(qrFinderCorner(moduleSize * 0.8))
+        }
+        .padding(moduleSize)
+        .background(fill)
+        .corner(qrFinderCorner(moduleSize * 1.4))
+      }
+      .padding(moduleSize)
+      .background(.foreground)
+      .corner(qrFinderCorner(moduleSize * 2.2))
+    }
+    .padding(gap() / 2.0)
+  }
+
+  public var body: some View {
+    if style == .dots {
+      // The three finders are whole shapes, so the rows are laid out around them: the seven rows of the top two, the rows between, and the
+      // seven rows of the bottom one with the modules beside it.
+      VStack {
+        HStack {
+          finder()
+          dots(top: 0, rows: 7, first: 7, count: code.size - 14)
+          finder()
+        }
+        .spacing(.none)
+        dots(top: 7, rows: code.size - 14, first: 0, count: code.size)
+        HStack {
+          finder()
+          dots(top: code.size - 7, rows: 7, first: 7, count: code.size - 7)
+        }
+        .spacing(.none)
+      }
+      .spacing(.none)
+      .padding(moduleSize)
+      .background(fill)
+    } else {
+      VStack {
+        for row in range(code.size) {
+          HStack {
+            for column in range(code.size) {
+              VStack {}
+                .frame(width: moduleSize, height: moduleSize)
+                .background(code.isDark(row: row, column: column) ? .black : .white)
+            }
+          }
+          .spacing(.none)
+        }
+      }
+      .spacing(.none)
+      .padding(moduleSize * 4)
+      .background(.white)
+    }
+  }
+}
+
+/// The corner rung nearest `radius` points, for a finder's parts: the code's size sets their curve.
+private func qrFinderCorner(_ radius: Double) -> Corner {
+  if radius < 3.0 { return .xxs }
+  if radius < 6.0 { return .xs }
+  if radius < 10.0 { return .sm }
+  if radius < 14.0 { return .md }
+  if radius < 18.0 { return .lg }
+  return .xl
 }
 
 // ---- tables (ISO/IEC 18004 table 9), by level (L, M, Q, H) and version (index 0 unused) ----

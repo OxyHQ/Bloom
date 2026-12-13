@@ -1,0 +1,99 @@
+// "Scan to get the app" on the web: a QR of the app's one smart link in the window's bottom-trailing corner of a wide page (AppShell's `corner`), for a
+// reader on a computer to open the app on their phone. `GetTheAppQR.bloom` is the native apps': nothing (the reader already has the app).
+//
+// - **Where.** In AppShell's corner (`AppShell(corner: GetTheAppQR(link: …))`): held at the window's foot over the page, from `md` (768) only; a phone
+//   or a narrow window has none. `wideOnly` shows it from `lg` (1024) only, for an app whose main panel holds its own call to action at its foot
+//   below that (Mention's sign-in band).
+// - **What.** One card (Bloom's `Card`: the theme's raised fill with a hairline, 16 round, no lift) with the label over the code, so nothing of the
+//   page it is held over shows between them (BloomUI's own design). It grows with the window in four steps (the card 120, 140, 157 and 174 wide, its
+//   code 86, 106, 123 and 141, from 768, 956, 1100 and 1200), 24 from the window's edges, 32 from 1100. The code is Bloom's `QRCodeView` in `dots`
+//   (the theme's text colour on the card), so it is light on dark in dark mode.
+// - **A press** opens a dialog with the code at 244 on a card of its own and `title` under it, over Bloom's frosted backdrop; its close, Escape or a
+//   press on the backdrop closes it. The card grows a little under the pointer and gives under the press.
+
+/// The QR of `link`, `side` wide with its one-module quiet zone, in `dots` on `fill`.
+struct GetTheAppCode: View {
+  let code: QRCode
+  let side: Double
+  var fill: Color = .raisedFill
+
+  var body: some View {
+    QRCodeView(code: code, moduleSize: side / Double(code.size + 2), style: .dots, fill: fill)
+  }
+}
+
+/// "Scan to get the app": the label above a card with the QR of `link`, in AppShell's corner, from `md` on the web.
+public struct GetTheAppQR: View {
+  /// The app's one smart link (Mention's `https://mention.org/app`): it sends a phone to its store, and anything else to the app's page.
+  public let link: String
+  /// The words above the card.
+  public var label: String = "Scan to get the app"
+  /// The words under the code in the dialog, and the card's and the dialog's name.
+  public var title: String = "Get the app"
+  /// Only from `lg` (1024): an app whose main panel holds its own call to action at its foot below that keeps the corner free there.
+  public var wideOnly: Bool = false
+
+  @State private var open: Bool = false
+  private let viewport = Viewport.shared
+
+  public var body: some View {
+    let size = getTheAppSize({ width in viewport.fits(width) })
+    if let code = QRCode.encode(link, correction: .medium) {
+      VStack(spacing: .none) {
+        // One opaque card, the label inside it above the code: held over the page (a column of widgets, a feed), nothing of the page shows
+        // between the words and the code.
+        Card {
+          Text(label)
+            .font(.body2)
+            .foregroundStyle(.muted)
+            .textAlign(.center)
+            .lines(2)
+          GetTheAppCode(code: code, side: size.code)
+        }
+          .spacing(.sm)
+          .align(.center)
+          .padding(.horizontal, .md)
+          .padding(.vertical, .md)
+          .radius(.lg)
+          .elevation(.none)
+          .outline(.hairline)
+          .frame(width: size.card)
+          .scale(.full)
+          .when(.hovered) { v in v.scale("107") }
+          .when(.pressed) { v in v.scale("93") }
+          .animation(.press)
+          .onPress { open = true }
+          .label(title)
+          .testID("get-the-app-qr")
+          .dialog(
+            $open,
+            Dialog(
+              VStack(alignment: .center, spacing: .lg) {
+                Card { GetTheAppCode(code: code, side: GET_THE_APP_DIALOG_CODE) }
+                  .radius(.xxxl)
+                  .elevation(.none)
+                  .outline(.hairline)
+                  .align(.center)
+                  .justify(.center)
+                  .frame(width: GET_THE_APP_DIALOG_CARD, height: GET_THE_APP_DIALOG_CARD)
+                Text(title)
+                  .font(.body)
+                  .weight(.bold)
+                  .textAlign(.center)
+              }
+              .padding(.bottom, .lg),
+            )
+            .topToolbar(TopToolbar(""))
+            .label(title)
+            .frame(maxWidth: "400")
+            .testID("get-the-app-dialog"),
+          )
+      }
+      .padding(.trailing, size.edge)
+      .padding(.bottom, size.edge)
+      .hidden()
+      .when(wideOnly ? .lg : .md) { v in v.hidden(false) }
+      .testID("get-the-app")
+    }
+  }
+}

@@ -28,7 +28,7 @@ declare module '@oxy.so/bloom-language' {
   export type IconComponent = import('react').ComponentType<{ width?: number; height?: number; fill?: string }>;
   export function Embed(content: unknown): Child;
   // The stacks a standard library view draws (QRCode.bloom's `QRCodeView`), with the modifiers it chains.
-  export interface StackNode { readonly kind: string; frame(size: { width?: number; height?: number }): StackNode; background(color: string): StackNode; spacing(space: string | number): StackNode; padding(space: string | number): StackNode }
+  export interface StackNode { readonly kind: string; frame(size: { width?: number; height?: number }): StackNode; background(color: string): StackNode; corner(corner: string): StackNode; spacing(space: string | number): StackNode; padding(space: string | number): StackNode }
   export function VStack(...children: Child[]): StackNode;
   export function HStack(...children: Child[]): StackNode;
   // A stateless one-node view (Island.bloom's `Island`): the emitter's `inlineView`.

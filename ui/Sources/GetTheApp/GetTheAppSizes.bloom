@@ -1,0 +1,30 @@
+// The sizes of "Scan to get the app" (`GetTheAppQR`), on every platform: the card, its code and its room from the window's edges grow with the window
+// in four steps, and the room the corner takes up from the window's foot (AppShell's `cornerRoom`).
+
+/// A window's size of the card: its width, its code's side and its room from the window's edges.
+public struct GetTheAppSize: Equatable {
+  public let card: Double
+  public let code: Double
+  public let edge: Double
+}
+
+/// The size for a window `fits` says it is at least that wide: the card and its code are 120 and 86 from 768, 140 and 106 from 956, 157 and 123 from
+/// 1100, 174 and 141 from 1200; 24 from the window's edges, 32 from 1100.
+public func getTheAppSize(_ fits: (Double) -> Bool) -> GetTheAppSize {
+  if fits(1200.0) { return GetTheAppSize(card: 174.0, code: 141.0, edge: 32.0) }
+  if fits(1100.0) { return GetTheAppSize(card: 157.0, code: 123.0, edge: 32.0) }
+  if fits(956.0) { return GetTheAppSize(card: 140.0, code: 106.0, edge: 24.0) }
+  return GetTheAppSize(card: 120.0, code: 86.0, edge: 24.0)
+}
+
+/// The code's side in the dialog a press on the card opens, and the card's that holds it.
+public let GET_THE_APP_DIALOG_CODE: Double = 244.0
+public let GET_THE_APP_DIALOG_CARD: Double = 310.0
+
+/// The most the corner takes up from the window's foot (the widest window's): its room from the edge and the card, which holds the label's line
+/// (20) over its code, 8 between them and 12 of padding above and below. AppShell's `cornerRoom` while the card is shown, so the context column's foot
+/// never ends under it.
+public func getTheAppRoom() -> Double {
+  let widest = getTheAppSize({ _ in true })
+  return widest.edge + 12.0 + 20.0 + 8.0 + widest.code + 12.0
+}

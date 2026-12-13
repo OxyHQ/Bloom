@@ -93,7 +93,8 @@ Deck mode (Mention's columns, one per panel) is the `main` slot being several co
 ### The slots (the extension point, no fork)
 
 `sidebar` (a `Sidebar`, Gemies' `DrawerChrome`, a page tree), `main` (the routed screen), `context`, `bar`,
-and `drawerOpen` (the compact drawer's binding). A case a style does not cover is a slot's content or a new
+`corner` (a view held at the window's bottom-trailing corner over the page, with `cornerRoom` kept under the context
+column: BloomUI's `GetTheAppQR`) and `drawerOpen` (the compact drawer's binding). A case a style does not cover is a slot's content or a new
 `ShellStyle` case, never a second shell.
 
 ```bloom

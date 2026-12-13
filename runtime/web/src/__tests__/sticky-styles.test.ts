@@ -39,6 +39,14 @@ describe('the sticky rule', () => {
     expect(css).toMatch(/\[data-sticky="?bottom"?\]\s*\{[^}]*position:\s*sticky/);
   });
 
+  it('holds a view at either edge at one level, so one held at the foot is over a sticky column beside it', () => {
+    // AppShell's corner (`GetTheAppQR`) is held at the foot after the right rail, itself a column held at the top: at the page's own level the
+    // corner's card was drawn under the rail's widgets.
+    const css = pruned(modifiers);
+    expect(css).toMatch(/\[data-sticky="?top"?\]\s*\{[^}]*z-index:\s*1/);
+    expect(css).toMatch(/\[data-sticky="?bottom"?\]\s*\{[^}]*z-index:\s*1/);
+  });
+
   it('is dropped for a page that sets no `data-sticky`', () => {
     expect(pruned('const x = 1;')).not.toMatch(
       /\[data-sticky="?top"?\]\s*\{[^}]*position:\s*sticky/,

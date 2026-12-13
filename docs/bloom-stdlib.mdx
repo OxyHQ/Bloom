@@ -1579,8 +1579,10 @@ encoder does (crates/bloomc/src/qr.rs): the text's UTF-8 bytes in byte mode, the
 40 versions that holds them at the chosen error correction, the data and its Reed-Solomon
 codewords interleaved by block, placed in the zigzag around the function patterns, the mask of the
 lowest penalty, then the format (and, from version 7, version) information. A text too long for
-version 40 has no code. The view draws each module as a box in rows of boxes (flow layout only),
-black on white whatever the theme, with the four-module quiet zone a scanner needs.
+version 40 has no code. The view draws each module as a box in rows of boxes (flow layout only), in
+one of two styles (`QRStyle`): `plate`, black squares on white whatever the theme, with the
+four-module quiet zone a scanner needs; or `dots`, round dots and rounded finder squares in the
+theme's text colour on the surface it is on, with a quiet zone of one module.
 
 ### `enum QRErrorCorrection`
 
@@ -1600,12 +1602,21 @@ A QR code's modules, row by row.
 - `func isDark(row: Int, column: Int) -> Bool`: Whether the module at `row`, `column` is dark (`false` outside the code).
 - `static func encode(_ text: String, correction: QRErrorCorrection = .medium) -> QRCode?`: The code of `text` (its UTF-8 bytes) at `correction`, or `none` when it does not fit version 40.
 
+### `enum QRStyle`
+
+How a `QRCodeView` draws its modules.
+
+- `case plate`: Square modules, black on white whatever the theme, with a quiet zone of four modules: a code to scan from any screen in any light (a sign-in, a payment).
+- `case dots`: Round dots and rounded finder squares in the theme's text colour (`.foreground`) on the view's `fill` (the surface the code is on by default), with a quiet zone of one module: a code that is part of the page's own design (an app's "Scan to get the app"). In dark mode it is light on dark, which a phone's camera reads as well.
+
 ### `struct QRCodeView: View`
 
-A `QRCode` drawn as rows of square modules, `moduleSize` points each, black on white with a quiet zone of four modules around it.
+A `QRCode` drawn as rows of modules, `moduleSize` points each, in `style`: `plate` (the default) is black squares on white with a quiet zone of four modules (`(size + 8) * moduleSize` wide); `dots` is the theme's round dots on `fill`, with a quiet zone of one module (`(size + 2) * moduleSize` wide).
 
 - `let code: QRCode`
 - `var moduleSize: Double`
+- `var style: QRStyle`
+- `var fill: Color`: What `dots` is drawn on, the colour of the ring inside each finder too: the surface the code is on (`.surfaceFill`) by default, or the fill of the card that holds it (`.raisedFill`). `plate` is always white.
 - `var body: some View`
 
 ## BigInt

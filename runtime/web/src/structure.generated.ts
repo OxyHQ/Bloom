@@ -1306,7 +1306,7 @@ html.bl-root-chat>body{height:100vh;height:100dvh}
 .bl-vlist-body>.bl-vlist-row[data-pinned]{display:contents}
 .bl-vlist [hidden]{display:none}
 [data-sticky=top]{position:sticky;top:var(--bl-chrome-top, var(--bl-frame-top, 0px));z-index:1}
-[data-sticky=bottom]{position:sticky;bottom:var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px))}
+[data-sticky=bottom]{position:sticky;bottom:var(--bl-chrome-bottom, var(--bl-frame-bottom, 0px));z-index:1}
 .bl-top-toolbar-viewport [data-sticky=top]{background-color:var(--bloom-surface, var(--background))}
 .bl-overlaid{display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);flex:0 0 auto;min-height:0;min-width:0;box-sizing:border-box}
 .bl-overlaid:has(>[data-grows]:first-child){flex:1 1 auto}

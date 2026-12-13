@@ -105,6 +105,10 @@ from the kit's code.
   avatar) reserves its own height. The screen's flex layout (`display: flex`, kept under the one-chrome rules with `:where()`) replaces the grid's overlay; a top toolbar of an overlay
   screen (`.topToolbarPlacement(.overlay)`) stays a layer over the content on purpose, and with a soft edge its content starts at the bar's foot. Where the chat is declared overlay (Gemies'
   thread) its first message sits under the bar as before.
+- **The shell's corner is a layer of the page's own cell, never a fixed box.** `AppShell(corner:)` (BloomUI's `GetTheAppQR`, "Scan to get the app") wraps the layout in a
+  `ZStack` (`.bl-z`, one grid cell) aligned to its bottom-trailing corner; the corner's stack is `sticky` at the cell's foot. In the document the cell is as tall as the page, so the
+  window's foot holds the corner while the page scrolls under it; bounded, the cell is the window. No `position: fixed`, offset or z-index: the corner keeps its room from the window's
+  edges with its own padding and says where it shows (`.when(.md)`). `cornerRoom` is padding under the context column, so the column's foot (Mention's rail footer) ends above it.
 - **The shell's footer is the panel's bottom toolbar, one mechanism for every shell.** `AppShell(footer:)` (Mention's and Gemies' sign-in banner) is `.bottomToolbar(footer, { placement: "overlay", foot: "bleed", scope: "panel" })`
   around the screens the main panel holds, as the original's panel `bottomBar` is the route Screen's bottom bar; there is no second way to draw it (the shell has no `bounded` fork for it). `foot: "bleed"` is the
   language's own option (Android's host reads it too): the banner pads its own foot. `scope: "panel"` says the bar belongs to the panel, not to one screen. Where it is held is the page's rule: bounded (a
