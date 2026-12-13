@@ -21,7 +21,12 @@
 
 import { BACKDROP_IN_MS, BACKDROP_OUT_MS, Backdrop, backdropOpacity } from './backdrop';
 import { bind, el, type Node } from './core';
-import { GlyphMetaFbArrowleft, GlyphMetaFbArrowright, GlyphPublish } from './glyphs';
+import {
+  GlyphMetaFbArrowleft,
+  GlyphMetaFbArrowright,
+  GlyphMetaFbCross,
+  GlyphPublish,
+} from './glyphs';
 import { followMediaFailure } from './media-failure';
 import { Button, Icon, type BloomElement } from './nodes';
 import { m$iconOnly, m$label, m$shape, m$style } from './modifiers';
@@ -455,9 +460,12 @@ function present(
   arrows.append(previous, next);
   arrows.hidden = items.length < 2;
 
-  // Share, where the browser has a share sheet (`navigator.share`).
+  // The top row, in the safe area: Close at its start, always (a viewer is closed by a press on what says so, not only by a tap on the
+  // picture, a drag or Escape), and Share at its end where the browser has a share sheet (`navigator.share`).
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-  const shareCorner = el('div', 'bl-gallery-share');
+  const top = el('div', 'bl-gallery-top');
+  const close = chromeButton(GlyphMetaFbCross, labels.close, 'bl-gallery-close-button');
+  close.addEventListener('click', () => dismiss());
   const share = chromeButton(GlyphPublish, labels.share, 'bl-gallery-share-button');
   share.addEventListener('click', () => {
     const url = shareUri(items[active]);
@@ -467,10 +475,10 @@ function present(
       console.error('Media share failed:', error);
     });
   });
-  shareCorner.appendChild(share);
-  shareCorner.hidden = !canShare;
+  share.hidden = !canShare;
+  top.append(close, share);
 
-  root.append(backdrop, stage, caption, indicator, arrows, shareCorner);
+  root.append(backdrop, stage, caption, indicator, arrows, top);
 
   // ---- The flight and the drag ------------------------------------------------------------------------------------
   // One value, `flight`: 0 is the picture on its thumbnail, 1 the picture where the drag has it. Its 0 end is `source` (the

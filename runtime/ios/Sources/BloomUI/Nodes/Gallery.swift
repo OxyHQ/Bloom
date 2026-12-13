@@ -2,8 +2,9 @@
 // `constants.ts`), as Android's `Gallery.kt` (`GalleryCover`) and the DOM's `gallery.ts` draw it. One page per picture in a pager,
 // the picture fitted to 0.9 of the screen at its corner; a tap closes it, a vertical drag past 0.15 of the screen's height closes it
 // (the backdrop fading over 0.3, the picture shrinking towards half over 0.5), two fingers zoom it between 1 and 3 and one pans it
-// while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and Share in the top corner. The
-// backdrop is every overlay's (`BloomBackdrop`), or the theme's background in the `page` style.
+// while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and in the top row Close at its start
+// and Share at its end. The backdrop is opaque, the media's canvas (the theme's background in the `page` style): nothing of the page
+// shows through.
 //
 // The viewer fades in at the centre and shrinks and fades out there (the kit's flight without a thumbnail rect); the flight out of
 // the pressed thumbnail (Android's `GallerySources`) is not drawn here. `GalleryMedia` is the standard library's
@@ -233,7 +234,9 @@ private struct GalleryViewer: View {
       if opaque {
         palette.color(BloomColor(.background)).opacity(progress).ignoresSafeArea()
       } else {
-        BloomBackdrop(progress: progress)
+        // The media's canvas (`spec.glass.media`, the web's `--media-canvas`), opaque in every scheme.
+        let canvas = GlassTokens.mediaCanvas
+        SwiftUI.Color(red: canvas.red, green: canvas.green, blue: canvas.blue).opacity(progress).ignoresSafeArea()
       }
     }
     .contentShape(Rectangle())
@@ -365,20 +368,32 @@ private struct GalleryViewer: View {
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       }
-      // Share: the picture's link (a post's, a profile's) through the system's sheet; 16 in from the top corner.
-      Button(Icon(.upload2))
-        .style(.glass)
-        .tint(.neutral)
-        .shape(.circle)
-        .iconOnly()
-        .bloomLabel("Share")
-        .bloomOnPress {
-          let item = items[page]
-          GalleryShare.present(item.shareUrl ?? item.uri)
-        }
-        .padding(.top, 16)
-        .padding(.trailing, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+      // The top row, 16 in from the top corners: Close at its start, always (the viewer is closed by a press on what says so, not only
+      // by a tap or a drag), and Share at its end: the picture's link (a post's, a profile's) through the system's sheet.
+      SwiftUI.HStack {
+        Button(Icon(.close))
+          .style(.glass)
+          .tint(.neutral)
+          .shape(.circle)
+          .iconOnly()
+          .bloomLabel("Close media viewer")
+          .bloomOnPress { close() }
+          // It takes the row's room, Share at the end of it.
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Button(Icon(.upload2))
+          .style(.glass)
+          .tint(.neutral)
+          .shape(.circle)
+          .iconOnly()
+          .bloomLabel("Share")
+          .bloomOnPress {
+            let item = items[page]
+            GalleryShare.present(item.shareUrl ?? item.uri)
+          }
+      }
+      .padding(.top, 16)
+      .padding(.horizontal, 16)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
   }
 

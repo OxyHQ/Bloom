@@ -2,9 +2,9 @@
 // ZoomableMediaGalleryBase.tsx`, its `constants.ts`), as the DOM's `gallery.ts` draws it. One page per picture in a pager,
 // the picture fitted to 0.9 of the screen at its corner; a tap closes it, a vertical drag past 0.15 of the screen's height
 // closes it (the backdrop fading over 0.3, the picture shrinking towards half over 0.5), two fingers zoom it between 1 and 3
-// and one pans it while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and Share in
-// the top corner. The backdrop is every overlay's (`bloomBackdrop` and the window's blur, the scrim and its fade), over the
-// whole screen from the first frame, never part of the flight.
+// and one pans it while zoomed. Under it the "2 / 5" pill and the dots (or the strip), above them the alt text, and in the top
+// row Close at its start and Share at its end. The backdrop is opaque, the media's canvas (the theme's background in the `page`
+// style), so nothing of the page shows through; over the whole screen from the first frame on its own fade, never part of the flight.
 //
 // The picture grows out of the one that was pressed and shrinks back into it (the kit's measured flight, `measureThumb` and
 // `hiddenThumbIndex`, on its native springs): the pictures of the view the cover is chained on are recorded ([GallerySources],
@@ -328,8 +328,6 @@ fun GalleryCover(
       }
       onDispose {}
     }
-    // Every overlay's backdrop: the app behind blurred where the device can, as a sheet's.
-    if (window != null && !opaque) BloomWindowBlur(window) { state.backdrop() }
     // The viewer's own pictures are none of the page's.
     CompositionLocalProvider(LocalGallerySources provides null) {
       GalleryViewer(state, page, cornerShape(corner), thumbnails, opaque)
@@ -396,14 +394,12 @@ private fun GalleryViewer(
     },
   ) {
     val tap = remember { MutableInteractionSource() }
-    // The backdrop: every overlay's wash and dim (a sheet's), or the theme's background in the `page` style, over the whole
-    // screen from the first frame, following its own fade.
+    // The backdrop: opaque, the media's canvas (the DOM's `--media-canvas`), or the theme's background in the `page` style, over the
+    // whole screen from the first frame, following its own fade; a press on it closes the viewer.
     Box(
       Modifier.fillMaxSize()
-        .then(
-          if (opaque) Modifier.graphicsLayer { alpha = state.backdrop() }.background(Colors.background)
-          else Modifier.bloomBackdrop { state.backdrop() },
-        )
+        .graphicsLayer { alpha = state.backdrop() }
+        .background(if (opaque) Colors.background else MediaTokens.canvas)
         .clickable(interactionSource = tap, indication = null) { dismiss() },
     )
     HorizontalPager(
@@ -552,9 +548,22 @@ private fun GalleryViewer(
           }
         }
       }
-      // Share: the picture's link (a post's, a profile's) through the system's chooser; 16 in from the top corner. Bloom's Button (glass, a
-      // circle, its glyph alone), as the web's.
-      Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 16.dp, end = 16.dp)) {
+      // The top row, 16 in from the top corners of the safe area, Bloom's Buttons (glass, a circle, its glyph alone) as the web's: Close at its
+      // start, always (the viewer is closed by a press on what says so, not only by a tap, a drag or Back), and Share at its end: the
+      // picture's link (a post's, a profile's) through the system's chooser.
+      Row(
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(top = 16.dp, start = 16.dp, end = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Button(
+          content = { Icon(Icons.close) },
+          onPress = dismiss,
+          style = ButtonStyle.glass,
+          tint = Tone.neutral,
+          label = "Close media viewer",
+          iconOnly = true,
+          shape = ButtonShape.circle,
+        )
         Button(
           content = { Icon(Icons.upload2) },
           onPress = {
